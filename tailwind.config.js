@@ -1,47 +1,63 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
-        ink: '#121A23',
+        canvas: '#F4F7FB',
+        surface: '#FFFFFF',
+        subtle: '#F8FAFD',
+        ink: '#0D1730',
         muted: '#667085',
-        canvas: '#F7F9FC',
-        line: '#E7EAF0',
-        primary: {
-          50: '#EEF6FF',
-          100: '#D9EBFF',
-          500: '#2583FF',
-          600: '#1268E8',
-          700: '#0D51BB'
+        line: {
+          DEFAULT: '#DDE4EE',
+          strong: '#C9D3E1',
         },
-        green: {
-          50: '#ECFDF3',
-          500: '#22C55E',
-          600: '#16A34A',
-          700: '#15803D'
+        brand: {
+          DEFAULT: '#155EEF',
+          soft: '#EEF4FF',
+          strong: '#004EEB',
         },
-        red: {
-          50: '#FFF1F2',
-          500: '#F43F5E',
-          600: '#E11D48'
+        success: {
+          DEFAULT: '#12B76A',
+          soft: '#ECFDF3',
+          strong: '#039855',
         },
-        amber: {
-          50: '#FFF8E6',
-          500: '#F5A524',
-          600: '#D88911'
-        }
+        danger: {
+          DEFAULT: '#F04438',
+          soft: '#FEF3F2',
+          strong: '#D92D20',
+        },
+        attention: {
+          DEFAULT: '#F59E0B',
+          soft: '#FFFAEB',
+          strong: '#DC6803',
+        },
+        secondary: {
+          DEFAULT: '#7A5AF8',
+          soft: '#F4F3FF',
+        },
+        'live-chrome': '#101828',
       },
       boxShadow: {
-        panel: '0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05)',
-        floating: '0 14px 35px rgba(18, 104, 232, 0.16)'
+        panel: '0 12px 36px rgba(18, 38, 63, 0.06)',
       },
       borderRadius: {
-        '2xl': '20px'
+        control: '9px',
+        row: '11px',
+        panel: '14px',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif']
-      }
+        sans: [
+          'Geist',
+          'Inter',
+          'Noto Sans Devanagari',
+          'ui-sans-serif',
+          'system-ui',
+          'sans-serif',
+        ],
+        devanagari: ['Noto Sans Devanagari', 'Geist', 'Inter', 'ui-sans-serif', 'system-ui'],
+      },
     },
   },
   plugins: [],
