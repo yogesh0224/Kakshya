@@ -7,11 +7,12 @@ import {
   Settings,
   UsersRound,
 } from 'lucide-react'
+import { Link, NavLink } from 'react-router-dom'
 import BrandMark from './BrandMark'
 
 const navItems = [
-  { label: 'Home', icon: Home, active: true },
-  { label: 'Classes', icon: UsersRound },
+  { label: 'Home', icon: Home, to: '/' },
+  { label: 'Classes', icon: UsersRound, to: '/classes' },
   { label: 'Library', icon: Library },
   { label: 'Settings', icon: Settings },
 ]
@@ -20,26 +21,41 @@ function Sidebar() {
   return (
     <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
       <div className="flex h-[64px] items-center px-6">
-        <BrandMark />
+        <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+          <BrandMark />
+        </Link>
       </div>
 
       <nav aria-label="Primary navigation" className="space-y-1 px-3 pt-3">
-        {navItems.map(({ label, icon: Icon, active }) => (
-          <button
-            key={label}
-            type="button"
-            aria-current={active ? 'page' : undefined}
-            className={[
-              'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
-              active
-                ? 'bg-brand-soft text-brand'
-                : 'text-[#44516B] hover:bg-subtle hover:text-ink',
-            ].join(' ')}
-          >
-            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
-            <span>{label}</span>
-          </button>
-        ))}
+        {navItems.map(({ label, icon: Icon, to }) =>
+          to ? (
+            <NavLink
+              key={label}
+              to={to}
+              end={to === '/'}
+              className={({ isActive }) =>
+                [
+                  'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
+                  isActive
+                    ? 'bg-brand-soft text-brand'
+                    : 'text-[#44516B] hover:bg-subtle hover:text-ink',
+                ].join(' ')
+              }
+            >
+              <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+              <span>{label}</span>
+            </NavLink>
+          ) : (
+            <button
+              key={label}
+              type="button"
+              className="ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium text-[#44516B] hover:bg-subtle hover:text-ink"
+            >
+              <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ),
+        )}
       </nav>
 
       <div className="mt-auto px-6 pb-6 text-[11px] leading-[17px] text-muted">
