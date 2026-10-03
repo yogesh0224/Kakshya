@@ -20,6 +20,13 @@ import { Link } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { teacherHome } from '../data/teacherHome'
 
+const scheduleClassRoutes = {
+  'bca-dbms': 'bca-college-a',
+  'web-tech': 'web-tech-revision',
+  'dbms-tuition': 'dbms-tuition',
+  'c-programming': 'c-programming-tuition',
+}
+
 function PanelHeader({ icon: Icon, title, action }) {
   return (
     <div className="flex h-8 items-center justify-between gap-3">
@@ -302,7 +309,7 @@ function TodaysClassesPanel() {
               </div>
 
               <Link
-                to={isNext ? '/classes/' + item.id + '/start' : '/classes/' + item.id}
+                to={isNext ? '/classes/' + scheduleClassRoutes[item.id] + '/start' : '/classes/' + scheduleClassRoutes[item.id]}
                 className={[
                   'ui-transition focus-ring hidden h-8 items-center justify-center gap-1.5 rounded-control px-3 text-[10.5px] font-semibold sm:inline-flex',
                   isNext
