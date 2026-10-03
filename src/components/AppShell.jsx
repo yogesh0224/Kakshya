@@ -106,7 +106,7 @@ function Topbar({ teacher }) {
 
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
 
-        <div className="hidden items-center rounded-control border border-line bg-surface p-1 sm:flex" aria-label="Language">
+        <div className="hidden items-center rounded-control border border-line bg-surface p-1 sm:flex" role="group" aria-label="Language selection">
           <button type="button" className="focus-ring rounded-[7px] bg-brand-soft px-2.5 py-1.5 text-[12px] font-semibold text-brand">
             EN
           </button>
