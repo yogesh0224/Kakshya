@@ -13,7 +13,7 @@ import {
   Network,
   Plus,
   Search,
-  SlidersHorizontal,
+  Funnel,
   SquareTerminal,
   TriangleAlert,
   UsersRound,
@@ -43,7 +43,7 @@ function PageHeader() {
 
       <button
         type="button"
-        className="ui-transition focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand px-5 text-[13px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong sm:min-w-[150px]"
+        className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[12.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong sm:min-w-[146px]"
       >
         <Plus size={18} strokeWidth={2.1} aria-hidden="true" />
         Create Class
@@ -101,7 +101,7 @@ function FilterBar({ query, setQuery, status, setStatus, subject, setSubject, co
         </div>
 
         <label className="relative">
-          <SlidersHorizontal
+          <Funnel
             size={17}
             strokeWidth={1.8}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#40506A]"
@@ -110,7 +110,7 @@ function FilterBar({ query, setQuery, status, setStatus, subject, setSubject, co
           <select
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
-            className="focus-ring h-10 min-w-[190px] appearance-none rounded-control border border-line bg-surface pl-9 pr-9 text-[12px] font-semibold text-[#34415B] outline-none hover:bg-subtle"
+            className="focus-ring h-10 w-[220px] max-w-full appearance-none rounded-control border border-line bg-surface pl-9 pr-9 text-[12px] font-semibold text-[#34415B] outline-none hover:bg-subtle"
             aria-label="Filter by subject"
           >
             {classesPage.subjects.map((item) => (
@@ -152,8 +152,8 @@ function ClassIcon({ type, archived }) {
           : 'bg-[#EAF3FF] text-brand'
 
   return (
-    <span className={['grid h-[64px] w-[64px] shrink-0 place-items-center rounded-[13px]', tone].join(' ')}>
-      <Icon size={29} strokeWidth={1.75} aria-hidden="true" />
+    <span className={['grid h-[58px] w-[58px] shrink-0 place-items-center rounded-[13px]', tone].join(' ')}>
+      <Icon size={26} strokeWidth={1.75} aria-hidden="true" />
     </span>
   )
 }
@@ -165,7 +165,7 @@ function ClassIdentity({ item }) {
       <div className="min-w-0">
         <h2
           className={[
-            'truncate text-[18px] font-semibold leading-6 tracking-[-0.02em]',
+            'truncate text-[17px] font-semibold leading-6 tracking-[-0.02em]',
             item.archived ? 'text-[#58657A]' : 'text-ink',
           ].join(' ')}
         >
@@ -314,7 +314,7 @@ function ClassRow({ item }) {
   return (
     <article
       className={[
-        'grid gap-4 rounded-panel border px-4 py-3.5 shadow-panel transition-colors xl:grid-cols-[minmax(360px,1.35fr)_minmax(250px,.82fr)_auto] xl:items-center',
+        'grid gap-4 rounded-panel border px-4 py-3 shadow-panel transition-colors xl:grid-cols-[minmax(360px,1.35fr)_minmax(250px,.82fr)_auto] xl:items-center',
         live
           ? 'border-success/25 bg-success-soft/40'
           : archived
@@ -328,7 +328,7 @@ function ClassRow({ item }) {
         <ClassState item={item} />
       </div>
 
-      <div className="flex items-center justify-between gap-2 xl:justify-end">
+      <div className="flex items-center justify-between gap-2 border-t border-line pt-3 xl:justify-end xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
         <RowAction item={item} />
         <button
           type="button"
