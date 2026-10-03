@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Archive,
   CalendarDays,
@@ -23,6 +24,7 @@ import {
 import AppShell from '../components/AppShell'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
+import { getCreatedClasses } from '../lib/localClasses'
 
 const filterOptions = [
   { id: 'all', label: 'All Classes' },
@@ -41,13 +43,13 @@ function PageHeader() {
         <p className="mt-0.5 text-[12.5px] leading-5 text-muted">{classesPage.subtitle}</p>
       </div>
 
-      <button
-        type="button"
+      <Link
+        to="/classes/new"
         className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[12.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong sm:min-w-[146px]"
       >
         <Plus size={18} strokeWidth={2.1} aria-hidden="true" />
         Create Class
-      </button>
+      </Link>
     </div>
   )
 }
@@ -250,6 +252,20 @@ function SetupState({ item }) {
   )
 }
 
+function NoScheduleState() {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-start gap-2.5">
+        <CalendarDays size={18} strokeWidth={1.8} className="mt-0.5 shrink-0 text-[#203761]" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="text-[12px] font-semibold leading-4 text-ink">No schedule yet</p>
+          <p className="mt-1 text-[10.5px] leading-[15px] text-muted">Open the class whenever you are ready to teach.</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function ArchivedState({ item }) {
   return (
     <div className="min-w-0">
@@ -269,6 +285,7 @@ function ClassState({ item }) {
   if (item.state === 'live') return <LiveState item={item} />
   if (item.state === 'upcoming') return <UpcomingState item={item} />
   if (item.state === 'setup') return <SetupState item={item} />
+  if (item.state === 'noSchedule') return <NoScheduleState />
   return <ArchivedState item={item} />
 }
 
@@ -352,20 +369,26 @@ function EmptyClasses() {
 }
 
 function ClassesPage() {
+  const location = useLocation()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [subject, setSubject] = useState('All Subjects')
 
+  const allClasses = useMemo(
+    () => [...getCreatedClasses(), ...classesPage.classes],
+    [],
+  )
+
   const counts = useMemo(() => {
-    const all = classesPage.classes.length
-    const archived = classesPage.classes.filter((item) => item.archived).length
+    const all = allClasses.length
+    const archived = allClasses.filter((item) => item.archived).length
     return { all, active: all - archived, archived }
-  }, [])
+  }, [allClasses])
 
   const filteredClasses = useMemo(() => {
     const normalized = query.trim().toLowerCase()
 
-    return classesPage.classes.filter((item) => {
+    return allClasses.filter((item) => {
       const matchesStatus =
         status === 'all' ||
         (status === 'active' && !item.archived) ||
@@ -382,12 +405,23 @@ function ClassesPage() {
 
       return matchesStatus && matchesSubject && matchesQuery
     })
-  }, [query, status, subject])
+  }, [allClasses, query, status, subject])
 
   return (
     <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
       <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <PageHeader />
+
+        {location.state?.createdClass ? (
+          <div
+            role="status"
+            className="mt-4 flex items-center justify-between gap-3 rounded-row border border-success/20 bg-success-soft px-3.5 py-2.5"
+          >
+            <p className="text-[11.5px] font-medium text-success-strong">
+              {location.state.createdClass} was created. Open it whenever you are ready.
+            </p>
+          </div>
+        ) : null}
 
         <FilterBar
           query={query}
