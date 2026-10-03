@@ -275,7 +275,7 @@ function AnnouncementPanel({ announcement }) {
   )
 }
 
-function ResourcesPanel({ resources }) {
+function ResourcesPanel({ resources, classId }) {
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-center justify-between gap-3">
@@ -283,9 +283,12 @@ function ResourcesPanel({ resources }) {
           <FileText size={18} strokeWidth={1.8} className="text-[#1C3158]" aria-hidden="true" />
           <h2 className="text-[14px] font-semibold text-ink">Class Resources</h2>
         </div>
-        <button type="button" className="focus-ring rounded-[7px] px-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft">
+        <Link
+          to={'/classes/' + classId + '/resources'}
+          className="focus-ring rounded-[7px] px-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
+        >
           View all resources
-        </button>
+        </Link>
       </div>
 
       <div className="mt-3 divide-y divide-line">
@@ -488,7 +491,7 @@ function ClassOverviewPage() {
           <div className="space-y-3.5">
             <NextClassPanel item={item} />
             <AnnouncementPanel announcement={item.announcement} />
-            <ResourcesPanel resources={item.resources} />
+            <ResourcesPanel resources={item.resources} classId={item.id} />
           </div>
 
           <div className="space-y-3.5">
