@@ -15,10 +15,12 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import AppShell from '../components/AppShell'
+import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { getCreatedClasses } from '../lib/localClasses'
+import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 function resolveClass(classId) {
   const detailed = classOverviewData[classId]
@@ -193,7 +195,7 @@ function NextClassPanel({ item }) {
       </div>
 
       <div className="p-4">
-        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_210px] md:items-center">
+        <div>
           <div className="flex min-w-0 items-center gap-4">
             <span className="grid h-[64px] w-[64px] shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
               <Database size={29} strokeWidth={1.7} aria-hidden="true" />
@@ -214,13 +216,6 @@ function NextClassPanel({ item }) {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="ui-transition focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-success px-4 text-[13px] font-semibold text-white shadow-start hover:bg-success-strong"
-          >
-            <Video size={17} strokeWidth={2} aria-hidden="true" />
-            Start Class
-          </button>
         </div>
 
         <button
@@ -280,7 +275,7 @@ function AnnouncementPanel({ announcement }) {
   )
 }
 
-function ResourcesPanel({ resources }) {
+function ResourcesPanel({ resources, classId }) {
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-center justify-between gap-3">
@@ -288,9 +283,12 @@ function ResourcesPanel({ resources }) {
           <FileText size={18} strokeWidth={1.8} className="text-[#1C3158]" aria-hidden="true" />
           <h2 className="text-[14px] font-semibold text-ink">Class Resources</h2>
         </div>
-        <button type="button" className="focus-ring rounded-[7px] px-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft">
+        <Link
+          to={'/classes/' + classId + '/resources'}
+          className="focus-ring rounded-[7px] px-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
+        >
           View all resources
-        </button>
+        </Link>
       </div>
 
       <div className="mt-3 divide-y divide-line">
@@ -482,18 +480,18 @@ function ActivityPanel({ items }) {
 
 function ClassOverviewPage() {
   const { classId } = useParams()
-  const item = resolveClass(classId)
+  const item = resolveClassWorkspace(classId)
 
   return (
     <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
-      <ClassHeader item={item} />
+      <ClassWorkspaceHeader item={item} />
 
       <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.78fr)_minmax(300px,.88fr)] xl:items-start">
           <div className="space-y-3.5">
             <NextClassPanel item={item} />
             <AnnouncementPanel announcement={item.announcement} />
-            <ResourcesPanel resources={item.resources} />
+            <ResourcesPanel resources={item.resources} classId={item.id} />
           </div>
 
           <div className="space-y-3.5">
