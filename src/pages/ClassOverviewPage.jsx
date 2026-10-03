@@ -382,9 +382,12 @@ function StudentsPanel({ item }) {
           <UsersRound size={18} strokeWidth={1.8} className="text-[#1C3158]" aria-hidden="true" />
           <h2 className="text-[14px] font-semibold text-ink">Students</h2>
         </div>
-        <button type="button" className="focus-ring rounded-[7px] px-1 text-[11px] font-semibold text-brand hover:bg-brand-soft">
+        <Link
+          to={'/classes/' + item.id + '/students'}
+          className="focus-ring rounded-[7px] px-1 text-[11px] font-semibold text-brand hover:bg-brand-soft"
+        >
           View all
-        </button>
+        </Link>
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-3">
@@ -417,13 +420,13 @@ function StudentsPanel({ item }) {
         </div>
       </div>
 
-      <button
-        type="button"
+      <Link
+        to={'/classes/' + item.id + '/students'}
         className="ui-transition focus-ring mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-control border border-brand/20 bg-brand-soft/40 px-3 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
       >
         <Plus size={16} strokeWidth={2} aria-hidden="true" />
         Invite Students
-      </button>
+      </Link>
     </section>
   )
 }
