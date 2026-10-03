@@ -1,6 +1,5 @@
 import {
-  ArrowRight,
-  BookOpenCheck,
+  BookOpen,
   CalendarDays,
   Check,
   ChevronRight,
@@ -14,18 +13,18 @@ import {
   Laptop,
   MoreHorizontal,
   Presentation,
-  TerminalSquare,
+  SquareTerminal,
   UsersRound,
   Video,
 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import { teacherHome } from '../data/teacherHome'
 
-function SectionHeader({ title, subtitle, action }) {
+function SectionHeader({ id, title, subtitle, action }) {
   return (
     <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="text-[17px] font-semibold leading-6 tracking-[-0.018em] text-ink">{title}</h2>
+        <h2 id={id} className="text-[17px] font-semibold leading-6 tracking-[-0.018em] text-ink">{title}</h2>
         {subtitle ? <p className="mt-0.5 text-[12px] leading-4 text-muted">{subtitle}</p> : null}
       </div>
       {action ? (
@@ -123,7 +122,7 @@ function NextClassCard() {
             className="ui-transition focus-ring mt-5 flex w-full items-center gap-3 rounded-row border border-line bg-subtle px-4 py-3 text-left hover:border-brand/25 hover:bg-brand-soft/40"
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-surface text-brand">
-              <BookOpenCheck size={18} strokeWidth={1.8} aria-hidden="true" />
+              <BookOpen size={18} strokeWidth={1.8} aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
@@ -212,6 +211,7 @@ function PreparedResources() {
       className="rounded-panel border border-line bg-surface p-5 shadow-panel"
     >
       <SectionHeader
+        id="prepared-resources-title"
         title="Prepared resources"
         subtitle="Ready for DBMS Tuition"
         action="View all"
@@ -280,7 +280,7 @@ function ScheduleCard() {
       className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel"
     >
       <div className="px-5 pt-5">
-        <SectionHeader title="Today’s schedule" subtitle="Classes and teaching sessions" action="View day" />
+        <SectionHeader id="schedule-title" title="Today’s schedule" subtitle="Classes and teaching sessions" action="View day" />
       </div>
 
       <div className="mt-3 px-3 pb-3">
@@ -335,7 +335,7 @@ function AttentionCard() {
       aria-labelledby="attention-title"
       className="rounded-panel border border-line bg-surface p-5 shadow-panel"
     >
-      <SectionHeader title="Needs attention" subtitle="Only items requiring action" />
+      <SectionHeader id="attention-title" title="Needs attention" subtitle="Only items requiring action" />
 
       <div className="mt-4 divide-y divide-line">
         {teacherHome.attention.map((item) => {
@@ -373,7 +373,7 @@ function ClassIcon({ type }) {
     database: Database,
     laptop: Laptop,
     code: Code2,
-    terminal: TerminalSquare,
+    terminal: SquareTerminal,
   }
   const Icon = iconMap[type] || Database
 
@@ -390,7 +390,7 @@ function ClassesStrip() {
       aria-labelledby="your-classes-title"
       className="rounded-panel border border-line bg-surface p-5 shadow-panel"
     >
-      <SectionHeader title="Your classes" subtitle="Quick access to active teaching spaces" action="Manage classes" />
+      <SectionHeader id="your-classes-title" title="Your classes" subtitle="Quick access to active teaching spaces" action="Manage classes" />
 
       <div className="mt-4 grid gap-2 md:grid-cols-2 2xl:grid-cols-4">
         {teacherHome.classes.map((item, index) => (
