@@ -120,7 +120,7 @@ ol {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
-h1:focus:not(:focus-visible),
+h1:focus,
 main:focus {
   outline: none;
 }

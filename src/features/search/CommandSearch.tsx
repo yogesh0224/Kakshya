@@ -7,9 +7,11 @@ import { useTeachingDay, useWorkspaceHref } from "../../app/workspace";
 export function CommandSearch({
   open,
   onClose,
+  returnFocus,
 }: {
   open: boolean;
   onClose: () => void;
+  returnFocus?: HTMLElement | null;
 }) {
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -42,7 +44,12 @@ export function CommandSearch({
       .includes(search.toLowerCase().trim()),
   );
   return (
-    <Dialog open={open} onClose={onClose} title="Search your workspace">
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Search your workspace"
+      returnFocus={returnFocus}
+    >
       <label className="search-field">
         <Search size={18} aria-hidden="true" />
         <input

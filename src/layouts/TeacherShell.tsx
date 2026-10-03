@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   NavLink,
@@ -30,6 +30,7 @@ const navigation = [
 export function TeacherShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchOrigin = useRef<HTMLElement | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -44,7 +45,14 @@ export function TeacherShell() {
     const shortcut = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setSearchOpen((value) => !value);
+        setSearchOpen((value) => {
+          if (!value)
+            searchOrigin.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+          return !value;
+        });
       }
     };
     window.addEventListener("keydown", shortcut);
@@ -119,7 +127,10 @@ export function TeacherShell() {
             className="search-trigger"
             variant="ghost"
             aria-label="Search your workspace"
-            onClick={() => setSearchOpen(true)}
+            onClick={(event) => {
+              searchOrigin.current = event.currentTarget;
+              setSearchOpen(true);
+            }}
           >
             <Search size={18} aria-hidden="true" />
             <span>Search your workspace</span>
@@ -203,7 +214,11 @@ export function TeacherShell() {
           <X size={16} /> Close navigation
         </Button>
       </Dialog>
-      <CommandSearch open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <CommandSearch
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        returnFocus={searchOrigin.current}
+      />
       <Dialog
         open={helpOpen}
         onClose={() => setHelpOpen(false)}

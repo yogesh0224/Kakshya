@@ -112,19 +112,32 @@ export function Dialog({
   onClose,
   title,
   children,
+  returnFocus: focusOrigin,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  returnFocus?: HTMLElement | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
-    if (open && !dialog?.open) dialog?.showModal();
-    if (!open && dialog?.open) dialog.close();
+    if (!open || !dialog) return;
+    const returnFocus =
+      focusOrigin ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null);
+    const openingUrl = window.location.href;
+    if (!dialog.open) dialog.showModal();
     return () => {
-      if (dialog?.open) dialog.close();
+      if (dialog.open) dialog.close();
+      // Explicit restoration also covers Escape and asynchronous content updates.
+      // A route change owns focus itself; do not steal it back into the old page.
+      if (window.location.href === openingUrl && returnFocus?.isConnected) {
+        returnFocus.focus({ preventScroll: true });
+      }
     };
   }, [open]);
   return (
@@ -132,7 +145,10 @@ export function Dialog({
       ref={ref}
       className="dialog"
       aria-label={title}
-      onCancel={onClose}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
