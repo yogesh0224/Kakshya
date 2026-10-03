@@ -21,7 +21,7 @@ import { teacherHome } from '../data/teacherHome'
 
 function PanelHeader({ icon: Icon, title, action }) {
   return (
-    <div className="flex h-9 items-center justify-between gap-3">
+    <div className="flex h-8 items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2.5">
         {Icon ? <Icon size={18} strokeWidth={1.8} className="shrink-0 text-[#1C3158]" aria-hidden="true" /> : null}
         <h2 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.015em] text-ink">
@@ -60,9 +60,9 @@ function NextClassPanel() {
   return (
     <section
       aria-labelledby="next-class-title"
-      className="overflow-hidden rounded-panel border border-success/35 bg-surface shadow-panel"
+      className="overflow-hidden rounded-panel border border-success/30 bg-surface shadow-panel"
     >
-      <div className="flex h-[48px] items-center justify-between border-b border-success/20 bg-success-soft/60 px-4.5">
+      <div className="flex h-[48px] items-center justify-between border-b border-success/20 bg-success-soft/60 px-[18px]">
         <div className="flex items-center gap-2.5">
           <CalendarDays size={18} strokeWidth={1.9} className="text-success" aria-hidden="true" />
           <h2 id="next-class-title" className="text-[15px] font-semibold text-ink">
@@ -75,7 +75,7 @@ function NextClassPanel() {
         </span>
       </div>
 
-      <div className="px-4.5 py-4">
+      <div className="px-[18px] py-4">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
           <div className="flex min-w-0 items-center gap-4">
             <div className="grid h-[70px] w-[70px] shrink-0 place-items-center rounded-[13px] bg-brand-soft text-brand">
@@ -156,7 +156,7 @@ function AttentionPanel() {
             <button
               key={item.id}
               type="button"
-              className="ui-transition focus-ring flex min-h-[74px] w-full items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:bg-subtle"
+              className="ui-transition focus-ring flex min-h-[68px] w-full items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:bg-subtle"
             >
               <span
                 className={[
@@ -184,7 +184,7 @@ function AttentionPanel() {
 function ResourceArtwork({ type }) {
   if (type === 'pdf') {
     return (
-      <span className="relative grid h-[54px] w-[58px] shrink-0 place-items-end overflow-hidden rounded-[8px] bg-[#FDE9E7] pb-2" aria-hidden="true">
+      <span className="relative grid h-[48px] w-[54px] shrink-0 place-items-end overflow-hidden rounded-[8px] bg-[#FDE9E7] pb-2" aria-hidden="true">
         <span className="absolute left-[12px] top-[8px] h-[38px] w-[32px] rounded-[5px] bg-danger" />
         <span className="absolute right-[10px] top-[8px] h-[12px] w-[12px] bg-[#FFC9C5] [clip-path:polygon(0_0,100%_100%,0_100%)]" />
         <span className="relative z-10 text-[11px] font-semibold text-white">PDF</span>
@@ -194,7 +194,7 @@ function ResourceArtwork({ type }) {
 
   if (type === 'slides') {
     return (
-      <span className="relative grid h-[54px] w-[58px] shrink-0 place-items-center overflow-hidden rounded-[8px] bg-[#FFF0E6]" aria-hidden="true">
+      <span className="relative grid h-[48px] w-[54px] shrink-0 place-items-center overflow-hidden rounded-[8px] bg-[#FFF0E6]" aria-hidden="true">
         <span className="grid h-[38px] w-[32px] place-items-center rounded-[5px] bg-[#F05B2B] text-[18px] font-semibold text-white">
           P
         </span>
@@ -203,7 +203,7 @@ function ResourceArtwork({ type }) {
   }
 
   return (
-    <span className="relative h-[54px] w-[78px] shrink-0 overflow-hidden rounded-[8px] border border-line bg-[#F7FAFF]" aria-hidden="true">
+    <span className="relative h-[48px] w-[72px] shrink-0 overflow-hidden rounded-[8px] border border-line bg-[#F7FAFF]" aria-hidden="true">
       <span className="absolute left-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/45 bg-white" />
       <span className="absolute right-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/45 bg-white" />
       <span className="absolute bottom-[7px] left-1/2 h-[17px] w-[26px] -translate-x-1/2 rounded-[2px] border border-brand/45 bg-white" />
@@ -217,16 +217,16 @@ function QuickResourcesPanel() {
   return (
     <section
       aria-labelledby="quick-resources-title"
-      className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel"
+      className="rounded-panel border border-line bg-surface px-4 py-3 shadow-panel"
     >
       <PanelHeader icon={FileText} title="Quick Resources" action="View all" />
 
-      <div className="mt-2.5 grid gap-2.5 md:grid-cols-3">
+      <div className="mt-2 grid gap-2.5 md:grid-cols-3">
         {teacherHome.resources.map((resource) => (
           <button
             key={resource.id}
             type="button"
-            className="ui-transition focus-ring flex min-h-[80px] items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:border-brand/25 hover:bg-subtle"
+            className="ui-transition focus-ring flex min-h-[70px] items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:border-brand/25 hover:bg-subtle"
           >
             <ResourceArtwork type={resource.artwork} />
             <span className="min-w-0 flex-1">
@@ -270,7 +270,7 @@ function TodaysClassesPanel() {
   return (
     <section
       aria-labelledby="today-classes-title"
-      className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel"
+      className="rounded-panel border border-line bg-surface px-4 py-3 shadow-panel"
     >
       <PanelHeader icon={CalendarDays} title="Today’s Classes" action="View all classes" />
 
@@ -282,8 +282,8 @@ function TodaysClassesPanel() {
             <div
               key={item.id}
               className={[
-                'grid min-h-[55px] grid-cols-[40px_minmax(0,1.3fr)_132px_118px_28px] items-center gap-2.5 px-1.5',
-                isNext ? 'rounded-row bg-success-soft/65' : '',
+                'grid min-h-[51px] grid-cols-[40px_minmax(0,1.3fr)_132px_118px_28px] items-center gap-2.5 px-1.5',
+                isNext ? 'rounded-row bg-success-soft/60' : '',
               ].join(' ')}
             >
               <ClassTypeIcon type={item.icon} />
@@ -332,16 +332,16 @@ function RecentClassesPanel() {
   return (
     <section
       aria-labelledby="recent-classes-title"
-      className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel"
+      className="rounded-panel border border-line bg-surface px-4 py-3 shadow-panel"
     >
-      <PanelHeader icon={Presentation} title="Recent Classes" action="View all" />
+      <PanelHeader icon={Clock3} title="Recent Classes" action="View all" />
 
       <div className="mt-2 divide-y divide-line">
         {teacherHome.recentClasses.map((item) => (
           <button
             key={item.id}
             type="button"
-            className="ui-transition focus-ring flex min-h-[55px] w-full items-center gap-3 px-1 py-1.5 text-left hover:bg-subtle"
+            className="ui-transition focus-ring flex min-h-[51px] w-full items-center gap-3 px-1 py-1.5 text-left hover:bg-subtle"
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-success-soft text-success">
               <Check size={16} strokeWidth={2.1} aria-hidden="true" />
