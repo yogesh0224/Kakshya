@@ -143,7 +143,7 @@ function ClassesUsing({ classes }) {
   )
 }
 
-function PreviewPanel({ item, shareOpen, setShareOpen }) {
+function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
       <div className="flex items-start justify-between gap-3">
@@ -223,6 +223,7 @@ function PreviewPanel({ item, shareOpen, setShareOpen }) {
                   <button
                     key={className}
                     type="button"
+                    onClick={() => onShareClass(className)}
                     className="focus-ring flex h-8 w-full items-center justify-between rounded-[7px] bg-surface px-2.5 text-left text-[10px] font-medium text-[#42516A] hover:bg-subtle"
                   >
                     <span className="truncate">{className}</span>
@@ -237,6 +238,70 @@ function PreviewPanel({ item, shareOpen, setShareOpen }) {
   )
 }
 
+
+function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/25 px-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="add-link-title"
+        className="w-full max-w-[460px] rounded-panel border border-line bg-surface p-4 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
+      >
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Library resource</p>
+          <h2 id="add-link-title" className="mt-1 text-[18px] font-semibold text-ink">Add Link</h2>
+          <p className="mt-1 text-[10.5px] leading-4 text-muted">Save a web resource so you can reuse it across classes.</p>
+        </div>
+
+        <div className="mt-4">
+          <label htmlFor="link-title" className="mb-1.5 block text-[11px] font-semibold text-ink">Resource name</label>
+          <input
+            id="link-title"
+            type="text"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="e.g. SQL Practice Playground"
+            className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[11.5px] outline-none placeholder:text-muted"
+            autoFocus
+          />
+        </div>
+
+        <div className="mt-3">
+          <label htmlFor="link-url" className="mb-1.5 block text-[11px] font-semibold text-ink">URL</label>
+          <input
+            id="link-url"
+            type="url"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://"
+            className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[11.5px] outline-none placeholder:text-muted"
+          />
+        </div>
+
+        <div className="mt-4 grid grid-cols-[1fr_120px] gap-2">
+          <button
+            type="button"
+            onClick={onAdd}
+            className="focus-ring h-10 rounded-control bg-brand text-[11.5px] font-semibold text-white hover:bg-brand-strong"
+          >
+            Add to Library
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="focus-ring h-10 rounded-control border border-line text-[11.5px] font-semibold text-[#42516A] hover:bg-subtle"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function LibraryPage() {
   const fileInputRef = useRef(null)
   const [resources, setResources] = useState(libraryData.resources)
@@ -244,6 +309,9 @@ function LibraryPage() {
   const [filter, setFilter] = useState('all')
   const [selectedId, setSelectedId] = useState(libraryData.resources[0].id)
   const [shareOpen, setShareOpen] = useState(false)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [linkTitle, setLinkTitle] = useState('')
+  const [linkUrl, setLinkUrl] = useState('')
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -266,7 +334,7 @@ function LibraryPage() {
     })
   }, [resources, query, filter])
 
-  const selected = resources.find((item) => item.id === selectedId) || filtered[0] || resources[0]
+  const selected = filtered.find((item) => item.id === selectedId) || filtered[0] || resources.find((item) => item.id === selectedId) || resources[0]
 
   function handleUpload(event) {
     const file = event.target.files?.[0]
@@ -300,6 +368,46 @@ function LibraryPage() {
     event.target.value = ''
   }
 
+
+  function handleAddLink() {
+    const name = linkTitle.trim()
+    const url = linkUrl.trim()
+
+    if (!name || !url) return
+
+    const linked = {
+      id: 'link-' + Date.now(),
+      name,
+      type: 'link',
+      typeLabel: 'Link',
+      size: 'External',
+      subject: 'Unassigned',
+      lastUsed: 'Not presented yet',
+      usedInLive: false,
+      classes: [],
+      added: 'Today',
+      detail: url,
+    }
+
+    setResources((current) => [linked, ...current])
+    setSelectedId(linked.id)
+    setFilter('all')
+    setLinkTitle('')
+    setLinkUrl('')
+    setLinkOpen(false)
+  }
+
+  function shareSelectedToClass(className) {
+    setResources((current) =>
+      current.map((resource) =>
+        resource.id === selected.id && !resource.classes.includes(className)
+          ? { ...resource, classes: [...resource.classes, className] }
+          : resource,
+      ),
+    )
+    setShareOpen(false)
+  }
+
   return (
     <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
       <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
@@ -313,6 +421,7 @@ function LibraryPage() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => setLinkOpen(true)}
               className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[11.5px] font-semibold text-brand hover:bg-subtle"
             >
               <Link2 size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -412,9 +521,28 @@ function LibraryPage() {
             )}
           </section>
 
-          <PreviewPanel item={selected} shareOpen={shareOpen} setShareOpen={setShareOpen} />
+          <PreviewPanel
+            item={selected}
+            shareOpen={shareOpen}
+            setShareOpen={setShareOpen}
+            onShareClass={shareSelectedToClass}
+          />
         </div>
       </div>
+
+      <AddLinkModal
+        open={linkOpen}
+        title={linkTitle}
+        url={linkUrl}
+        setTitle={setLinkTitle}
+        setUrl={setLinkUrl}
+        onClose={() => {
+          setLinkOpen(false)
+          setLinkTitle('')
+          setLinkUrl('')
+        }}
+        onAdd={handleAddLink}
+      />
     </AppShell>
   )
 }
