@@ -44,11 +44,11 @@ button {
 @media (prefers-reduced-motion: no-preference) {
   .ui-transition {
     transition:
-      background-color 160ms ease,
-      border-color 160ms ease,
-      color 160ms ease,
-      box-shadow 160ms ease,
-      transform 160ms ease;
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease,
+      transform 150ms ease;
   }
 
   .ui-transition:hover {
