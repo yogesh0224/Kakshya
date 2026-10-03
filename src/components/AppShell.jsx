@@ -18,8 +18,8 @@ const navItems = [
 
 function Sidebar() {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)]">
-      <div className="flex h-[72px] items-center px-6">
+    <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
+      <div className="flex h-[64px] items-center px-6">
         <BrandMark />
       </div>
 
@@ -52,7 +52,7 @@ function Sidebar() {
 
 function Topbar({ teacher, dateLabel }) {
   return (
-    <header className="flex h-[72px] items-center border-b border-line bg-surface px-5 sm:px-6 lg:px-8 xl:px-9">
+    <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface/96 px-5 backdrop-blur sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
       <div className="lg:hidden">
         <BrandMark />
       </div>
@@ -122,7 +122,7 @@ function Topbar({ teacher, dateLabel }) {
 function AppShell({ teacher, dateLabel, children }) {
   return (
     <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
-      <div className="mx-auto flex min-h-screen max-w-[1720px] overflow-hidden bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
+      <div className="mx-auto flex min-h-screen max-w-[1720px] bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
         <Sidebar />
         <main className="min-w-0 flex-1 bg-[#F8FAFD]">
           <Topbar teacher={teacher} dateLabel={dateLabel} />

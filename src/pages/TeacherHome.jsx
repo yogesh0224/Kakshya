@@ -44,9 +44,9 @@ function PageIntro() {
   const { intro } = teacherHome
 
   return (
-    <div className="mb-3.5">
+    <div className="mb-3">
       <p className="text-[11.5px] font-medium leading-4 text-muted">{intro.eyebrow}</p>
-      <h1 className="mt-0.5 text-[27px] font-semibold leading-[34px] tracking-[-0.035em] text-ink">
+      <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
         {intro.title}
       </h1>
       <p className="mt-0.5 text-[12.5px] leading-5 text-muted">{intro.subtitle}</p>
@@ -62,7 +62,7 @@ function NextClassPanel() {
       aria-labelledby="next-class-title"
       className="overflow-hidden rounded-panel border border-success/30 bg-surface shadow-panel"
     >
-      <div className="flex h-[48px] items-center justify-between border-b border-success/20 bg-success-soft/60 px-[18px]">
+      <div className="flex h-[44px] items-center justify-between border-b border-success/20 bg-success-soft/60 px-[18px]">
         <div className="flex items-center gap-2.5">
           <CalendarDays size={18} strokeWidth={1.9} className="text-success" aria-hidden="true" />
           <h2 id="next-class-title" className="text-[15px] font-semibold text-ink">
@@ -75,11 +75,11 @@ function NextClassPanel() {
         </span>
       </div>
 
-      <div className="px-[18px] py-4">
+      <div className="px-[18px] py-3.5">
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
           <div className="flex min-w-0 items-center gap-4">
-            <div className="grid h-[70px] w-[70px] shrink-0 place-items-center rounded-[13px] bg-brand-soft text-brand">
-              <Database size={31} strokeWidth={1.7} aria-hidden="true" />
+            <div className="grid h-[64px] w-[64px] shrink-0 place-items-center rounded-[13px] bg-brand-soft text-brand">
+              <Database size={29} strokeWidth={1.7} aria-hidden="true" />
             </div>
 
             <div className="min-w-0">
@@ -109,7 +109,7 @@ function NextClassPanel() {
 
           <button
             type="button"
-            className="ui-transition focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2 rounded-control bg-success px-4 text-[14px] font-semibold text-white shadow-start hover:bg-success-strong"
+            className="ui-transition focus-ring inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-control bg-success px-4 text-[14px] font-semibold text-white shadow-start hover:bg-success-strong"
           >
             <Video size={18} strokeWidth={2} aria-hidden="true" />
             Start Class
@@ -118,7 +118,7 @@ function NextClassPanel() {
 
         <button
           type="button"
-          className="ui-transition focus-ring mt-3 flex h-[43px] w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3.5 text-left hover:bg-brand-soft/40"
+          className="ui-transition focus-ring mt-2.5 flex h-[40px] w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3.5 text-left hover:bg-brand-soft/40"
         >
           <BookOpen size={16} strokeWidth={1.8} className="shrink-0 text-[#5B6780]" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">
@@ -138,7 +138,7 @@ function AttentionPanel() {
   return (
     <section
       aria-labelledby="attention-title"
-      className="rounded-panel border border-line bg-surface p-4 shadow-panel"
+      className="rounded-panel border border-line bg-surface p-3.5 shadow-panel"
     >
       <div className="mb-2.5 flex items-center gap-2.5">
         <TriangleAlert size={20} strokeWidth={1.9} className="text-attention" aria-hidden="true" />
@@ -156,7 +156,7 @@ function AttentionPanel() {
             <button
               key={item.id}
               type="button"
-              className="ui-transition focus-ring flex min-h-[68px] w-full items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:bg-subtle"
+              className="ui-transition focus-ring flex min-h-[62px] w-full items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:bg-subtle"
             >
               <span
                 className={[
@@ -217,7 +217,7 @@ function QuickResourcesPanel() {
   return (
     <section
       aria-labelledby="quick-resources-title"
-      className="rounded-panel border border-line bg-surface px-4 py-3 shadow-panel"
+      className="rounded-panel border border-line bg-surface px-4 py-2.5 shadow-panel"
     >
       <PanelHeader icon={FileText} title="Quick Resources" action="View all" />
 
@@ -226,7 +226,7 @@ function QuickResourcesPanel() {
           <button
             key={resource.id}
             type="button"
-            className="ui-transition focus-ring flex min-h-[70px] items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:border-brand/25 hover:bg-subtle"
+            className="ui-transition focus-ring flex min-h-[64px] items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:border-brand/25 hover:bg-subtle"
           >
             <ResourceArtwork type={resource.artwork} />
             <span className="min-w-0 flex-1">
@@ -270,7 +270,7 @@ function TodaysClassesPanel() {
   return (
     <section
       aria-labelledby="today-classes-title"
-      className="rounded-panel border border-line bg-surface px-4 py-3 shadow-panel"
+      className="rounded-panel border border-line bg-surface px-4 py-2.5 shadow-panel"
     >
       <PanelHeader icon={CalendarDays} title="Today’s Classes" action="View all classes" />
 
@@ -282,7 +282,7 @@ function TodaysClassesPanel() {
             <div
               key={item.id}
               className={[
-                'grid min-h-[51px] grid-cols-[40px_minmax(0,1.3fr)_132px_118px_28px] items-center gap-2.5 px-1.5',
+                'grid min-h-[48px] grid-cols-[40px_minmax(0,1.3fr)_132px_118px_28px] items-center gap-2.5 px-1.5',
                 isNext ? 'rounded-row bg-success-soft/60' : '',
               ].join(' ')}
             >
@@ -332,7 +332,7 @@ function RecentClassesPanel() {
   return (
     <section
       aria-labelledby="recent-classes-title"
-      className="rounded-panel border border-line bg-surface px-4 py-3 shadow-panel"
+      className="rounded-panel border border-line bg-surface px-4 py-2.5 shadow-panel"
     >
       <PanelHeader icon={Clock3} title="Recent Classes" action="View all" />
 
@@ -341,7 +341,7 @@ function RecentClassesPanel() {
           <button
             key={item.id}
             type="button"
-            className="ui-transition focus-ring flex min-h-[51px] w-full items-center gap-3 px-1 py-1.5 text-left hover:bg-subtle"
+            className="ui-transition focus-ring flex min-h-[48px] w-full items-center gap-3 px-1 py-1.5 text-left hover:bg-subtle"
           >
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-success-soft text-success">
               <Check size={16} strokeWidth={2.1} aria-hidden="true" />
@@ -366,16 +366,16 @@ function TeacherHome() {
       <div className="mx-auto max-w-[1500px] px-4 pb-4 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <PageIntro />
 
-        <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.85fr)_minmax(330px,.92fr)]">
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.85fr)_minmax(330px,.92fr)]">
           <NextClassPanel />
           <AttentionPanel />
         </div>
 
-        <div className="mt-3.5">
+        <div className="mt-3">
           <QuickResourcesPanel />
         </div>
 
-        <div className="mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1.75fr)_minmax(310px,.92fr)]">
+        <div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,1.75fr)_minmax(310px,.92fr)]">
           <TodaysClassesPanel />
           <RecentClassesPanel />
         </div>
