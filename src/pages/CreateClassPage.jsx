@@ -1,16 +1,11 @@
 import { useMemo, useState } from 'react'
 import {
-  ArrowLeft,
-  Building2,
   CalendarDays,
   Check,
   ChevronDown,
   Clock3,
   Copy,
   Database,
-  Eye,
-  Info,
-  Link2,
   UsersRound,
   Video,
 } from 'lucide-react'
@@ -85,7 +80,7 @@ function PageHeader() {
         to="/classes"
         className="ui-transition focus-ring inline-flex items-center gap-2 rounded-[7px] text-[12px] font-medium text-[#42516A] hover:text-brand"
       >
-        <ArrowLeft size={17} strokeWidth={1.8} aria-hidden="true" />
+        <span aria-hidden="true">←</span>
         Back to Classes
       </Link>
 
@@ -107,7 +102,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
     <section className="rounded-panel border border-success/25 bg-success-soft/30 p-4 shadow-panel">
       <div className="flex items-center gap-2.5">
         <span className="grid h-8 w-8 place-items-center rounded-full bg-success-soft text-success">
-          <Eye size={17} strokeWidth={1.9} aria-hidden="true" />
+          <Check size={17} strokeWidth={2.1} aria-hidden="true" />
         </span>
         <div>
           <h2 className="text-[17px] font-semibold leading-6 text-ink">Class Preview</h2>
@@ -147,10 +142,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
               {institution.trim() ? (
                 <>
                   <span>·</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Building2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                    {institution.trim()}
-                  </span>
+                  <span>{institution.trim()}</span>
                 </>
               ) : null}
             </p>
@@ -187,7 +179,7 @@ function QrGlyph() {
 
 function JoinMethods() {
   const methods = [
-    { label: 'Class Link', detail: 'Copy and share', icon: Link2 },
+    { label: 'Class Link', detail: 'Copy and share', icon: Copy },
     { label: 'Class Code', detail: 'Students enter code', icon: Copy },
   ]
 
@@ -387,22 +379,14 @@ function CreateClassPage() {
 
             <div className="mt-4">
               <FieldLabel htmlFor="institution" optional>Institution</FieldLabel>
-              <div className="relative">
-                <Building2
-                  size={17}
-                  strokeWidth={1.8}
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-brand"
-                  aria-hidden="true"
-                />
-                <input
-                  id="institution"
-                  type="text"
-                  value={institution}
-                  onChange={(event) => setInstitution(event.target.value)}
-                  placeholder="e.g. Kathmandu Engineering College"
-                  className="focus-ring h-11 w-full rounded-control border border-line bg-surface pl-10 pr-3.5 text-[12.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
-                />
-              </div>
+              <input
+                id="institution"
+                type="text"
+                value={institution}
+                onChange={(event) => setInstitution(event.target.value)}
+                placeholder="e.g. Kathmandu Engineering College"
+                className="focus-ring h-11 w-full rounded-control border border-line bg-surface px-3.5 text-[12.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
+              />
             </div>
 
             <div className="mt-4">
@@ -443,7 +427,12 @@ function CreateClassPage() {
             </div>
 
             <div className="mt-4 flex gap-2.5 rounded-row border border-brand/15 bg-brand-soft/50 p-3">
-              <Info size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+              <span
+                aria-hidden="true"
+                className="mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-brand text-[10px] font-semibold text-white"
+              >
+                i
+              </span>
               <p className="text-[10.5px] leading-[15px] text-[#42516A]">
                 <span className="font-semibold text-brand">Live-class setup and student invitations can wait.</span>
                 {' '}Create the class first, then configure the provider and invite students from the class page.
