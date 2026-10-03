@@ -1,7 +1,6 @@
 import {
   Bell,
   ChevronDown,
-  CircleHelp,
   Home,
   Library,
   Search,
@@ -17,10 +16,10 @@ const navItems = [
   { label: 'Settings', icon: Settings },
 ]
 
-function Sidebar({ teacher }) {
+function Sidebar() {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[208px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
-      <div className="flex h-[72px] items-center px-5">
+    <aside className="hidden min-h-[calc(100vh-24px)] w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+      <div className="flex h-[72px] items-center px-6">
         <BrandMark />
       </div>
 
@@ -31,109 +30,102 @@ function Sidebar({ teacher }) {
             type="button"
             aria-current={active ? 'page' : undefined}
             className={[
-              'ui-transition focus-ring flex h-11 w-full items-center gap-3 rounded-control px-3 text-left text-[14px] font-medium',
+              'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
               active
                 ? 'bg-brand-soft text-brand'
-                : 'text-muted hover:bg-subtle hover:text-ink',
+                : 'text-[#44516B] hover:bg-subtle hover:text-ink',
             ].join(' ')}
           >
-            <Icon size={19} strokeWidth={1.85} aria-hidden="true" />
+            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
             <span>{label}</span>
           </button>
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-line px-3 py-4">
-        <button
-          type="button"
-          className="ui-transition focus-ring flex w-full items-center gap-3 rounded-control p-2.5 text-left hover:bg-subtle"
-        >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-live-chrome text-[12px] font-semibold text-white">
-            {teacher.initials}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-semibold text-ink">{teacher.name}</span>
-            <span className="mt-0.5 block truncate text-[12px] text-muted">{teacher.role}</span>
-          </span>
-          <ChevronDown size={16} className="text-muted" aria-hidden="true" />
-        </button>
+      <div className="mt-auto px-6 pb-6 text-[11px] leading-[17px] text-muted">
+        <p className="font-medium text-[#506079]">Teach &nbsp;·&nbsp; Share &nbsp;·&nbsp; Grow</p>
+        <p className="mt-2">Kakshya<br />for a brighter classroom.</p>
       </div>
     </aside>
   )
 }
 
-function Topbar({ teacher }) {
+function Topbar({ teacher, dateLabel }) {
   return (
-    <header className="sticky top-0 z-40 flex h-[68px] items-center border-b border-line bg-surface/95 px-5 backdrop-blur sm:px-6 lg:px-8 2xl:px-12">
+    <header className="flex h-[72px] items-center border-b border-line bg-surface px-5 sm:px-6 lg:px-8 xl:px-9">
       <div className="lg:hidden">
         <BrandMark />
       </div>
 
-      <label className="relative hidden w-full max-w-[420px] lg:block">
-        <Search
-          size={17}
-          strokeWidth={1.8}
-          className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          aria-label="Search Kakshya"
-          placeholder="Search classes and resources"
-          className="focus-ring h-10 w-full rounded-control border border-line bg-subtle pl-10 pr-4 text-[13px] text-ink outline-none placeholder:text-muted hover:border-line-strong focus:bg-surface"
-        />
-      </label>
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
+        <span className="hidden pr-2 text-[12px] font-medium text-ink sm:inline">
+          {dateLabel}
+        </span>
 
-      <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <span className="hidden h-5 w-px bg-line sm:block" />
+
         <button
           type="button"
-          aria-label="Help"
-          className="ui-transition focus-ring grid h-11 w-11 place-items-center rounded-control text-muted hover:bg-subtle hover:text-ink"
+          aria-label="Search"
+          className="ui-transition focus-ring grid h-10 w-10 place-items-center rounded-control text-[#34415B] hover:bg-subtle"
         >
-          <CircleHelp size={19} strokeWidth={1.8} />
+          <Search size={19} strokeWidth={1.8} />
         </button>
 
         <button
           type="button"
           aria-label="Notifications, 3 unread"
-          className="ui-transition focus-ring relative grid h-11 w-11 place-items-center rounded-control text-muted hover:bg-subtle hover:text-ink"
+          className="ui-transition focus-ring relative grid h-10 w-10 place-items-center rounded-control text-[#34415B] hover:bg-subtle"
         >
           <Bell size={19} strokeWidth={1.8} />
-          <span className="absolute right-2 top-2 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-none text-white">
+          <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-none text-white">
             3
           </span>
         </button>
 
-        <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
+        <span className="hidden h-5 w-px bg-line sm:block" />
 
-        <div className="hidden items-center rounded-control border border-line bg-surface p-1 sm:flex" role="group" aria-label="Language selection">
-          <button type="button" className="focus-ring rounded-[7px] bg-brand-soft px-2.5 py-1.5 text-[12px] font-semibold text-brand">
+        <div
+          className="hidden items-center gap-1 text-[12px] sm:flex"
+          role="group"
+          aria-label="Language selection"
+        >
+          <button type="button" className="focus-ring rounded-[7px] px-2 py-1.5 font-semibold text-brand">
             EN
           </button>
-          <button type="button" className="font-devanagari focus-ring rounded-[7px] px-2.5 py-1.5 text-[12px] font-medium text-muted hover:bg-subtle">
+          <span className="text-line-strong">|</span>
+          <button
+            type="button"
+            className="font-devanagari focus-ring rounded-[7px] px-2 py-1.5 font-medium text-muted hover:bg-subtle"
+          >
             नेपाली
           </button>
         </div>
 
+        <span className="hidden h-5 w-px bg-line sm:block" />
+
         <button
           type="button"
           aria-label={'Open account menu for ' + teacher.name}
-          className="focus-ring ml-1 grid h-10 w-10 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white"
+          className="focus-ring ml-1 flex items-center gap-2 rounded-full"
         >
-          {teacher.initials}
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white">
+            {teacher.initials}
+          </span>
+          <ChevronDown size={15} className="hidden text-muted sm:block" aria-hidden="true" />
         </button>
       </div>
     </header>
   )
 }
 
-function AppShell({ teacher, children }) {
+function AppShell({ teacher, dateLabel, children }) {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <div className="mx-auto flex min-h-screen max-w-[1720px]">
-        <Sidebar teacher={teacher} />
-        <main className="min-w-0 flex-1">
-          <Topbar teacher={teacher} />
+    <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
+      <div className="mx-auto flex min-h-screen max-w-[1720px] overflow-hidden bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
+        <Sidebar />
+        <main className="min-w-0 flex-1 bg-[#F8FAFD]">
+          <Topbar teacher={teacher} dateLabel={dateLabel} />
           {children}
         </main>
       </div>
