@@ -18,7 +18,7 @@ const navItems = [
 
 function Sidebar() {
   return (
-    <aside className="hidden min-h-[calc(100vh-24px)] w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+    <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)]">
       <div className="flex h-[72px] items-center px-6">
         <BrandMark />
       </div>
