@@ -4,6 +4,7 @@ import ClassesPage from './pages/ClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
 import ClassOverviewPage from './pages/ClassOverviewPage'
 import ClassResourcesPage from './pages/ClassResourcesPage'
+import ClassStudentsPage from './pages/ClassStudentsPage'
 
 function App() {
   return (
@@ -14,6 +15,7 @@ function App() {
         <Route path="/classes/new" element={<CreateClassPage />} />
         <Route path="/classes/:classId" element={<ClassOverviewPage />} />
         <Route path="/classes/:classId/resources" element={<ClassResourcesPage />} />
+        <Route path="/classes/:classId/students" element={<ClassStudentsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
