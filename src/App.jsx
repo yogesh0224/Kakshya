@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import TeacherHome from './pages/TeacherHome'
 import ClassesPage from './pages/ClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
+import ClassOverviewPage from './pages/ClassOverviewPage'
 
 function App() {
   return (
@@ -10,6 +11,7 @@ function App() {
         <Route path="/" element={<TeacherHome />} />
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/new" element={<CreateClassPage />} />
+        <Route path="/classes/:classId" element={<ClassOverviewPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

@@ -165,13 +165,16 @@ function ClassIdentity({ item }) {
     <div className="flex min-w-0 items-center gap-4">
       <ClassIcon type={item.icon} archived={item.archived} />
       <div className="min-w-0">
-        <h2
-          className={[
-            'truncate text-[17px] font-semibold leading-6 tracking-[-0.02em]',
-            item.archived ? 'text-[#58657A]' : 'text-ink',
-          ].join(' ')}
-        >
-          {item.title}
+        <h2 className="truncate leading-6">
+          <Link
+            to={'/classes/' + item.id}
+            className={[
+              'focus-ring rounded-[6px] text-[17px] font-semibold tracking-[-0.02em] hover:text-brand',
+              item.archived ? 'text-[#58657A]' : 'text-ink',
+            ].join(' ')}
+          >
+            {item.title}
+          </Link>
         </h2>
 
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] leading-4 text-muted">
@@ -315,12 +318,12 @@ function RowAction({ item }) {
   }
 
   return (
-    <button
-      type="button"
+    <Link
+      to={'/classes/' + item.id}
       className="ui-transition focus-ring inline-flex h-10 min-w-[128px] items-center justify-center rounded-control border border-line bg-surface px-4 text-[12px] font-semibold text-brand hover:bg-subtle"
     >
       View Details
-    </button>
+    </Link>
   )
 }
 
