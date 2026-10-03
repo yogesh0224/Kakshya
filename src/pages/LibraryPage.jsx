@@ -14,6 +14,7 @@ import {
 import AppShell from '../components/AppShell'
 import { libraryData } from '../data/libraryData'
 import { teacherHome } from '../data/teacherHome'
+import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib/localLibrary'
 
 const filters = [
   ['all', 'All'],
@@ -21,6 +22,7 @@ const filters = [
   ['pdf', 'PDFs'],
   ['slides', 'Slides'],
   ['image', 'Images'],
+  ['link', 'Links'],
   ['live', 'Used in live class'],
 ]
 
@@ -303,7 +305,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
 
 function LibraryPage() {
   const fileInputRef = useRef(null)
-  const [resources, setResources] = useState(libraryData.resources)
+  const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources))
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [selectedId, setSelectedId] = useState(libraryData.resources[0].id)
@@ -315,22 +317,24 @@ function LibraryPage() {
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
 
-    return resources.filter((item) => {
-      const typeMatch =
-        filter === 'all' ||
-        (filter === 'recent' && item.lastUsed !== 'Not used yet' && item.lastUsed !== 'Not presented yet') ||
-        (filter === 'live' && item.usedInLive) ||
-        item.type === filter
+    return resources
+      .filter((item) => {
+        const typeMatch =
+          filter === 'all' ||
+          (filter === 'recent' && recentUseRank(item) < 999) ||
+          (filter === 'live' && item.usedInLive) ||
+          item.type === filter
 
-      const textMatch =
-        !term ||
-        [item.name, item.subject, item.typeLabel, item.lastUsed, ...item.classes]
-          .join(' ')
-          .toLowerCase()
-          .includes(term)
+        const textMatch =
+          !term ||
+          [item.name, item.subject, item.typeLabel, item.lastUsed, ...item.classes]
+            .join(' ')
+            .toLowerCase()
+            .includes(term)
 
-      return typeMatch && textMatch
-    })
+        return typeMatch && textMatch
+      })
+      .sort((a, b) => recentUseRank(a) - recentUseRank(b))
   }, [resources, query, filter])
 
   const selected = filtered.find((item) => item.id === selectedId) || filtered[0] || resources.find((item) => item.id === selectedId) || resources[0]
@@ -361,7 +365,11 @@ function LibraryPage() {
       detail: 'New upload',
     }
 
-    setResources((current) => [uploaded, ...current])
+    setResources((current) => {
+      const next = [uploaded, ...current]
+      saveLibraryResources(next)
+      return next
+    })
     setSelectedId(uploaded.id)
     setFilter('all')
     event.target.value = ''
@@ -388,7 +396,11 @@ function LibraryPage() {
       detail: url,
     }
 
-    setResources((current) => [linked, ...current])
+    setResources((current) => {
+      const next = [linked, ...current]
+      saveLibraryResources(next)
+      return next
+    })
     setSelectedId(linked.id)
     setFilter('all')
     setLinkTitle('')
@@ -397,13 +409,15 @@ function LibraryPage() {
   }
 
   function shareSelectedToClass(className) {
-    setResources((current) =>
-      current.map((resource) =>
+    setResources((current) => {
+      const next = current.map((resource) =>
         resource.id === selected.id && !resource.classes.includes(className)
           ? { ...resource, classes: [...resource.classes, className] }
           : resource,
-      ),
-    )
+      )
+      saveLibraryResources(next)
+      return next
+    })
     setShareOpen(false)
   }
 
