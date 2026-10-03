@@ -359,7 +359,7 @@ function CreateClassPage() {
                 aria-invalid={Boolean(error && !name.trim())}
                 aria-describedby={error ? 'class-form-error' : 'class-name-help'}
                 className={[
-                  'focus-ring h-11 w-full rounded-control border bg-surface px-3.5 text-[13px] text-ink outline-none placeholder:text-muted hover:border-line-strong',
+                  'focus-ring h-10 w-full rounded-control border bg-surface px-3.5 text-[13px] text-ink outline-none placeholder:text-muted hover:border-line-strong',
                   error && !name.trim() ? 'border-danger' : 'border-line',
                 ].join(' ')}
                 autoFocus
