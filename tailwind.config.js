@@ -40,7 +40,9 @@ export default {
         'live-chrome': '#101828',
       },
       boxShadow: {
-        panel: '0 12px 36px rgba(18, 38, 63, 0.06)',
+        panel: '0 8px 26px rgba(18, 38, 63, 0.045)',
+        app: '0 14px 44px rgba(18, 38, 63, 0.07)',
+        start: '0 5px 14px rgba(18, 183, 106, 0.18)',
       },
       borderRadius: {
         control: '9px',
