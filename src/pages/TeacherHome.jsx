@@ -9,7 +9,7 @@ import {
   EllipsisVertical,
   FileText,
   Laptop,
-  Presentation,
+  Clock3,
   Settings2,
   SquareTerminal,
   TriangleAlert,
@@ -118,7 +118,7 @@ function NextClassPanel() {
 
         <button
           type="button"
-          className="ui-transition focus-ring mt-3 flex h-[43px] w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3.5 text-left hover:bg-brand-soft/45"
+          className="ui-transition focus-ring mt-3 flex h-[43px] w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3.5 text-left hover:bg-brand-soft/40"
         >
           <BookOpen size={16} strokeWidth={1.8} className="shrink-0 text-[#5B6780]" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">
@@ -204,11 +204,11 @@ function ResourceArtwork({ type }) {
 
   return (
     <span className="relative h-[48px] w-[72px] shrink-0 overflow-hidden rounded-[8px] border border-line bg-[#F7FAFF]" aria-hidden="true">
-      <span className="absolute left-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/45 bg-white" />
-      <span className="absolute right-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/45 bg-white" />
-      <span className="absolute bottom-[7px] left-1/2 h-[17px] w-[26px] -translate-x-1/2 rounded-[2px] border border-brand/45 bg-white" />
-      <span className="absolute left-[31px] top-[19px] h-px w-[16px] bg-brand/45" />
-      <span className="absolute left-1/2 top-[26px] h-[8px] w-px -translate-x-1/2 bg-brand/45" />
+      <span className="absolute left-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/40 bg-white" />
+      <span className="absolute right-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/40 bg-white" />
+      <span className="absolute bottom-[7px] left-1/2 h-[17px] w-[26px] -translate-x-1/2 rounded-[2px] border border-brand/40 bg-white" />
+      <span className="absolute left-[31px] top-[19px] h-px w-[16px] bg-brand/40" />
+      <span className="absolute left-1/2 top-[26px] h-[8px] w-px -translate-x-1/2 bg-brand/40" />
     </span>
   )
 }
