@@ -69,13 +69,16 @@ test("teaching position survives resource switching and ends with an honest summ
 test("keyboard search restores focus and navigates to a result", async ({
   page,
 }) => {
-  await page.goto("/teacher/today");
+  await page.goto("/teacher/today?scenario=loading");
   const search = page.getByRole("button", { name: /Search your workspace/ });
   await search.click();
   const dialog = page.getByRole("dialog", { name: "Search your workspace" });
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Today", exact: true }),
+  ).toBeVisible();
   await expect(search).toBeFocused();
   await page.keyboard.press("Control+k");
   await page

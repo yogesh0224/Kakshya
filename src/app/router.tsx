@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { TeacherShell } from "../layouts/TeacherShell";
 import { TodayPage } from "../features/today/TodayPage";
@@ -14,11 +14,31 @@ const DemoClassroom = lazy(
 );
 function RouteFocus() {
   const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
   useEffect(() => {
-    document
-      .querySelector<HTMLElement>("main h1")
-      ?.focus({ preventScroll: true });
+    const navigating = previousPath.current !== pathname;
+    previousPath.current = pathname;
+    // Wait for lazy/query-backed headings once per route. Initial data arrival
+    // must not interrupt someone already using search or another control.
+    const focusHeading = () => {
+      const heading = document.querySelector<HTMLElement>("main h1");
+      if (!heading) return false;
+      if (
+        navigating ||
+        document.activeElement === document.body ||
+        document.activeElement?.tagName === "MAIN"
+      ) {
+        heading.focus({ preventScroll: true });
+      }
+      return true;
+    };
+    const observer = new MutationObserver(() => {
+      if (focusHeading()) observer.disconnect();
+    });
+    if (!focusHeading())
+      observer.observe(document.body, { childList: true, subtree: true });
     window.scrollTo(0, 0);
+    return () => observer.disconnect();
   }, [pathname]);
   return null;
 }
