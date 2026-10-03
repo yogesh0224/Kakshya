@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Bell,
   BookOpen,
   CalendarDays,
@@ -12,112 +13,61 @@ import {
   Search,
   Settings,
   Users,
-  Video,
+  ClipboardList,
+  GraduationCap,
 } from 'lucide-react'
 
-type ScheduleItem = {
-  time: string
-  title: string
-  meta: string
-  room: string
-  students: number
-  status?: 'next' | 'normal'
-}
-
-const schedule: ScheduleItem[] = [
-  {
-    time: '10:00',
-    title: 'Database Management Systems',
-    meta: 'BCA · Semester III',
-    room: 'Room A-204',
-    students: 42,
-    status: 'next',
-  },
-  {
-    time: '12:15',
-    title: 'Web Technology',
-    meta: 'BCA · Semester III',
-    room: 'Lab C-102',
-    students: 36,
-  },
-  {
-    time: '14:30',
-    title: 'C Programming',
-    meta: 'BCA · Semester I',
-    room: 'Room B-203',
-    students: 48,
-  },
-  {
-    time: '16:30',
-    title: 'DBMS Tuition',
-    meta: 'Private group',
-    room: 'Online',
-    students: 11,
-  },
+const navItems = [
+  { label: 'Home', icon: Home, active: true },
+  { label: 'Classes', icon: Users },
+  { label: 'Library', icon: BookOpen },
+  { label: 'Students', icon: GraduationCap },
+  { label: 'Assignments', icon: ClipboardList },
+  { label: 'Calendar', icon: CalendarDays },
+  { label: 'Analytics', icon: BarChart3 },
 ]
 
-const resources = [
-  { name: 'Normalization.pdf', meta: '18 pages · opened yesterday', type: 'pdf' },
-  { name: 'ER Diagram.png', meta: 'Image · used last class', type: 'image' },
-  { name: 'SQL Practice', meta: '12 questions · ready', type: 'practice' },
+const schedule = [
+  { time: '10:00 – 10:45', title: 'Database Management Systems', meta: 'BCA · Semester III · Room A-204 · 42 students', state: 'now' },
+  { time: '12:15 – 13:00', title: 'Web Technology', meta: 'BCA · Semester III · Lab C-102 · 36 students', state: 'later' },
+  { time: '14:30 – 15:15', title: 'C Programming', meta: 'BCA · Semester I · Room B-203 · 48 students', state: 'later' },
+  { time: '16:30 – 17:15', title: 'DBMS Tuition', meta: 'Private group · Online · 11 students', state: 'later' },
 ]
 
 const classes = [
-  { title: 'DBMS · BCA III', count: 42, color: 'bg-primary-500' },
-  { title: 'Web Technology', count: 36, color: 'bg-green-500' },
-  { title: 'C Programming', count: 48, color: 'bg-red-500' },
-  { title: 'DBMS Tuition', count: 11, color: 'bg-amber-500' },
-]
-
-const nav = [
-  { label: 'Today', icon: Home, active: true },
-  { label: 'Classes', icon: Users },
-  { label: 'Library', icon: BookOpen },
-  { label: 'Notifications', icon: Bell, badge: true },
+  { name: 'DBMS', students: 42, color: 'bg-blue-500' },
+  { name: 'Web Technology', students: 36, color: 'bg-emerald-500' },
+  { name: 'C Programming', students: 48, color: 'bg-rose-500' },
+  { name: 'DBMS Tuition', students: 11, color: 'bg-amber-500' },
 ]
 
 function App() {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <div className="mx-auto flex min-h-screen max-w-[1680px]">
+    <div className="min-h-screen bg-[#F7F9FC] text-slate-950">
+      <div className="mx-auto flex min-h-screen max-w-[1600px]">
         <Sidebar />
 
         <main className="min-w-0 flex-1">
           <Topbar />
 
-          <div className="px-5 pb-12 pt-7 sm:px-7 lg:px-10 xl:px-12">
-            <header className="mb-7 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-              <div>
-                <div className="mb-2 flex items-center gap-2 text-sm font-medium text-muted">
-                  <CalendarDays size={16} aria-hidden="true" />
-                  Saturday, 3 October
-                </div>
-                <h1 className="text-[30px] font-semibold tracking-[-0.035em] sm:text-[34px]">
-                  Your teaching day
-                </h1>
-                <p className="mt-1 max-w-2xl text-[15px] leading-6 text-muted">
-                  Four sessions on your schedule. Your next class begins in 18 minutes.
-                </p>
+          <div className="px-5 pb-10 pt-5 sm:px-7 lg:px-8 xl:px-9">
+            <PageHeader />
+
+            <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(350px,.95fr)]">
+              <div className="space-y-4">
+                <NextClassCard />
+                <ScheduleCard />
               </div>
 
-              <button className="ui-transition hidden h-10 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm font-semibold text-ink shadow-sm hover:border-primary-100 hover:bg-primary-50 lg:flex">
-                <CalendarDays size={17} />
-                Open calendar
-              </button>
-            </header>
-
-            <section className="grid gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.72fr)]">
-              <div className="min-w-0 space-y-6">
-                <NextClass />
-                <TodaySchedule />
-                <YourClasses />
+              <div className="space-y-4">
+                <PreparedResourcesCard />
+                <AttentionCard />
               </div>
+            </div>
 
-              <aside className="space-y-6">
-                <PreparedResources />
-                <RecentActivity />
-              </aside>
-            </section>
+            <div className="mt-4">
+              <ClassesStrip />
+            </div>
           </div>
         </main>
       </div>
@@ -127,50 +77,45 @@ function App() {
 
 function Sidebar() {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-white lg:flex lg:flex-col">
-      <div className="flex h-[78px] items-center gap-3 px-6">
-        <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary-600 text-lg font-bold text-white shadow-sm">
-          K
-        </div>
-        <div>
-          <div className="text-lg font-bold tracking-[-0.03em]">Kakshya</div>
-          <div className="text-[11px] font-medium text-muted">Teacher workspace</div>
-        </div>
+    <aside className="sticky top-0 hidden h-screen w-[168px] shrink-0 border-r border-[#E7EAF0] bg-white lg:flex lg:flex-col">
+      <div className="flex h-[72px] items-center gap-3 px-5">
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-600 text-lg font-extrabold text-white shadow-sm">K</div>
+        <span className="text-[19px] font-extrabold tracking-[-0.03em] text-[#0A1B3F]">Kakshya</span>
       </div>
 
-      <nav className="mt-4 space-y-1 px-3">
-        {nav.map((item) => {
-          const Icon = item.icon
-          return (
-            <button
-              key={item.label}
-              className={[
-                'ui-transition relative flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold',
-                item.active
-                  ? 'bg-primary-50 text-primary-700'
-                  : 'text-[#4D5765] hover:bg-[#F6F8FB] hover:text-ink',
-              ].join(' ')}
-            >
-              <Icon size={19} strokeWidth={1.9} />
-              <span>{item.label}</span>
-              {item.badge && (
-                <span className="absolute right-3 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
-              )}
-            </button>
-          )
-        })}
+      <nav className="mt-2 space-y-1 px-3">
+        {navItems.map(({ label, icon: Icon, active }) => (
+          <button
+            key={label}
+            className={[
+              'ui-transition flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-semibold',
+              active ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+            ].join(' ')}
+          >
+            <Icon size={18} strokeWidth={1.9} />
+            {label}
+          </button>
+        ))}
       </nav>
 
-      <div className="mt-auto border-t border-line p-3">
-        <button className="ui-transition flex w-full items-center gap-3 rounded-xl p-2.5 text-left hover:bg-[#F6F8FB]">
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#0F2E7D] text-sm font-bold text-white">
-            SA
-          </div>
+      <div className="mt-3 border-t border-[#EEF0F4] px-3 pt-3">
+        <button className="relative flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[13px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+          <Bell size={18} />
+          Notifications
+          <span className="absolute right-3 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
+        </button>
+      </div>
+
+      <div className="mt-auto border-t border-[#EEF0F4] p-3">
+        <button className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-slate-50">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#12337C] text-xs font-bold text-white">SA</div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold">Suresh Adhikari</div>
-            <div className="truncate text-xs text-muted">Teacher</div>
+            <div className="truncate text-[12px] font-bold">Suresh Adhikari</div>
+            <div className="truncate text-[11px] text-slate-500">Teacher</div>
           </div>
-          <Settings size={17} className="text-muted" />
+        </button>
+        <button aria-label="Settings" className="mt-1 grid h-9 w-full place-items-center rounded-xl text-slate-500 hover:bg-slate-50">
+          <Settings size={18} />
         </button>
       </div>
     </aside>
@@ -179,260 +124,298 @@ function Sidebar() {
 
 function Topbar() {
   return (
-    <div className="sticky top-0 z-30 flex h-[70px] items-center justify-between border-b border-line bg-white/95 px-5 backdrop-blur-sm sm:px-7 lg:px-10 xl:px-12">
-      <div className="flex items-center gap-3 lg:hidden">
-        <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary-600 font-bold text-white">K</div>
-        <span className="font-bold">Kakshya</span>
+    <header className="sticky top-0 z-40 flex h-[66px] items-center border-b border-[#E7EAF0] bg-white/95 px-5 backdrop-blur sm:px-7 lg:px-8 xl:px-9">
+      <div className="flex items-center gap-2 lg:hidden">
+        <div className="grid h-9 w-9 place-items-center rounded-xl bg-blue-600 font-bold text-white">K</div>
+        <span className="font-extrabold">Kakshya</span>
       </div>
 
-      <label className="relative hidden w-full max-w-[520px] md:block">
-        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" size={17} />
+      <label className="relative hidden w-full max-w-[620px] md:block">
+        <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
-          aria-label="Search classes and resources"
-          placeholder="Search classes, students or resources"
-          className="h-10 w-full rounded-xl border border-line bg-[#FAFBFD] pl-10 pr-16 text-sm outline-none transition focus:border-primary-500 focus:bg-white focus:ring-4 focus:ring-primary-50"
+          className="h-10 w-full rounded-xl border border-[#E5E9F0] bg-[#FAFBFD] pl-10 pr-16 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
+          placeholder="Search classes, students, resources..."
+          aria-label="Search classes, students and resources"
         />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md border border-line bg-white px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">
           Ctrl K
         </span>
       </label>
 
       <div className="ml-auto flex items-center gap-2">
-        <button aria-label="Search" className="grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-[#F6F8FB] md:hidden">
-          <Search size={19} />
+        <button aria-label="Help" className="grid h-9 w-9 place-items-center rounded-xl text-slate-600 hover:bg-slate-50">?</button>
+        <button aria-label="Notifications" className="relative grid h-9 w-9 place-items-center rounded-xl text-slate-600 hover:bg-slate-50">
+          <Bell size={18} />
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500 ring-2 ring-white" />
         </button>
-        <button aria-label="Notifications" className="relative grid h-10 w-10 place-items-center rounded-xl text-muted hover:bg-[#F6F8FB]">
-          <Bell size={19} />
-          <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-red-500 ring-2 ring-white" />
-        </button>
-        <button className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-[#0F2E7D] text-xs font-bold text-white">
-          SA
-        </button>
+        <div className="ml-1 grid h-9 w-9 place-items-center rounded-full bg-[#12337C] text-xs font-bold text-white">SA</div>
       </div>
+    </header>
+  )
+}
+
+function PageHeader() {
+  return (
+    <div className="flex items-end justify-between gap-4">
+      <div>
+        <p className="text-[13px] font-medium text-slate-500">Saturday, 3 October</p>
+        <h1 className="mt-0.5 text-[31px] font-extrabold tracking-[-0.04em] text-[#081631]">Today</h1>
+      </div>
+      <button className="hidden h-10 items-center gap-2 rounded-xl border border-[#DDE3EC] bg-white px-4 text-[13px] font-bold text-slate-800 shadow-sm hover:bg-slate-50 sm:flex">
+        <CalendarDays size={16} />
+        Open calendar
+      </button>
     </div>
   )
 }
 
-function NextClass() {
+function NextClassCard() {
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#D8E6F8] bg-white shadow-panel">
-      <div className="h-1 bg-primary-600" />
-      <div className="p-5 sm:p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-bold text-green-700">NEXT CLASS</span>
-            <span className="text-sm font-medium text-muted">Starts in 18 min</span>
-          </div>
-          <button className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-[#F6F8FB]" aria-label="More actions">
-            <MoreHorizontal size={19} />
-          </button>
+    <section className="rounded-2xl border border-[#CDE8DD] bg-[linear-gradient(135deg,#F3FFF8_0%,#FFFFFF_66%)] p-5 shadow-[0_8px_30px_rgba(15,23,42,0.04)] sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-2 rounded-full bg-[#E4F8EC] px-3 py-1.5 text-[11px] font-extrabold text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+            NEXT CLASS
+          </span>
+          <span className="text-[13px] font-medium text-slate-500">Starts in 18 minutes</span>
         </div>
 
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-          <div>
-            <p className="mb-2 text-sm font-medium text-primary-700">10:00 – 10:45 · Room A-204</p>
-            <h2 className="text-2xl font-semibold tracking-[-0.03em] sm:text-[28px]">Database Management Systems</h2>
-            <p className="mt-2 text-sm text-muted">BCA · Semester III · 42 students</p>
-
-            <div className="mt-5 flex flex-wrap items-center gap-3 rounded-xl bg-[#F8FAFD] px-4 py-3.5">
-              <div className="grid h-9 w-9 place-items-center rounded-lg bg-primary-50 text-primary-700">
-                <BookOpen size={18} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Continue from last class</p>
-                <p className="truncate text-sm font-semibold">Normalization · Third Normal Form · page 14</p>
-              </div>
-              <ChevronRight className="text-muted" size={18} />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row md:flex-col">
-            <button className="ui-transition inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-green-600 px-5 text-sm font-bold text-white shadow-[0_8px_22px_rgba(22,163,74,.18)] hover:bg-green-700">
-              <Play size={17} fill="currentColor" />
-              Start class
-            </button>
-            <button className="ui-transition h-11 rounded-xl border border-line bg-white px-5 text-sm font-semibold text-ink hover:bg-[#F8FAFD]">
-              View class
-            </button>
+        <div className="flex items-center gap-2 rounded-xl bg-[#E8F9F0] px-3.5 py-2 text-emerald-800">
+          <Clock3 size={18} />
+          <div className="leading-none">
+            <div className="text-xl font-extrabold tabular-nums">18</div>
+            <div className="mt-1 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-700/80">minutes</div>
           </div>
         </div>
       </div>
-    </section>
-  )
-}
 
-function TodaySchedule() {
-  return (
-    <section className="rounded-2xl border border-line bg-white shadow-panel">
-      <div className="flex items-center justify-between border-b border-line px-5 py-4 sm:px-6">
-        <div>
-          <h2 className="text-lg font-bold tracking-[-0.02em]">Today’s schedule</h2>
-          <p className="mt-0.5 text-xs text-muted">Saturday, 3 October</p>
-        </div>
-        <button className="text-sm font-semibold text-primary-700 hover:text-primary-600">View full day</button>
+      <div className="mt-5">
+        <p className="text-[14px] font-bold text-blue-600">10:00 – 10:45 <span className="mx-2 text-slate-300">|</span> <span className="font-medium text-slate-500">Room A-204</span></p>
+        <h2 className="mt-2 text-[27px] font-extrabold tracking-[-0.035em] text-[#07142E] sm:text-[31px]">
+          Database Management Systems
+        </h2>
+        <p className="mt-2 flex items-center gap-2 text-[13px] font-medium text-slate-500">
+          <Users size={16} className="text-slate-400" />
+          BCA · Semester III · 42 students
+        </p>
       </div>
 
-      <div className="divide-y divide-line">
-        {schedule.map((item) => (
-          <div
-            key={item.time + item.title}
-            className={[
-              'group grid gap-3 px-5 py-4 sm:grid-cols-[78px_minmax(0,1fr)_auto] sm:items-center sm:px-6',
-              item.status === 'next' ? 'bg-primary-50/45' : 'bg-white',
-            ].join(' ')}
-          >
-            <div>
-              <p className="text-base font-bold tabular-nums">{item.time}</p>
-              <p className="text-[11px] font-medium text-muted">{item.status === 'next' ? 'Next' : 'Today'}</p>
-            </div>
-
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span
-                  className={[
-                    'h-2.5 w-2.5 shrink-0 rounded-full',
-                    item.status === 'next' ? 'bg-primary-500' : 'bg-[#CBD2DC]',
-                  ].join(' ')}
-                />
-                <p className="truncate text-sm font-semibold sm:text-[15px]">{item.title}</p>
-              </div>
-              <div className="ml-[18px] mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted">
-                <span>{item.meta}</span>
-                <span>{item.room}</span>
-                <span className="inline-flex items-center gap-1">
-                  <Users size={13} />
-                  {item.students}
-                </span>
-              </div>
-            </div>
-
-            <button
-              className={[
-                'ui-transition h-9 rounded-lg px-4 text-sm font-semibold',
-                item.status === 'next'
-                  ? 'bg-primary-600 text-white hover:bg-primary-700'
-                  : 'border border-line bg-white text-ink hover:border-primary-100 hover:bg-primary-50',
-              ].join(' ')}
-            >
-              {item.status === 'next' ? 'Start' : 'Open'}
-            </button>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function PreparedResources() {
-  return (
-    <section className="rounded-2xl border border-line bg-white shadow-panel">
-      <div className="flex items-start justify-between px-5 pb-3 pt-5">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-primary-700">Ready for 10:00</p>
-          <h2 className="mt-1 text-lg font-bold tracking-[-0.02em]">Prepared resources</h2>
-        </div>
-        <button className="text-xs font-semibold text-primary-700">Library</button>
-      </div>
-
-      <div className="space-y-2 px-3 pb-3">
-        {resources.map((resource) => (
-          <button
-            key={resource.name}
-            className="ui-transition flex w-full items-center gap-3 rounded-xl border border-transparent px-3 py-3 text-left hover:border-line hover:bg-[#FAFBFD]"
-          >
-            <ResourceIcon type={resource.type} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold">{resource.name}</p>
-              <p className="mt-0.5 truncate text-xs text-muted">{resource.meta}</p>
-            </div>
-            <MoreHorizontal className="text-muted" size={17} />
-          </button>
-        ))}
-      </div>
-
-      <div className="border-t border-line p-3">
-        <button className="ui-transition flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-white text-sm font-semibold hover:bg-[#F8FAFD]">
-          <BookOpen size={16} />
-          Open class workspace
+      <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_220px] md:items-end">
+        <button className="group flex min-h-[74px] items-center gap-3 rounded-xl border border-[#E3E9F1] bg-white/90 px-4 text-left shadow-sm transition hover:border-blue-200 hover:bg-white">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600">
+            <BookOpen size={19} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-500">Continue from last class</span>
+            <span className="mt-1 block truncate text-[14px] font-bold text-slate-900">Normalization · Third Normal Form · page 14</span>
+          </span>
+          <ChevronRight size={18} className="text-slate-400 transition group-hover:translate-x-0.5" />
         </button>
+
+        <div className="space-y-2">
+          <button className="ui-transition flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(16,185,129,0.2)] hover:bg-emerald-600">
+            <Play size={17} fill="currentColor" />
+            Start class
+          </button>
+          <button className="h-10 w-full rounded-xl border border-[#DDE3EC] bg-white text-[13px] font-bold text-slate-800 hover:bg-slate-50">
+            View class details
+          </button>
+        </div>
       </div>
     </section>
   )
 }
 
-function ResourceIcon({ type }: { type: string }) {
-  if (type === 'pdf') {
-    return (
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-red-50 text-red-600">
-        <FileText size={19} />
-      </span>
-    )
-  }
-  if (type === 'image') {
-    return (
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-700">
-        <FileImage size={19} />
-      </span>
-    )
-  }
+function PreparedResourcesCard() {
+  const resources = [
+    { name: 'Normalization.pdf', meta: '18 pages · Opened yesterday', type: 'pdf' },
+    { name: 'ER Diagram.png', meta: 'Image · Used in last class', type: 'image' },
+    { name: 'SQL Practice', meta: '12 questions · Ready', type: 'quiz' },
+  ]
+
   return (
-    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-green-50 text-green-700">
-      <BookOpen size={19} />
+    <section className="rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-[18px] font-extrabold tracking-[-0.02em]">Prepared for next class</h2>
+          <p className="mt-1 text-[12px] text-slate-500">3 resources ready · Database Management Systems</p>
+        </div>
+        <button className="text-[12px] font-bold text-blue-600">View all</button>
+      </div>
+
+      <div className="space-y-2">
+        {resources.map((resource) => (
+          <button key={resource.name} className="grid w-full grid-cols-[42px_minmax(0,1fr)_108px_18px] items-center gap-3 rounded-xl border border-[#E8EBF0] bg-white px-3 py-2.5 text-left transition hover:border-blue-200 hover:bg-blue-50/20">
+            <ResourceTypeIcon type={resource.type} />
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-bold">{resource.name}</span>
+              <span className="mt-0.5 block truncate text-[11px] text-slate-500">{resource.meta}</span>
+            </span>
+            <MiniPreview type={resource.type} />
+            <MoreHorizontal size={16} className="text-slate-400" />
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function ResourceTypeIcon({ type }: { type: string }) {
+  const config =
+    type === 'pdf'
+      ? 'bg-rose-50 text-rose-500'
+      : type === 'image'
+        ? 'bg-blue-50 text-blue-500'
+        : 'bg-emerald-50 text-emerald-500'
+
+  const Icon = type === 'image' ? FileImage : type === 'pdf' ? FileText : ClipboardList
+
+  return (
+    <span className={['grid h-10 w-10 place-items-center rounded-xl', config].join(' ')}>
+      <Icon size={19} />
     </span>
   )
 }
 
-function RecentActivity() {
-  const activity = [
-    { icon: FileText, color: 'text-red-600 bg-red-50', title: '12 submissions received', meta: 'SQL Practice · 14 min ago' },
-    { icon: Users, color: 'text-green-700 bg-green-50', title: '3 students joined', meta: 'DBMS Tuition · 1 hr ago' },
-    { icon: Video, color: 'text-primary-700 bg-primary-50', title: 'Class recording processed', meta: 'Web Technology · yesterday' },
-  ]
+function MiniPreview({ type }: { type: string }) {
+  if (type === 'image') {
+    return (
+      <span className="relative block h-[58px] overflow-hidden rounded-lg border border-[#E6EAF0] bg-[#F8FAFD]">
+        <span className="absolute left-3 top-1/2 h-[1px] w-12 -translate-y-1/2 bg-blue-300" />
+        <span className="absolute left-4 top-[20px] h-5 w-5 rotate-45 border border-blue-400 bg-white" />
+        <span className="absolute left-[62px] top-[19px] h-5 w-8 rounded border border-blue-400 bg-white" />
+        <span className="absolute bottom-2 left-4 text-[7px] font-bold text-blue-600">ER</span>
+      </span>
+    )
+  }
+
+  if (type === 'quiz') {
+    return (
+      <span className="block h-[58px] rounded-lg border border-[#E6EAF0] bg-white p-2">
+        <span className="block h-1.5 w-16 rounded bg-slate-200" />
+        <span className="mt-2 block h-1 w-12 rounded bg-slate-100" />
+        <span className="mt-1.5 block h-1 w-14 rounded bg-slate-100" />
+        <span className="mt-1.5 block h-1 w-10 rounded bg-slate-100" />
+      </span>
+    )
+  }
 
   return (
-    <section className="rounded-2xl border border-line bg-white shadow-panel">
-      <div className="flex items-center justify-between px-5 pb-2 pt-5">
-        <h2 className="text-lg font-bold tracking-[-0.02em]">Recent activity</h2>
-        <button className="text-xs font-semibold text-primary-700">View all</button>
+    <span className="block h-[58px] rounded-lg border border-[#E6EAF0] bg-white p-2">
+      <span className="block text-[7px] font-bold text-slate-700">Normalization</span>
+      <span className="mt-2 block h-1 w-14 rounded bg-slate-200" />
+      <span className="mt-1.5 block h-1 w-12 rounded bg-slate-100" />
+      <span className="mt-1.5 block h-1 w-16 rounded bg-slate-100" />
+    </span>
+  )
+}
+
+function ScheduleCard() {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#E5E9F0] bg-white shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+      <div className="flex items-center justify-between px-5 py-4">
+        <h2 className="text-[18px] font-extrabold tracking-[-0.02em]">Today’s schedule</h2>
+        <button className="text-[12px] font-bold text-blue-600">View full day</button>
       </div>
-      <div className="divide-y divide-line px-3 pb-2">
-        {activity.map((item) => {
-          const Icon = item.icon
-          return (
-            <button key={item.title} className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-[#FAFBFD]">
-              <span className={['grid h-9 w-9 shrink-0 place-items-center rounded-lg', item.color].join(' ')}>
-                <Icon size={17} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{item.title}</span>
-                <span className="mt-0.5 block truncate text-xs text-muted">{item.meta}</span>
-              </span>
-              <ChevronRight size={16} className="text-muted" />
-            </button>
-          )
-        })}
+
+      <div className="px-3 pb-3">
+        <div className="relative">
+          <div className="absolute bottom-5 left-[27px] top-6 w-px bg-[#D8DEE8]" />
+          {schedule.map((item, index) => {
+            const isNow = item.state === 'now'
+            const dotColors = ['bg-blue-500', 'bg-amber-500', 'bg-slate-400', 'bg-slate-400']
+            return (
+              <div
+                key={item.title}
+                className={[
+                  'relative grid grid-cols-[36px_120px_minmax(0,1fr)_88px] items-center gap-2 rounded-xl px-2 py-3',
+                  isNow ? 'bg-blue-50/60' : '',
+                ].join(' ')}
+              >
+                <span className={['relative z-10 mx-auto h-3 w-3 rounded-full ring-4 ring-white', dotColors[index]].join(' ')} />
+                <div>
+                  <div className="text-[12px] font-extrabold text-slate-800">{item.time}</div>
+                  <div className={['mt-1 text-[10px] font-semibold', isNow ? 'text-blue-600' : 'text-slate-400'].join(' ')}>
+                    {isNow ? 'Now · In 18 min' : 'Later today'}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-bold">{item.title}</div>
+                  <div className="mt-1 truncate text-[11px] text-slate-500">{item.meta}</div>
+                </div>
+                <button
+                  className={[
+                    'h-9 rounded-lg text-[12px] font-extrabold transition',
+                    isNow ? 'bg-emerald-500 text-white hover:bg-emerald-600' : 'border border-[#DDE3EC] bg-white text-slate-800 hover:bg-slate-50',
+                  ].join(' ')}
+                >
+                  {isNow ? 'Start' : 'Open'}
+                </button>
+              </div>
+            )
+          })}
+        </div>
       </div>
     </section>
   )
 }
 
-function YourClasses() {
+function AttentionCard() {
+  const items = [
+    { icon: FileText, color: 'bg-rose-50 text-rose-500', title: '12 submissions to review', meta: 'SQL Practice · 14 min ago' },
+    { icon: Users, color: 'bg-amber-50 text-amber-500', title: '3 new students joined', meta: 'DBMS Tuition · 1 hr ago' },
+    { icon: CalendarDays, color: 'bg-blue-50 text-blue-500', title: 'Class recording processed', meta: 'Web Technology · yesterday' },
+  ]
+
   return (
-    <section className="rounded-2xl border border-line bg-white shadow-panel">
-      <div className="flex items-center justify-between border-b border-line px-5 py-4 sm:px-6">
-        <h2 className="text-lg font-bold tracking-[-0.02em]">Your classes</h2>
-        <button className="text-sm font-semibold text-primary-700">Manage classes</button>
+    <section className="rounded-2xl border border-[#E5E9F0] bg-white p-4 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-[18px] font-extrabold tracking-[-0.02em]">Needs attention</h2>
+        <button className="text-[12px] font-bold text-blue-600">View all</button>
       </div>
 
-      <div className="grid gap-0 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 xl:grid-cols-4">
-        {classes.map((item) => (
-          <button key={item.title} className="group flex min-w-0 items-center gap-3 px-5 py-4 text-left hover:bg-[#FAFBFD]">
-            <span className={['h-2.5 w-2.5 shrink-0 rounded-full', item.color].join(' ')} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold">{item.title}</span>
-              <span className="mt-0.5 block text-xs text-muted">{item.count} students</span>
+      <div className="divide-y divide-[#EEF0F4]">
+        {items.map(({ icon: Icon, color, title, meta }) => (
+          <button key={title} className="flex w-full items-center gap-3 py-3 text-left">
+            <span className={['grid h-10 w-10 shrink-0 place-items-center rounded-xl', color].join(' ')}>
+              <Icon size={18} />
             </span>
-            <ChevronRight size={16} className="text-muted transition-transform group-hover:translate-x-0.5" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-bold">{title}</span>
+              <span className="mt-0.5 block truncate text-[11px] text-slate-500">{meta}</span>
+            </span>
+            <ChevronRight size={17} className="text-slate-400" />
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function ClassesStrip() {
+  return (
+    <section className="rounded-2xl border border-[#E5E9F0] bg-white p-3.5 shadow-[0_8px_30px_rgba(15,23,42,0.04)]">
+      <div className="mb-2 flex items-center justify-between px-1">
+        <h2 className="text-[16px] font-extrabold">Your classes</h2>
+        <button className="text-[12px] font-bold text-blue-600">Manage classes</button>
+      </div>
+
+      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+        {classes.map((item, index) => (
+          <button
+            key={item.name}
+            className={[
+              'group flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition',
+              index === 0 ? 'border-blue-500 bg-blue-50/40' : 'border-[#E3E7EE] bg-white hover:border-blue-200 hover:bg-blue-50/20',
+            ].join(' ')}
+          >
+            <span className={['h-2.5 w-2.5 rounded-full', item.color].join(' ')} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-bold">{item.name}</span>
+              <span className="mt-0.5 block text-[11px] text-slate-500">{item.students} students</span>
+            </span>
+            <ChevronRight size={16} className="text-slate-400 transition group-hover:translate-x-0.5" />
           </button>
         ))}
       </div>
