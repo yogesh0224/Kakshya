@@ -8,7 +8,6 @@ import {
   Database,
   EllipsisVertical,
   FileText,
-  Image as ImageIcon,
   Laptop,
   Presentation,
   Settings2,
