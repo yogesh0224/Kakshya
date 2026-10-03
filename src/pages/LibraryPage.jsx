@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react'
 import {
   Check,
   Clock3,
-  Copy,
   EllipsisVertical,
   Eye,
   FileText,
@@ -84,7 +83,7 @@ function ResourceCard({ item, selected, onSelect }) {
       className={
         'ui-transition focus-ring flex min-h-[128px] w-full gap-3 rounded-row border p-3 text-left ' +
         (selected
-          ? 'border-brand/30 bg-brand-soft/35'
+          ? 'border-brand/30 bg-brand-soft/40'
           : 'border-line bg-surface hover:border-brand/20 hover:bg-subtle')
       }
     >
@@ -213,7 +212,7 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
         </div>
 
         {shareOpen ? (
-          <div className="mt-2.5 rounded-control border border-brand/20 bg-brand-soft/35 p-2.5">
+          <div className="mt-2.5 rounded-control border border-brand/20 bg-brand-soft/40 p-2.5">
             <p className="text-[10px] font-semibold text-ink">Share to another class</p>
             <div className="mt-2 space-y-1.5">
               {['C Programming Tuition', 'Web Tech Revision', 'Data Structures Lab']
