@@ -3,34 +3,36 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
-  CircleAlert,
-  Clock3,
   Code2,
   Copy,
   Database,
-  FileImage,
+  EllipsisVertical,
   FileText,
+  Image as ImageIcon,
   Laptop,
-  MoreHorizontal,
   Presentation,
+  Settings2,
   SquareTerminal,
+  TriangleAlert,
   UsersRound,
   Video,
 } from 'lucide-react'
 import AppShell from '../components/AppShell'
 import { teacherHome } from '../data/teacherHome'
 
-function SectionHeader({ id, title, subtitle, action }) {
+function PanelHeader({ icon: Icon, title, action }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h2 id={id} className="text-[17px] font-semibold leading-6 tracking-[-0.018em] text-ink">{title}</h2>
-        {subtitle ? <p className="mt-0.5 text-[12px] leading-4 text-muted">{subtitle}</p> : null}
+    <div className="flex h-9 items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {Icon ? <Icon size={18} strokeWidth={1.8} className="shrink-0 text-[#1C3158]" aria-hidden="true" /> : null}
+        <h2 className="truncate text-[15px] font-semibold leading-5 tracking-[-0.015em] text-ink">
+          {title}
+        </h2>
       </div>
       {action ? (
         <button
           type="button"
-          className="ui-transition focus-ring shrink-0 rounded-control px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+          className="ui-transition focus-ring shrink-0 rounded-[7px] px-1.5 py-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
         >
           {action}
         </button>
@@ -40,78 +42,67 @@ function SectionHeader({ id, title, subtitle, action }) {
 }
 
 function PageIntro() {
-  return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <p className="text-[12px] font-medium leading-4 text-muted">{teacherHome.dateLabel}</p>
-        <h1 className="mt-1 text-[31px] font-semibold leading-[38px] tracking-[-0.035em] text-ink">Today</h1>
-        <p className="mt-1 text-[13px] leading-5 text-muted">{teacherHome.contextLabel}</p>
-      </div>
+  const { intro } = teacherHome
 
-      <button
-        type="button"
-        className="ui-transition focus-ring hidden h-10 items-center gap-2 rounded-control border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink hover:bg-subtle md:flex"
-      >
-        <CalendarDays size={17} strokeWidth={1.8} aria-hidden="true" />
-        Open calendar
-      </button>
+  return (
+    <div className="mb-3.5">
+      <p className="text-[11.5px] font-medium leading-4 text-muted">{intro.eyebrow}</p>
+      <h1 className="mt-0.5 text-[27px] font-semibold leading-[34px] tracking-[-0.035em] text-ink">
+        {intro.title}
+      </h1>
+      <p className="mt-0.5 text-[12.5px] leading-5 text-muted">{intro.subtitle}</p>
     </div>
   )
 }
 
-function NextClassCard() {
+function NextClassPanel() {
   const next = teacherHome.nextClass
 
   return (
     <section
       aria-labelledby="next-class-title"
-      className="rounded-panel border border-success/25 bg-surface p-5 shadow-panel sm:p-6"
+      className="overflow-hidden rounded-panel border border-success/35 bg-surface shadow-panel"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-2 text-[12px] font-semibold text-success">
-          <span className="h-2 w-2 rounded-full bg-success" />
-          NEXT CLASS
+      <div className="flex h-[48px] items-center justify-between border-b border-success/20 bg-success-soft/60 px-4.5">
+        <div className="flex items-center gap-2.5">
+          <CalendarDays size={18} strokeWidth={1.9} className="text-success" aria-hidden="true" />
+          <h2 id="next-class-title" className="text-[15px] font-semibold text-ink">
+            Next Class
+          </h2>
         </div>
-        <span className="rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-semibold text-success">
-          {next.startsIn}
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success-strong">
+          <span className="h-2 w-2 rounded-full bg-success" />
+          Today
         </span>
       </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[minmax(0,1fr)_220px] xl:items-center">
-        <div className="min-w-0">
-          <div className="flex items-start gap-4">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-row bg-brand-soft text-brand">
-              <Database size={24} strokeWidth={1.75} aria-hidden="true" />
+      <div className="px-4.5 py-4">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="grid h-[70px] w-[70px] shrink-0 place-items-center rounded-[13px] bg-brand-soft text-brand">
+              <Database size={31} strokeWidth={1.7} aria-hidden="true" />
             </div>
-            <div className="min-w-0">
-              <h2
-                id="next-class-title"
-                className="text-[25px] font-semibold leading-8 tracking-[-0.03em] text-ink sm:text-[28px]"
-              >
-                {next.title}
-              </h2>
-              <p className="mt-1 text-[14px] leading-5 text-muted">{next.subject}</p>
 
-              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted">
-                <span className="inline-flex items-center gap-1.5 font-medium text-ink">
-                  <Clock3 size={15} strokeWidth={1.8} aria-hidden="true" />
-                  <span className="tabular-nums">{next.time}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Video size={15} strokeWidth={1.8} aria-hidden="true" />
-                  {next.mode}
-                </span>
+            <div className="min-w-0">
+              <h3 className="truncate text-[22px] font-semibold leading-7 tracking-[-0.025em] text-ink">
+                {next.title}
+              </h3>
+              <p className="mt-1 text-[12.5px] font-medium leading-5 text-ink">
+                Today &nbsp;·&nbsp; <span className="tabular-nums">{next.time}</span>
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted">
                 <span className="inline-flex items-center gap-1.5">
                   <UsersRound size={15} strokeWidth={1.8} aria-hidden="true" />
                   {next.studentCount} students
                 </span>
+                <span className="text-line-strong">|</span>
                 <button
                   type="button"
-                  className="ui-transition focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-muted hover:text-brand"
+                  className="ui-transition focus-ring inline-flex items-center gap-1.5 rounded-[6px] hover:text-brand"
                   aria-label={'Copy class code ' + next.classCode}
                 >
-                  Code {next.classCode}
-                  <Copy size={14} strokeWidth={1.8} aria-hidden="true" />
+                  Class code: <span className="font-semibold text-[#3A4964]">{next.classCode}</span>
+                  <Copy size={13.5} strokeWidth={1.8} aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -119,247 +110,70 @@ function NextClassCard() {
 
           <button
             type="button"
-            className="ui-transition focus-ring mt-5 flex w-full items-center gap-3 rounded-row border border-line bg-subtle px-4 py-3 text-left hover:border-brand/25 hover:bg-brand-soft/40"
+            className="ui-transition focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2 rounded-control bg-success px-4 text-[14px] font-semibold text-white shadow-start hover:bg-success-strong"
           >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-surface text-brand">
-              <BookOpen size={18} strokeWidth={1.8} aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
-                Continue from last class
-              </span>
-              <span className="mt-0.5 block text-[13px] font-semibold leading-5 text-ink">
-                {next.lastTaught} · {next.lastPosition}
-              </span>
-            </span>
-            <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden="true" />
+            <Video size={18} strokeWidth={2} aria-hidden="true" />
+            Start Class
           </button>
         </div>
 
-        <div className="flex gap-2 xl:flex-col">
-          <button
-            type="button"
-            className="ui-transition focus-ring inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-control bg-success px-4 text-[13px] font-semibold text-white hover:bg-success-strong"
-          >
-            <Video size={17} strokeWidth={2} aria-hidden="true" />
-            Start class
-          </button>
-          <button
-            type="button"
-            className="ui-transition focus-ring inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-ink hover:bg-subtle"
-          >
-            Open class
-          </button>
-        </div>
+        <button
+          type="button"
+          className="ui-transition focus-ring mt-3 flex h-[43px] w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3.5 text-left hover:bg-brand-soft/45"
+        >
+          <BookOpen size={16} strokeWidth={1.8} className="shrink-0 text-[#5B6780]" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted">
+            Last taught:&nbsp;
+            <span className="font-semibold text-[#34415B]">
+              {next.lastTaught} — {next.lastPosition}
+            </span>
+          </span>
+          <ChevronRight size={16} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
+        </button>
       </div>
     </section>
   )
 }
 
-function ResourcePreview({ type }) {
-  if (type === 'diagram') {
-    return (
-      <div className="relative h-[62px] w-[100px] overflow-hidden rounded-[8px] border border-line bg-subtle" aria-hidden="true">
-        <span className="absolute left-2 top-3 h-5 w-7 rounded-[3px] border border-brand/45 bg-surface" />
-        <span className="absolute right-2 top-3 h-5 w-7 rounded-[3px] border border-brand/45 bg-surface" />
-        <span className="absolute bottom-3 left-1/2 h-5 w-8 -translate-x-1/2 rounded-[3px] border border-brand/45 bg-surface" />
-        <span className="absolute left-[36px] top-[22px] h-px w-[28px] bg-brand/40" />
-        <span className="absolute left-[48px] top-[29px] h-[13px] w-px bg-brand/40" />
-      </div>
-    )
-  }
-
-  if (type === 'slides') {
-    return (
-      <div className="h-[62px] w-[100px] rounded-[8px] border border-line bg-surface p-2" aria-hidden="true">
-        <span className="block text-[7px] font-semibold text-brand">2.3 Normalization</span>
-        <span className="mt-2 block h-1.5 w-[72px] rounded-full bg-brand-soft" />
-        <span className="mt-1 block h-1.5 w-[58px] rounded-full bg-subtle" />
-        <div className="mt-2 flex gap-1">
-          <span className="h-3.5 flex-1 rounded-[3px] bg-success-soft" />
-          <span className="h-3.5 flex-1 rounded-[3px] bg-brand-soft" />
-          <span className="h-3.5 flex-1 rounded-[3px] bg-secondary-soft" />
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="h-[62px] w-[100px] rounded-[8px] border border-line bg-surface p-2" aria-hidden="true">
-      <span className="block text-[7px] font-semibold text-ink">Database Notes</span>
-      <span className="mt-2 block h-1.5 w-[70px] rounded-full bg-line" />
-      <span className="mt-1 block h-1.5 w-[78px] rounded-full bg-subtle" />
-      <span className="mt-1 block h-1.5 w-[62px] rounded-full bg-subtle" />
-      <span className="mt-2 block h-2 w-[42px] rounded-[3px] bg-brand-soft" />
-    </div>
-  )
-}
-
-function ResourceTypeIcon({ type }) {
-  const Icon = type === 'diagram' ? FileImage : type === 'slides' ? Presentation : FileText
-  return (
-    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-      <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
-    </span>
-  )
-}
-
-function PreparedResources() {
-  return (
-    <section
-      aria-labelledby="prepared-resources-title"
-      className="rounded-panel border border-line bg-surface p-5 shadow-panel"
-    >
-      <SectionHeader
-        id="prepared-resources-title"
-        title="Prepared resources"
-        subtitle="Ready for DBMS Tuition"
-        action="View all"
-      />
-
-      <div className="mt-4 space-y-2">
-        {teacherHome.resources.map((resource) => (
-          <button
-            key={resource.id}
-            type="button"
-            className="ui-transition focus-ring grid w-full grid-cols-[100px_minmax(0,1fr)_36px] items-center gap-3 rounded-row border border-line bg-surface p-2.5 text-left hover:border-brand/25 hover:bg-subtle"
-          >
-            <ResourcePreview type={resource.preview} />
-            <span className="min-w-0">
-              <span className="flex items-center gap-2">
-                <ResourceTypeIcon type={resource.preview} />
-                <span className="min-w-0">
-                  <span className="block text-[13px] font-semibold leading-[18px] text-ink">
-                    {resource.title}
-                  </span>
-                  <span className="mt-1 block text-[11px] leading-4 text-muted">
-                    {resource.type} · {resource.size}
-                  </span>
-                </span>
-              </span>
-              <span className="mt-2 block text-[11px] leading-4 text-muted">{resource.detail}</span>
-            </span>
-            <span className="grid h-9 w-9 place-items-center rounded-control text-muted">
-              <MoreHorizontal size={17} strokeWidth={1.8} aria-hidden="true" />
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function ScheduleStatus({ state }) {
-  if (state === 'completed') {
-    return (
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-success-soft text-success" aria-label="Completed">
-        <Check size={15} strokeWidth={2} />
-      </span>
-    )
-  }
-
-  if (state === 'next') {
-    return (
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-success-soft" aria-label="Next class">
-        <span className="h-2.5 w-2.5 rounded-full bg-success" />
-      </span>
-    )
-  }
-
-  return (
-    <span className="grid h-7 w-7 place-items-center rounded-full bg-subtle" aria-label="Later today">
-      <span className="h-2 w-2 rounded-full bg-muted/50" />
-    </span>
-  )
-}
-
-function ScheduleCard() {
-  return (
-    <section
-      aria-labelledby="schedule-title"
-      className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel"
-    >
-      <div className="px-5 pt-5">
-        <SectionHeader id="schedule-title" title="Today’s schedule" subtitle="Classes and teaching sessions" action="View day" />
-      </div>
-
-      <div className="mt-3 px-3 pb-3">
-        <div className="relative">
-          <span className="absolute bottom-8 left-[30px] top-8 w-px bg-line" aria-hidden="true" />
-          {teacherHome.schedule.map((item) => {
-            const isNext = item.state === 'next'
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={[
-                  'ui-transition focus-ring relative grid w-full grid-cols-[44px_132px_minmax(0,1fr)_auto] items-center gap-3 rounded-row px-2.5 py-3 text-left',
-                  isNext ? 'bg-success-soft/70' : 'hover:bg-subtle',
-                ].join(' ')}
-              >
-                <span className="relative z-10 flex justify-center">
-                  <ScheduleStatus state={item.state} />
-                </span>
-                <span>
-                  <span className="block text-[12px] font-semibold leading-4 text-ink tabular-nums">{item.time}</span>
-                  <span className={['mt-1 block text-[11px] leading-4', isNext ? 'font-semibold text-success' : 'text-muted'].join(' ')}>
-                    {item.state === 'completed' ? 'Completed' : isNext ? 'Next class' : 'Later today'}
-                  </span>
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[13px] font-semibold leading-5 text-ink">{item.title}</span>
-                  <span className="mt-0.5 block truncate text-[11px] leading-4 text-muted">
-                    {item.subject} · {item.mode}
-                  </span>
-                </span>
-                <span
-                  className={[
-                    'hidden h-9 items-center rounded-control px-3 text-[12px] font-semibold sm:inline-flex',
-                    isNext ? 'bg-success text-white' : 'border border-line bg-surface text-ink',
-                  ].join(' ')}
-                >
-                  {isNext ? 'Start' : 'Open'}
-                </span>
-              </button>
-            )
-          })}
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function AttentionCard() {
+function AttentionPanel() {
   return (
     <section
       aria-labelledby="attention-title"
-      className="rounded-panel border border-line bg-surface p-5 shadow-panel"
+      className="rounded-panel border border-line bg-surface p-4 shadow-panel"
     >
-      <SectionHeader id="attention-title" title="Needs attention" subtitle="Only items requiring action" />
+      <div className="mb-2.5 flex items-center gap-2.5">
+        <TriangleAlert size={20} strokeWidth={1.9} className="text-attention" aria-hidden="true" />
+        <h2 id="attention-title" className="text-[15px] font-semibold text-ink">
+          Needs Attention
+        </h2>
+      </div>
 
-      <div className="mt-4 divide-y divide-line">
+      <div className="space-y-2">
         {teacherHome.attention.map((item) => {
-          const isRequest = item.kind === 'requests'
-          const Icon = isRequest ? UsersRound : CircleAlert
+          const isRequests = item.kind === 'requests'
+          const Icon = isRequests ? UsersRound : Settings2
+
           return (
             <button
               key={item.id}
               type="button"
-              className="ui-transition focus-ring flex w-full items-center gap-3 py-3.5 text-left first:pt-0 last:pb-0"
+              className="ui-transition focus-ring flex min-h-[74px] w-full items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:bg-subtle"
             >
               <span
                 className={[
-                  'grid h-10 w-10 shrink-0 place-items-center rounded-control',
-                  isRequest ? 'bg-danger-soft text-danger' : 'bg-attention-soft text-attention',
+                  'grid h-10 w-10 shrink-0 place-items-center rounded-full',
+                  isRequests ? 'bg-danger-soft text-danger' : 'bg-attention-soft text-attention',
                 ].join(' ')}
               >
-                <Icon size={18} strokeWidth={1.85} aria-hidden="true" />
+                <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-semibold leading-5 text-ink">{item.title}</span>
-                <span className="mt-0.5 block text-[11px] leading-4 text-muted">{item.meta}</span>
+                <span className="block text-[12.5px] font-semibold leading-[18px] text-ink">
+                  {item.title}
+                </span>
+                <span className="mt-0.5 block text-[10.5px] leading-[15px] text-muted">{item.meta}</span>
               </span>
-              <ChevronRight size={17} className="shrink-0 text-muted" aria-hidden="true" />
+              <ChevronRight size={16} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
             </button>
           )
         })}
@@ -368,7 +182,69 @@ function AttentionCard() {
   )
 }
 
-function ClassIcon({ type }) {
+function ResourceArtwork({ type }) {
+  if (type === 'pdf') {
+    return (
+      <span className="relative grid h-[54px] w-[58px] shrink-0 place-items-end overflow-hidden rounded-[8px] bg-[#FDE9E7] pb-2" aria-hidden="true">
+        <span className="absolute left-[12px] top-[8px] h-[38px] w-[32px] rounded-[5px] bg-danger" />
+        <span className="absolute right-[10px] top-[8px] h-[12px] w-[12px] bg-[#FFC9C5] [clip-path:polygon(0_0,100%_100%,0_100%)]" />
+        <span className="relative z-10 text-[11px] font-semibold text-white">PDF</span>
+      </span>
+    )
+  }
+
+  if (type === 'slides') {
+    return (
+      <span className="relative grid h-[54px] w-[58px] shrink-0 place-items-center overflow-hidden rounded-[8px] bg-[#FFF0E6]" aria-hidden="true">
+        <span className="grid h-[38px] w-[32px] place-items-center rounded-[5px] bg-[#F05B2B] text-[18px] font-semibold text-white">
+          P
+        </span>
+      </span>
+    )
+  }
+
+  return (
+    <span className="relative h-[54px] w-[78px] shrink-0 overflow-hidden rounded-[8px] border border-line bg-[#F7FAFF]" aria-hidden="true">
+      <span className="absolute left-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/45 bg-white" />
+      <span className="absolute right-[8px] top-[11px] h-[16px] w-[23px] rounded-[2px] border border-brand/45 bg-white" />
+      <span className="absolute bottom-[7px] left-1/2 h-[17px] w-[26px] -translate-x-1/2 rounded-[2px] border border-brand/45 bg-white" />
+      <span className="absolute left-[31px] top-[19px] h-px w-[16px] bg-brand/45" />
+      <span className="absolute left-1/2 top-[26px] h-[8px] w-px -translate-x-1/2 bg-brand/45" />
+    </span>
+  )
+}
+
+function QuickResourcesPanel() {
+  return (
+    <section
+      aria-labelledby="quick-resources-title"
+      className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel"
+    >
+      <PanelHeader icon={FileText} title="Quick Resources" action="View all" />
+
+      <div className="mt-2.5 grid gap-2.5 md:grid-cols-3">
+        {teacherHome.resources.map((resource) => (
+          <button
+            key={resource.id}
+            type="button"
+            className="ui-transition focus-ring flex min-h-[80px] items-center gap-3 rounded-row border border-line bg-surface px-3 text-left hover:border-brand/25 hover:bg-subtle"
+          >
+            <ResourceArtwork type={resource.artwork} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12.5px] font-semibold leading-[17px] text-ink">{resource.title}</span>
+              <span className="mt-1 block text-[10.5px] leading-4 text-muted">
+                {resource.size} &nbsp;·&nbsp; {resource.type}
+              </span>
+            </span>
+            <EllipsisVertical size={17} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function ClassTypeIcon({ type }) {
   const iconMap = {
     database: Database,
     laptop: Laptop,
@@ -377,40 +253,107 @@ function ClassIcon({ type }) {
   }
   const Icon = iconMap[type] || Database
 
+  const toneMap = {
+    database: 'bg-brand-soft text-brand',
+    laptop: 'bg-[#EAF3FF] text-brand',
+    code: 'bg-[#FFF0E6] text-[#E0561B]',
+    terminal: 'bg-[#FFF0E6] text-[#E0561B]',
+  }
+
   return (
-    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-      <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+    <span className={['grid h-9 w-9 shrink-0 place-items-center rounded-control', toneMap[type]].join(' ')}>
+      <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
     </span>
   )
 }
 
-function ClassesStrip() {
+function TodaysClassesPanel() {
   return (
     <section
-      aria-labelledby="your-classes-title"
-      className="rounded-panel border border-line bg-surface p-5 shadow-panel"
+      aria-labelledby="today-classes-title"
+      className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel"
     >
-      <SectionHeader id="your-classes-title" title="Your classes" subtitle="Quick access to active teaching spaces" action="Manage classes" />
+      <PanelHeader icon={CalendarDays} title="Today’s Classes" action="View all classes" />
 
-      <div className="mt-4 grid gap-2 md:grid-cols-2 2xl:grid-cols-4">
-        {teacherHome.classes.map((item, index) => (
+      <div className="mt-2 divide-y divide-line">
+        {teacherHome.todayClasses.map((item) => {
+          const isNext = item.state === 'next'
+
+          return (
+            <div
+              key={item.id}
+              className={[
+                'grid min-h-[55px] grid-cols-[40px_minmax(0,1.3fr)_132px_118px_28px] items-center gap-2.5 px-1.5',
+                isNext ? 'rounded-row bg-success-soft/65' : '',
+              ].join(' ')}
+            >
+              <ClassTypeIcon type={item.icon} />
+
+              <div className="min-w-0">
+                <p className="truncate text-[12.5px] font-semibold leading-[18px] text-ink">{item.title}</p>
+                <p className="mt-0.5 truncate text-[10px] leading-[14px] text-muted">
+                  {item.students} students &nbsp;·&nbsp; Class code: {item.code}
+                </p>
+              </div>
+
+              <div className="hidden min-w-0 md:block">
+                <p className="text-[11px] font-semibold leading-4 text-ink">{item.day}</p>
+                <p className="mt-0.5 truncate text-[10px] leading-[14px] text-muted tabular-nums">{item.time}</p>
+              </div>
+
+              <button
+                type="button"
+                className={[
+                  'ui-transition focus-ring hidden h-8 items-center justify-center gap-1.5 rounded-control px-3 text-[10.5px] font-semibold sm:inline-flex',
+                  isNext
+                    ? 'bg-success text-white shadow-start hover:bg-success-strong'
+                    : 'border border-brand/20 bg-brand-soft/50 text-brand hover:bg-brand-soft',
+                ].join(' ')}
+              >
+                {isNext ? <Video size={14} strokeWidth={2} aria-hidden="true" /> : null}
+                {isNext ? 'Start Class' : 'View Details'}
+              </button>
+
+              <button
+                type="button"
+                aria-label={'More options for ' + item.title}
+                className="focus-ring grid h-8 w-8 place-items-center rounded-control text-muted hover:bg-subtle"
+              >
+                <EllipsisVertical size={16} strokeWidth={1.8} />
+              </button>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+function RecentClassesPanel() {
+  return (
+    <section
+      aria-labelledby="recent-classes-title"
+      className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel"
+    >
+      <PanelHeader icon={Presentation} title="Recent Classes" action="View all" />
+
+      <div className="mt-2 divide-y divide-line">
+        {teacherHome.recentClasses.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={[
-              'ui-transition focus-ring flex min-h-[74px] items-center gap-3 rounded-row border p-3 text-left',
-              index === 0 ? 'border-brand/30 bg-brand-soft/45' : 'border-line bg-surface hover:bg-subtle',
-            ].join(' ')}
+            className="ui-transition focus-ring flex min-h-[55px] w-full items-center gap-3 px-1 py-1.5 text-left hover:bg-subtle"
           >
-            <ClassIcon type={item.icon} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold leading-5 text-ink">{item.title}</span>
-              <span className="mt-0.5 block truncate text-[11px] leading-4 text-muted">{item.meta}</span>
-              <span className={['mt-1 block text-[11px] font-medium leading-4', index === 0 ? 'text-brand' : 'text-muted'].join(' ')}>
-                {item.status}
-              </span>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-success-soft text-success">
+              <Check size={16} strokeWidth={2.1} aria-hidden="true" />
             </span>
-            <ChevronRight size={17} className="shrink-0 text-muted" aria-hidden="true" />
+
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[11.5px] font-semibold leading-4 text-ink">{item.title}</span>
+              <span className="mt-0.5 block truncate text-[10px] leading-[14px] text-muted">{item.className}</span>
+            </span>
+
+            <span className="shrink-0 text-[10px] text-muted">{item.date}</span>
           </button>
         ))}
       </div>
@@ -420,27 +363,22 @@ function ClassesStrip() {
 
 function TeacherHome() {
   return (
-    <AppShell teacher={teacherHome.teacher}>
-      <div className="mx-auto max-w-[1480px] px-5 pb-10 pt-7 sm:px-6 lg:px-8 lg:pt-8 2xl:px-12">
+    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
+      <div className="mx-auto max-w-[1500px] px-4 pb-4 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <PageIntro />
 
-        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_minmax(360px,.78fr)]">
-          <div className="xl:col-start-1 xl:row-start-1">
-            <NextClassCard />
-          </div>
-          <div className="xl:col-start-2 xl:row-start-1">
-            <PreparedResources />
-          </div>
-          <div className="xl:col-start-1 xl:row-start-2">
-            <ScheduleCard />
-          </div>
-          <div className="xl:col-start-2 xl:row-start-2">
-            <AttentionCard />
-          </div>
+        <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.85fr)_minmax(330px,.92fr)]">
+          <NextClassPanel />
+          <AttentionPanel />
         </div>
 
-        <div className="mt-6">
-          <ClassesStrip />
+        <div className="mt-3.5">
+          <QuickResourcesPanel />
+        </div>
+
+        <div className="mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1.75fr)_minmax(310px,.92fr)]">
+          <TodaysClassesPanel />
+          <RecentClassesPanel />
         </div>
       </div>
     </AppShell>
