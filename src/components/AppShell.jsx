@@ -68,7 +68,7 @@ function Sidebar() {
 
 function Topbar({ teacher, dateLabel }) {
   return (
-    <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface/96 px-5 backdrop-blur sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
+    <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-5 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
       <div className="lg:hidden">
         <BrandMark />
       </div>
