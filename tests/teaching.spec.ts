@@ -84,7 +84,7 @@ test("keyboard search restores focus and navigates to a result", async ({
   await page
     .getByRole("textbox", { name: "Search classes and resources" })
     .fill("Normalization");
-  await page.getByRole("link", { name: /Normalization.pdf/ }).click();
+  await dialog.getByRole("link", { name: /Normalization.pdf/ }).click();
   await expect(
     page.getByRole("heading", { name: "Normalization.pdf", exact: true }),
   ).toBeVisible();
