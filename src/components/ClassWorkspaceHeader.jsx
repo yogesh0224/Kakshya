@@ -10,7 +10,7 @@ import { Link, NavLink } from 'react-router-dom'
 const tabs = [
   { label: 'Overview', suffix: '' },
   { label: 'Resources', suffix: '/resources' },
-  { label: 'Students', suffix: '/students' },
+  { label: 'Students', suffix: '/students', disabled: true },
 ]
 
 function ClassWorkspaceHeader({ item }) {
@@ -81,28 +81,39 @@ function ClassWorkspaceHeader({ item }) {
         </div>
 
         <nav aria-label="Class sections" className="flex h-11 items-end gap-7 overflow-x-auto">
-          {tabs.map((tab) => (
-            <NavLink
-              key={tab.label}
-              to={basePath + tab.suffix}
-              end={tab.suffix === ''}
-              className={({ isActive }) =>
-                [
-                  'focus-ring relative flex h-11 shrink-0 items-center px-0.5 text-[12.5px] font-semibold',
-                  isActive ? 'text-brand' : 'text-[#536078] hover:text-ink',
-                ].join(' ')
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  {tab.label}
-                  {isActive ? (
-                    <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-brand" aria-hidden="true" />
-                  ) : null}
-                </>
-              )}
-            </NavLink>
-          ))}
+          {tabs.map((tab) =>
+            tab.disabled ? (
+              <button
+                key={tab.label}
+                type="button"
+                aria-disabled="true"
+                className="relative h-11 shrink-0 cursor-default px-0.5 text-[12.5px] font-semibold text-[#536078]"
+              >
+                {tab.label}
+              </button>
+            ) : (
+              <NavLink
+                key={tab.label}
+                to={basePath + tab.suffix}
+                end={tab.suffix === ''}
+                className={({ isActive }) =>
+                  [
+                    'focus-ring relative flex h-11 shrink-0 items-center px-0.5 text-[12.5px] font-semibold',
+                    isActive ? 'text-brand' : 'text-[#536078] hover:text-ink',
+                  ].join(' ')
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {tab.label}
+                    {isActive ? (
+                      <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-brand" aria-hidden="true" />
+                    ) : null}
+                  </>
+                )}
+              </NavLink>
+            ),
+          )}
         </nav>
       </div>
     </section>
