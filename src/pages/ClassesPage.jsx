@@ -13,7 +13,7 @@ import {
   Network,
   Plus,
   Search,
-  Funnel,
+  SlidersHorizontal,
   SquareTerminal,
   TriangleAlert,
   UsersRound,
@@ -101,7 +101,7 @@ function FilterBar({ query, setQuery, status, setStatus, subject, setSubject, co
         </div>
 
         <label className="relative">
-          <Funnel
+          <SlidersHorizontal
             size={17}
             strokeWidth={1.8}
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#40506A]"
