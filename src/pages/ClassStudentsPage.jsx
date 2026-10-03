@@ -362,7 +362,7 @@ function ClassStudentsPage() {
               <p className="mt-1.5 text-[10px] leading-[15px] text-muted">
                 Students can join with a class code, invite link or QR code. Email is not required for the Kakshya student flow.
               </p>
-              <div className="mt-3 flex items-center justify-between rounded-control bg-brand-soft/45 px-3 py-2.5">
+              <div className="mt-3 flex items-center justify-between rounded-control bg-brand-soft/40 px-3 py-2.5">
                 <span className="text-[10px] font-medium text-[#42516A]">Class code</span>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-brand">
                   {item.classCode}
