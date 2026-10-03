@@ -39,3 +39,12 @@ npm run preview
 ```
 
 Only the Home page is intentionally being refined at this stage. Additional product pages should inherit this direction after the page is approved in-browser.
+
+
+## Frontend documentation
+
+The approved frontend source-of-truth documents are versioned in [docs/frontend](./docs/frontend/README.md):
+
+- [Frontend Product Requirements Document v1.0](./docs/frontend/Kakshya_Frontend_PRD_v1.0.md)
+- [Frontend Technical Architecture Specification v1.0](./docs/frontend/Kakshya_Frontend_Technical_Architecture_Specification_v1.0.md)
+- [Frontend Design System / Component Specification v1.0](./docs/frontend/Kakshya_Frontend_Design_System_Component_Specification_v1.0.md)
