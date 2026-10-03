@@ -72,11 +72,11 @@ function ResourceArtwork({ type }) {
 
   return (
     <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[8px] border border-line bg-[#F7FAFF]" aria-hidden="true">
-      <span className="absolute left-[7px] top-[9px] h-[12px] w-[16px] rounded-[2px] border border-brand/45 bg-white" />
-      <span className="absolute right-[7px] top-[9px] h-[12px] w-[16px] rounded-[2px] border border-brand/45 bg-white" />
-      <span className="absolute bottom-[6px] left-1/2 h-[13px] w-[18px] -translate-x-1/2 rounded-[2px] border border-brand/45 bg-white" />
-      <span className="absolute left-[21px] top-[15px] h-px w-[11px] bg-brand/45" />
-      <span className="absolute left-1/2 top-[21px] h-[6px] w-px -translate-x-1/2 bg-brand/45" />
+      <span className="absolute left-[7px] top-[9px] h-[12px] w-[16px] rounded-[2px] border border-brand/40 bg-white" />
+      <span className="absolute right-[7px] top-[9px] h-[12px] w-[16px] rounded-[2px] border border-brand/40 bg-white" />
+      <span className="absolute bottom-[6px] left-1/2 h-[13px] w-[18px] -translate-x-1/2 rounded-[2px] border border-brand/40 bg-white" />
+      <span className="absolute left-[21px] top-[15px] h-px w-[11px] bg-brand/40" />
+      <span className="absolute left-1/2 top-[21px] h-[6px] w-px -translate-x-1/2 bg-brand/40" />
     </span>
   )
 }
@@ -181,7 +181,7 @@ function NextClassPanel({ item }) {
 
   return (
     <section className="overflow-hidden rounded-panel border border-success/30 bg-surface shadow-panel">
-      <div className="flex h-11 items-center justify-between border-b border-success/20 bg-success-soft/55 px-4">
+      <div className="flex h-11 items-center justify-between border-b border-success/20 bg-success-soft/50 px-4">
         <div className="flex items-center gap-2.5">
           <CalendarDays size={18} strokeWidth={1.9} className="text-success" aria-hidden="true" />
           <h2 className="text-[15px] font-semibold text-ink">Next Class</h2>
@@ -225,7 +225,7 @@ function NextClassPanel({ item }) {
 
         <button
           type="button"
-          className="ui-transition focus-ring mt-3 flex h-10 w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3 text-left hover:bg-brand-soft/45"
+          className="ui-transition focus-ring mt-3 flex h-10 w-full items-center gap-2.5 rounded-control bg-[#F5F7FB] px-3 text-left hover:bg-brand-soft/40"
         >
           <span className="text-[17px]" aria-hidden="true">▣</span>
           <span className="min-w-0 flex-1 truncate text-[11px] text-muted">
@@ -253,7 +253,7 @@ function AnnouncementPanel({ announcement }) {
         </div>
         <button
           type="button"
-          className="ui-transition focus-ring h-9 rounded-control border border-brand/20 bg-brand-soft/45 px-3 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
+          className="ui-transition focus-ring h-9 rounded-control border border-brand/20 bg-brand-soft/40 px-3 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
         >
           Post announcement
         </button>
@@ -421,7 +421,7 @@ function StudentsPanel({ item }) {
 
       <button
         type="button"
-        className="ui-transition focus-ring mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-control border border-brand/20 bg-brand-soft/45 px-3 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
+        className="ui-transition focus-ring mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-control border border-brand/20 bg-brand-soft/40 px-3 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
       >
         <Plus size={16} strokeWidth={2} aria-hidden="true" />
         Invite Students
