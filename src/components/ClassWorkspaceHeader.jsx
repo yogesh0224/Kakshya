@@ -63,13 +63,13 @@ function ClassWorkspaceHeader({ item }) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
+            <Link
+              to={basePath + '/start'}
               className="ui-transition focus-ring inline-flex h-11 min-w-[185px] items-center justify-center gap-2 rounded-control bg-success px-5 text-[13px] font-semibold text-white shadow-start hover:bg-success-strong"
             >
               <Video size={18} strokeWidth={2} aria-hidden="true" />
               Start Class
-            </button>
+            </Link>
             <button
               type="button"
               aria-label="More class actions"

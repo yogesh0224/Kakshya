@@ -295,25 +295,25 @@ function ClassState({ item }) {
 function RowAction({ item }) {
   if (item.state === 'live') {
     return (
-      <button
-        type="button"
+      <Link
+        to={'/classes/' + item.id + '/start'}
         className="ui-transition focus-ring inline-flex h-10 min-w-[128px] items-center justify-center gap-2 rounded-control bg-success px-4 text-[12px] font-semibold text-white shadow-start hover:bg-success-strong"
       >
         <Video size={16} strokeWidth={2} aria-hidden="true" />
         Open Class
-      </button>
+      </Link>
     )
   }
 
   if (item.state === 'upcoming') {
     return (
-      <button
-        type="button"
+      <Link
+        to={'/classes/' + item.id + '/start'}
         className="ui-transition focus-ring inline-flex h-10 min-w-[128px] items-center justify-center gap-2 rounded-control border border-brand/20 bg-brand-soft/60 px-4 text-[12px] font-semibold text-brand hover:bg-brand-soft"
       >
         <Video size={16} strokeWidth={2} aria-hidden="true" />
         Start Class
-      </button>
+      </Link>
     )
   }
 
