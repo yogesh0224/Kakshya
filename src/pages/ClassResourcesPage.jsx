@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  Check,
   EllipsisVertical,
   Eye,
   FileText,
@@ -68,7 +67,7 @@ const fallbackResources = [
 ]
 
 function ResourceArtwork({ type, large = false }) {
-  const frame = large ? 'h-[220px] w-full' : 'h-[54px] w-[74px]'
+  const frame = large ? 'h-[182px] w-full' : 'h-[54px] w-[74px]'
 
   if (type === 'image') {
     return (
@@ -127,21 +126,14 @@ function ResourceRow({ item, selected, onSelect }) {
       type="button"
       onClick={() => onSelect(item.id)}
       className={
-        'ui-transition focus-ring grid w-full grid-cols-[74px_minmax(0,1fr)_auto] items-center gap-3 rounded-row border px-3 py-2.5 text-left ' +
-        (selected ? 'border-brand/30 bg-brand-soft/40' : 'border-line bg-surface hover:bg-subtle')
+        'ui-transition focus-ring grid w-full grid-cols-[74px_minmax(0,1fr)_auto] items-center gap-3 border-l-2 px-3 py-2.5 text-left ' +
+        (selected ? 'border-l-brand bg-brand-soft/35' : 'border-l-transparent bg-surface hover:bg-subtle')
       }
     >
       <ResourceArtwork type={item.type} />
 
       <span className="min-w-0">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-[12.5px] font-semibold text-ink">{item.name}</span>
-          {selected ? (
-            <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-brand text-white">
-              <Check size={11} strokeWidth={2.2} aria-hidden="true" />
-            </span>
-          ) : null}
-        </span>
+        <span className="block truncate text-[12.5px] font-semibold text-ink">{item.name}</span>
         <span className="mt-0.5 block text-[10px] text-muted">{item.meta}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2">
           <VisibilityBadge item={item} />
@@ -296,7 +288,7 @@ function ClassResourcesPage() {
               <p className="mt-0.5 text-[10px] text-muted">{filtered.length} resources</p>
             </div>
 
-            <div className="space-y-2">
+            <div className="divide-y divide-line overflow-hidden rounded-row border border-line">
               {filtered.length ? (
                 filtered.map((resource) => (
                   <ResourceRow
