@@ -16,6 +16,7 @@ import {
   UsersRound,
   Video,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { teacherHome } from '../data/teacherHome'
 
@@ -107,13 +108,13 @@ function NextClassPanel() {
             </div>
           </div>
 
-          <button
-            type="button"
+          <Link
+            to="/classes/dbms-tuition/start"
             className="ui-transition focus-ring inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-control bg-success px-4 text-[14px] font-semibold text-white shadow-start hover:bg-success-strong"
           >
             <Video size={18} strokeWidth={2} aria-hidden="true" />
             Start Class
-          </button>
+          </Link>
         </div>
 
         <button
@@ -300,8 +301,8 @@ function TodaysClassesPanel() {
                 <p className="mt-0.5 truncate text-[10px] leading-[14px] text-muted tabular-nums">{item.time}</p>
               </div>
 
-              <button
-                type="button"
+              <Link
+                to={isNext ? '/classes/' + item.id + '/start' : '/classes/' + item.id}
                 className={[
                   'ui-transition focus-ring hidden h-8 items-center justify-center gap-1.5 rounded-control px-3 text-[10.5px] font-semibold sm:inline-flex',
                   isNext
@@ -311,7 +312,7 @@ function TodaysClassesPanel() {
               >
                 {isNext ? <Video size={14} strokeWidth={2} aria-hidden="true" /> : null}
                 {isNext ? 'Start Class' : 'View Details'}
-              </button>
+              </Link>
 
               <button
                 type="button"
