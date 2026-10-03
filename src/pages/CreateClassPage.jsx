@@ -6,8 +6,8 @@ import {
   Clock3,
   Copy,
   Database,
+  Plus,
   UsersRound,
-  Video,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
@@ -458,7 +458,7 @@ function CreateClassPage() {
                 type="submit"
                 className="ui-transition focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[13px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong"
               >
-                <Video size={17} strokeWidth={2} aria-hidden="true" />
+                <Plus size={17} strokeWidth={2} aria-hidden="true" />
                 Create Class
               </button>
               <button
