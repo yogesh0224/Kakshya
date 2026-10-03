@@ -75,7 +75,7 @@ function ResourceRow({ item, checked, onToggle }) {
       aria-pressed={checked}
       className={
         'focus-ring flex min-h-[66px] w-full items-center gap-3 border-b border-line px-1 py-2 text-left last:border-b-0 ' +
-        (checked ? '' : 'opacity-65')
+        (checked ? '' : 'opacity-60')
       }
     >
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
