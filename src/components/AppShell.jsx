@@ -13,7 +13,7 @@ import BrandMark from './BrandMark'
 const navItems = [
   { label: 'Home', icon: Home, to: '/' },
   { label: 'Classes', icon: UsersRound, to: '/classes' },
-  { label: 'Library', icon: Library },
+  { label: 'Library', icon: Library, to: '/library' },
   { label: 'Settings', icon: Settings },
 ]
 
