@@ -43,7 +43,7 @@ function PageHeader() {
 
       <button
         type="button"
-        className="ui-transition focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand px-5 text-[13px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,.16)] hover:bg-brand-strong sm:min-w-[150px]"
+        className="ui-transition focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand px-5 text-[13px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong sm:min-w-[150px]"
       >
         <Plus size={18} strokeWidth={2.1} aria-hidden="true" />
         Create Class
@@ -316,7 +316,7 @@ function ClassRow({ item }) {
       className={[
         'grid gap-4 rounded-panel border px-4 py-3.5 shadow-panel transition-colors xl:grid-cols-[minmax(360px,1.35fr)_minmax(250px,.82fr)_auto] xl:items-center',
         live
-          ? 'border-success/25 bg-success-soft/45'
+          ? 'border-success/25 bg-success-soft/40'
           : archived
             ? 'border-line bg-[#FCFCFD]'
             : 'border-line bg-surface',
