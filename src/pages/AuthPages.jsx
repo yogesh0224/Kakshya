@@ -40,14 +40,14 @@ function Field({
   const resolvedType = password && visible ? 'text' : type
 
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-[10px] font-semibold text-ink">{label}</span>
-      <span className="relative block">
+    <label className="auth-field-group block">
+      <span className="mb-2 block text-[13px] font-semibold text-ink">{label}</span>
+      <span className="auth-control relative block">
         {Icon ? (
           <Icon
-            size={15}
+            size={18}
             strokeWidth={1.8}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]"
+            className="auth-leading-icon pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#667085]"
             aria-hidden="true"
           />
         ) : null}
@@ -59,8 +59,8 @@ function Field({
           autoComplete={autoComplete}
           required={required}
           className={
-            'auth-field h-11 w-full rounded-[8px] border border-[#D8E1ED] bg-white pr-10 text-[10.5px] text-ink outline-none placeholder:text-[#98A2B3] ' +
-            (Icon ? 'pl-10' : 'pl-3.5')
+            'auth-field h-[52px] w-full rounded-[10px] border border-[#D8E1ED] bg-white pr-12 text-[15px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-[#98A2B3] ' +
+            (Icon ? 'pl-12' : 'pl-4')
           }
         />
         {password ? (
@@ -68,13 +68,13 @@ function Field({
             type="button"
             onClick={() => setVisible((current) => !current)}
             aria-label={visible ? 'Hide password' : 'Show password'}
-            className="focus-ring absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[7px] text-muted transition-colors hover:bg-subtle hover:text-ink"
+            className="auth-icon-button focus-ring absolute right-2.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-[8px] text-muted transition-colors hover:bg-subtle hover:text-ink"
           >
-            {visible ? <EyeOff size={14} strokeWidth={1.8} /> : <Eye size={14} strokeWidth={1.8} />}
+            {visible ? <EyeOff size={17} strokeWidth={1.8} /> : <Eye size={17} strokeWidth={1.8} />}
           </button>
         ) : null}
       </span>
-      {helper ? <span className="mt-1.5 block text-[8.5px] text-muted">{helper}</span> : null}
+      {helper ? <span className="mt-2 block text-[12.5px] leading-5 text-muted">{helper}</span> : null}
     </label>
   )
 }
@@ -82,7 +82,7 @@ function Field({
 function ErrorMessage({ children }) {
   if (!children) return null
   return (
-    <p role="alert" className="auth-state-enter rounded-[8px] border border-danger/15 bg-danger-soft px-3 py-2.5 text-[9.5px] font-medium text-danger">
+    <p role="alert" className="auth-state-enter rounded-[9px] border border-danger/15 bg-danger-soft px-3.5 py-3 text-[13px] font-medium leading-5 text-danger">
       {children}
     </p>
   )
@@ -99,19 +99,19 @@ function PrimaryButton({ children, disabled = false, tone = 'brand' }) {
       type="submit"
       disabled={disabled}
       className={
-        'auth-primary focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted disabled:shadow-none ' +
+        'auth-primary focus-ring inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] px-4 text-[15px] font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted disabled:shadow-none ' +
         toneClass
       }
     >
       {children}
-      <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
+      <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
     </button>
   )
 }
 
 function Divider({ label = 'or' }) {
   return (
-    <div className="my-4 flex items-center gap-3 text-[9px] text-muted">
+    <div className="auth-divider my-5 flex items-center gap-3 text-[12px] text-muted">
       <span className="h-px flex-1 bg-line" />
       <span>{label}</span>
       <span className="h-px flex-1 bg-line" />
@@ -124,18 +124,18 @@ function RememberRow({ forgotTo, role = 'teacher' }) {
 
   return (
     <div className="flex items-center justify-between gap-3">
-      <label className="flex cursor-pointer items-center gap-2 text-[9px] text-[#42516A]">
+      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-[#42516A]">
         <input
           type="checkbox"
           checked={remember}
           onChange={(event) => setRemember(event.target.checked)}
-          className="h-3.5 w-3.5 rounded border-line text-brand accent-[#155EEF]"
+          className="h-4 w-4 rounded border-line text-brand accent-[#155EEF]"
         />
         Remember me
       </label>
       <Link
         to={forgotTo || '/auth/forgot-password?role=' + role}
-        className="focus-ring rounded-[6px] px-1 py-1 text-[9px] font-semibold text-brand transition-colors hover:bg-brand-soft"
+        className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand-soft"
       >
         Forgot password?
       </Link>
@@ -151,37 +151,37 @@ export function AuthEntryPage() {
       backTo={null}
       centerHeader
     >
-      <div className="space-y-3">
+      <div className="auth-sequence space-y-4">
         <Link
           to="/auth/teacher/login"
-          className="auth-role-card focus-ring group flex items-center gap-3 rounded-[11px] border border-[#D9E3EF] bg-white p-4"
+          className="auth-role-card focus-ring group flex items-center gap-4 rounded-[12px] border border-[#D9E3EF] bg-white p-5"
         >
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
-            <GraduationCap size={21} strokeWidth={1.8} aria-hidden="true" />
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
+            <GraduationCap size={24} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[12px] font-semibold text-ink">I’m a teacher</span>
-            <span className="mt-1 block text-[9.5px] leading-[15px] text-muted">
+            <span className="block text-[16px] font-semibold text-ink">I’m a teacher</span>
+            <span className="mt-1.5 block text-[13px] leading-5 text-muted">
               Create and manage classes, share materials and start teaching.
             </span>
           </span>
-          <ArrowRight size={16} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden="true" />
+          <ArrowRight size={18} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden="true" />
         </Link>
 
         <Link
           to="/join"
-          className="auth-role-card focus-ring group flex items-center gap-3 rounded-[11px] border border-[#D9E3EF] bg-white p-4"
+          className="auth-role-card focus-ring group flex items-center gap-4 rounded-[12px] border border-[#D9E3EF] bg-white p-5"
         >
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-success-soft text-success">
-            <UsersRound size={21} strokeWidth={1.8} aria-hidden="true" />
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[12px] bg-success-soft text-success">
+            <UsersRound size={24} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[12px] font-semibold text-ink">I’m a student</span>
-            <span className="mt-1 block text-[9.5px] leading-[15px] text-muted">
+            <span className="block text-[16px] font-semibold text-ink">I’m a student</span>
+            <span className="mt-1.5 block text-[13px] leading-5 text-muted">
               Join a class with a code or sign in to access your classes.
             </span>
           </span>
-          <ArrowRight size={16} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-success" aria-hidden="true" />
+          <ArrowRight size={18} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-success" aria-hidden="true" />
         </Link>
       </div>
     </AuthShell>
@@ -221,7 +221,7 @@ export function TeacherLoginPage() {
       subtitle="Sign in to access your classes, Library and live teaching tools."
       backLabel="Back"
     >
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="auth-form-stagger space-y-5">
         <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="yourname@example.com" />
         <Field label="Password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Enter your password" />
 
@@ -235,10 +235,10 @@ export function TeacherLoginPage() {
 
       <Divider />
 
-      <p className="mb-2 text-center text-[9px] text-muted">New to Kakshya?</p>
+      <p className="mb-2.5 text-center text-[13px] text-muted">New to Kakshya?</p>
       <Link
         to="/auth/teacher/register"
-        className="focus-ring inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-brand/35 bg-white text-[10px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
+        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
       >
         <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
         Create a teacher account
@@ -286,7 +286,7 @@ export function TeacherRegisterPage() {
       backTo="/auth/teacher/login"
       backLabel="Back"
     >
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="auth-form-stagger space-y-5">
         <Field label="Full name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
         <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="yourname@example.com" />
         <Field
@@ -306,7 +306,7 @@ export function TeacherRegisterPage() {
         </PrimaryButton>
       </form>
 
-      <p className="mt-5 text-center text-[9.5px] text-muted">
+      <p className="mt-6 text-center text-[13px] text-muted">
         Already have an account?{' '}
         <Link to="/auth/teacher/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
           Sign in
@@ -349,7 +349,7 @@ export function StudentLoginPage() {
       subtitle="Access your classes and saved materials."
       backLabel="Back"
     >
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="auth-form-stagger space-y-5">
         <Field
           label="Email or username"
           icon={Mail}
@@ -380,7 +380,7 @@ export function StudentLoginPage() {
 
       <Link
         to="/join"
-        className="focus-ring inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-brand/35 bg-white text-[10px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
+        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
       >
         <QrCode size={14.5} strokeWidth={1.8} aria-hidden="true" />
         Join a class with code
@@ -413,8 +413,8 @@ export function ForgotPasswordPage() {
         <div className="auth-state-enter">
           <div className="rounded-[10px] border border-brand/15 bg-[#F5F8FF] p-4">
             <CheckCircle2 size={19} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-            <p className="mt-2 text-[10.5px] font-semibold text-ink">Check your email</p>
-            <p className="mt-1 text-[9px] leading-[15px] text-muted">
+            <p className="mt-2.5 text-[15px] font-semibold text-ink">Check your email</p>
+            <p className="mt-1.5 text-[13px] leading-5 text-muted">
               If an account exists for that email, reset instructions are ready.
             </p>
           </div>
@@ -428,16 +428,16 @@ export function ForgotPasswordPage() {
           </Link>
         </div>
       ) : (
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="auth-form-stagger space-y-5">
           <Field label="Email address" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
           <PrimaryButton>Send reset link</PrimaryButton>
         </form>
       )}
 
-      <p className="mt-5 text-center">
+      <p className="mt-6 text-center">
         <Link
           to={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
-          className="focus-ring rounded-[6px] px-1 py-1 text-[9px] font-semibold text-brand hover:underline"
+          className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand hover:underline"
         >
           Back to sign in
         </Link>
@@ -503,7 +503,7 @@ export function ResetPasswordPage() {
       backTo={pending.role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
       backLabel="Back"
     >
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="auth-form-stagger space-y-5">
         <Field
           label="New password"
           icon={KeyRound}
