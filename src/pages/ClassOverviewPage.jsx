@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Bell,
   CalendarDays,
@@ -530,6 +530,10 @@ function ClassOverviewPage() {
   const [announcement, setAnnouncement] = useState(
     () => getLatestClassAnnouncement(item.id) || item.announcement,
   )
+
+  useEffect(() => {
+    setAnnouncement(getLatestClassAnnouncement(item.id) || item.announcement)
+  }, [item.id, item.announcement])
 
   function postAnnouncement(text) {
     const next = saveClassAnnouncement(item.id, text)
