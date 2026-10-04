@@ -17,6 +17,7 @@ import { classOverviewData } from '../data/classOverview'
 import { libraryData } from '../data/libraryData'
 import { getLibraryResources } from '../lib/localLibrary'
 import { getLatestClassSession, saveClassSession } from '../lib/localSessions'
+import { getPreferences } from '../lib/localSettings'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const participantSeed = [
@@ -897,6 +898,7 @@ function LiveTeachingPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const item = resolveClassWorkspace(classId)
+  const lowBandwidthAuto = useMemo(() => getPreferences('teacher').live.lowBandwidthAuto, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const baseResources = useMemo(() => buildResources(item), [item])
   const libraryResources = useMemo(() => getLibraryResources(libraryData.resources), [])
@@ -953,7 +955,7 @@ function LiveTeachingPage() {
     window.addEventListener('online', handleOnline)
 
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection
-    if (connection && ['slow-2g', '2g'].includes(connection.effectiveType)) {
+    if (lowBandwidthAuto && connection && ['slow-2g', '2g'].includes(connection.effectiveType)) {
       setConnectionState('degraded')
     }
 
@@ -961,7 +963,7 @@ function LiveTeachingPage() {
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('online', handleOnline)
     }
-  }, [])
+  }, [lowBandwidthAuto])
 
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
