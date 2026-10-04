@@ -113,7 +113,7 @@ function CreateAssignmentModal({ open, item, onClose, onCreated }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/35 px-4">
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/40 px-4">
       <div
         role="dialog"
         aria-modal="true"
