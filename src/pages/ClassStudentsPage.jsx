@@ -142,7 +142,7 @@ function InvitePanel({ item }) {
           <QrGlyph />
           <div>
             <p className="text-[11px] font-semibold text-ink">QR Code</p>
-            <p className="mt-1 text-[9.8px] leading-[14px] text-muted">QR visual is still a frontend placeholder; use the live link/code for this slice.</p>
+            <p className="mt-1 text-[9.8px] leading-[14px] text-muted">QR joining is coming next. Share the class link or join code for now.</p>
           </div>
         </div>
       </div>
