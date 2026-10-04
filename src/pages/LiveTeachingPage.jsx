@@ -16,6 +16,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { classOverviewData } from '../data/classOverview'
 import { libraryData } from '../data/libraryData'
 import { getLibraryResources } from '../lib/localLibrary'
+import { getLatestClassSession, saveClassSession } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const participantSeed = [
@@ -787,16 +788,27 @@ function LiveTeachingPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const item = resolveClassWorkspace(classId)
+  const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const baseResources = useMemo(() => buildResources(item), [item])
   const libraryResources = useMemo(() => getLibraryResources(libraryData.resources), [])
 
   const preparedIds = location.state?.resources?.length ? location.state.resources : baseResources.map((resource) => resource.id)
   const preparedResources = baseResources.filter((resource) => preparedIds.includes(resource.id))
-  const initialResource = preparedResources[0] || baseResources[0]
+  const initialResource =
+    preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) ||
+    preparedResources[0] ||
+    baseResources[0]
 
   const [resources, setResources] = useState(preparedResources.length ? preparedResources : baseResources)
   const [activeId, setActiveId] = useState(initialResource?.id || '')
-  const [positions, setPositions] = useState(() => Object.fromEntries(baseResources.map((resource) => [resource.id, resource.position])))
+  const [positions, setPositions] = useState(() =>
+    Object.fromEntries(
+      baseResources.map((resource) => [
+        resource.id,
+        latestSession?.resourcePositions?.[resource.id] || resource.position,
+      ]),
+    ),
+  )
   const [mode, setMode] = useState('resource')
   const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
   const [camOn, setCamOn] = useState(location.state?.camera ?? true)
@@ -891,15 +903,32 @@ function LiveTeachingPage() {
   }
 
   function endSession() {
+    const session = {
+      id: 'session-' + Date.now(),
+      classId: item.id,
+      endedAt: new Date().toISOString(),
+      durationSeconds: elapsed,
+      participantCount: participantSeed.length,
+      totalStudents: item.students,
+      resourcesUsed: usedIds.size,
+      usedResourceIds: [...usedIds],
+      lastResourceId: mode === 'resource' ? activeResource?.id || null : mode,
+      lastResourceName:
+        mode === 'whiteboard'
+          ? 'Whiteboard'
+          : mode === 'screen'
+            ? 'Screen Share'
+            : activeResource?.name || 'Class resource',
+      lastPosition: mode === 'resource' && activeResource?.total > 1 ? page : null,
+      resourcePositions: positions,
+      annotationCount: Object.values(annotations).reduce((total, strokes) => total + strokes.length, 0),
+    }
+
+    saveClassSession(session)
+
     navigate('/classes/' + item.id + '/live/summary', {
       replace: true,
-      state: {
-        elapsed,
-        participantCount: participantSeed.length,
-        resourcesUsed: usedIds.size,
-        lastResource: activeResource?.name || 'Whiteboard',
-        lastPosition: mode === 'resource' && activeResource?.total > 1 ? page : null,
-      },
+      state: session,
     })
   }
 
