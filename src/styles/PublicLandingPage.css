@@ -8,6 +8,8 @@
   --v5-violet: #7047d8;
   --v5-orange: #e9870a;
   --v5-line: #dde5ef;
+  --v5-ease: cubic-bezier(.22, 1, .36, 1);
+  --v5-ease-soft: cubic-bezier(.2, .8, .2, 1);
   min-height: 100vh;
   overflow-x: hidden;
   background: #ffffff;
@@ -54,6 +56,31 @@
   font-weight: 600;
 }
 
+.landing-v5-nav a,
+.landing-v5-footer nav a {
+  position: relative;
+}
+
+.landing-v5-nav a::after,
+.landing-v5-footer nav a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 220ms var(--v5-ease-soft);
+}
+
+.landing-v5-nav a:hover::after,
+.landing-v5-footer nav a:hover::after {
+  transform: scaleX(1);
+}
+
 .landing-v5-header-actions {
   display: flex;
   align-items: center;
@@ -84,6 +111,26 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  transition:
+    transform 180ms var(--v5-ease-soft),
+    box-shadow 220ms ease,
+    border-color 220ms ease;
+}
+
+.landing-v5-btn svg {
+  transition: transform 180ms var(--v5-ease-soft);
+}
+
+.landing-v5-btn:hover {
+  transform: translateY(-1px);
+}
+
+.landing-v5-btn:hover svg {
+  transform: translateX(3px);
+}
+
+.landing-v5-btn:active {
+  transform: translateY(0) scale(.985);
 }
 
 .landing-v5-btn-primary {
@@ -133,6 +180,7 @@
   height: 390px;
   border-radius: 46% 54% 62% 38% / 42% 44% 56% 58%;
   pointer-events: none;
+  will-change: transform;
 }
 
 .landing-v5-hero::before {
@@ -140,6 +188,7 @@
   background:
     radial-gradient(circle at 66% 42%, rgba(135, 192, 255, .46), transparent 46%),
     rgba(228, 240, 255, .78);
+  animation: landing-v5-ambient-left 18s ease-in-out infinite alternate;
 }
 
 .landing-v5-hero::after {
@@ -147,6 +196,7 @@
   background:
     radial-gradient(circle at 30% 45%, rgba(125, 229, 183, .36), transparent 47%),
     rgba(231, 246, 255, .7);
+  animation: landing-v5-ambient-right 20s ease-in-out infinite alternate;
 }
 
 .landing-v5-hero-inner {
@@ -167,6 +217,9 @@
 
 .landing-v5-eyebrow {
   color: var(--v5-brand);
+  opacity: 0;
+  transform: translateY(8px);
+  animation: landing-v5-hero-in 480ms 90ms var(--v5-ease) forwards;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: .28em;
@@ -175,6 +228,9 @@
 
 .landing-v5-hero h1 {
   margin-top: 20px;
+  opacity: 0;
+  transform: translateY(14px);
+  animation: landing-v5-hero-in 660ms 150ms var(--v5-ease) forwards;
   font-size: clamp(58px, 6vw, 82px);
   font-weight: 800;
   line-height: .96;
@@ -196,10 +252,16 @@
   height: 4px;
   border-radius: 999px;
   background: linear-gradient(90deg, var(--v5-green), rgba(15, 169, 104, .08));
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: landing-v5-underline-in 560ms 650ms var(--v5-ease) forwards;
 }
 
 .landing-v5-hero-actions {
   display: flex;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: landing-v5-hero-in 520ms 330ms var(--v5-ease) forwards;
   justify-content: center;
   gap: 12px;
   margin-top: 38px;
@@ -207,6 +269,9 @@
 
 .landing-v5-code-link {
   display: inline-flex;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: landing-v5-hero-in 460ms 410ms var(--v5-ease) forwards;
   align-items: center;
   gap: 7px;
   margin-top: 18px;
@@ -233,6 +298,9 @@
   height: 355px;
   z-index: 2;
   pointer-events: none;
+  opacity: 0;
+  transform: scale(.985);
+  animation: landing-v5-orbit-in 760ms 230ms var(--v5-ease) forwards;
 }
 
 .landing-v5-orbit-left {
@@ -339,6 +407,19 @@
 .landing-v5-tone-orange {
   color: var(--v5-orange);
   background: #fff3e5;
+}
+
+.landing-v5-motion {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 680ms var(--v5-ease) var(--landing-motion-delay, 0ms),
+    transform 680ms var(--v5-ease) var(--landing-motion-delay, 0ms);
+}
+
+.landing-v5-motion.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .landing-v5-feature-strip {
@@ -726,6 +807,8 @@
     border-radius: 16px;
     background: #ffffff;
     box-shadow: 0 14px 34px rgba(31, 59, 105, .08);
+    transform-origin: top center;
+    animation: landing-v5-menu-in 180ms var(--v5-ease-soft) both;
   }
 
   .landing-v5-mobile-menu > a {
@@ -916,5 +999,78 @@
 
   .landing-v5-footer nav {
     flex-wrap: wrap;
+  }
+}
+
+
+@keyframes landing-v5-hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes landing-v5-orbit-in {
+  from {
+    opacity: 0;
+    transform: scale(.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes landing-v5-underline-in {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes landing-v5-ambient-left {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(10px, -6px, 0); }
+}
+
+@keyframes landing-v5-ambient-right {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-9px, 7px, 0); }
+}
+
+@keyframes landing-v5-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-v5 *,
+  .landing-v5 *::before,
+  .landing-v5 *::after {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+
+  .landing-v5-eyebrow,
+  .landing-v5-hero h1,
+  .landing-v5-hero-actions,
+  .landing-v5-code-link,
+  .landing-v5-orbit,
+  .landing-v5-motion {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .landing-v5-hero h1 span::after {
+    transform: scaleX(1) !important;
   }
 }
