@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useState } from 'react'
-import { getStudentClass, studentExperience } from '../data/studentExperience'
+import { getStudentClass } from '../data/studentExperience'
 
 function DeviceToggle({ icon: Icon, title, enabled, onToggle, optional = false }) {
   return (
