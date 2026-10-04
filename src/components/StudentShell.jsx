@@ -45,7 +45,7 @@ function DesktopRail({ student, t }) {
             }
           >
             <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-            {label}
+            {t(labelKey)}
           </NavLink>
         ))}
       </nav>
