@@ -149,7 +149,7 @@ function ReadySummary({ providerReady, microphone, camera, resourcesReady, phase
         {phase === 'joining' ? 'Connecting…' : phase === 'connected' ? 'Connected to classroom' : 'Enter Live Class'}
       </button>
 
-      <div className="mt-3 rounded-control border border-brand/15 bg-brand-soft/40 px-3 py-2.5">
+      <div className="mt-3 rounded-control border border-brand/20 bg-brand-soft/40 px-3 py-2.5">
         <p className="text-[9.8px] leading-[15px] text-[#42516A]">
           <span className="font-semibold text-brand">Low-bandwidth priority:</span> teaching material stays synchronized first; camera quality can reduce before the document stage is affected.
         </p>
