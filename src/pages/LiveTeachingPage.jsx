@@ -116,7 +116,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
               className={
                 'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
                 (active
-                  ? 'border-brand/50 bg-brand/15'
+                  ? 'border-brand/50 bg-brand/20'
                   : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
               }
             >
@@ -149,7 +149,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
           className={
             'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
             (mode === 'whiteboard'
-              ? 'border-brand/50 bg-brand/15'
+              ? 'border-brand/50 bg-brand/20'
               : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
           }
         >
@@ -167,7 +167,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
 
       <button
         type="button"
-        className="focus-ring mt-3 h-9 w-full rounded-control border border-dashed border-white/15 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
+        className="focus-ring mt-3 h-9 w-full rounded-control border border-dashed border-white/20 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
       >
         + Add resource
       </button>
@@ -184,7 +184,7 @@ function PdfStage({ resource, page }) {
         Normalization organizes attributes and relationships so the database avoids unnecessary duplication while preserving meaningful dependencies.
       </p>
 
-      <div className="mt-6 rounded-[10px] border border-brand/15 bg-brand-soft/45 p-4">
+      <div className="mt-6 rounded-[10px] border border-brand/20 bg-brand-soft/40 p-4">
         <p className="text-[10px] font-semibold text-brand">Functional dependency</p>
         <p className="mt-1 text-[10px] leading-[17px] text-[#34415B]">
           If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
@@ -225,7 +225,7 @@ function SlidesStage({ resource, page }) {
           </p>
 
           <div className="mt-6 grid flex-1 grid-cols-[1fr_44px_1fr] items-center gap-3">
-            <div className="rounded-[10px] border border-danger/15 bg-danger-soft p-4">
+            <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-4">
               <p className="text-[10px] font-semibold text-danger">Before</p>
               <p className="mt-2 text-[9.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
             </div>
@@ -258,15 +258,15 @@ function ImageStage({ resource }) {
       </div>
 
       <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
-        <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/35 bg-brand-soft p-3 text-center">
+        <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
           <p className="text-[10px] font-semibold text-ink">STUDENT</p>
           <p className="mt-1 text-[8px] text-muted">StudentID · Name · Email</p>
         </div>
-        <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/35 bg-brand-soft p-3 text-center">
+        <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
           <p className="text-[10px] font-semibold text-ink">COURSE</p>
           <p className="mt-1 text-[8px] text-muted">CourseID · Title · Credit</p>
         </div>
-        <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/35 bg-secondary-soft p-3 text-center">
+        <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/30 bg-secondary-soft p-3 text-center">
           <p className="text-[10px] font-semibold text-ink">ENROLLMENT</p>
           <p className="mt-1 text-[8px] text-muted">StudentID · CourseID · Grade</p>
         </div>
@@ -347,7 +347,7 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext }) {
             type="button"
             onClick={onPrevious}
             disabled={page <= 1}
-            className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line text-[#42516A] disabled:opacity-35"
+            className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line text-[#42516A] disabled:opacity-40"
             aria-label="Previous page"
           >
             <ChevronLeft size={15} strokeWidth={1.9} />
@@ -357,7 +357,7 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext }) {
             type="button"
             onClick={onNext}
             disabled={page >= resource.total}
-            className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line text-[#42516A] disabled:opacity-35"
+            className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line text-[#42516A] disabled:opacity-40"
             aria-label="Next page"
           >
             <ChevronRight size={15} strokeWidth={1.9} />
@@ -414,7 +414,7 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
                 <div key={person.id} className="flex min-h-[42px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
                   <span className={
                     'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[8.5px] font-semibold ' +
-                    (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/15 text-[#6CE9A6]' : 'bg-secondary/15 text-[#BDB4FE]')
+                    (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/20 text-[#6CE9A6]' : 'bg-secondary/20 text-[#BDB4FE]')
                   }>
                     {person.initials}
                   </span>
@@ -423,7 +423,7 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
                     <p className="mt-0.5 text-[8.4px] text-[#667085]">Following presentation</p>
                   </div>
                   {person.hand ? (
-                    <span className="rounded-full bg-attention/15 px-2 py-1 text-[8px] font-semibold text-[#FEC84B]">Hand raised</span>
+                    <span className="rounded-full bg-attention/20 px-2 py-1 text-[8px] font-semibold text-[#FEC84B]">Hand raised</span>
                   ) : (
                     <span className="h-2 w-2 rounded-full bg-success" />
                   )}
@@ -498,7 +498,7 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCance
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/55 px-4">
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4">
       <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
         <p className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
