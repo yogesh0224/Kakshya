@@ -12,6 +12,7 @@ function AuthShell({
   backLabel = 'Back',
   role = 'teacher',
   width = 'max-w-[520px]',
+  centerHeader = false,
 }) {
   const [language, setLanguage] = useState(() => getLocaleSettings(role).language)
 
@@ -47,21 +48,21 @@ function AuthShell({
           </div>
         </header>
 
-        <div className="auth-panel-enter mx-auto flex w-full max-w-[410px] flex-1 flex-col justify-center py-8 sm:py-10">
+        <div className="auth-panel-enter mx-auto flex w-full max-w-[390px] flex-1 flex-col justify-start pb-8 pt-9 sm:pb-10 sm:pt-10">
           {backTo ? (
             <Link
               to={backTo}
-              className="focus-ring mb-7 inline-flex w-fit items-center gap-1.5 rounded-[7px] px-1 py-1 text-[9px] font-medium text-muted transition-colors hover:text-brand"
+              className="focus-ring mb-5 inline-flex w-fit items-center gap-1.5 rounded-[7px] px-1 py-1 text-[9px] font-medium text-muted transition-colors hover:text-brand"
             >
               <ArrowLeft size={13} strokeWidth={1.8} aria-hidden="true" />
               {backLabel}
             </Link>
           ) : null}
 
-          <div>
+          <div className={centerHeader ? 'text-center' : ''}>
             <h1 className="text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">{title}</h1>
             {subtitle ? (
-              <p className="mt-2 max-w-[390px] text-[10.5px] leading-[17px] text-muted">{subtitle}</p>
+              <p className={'mt-2 text-[10.5px] leading-[17px] text-muted ' + (centerHeader ? 'mx-auto max-w-[340px]' : 'max-w-[390px]')}>{subtitle}</p>
             ) : null}
           </div>
 

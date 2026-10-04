@@ -77,8 +77,8 @@ function JoinClassPage() {
     return (
       <AuthShell
         role="student"
-        title={'Join ' + classItem.title}
-        subtitle="Enter your details to join this class."
+        title="Almost there"
+        subtitle="Enter your name to join the class."
         backTo="/join"
         backLabel="Back"
       >
@@ -115,6 +115,7 @@ function JoinClassPage() {
                 autoComplete="name"
                 placeholder="e.g. Sagar Thapa"
                 className="auth-field h-11 w-full rounded-[8px] border border-[#D8E1ED] bg-white pl-10 pr-3.5 text-[10.5px] text-ink outline-none placeholder:text-[#98A2B3]"
+                required
                 autoFocus
               />
             </span>
@@ -128,8 +129,7 @@ function JoinClassPage() {
 
           <button
             type="submit"
-            disabled={!name.trim()}
-            className="auth-primary focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-success px-4 text-[11px] font-semibold text-white hover:bg-success-strong disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted"
+            className="auth-primary focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-success px-4 text-[11px] font-semibold text-white hover:bg-success-strong"
           >
             Join class
             <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
@@ -186,8 +186,7 @@ function JoinClassPage() {
 
         <button
           type="submit"
-          disabled={!code}
-          className="auth-primary focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted"
+          className="auth-primary focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
         >
           Continue
           <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
