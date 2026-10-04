@@ -1153,7 +1153,7 @@ function LiveTeachingPage() {
                         : mode === 'whiteboard'
                           ? 'the whiteboard'
                           : 'the current stage') +
-                      '. Audio, stage state, annotations and Q&A are preserved.'
+                      '. The stage and annotations stay visible; Q&A state will sync when the connection returns.'
                     : 'Kakshya is prioritizing teacher audio, the presentation stage, annotations and Q&A before participant video.'}
                 </p>
               </div>
