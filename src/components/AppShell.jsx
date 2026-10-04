@@ -4,16 +4,18 @@ import {
   ChevronDown,
   Home,
   Library,
+  LogOut,
   Search,
   Settings,
   UsersRound,
 } from 'lucide-react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { formatAppDateLabel, useLocale } from '../lib/localization'
 import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings'
+import { logout } from '../lib/localAuth'
 
 const navItems = [
   { labelKey: 'nav.home', icon: Home, to: '/' },
@@ -60,7 +62,7 @@ function Sidebar({ t }) {
   )
 }
 
-function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLanguage }) {
+function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLanguage, accountOpen, onAccountToggle, onSignOut }) {
   return (
     <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-5 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
       <div className="lg:hidden">
@@ -124,24 +126,54 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
 
         <span className="hidden h-5 w-px bg-line sm:block" />
 
-        <Link
-          to="/settings/profile"
-          aria-label={'Open account settings for ' + teacher.name}
-          className="focus-ring ml-1 flex items-center gap-2 rounded-full"
-        >
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white">
-            {teacher.initials}
-          </span>
-          <ChevronDown size={15} className="hidden text-muted sm:block" aria-hidden="true" />
-        </Link>
+        <div className="relative ml-1">
+          <button
+            type="button"
+            onClick={onAccountToggle}
+            aria-expanded={accountOpen}
+            aria-label={'Open account menu for ' + teacher.name}
+            className="focus-ring flex items-center gap-2 rounded-full"
+          >
+            <span className="grid h-10 w-10 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white">
+              {teacher.initials}
+            </span>
+            <ChevronDown size={15} className="hidden text-muted sm:block" aria-hidden="true" />
+          </button>
+
+          {accountOpen ? (
+            <div className="absolute right-0 top-[48px] z-50 w-[210px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
+              <div className="px-2.5 py-2">
+                <p className="truncate text-[10px] font-semibold text-ink">{teacher.name}</p>
+                <p className="mt-0.5 text-[8.5px] text-muted">Teacher account</p>
+              </div>
+              <Link
+                to="/settings/profile"
+                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle"
+              >
+                <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
+                Account settings
+              </Link>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[9.5px] font-medium text-danger hover:bg-danger-soft"
+              >
+                <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
+                Sign out
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </header>
   )
 }
 
 function AppShell({ teacher, dateLabel, children }) {
+  const navigate = useNavigate()
   const { language, localeSettings, setLanguage, t } = useLocale('teacher')
   const [searchOpen, setSearchOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('teacher'))
   const [profile, setProfile] = useState(() => getUserProfile('teacher'))
 
@@ -194,6 +226,13 @@ function AppShell({ teacher, dateLabel, children }) {
             t={t}
             language={language}
             onLanguage={setLanguage}
+            accountOpen={accountOpen}
+            onAccountToggle={() => setAccountOpen((value) => !value)}
+            onSignOut={() => {
+              logout()
+              setAccountOpen(false)
+              navigate('/auth/teacher/login', { replace: true })
+            }}
           />
           {children}
         </main>
