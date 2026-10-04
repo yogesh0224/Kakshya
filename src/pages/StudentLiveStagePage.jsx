@@ -108,6 +108,22 @@ function ImageStage() {
   )
 }
 
+function TeacherPresence({ teacher, initials = 'SA' }) {
+  return (
+    <aside className="order-1 flex h-[44px] shrink-0 items-center justify-end sm:order-2 sm:h-full sm:min-h-0 sm:items-start">
+      <div className="flex items-center gap-2 rounded-[10px] border border-white/10 bg-[#101828] px-2 py-1.5 shadow-[0_8px_24px_rgba(16,24,40,0.18)] sm:w-full sm:flex-col sm:items-stretch sm:gap-0 sm:overflow-hidden sm:p-0">
+        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand text-[8px] font-semibold text-white sm:h-[92px] sm:w-full sm:rounded-none sm:bg-[#1D2939] sm:text-[10px]">
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-brand sm:h-10 sm:w-10">{initials}</span>
+        </div>
+        <div className="min-w-0 sm:px-2.5 sm:py-2">
+          <p className="truncate text-[8.5px] font-semibold text-white sm:text-[9px]">{teacher}</p>
+          <p className="mt-0.5 text-[7px] text-[#98A2B3]">Teacher video</p>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
 function BottomSheet({ open, tab, setTab, item, questions, questionText, setQuestionText, onAsk, onClose, onResource }) {
   if (!open) return null
 
@@ -275,7 +291,7 @@ function StudentLiveStagePage() {
         </div>
       </header>
 
-      <main className="relative flex min-h-0 flex-1 flex-col bg-[#E8EDF4] pb-[72px]">
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] pb-[76px]">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-3 py-2">
           <div className="min-w-0">
             <p className="truncate text-[9.8px] font-semibold text-ink">{activeResource.name}</p>
@@ -306,22 +322,18 @@ function StudentLiveStagePage() {
           </button>
         ) : null}
 
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-5">
-          {activeResource.type === 'slides' ? (
-            <SlidesStage />
-          ) : activeResource.type === 'image' ? (
-            <ImageStage />
-          ) : (
-            <PdfStage page={page} />
-          )}
+        <div className="grid min-h-0 flex-1 grid-rows-[44px_minmax(0,1fr)] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_116px] sm:grid-rows-1 sm:gap-3 sm:p-3">
+          <TeacherPresence teacher={item.teacher} />
 
-          <div className="absolute right-3 top-3 overflow-hidden rounded-[10px] border border-white/10 bg-[#101828] shadow-[0_8px_30px_rgba(0,0,0,0.22)]">
-            <div className="grid h-[68px] w-[92px] place-items-center bg-[#1D2939] sm:h-[82px] sm:w-[112px]">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-brand text-[9px] font-semibold text-white">SA</span>
-            </div>
-            <div className="px-2 py-1.5">
-              <p className="text-[7.8px] font-semibold text-white">Teacher</p>
-              <p className="mt-0.5 text-[7px] text-[#98A2B3]">Teacher video</p>
+          <div className="order-2 min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE] sm:order-1">
+            <div className="flex min-h-full items-start justify-center p-2 sm:p-3">
+              {activeResource.type === 'slides' ? (
+                <SlidesStage />
+              ) : activeResource.type === 'image' ? (
+                <ImageStage />
+              ) : (
+                <PdfStage page={page} />
+              )}
             </div>
           </div>
         </div>
