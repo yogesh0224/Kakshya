@@ -58,6 +58,22 @@ export function translate(language, key, params = {}) {
   )
 }
 
+export function formatAppDateLabel(dateLabel, localeSettings) {
+  const parsed = new Date(dateLabel)
+  if (Number.isNaN(parsed.getTime())) return dateLabel
+
+  const language = localeSettings.language === 'ne' ? 'ne-NP' : 'en-NP'
+  const numberingSystem = localeSettings.numerals === 'deva' ? 'deva' : 'latn'
+  const locale = language + '-u-nu-' + numberingSystem
+
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(parsed)
+}
+
 export function formatLocalePreview(localeSettings) {
   const language = localeSettings.language === 'ne' ? 'ne-NP' : 'en-NP'
   const numberingSystem = localeSettings.numerals === 'deva' ? 'deva' : 'latn'
