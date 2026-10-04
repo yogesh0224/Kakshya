@@ -14,5 +14,8 @@ jobs:
   delete-merged-auth-branch:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
       - name: Delete merged feature branch
-        run: git push https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git --delete frontend/auth-entry-session-v1
+        run: git push origin --delete frontend/auth-entry-session-v1
