@@ -4,7 +4,7 @@ import App from './App'
 import './index.css'
 import { applyDocumentSettings } from './lib/localSettings'
 
-const bootRole = window.location.pathname.startsWith('/student') ? 'student' : 'teacher'
+const bootRole = /^(\/student|\/join|\/auth\/student)/.test(window.location.pathname) ? 'student' : 'teacher'
 applyDocumentSettings(bootRole)
 
 ReactDOM.createRoot(document.getElementById('root')).render(

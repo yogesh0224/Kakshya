@@ -1,4 +1,4 @@
-function BrandMark({ compact = false }) {
+function BrandMark({ compact = false, inverse = false }) {
   const size = compact ? 34 : 38
 
   return (
@@ -30,7 +30,7 @@ function BrandMark({ compact = false }) {
       </svg>
 
       {!compact && (
-        <span className="text-[21px] font-semibold tracking-[-0.035em] text-ink">
+        <span className={'text-[21px] font-semibold tracking-[-0.035em] ' + (inverse ? 'text-white' : 'text-ink')}>
           Kakshya
         </span>
       )}
