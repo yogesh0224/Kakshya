@@ -7,6 +7,7 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { teacherHome } from '../data/teacherHome'
+import { getLatestClassSession } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 function formatDuration(seconds) {
@@ -21,13 +22,16 @@ function SessionSummaryPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const item = resolveClassWorkspace(classId)
+  const latestSession = getLatestClassSession(classId)
+  const source = location.state?.classId ? location.state : latestSession || {}
 
   const summary = {
-    elapsed: location.state?.elapsed || 0,
-    participantCount: location.state?.participantCount || item.students || 0,
-    resourcesUsed: location.state?.resourcesUsed || 1,
-    lastResource: location.state?.lastResource || 'Class resource',
-    lastPosition: location.state?.lastPosition || null,
+    elapsed: source.durationSeconds || source.elapsed || 0,
+    participantCount: source.participantCount || item.students || 0,
+    resourcesUsed: source.resourcesUsed || 1,
+    lastResource: source.lastResourceName || source.lastResource || 'Class resource',
+    lastPosition: source.lastPosition || null,
+    annotationCount: source.annotationCount || 0,
   }
 
   return (
@@ -67,7 +71,10 @@ function SessionSummaryPage() {
             <p className="text-[9.5px] font-semibold uppercase tracking-[0.05em] text-muted">Teaching continuation point</p>
             <p className="mt-2 text-[12px] font-semibold text-ink">{summary.lastResource}</p>
             <p className="mt-1 text-[10px] text-muted">
-              {summary.lastPosition ? 'Stopped at page / slide ' + summary.lastPosition + '.' : 'The last teaching stage has been saved.'}
+              {summary.lastPosition
+                ? 'Stopped at page / slide ' + summary.lastPosition + '.'
+                : 'The last teaching stage has been saved.'}
+              {summary.annotationCount ? ' ' + summary.annotationCount + ' annotation' + (summary.annotationCount === 1 ? '' : 's') + ' were used during the session.' : ''}
             </p>
           </div>
 
