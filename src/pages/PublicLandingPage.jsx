@@ -1,178 +1,333 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import '@fontsource/manrope/400.css'
+import '@fontsource/manrope/500.css'
+import '@fontsource/manrope/600.css'
+import '@fontsource/manrope/700.css'
+import '@fontsource/manrope/800.css'
 import {
+  Accessibility,
   ArrowRight,
   BookOpen,
-  Check,
   FileText,
-  Github,
-  GraduationCap,
+  Gauge,
   Layers3,
   Menu,
-  Presentation,
+  Plus,
+  Repeat2,
   Send,
   Sparkles,
   UsersRound,
   Video,
   X,
-  Youtube,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession } from '../lib/localAuth'
+import '../styles/PublicLandingPage.css'
 
-const featureItems = [
-  {
-    title: 'Organised resources',
-    copy: 'Keep everything ready',
-    icon: Layers3,
-    tone: 'blue',
-  },
-  {
-    title: 'Live teaching',
-    copy: 'Smooth and reliable',
-    icon: Video,
-    tone: 'green',
-  },
-  {
-    title: 'Student access',
-    copy: 'Simple, teacher-controlled',
-    icon: UsersRound,
-    tone: 'violet',
-  },
-  {
-    title: 'Lightweight & fast',
-    copy: 'Built for uneven bandwidth',
-    icon: Sparkles,
-    tone: 'mint',
-  },
+const features = [
+  { label: 'Live teaching', icon: Video, tone: 'blue' },
+  { label: 'Rich resources', icon: FileText, tone: 'green' },
+  { label: 'Student access', icon: UsersRound, tone: 'violet' },
+  { label: 'Built lightweight', icon: Gauge, tone: 'orange' },
 ]
 
 const steps = [
-  {
-    number: '01',
-    title: 'Prepare',
-    copy: 'Keep the material for a class ready before the session starts.',
-    icon: FileText,
-    tone: 'blue',
-  },
-  {
-    number: '02',
-    title: 'Teach',
-    copy: 'Start class and move between resources without breaking the lesson.',
-    icon: Presentation,
-    tone: 'violet',
-  },
-  {
-    number: '03',
-    title: 'Continue',
-    copy: 'Students return to the same class, material and learning context.',
-    icon: BookOpen,
-    tone: 'green',
-  },
+  { number: '1', label: 'Create a class', icon: Plus, tone: 'blue' },
+  { number: '2', label: 'Teach live', icon: Video, tone: 'violet' },
+  { number: '3', label: 'Keep learning', icon: BookOpen, tone: 'green' },
 ]
 
-function useReveal() {
+const teacherItems = [
+  { label: 'Create classes', icon: Plus, tone: 'blue' },
+  { label: 'Reuse resources', icon: Layers3, tone: 'green' },
+  { label: 'Teach live', icon: Video, tone: 'violet' },
+  { label: 'Share simply', icon: Send, tone: 'orange' },
+]
+
+const studentItems = [
+  { label: 'Join a class', icon: UsersRound, tone: 'blue' },
+  { label: 'Access resources', icon: BookOpen, tone: 'green' },
+  { label: 'Follow live', icon: Video, tone: 'violet' },
+  { label: 'Keep learning', icon: Repeat2, tone: 'orange' },
+]
+
+const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const EASE_SMOOTH = 'cubic-bezier(0.16, 1, 0.3, 1)'
+
+function toneClass(tone) {
+  return `landing-v6-tone-${tone}`
+}
+
+function animateElement(element, keyframes, options) {
+  if (!element?.animate) return null
+  return element.animate(keyframes, {
+    fill: 'forwards',
+    ...options,
+  })
+}
+
+function usePremiumLandingMotion(heroRef) {
   useEffect(() => {
-    const nodes = Array.from(document.querySelectorAll('[data-landing-reveal]'))
-    if (!nodes.length) return undefined
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-    const reduced =
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-      document.documentElement.dataset.reducedMotion === 'true'
-
-    if (reduced || !('IntersectionObserver' in window)) {
-      nodes.forEach((node) => node.classList.add('is-visible'))
+    if (reduced) {
+      document.querySelectorAll('[data-motion-hidden]').forEach((node) => {
+        node.style.opacity = '1'
+        node.style.transform = 'none'
+        node.style.clipPath = 'none'
+        node.style.filter = 'none'
+      })
+      document.querySelectorAll('[data-orbit-path]').forEach((path) => {
+        path.style.strokeDashoffset = '0'
+      })
       return undefined
     }
 
+    const hero = heroRef.current
+    if (hero) {
+      const eyebrow = hero.querySelector('[data-hero-eyebrow]')
+      const titleLines = Array.from(hero.querySelectorAll('[data-hero-line]'))
+      const underline = hero.querySelector('[data-hero-underline]')
+      const actions = hero.querySelector('[data-hero-actions]')
+      const code = hero.querySelector('[data-hero-code]')
+      const orbitPaths = Array.from(hero.querySelectorAll('[data-orbit-path]'))
+      const orbitCards = Array.from(hero.querySelectorAll('[data-orbit-card]'))
+      const orbitDots = Array.from(hero.querySelectorAll('[data-orbit-dot]'))
+
+      animateElement(
+        eyebrow,
+        [
+          { opacity: 0, transform: 'translateY(10px)', filter: 'blur(6px)', letterSpacing: '.34em' },
+          { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)', letterSpacing: '.28em' },
+        ],
+        { duration: 520, delay: 80, easing: EASE_OUT },
+      )
+
+      titleLines.forEach((line, index) => {
+        animateElement(
+          line,
+          [
+            { opacity: 0, transform: 'translateY(105%)', filter: 'blur(8px)' },
+            { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
+          ],
+          { duration: 760, delay: 150 + index * 105, easing: EASE_OUT },
+        )
+      })
+
+      animateElement(
+        underline,
+        [
+          { transform: 'scaleX(0)', opacity: .25 },
+          { transform: 'scaleX(1)', opacity: 1 },
+        ],
+        { duration: 640, delay: 650, easing: EASE_OUT },
+      )
+
+      animateElement(
+        actions,
+        [
+          { opacity: 0, transform: 'translateY(18px) scale(.985)' },
+          { opacity: 1, transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 560, delay: 440, easing: EASE_OUT },
+      )
+
+      animateElement(
+        code,
+        [
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 460, delay: 540, easing: EASE_OUT },
+      )
+
+      orbitPaths.forEach((path, index) => {
+        const length = path.getTotalLength?.() || 900
+        path.style.strokeDasharray = String(length)
+        path.style.strokeDashoffset = String(length)
+        animateElement(
+          path,
+          [
+            { strokeDashoffset: length, opacity: .15 },
+            { strokeDashoffset: 0, opacity: 1 },
+          ],
+          { duration: 1100, delay: 220 + index * 80, easing: EASE_SMOOTH },
+        )
+      })
+
+      orbitCards.forEach((card, index) => {
+        const side = card.dataset.side === 'left' ? -1 : 1
+        animateElement(
+          card,
+          [
+            {
+              opacity: 0,
+              transform: `translate3d(${side * 26}px, 18px, 0) scale(.9) rotate(${side * -2.5}deg)`,
+              filter: 'blur(6px)',
+            },
+            {
+              opacity: 1,
+              transform: 'translate3d(0,0,0) scale(1) rotate(0deg)',
+              filter: 'blur(0)',
+            },
+          ],
+          { duration: 720, delay: 360 + index * 95, easing: EASE_OUT },
+        )
+      })
+
+      orbitDots.forEach((dot, index) => {
+        animateElement(
+          dot,
+          [
+            { opacity: 0, transform: 'scale(.2)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: 420, delay: 740 + index * 70, easing: EASE_OUT },
+        )
+      })
+    }
+
+    const sections = Array.from(document.querySelectorAll('[data-motion-section]'))
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return
-          entry.target.classList.add('is-visible')
-          observer.unobserve(entry.target)
+
+          const section = entry.target
+          section.classList.add('is-motion-visible')
+          const items = Array.from(section.querySelectorAll('[data-motion-item]'))
+
+          items.forEach((item, index) => {
+            const kind = item.dataset.motionKind || 'rise'
+            let frames
+
+            if (kind === 'heading') {
+              frames = [
+                { opacity: 0, transform: 'translateY(26px)', clipPath: 'inset(0 0 28% 0)', filter: 'blur(5px)' },
+                { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 0 0 0)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'left') {
+              frames = [
+                { opacity: 0, transform: 'translateX(-26px) scale(.99)', filter: 'blur(4px)' },
+                { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'right') {
+              frames = [
+                { opacity: 0, transform: 'translateX(26px) scale(.99)', filter: 'blur(4px)' },
+                { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'scale') {
+              frames = [
+                { opacity: 0, transform: 'translateY(12px) scale(.94)' },
+                { opacity: 1, transform: 'translateY(0) scale(1)' },
+              ]
+            } else {
+              frames = [
+                { opacity: 0, transform: 'translateY(22px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+              ]
+            }
+
+            animateElement(item, frames, {
+              duration: kind === 'heading' ? 760 : 620,
+              delay: Number(item.dataset.motionDelay || index * 80),
+              easing: EASE_OUT,
+            })
+          })
+
+          observer.unobserve(section)
         })
       },
-      { threshold: 0.14, rootMargin: '0px 0px -55px 0px' },
+      { threshold: .18, rootMargin: '0px 0px -8% 0px' },
     )
 
-    nodes.forEach((node) => observer.observe(node))
-    return () => observer.disconnect()
-  }, [])
+    sections.forEach((section) => observer.observe(section))
+
+    const pointerTarget = heroRef.current
+    let frame = null
+
+    const updateParallax = (event) => {
+      if (!pointerTarget) return
+      if (frame) cancelAnimationFrame(frame)
+
+      frame = requestAnimationFrame(() => {
+        const rect = pointerTarget.getBoundingClientRect()
+        const x = (event.clientX - rect.left) / rect.width - .5
+        const y = (event.clientY - rect.top) / rect.height - .5
+        pointerTarget.style.setProperty('--hero-x', `${(x * 10).toFixed(2)}px`)
+        pointerTarget.style.setProperty('--hero-y', `${(y * 7).toFixed(2)}px`)
+      })
+    }
+
+    const resetParallax = () => {
+      if (!pointerTarget) return
+      pointerTarget.style.setProperty('--hero-x', '0px')
+      pointerTarget.style.setProperty('--hero-y', '0px')
+    }
+
+    pointerTarget?.addEventListener('pointermove', updateParallax)
+    pointerTarget?.addEventListener('pointerleave', resetParallax)
+
+    return () => {
+      observer.disconnect()
+      if (frame) cancelAnimationFrame(frame)
+      pointerTarget?.removeEventListener('pointermove', updateParallax)
+      pointerTarget?.removeEventListener('pointerleave', resetParallax)
+    }
+  }, [heroRef])
 }
 
 function LandingHeader({ signedIn, workspaceHref }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const navItems = [
-    ['How it works', '#how-it-works'],
-    ['For teachers', '#teachers'],
-    ['For students', '#students'],
-  ]
 
   return (
-    <header className="landing-v3-nav relative z-50">
-      <div className="mx-auto flex h-[74px] max-w-[1220px] items-center px-5 sm:px-7 lg:px-8">
-        <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-[10px]">
+    <header className="landing-v6-header">
+      <div className="landing-v6-shell landing-v6-header-inner">
+        <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-xl">
           <BrandMark />
         </Link>
 
-        <nav
-          className="landing-v3-nav-pill absolute left-1/2 hidden -translate-x-1/2 items-center gap-8 rounded-full border border-[#E4EAF2] bg-white/92 px-7 py-2.5 text-[12px] font-semibold text-[#24334D] shadow-[0_8px_26px_rgba(38,61,99,0.06)] backdrop-blur-xl md:flex"
-          aria-label="Public navigation"
-        >
-          {navItems.map(([label, href]) => (
-            <a key={href} href={href} className="landing-v3-nav-link focus-ring rounded-[6px] px-1 py-1">
-              {label}
-            </a>
-          ))}
+        <nav className="landing-v6-nav" aria-label="Public navigation">
+          <a href="#how-it-works">How it works</a>
+          <a href="#teachers">For teachers</a>
+          <a href="#students">For students</a>
         </nav>
 
-        <div className="ml-auto hidden items-center gap-2.5 md:flex">
-          <Link
-            to="/auth"
-            className="landing-v3-ghost focus-ring inline-flex h-10 items-center justify-center rounded-[10px] border border-[#D5DEEA] bg-white px-4 text-[12.5px] font-semibold text-[#24334D]"
-          >
+        <div className="landing-v6-header-actions">
+          <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
             Sign in
           </Link>
           <Link
             to={signedIn ? workspaceHref : '/auth/teacher/register'}
-            className="landing-v3-primary focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-brand px-4 text-[12.5px] font-semibold text-white"
+            className="landing-v6-btn landing-v6-btn-primary focus-ring"
           >
             {signedIn ? 'Open workspace' : 'Get started'}
-            <ArrowRight className="landing-v3-arrow" size={15} strokeWidth={2} aria-hidden="true" />
+            <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
           </Link>
         </div>
 
         <button
           type="button"
+          className="landing-v6-menu-button focus-ring"
           aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((value) => !value)}
-          className="focus-ring ml-auto grid h-10 w-10 place-items-center rounded-[10px] border border-line bg-white text-ink md:hidden"
         >
-          {menuOpen ? <X size={20} strokeWidth={1.8} /> : <Menu size={20} strokeWidth={1.8} />}
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
       </div>
 
       {menuOpen ? (
-        <div className="landing-v3-mobile-menu mx-4 rounded-[16px] border border-line bg-white p-3 shadow-[0_18px_50px_rgba(19,38,71,0.12)] md:hidden">
-          {navItems.map(([label, href]) => (
-            <a
-              key={href}
-              href={href}
-              onClick={() => setMenuOpen(false)}
-              className="focus-ring block rounded-[10px] px-3 py-3 text-[13px] font-semibold text-[#35425A] hover:bg-subtle"
-            >
-              {label}
-            </a>
-          ))}
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Link to="/auth" className="focus-ring inline-flex h-11 items-center justify-center rounded-[10px] border border-line text-[12px] font-semibold text-ink">
-              Sign in
-            </Link>
+        <div className="landing-v6-mobile-menu">
+          <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+          <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
+          <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
+          <div className="landing-v6-mobile-actions">
+            <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
             <Link
               to={signedIn ? workspaceHref : '/auth/teacher/register'}
-              className="focus-ring inline-flex h-11 items-center justify-center rounded-[10px] bg-brand text-[12px] font-semibold text-white"
+              className="landing-v6-btn landing-v6-btn-primary focus-ring"
             >
               {signedIn ? 'Workspace' : 'Get started'}
             </Link>
@@ -183,365 +338,300 @@ function LandingHeader({ signedIn, workspaceHref }) {
   )
 }
 
-function FloatingCard({ className = '', icon: Icon, title, copy, tone = 'blue', status }) {
+function OrbitCard({ icon: Icon, label, tone, side, className }) {
   return (
-    <div className={'landing-v3-float-card ' + className}>
-      <span className={'landing-v3-float-icon tone-' + tone}>
-        <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-[10px] font-semibold text-[#172A4A]">{title}</p>
-        <p className="mt-0.5 text-[8.5px] text-[#7B8799]">{copy}</p>
-      </div>
-      {status ? <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-success" /> : null}
+    <div
+      data-motion-hidden
+      data-orbit-card
+      data-side={side}
+      className={`landing-v6-orbit-card ${toneClass(tone)} ${className}`}
+      aria-hidden="true"
+    >
+      <Icon size={30} strokeWidth={1.9} />
+      <span>{label}</span>
     </div>
   )
 }
 
-function HeroArt() {
+function HeroOrbit({ side }) {
+  const isLeft = side === 'left'
+
   return (
-    <div className="landing-v3-art pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      <div className="landing-v3-blob landing-v3-blob-left-a" />
-      <div className="landing-v3-blob landing-v3-blob-left-b" />
-      <div className="landing-v3-blob landing-v3-blob-left-c" />
-      <div className="landing-v3-blob landing-v3-blob-right-a" />
-      <div className="landing-v3-blob landing-v3-blob-right-b" />
-      <div className="landing-v3-blob landing-v3-blob-right-c" />
+    <div className={`landing-v6-orbit landing-v6-orbit-${side}`} aria-hidden="true">
+      <svg className="landing-v6-orbit-svg" viewBox="0 0 360 360" fill="none">
+        <ellipse
+          data-orbit-path
+          className="landing-v6-orbit-path"
+          cx="180"
+          cy="180"
+          rx="148"
+          ry="108"
+          transform={isLeft ? 'rotate(15 180 180)' : 'rotate(-15 180 180)'}
+        />
+      </svg>
 
-      <div className="landing-v3-orbit landing-v3-orbit-left" />
-      <div className="landing-v3-orbit landing-v3-orbit-right" />
+      <span data-motion-hidden data-orbit-dot className="landing-v6-orbit-dot landing-v6-dot-a" />
+      <span data-motion-hidden data-orbit-dot className="landing-v6-orbit-dot landing-v6-dot-b" />
 
-      <span className="landing-v3-orbit-dot landing-v3-dot-a" />
-      <span className="landing-v3-orbit-dot landing-v3-dot-b" />
-      <span className="landing-v3-orbit-dot landing-v3-dot-c" />
-      <span className="landing-v3-orbit-dot landing-v3-dot-d" />
-
-      <FloatingCard
-        className="landing-v3-card-live"
-        icon={Video}
-        title="Live class"
-        copy="Teach in real time"
-        tone="blue"
-        status
-      />
-      <FloatingCard
-        className="landing-v3-card-resource"
-        icon={FileText}
-        title="Resources"
-        copy="Notes, PDFs, links"
-        tone="blue"
-      />
-      <div className="landing-v3-icon-tile landing-v3-cap-tile">
-        <GraduationCap size={22} strokeWidth={1.8} />
-      </div>
-
-      <FloatingCard
-        className="landing-v3-card-student"
-        icon={UsersRound}
-        title="Students"
-        copy="All in one place"
-        tone="green"
-      />
-      <FloatingCard
-        className="landing-v3-card-code"
-        icon={ArrowRight}
-        title="Join with code"
-        copy="Quick access request"
-        tone="blue"
-      />
-      <div className="landing-v3-icon-tile landing-v3-send-tile">
-        <Send size={20} strokeWidth={1.8} />
-      </div>
+      {isLeft ? (
+        <>
+          <OrbitCard side="left" className="landing-v6-card-a" icon={Video} label="Live" tone="blue" />
+          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Resources" tone="green" />
+        </>
+      ) : (
+        <>
+          <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" />
+          <OrbitCard side="right" className="landing-v6-card-b" icon={Gauge} label="Lightweight" tone="orange" />
+        </>
+      )}
     </div>
   )
 }
 
-function FeatureRail() {
+function FeatureStrip() {
   return (
-    <div className="landing-v3-feature-rail grid overflow-hidden rounded-[20px] border border-[#E3E9F2] bg-white/92 shadow-[0_16px_50px_rgba(31,59,105,0.08)] backdrop-blur-xl sm:grid-cols-2 lg:grid-cols-4">
-      {featureItems.map(({ title, copy, icon: Icon, tone }, index) => (
+    <div className="landing-v6-feature-strip" data-motion-section>
+      {features.map(({ label, icon: Icon, tone }, index) => (
         <div
-          key={title}
-          className="landing-v3-feature-cell"
-          style={{ '--feature-delay': index * 80 + 'ms' }}
+          data-motion-hidden
+          data-motion-item
+          data-motion-kind="scale"
+          data-motion-delay={index * 85}
+          className="landing-v6-feature"
+          key={label}
         >
-          <span className={'landing-v3-feature-icon tone-' + tone}>
-            <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+          <span className={`landing-v6-feature-icon ${toneClass(tone)}`}>
+            <Icon size={22} strokeWidth={1.9} aria-hidden="true" />
           </span>
-          <div>
-            <p className="text-[11px] font-semibold text-[#172A4A]">{title}</p>
-            <p className="mt-0.5 text-[9px] text-[#7B8799]">{copy}</p>
-          </div>
+          <span>{label}</span>
+          <i className={toneClass(tone)} aria-hidden="true" />
         </div>
       ))}
     </div>
   )
 }
 
-function TeacherMockup() {
+function StepCard({ number, label, icon: Icon, tone, index }) {
   return (
-    <div className="landing-v3-teacher-mockup" aria-hidden="true">
-      <div className="landing-v3-mini-brand">
-        <span className="h-4 w-4 rounded-[4px] bg-brand" />
-        <span>Kakshya</span>
+    <article
+      data-motion-hidden
+      data-motion-item
+      data-motion-kind="rise"
+      data-motion-delay={index * 110}
+      className="landing-v6-step"
+    >
+      <span className={`landing-v6-step-number ${toneClass(tone)}`}>{number}</span>
+      <span className={`landing-v6-step-icon ${toneClass(tone)}`}>
+        <Icon size={25} strokeWidth={1.9} aria-hidden="true" />
+      </span>
+      <div>
+        <h3>{label}</h3>
+        <div className="landing-v6-step-lines" aria-hidden="true">
+          <span />
+          <span />
+        </div>
       </div>
-      <div className="mt-4 space-y-2">
-        {['My Classes', 'Resources', 'Students', 'Settings'].map((label, index) => (
-          <div key={label} className={'landing-v3-mini-row ' + (index === 0 ? 'is-active' : '')}>
-            <span className="h-2.5 w-2.5 rounded-[3px] border border-current" />
-            {label}
-          </div>
-        ))}
-      </div>
-      <div className="landing-v3-mini-panel">
-        <div className="h-2 w-[58%] rounded-full bg-[#DCE6F5]" />
-        <div className="mt-3 h-2 w-[82%] rounded-full bg-[#EEF2F7]" />
-        <div className="mt-2 h-2 w-[66%] rounded-full bg-[#EEF2F7]" />
-      </div>
-    </div>
+    </article>
   )
 }
 
-function StudentMockup() {
+function ActionGrid({ items }) {
   return (
-    <div className="landing-v3-student-mockup" aria-hidden="true">
-      <span className="grid h-11 w-11 place-items-center rounded-full bg-brand-soft text-brand">
-        <UsersRound size={18} strokeWidth={1.9} />
-      </span>
-      <div className="mt-5 flex items-center gap-2 rounded-[10px] border border-[#DCE5F0] bg-white px-3 py-2.5 shadow-[0_8px_20px_rgba(25,54,102,0.05)]">
-        <span className="flex-1 text-[8.5px] text-[#98A2B3]">Enter class code</span>
-        <span className="grid h-7 w-7 place-items-center rounded-[7px] bg-brand text-white">
-          <ArrowRight size={13} strokeWidth={2} />
-        </span>
-      </div>
+    <div className="landing-v6-action-grid">
+      {items.map(({ label, icon: Icon, tone }) => (
+        <div className="landing-v6-action-item" key={label}>
+          <span className={`landing-v6-action-icon ${toneClass(tone)}`}>
+            <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <span>{label}</span>
+        </div>
+      ))}
     </div>
   )
 }
 
 function PublicLandingPage() {
-  useReveal()
+  const heroRef = useRef(null)
+  usePremiumLandingMotion(heroRef)
 
   const session = getAuthSession()
   const signedIn = Boolean(session)
   const workspaceHref = session?.role === 'student' ? '/student' : '/app'
+  const teacherHref = signedIn && session?.role === 'teacher' ? '/app' : '/auth/teacher/register'
+  const studentHref = signedIn && session?.role === 'student' ? '/student' : '/join'
 
   return (
-    <div className="landing-v3 min-h-screen bg-white text-ink">
+    <div className="landing-v6">
       <LandingHeader signedIn={signedIn} workspaceHref={workspaceHref} />
 
       <main>
-        <section className="landing-v3-hero relative overflow-hidden">
-          <HeroArt />
+        <section ref={heroRef} className="landing-v6-hero">
+          <div className="landing-v6-shell landing-v6-hero-inner">
+            <HeroOrbit side="left" />
+            <HeroOrbit side="right" />
 
-          <div className="relative z-10 mx-auto max-w-[1220px] px-5 pb-8 pt-[68px] sm:px-7 sm:pt-[82px] lg:px-8 lg:pt-[92px]">
-            <div className="mx-auto flex min-h-[500px] max-w-[720px] flex-col items-center justify-center pb-16 text-center">
-              <div className="landing-v3-eyebrow flex items-center gap-3">
-                <span className="h-px w-7 bg-brand/55" />
-                <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-brand">
-                  Teach · Share · Grow
+            <div className="landing-v6-hero-copy">
+              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Teach · Share · Grow</p>
+
+              <h1 aria-label="A calmer way to teach.">
+                <span className="landing-v6-title-mask">
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">A calmer way</span>
                 </span>
-                <span className="h-px w-7 bg-brand/55" />
-              </div>
-
-              <h1 className="landing-v3-title mt-5 text-balance text-[46px] font-semibold leading-[0.98] tracking-[-0.06em] text-[#102344] sm:text-[60px] lg:text-[70px]">
-                A calmer way
-                <br />
-                to <span className="landing-v3-title-accent text-brand">teach.</span>
+                <span className="landing-v6-title-mask">
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">
+                    to <span className="landing-v6-title-accent">teach.</span>
+                  </span>
+                </span>
               </h1>
 
-              <p className="landing-v3-subtitle mt-6 max-w-[560px] text-balance text-[14px] leading-6 text-[#53627A] sm:text-[15px]">
-                Keep your class, materials and students in one place.
-                <br className="hidden sm:block" />
-                <span className="landing-v3-typewriter">Prepare. Teach. Continue.</span>
-              </p>
+              <span
+                data-motion-hidden
+                data-hero-underline
+                className="landing-v6-hero-underline"
+                aria-hidden="true"
+              />
 
-              <div className="landing-v3-actions mt-7 flex w-full max-w-[500px] flex-col gap-3 sm:flex-row">
-                <Link
-                  to={signedIn && session?.role === 'teacher' ? '/app' : '/auth/teacher/login'}
-                  className="landing-v3-primary focus-ring inline-flex h-[48px] flex-1 items-center justify-center gap-2.5 rounded-[10px] bg-brand px-5 text-[13.5px] font-semibold text-white"
-                >
-                  {signedIn && session?.role === 'teacher' ? 'Open teacher workspace' : "I'm a teacher"}
-                  <ArrowRight className="landing-v3-arrow" size={16} strokeWidth={2} aria-hidden="true" />
+              <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
+                <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
+                  {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
+                  <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
 
-                <Link
-                  to={signedIn && session?.role === 'student' ? '/student' : '/auth/student/login'}
-                  className="landing-v3-secondary focus-ring inline-flex h-[48px] flex-1 items-center justify-center gap-2.5 rounded-[10px] border border-[#BFCBDD] bg-white px-5 text-[13.5px] font-semibold text-[#193252]"
-                >
-                  {signedIn && session?.role === 'student' ? 'Open student workspace' : 'Join as a student'}
-                  <ArrowRight className="landing-v3-arrow" size={16} strokeWidth={2} aria-hidden="true" />
+                <Link to={studentHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
+                  {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
+                  <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
               </div>
 
-              <Link
-                to="/join"
-                className="landing-v3-code-link focus-ring mt-4 inline-flex items-center gap-2 rounded-[7px] px-2 py-1.5 text-[11.5px] font-semibold text-brand"
-              >
-                Join with a class code
-                <ArrowRight className="landing-v3-arrow" size={13} strokeWidth={2} aria-hidden="true" />
-              </Link>
+              {!signedIn ? (
+                <Link data-motion-hidden data-hero-code to="/join" className="landing-v6-code-link focus-ring">
+                  Have a class code?
+                  <span>Join here</span>
+                  <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+                </Link>
+              ) : null}
             </div>
+          </div>
 
-            <div className="landing-v3-rail-wrap">
-              <FeatureRail />
-            </div>
+          <div className="landing-v6-shell">
+            <FeatureStrip />
           </div>
         </section>
 
-        <section id="how-it-works" className="scroll-mt-20 bg-white px-5 pb-16 pt-16 sm:px-7 lg:px-8 lg:pb-20 lg:pt-20">
-          <div className="mx-auto max-w-[1120px]">
-            <div data-landing-reveal className="landing-v3-reveal mx-auto max-w-[640px] text-center">
-              <div className="flex items-center justify-center gap-3">
-                <span className="h-px w-6 bg-brand/55" />
-                <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-brand">How it works</p>
-                <span className="h-px w-6 bg-brand/55" />
-              </div>
-              <h2 className="mt-3 text-[30px] font-semibold tracking-[-0.045em] text-[#102344] sm:text-[38px]">
-                One rhythm for every class.
-              </h2>
+        <section
+          id="how-it-works"
+          data-motion-section
+          className="landing-v6-section landing-v6-how scroll-mt-20"
+        >
+          <div className="landing-v6-shell">
+            <div
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="heading"
+              className="landing-v6-section-heading"
+            >
+              <p className="landing-v6-kicker">How Kakshya works</p>
+              <h2>Prepare. Teach. Continue.</h2>
+              <p>One simple rhythm for every class.</p>
             </div>
 
-            <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {steps.map(({ number, title, copy, icon: Icon, tone }, index) => (
-                <article
-                  key={title}
-                  data-landing-reveal
-                  style={{ '--landing-delay': index * 85 + 'ms' }}
-                  className={'landing-v3-reveal landing-v3-step-card tone-' + tone}
-                >
-                  <div className="relative z-10 flex items-center gap-2.5">
-                    <span className={'landing-v3-step-number tone-' + tone}>{number}</span>
-                    <span className={'landing-v3-step-icon tone-' + tone}>
-                      <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
-                    </span>
-                  </div>
-                  <div className="relative z-10 mt-5">
-                    <h3 className="text-[17px] font-semibold text-[#102344]">{title}</h3>
-                    <p className="mt-2 max-w-[250px] text-[12px] leading-5 text-[#667085]">{copy}</p>
-                  </div>
-                </article>
+            <div className="landing-v6-steps">
+              {steps.map((step, index) => (
+                <StepCard key={step.label} {...step} index={index} />
               ))}
             </div>
           </div>
         </section>
 
-        <section className="bg-white px-5 pb-16 sm:px-7 lg:px-8 lg:pb-20">
-          <div className="mx-auto grid max-w-[1120px] gap-4 lg:grid-cols-2">
+        <section
+          data-motion-section
+          className="landing-v6-section landing-v6-role-section"
+        >
+          <div className="landing-v6-shell landing-v6-role-grid">
             <article
               id="teachers"
-              data-landing-reveal
-              className="landing-v3-reveal landing-v3-role-card landing-v3-teacher-card scroll-mt-20"
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="left"
+              className="landing-v6-role-card landing-v6-role-teacher scroll-mt-20"
             >
-              <div className="relative z-10 max-w-[52%] min-w-[280px]">
-                <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-brand">For teachers</p>
-                <h2 className="mt-3 text-[28px] font-semibold leading-[1.05] tracking-[-0.045em] text-[#102344]">
-                  Keep the class ready.
-                </h2>
-                <p className="mt-3 text-[12px] leading-5 text-[#5F6C80]">
-                  Classes, materials, live teaching and student access stay connected in one place.
-                </p>
-
-                <div className="mt-5 space-y-2.5">
-                  {['Organise lessons and resources', 'Teach live with ease', 'Share with your students'].map((item) => (
-                    <div key={item} className="flex items-center gap-2 text-[10.5px] font-medium text-[#40506A]">
-                      <span className="grid h-5 w-5 place-items-center rounded-full bg-brand-soft text-brand">
-                        <Check size={12} strokeWidth={2.2} />
-                      </span>
-                      {item}
-                    </div>
-                  ))}
-                </div>
-
-                <Link
-                  to={signedIn && session?.role === 'teacher' ? '/app' : '/auth/teacher/login'}
-                  className="landing-v3-primary focus-ring mt-7 inline-flex h-11 items-center gap-2 rounded-[9px] bg-brand px-4 text-[12px] font-semibold text-white"
-                >
-                  {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Teacher sign in'}
-                  <ArrowRight className="landing-v3-arrow" size={15} strokeWidth={2} />
-                </Link>
-              </div>
-
-              <div className="landing-v3-role-art landing-v3-teacher-art" aria-hidden="true">
-                <div className="landing-v3-role-orb landing-v3-role-orb-blue" />
-                <TeacherMockup />
-              </div>
+              <p className="landing-v6-kicker">For teachers</p>
+              <h2>Create. Teach. Share.</h2>
+              <ActionGrid items={teacherItems} />
+              <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
+                {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
+                <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+              </Link>
             </article>
 
             <article
               id="students"
-              data-landing-reveal
-              style={{ '--landing-delay': '80ms' }}
-              className="landing-v3-reveal landing-v3-role-card landing-v3-student-card scroll-mt-20"
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="right"
+              data-motion-delay="100"
+              className="landing-v6-role-card landing-v6-role-student scroll-mt-20"
             >
-              <div className="relative z-10 max-w-[54%] min-w-[280px]">
-                <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-success-strong">For students</p>
-                <h2 className="mt-3 text-[28px] font-semibold leading-[1.05] tracking-[-0.045em] text-[#102344]">
-                  Enter the class directly.
-                </h2>
-                <p className="mt-3 text-[12px] leading-5 text-[#5F6C80]">
-                  Use teacher-provided credentials, see only your classes and keep the learning material close.
-                </p>
-
-                <div className="mt-5 space-y-2.5">
-                  {['Sign in with teacher access', 'Access your class materials', 'Learn without switching tools'].map((item) => (
-                    <div key={item} className="flex items-center gap-2 text-[10.5px] font-medium text-[#40506A]">
-                      <span className="grid h-5 w-5 place-items-center rounded-full bg-success-soft text-success">
-                        <Check size={12} strokeWidth={2.2} />
-                      </span>
-                      {item}
-                    </div>
-                  ))}
-                </div>
-
-                <Link
-                  to={signedIn && session?.role === 'student' ? '/student' : '/auth/student/login'}
-                  className="landing-v3-green focus-ring mt-7 inline-flex h-11 items-center gap-2 rounded-[9px] bg-success px-4 text-[12px] font-semibold text-white"
-                >
-                  {signedIn && session?.role === 'student' ? 'Open student workspace' : 'Student sign in'}
-                  <ArrowRight className="landing-v3-arrow" size={15} strokeWidth={2} />
-                </Link>
-              </div>
-
-              <div className="landing-v3-role-art landing-v3-student-art" aria-hidden="true">
-                <div className="landing-v3-role-orb landing-v3-role-orb-green" />
-                <StudentMockup />
-              </div>
+              <p className="landing-v6-kicker landing-v6-kicker-green">For students</p>
+              <h2>Join. Follow. Continue.</h2>
+              <ActionGrid items={studentItems} />
+              <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
+                {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
+                <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+              </Link>
             </article>
+          </div>
+        </section>
+
+        <section data-motion-section className="landing-v6-commitment">
+          <div className="landing-v6-shell">
+            <p
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="heading"
+              className="landing-v6-kicker"
+            >
+              Built with care
+            </p>
+
+            <div className="landing-v6-commitment-row">
+              {[
+                { label: 'Accessible', icon: Accessibility, tone: 'green' },
+                { label: 'Student-friendly', icon: UsersRound, tone: 'blue' },
+                { label: 'Simple by design', icon: Sparkles, tone: 'violet' },
+              ].map(({ label, icon: Icon, tone }, index) => (
+                <div
+                  key={label}
+                  data-motion-hidden
+                  data-motion-item
+                  data-motion-kind="scale"
+                  data-motion-delay={120 + index * 85}
+                >
+                  <span className={`landing-v6-commitment-icon ${toneClass(tone)}`}>
+                    <Icon size={19} />
+                  </span>
+                  {label}
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-[#E5EAF1] bg-white px-5 py-8 sm:px-7 lg:px-8">
-        <div className="mx-auto max-w-[1120px]">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <BrandMark />
-              <p className="mt-2 text-[10px] text-[#7B8799]">Teach · Share · Grow</p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-              <a href="#how-it-works" className="focus-ring rounded-[5px] text-[10.5px] font-medium text-[#4F5D73] hover:text-brand">How it works</a>
-              <a href="#teachers" className="focus-ring rounded-[5px] text-[10.5px] font-medium text-[#4F5D73] hover:text-brand">For teachers</a>
-              <a href="#students" className="focus-ring rounded-[5px] text-[10.5px] font-medium text-[#4F5D73] hover:text-brand">For students</a>
-              <span className="hidden h-4 w-px bg-[#D8E0EB] sm:block" />
-              <a href="https://www.youtube.com" aria-label="YouTube" className="focus-ring text-[#667085] hover:text-brand">
-                <Youtube size={15} strokeWidth={1.8} />
-              </a>
-              <a href="https://github.com" aria-label="GitHub" className="focus-ring text-[#667085] hover:text-brand">
-                <Github size={15} strokeWidth={1.8} />
-              </a>
-              <span aria-label="Kakshya social" className="text-[13px] font-semibold text-[#667085]">𝕏</span>
-            </div>
+      <footer className="landing-v6-footer">
+        <div className="landing-v6-shell landing-v6-footer-inner">
+          <div>
+            <BrandMark />
+            <p>A calmer way to teach.</p>
           </div>
 
-          <div className="mt-6 flex flex-col gap-3 border-t border-[#E8EDF4] pt-4 text-[9.5px] text-[#8792A4] sm:flex-row sm:items-center sm:justify-between">
-            <p>© 2026 Kakshya. All rights reserved.</p>
-            <div className="flex gap-4">
-              <span>Privacy</span>
-              <span>Terms</span>
-              <span>Contact</span>
-            </div>
-          </div>
+          <nav aria-label="Footer navigation">
+            <a href="#how-it-works">How it works</a>
+            <a href="#teachers">Teachers</a>
+            <a href="#students">Students</a>
+          </nav>
+
+          <span>© 2026 Kakshya</span>
         </div>
       </footer>
     </div>
