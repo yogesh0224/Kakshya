@@ -17,6 +17,7 @@ const seedAccounts = [
     id: 'student-aarav',
     role: 'student',
     name: 'Aarav Shrestha',
+    username: 'aarav',
     email: 'aarav@example.com',
     password: 'Kakshya123',
   },
@@ -141,8 +142,26 @@ export function registerTeacher({ name, email, password }) {
   return { ok: true, session }
 }
 
-export function loginStudent({ email, password }) {
-  return login({ role: 'student', email, password })
+export function loginStudent({ identifier, email, password }) {
+  const value = String(identifier || email || '').trim().toLowerCase()
+  const account = getAccounts().find(
+    (item) =>
+      item.role === 'student' &&
+      [normalizeEmail(item.email), String(item.username || '').trim().toLowerCase()].includes(value),
+  )
+
+  if (!account || account.password !== password) {
+    return { ok: false, error: 'Username/email or password is incorrect.' }
+  }
+
+  const session = createSession(account)
+  saveProfile('student', {
+    name: account.name,
+    email: account.email,
+    emailVerified: Boolean(account.email),
+  })
+  publishSession(session)
+  return { ok: true, session }
 }
 
 export function createStudentJoinSession(name) {
@@ -219,5 +238,5 @@ export function subscribeToAuthChanges(listener) {
 
 export const demoCredentials = {
   teacher: { email: 'suresh@example.com', password: 'Kakshya123' },
-  student: { email: 'aarav@example.com', password: 'Kakshya123' },
+  student: { username: 'aarav', email: 'aarav@example.com', password: 'Kakshya123' },
 }
