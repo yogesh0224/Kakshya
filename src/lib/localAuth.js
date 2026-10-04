@@ -24,6 +24,28 @@ const seedAccounts = [
     provisionedByTeacher: true,
     createdAt: '2026-09-20T10:00:00.000Z',
   },
+  {
+    id: 'student-sagar',
+    role: 'student',
+    name: 'Sagar Bista',
+    username: 'sagar.bista',
+    email: '',
+    password: 'Kakshya123',
+    active: true,
+    provisionedByTeacher: true,
+    createdAt: '2026-09-29T09:00:00.000Z',
+  },
+  {
+    id: 'student-anita',
+    role: 'student',
+    name: 'Anita Lama',
+    username: 'anita.lama',
+    email: '',
+    password: 'Kakshya123',
+    active: true,
+    provisionedByTeacher: true,
+    createdAt: '2026-09-29T09:30:00.000Z',
+  },
 ]
 
 function readJson(key, fallback) {
