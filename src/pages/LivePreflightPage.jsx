@@ -12,7 +12,7 @@ import {
   Video,
   Wifi,
 } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
@@ -160,6 +160,7 @@ function ReadySummary({ providerReady, microphone, camera, resourcesReady, phase
 
 function LivePreflightPage() {
   const { classId } = useParams()
+  const navigate = useNavigate()
   const item = resolveClassWorkspace(classId)
   const classSummary = useMemo(
     () => classesPage.classes.find((entry) => entry.id === classId),
@@ -196,7 +197,15 @@ function LivePreflightPage() {
   function enterClass() {
     if (!providerReady || !microphone || !resourcesReady || phase !== 'preflight') return
     setPhase('joining')
-    window.setTimeout(() => setPhase('connected'), 850)
+    window.setTimeout(() => {
+      navigate('/classes/' + item.id + '/live', {
+        state: {
+          microphone,
+          camera,
+          resources: selectedResources,
+        },
+      })
+    }, 650)
   }
 
   return (
