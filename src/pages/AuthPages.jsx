@@ -149,7 +149,6 @@ export function AuthEntryPage() {
       title="Welcome to Kakshya"
       subtitle="Continue as a teacher or join as a student."
       backTo={null}
-      centerHeader
     >
       <div className="auth-sequence space-y-4">
         <Link
