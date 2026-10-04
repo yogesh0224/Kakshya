@@ -154,6 +154,7 @@ function StudentShell({ student, dateLabel, children }) {
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
       if (!event.detail?.role || event.detail.role === 'student') {
         setProfile(getUserProfile('student'))
+        setUnreadCount(getUnreadNotificationCount('student'))
       }
     })
 
