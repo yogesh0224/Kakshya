@@ -194,7 +194,11 @@ function LivePreflightPage() {
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
   const [microphone, setMicrophone] = useState(true)
   const [camera, setCamera] = useState(true)
-  const [selectedResources, setSelectedResources] = useState(() => resources.map((resource) => resource.id))
+  const [selectedResources, setSelectedResources] = useState(() => {
+    const availableIds = new Set(resources.map((resource) => resource.id))
+    const previous = (latestSession?.usedResourceIds || []).filter((resourceId) => availableIds.has(resourceId))
+    return previous.length ? previous : resources.map((resource) => resource.id)
+  })
   const [phase, setPhase] = useState('preflight')
 
   const resourcesReady = selectedResources.length > 0
