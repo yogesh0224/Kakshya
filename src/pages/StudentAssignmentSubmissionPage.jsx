@@ -9,17 +9,13 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
+import { getStudentClass, studentExperience } from '../data/studentExperience'
 import {
   getAssignment,
   getStudentSubmission,
   saveStudentDraft,
   submitStudentAssignment,
 } from '../lib/localAssignments'
-
-function classFor(classId) {
-  return studentExperience.classes.find((item) => item.id === classId) || studentExperience.classes[0]
-}
 
 function StudentAssignmentSubmissionPage() {
   const { assignmentId } = useParams()
@@ -32,7 +28,7 @@ function StudentAssignmentSubmissionPage() {
   const [submittedAt, setSubmittedAt] = useState(initialSubmission?.submittedAt || null)
 
   const classItem = useMemo(
-    () => classFor(assignment?.classId),
+    () => (assignment ? getStudentClass(assignment.classId) : null),
     [assignment?.classId],
   )
 
@@ -48,7 +44,7 @@ function StudentAssignmentSubmissionPage() {
     return () => window.clearTimeout(timer)
   }, [assignment, text, files, state])
 
-  if (!assignment) {
+  if (!assignment || !classItem) {
     return (
       <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
         <div className="mx-auto max-w-[720px] px-4 py-10 text-center">
