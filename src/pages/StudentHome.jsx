@@ -33,7 +33,9 @@ function StudentHome() {
       className: item.title,
       time: 'Latest',
     }))
-  const recentUpdates = announcementUpdates.length ? announcementUpdates : studentExperience.recent
+  const allowedClassTitles = new Set(classes.map((item) => item.title))
+  const seededRecent = studentExperience.recent.filter((item) => allowedClassTitles.has(item.className))
+  const recentUpdates = announcementUpdates.length ? announcementUpdates : seededRecent
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
@@ -131,7 +133,9 @@ function StudentHome() {
                   </div>
                 </div>
               </Link>
-              ))}
+              )) : (
+                <div className="py-4 text-[10px] text-muted">No class updates yet.</div>
+              )}
             </div>
           ) : (
             <div className="mt-3 rounded-row border border-dashed border-line-strong bg-surface px-5 py-8 text-center">
@@ -168,7 +172,7 @@ function StudentHome() {
               <h2 className="text-[13px] font-semibold text-ink">Recent updates</h2>
             </div>
             <div className="mt-2 divide-y divide-line">
-              {recentUpdates.map((item) => (
+              {recentUpdates.length ? recentUpdates.map((item) => (
                 <div key={item.id} className="py-2.5">
                   <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
                   <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
