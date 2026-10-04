@@ -160,6 +160,7 @@ function AppShell({ teacher, dateLabel, children }) {
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
       if (!event.detail?.role || event.detail.role === 'teacher') {
         setProfile(getUserProfile('teacher'))
+        setUnreadCount(getUnreadNotificationCount('teacher'))
       }
     })
 
