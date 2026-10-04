@@ -286,7 +286,7 @@ function StudentLiveStagePage() {
 
           <button
             type="button"
-            onClick={() => setFollowing((value) => !value)}
+            onClick={() => (following ? setFollowing(false) : returnToTeacher())}
             className={
               'focus-ring shrink-0 rounded-full px-2.5 py-1.5 text-[8.5px] font-semibold ' +
               (following ? 'bg-success-soft text-success-strong' : 'bg-[#F2F4F7] text-muted')
@@ -321,7 +321,7 @@ function StudentLiveStagePage() {
             </div>
             <div className="px-2 py-1.5">
               <p className="text-[7.8px] font-semibold text-white">Teacher</p>
-              <p className="mt-0.5 text-[7px] text-[#98A2B3]">{camOn ? 'Video on' : 'Video available'}</p>
+              <p className="mt-0.5 text-[7px] text-[#98A2B3]">Teacher video</p>
             </div>
           </div>
         </div>
