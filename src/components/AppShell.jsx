@@ -18,7 +18,7 @@ import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings
 import { logout } from '../lib/localAuth'
 
 const navItems = [
-  { labelKey: 'nav.home', icon: Home, to: '/' },
+  { labelKey: 'nav.home', icon: Home, to: '/app' },
   { labelKey: 'nav.classes', icon: UsersRound, to: '/classes' },
   { labelKey: 'nav.library', icon: Library, to: '/library' },
   { labelKey: 'nav.settings', icon: Settings, to: '/settings' },
@@ -28,7 +28,7 @@ function Sidebar({ t }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
       <div className="flex h-[64px] items-center px-6">
-        <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+        <Link to="/app" aria-label="Kakshya teacher home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
       </div>
@@ -38,7 +38,7 @@ function Sidebar({ t }) {
           <NavLink
             key={labelKey}
             to={to}
-            end={to === '/'}
+            end={to === '/app'}
             className={({ isActive }) =>
               [
                 'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
