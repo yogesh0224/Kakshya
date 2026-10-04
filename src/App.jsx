@@ -46,9 +46,7 @@ function RequireAuth({ role, children }) {
 }
 
 function PublicAuthRoute({ children }) {
-  const session = getAuthSession()
-  if (!session) return children
-  return <Navigate to={session.role === 'student' ? '/student' : '/'} replace />
+  return children
 }
 
 function App() {
