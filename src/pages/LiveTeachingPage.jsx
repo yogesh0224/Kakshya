@@ -91,7 +91,20 @@ function annotationKey(mode, resourceId, page) {
   return resourceId + ':' + page
 }
 
-function LiveTopBar({ item, elapsed, participantCount, totalStudents, onEnd }) {
+function LiveTopBar({
+  item,
+  elapsed,
+  participantCount,
+  totalStudents,
+  connectionState,
+  onEnd,
+}) {
+  const connection = {
+    stable: { label: 'Stable', dot: 'text-success', shell: 'bg-white/5 text-[#D0D5DD]' },
+    degraded: { label: 'Weak network', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+    reconnecting: { label: 'Reconnecting', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+  }[connectionState] || { label: 'Stable', dot: 'text-success', shell: 'bg-white/5 text-[#D0D5DD]' }
+
   return (
     <header className="flex h-[64px] shrink-0 items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
@@ -108,9 +121,9 @@ function LiveTopBar({ item, elapsed, participantCount, totalStudents, onEnd }) {
       </div>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[9.5px] font-medium text-[#D0D5DD] sm:inline-flex">
-          <Wifi size={13} strokeWidth={1.9} className="text-success" aria-hidden="true" />
-          Stable
+        <span className={'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[9.5px] font-medium sm:inline-flex ' + connection.shell}>
+          <Wifi size={13} strokeWidth={1.9} className={connection.dot} aria-hidden="true" />
+          {connection.label}
         </span>
         <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[9.5px] font-medium text-[#D0D5DD] md:inline-flex">
           <UsersRound size={13} strokeWidth={1.9} aria-hidden="true" />
@@ -617,7 +630,16 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
   )
 }
 
-function ParticipantRail({ tab, setTab, participants, questions }) {
+function ParticipantRail({
+  tab,
+  setTab,
+  participants,
+  questions,
+  answeredCount,
+  degraded,
+  onLowerHand,
+  onAnswerQuestion,
+}) {
   return (
     <aside className="hidden h-full min-h-0 flex-col overflow-hidden border-l border-white/10 bg-[#101828] text-white xl:flex">
       <div className="shrink-0 border-b border-white/10 p-3">
@@ -628,11 +650,16 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
               type="button"
               onClick={() => setTab(value)}
               className={
-                'focus-ring h-8 rounded-[6px] text-[9.5px] font-semibold ' +
+                'focus-ring relative h-8 rounded-[6px] text-[9.5px] font-semibold ' +
                 (tab === value ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
               }
             >
               {value === 'participants' ? 'Participants' : 'Q&A'}
+              {value === 'qa' && questions.length ? (
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-brand/20 px-1.5 py-0.5 text-[7.5px] text-[#84ADFF]">
+                  {questions.length}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -641,12 +668,19 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
       <div className="shrink-0 p-3 pb-2">
         <div className="overflow-hidden rounded-[10px] border border-white/10 bg-[#0B1220]">
           <div className="flex h-[96px] items-center justify-center bg-gradient-to-br from-[#1D2939] to-[#101828]">
-            <span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">SA</span>
+            {degraded ? (
+              <div className="px-4 text-center">
+                <Video size={22} strokeWidth={1.6} className="mx-auto text-[#667085]" aria-hidden="true" />
+                <p className="mt-2 text-[8.8px] font-medium text-[#98A2B3]">Video reduced to preserve teaching</p>
+              </div>
+            ) : (
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">SA</span>
+            )}
           </div>
           <div className="flex items-center justify-between px-3 py-2">
             <div>
               <p className="text-[9.8px] font-semibold text-white">You · Teacher</p>
-              <p className="mt-0.5 text-[8.5px] text-[#98A2B3]">Camera preview</p>
+              <p className="mt-0.5 text-[8.5px] text-[#98A2B3]">{degraded ? 'Video quality reduced' : 'Camera preview'}</p>
             </div>
             <span className="h-2 w-2 rounded-full bg-success" />
           </div>
@@ -662,7 +696,7 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
             </div>
             <div className="space-y-1">
               {participants.map((person, index) => (
-                <div key={person.id} className="flex min-h-[42px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
+                <div key={person.id} className="flex min-h-[46px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
                   <span className={
                     'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[8.5px] font-semibold ' +
                     (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/20 text-[#6CE9A6]' : 'bg-secondary/20 text-[#BDB4FE]')
@@ -671,10 +705,16 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[9.8px] font-medium text-white">{person.name}</p>
-                    <p className="mt-0.5 text-[8.4px] text-[#667085]">Following presentation</p>
+                    <p className="mt-0.5 text-[8.4px] text-[#667085]">{degraded ? 'Audio + stage active' : 'Following presentation'}</p>
                   </div>
                   {person.hand ? (
-                    <span className="rounded-full bg-attention/20 px-2 py-1 text-[8px] font-semibold text-[#FEC84B]">Hand raised</span>
+                    <button
+                      type="button"
+                      onClick={() => onLowerHand(person.id)}
+                      className="focus-ring rounded-full bg-attention/20 px-2 py-1 text-[8px] font-semibold text-[#FEC84B] hover:bg-attention/30"
+                    >
+                      Acknowledge
+                    </button>
                   ) : (
                     <span className="h-2 w-2 rounded-full bg-success" />
                   )}
@@ -686,21 +726,30 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
           <div>
             <div className="sticky top-0 z-10 mb-2 flex items-center justify-between bg-[#101828] py-1.5">
               <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Questions</p>
-              <span className="rounded-full bg-brand/20 px-2 py-0.5 text-[8.5px] font-semibold text-[#84ADFF]">{questions.length}</span>
+              <span className="text-[8.5px] text-[#98A2B3]">{questions.length} open · {answeredCount} answered</span>
             </div>
             <div className="space-y-2">
-              {questions.map((question) => (
+              {questions.length ? questions.map((question) => (
                 <div key={question.id} className="rounded-[9px] border border-white/10 bg-white/[0.03] p-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <p className="truncate text-[9.5px] font-semibold text-white">{question.name}</p>
                     <span className="shrink-0 text-[8px] text-[#667085]">{question.time}</span>
                   </div>
                   <p className="mt-1.5 text-[9px] leading-[14px] text-[#D0D5DD]">{question.question}</p>
-                  <button type="button" className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[8.5px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]">
+                  <button
+                    type="button"
+                    onClick={() => onAnswerQuestion(question.id)}
+                    className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[8.5px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
+                  >
                     Mark answered
                   </button>
                 </div>
-              ))}
+              )) : (
+                <div className="rounded-[9px] border border-dashed border-white/10 px-3 py-6 text-center">
+                  <p className="text-[9.5px] font-medium text-[#D0D5DD]">No open questions</p>
+                  <p className="mt-1 text-[8.5px] text-[#667085]">New questions will appear here.</p>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -709,7 +758,18 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
   )
 }
 
-function ControlDock({ micOn, camOn, mode, onMic, onCam, onPresent, onWhiteboard, onScreen }) {
+function ControlDock({
+  micOn,
+  camOn,
+  mode,
+  moreOpen,
+  onMic,
+  onCam,
+  onPresent,
+  onWhiteboard,
+  onScreen,
+  onMore,
+}) {
   const controls = [
     { id: 'mic', label: micOn ? 'Mic on' : 'Mic off', icon: Mic, active: micOn, onClick: onMic },
     { id: 'cam', label: camOn ? 'Camera on' : 'Camera off', icon: Video, active: camOn, onClick: onCam },
@@ -737,9 +797,58 @@ function ControlDock({ micOn, camOn, mode, onMic, onCam, onPresent, onWhiteboard
           </button>
         ))}
         <span className="mx-0.5 h-7 w-px bg-white/10" />
-        <button type="button" className="focus-ring grid h-10 w-10 place-items-center rounded-[9px] text-[#98A2B3] hover:bg-white/[0.05] hover:text-white" aria-label="More live controls">
+        <button
+          type="button"
+          onClick={onMore}
+          aria-expanded={moreOpen}
+          className={
+            'focus-ring grid h-10 w-10 place-items-center rounded-[9px] transition-colors ' +
+            (moreOpen ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:bg-white/[0.05] hover:text-white')
+          }
+          aria-label="More live controls"
+        >
           <EllipsisVertical size={17} strokeWidth={1.8} />
         </button>
+      </div>
+    </div>
+  )
+}
+
+function LiveMoreMenu({ open, connectionState, onConnectionState, onClose }) {
+  if (!open) return null
+
+  return (
+    <div className="fixed bottom-[78px] left-1/2 z-50 w-[260px] -translate-x-1/2 rounded-[12px] border border-white/10 bg-[#101828] p-3 text-white shadow-[0_18px_50px_rgba(0,0,0,0.32)]">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-[10px] font-semibold">Live controls</p>
+          <p className="mt-0.5 text-[8.5px] text-[#667085]">Prototype network-state controls</p>
+        </div>
+        <button type="button" onClick={onClose} className="focus-ring rounded-[6px] px-2 py-1 text-[9px] text-[#98A2B3] hover:bg-white/[0.05]">Close</button>
+      </div>
+
+      <div className="mt-3 space-y-1.5">
+        {[
+          ['stable', 'Stable', 'Normal media + stage'],
+          ['degraded', 'Weak network', 'Reduce video, keep audio + stage'],
+          ['reconnecting', 'Reconnecting', 'Preserve last teaching state'],
+        ].map(([id, label, detail]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onConnectionState(id)}
+            className={
+              'focus-ring flex w-full items-center justify-between rounded-[8px] border px-3 py-2 text-left ' +
+              (connectionState === id ? 'border-brand/40 bg-brand/20' : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
+            }
+          >
+            <span>
+              <span className="block text-[9.5px] font-semibold text-white">{label}</span>
+              <span className="mt-0.5 block text-[8px] text-[#667085]">{detail}</span>
+            </span>
+            {connectionState === id ? <span className="h-2 w-2 rounded-full bg-brand" /> : null}
+          </button>
+        ))}
       </div>
     </div>
   )
@@ -819,10 +928,39 @@ function LiveTeachingPage() {
   const [activeTool, setActiveTool] = useState('pointer')
   const [annotations, setAnnotations] = useState({})
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
+  const [participants, setParticipants] = useState(participantSeed)
+  const [questions, setQuestions] = useState(questionSeed)
+  const [answeredCount, setAnsweredCount] = useState(0)
+  const [connectionState, setConnectionState] = useState('stable')
+  const [moreOpen, setMoreOpen] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
     return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    function handleOffline() {
+      setConnectionState('reconnecting')
+    }
+
+    function handleOnline() {
+      setConnectionState('reconnecting')
+      window.setTimeout(() => setConnectionState('stable'), 1200)
+    }
+
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('online', handleOnline)
+
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+    if (connection && ['slow-2g', '2g'].includes(connection.effectiveType)) {
+      setConnectionState('degraded')
+    }
+
+    return () => {
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('online', handleOnline)
+    }
   }, [])
 
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
@@ -902,13 +1040,37 @@ function LiveTeachingPage() {
     })
   }
 
+  function lowerHand(participantId) {
+    setParticipants((current) =>
+      current.map((participant) =>
+        participant.id === participantId ? { ...participant, hand: false } : participant,
+      ),
+    )
+  }
+
+  function answerQuestion(questionId) {
+    setQuestions((current) => current.filter((question) => question.id !== questionId))
+    setAnsweredCount((count) => count + 1)
+  }
+
+  function updateConnectionState(nextState) {
+    setConnectionState(nextState)
+    setMoreOpen(false)
+
+    if (nextState === 'reconnecting' && navigator.onLine) {
+      window.setTimeout(() => {
+        setConnectionState((current) => (current === 'reconnecting' ? 'stable' : current))
+      }, 2200)
+    }
+  }
+
   function endSession() {
     const session = {
       id: 'session-' + Date.now(),
       classId: item.id,
       endedAt: new Date().toISOString(),
       durationSeconds: elapsed,
-      participantCount: participantSeed.length,
+      participantCount: participants.length,
       totalStudents: item.students,
       resourcesUsed: usedIds.size,
       usedResourceIds: [...usedIds],
@@ -938,8 +1100,9 @@ function LiveTeachingPage() {
         <LiveTopBar
           item={item}
           elapsed={elapsed}
-          participantCount={participantSeed.length}
+          participantCount={participants.length}
           totalStudents={item.students}
+          connectionState={connectionState}
           onEnd={() => setEndOpen(true)}
         />
 
@@ -966,6 +1129,36 @@ function LiveTeachingPage() {
             onClear={clearCurrentAnnotations}
             annotationCount={currentStrokes.length}
           />
+
+          {connectionState !== 'stable' ? (
+            <div
+              role="status"
+              className={
+                'mx-3 mt-3 flex shrink-0 items-start gap-2.5 rounded-[9px] border px-3 py-2.5 text-[9.5px] ' +
+                (connectionState === 'reconnecting'
+                  ? 'border-attention/30 bg-attention-soft text-[#7A4A05]'
+                  : 'border-attention/20 bg-[#FFF9ED] text-[#7A4A05]')
+              }
+            >
+              <Wifi size={15} strokeWidth={1.8} className="mt-0.5 shrink-0 text-attention" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">
+                  {connectionState === 'reconnecting' ? 'Reconnecting — teaching state preserved' : 'Weak connection — video reduced'}
+                </p>
+                <p className="mt-0.5 leading-[14px]">
+                  {connectionState === 'reconnecting'
+                    ? 'Presentation remains on ' +
+                      (mode === 'resource' && activeResource?.total > 1
+                        ? (activeResource.kind === 'slides' ? 'slide ' : 'page ') + page
+                        : mode === 'whiteboard'
+                          ? 'the whiteboard'
+                          : 'the current stage') +
+                      '. Audio, stage state, annotations and Q&A are preserved.'
+                    : 'Kakshya is prioritizing teacher audio, the presentation stage, annotations and Q&A before participant video.'}
+                </p>
+              </div>
+            </div>
+          ) : null}
 
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
             {mode !== 'screen' ? (
@@ -997,8 +1190,12 @@ function LiveTeachingPage() {
         <ParticipantRail
           tab={railTab}
           setTab={setRailTab}
-          participants={participantSeed}
-          questions={questionSeed}
+          participants={participants}
+          questions={questions}
+          answeredCount={answeredCount}
+          degraded={connectionState !== 'stable'}
+          onLowerHand={lowerHand}
+          onAnswerQuestion={answerQuestion}
         />
         </div>
       </div>
@@ -1007,11 +1204,20 @@ function LiveTeachingPage() {
         micOn={micOn}
         camOn={camOn}
         mode={mode}
+        moreOpen={moreOpen}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
         onWhiteboard={() => setMode('whiteboard')}
         onScreen={() => setMode('screen')}
+        onMore={() => setMoreOpen((value) => !value)}
+      />
+
+      <LiveMoreMenu
+        open={moreOpen}
+        connectionState={connectionState}
+        onConnectionState={updateConnectionState}
+        onClose={() => setMoreOpen(false)}
       />
 
       <AddResourceModal
@@ -1025,7 +1231,7 @@ function LiveTeachingPage() {
         open={endOpen}
         elapsed={elapsed}
         resourcesUsed={usedIds.size}
-        participantCount={participantSeed.length}
+        participantCount={participants.length}
         onCancel={() => setEndOpen(false)}
         onEnd={endSession}
       />
