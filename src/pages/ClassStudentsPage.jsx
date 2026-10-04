@@ -3,6 +3,7 @@ import {
   Check,
   Copy,
   EllipsisVertical,
+  KeyRound,
   Link2,
   Plus,
   Search,
@@ -12,9 +13,12 @@ import {
 import { useParams } from 'react-router-dom'
 import AppShell from '../components/AppShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
+import StudentCredentialDialog from '../components/StudentCredentialDialog'
+import StudentAccessManagerDialog from '../components/StudentAccessManagerDialog'
 import { teacherHome } from '../data/teacherHome'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getMembershipsForClass, removeMembership, subscribeToMembershipChanges } from '../lib/localMemberships'
+import { getStudentAccount } from '../lib/localAuth'
 
 const rosterSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', joined: '28 Sep 2026', method: 'Class code', status: 'Active' },
@@ -63,7 +67,7 @@ function QrGlyph() {
   )
 }
 
-function InvitePanel({ item }) {
+function InvitePanel({ item, onAddStudent }) {
   const [copied, setCopied] = useState('')
   const joinPath = '/join/' + item.classCode.toLowerCase()
   const joinLink = typeof window === 'undefined' ? joinPath : window.location.origin + joinPath
@@ -84,24 +88,26 @@ function InvitePanel({ item }) {
         <div>
           <div className="flex items-center gap-2.5">
             <UsersRound size={18} strokeWidth={1.8} className="text-[#1C3158]" aria-hidden="true" />
-            <h2 className="text-[15px] font-semibold text-ink">Invite students</h2>
+            <h2 className="text-[15px] font-semibold text-ink">Add students</h2>
           </div>
           <p className="mt-1 text-[10.8px] leading-4 text-muted">
-            Share one of these methods. Students do not need an email address to join.
+            Add a student to this class and Kakshya creates the credentials they use to sign in.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => copyValue(joinLink, 'link')}
+          onClick={onAddStudent}
           className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.14)] hover:bg-brand-strong"
         >
-          {copied === 'link' ? <Check size={16} strokeWidth={2} aria-hidden="true" /> : <Plus size={16} strokeWidth={2} aria-hidden="true" />}
-          {copied === 'link' ? 'Invite link copied' : 'Invite Students'}
+          <Plus size={16} strokeWidth={2} aria-hidden="true" />
+          Add Student
         </button>
       </div>
 
-      <div className="mt-4 grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_180px]">
+      <div className="mt-4 border-t border-line pt-3">
+        <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-[0.04em] text-muted">Optional self-join</p>
+        <div className="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_180px]">
         <button
           type="button"
           onClick={() => copyValue(joinLink, 'link')}
@@ -145,6 +151,7 @@ function InvitePanel({ item }) {
             <p className="mt-1 text-[9.8px] leading-[14px] text-muted">QR joining is coming next. Share the class link or join code for now.</p>
           </div>
         </div>
+      </div>
       </div>
     </section>
   )
@@ -211,7 +218,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
   )
 }
 
-function RosterRow({ student, index, menuId, setMenuId, onRemove }) {
+function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
   const open = menuId === student.id
 
   return (
@@ -220,7 +227,9 @@ function RosterRow({ student, index, menuId, setMenuId, onRemove }) {
 
       <div className="min-w-0">
         <p className="truncate text-[11.8px] font-semibold text-ink">{student.name}</p>
-        <p className="mt-0.5 text-[9.8px] text-muted">Joined via {student.method.toLowerCase()}</p>
+        <p className="mt-0.5 text-[9.8px] text-muted">
+          {student.username ? '@' + student.username + ' · ' : ''}{student.method}
+        </p>
       </div>
 
       <div className="hidden md:block">
@@ -228,8 +237,11 @@ function RosterRow({ student, index, menuId, setMenuId, onRemove }) {
         <p className="mt-0.5 text-[9.5px] text-muted">Joined</p>
       </div>
 
-      <span className="hidden w-fit items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[9.5px] font-semibold text-success-strong sm:inline-flex">
-        <span className="h-1.5 w-1.5 rounded-full bg-success" />
+      <span className={
+        'hidden w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[9.5px] font-semibold sm:inline-flex ' +
+        (student.status === 'Paused' ? 'bg-[#F2F4F7] text-muted' : 'bg-success-soft text-success-strong')
+      }>
+        <span className={'h-1.5 w-1.5 rounded-full ' + (student.status === 'Paused' ? 'bg-muted' : 'bg-success')} />
         {student.status}
       </span>
 
@@ -244,7 +256,20 @@ function RosterRow({ student, index, menuId, setMenuId, onRemove }) {
       </button>
 
       {open ? (
-        <div className="absolute right-3 top-[50px] z-20 w-[168px] rounded-control border border-line bg-surface p-1.5 shadow-panel">
+        <div className="absolute right-3 top-[50px] z-20 w-[188px] rounded-control border border-line bg-surface p-1.5 shadow-panel">
+          {student.studentId ? (
+            <button
+              type="button"
+              onClick={() => {
+                onManage(student)
+                setMenuId('')
+              }}
+              className="focus-ring flex w-full items-center gap-2 rounded-[7px] px-3 py-2 text-left text-[10.5px] font-semibold text-brand hover:bg-brand-soft"
+            >
+              <KeyRound size={13.5} strokeWidth={1.8} />
+              Manage sign-in access
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => {
@@ -262,14 +287,17 @@ function RosterRow({ student, index, menuId, setMenuId, onRemove }) {
 }
 
 function membershipToRoster(item) {
+  const account = item.studentId ? getStudentAccount(item.studentId) : null
   return {
     id: item.id,
     membershipId: item.id,
+    studentId: item.studentId || '',
     name: item.studentName,
+    username: account?.username || item.username || '',
     initials: item.initials,
     joined: 'Today',
     method: item.method || 'Class code',
-    status: 'Active',
+    status: account?.active === false ? 'Paused' : 'Active',
   }
 }
 
@@ -283,6 +311,8 @@ function ClassStudentsPage() {
   ])
   const [requests, setRequests] = useState(() => (item.id === 'dbms-tuition' ? pendingSeed : []))
   const [menuId, setMenuId] = useState('')
+  const [addStudentOpen, setAddStudentOpen] = useState(false)
+  const [manageStudent, setManageStudent] = useState(null)
 
   useEffect(() => {
     function syncMemberships() {
@@ -300,7 +330,7 @@ function ClassStudentsPage() {
   const filteredRoster = useMemo(() => {
     const term = query.trim().toLowerCase()
     if (!term) return roster
-    return roster.filter((student) => (student.name + ' ' + student.method).toLowerCase().includes(term))
+    return roster.filter((student) => (student.name + ' ' + student.username + ' ' + student.method).toLowerCase().includes(term))
   }, [query, roster])
 
   function approveRequest(request) {
@@ -322,6 +352,21 @@ function ClassStudentsPage() {
     setRequests((current) => current.filter((request) => request.id !== requestId))
   }
 
+  function handleAccountChanged(account) {
+    setRoster((current) =>
+      current.map((student) =>
+        student.studentId === account.id
+          ? { ...student, username: account.username, status: account.active === false ? 'Paused' : 'Active' }
+          : student,
+      ),
+    )
+    setManageStudent((current) =>
+      current?.studentId === account.id
+        ? { ...current, username: account.username, status: account.active === false ? 'Paused' : 'Active' }
+        : current,
+    )
+  }
+
   function removeStudent(studentId) {
     const student = roster.find((item) => item.id === studentId)
     if (student?.membershipId) removeMembership(student.membershipId)
@@ -337,13 +382,13 @@ function ClassStudentsPage() {
           <div>
             <h2 className="text-[21px] font-semibold leading-7 tracking-[-0.025em] text-ink">Students</h2>
             <p className="mt-0.5 text-[11.5px] text-muted">
-              Invite students, review join requests and manage this class roster.
+              Add students, share their sign-in credentials and manage this class roster.
             </p>
           </div>
         </div>
 
         <div className="mt-4">
-          <InvitePanel item={item} />
+          <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
         </div>
 
         <div className="mt-4 grid gap-3.5 xl:grid-cols-[minmax(0,1.65fr)_minmax(290px,.65fr)] xl:items-start">
@@ -389,6 +434,7 @@ function ClassStudentsPage() {
                     index={index}
                     menuId={menuId}
                     setMenuId={setMenuId}
+                    onManage={setManageStudent}
                     onRemove={removeStudent}
                   />
                 ))
@@ -408,7 +454,7 @@ function ClassStudentsPage() {
             <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
               <h3 className="text-[13px] font-semibold text-ink">Student access</h3>
               <p className="mt-1.5 text-[10px] leading-[15px] text-muted">
-                Students can join with a class code, invite link or QR code. Email is not required for the Kakshya student flow.
+                Teacher-added students sign in with a Kakshya username and temporary password. Class code and invite link remain optional enrollment tools.
               </p>
               <div className="mt-3 flex items-center justify-between rounded-control bg-brand-soft/40 px-3 py-2.5">
                 <span className="text-[10px] font-medium text-[#42516A]">Class code</span>
@@ -421,6 +467,22 @@ function ClassStudentsPage() {
           </div>
         </div>
       </div>
+
+      <StudentCredentialDialog
+        open={addStudentOpen}
+        classItem={item}
+        existingNames={roster.map((student) => student.name)}
+        onClose={() => setAddStudentOpen(false)}
+        onCreated={() => undefined}
+      />
+
+      <StudentAccessManagerDialog
+        open={Boolean(manageStudent?.studentId)}
+        account={manageStudent?.studentId ? getStudentAccount(manageStudent.studentId) : null}
+        classItem={item}
+        onClose={() => setManageStudent(null)}
+        onChanged={handleAccountChanged}
+      />
     </AppShell>
   )
 }
