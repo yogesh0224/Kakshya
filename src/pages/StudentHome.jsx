@@ -170,13 +170,17 @@ function StudentHome() {
               <h2 className="text-[13px] font-semibold text-ink">Recent updates</h2>
             </div>
             <div className="mt-2 divide-y divide-line">
-              {recentUpdates.length ? recentUpdates.map((item) => (
-                <div key={item.id} className="py-2.5">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
-                  <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
-                  <p className="mt-0.5 text-[9px] text-muted">{item.className} · {item.time}</p>
-                </div>
-              ))}
+              {recentUpdates.length ? (
+                recentUpdates.map((item) => (
+                  <div key={item.id} className="py-2.5">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
+                    <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
+                    <p className="mt-0.5 text-[9px] text-muted">{item.className} · {item.time}</p>
+                  </div>
+                ))
+              ) : (
+                <div className="py-4 text-[10px] text-muted">No class updates yet.</div>
+              )}
             </div>
           </div>
         </section>
