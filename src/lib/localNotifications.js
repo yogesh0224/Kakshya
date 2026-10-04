@@ -1,4 +1,5 @@
 import { notificationSeed } from '../data/notificationData'
+import { getPreferences } from './localSettings'
 
 const STORAGE_KEY = 'kakshya:notifications:v1'
 const EVENT_NAME = 'kakshya:notifications-changed'
@@ -29,10 +30,19 @@ function writeState(state) {
 
 export function getNotifications(role) {
   const seen = new Set(readState()[role] || [])
-  return (notificationSeed[role] || []).map((notification) => ({
-    ...notification,
-    unread: notification.unread && !seen.has(notification.id),
-  }))
+  const preferences = getPreferences(role).notifications
+
+  return (notificationSeed[role] || [])
+    .filter((notification) => {
+      if (['class', 'live'].includes(notification.kind)) return preferences.classReminders
+      if (notification.kind === 'assignment') return preferences.assignmentUpdates
+      if (notification.kind === 'resource') return preferences.resourceUpdates
+      return true
+    })
+    .map((notification) => ({
+      ...notification,
+      unread: notification.unread && !seen.has(notification.id),
+    }))
 }
 
 export function getUnreadNotificationCount(role) {
