@@ -304,23 +304,6 @@ export function setStudentAccountActive(accountId, active) {
   return { ok: true, account: next[index] }
 }
 
-export function createStudentJoinSession(name) {
-  const cleanName = String(name || '').trim()
-  if (!cleanName) return { ok: false, error: 'Enter your name to continue.' }
-
-  const account = {
-    id: 'student-guest-' + cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + Date.now(),
-    role: 'student',
-    name: cleanName,
-    email: '',
-  }
-
-  saveProfile('student', { name: cleanName })
-  const session = createSession(account, 'class-join')
-  publishSession(session)
-  return { ok: true, session }
-}
-
 export function logout() {
   publishSession(null)
 }
