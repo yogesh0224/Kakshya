@@ -19,7 +19,7 @@ const navItems = [
   { labelKey: 'nav.home', icon: Home, to: '/' },
   { labelKey: 'nav.classes', icon: UsersRound, to: '/classes' },
   { labelKey: 'nav.library', icon: Library, to: '/library' },
-  { labelKey: 'nav.settings', icon: Settings, to: '/settings/profile' },
+  { labelKey: 'nav.settings', icon: Settings, to: '/settings' },
 ]
 
 function Sidebar({ t }) {
@@ -37,7 +37,7 @@ function Sidebar({ t }) {
             <NavLink
               key={labelKey}
               to={to}
-              end={to === '/' || to === '/settings/profile'}
+              end={to === '/'}
               className={({ isActive }) =>
                 [
                   'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
