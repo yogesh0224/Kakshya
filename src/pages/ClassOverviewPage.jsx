@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   Bell,
   CalendarDays,
@@ -21,6 +22,7 @@ import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { getCreatedClasses } from '../lib/localClasses'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { getLatestClassAnnouncement, saveClassAnnouncement } from '../lib/localAnnouncements'
 
 function resolveClass(classId) {
   const detailed = classOverviewData[classId]
@@ -236,7 +238,20 @@ function NextClassPanel({ item }) {
   )
 }
 
-function AnnouncementPanel({ announcement }) {
+function AnnouncementPanel({ announcement, onPost }) {
+  const [composing, setComposing] = useState(false)
+  const [text, setText] = useState('')
+
+  function submit(event) {
+    event.preventDefault()
+    const next = text.trim()
+    if (!next) return
+
+    onPost(next)
+    setText('')
+    setComposing(false)
+  }
+
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
@@ -248,11 +263,39 @@ function AnnouncementPanel({ announcement }) {
         </div>
         <button
           type="button"
+          onClick={() => setComposing((value) => !value)}
           className="ui-transition focus-ring h-9 rounded-control border border-brand/20 bg-brand-soft/40 px-3 text-[11.5px] font-semibold text-brand hover:bg-brand-soft"
         >
-          Post announcement
+          {composing ? 'Cancel' : 'Post announcement'}
         </button>
       </div>
+
+      {composing ? (
+        <form onSubmit={submit} className="border-b border-line py-3">
+          <label className="block text-[10.5px] font-semibold text-ink" htmlFor="class-announcement">
+            Announcement
+          </label>
+          <textarea
+            id="class-announcement"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            maxLength={280}
+            rows={3}
+            placeholder="Share a short class update…"
+            className="focus-ring mt-1.5 w-full resize-none rounded-control border border-line bg-surface px-3 py-2.5 text-[11px] leading-[17px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
+          />
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-[9.5px] text-muted">{text.length}/280 · Class-scoped update</span>
+            <button
+              type="submit"
+              disabled={!text.trim()}
+              className="focus-ring h-9 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              Post
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {announcement ? (
         <div className="pt-3">
@@ -484,6 +527,14 @@ function ActivityPanel({ items }) {
 function ClassOverviewPage() {
   const { classId } = useParams()
   const item = resolveClassWorkspace(classId)
+  const [announcement, setAnnouncement] = useState(
+    () => getLatestClassAnnouncement(item.id) || item.announcement,
+  )
+
+  function postAnnouncement(text) {
+    const next = saveClassAnnouncement(item.id, text)
+    if (next) setAnnouncement(next)
+  }
 
   return (
     <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
@@ -493,7 +544,7 @@ function ClassOverviewPage() {
         <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.78fr)_minmax(300px,.88fr)] xl:items-start">
           <div className="space-y-3.5">
             <NextClassPanel item={item} />
-            <AnnouncementPanel announcement={item.announcement} />
+            <AnnouncementPanel announcement={announcement} onPost={postAnnouncement} />
             <ResourcesPanel resources={item.resources} classId={item.id} />
           </div>
 
