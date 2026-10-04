@@ -1,0 +1,21 @@
+name: One-time auth UI branch cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/one-time-auth-ui-branch-cleanup.yml
+
+permissions:
+  contents: write
+
+jobs:
+  delete-merged-feature-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Delete merged feature branch
+        run: git push origin --delete frontend/auth-ui-reference-rebuild
