@@ -74,7 +74,7 @@ export function getResourceDownload(resourceId) {
 }
 
 export function getStorageUsage() {
-  const usedBytes = Object.values(readStore()).reduce(
+  const usedBytes = getDownloadedResources().reduce(
     (total, item) => total + Number(item.sizeBytes || 0),
     0,
   )
