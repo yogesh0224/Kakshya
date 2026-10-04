@@ -9,6 +9,11 @@ import LibraryPage from './pages/LibraryPage'
 import LivePreflightPage from './pages/LivePreflightPage'
 import LiveTeachingPage from './pages/LiveTeachingPage'
 import SessionSummaryPage from './pages/SessionSummaryPage'
+import StudentHome from './pages/StudentHome'
+import StudentClassesPage from './pages/StudentClassesPage'
+import StudentClassPage from './pages/StudentClassPage'
+import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
+import StudentLiveStagePage from './pages/StudentLiveStagePage'
 
 function App() {
   return (
@@ -24,6 +29,11 @@ function App() {
         <Route path="/classes/:classId/start" element={<LivePreflightPage />} />
         <Route path="/classes/:classId/live" element={<LiveTeachingPage />} />
         <Route path="/classes/:classId/live/summary" element={<SessionSummaryPage />} />
+        <Route path="/student" element={<StudentHome />} />
+        <Route path="/student/classes" element={<StudentClassesPage />} />
+        <Route path="/student/classes/:classId" element={<StudentClassPage />} />
+        <Route path="/student/classes/:classId/join" element={<StudentLiveJoinPage />} />
+        <Route path="/student/classes/:classId/live" element={<StudentLiveStagePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

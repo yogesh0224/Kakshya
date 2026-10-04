@@ -1,0 +1,62 @@
+import {
+  BookOpen,
+  ChevronRight,
+  Clock3,
+  Radio,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import StudentShell from '../components/StudentShell'
+import { studentExperience } from '../data/studentExperience'
+
+const stateOrder = { live: 0, upcoming: 1, recent: 2 }
+
+function StudentClassesPage() {
+  const classes = [...studentExperience.classes].sort((a, b) => stateOrder[a.state] - stateOrder[b.state])
+
+  return (
+    <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
+      <div className="mx-auto max-w-[900px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
+        <div>
+          <p className="text-[10.5px] font-medium text-muted">Learning spaces</p>
+          <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Classes</h1>
+          <p className="mt-1 text-[11px] text-muted">Live, upcoming and recent classes in one simple list.</p>
+        </div>
+
+        <div className="mt-5 space-y-2.5">
+          {classes.map((item) => (
+            <Link
+              key={item.id}
+              to={'/student/classes/' + item.id}
+              className="focus-ring flex items-center gap-3 rounded-row border border-line bg-surface p-3.5 shadow-panel hover:border-brand/20 hover:bg-subtle"
+            >
+              <span className={
+                'grid h-11 w-11 shrink-0 place-items-center rounded-control ' +
+                (item.state === 'live' ? 'bg-success-soft text-success' : 'bg-brand-soft text-brand')
+              }>
+                {item.state === 'live' ? <Radio size={19} strokeWidth={1.9} /> : <BookOpen size={19} strokeWidth={1.8} />}
+              </span>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-[12px] font-semibold text-ink">{item.title}</p>
+                  {item.state === 'live' ? (
+                    <span className="rounded-full bg-success px-2 py-0.5 text-[8px] font-semibold text-white">LIVE</span>
+                  ) : null}
+                </div>
+                <p className="mt-0.5 text-[9.8px] text-muted">{item.teacher}</p>
+                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[9.5px] text-[#42516A]">
+                  <Clock3 size={12.5} strokeWidth={1.8} aria-hidden="true" />
+                  {item.state === 'live' ? item.liveTopic + ' · ' + item.liveStarted : item.nextLabel}
+                </p>
+              </div>
+
+              <ChevronRight size={17} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
+            </Link>
+          ))}
+        </div>
+      </div>
+    </StudentShell>
+  )
+}
+
+export default StudentClassesPage
