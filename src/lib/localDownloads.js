@@ -1,7 +1,7 @@
 import { getStudentResource } from '../data/studentExperience'
 
 const STORAGE_KEY = 'kakshya:student-downloads:v1'
-const STORAGE_LIMIT_BYTES = 8 * 1024 * 1024
+const STORAGE_LIMIT_BYTES = 5 * 1024 * 1024
 
 const seedDownloads = {
   'dbms-notes': {
