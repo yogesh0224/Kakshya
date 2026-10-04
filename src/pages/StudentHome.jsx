@@ -133,9 +133,7 @@ function StudentHome() {
                   </div>
                 </div>
               </Link>
-              )) : (
-                <div className="py-4 text-[10px] text-muted">No class updates yet.</div>
-              )}
+              ))}
             </div>
           ) : (
             <div className="mt-3 rounded-row border border-dashed border-line-strong bg-surface px-5 py-8 text-center">
