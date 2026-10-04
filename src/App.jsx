@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import PublicLandingPage from './pages/PublicLandingPage'
 import TeacherHome from './pages/TeacherHome'
 import ClassesPage from './pages/ClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
@@ -86,7 +87,8 @@ function App() {
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
 
-        <Route path="/" element={<RequireAuth role="teacher"><TeacherHome /></RequireAuth>} />
+        <Route path="/" element={<PublicLandingPage />} />
+        <Route path="/app" element={<RequireAuth role="teacher"><TeacherHome /></RequireAuth>} />
         <Route path="/classes" element={<RequireAuth role="teacher"><ClassesPage /></RequireAuth>} />
         <Route path="/classes/new" element={<RequireAuth role="teacher"><CreateClassPage /></RequireAuth>} />
         <Route path="/classes/:classId" element={<RequireAuth role="teacher"><ClassOverviewPage /></RequireAuth>} />
@@ -119,7 +121,7 @@ function App() {
         <Route path="/student/settings/preferences" element={<RequireAuth role="student"><SettingsPage role="student" section="preferences" /></RequireAuth>} />
         <Route path="/student/settings/language" element={<RequireAuth role="student"><SettingsPage role="student" section="language" /></RequireAuth>} />
 
-        <Route path="*" element={<Navigate to="/auth" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   )

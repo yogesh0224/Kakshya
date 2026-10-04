@@ -209,7 +209,7 @@ export function TeacherLoginPage() {
         return
       }
 
-      navigate(location.state?.from || '/', { replace: true })
+      navigate(location.state?.from || '/app', { replace: true })
     }, 280)
   }
 
@@ -273,7 +273,7 @@ export function TeacherRegisterPage() {
         return
       }
 
-      navigate('/', { replace: true })
+      navigate('/app', { replace: true })
     }, 280)
   }
 
