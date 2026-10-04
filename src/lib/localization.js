@@ -49,7 +49,7 @@ const messages = {
 }
 
 export function translate(language, key, params = {}) {
-  const fallback = messages.en[key] || key
+  const fallback = messages.en[key] || ''
   const template = messages[language]?.[key] || fallback
 
   return Object.entries(params).reduce(
