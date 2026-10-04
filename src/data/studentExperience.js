@@ -2,6 +2,7 @@ import { classesPage } from './classesPage'
 import { getLatestClassAnnouncement } from '../lib/localAnnouncements'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getJoinedClassIds } from '../lib/localMemberships'
+import { getAuthSession } from '../lib/localAuth'
 
 export const studentExperience = {
   student: {
@@ -100,10 +101,22 @@ function resolveDirectoryClass(classId) {
   })
 }
 
+export function getCurrentStudentId() {
+  const session = getAuthSession()
+  return session?.role === 'student' ? session.userId : ''
+}
+
 export function getStudentClasses() {
-  const base = studentExperience.classes.map(withLatestAnnouncement)
+  const studentId = getCurrentStudentId()
+  if (!studentId) return []
+
+  const enrolledIds = getJoinedClassIds(studentId)
+  const allowed = new Set(enrolledIds)
+  const base = studentExperience.classes
+    .filter((item) => allowed.has(item.id))
+    .map(withLatestAnnouncement)
   const baseIds = new Set(base.map((item) => item.id))
-  const joined = getJoinedClassIds()
+  const joined = enrolledIds
     .filter((classId) => !baseIds.has(classId))
     .map(resolveDirectoryClass)
     .filter(Boolean)
@@ -112,10 +125,7 @@ export function getStudentClasses() {
 }
 
 export function getStudentClass(classId) {
-  const existing = studentExperience.classes.find((item) => item.id === classId)
-  if (existing) return withLatestAnnouncement(existing)
-
-  return resolveDirectoryClass(classId) || withLatestAnnouncement(studentExperience.classes[0])
+  return getStudentClasses().find((item) => item.id === classId) || null
 }
 
 export function getStudentResource(resourceId) {
