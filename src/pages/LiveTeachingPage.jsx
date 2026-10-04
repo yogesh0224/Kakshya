@@ -59,9 +59,9 @@ function buildResources(item) {
   })
 }
 
-function LiveTopBar({ item, elapsed, participantCount, onEnd }) {
+function LiveTopBar({ item, elapsed, participantCount, totalStudents, onEnd }) {
   return (
-    <header className="flex h-[64px] items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
+    <header className="flex h-[64px] shrink-0 items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand text-white">
           <Database size={18} strokeWidth={1.9} aria-hidden="true" />
@@ -82,7 +82,7 @@ function LiveTopBar({ item, elapsed, participantCount, onEnd }) {
         </span>
         <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[9.5px] font-medium text-[#D0D5DD] md:inline-flex">
           <UsersRound size={13} strokeWidth={1.9} aria-hidden="true" />
-          {participantCount} students
+          {participantCount} / {Math.max(totalStudents || participantCount, participantCount)} online
         </span>
         <span className="min-w-[58px] text-center text-[11px] font-semibold tabular-nums text-white">{formatDuration(elapsed)}</span>
         <button
@@ -99,13 +99,13 @@ function LiveTopBar({ item, elapsed, participantCount, onEnd }) {
 
 function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
   return (
-    <aside className="hidden border-r border-white/10 bg-[#101828] p-3 text-white lg:block">
-      <div className="mb-3">
+    <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
+      <div className="shrink-0 pb-3">
         <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Today’s Desk</p>
         <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">Prepared teaching material</p>
       </div>
 
-      <div className="space-y-2">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
         {resources.map((resource, index) => {
           const active = mode === 'resource' && activeId === resource.id
           return (
@@ -113,6 +113,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
               key={resource.id}
               type="button"
               onClick={() => onSelect(resource.id)}
+              title={resource.name}
               className={
                 'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
                 (active
@@ -167,7 +168,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
 
       <button
         type="button"
-        className="focus-ring mt-3 h-9 w-full rounded-control border border-dashed border-white/20 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
+        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-white/20 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
       >
         + Add resource
       </button>
@@ -370,8 +371,8 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext }) {
 
 function ParticipantRail({ tab, setTab, participants, questions }) {
   return (
-    <aside className="hidden border-l border-white/10 bg-[#101828] text-white xl:block">
-      <div className="border-b border-white/10 p-3">
+    <aside className="hidden h-full min-h-0 flex-col overflow-hidden border-l border-white/10 bg-[#101828] text-white xl:flex">
+      <div className="shrink-0 border-b border-white/10 p-3">
         <div className="grid grid-cols-2 rounded-[8px] bg-white/[0.04] p-1">
           {['participants', 'qa'].map((value) => (
             <button
@@ -389,9 +390,9 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
         </div>
       </div>
 
-      <div className="p-3">
-        <div className="mb-3 overflow-hidden rounded-[10px] border border-white/10 bg-[#0B1220]">
-          <div className="flex h-[112px] items-center justify-center bg-gradient-to-br from-[#1D2939] to-[#101828]">
+      <div className="shrink-0 p-3 pb-2">
+        <div className="overflow-hidden rounded-[10px] border border-white/10 bg-[#0B1220]">
+          <div className="flex h-[96px] items-center justify-center bg-gradient-to-br from-[#1D2939] to-[#101828]">
             <span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">SA</span>
           </div>
           <div className="flex items-center justify-between px-3 py-2">
@@ -402,10 +403,12 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
             <span className="h-2 w-2 rounded-full bg-success" />
           </div>
         </div>
+      </div>
 
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {tab === 'participants' ? (
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="sticky top-0 z-10 mb-2 flex items-center justify-between bg-[#101828] py-1.5">
               <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">In class</p>
               <span className="text-[8.8px] text-[#98A2B3]">{participants.length}</span>
             </div>
@@ -433,7 +436,7 @@ function ParticipantRail({ tab, setTab, participants, questions }) {
           </div>
         ) : (
           <div>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="sticky top-0 z-10 mb-2 flex items-center justify-between bg-[#101828] py-1.5">
               <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Questions</p>
               <span className="rounded-full bg-brand/20 px-2 py-0.5 text-[8.5px] font-semibold text-[#84ADFF]">{questions.length}</span>
             </div>
@@ -589,15 +592,17 @@ function LiveTeachingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B1220]">
-      <LiveTopBar
-        item={item}
-        elapsed={elapsed}
-        participantCount={participantSeed.length}
-        onEnd={() => setEndOpen(true)}
-      />
+    <div className="flex h-screen overflow-hidden bg-[#0B1220]">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <LiveTopBar
+          item={item}
+          elapsed={elapsed}
+          participantCount={participantSeed.length}
+          totalStudents={item.students}
+          onEnd={() => setEndOpen(true)}
+        />
 
-      <div className="grid min-h-[calc(100vh-64px)] grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_280px]">
+        <div className="grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_292px]">
         <DeskRail
           resources={resources}
           activeId={activeId}
@@ -606,7 +611,7 @@ function LiveTeachingPage() {
           mode={mode}
         />
 
-        <main className="min-w-0 bg-[#E9EEF5] pb-[88px]">
+        <main className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#E9EEF5] pb-[74px]">
           <PresenterToolbar
             mode={mode}
             resource={activeResource}
@@ -615,7 +620,7 @@ function LiveTeachingPage() {
             onNext={() => changePage(1)}
           />
 
-          <div className="relative flex min-h-[calc(100vh-108px)] items-center justify-center overflow-auto p-4 sm:p-6">
+          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
             <div className="absolute left-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-white/95 px-2.5 py-1 text-[8.8px] font-semibold text-success-strong shadow-sm">
               <span className="h-1.5 w-1.5 rounded-full bg-success" />
               Students following
@@ -641,6 +646,7 @@ function LiveTeachingPage() {
           participants={participantSeed}
           questions={questionSeed}
         />
+        </div>
       </div>
 
       <ControlDock
