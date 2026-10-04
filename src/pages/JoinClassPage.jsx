@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
-import { findClassByJoinCode, joinClassByCode, normalizeJoinCode } from '../lib/localMemberships'
+import { findClassByJoinCode, normalizeJoinCode, requestClassJoin } from '../lib/localMemberships'
 import { getAuthSession } from '../lib/localAuth'
 
 function ClassSummary({ classItem }) {
@@ -43,6 +43,7 @@ function JoinClassPage() {
     routeCode && !initialClass ? 'We could not find an active class with that code.' : '',
   )
   const [qrHint, setQrHint] = useState(false)
+  const [requested, setRequested] = useState(false)
 
   const classItem = useMemo(() => findClassByJoinCode(code), [code])
   const cameFromInviteLink = Boolean(routeCode)
@@ -65,7 +66,7 @@ function JoinClassPage() {
 
     if (authSession?.role !== 'student') return
 
-    const result = joinClassByCode({
+    const result = requestClassJoin({
       code,
       studentName: authSession.name,
       studentId: authSession.userId,
@@ -77,10 +78,41 @@ function JoinClassPage() {
       return
     }
 
-    navigate('/student/classes/' + result.classItem.id, {
-      state: { joinedClass: result.classItem.title },
-      replace: true,
-    })
+    if (result.alreadyEnrolled) {
+      navigate('/student/classes/' + result.classItem.id, { replace: true })
+      return
+    }
+
+    setRequested(true)
+  }
+
+  if (requested && classItem) {
+    return (
+      <AuthShell
+        role="student"
+        title="Request sent"
+        subtitle="Your teacher will approve access to this class."
+        backTo="/student/classes"
+        backLabel="Classes"
+      >
+        <ClassSummary classItem={classItem} />
+
+        <div className="auth-state-enter mt-5 rounded-[12px] border border-success/25 bg-success-soft/60 px-4 py-4 text-center">
+          <ShieldCheck size={22} strokeWidth={1.9} className="mx-auto text-success" aria-hidden="true" />
+          <p className="mt-2 text-[14px] font-semibold text-success-strong">Waiting for teacher approval</p>
+          <p className="mx-auto mt-1 max-w-[320px] text-[12.5px] leading-5 text-[#426A55]">
+            Once approved, the class will appear automatically in your student workspace.
+          </p>
+        </div>
+
+        <Link
+          to="/student/classes"
+          className="auth-secondary focus-ring mt-4 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/30 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
+        >
+          Back to my classes
+        </Link>
+      </AuthShell>
+    )
   }
 
   if (step === 'confirm' && classItem) {
@@ -117,8 +149,8 @@ function JoinClassPage() {
     return (
       <AuthShell
         role="student"
-        title="Ready to join"
-        subtitle="Confirm the class before adding it to your student workspace."
+        title="Request class access"
+        subtitle="Your teacher must approve access before the class appears in your workspace."
         backTo="/join"
         backLabel="Back"
       >
