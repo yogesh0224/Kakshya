@@ -6,20 +6,28 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
+import { getStudentClasses, studentExperience } from '../data/studentExperience'
 
 const stateOrder = { live: 0, upcoming: 1, recent: 2 }
 
 function StudentClassesPage() {
-  const classes = [...studentExperience.classes].sort((a, b) => stateOrder[a.state] - stateOrder[b.state])
+  const classes = [...getStudentClasses()].sort((a, b) => stateOrder[a.state] - stateOrder[b.state])
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
       <div className="mx-auto max-w-[900px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
-        <div>
-          <p className="text-[10.5px] font-medium text-muted">Learning spaces</p>
-          <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Classes</h1>
-          <p className="mt-1 text-[11px] text-muted">Live, upcoming and recent classes in one simple list.</p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-[10.5px] font-medium text-muted">Learning spaces</p>
+            <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Classes</h1>
+            <p className="mt-1 text-[11px] text-muted">Live, upcoming and recent classes in one simple list.</p>
+          </div>
+          <Link
+            to="/join"
+            className="focus-ring inline-flex h-10 items-center justify-center rounded-control border border-brand/20 bg-brand-soft/40 px-4 text-[11px] font-semibold text-brand hover:bg-brand-soft"
+          >
+            Join a class
+          </Link>
         </div>
 
         <div className="mt-5 space-y-2.5">

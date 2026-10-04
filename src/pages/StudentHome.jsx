@@ -8,18 +8,30 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
+import { getStudentClasses, studentExperience } from '../data/studentExperience'
 import { getAssignmentStudentState, getAssignments } from '../lib/localAssignments'
 
 function StudentHome() {
-  const liveClass = studentExperience.classes.find((item) => item.state === 'live')
-  const upcoming = studentExperience.classes.find((item) => item.state === 'upcoming')
+  const classes = getStudentClasses()
+  const liveClass = classes.find((item) => item.state === 'live')
+  const upcoming = classes.find((item) => item.state === 'upcoming')
   const dueAssignment = getAssignments()
     .filter((assignment) => !['submitted', 'past'].includes(getAssignmentStudentState(assignment)))
     .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0]
   const dueClass = dueAssignment
-    ? studentExperience.classes.find((item) => item.id === dueAssignment.classId)
+    ? classes.find((item) => item.id === dueAssignment.classId)
     : null
+  const announcementUpdates = classes
+    .filter((item) => item.announcement)
+    .slice(0, 3)
+    .map((item) => ({
+      id: 'announcement-' + item.id,
+      label: 'Announcement',
+      title: item.announcement,
+      className: item.title,
+      time: 'Latest',
+    }))
+  const recentUpdates = announcementUpdates.length ? announcementUpdates : studentExperience.recent
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
@@ -97,7 +109,7 @@ function StudentHome() {
           </div>
 
           <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            {studentExperience.classes.slice(0, 4).map((item) => (
+            {classes.slice(0, 4).map((item) => (
               <Link
                 key={item.id}
                 to={'/student/classes/' + item.id}
@@ -144,7 +156,7 @@ function StudentHome() {
               <h2 className="text-[13px] font-semibold text-ink">Recent updates</h2>
             </div>
             <div className="mt-2 divide-y divide-line">
-              {studentExperience.recent.map((item) => (
+              {recentUpdates.map((item) => (
                 <div key={item.id} className="py-2.5">
                   <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
                   <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
