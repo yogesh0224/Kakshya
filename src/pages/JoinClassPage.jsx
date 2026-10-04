@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowRight,
-  CheckCircle2,
   Hash,
   Info,
   QrCode,
