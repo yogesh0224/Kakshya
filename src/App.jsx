@@ -17,6 +17,9 @@ import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
 import StudentLiveStagePage from './pages/StudentLiveStagePage'
 import StudentAssignmentsPage from './pages/StudentAssignmentsPage'
 import StudentAssignmentSubmissionPage from './pages/StudentAssignmentSubmissionPage'
+import StudentClassResourcesPage from './pages/StudentClassResourcesPage'
+import StudentResourcePage from './pages/StudentResourcePage'
+import StudentDownloadsPage from './pages/StudentDownloadsPage'
 
 function App() {
   return (
@@ -40,6 +43,9 @@ function App() {
         <Route path="/student/classes/:classId/live" element={<StudentLiveStagePage />} />
         <Route path="/student/assignments" element={<StudentAssignmentsPage />} />
         <Route path="/student/assignments/:assignmentId" element={<StudentAssignmentSubmissionPage />} />
+        <Route path="/student/classes/:classId/resources" element={<StudentClassResourcesPage />} />
+        <Route path="/student/resources/:resourceId" element={<StudentResourcePage />} />
+        <Route path="/student/downloads" element={<StudentDownloadsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
