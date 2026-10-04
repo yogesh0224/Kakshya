@@ -31,7 +31,7 @@ import {
   TeacherLoginPage,
   TeacherRegisterPage,
 } from './pages/AuthPages'
-import { getAuthSession } from './lib/localAuth'
+import { getAuthSession, getStudentAccount } from './lib/localAuth'
 import { canStudentAccessClass } from './lib/localMemberships'
 
 function RequireAuth({ role, children }) {
@@ -41,6 +41,13 @@ function RequireAuth({ role, children }) {
   if (!session || session.role !== role) {
     const target = role === 'student' ? '/auth/student/login' : '/auth/teacher/login'
     return <Navigate to={target} replace state={{ from: location.pathname + location.search }} />
+  }
+
+  if (role === 'student') {
+    const account = getStudentAccount(session.userId)
+    if (!account || account.active === false) {
+      return <Navigate to="/auth/student/login" replace state={{ from: location.pathname + location.search }} />
+    }
   }
 
   return children
