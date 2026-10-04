@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  ExternalLink,
   HardDrive,
   RefreshCw,
   Trash2,
@@ -26,19 +27,21 @@ function StudentDownloadsPage() {
     setDownloads(getDownloadedResources())
   }
 
-  function remove(resourceId) {
-    removeResourceDownload(resourceId)
+  async function remove(resourceId) {
+    await removeResourceDownload(resourceId)
     refresh()
     setMessage('Offline copy removed.')
   }
 
-  function update(resource) {
-    const result = downloadResource(resource)
+  async function update(resource) {
+    const result = await downloadResource(resource)
     if (!result.ok) {
       setMessage(
         result.reason === 'storage-full'
           ? 'Storage is full. Remove an offline copy before updating.'
-          : 'This resource can no longer be downloaded.',
+          : ['network-error', 'fetch-failed'].includes(result.reason)
+            ? 'Could not download the newer file. Check your connection and try again.'
+            : 'This resource can no longer be downloaded.',
       )
       return
     }
@@ -127,12 +130,15 @@ function StudentDownloadsPage() {
                       Update
                     </button>
                   ) : (
-                    <Link
-                      to={'/student/resources/' + item.resource.id}
-                      className="focus-ring inline-flex h-9 flex-1 items-center justify-center rounded-control border border-line text-[9.5px] font-semibold text-brand hover:bg-subtle"
+                    <a
+                      href={item.cachedUrl || item.resource.downloadUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="focus-ring inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-control border border-line text-[9.5px] font-semibold text-brand hover:bg-subtle"
                     >
-                      Open
-                    </Link>
+                      <ExternalLink size={13} strokeWidth={1.8} aria-hidden="true" />
+                      Open file
+                    </a>
                   )}
                   <button
                     type="button"

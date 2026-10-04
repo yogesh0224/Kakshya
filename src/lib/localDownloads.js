@@ -1,4 +1,8 @@
 import { getStudentResource } from '../data/studentExperience'
+import {
+  cacheResourceFile,
+  removeCachedResourceFile,
+} from './offlineResourceCache'
 
 const STORAGE_KEY = 'kakshya:student-downloads:v1'
 const STORAGE_LIMIT_BYTES = 5 * 1024 * 1024
@@ -7,12 +11,14 @@ const seedDownloads = {
   'dbms-notes': {
     resourceId: 'dbms-notes',
     version: 1,
+    cachedUrl: '/resources/dbms-notes-v1.pdf',
     downloadedAt: '2026-10-02T18:20:00',
     sizeBytes: 2516582,
   },
   'html-forms': {
     resourceId: 'html-forms',
     version: 1,
+    cachedUrl: '/resources/html-forms-validation-v1.pdf',
     downloadedAt: '2026-09-29T17:45:00',
     sizeBytes: 1887437,
   },
@@ -36,11 +42,24 @@ function writeStore(store) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
 }
 
+function normalizeDownload(download, resource) {
+  if (!download || !resource) return download
+
+  return {
+    ...download,
+    cachedUrl:
+      download.cachedUrl ||
+      resource.versionUrls?.[download.version] ||
+      resource.downloadUrl ||
+      null,
+  }
+}
+
 export function getDownloadedResources() {
   return Object.values(readStore())
     .map((download) => {
       const resource = getStudentResource(download.resourceId)
-      return resource ? { ...download, resource } : null
+      return resource ? { ...normalizeDownload(download, resource), resource } : null
     })
     .filter(Boolean)
     .sort((a, b) => new Date(b.downloadedAt) - new Date(a.downloadedAt))
@@ -51,7 +70,7 @@ export function getResourceDownload(resourceId) {
   if (!download) return null
 
   const resource = getStudentResource(resourceId)
-  return resource ? { ...download, resource } : null
+  return resource ? { ...normalizeDownload(download, resource), resource } : null
 }
 
 export function getStorageUsage() {
@@ -67,9 +86,13 @@ export function getStorageUsage() {
   }
 }
 
-export function downloadResource(resource) {
+export async function downloadResource(resource) {
   if (!resource || resource.access !== 'downloadable') {
     return { ok: false, reason: 'not-downloadable' }
+  }
+
+  if (!resource.downloadUrl) {
+    return { ok: false, reason: 'missing-file-url' }
   }
 
   const store = readStore()
@@ -83,13 +106,27 @@ export function downloadResource(resource) {
     return { ok: false, reason: 'storage-full' }
   }
 
+  const cached = await cacheResourceFile(resource.downloadUrl)
+  if (!cached.ok) {
+    return { ok: false, reason: cached.reason || 'cache-failed' }
+  }
+
+  const previousUrl = existing
+    ? normalizeDownload(existing, resource)?.cachedUrl
+    : null
+
   store[resource.id] = {
     resourceId: resource.id,
     version: resource.version || 1,
+    cachedUrl: resource.downloadUrl,
     downloadedAt: new Date().toISOString(),
     sizeBytes: Number(resource.sizeBytes || 0),
   }
   writeStore(store)
+
+  if (previousUrl && previousUrl !== resource.downloadUrl) {
+    await removeCachedResourceFile(previousUrl)
+  }
 
   return {
     ok: true,
@@ -98,11 +135,17 @@ export function downloadResource(resource) {
   }
 }
 
-export function removeResourceDownload(resourceId) {
+export async function removeResourceDownload(resourceId) {
   const store = readStore()
-  if (!store[resourceId]) return false
+  const existing = store[resourceId]
+  if (!existing) return false
+
+  const resource = getStudentResource(resourceId)
+  const cachedUrl = normalizeDownload(existing, resource)?.cachedUrl
   delete store[resourceId]
   writeStore(store)
+
+  if (cachedUrl) await removeCachedResourceFile(cachedUrl)
   return true
 }
 
@@ -115,6 +158,11 @@ export function getDownloadState(resource) {
   }
 
   return { state: 'downloaded', download }
+}
+
+export function getOfflineFileUrl(resource) {
+  const download = getResourceDownload(resource.id)
+  return download?.cachedUrl || null
 }
 
 export function formatBytes(bytes) {

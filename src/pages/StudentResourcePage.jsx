@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Download,
   FileImage,
+  ExternalLink,
   FileText,
   Presentation,
   RefreshCw,
@@ -15,6 +16,7 @@ import { getStudentResource, studentExperience } from '../data/studentExperience
 import {
   downloadResource,
   getDownloadState,
+  getOfflineFileUrl,
   removeResourceDownload,
 } from '../lib/localDownloads'
 
@@ -116,18 +118,22 @@ function StudentResourcePage() {
   const canOpen = online || cached
   const downloadable = resource.access === 'downloadable'
 
-  function download() {
+  async function download() {
     if (!online) {
       setMessage('Connect to the internet to download this resource.')
       return
     }
 
-    const result = downloadResource(resource)
+    const result = await downloadResource(resource)
     if (!result.ok) {
       setMessage(
         result.reason === 'storage-full'
           ? 'Not enough offline storage. Remove another downloaded file and try again.'
-          : 'This resource is view-only and cannot be downloaded.',
+          : ['network-error', 'fetch-failed'].includes(result.reason)
+            ? 'The file could not be downloaded. Check your connection and try again.'
+            : result.reason === 'cache-unavailable'
+              ? 'Offline file storage is not available in this browser.'
+              : 'This resource is view-only and cannot be downloaded.',
       )
       return
     }
@@ -136,13 +142,15 @@ function StudentResourcePage() {
     setMessage(result.updated ? 'Offline copy updated.' : 'Saved for offline use.')
   }
 
-  function remove() {
-    removeResourceDownload(resource.id)
+  async function remove() {
+    await removeResourceDownload(resource.id)
     setDownloadState(getDownloadState(resource))
     setMessage('Offline copy removed. The shared resource is still available online.')
   }
 
   const Icon = resource.type === 'image' ? FileImage : resource.type === 'slides' ? Presentation : FileText
+  const cachedFileUrl = getOfflineFileUrl(resource)
+  const fileUrl = online ? resource.downloadUrl : cachedFileUrl
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
@@ -183,7 +191,22 @@ function StudentResourcePage() {
 
         <section className="mt-4 rounded-panel border border-line bg-[#E8EDF4] p-3 shadow-panel sm:p-5">
           {canOpen ? (
-            <ResourcePreview resource={resource} />
+            <>
+              <ResourcePreview resource={resource} />
+              {downloadable && fileUrl ? (
+                <div className="mx-auto mt-3 flex max-w-[620px] justify-end">
+                  <a
+                    href={fileUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-white px-3 text-[9.5px] font-semibold text-brand shadow-sm hover:bg-subtle"
+                  >
+                    <ExternalLink size={13.5} strokeWidth={1.8} aria-hidden="true" />
+                    Open actual PDF
+                  </a>
+                </div>
+              ) : null}
+            </>
           ) : (
             <div className="grid min-h-[300px] place-items-center rounded-[8px] bg-surface px-5 text-center">
               <div>
