@@ -12,7 +12,7 @@ import { Link, NavLink } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
-import { useLocale } from '../lib/localization'
+import { formatAppDateLabel, useLocale } from '../lib/localization'
 import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings'
 
 const navItems = [
@@ -134,7 +134,7 @@ function MobileBottomNav({ t }) {
 }
 
 function StudentShell({ student, dateLabel, children }) {
-  const { t } = useLocale('student')
+  const { localeSettings, t } = useLocale('student')
   const [searchOpen, setSearchOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('student'))
   const [profile, setProfile] = useState(() => getUserProfile('student'))
@@ -195,7 +195,7 @@ function StudentShell({ student, dateLabel, children }) {
                 .join('')
                 .toUpperCase(),
             }}
-            dateLabel={dateLabel}
+            dateLabel={formatAppDateLabel(dateLabel, localeSettings)}
             onSearch={() => setSearchOpen(true)}
             unreadCount={unreadCount}
             t={t}
