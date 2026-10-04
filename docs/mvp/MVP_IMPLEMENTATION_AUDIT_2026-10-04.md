@@ -8,6 +8,7 @@ This audit reconciles the current `main` branch with the lean MVP source of trut
 - MVP baseline commit: `223756d1` — **docs: add Kakshya MVP PRD reference**
 - Audit head after completing the missing join/announcement slice: `0c92040c`
 - Authentication UX/session slice merged via PR #31: `ab72f988`
+- Teacher-issued student credential/enrollment slice merged via PR #36: `19175cda`
 
 The baseline matters because all product implementation work after `223756d1` belongs to the post-MVP-PRD build sequence. Earlier exploratory branches and superseded UI work are not product source-of-truth branches.
 
@@ -36,9 +37,9 @@ The current application also contains several features that the lean MVP PRD exp
 | Teacher-owned class model | Done | Class creation is lightweight; institution metadata is optional. | Backend ownership/authorization still required. |
 | Teacher Home / Classes | Done | Teacher Home, Classes collection, next/live context and Start Class paths exist. | Production data/API integration. |
 | Create class | Done | Minimal create flow with class name as the required field. | Dedicated Edit Class flow is not yet complete. |
-| Student join by code/link | Done | `/join` and `/join/:code` are implemented without requiring student email. | Membership is local-only until backend exists. |
+| Student join / enrollment | Done for prototype | Teacher-added students receive Kakshya credentials and are enrolled immediately. Class code/invite link remains a secondary authenticated access-request flow requiring teacher approval. Student email is not required. | Memberships and requests remain local-only until backend exists. |
 | QR join | Partial | QR surface exists in teacher invite UI. | QR is still a visual placeholder; real encoded join QR is missing. |
-| Student roster / removal | Done for prototype | Joined local students appear in teacher roster and can be removed. | Server-authoritative membership and permissions. |
+| Student roster / credentials | Done for prototype | Teacher can add a student, generate username + temporary password, copy credentials, reset password, pause/restore access, approve join requests and remove membership. | Server-authoritative identity, password hashing, membership and permissions. |
 | Lightweight announcements | Done | Teacher can post a class-scoped announcement; latest update reaches student class/home. | Server persistence / delivery. |
 | Teacher Library | Done for prototype | Upload/add link/search/recent-use and reuse metadata exist. | Real file upload/processing backend. |
 | Reuse resource across classes | Done for prototype | Library resource can be shared to additional classes without another local upload. | Server resource identity and class attachment API. |
@@ -56,7 +57,7 @@ The current application also contains several features that the lean MVP PRD exp
 | Weak-network behavior | Partial | Reconnect/degraded-state UI and local teaching-state preservation exist. | Real provider/network integration and browser-level validation. |
 | English + Nepali | Partial | Locale preference, shell/navigation translations, date/numeral behavior and Devanagari support exist. | Full product-string translation coverage and visual QA across all routes. |
 | Accessibility | Partial | Focus states, semantic labels and mobile-target work are present throughout major flows. | Formal WCAG 2.2 AA audit and browser/device matrix. |
-| Authentication | Partial | Entry, teacher sign-in/register, returning-student sign-in, forgot/reset states, role sessions, route guards and logout are implemented behind a local auth adapter. Student class join remains public and creates a lightweight student session without requiring email. | Replace local account/session storage with real backend authentication, secure session handling, recovery delivery and server-authoritative identity. |
+| Authentication | Partial | Teacher auth UI and role sessions are implemented. Student identity is teacher-provisioned: username + temporary password, teacher-managed reset/pause/restore, and enrollment-scoped student access. Guest student sessions were removed. | Replace local credential/session storage with real backend authentication, password hashing, secure session handling and server-authoritative identity. |
 | Backend persistence / authorization | Missing | Current prototype intentionally uses localStorage/frontend adapters for several domains. | Production APIs, server state and authoritative permissions. |
 | Real resource processing | Missing | Resource previews and local fixtures support the frontend flow. | Upload service, conversion/render pipeline and protected delivery. |
 | Real live provider / realtime | Missing | Provider-agnostic UX is built. | RTC/provider adapter, presence, stage sync, annotation sync and reconnect transport. |
@@ -99,6 +100,7 @@ Everything below it in the current history is the current product build sequence
 - Settings/localization
 - Join-by-code/link + class announcements
 - Authentication entry/sign-in/register/reset UX, role sessions and protected routes
+- Teacher-issued student credentials, enrollment-scoped student access and teacher-approved class-code requests
 
 The authoritative implementation history is therefore the **commit history of `main`**, not retained feature branches.
 
@@ -213,11 +215,38 @@ Validated in the merged implementation:
 - teacher sign in and teacher registration
 - returning-student sign in
 - forgot/reset password prototype states
-- public student join-by-code/link without mandatory email
-- lightweight student session creation after successful class join
+- teacher-issued student username + temporary password without mandatory student email
+- student login using teacher-provided credentials
+- class-code/invite enrollment request after student authentication, with teacher approval
 - teacher/student role guards on protected routes
 - intended-route return after sign in
 - teacher/student account menus and sign out
 - frontend production build completed successfully after merge
 
-The auth adapter currently stores prototype accounts and sessions locally. It is deliberately shaped so the backend can replace authentication behavior without redesigning the pages.
+The auth adapter currently stores prototype accounts, passwords, sessions, enrollments and join requests locally. Student content is scoped to the signed-in student's enrollments, including direct class routes, tasks, search, notifications and visible offline resources. The backend must replace this storage with secure server-authoritative identity and permissions without redesigning the pages.
+
+
+## Student credential and enrollment validation — 2026-10-04
+
+PR #36 completed the frontend identity model used before backend integration:
+
+```text
+Teacher adds student
+→ Kakshya generates username + temporary password
+→ teacher shares credentials privately
+→ student signs in
+→ student sees only enrolled classes
+```
+
+Additional rules implemented:
+
+- teacher can reset a temporary password and copy updated login details
+- teacher can pause or restore a student account
+- class code / invite link is secondary, not an anonymous identity mechanism
+- a signed-in student using a class code creates an access request; the teacher approves or declines it
+- student class routes are enrollment-protected
+- assignments, drafts/submissions, search and notifications are student/enrollment scoped
+- legacy local prototype account data is migrated rather than wiped
+- production Vite build passed after the complete slice
+
+This closes the major frontend identity inconsistency. Production security still depends on replacing local adapters with the backend.
