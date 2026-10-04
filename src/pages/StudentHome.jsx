@@ -9,10 +9,17 @@ import {
 import { Link } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
 import { studentExperience } from '../data/studentExperience'
+import { getAssignmentStudentState, getAssignments } from '../lib/localAssignments'
 
 function StudentHome() {
   const liveClass = studentExperience.classes.find((item) => item.state === 'live')
   const upcoming = studentExperience.classes.find((item) => item.state === 'upcoming')
+  const dueAssignment = getAssignments()
+    .filter((assignment) => !['submitted', 'past'].includes(getAssignmentStudentState(assignment)))
+    .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0]
+  const dueClass = dueAssignment
+    ? studentExperience.classes.find((item) => item.id === dueAssignment.classId)
+    : null
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
@@ -114,17 +121,20 @@ function StudentHome() {
         </section>
 
         <section className="mt-5 grid gap-3 md:grid-cols-2">
-          {liveClass?.assignment ? (
+          {dueAssignment ? (
             <div className="rounded-panel border border-line bg-surface p-4 shadow-panel">
               <div className="flex items-center gap-2">
                 <FileText size={17} strokeWidth={1.8} className="text-attention" aria-hidden="true" />
                 <h2 className="text-[13px] font-semibold text-ink">Due soon</h2>
               </div>
-              <p className="mt-3 text-[11.5px] font-semibold text-ink">{liveClass.assignment.title}</p>
-              <p className="mt-1 text-[9.8px] text-muted">{liveClass.title} · {liveClass.assignment.due}</p>
-              <button type="button" className="focus-ring mt-3 h-9 rounded-control border border-line px-3 text-[10px] font-semibold text-brand hover:bg-subtle">
+              <p className="mt-3 text-[11.5px] font-semibold text-ink">{dueAssignment.title}</p>
+              <p className="mt-1 text-[9.8px] text-muted">{dueClass?.title || 'Class'} · Due {dueAssignment.dueLabel}</p>
+              <Link
+                to={'/student/assignments/' + dueAssignment.id}
+                className="focus-ring mt-3 inline-flex h-9 items-center rounded-control border border-line px-3 text-[10px] font-semibold text-brand hover:bg-subtle"
+              >
                 Open assignment
-              </button>
+              </Link>
             </div>
           ) : null}
 
