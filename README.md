@@ -8,10 +8,10 @@ The frontend is being implemented one product page at a time so each route can b
 
 The current `main` branch contains the post-MVP-PRD product build, including:
 
-- authentication entry, teacher account flows, student sign-in/join sessions and role-protected routes
+- authentication entry, teacher account flows, teacher-issued student credentials and role-protected routes
 - teacher Home, Classes, Create Class and class workspace flows
 - reusable Library and class resources
-- student join by class code/invite link and teacher roster membership
+- teacher-managed student enrollment, credential reset/pause/restore, plus teacher-approved class-code requests
 - class-scoped announcements
 - live preflight, resource-first teaching stage, annotation, resource switching, session memory and end-class flow
 - student Home, Classes, Resources and Live Stage
@@ -76,6 +76,8 @@ Merged branches are not kept as product history; GitHub PRs and the `main` commi
 
 The frontend authentication contract is implemented, but account/session persistence is still local-only until the backend is connected.
 
-A new student does not need an account to join a class: `/join` and `/join/:code` remain public and create a lightweight student session after a successful join.
+Student identity is teacher-provisioned. Adding a student creates a Kakshya username and temporary password and enrolls that student in the selected class; email is not required.
 
-Teacher/student demo credentials are prefilled directly on the local sign-in screens for frontend validation.
+`/join` and `/join/:code` remain public entry points for class-code discovery, but a student must sign in with teacher-issued credentials before requesting access. The teacher approves or declines that request.
+
+Teacher/student demo credentials remain available in the local prototype for frontend validation. Passwords and sessions are still browser-local and must be replaced by the production backend.
