@@ -20,6 +20,7 @@ import StudentAssignmentSubmissionPage from './pages/StudentAssignmentSubmission
 import StudentClassResourcesPage from './pages/StudentClassResourcesPage'
 import StudentResourcePage from './pages/StudentResourcePage'
 import StudentDownloadsPage from './pages/StudentDownloadsPage'
+import NotificationsPage from './pages/NotificationsPage'
 
 function App() {
   return (
@@ -46,6 +47,8 @@ function App() {
         <Route path="/student/classes/:classId/resources" element={<StudentClassResourcesPage />} />
         <Route path="/student/resources/:resourceId" element={<StudentResourcePage />} />
         <Route path="/student/downloads" element={<StudentDownloadsPage />} />
+        <Route path="/notifications" element={<NotificationsPage role="teacher" />} />
+        <Route path="/student/notifications" element={<NotificationsPage role="student" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
