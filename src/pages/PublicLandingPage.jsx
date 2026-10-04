@@ -195,6 +195,7 @@ function usePremiumLandingMotion(heroRef) {
           if (!entry.isIntersecting) return
 
           const section = entry.target
+          section.classList.add('is-motion-visible')
           const items = Array.from(section.querySelectorAll('[data-motion-item]'))
 
           items.forEach((item, index) => {
