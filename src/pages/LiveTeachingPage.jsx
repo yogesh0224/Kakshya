@@ -794,7 +794,10 @@ function LiveTeachingPage() {
 
   const preparedIds = location.state?.resources?.length ? location.state.resources : baseResources.map((resource) => resource.id)
   const preparedResources = baseResources.filter((resource) => preparedIds.includes(resource.id))
-  const initialResource = preparedResources[0] || baseResources[0]
+  const initialResource =
+    preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) ||
+    preparedResources[0] ||
+    baseResources[0]
 
   const [resources, setResources] = useState(preparedResources.length ? preparedResources : baseResources)
   const [activeId, setActiveId] = useState(initialResource?.id || '')
