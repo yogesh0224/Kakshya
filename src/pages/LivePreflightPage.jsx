@@ -17,6 +17,7 @@ import AppShell from '../components/AppShell'
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
+import { getLatestClassSession } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const fallbackResources = [
@@ -162,6 +163,7 @@ function LivePreflightPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
   const item = resolveClassWorkspace(classId)
+  const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const classSummary = useMemo(
     () => classesPage.classes.find((entry) => entry.id === classId),
     [classId],
@@ -170,12 +172,23 @@ function LivePreflightPage() {
 
   const providerInitiallyReady = classSummary?.state !== 'setup'
   const resources = detailed?.resources?.length
-    ? detailed.resources.map((resource, index) => ({
-        id: resource.id,
-        name: resource.name,
-        type: resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : 'PDF',
-        context: fallbackResources[index]?.context || 'Prepared for class',
-      }))
+    ? detailed.resources.map((resource, index) => {
+        const savedPosition = latestSession?.resourcePositions?.[resource.id]
+        const isLastResource = latestSession?.lastResourceId === resource.id
+        const resourceType = resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : 'PDF'
+
+        return {
+          id: resource.id,
+          name: resource.name,
+          type: resourceType,
+          context:
+            savedPosition && resource.type !== 'image'
+              ? 'Resume at ' + (resource.type === 'slides' ? 'slide ' : 'page ') + savedPosition
+              : isLastResource
+                ? 'Used in your last class'
+                : fallbackResources[index]?.context || 'Prepared for class',
+        }
+      })
     : fallbackResources
 
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
@@ -185,6 +198,16 @@ function LivePreflightPage() {
   const [phase, setPhase] = useState('preflight')
 
   const resourcesReady = selectedResources.length > 0
+  const continueFrom = latestSession
+    ? latestSession.lastResourceName +
+      (latestSession.lastPosition
+        ? ' · ' +
+          (resources.find((resource) => resource.id === latestSession.lastResourceId)?.type === 'Slides'
+            ? 'slide '
+            : 'page ') +
+          latestSession.lastPosition
+        : '')
+    : item.nextClass?.lastTaught || 'New session'
 
   function toggleResource(resourceId) {
     setSelectedResources((current) =>
@@ -268,7 +291,7 @@ function LivePreflightPage() {
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
                 <div className="rounded-control bg-[#F8FAFD] px-3 py-2.5">
                   <p className="text-[9px] uppercase tracking-[0.04em] text-muted">Continue from</p>
-                  <p className="mt-1 text-[10.5px] font-semibold text-ink">{item.nextClass?.lastTaught || 'New session'}</p>
+                  <p className="mt-1 text-[10.5px] font-semibold text-ink">{continueFrom}</p>
                 </div>
                 <div className="rounded-control bg-[#F8FAFD] px-3 py-2.5">
                   <p className="text-[9px] uppercase tracking-[0.04em] text-muted">Class code</p>
