@@ -13,7 +13,6 @@ import {
   Sparkles,
   UsersRound,
   Video,
-  Wifi,
   X,
   Youtube,
 } from 'lucide-react'
