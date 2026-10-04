@@ -10,7 +10,7 @@ import {
 import { provisionStudentAccount } from '../lib/localAuth'
 import { enrollStudentAccount } from '../lib/localMemberships'
 
-function StudentCredentialDialog({ open, classItem, onClose, onCreated }) {
+function StudentCredentialDialog({ open, classItem, existingNames = [], onClose, onCreated }) {
   const [name, setName] = useState('')
   const [contact, setContact] = useState('')
   const [error, setError] = useState('')
@@ -52,6 +52,12 @@ function StudentCredentialDialog({ open, classItem, onClose, onCreated }) {
   function createAccess(event) {
     event.preventDefault()
     setError('')
+
+    const normalizedName = name.trim().toLowerCase()
+    if (existingNames.some((item) => String(item).trim().toLowerCase() === normalizedName)) {
+      setError('This student is already in the class.')
+      return
+    }
 
     const provision = provisionStudentAccount({ name, contact })
     if (!provision.ok) {
