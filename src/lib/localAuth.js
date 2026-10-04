@@ -70,7 +70,20 @@ function getAccounts() {
     writeJson(ACCOUNTS_KEY, seedAccounts)
     return seedAccounts
   }
-  return stored
+
+  const storedById = new Map(stored.map((item) => [item.id, item]))
+  const mergedSeeds = seedAccounts.map((seed) => ({
+    ...seed,
+    ...(storedById.get(seed.id) || {}),
+  }))
+  const custom = stored.filter((item) => !seedAccounts.some((seed) => seed.id === item.id))
+  const merged = [...mergedSeeds, ...custom]
+
+  if (JSON.stringify(merged) !== JSON.stringify(stored)) {
+    writeJson(ACCOUNTS_KEY, merged)
+  }
+
+  return merged
 }
 
 function persistAccounts(accounts) {
@@ -214,7 +227,7 @@ export function loginStudent({ identifier, email, password }) {
   )
 
   if (!account || account.password !== password) {
-    return { ok: false, error: 'Username/email or password is incorrect.' }
+    return { ok: false, error: 'Username or password is incorrect.' }
   }
 
   if (account.active === false) {
