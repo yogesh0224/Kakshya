@@ -116,7 +116,11 @@ export function joinClassByCode({ code, studentName, studentId = '', method = 'C
   }
 
   const current = readMemberships()
-  const existing = current.find((item) => item.classId === classItem.id)
+  const existing = current.find(
+    (item) =>
+      item.classId === classItem.id &&
+      (studentId ? item.studentId === studentId : item.studentName.toLowerCase() === name.toLowerCase()),
+  )
   const membership = {
     id: existing?.id || 'membership-' + classItem.id + '-' + Date.now(),
     classId: classItem.id,
