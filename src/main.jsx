@@ -4,15 +4,14 @@ import App from './App'
 import './index.css'
 import { applyDocumentSettings } from './lib/localSettings'
 
-ReactDOM.const bootRole = window.location.pathname.startsWith('/student') ? 'student' : 'teacher'
+const bootRole = window.location.pathname.startsWith('/student') ? 'student' : 'teacher'
 applyDocumentSettings(bootRole)
 
-createRoot(document.getElementById('root')).render(
+ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>,
 )
-
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', async () => {
