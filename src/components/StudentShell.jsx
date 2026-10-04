@@ -2,6 +2,7 @@ import {
   Bell,
   ChevronDown,
   ClipboardList,
+  Download,
   Home,
   Layers3,
 } from 'lucide-react'
@@ -12,6 +13,7 @@ const navItems = [
   { label: 'Home', icon: Home, to: '/student' },
   { label: 'Classes', icon: Layers3, to: '/student/classes' },
   { label: 'Tasks', icon: ClipboardList, to: '/student/assignments' },
+  { label: 'Downloads', icon: Download, to: '/student/downloads' },
 ]
 
 function DesktopRail({ student }) {
@@ -95,7 +97,7 @@ function MobileBottomNav() {
   return (
     <nav
       aria-label="Student mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-40 grid h-[64px] grid-cols-3 border-t border-line bg-surface px-3 pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 grid h-[64px] grid-cols-4 border-t border-line bg-surface px-3 pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {navItems.map(({ label, icon: Icon, to }) => (
         <NavLink
