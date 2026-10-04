@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   Copy,
@@ -14,6 +14,7 @@ import AppShell from '../components/AppShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { teacherHome } from '../data/teacherHome'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { getMembershipsForClass, removeMembership, subscribeToMembershipChanges } from '../lib/localMemberships'
 
 const rosterSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', joined: '28 Sep 2026', method: 'Class code', status: 'Active' },
@@ -63,6 +64,20 @@ function QrGlyph() {
 }
 
 function InvitePanel({ item }) {
+  const [copied, setCopied] = useState('')
+  const joinPath = '/join/' + item.classCode.toLowerCase()
+  const joinLink = typeof window === 'undefined' ? joinPath : window.location.origin + joinPath
+
+  async function copyValue(value, label) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(label)
+      window.setTimeout(() => setCopied(''), 1600)
+    } catch {
+      setCopied('')
+    }
+  }
+
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -78,16 +93,18 @@ function InvitePanel({ item }) {
 
         <button
           type="button"
+          onClick={() => copyValue(joinLink, 'link')}
           className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.14)] hover:bg-brand-strong"
         >
-          <Plus size={16} strokeWidth={2} aria-hidden="true" />
-          Invite Students
+          {copied === 'link' ? <Check size={16} strokeWidth={2} aria-hidden="true" /> : <Plus size={16} strokeWidth={2} aria-hidden="true" />}
+          {copied === 'link' ? 'Invite link copied' : 'Invite Students'}
         </button>
       </div>
 
       <div className="mt-4 grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_180px]">
         <button
           type="button"
+          onClick={() => copyValue(joinLink, 'link')}
           className="focus-ring flex min-h-[86px] items-center gap-3 rounded-row border border-line bg-[#FCFDFE] px-3.5 text-left hover:bg-subtle"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
@@ -95,16 +112,17 @@ function InvitePanel({ item }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[11px] font-semibold text-ink">Class Link</span>
-            <span className="mt-1 block truncate text-[10px] text-muted">kakshya.app/join/{item.classCode.toLowerCase()}</span>
+            <span className="mt-1 block truncate text-[10px] text-muted">{joinLink.replace(/^https?:\/\//, '')}</span>
             <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-brand">
-              <Copy size={12.5} strokeWidth={1.9} aria-hidden="true" />
-              Copy link
+              {copied === 'link' ? <Check size={12.5} strokeWidth={1.9} aria-hidden="true" /> : <Copy size={12.5} strokeWidth={1.9} aria-hidden="true" />}
+              {copied === 'link' ? 'Copied' : 'Copy link'}
             </span>
           </span>
         </button>
 
         <button
           type="button"
+          onClick={() => copyValue(item.classCode, 'code')}
           className="focus-ring flex min-h-[86px] items-center gap-3 rounded-row border border-line bg-[#FCFDFE] px-3.5 text-left hover:bg-subtle"
         >
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
@@ -114,8 +132,8 @@ function InvitePanel({ item }) {
             <span className="block text-[11px] font-semibold text-ink">Join Code</span>
             <span className="mt-1 block text-[18px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</span>
             <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-brand">
-              <Copy size={12.5} strokeWidth={1.9} aria-hidden="true" />
-              Copy code
+              {copied === 'code' ? <Check size={12.5} strokeWidth={1.9} aria-hidden="true" /> : <Copy size={12.5} strokeWidth={1.9} aria-hidden="true" />}
+              {copied === 'code' ? 'Copied' : 'Copy code'}
             </span>
           </span>
         </button>
@@ -124,7 +142,7 @@ function InvitePanel({ item }) {
           <QrGlyph />
           <div>
             <p className="text-[11px] font-semibold text-ink">QR Code</p>
-            <p className="mt-1 text-[9.8px] leading-[14px] text-muted">Students scan to join this class.</p>
+            <p className="mt-1 text-[9.8px] leading-[14px] text-muted">QR visual is still a frontend placeholder; use the live link/code for this slice.</p>
           </div>
         </div>
       </div>
@@ -243,13 +261,41 @@ function RosterRow({ student, index, menuId, setMenuId, onRemove }) {
   )
 }
 
+function membershipToRoster(item) {
+  return {
+    id: item.id,
+    membershipId: item.id,
+    name: item.studentName,
+    initials: item.initials,
+    joined: 'Today',
+    method: item.method || 'Class code',
+    status: 'Active',
+  }
+}
+
 function ClassStudentsPage() {
   const { classId } = useParams()
   const item = resolveClassWorkspace(classId)
   const [query, setQuery] = useState('')
-  const [roster, setRoster] = useState(rosterSeed.slice(0, Math.max(item.students, 0)))
-  const [requests, setRequests] = useState(pendingSeed)
+  const [roster, setRoster] = useState(() => [
+    ...rosterSeed.slice(0, Math.max(item.students, 0)),
+    ...getMembershipsForClass(item.id).map(membershipToRoster),
+  ])
+  const [requests, setRequests] = useState(() => (item.id === 'dbms-tuition' ? pendingSeed : []))
   const [menuId, setMenuId] = useState('')
+
+  useEffect(() => {
+    function syncMemberships() {
+      const memberships = getMembershipsForClass(item.id).map(membershipToRoster)
+      setRoster((current) => {
+        const seeded = current.filter((student) => !student.membershipId)
+        return [...seeded, ...memberships]
+      })
+    }
+
+    syncMemberships()
+    return subscribeToMembershipChanges(syncMemberships)
+  }, [item.id])
 
   const filteredRoster = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -277,7 +323,9 @@ function ClassStudentsPage() {
   }
 
   function removeStudent(studentId) {
-    setRoster((current) => current.filter((student) => student.id !== studentId))
+    const student = roster.find((item) => item.id === studentId)
+    if (student?.membershipId) removeMembership(student.membershipId)
+    setRoster((current) => current.filter((item) => item.id !== studentId))
   }
 
   return (
