@@ -1,3 +1,8 @@
+import { classesPage } from './classesPage'
+import { getLatestClassAnnouncement } from '../lib/localAnnouncements'
+import { getCreatedClasses } from '../lib/localClasses'
+import { getJoinedClassIds } from '../lib/localMemberships'
+
 export const studentExperience = {
   student: {
     name: 'Aarav Shrestha',
@@ -68,13 +73,53 @@ export const studentExperience = {
   ],
 }
 
-export function getStudentClass(classId) {
-  return studentExperience.classes.find((item) => item.id === classId) || studentExperience.classes[0]
+function withLatestAnnouncement(item) {
+  if (!item) return item
+  const localAnnouncement = getLatestClassAnnouncement(item.id)
+  return localAnnouncement ? { ...item, announcement: localAnnouncement.text } : item
 }
 
+function resolveDirectoryClass(classId) {
+  const summary = [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId)
+  if (!summary) return null
+
+  return withLatestAnnouncement({
+    id: summary.id,
+    title: summary.title,
+    subject: summary.subject || summary.context || 'Class',
+    teacher: 'Suresh Adhikari',
+    teacherInitials: 'SA',
+    state: summary.state === 'live' ? 'live' : 'upcoming',
+    liveTopic: summary.liveTopic || summary.nextTopic || 'Live class',
+    liveStarted: summary.liveStarted || 'Started recently',
+    nextLabel: summary.nextLabel || 'No class scheduled',
+    nextTopic: summary.nextTopic || '',
+    announcement: null,
+    resources: [],
+    assignment: null,
+  })
+}
+
+export function getStudentClasses() {
+  const base = studentExperience.classes.map(withLatestAnnouncement)
+  const baseIds = new Set(base.map((item) => item.id))
+  const joined = getJoinedClassIds()
+    .filter((classId) => !baseIds.has(classId))
+    .map(resolveDirectoryClass)
+    .filter(Boolean)
+
+  return [...base, ...joined]
+}
+
+export function getStudentClass(classId) {
+  const existing = studentExperience.classes.find((item) => item.id === classId)
+  if (existing) return withLatestAnnouncement(existing)
+
+  return resolveDirectoryClass(classId) || withLatestAnnouncement(studentExperience.classes[0])
+}
 
 export function getStudentResource(resourceId) {
-  for (const classItem of studentExperience.classes) {
+  for (const classItem of getStudentClasses()) {
     const resource = classItem.resources.find((item) => item.id === resourceId)
     if (resource) return { ...resource, classId: classItem.id, classTitle: classItem.title, teacher: classItem.teacher }
   }
@@ -84,5 +129,5 @@ export function getStudentResource(resourceId) {
 
 export function getStudentVisibleResources(classId) {
   const classItem = getStudentClass(classId)
-  return classItem.resources.filter((resource) => resource.access !== 'present-only')
+  return (classItem?.resources || []).filter((resource) => resource.access !== 'present-only')
 }
