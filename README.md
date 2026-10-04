@@ -8,8 +8,8 @@ The frontend is being implemented one product page at a time so each route can b
 
 The current `main` branch contains the post-MVP-PRD product build, including:
 
-- authentication entry, teacher account flows, teacher-issued student credentials and role-protected routes
-- teacher Home, Classes, Create Class and class workspace flows
+- public Kakshya landing page at `/`, authentication entry, teacher account flows, teacher-issued student credentials and role-protected routes
+- authenticated teacher Home at `/app`, Classes, Create Class and class workspace flows
 - reusable Library and class resources
 - teacher-managed student enrollment, credential reset/pause/restore, plus teacher-approved class-code requests
 - class-scoped announcements
@@ -81,3 +81,18 @@ Student identity is teacher-provisioned. Adding a new student creates a Kakshya 
 `/join` and `/join/:code` remain public entry points for class-code discovery, but a student must sign in with teacher-issued credentials before requesting access. The teacher approves or declines that request.
 
 Teacher/student demo credentials remain available in the local prototype for frontend validation. Passwords and sessions are still browser-local and must be replaced by the production backend.
+
+
+## Public / application routing
+
+The product now separates the public website from authenticated workspaces:
+
+```text
+/                      public Kakshya landing page
+/app                   teacher Home
+/student               student Home
+/auth/...               authentication
+/join and /join/:code  class-code entry
+```
+
+Teacher sign-in and registration default to `/app`. Student sign-in continues to `/student`.
