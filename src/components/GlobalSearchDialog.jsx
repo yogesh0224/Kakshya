@@ -9,7 +9,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { classesPage } from '../data/classesPage'
 import { libraryData } from '../data/libraryData'
-import { studentExperience } from '../data/studentExperience'
+import { getStudentClasses } from '../data/studentExperience'
 import { getAssignments } from '../lib/localAssignments'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getLibraryResources } from '../lib/localLibrary'
@@ -33,7 +33,9 @@ function buildTeacherItems() {
     icon: BookOpen,
   }))
 
-  const assignmentItems = getAssignments().map((item) => ({
+  const assignmentItems = getAssignments()
+    .filter((item) => classIds.has(item.classId))
+    .map((item) => ({
     id: 'assignment-' + item.id,
     type: 'Assignment',
     title: item.title,
@@ -46,7 +48,10 @@ function buildTeacherItems() {
 }
 
 function buildStudentItems() {
-  const classItems = studentExperience.classes.map((item) => ({
+  const classes = getStudentClasses()
+  const classIds = new Set(classes.map((item) => item.id))
+
+  const classItems = classes.map((item) => ({
     id: 'student-class-' + item.id,
     type: 'Class',
     title: item.title,
@@ -55,7 +60,7 @@ function buildStudentItems() {
     icon: Layers3,
   }))
 
-  const resourceItems = studentExperience.classes.flatMap((classItem) =>
+  const resourceItems = classes.flatMap((classItem) =>
     classItem.resources
       .filter((resource) => resource.access !== 'present-only')
       .map((resource) => ({
@@ -72,7 +77,7 @@ function buildStudentItems() {
     id: 'student-assignment-' + item.id,
     type: 'Task',
     title: item.title,
-    detail: studentExperience.classes.find((classItem) => classItem.id === item.classId)?.title || 'Assignment',
+    detail: classes.find((classItem) => classItem.id === item.classId)?.title || 'Assignment',
     target: '/student/assignments/' + item.id,
     icon: FileText,
   }))
