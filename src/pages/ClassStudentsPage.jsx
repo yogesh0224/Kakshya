@@ -472,7 +472,7 @@ function ClassStudentsPage() {
       <StudentCredentialDialog
         open={addStudentOpen}
         classItem={item}
-        existingNames={roster.map((student) => student.name)}
+        existingNames={[...roster, ...requests].map((student) => student.name || student.studentName)}
         onClose={() => setAddStudentOpen(false)}
         onCreated={() => undefined}
       />
