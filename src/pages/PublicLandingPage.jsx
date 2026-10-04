@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Accessibility,
   ArrowRight,
@@ -24,11 +24,11 @@ const featureItems = [
   { label: 'Live teaching', icon: Video, tone: 'blue' },
   { label: 'Rich resources', icon: FileText, tone: 'green' },
   { label: 'Student access', icon: UsersRound, tone: 'violet' },
-  { label: 'Low-bandwidth aware', icon: Gauge, tone: 'orange' },
+  { label: 'Built lightweight', icon: Gauge, tone: 'orange' },
 ]
 
 const steps = [
-  { number: '1', label: 'Create a class', icon: Plus, tone: 'blue' },
+  { number: '1', label: 'Create class', icon: Plus, tone: 'blue' },
   { number: '2', label: 'Teach live', icon: Video, tone: 'violet' },
   { number: '3', label: 'Keep learning', icon: BookOpen, tone: 'green' },
 ]
@@ -51,6 +51,33 @@ function toneClass(tone) {
   return `landing-v4-tone-${tone}`
 }
 
+function useLandingReveal() {
+  useEffect(() => {
+    const nodes = Array.from(document.querySelectorAll('[data-landing-reveal]'))
+    if (!nodes.length) return undefined
+
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduced || !('IntersectionObserver' in window)) {
+      nodes.forEach((node) => node.classList.add('is-visible'))
+      return undefined
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return
+          entry.target.classList.add('is-visible')
+          observer.unobserve(entry.target)
+        })
+      },
+      { threshold: 0.16, rootMargin: '0px 0px -45px 0px' },
+    )
+
+    nodes.forEach((node) => observer.observe(node))
+    return () => observer.disconnect()
+  }, [])
+}
+
 function LandingHeader({ signedIn, workspaceHref }) {
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -67,7 +94,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
           <a href="#students">For students</a>
         </nav>
 
-        <div className="landing-v4-desktop-actions ml-auto flex items-center gap-2.5">
+        <div className="landing-v4-desktop-actions ml-auto gap-2.5">
           <Link to="/auth" className="landing-v4-button landing-v4-button-secondary focus-ring">
             Sign in
           </Link>
@@ -81,7 +108,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
 
         <button
           type="button"
-          className="landing-v4-mobile-toggle focus-ring ml-auto grid h-10 w-10 place-items-center rounded-[11px] border border-[#d8e1ed] bg-white text-[#193252]"
+          className="landing-v4-mobile-toggle focus-ring ml-auto h-10 w-10 rounded-[11px] border border-[#d8e1ed] bg-white text-[#193252]"
           aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((value) => !value)}
@@ -156,9 +183,13 @@ function FeatureStrip() {
   )
 }
 
-function StepCard({ number, label, icon: Icon, tone }) {
+function StepCard({ number, label, icon: Icon, tone, delay = 0 }) {
   return (
-    <article className="landing-v4-step">
+    <article
+      data-landing-reveal
+      className="landing-v4-step landing-v4-reveal"
+      style={{ '--landing-v4-delay': `${delay}ms` }}
+    >
       <span className={`landing-v4-step-number ${toneClass(tone)}`}>{number}</span>
       <div className="landing-v4-step-content">
         <span className={`landing-v4-mini-icon ${toneClass(tone)}`}>
@@ -194,6 +225,8 @@ function BulletGrid({ items }) {
 }
 
 function PublicLandingPage() {
+  useLandingReveal()
+
   const session = getAuthSession()
   const signedIn = Boolean(session)
   const workspaceHref = session?.role === 'student' ? '/student' : '/app'
@@ -245,22 +278,26 @@ function PublicLandingPage() {
 
         <section id="how-it-works" className="landing-v4-section scroll-mt-20">
           <div className="landing-v4-shell">
-            <div className="landing-v4-section-heading">
+            <div data-landing-reveal className="landing-v4-section-heading landing-v4-reveal">
               <p className="landing-v4-kicker">How Kakshya works</p>
               <h2>Prepare. Teach. Continue.</h2>
             </div>
 
             <div className="landing-v4-steps">
-              {steps.map((step) => <StepCard key={step.label} {...step} />)}
+              {steps.map((step, index) => <StepCard key={step.label} {...step} delay={index * 90} />)}
             </div>
           </div>
         </section>
 
         <section className="landing-v4-section landing-v4-section-soft">
           <div className="landing-v4-shell landing-v4-role-grid">
-            <article id="teachers" className="landing-v4-role-card landing-v4-role-teacher scroll-mt-20">
+            <article
+              id="teachers"
+              data-landing-reveal
+              className="landing-v4-role-card landing-v4-role-teacher landing-v4-reveal scroll-mt-20"
+            >
               <p className="landing-v4-kicker">For teachers</p>
-              <h2>Everything you need, in one place.</h2>
+              <h2>Create. Teach. Share.</h2>
               <BulletGrid items={teacherBullets} />
               <Link to={teacherHref} className="landing-v4-button landing-v4-button-primary focus-ring">
                 {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
@@ -268,7 +305,12 @@ function PublicLandingPage() {
               </Link>
             </article>
 
-            <article id="students" className="landing-v4-role-card landing-v4-role-student scroll-mt-20">
+            <article
+              id="students"
+              data-landing-reveal
+              className="landing-v4-role-card landing-v4-role-student landing-v4-reveal scroll-mt-20"
+              style={{ '--landing-v4-delay': '90ms' }}
+            >
               <p className="landing-v4-kicker !text-[#079455]">For students</p>
               <h2>Join. Follow. Continue.</h2>
               <BulletGrid items={studentBullets} />
@@ -281,7 +323,7 @@ function PublicLandingPage() {
         </section>
 
         <section className="landing-v4-commitment">
-          <div className="landing-v4-shell">
+          <div data-landing-reveal className="landing-v4-shell landing-v4-reveal">
             <p className="landing-v4-kicker">Built with care</p>
             <div className="landing-v4-commitment-row">
               <div className="landing-v4-commitment-item">
