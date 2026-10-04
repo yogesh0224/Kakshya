@@ -1,16 +1,51 @@
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
 import { getCreatedClasses } from './localClasses'
+import { getLatestClassSession } from './localSessions'
+
+function withSessionMemory(item) {
+  const latest = getLatestClassSession(item.id)
+  if (!latest) return item
+
+  const resourceName = latest.lastResourceName || 'Last teaching stage'
+  const isSlides = /\.pptx?$|slides?/i.test(resourceName)
+  const positionLabel = latest.lastPosition
+    ? (isSlides ? 'slide ' : 'page ') + latest.lastPosition
+    : ''
+
+  const latestActivity = {
+    id: 'session-memory-' + latest.id,
+    type: 'class',
+    title: 'Class conducted',
+    detail: resourceName + (positionLabel ? ' — ' + positionLabel : ''),
+    date: 'Latest session',
+  }
+
+  return {
+    ...item,
+    nextClass: item.nextClass
+      ? {
+          ...item.nextClass,
+          lastTaught: resourceName,
+          lastPosition: positionLabel,
+        }
+      : item.nextClass,
+    recentActivity: [
+      latestActivity,
+      ...(item.recentActivity || []).filter((activity) => activity.id !== latestActivity.id),
+    ],
+  }
+}
 
 export function resolveClassWorkspace(classId) {
   const detailed = classOverviewData[classId]
-  if (detailed) return detailed
+  if (detailed) return withSessionMemory(detailed)
 
   const summary = [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId)
 
-  if (!summary) return classOverviewData['dbms-tuition']
+  if (!summary) return withSessionMemory(classOverviewData['dbms-tuition'])
 
-  return {
+  return withSessionMemory({
     id: summary.id,
     name: summary.title,
     subject: summary.subject || 'Not specified',
@@ -29,5 +64,5 @@ export function resolveClassWorkspace(classId) {
     resources: [],
     studentsPreview: [],
     recentActivity: [],
-  }
+  })
 }
