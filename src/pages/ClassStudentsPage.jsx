@@ -17,7 +17,14 @@ import StudentCredentialDialog from '../components/StudentCredentialDialog'
 import StudentAccessManagerDialog from '../components/StudentAccessManagerDialog'
 import { teacherHome } from '../data/teacherHome'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { getMembershipsForClass, removeMembership, subscribeToMembershipChanges } from '../lib/localMemberships'
+import {
+  enrollStudentAccount,
+  getJoinRequestsForClass,
+  getMembershipsForClass,
+  removeJoinRequest,
+  removeMembership,
+  subscribeToMembershipChanges,
+} from '../lib/localMemberships'
 import { getStudentAccount } from '../lib/localAuth'
 
 const rosterSeed = [
@@ -33,11 +40,6 @@ const rosterSeed = [
   { id: 'sneha', name: 'Sneha Joshi', initials: 'SJ', joined: '1 Oct 2026', method: 'Class code', status: 'Active' },
   { id: 'nabin', name: 'Nabin Tamang', initials: 'NT', joined: '2 Oct 2026', method: 'Invite link', status: 'Active' },
   { id: 'riya', name: 'Riya Khadka', initials: 'RK', joined: '2 Oct 2026', method: 'Class code', status: 'Active' },
-]
-
-const pendingSeed = [
-  { id: 'pending-sagar', name: 'Sagar Bista', initials: 'SB', requested: '12 min ago', method: 'Class code' },
-  { id: 'pending-anita', name: 'Anita Lama', initials: 'AL', requested: '34 min ago', method: 'Invite link' },
 ]
 
 function Avatar({ initials, index = 0, size = 'normal' }) {
@@ -180,7 +182,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <Avatar initials={request.initials} index={index} size="small" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11.5px] font-semibold text-ink">{request.name}</p>
-                  <p className="mt-0.5 text-[9.8px] text-muted">{request.method} · {request.requested}</p>
+                  <p className="mt-0.5 text-[9.8px] text-muted">{request.method} · {request.requestedLabel || 'Recently'}</p>
                 </div>
               </div>
 
@@ -309,7 +311,7 @@ function ClassStudentsPage() {
     ...rosterSeed.slice(0, Math.max(item.students, 0)),
     ...getMembershipsForClass(item.id).map(membershipToRoster),
   ])
-  const [requests, setRequests] = useState(() => (item.id === 'dbms-tuition' ? pendingSeed : []))
+  const [requests, setRequests] = useState(() => getJoinRequestsForClass(item.id))
   const [menuId, setMenuId] = useState('')
   const [addStudentOpen, setAddStudentOpen] = useState(false)
   const [manageStudent, setManageStudent] = useState(null)
@@ -321,6 +323,7 @@ function ClassStudentsPage() {
         const seeded = current.filter((student) => !student.membershipId)
         return [...seeded, ...memberships]
       })
+      setRequests(getJoinRequestsForClass(item.id))
     }
 
     syncMemberships()
@@ -334,22 +337,20 @@ function ClassStudentsPage() {
   }, [query, roster])
 
   function approveRequest(request) {
-    setRequests((current) => current.filter((item) => item.id !== request.id))
-    setRoster((current) => [
-      ...current,
-      {
-        id: request.id.replace('pending-', ''),
-        name: request.name,
-        initials: request.initials,
-        joined: 'Today',
-        method: request.method,
-        status: 'Active',
-      },
-    ])
+    const account = getStudentAccount(request.studentId)
+    if (!account) return
+
+    enrollStudentAccount({
+      classId: item.id,
+      classCode: item.classCode,
+      studentAccount: account,
+      method: request.method + ' request',
+    })
+    removeJoinRequest(request.id)
   }
 
   function declineRequest(requestId) {
-    setRequests((current) => current.filter((request) => request.id !== requestId))
+    removeJoinRequest(requestId)
   }
 
   function handleAccountChanged(account) {
