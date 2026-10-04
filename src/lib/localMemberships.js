@@ -51,15 +51,60 @@ export function getMembershipsForClass(classId) {
   return readMemberships().filter((item) => item.classId === classId)
 }
 
-export function getJoinedClassIds() {
-  return [...new Set(readMemberships().map((item) => item.classId).filter(Boolean))]
+const seededStudentClassIds = {
+  'student-aarav': ['dbms-tuition', 'bca-college-a', 'web-tech-revision'],
+}
+
+export function getJoinedClassIds(studentId) {
+  const seeded = studentId ? seededStudentClassIds[studentId] || [] : []
+  const memberships = readMemberships()
+    .filter((item) => !studentId || item.studentId === studentId)
+    .map((item) => item.classId)
+    .filter(Boolean)
+
+  return [...new Set([...seeded, ...memberships])]
+}
+
+export function canStudentAccessClass(studentId, classId) {
+  if (!studentId || !classId) return false
+  return getJoinedClassIds(studentId).includes(classId)
 }
 
 export function getMembershipForClass(classId) {
   return readMemberships().find((item) => item.classId === classId) || null
 }
 
-export function joinClassByCode({ code, studentName, method = 'Class code' }) {
+export function enrollStudentAccount({ classId, classCode, studentAccount, method = 'Teacher added' }) {
+  if (!classId || !studentAccount?.id) {
+    return { ok: false, error: 'Student and class are required.' }
+  }
+
+  const current = readMemberships()
+  const existing = current.find(
+    (item) => item.classId === classId && item.studentId === studentAccount.id,
+  )
+
+  const membership = {
+    id: existing?.id || 'membership-' + classId + '-' + studentAccount.id,
+    classId,
+    classCode: normalizeJoinCode(classCode),
+    studentId: studentAccount.id,
+    studentName: studentAccount.name,
+    username: studentAccount.username,
+    initials: initialsFromName(studentAccount.name),
+    joinedAt: existing?.joinedAt || new Date().toISOString(),
+    method,
+  }
+
+  const next = existing
+    ? current.map((item) => (item.id === existing.id ? membership : item))
+    : [membership, ...current]
+
+  writeMemberships(next)
+  return { ok: true, membership }
+}
+
+export function joinClassByCode({ code, studentName, studentId = '', method = 'Class code' }) {
   const classItem = findClassByJoinCode(code)
   if (!classItem) {
     return { ok: false, error: 'We could not find an active class with that code.' }
@@ -76,6 +121,7 @@ export function joinClassByCode({ code, studentName, method = 'Class code' }) {
     id: existing?.id || 'membership-' + classItem.id + '-' + Date.now(),
     classId: classItem.id,
     classCode: normalizeJoinCode(classItem.joinCode),
+    studentId,
     studentName: name,
     initials: initialsFromName(name),
     joinedAt: existing?.joinedAt || new Date().toISOString(),
