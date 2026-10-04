@@ -9,6 +9,7 @@ This audit reconciles the current `main` branch with the lean MVP source of trut
 - Audit head after completing the missing join/announcement slice: `0c92040c`
 - Authentication UX/session slice merged via PR #31: `ab72f988`
 - Teacher-issued student credential/enrollment slice merged via PR #36: `19175cda`
+- Public landing page + `/app` teacher route split merged via PR #39: `6d264d55`
 
 The baseline matters because all product implementation work after `223756d1` belongs to the post-MVP-PRD build sequence. Earlier exploratory branches and superseded UI work are not product source-of-truth branches.
 
@@ -35,7 +36,8 @@ The current application also contains several features that the lean MVP PRD exp
 | Area | Status | Current result | Remaining gap |
 | --- | --- | --- | --- |
 | Teacher-owned class model | Done | Class creation is lightweight; institution metadata is optional. | Backend ownership/authorization still required. |
-| Teacher Home / Classes | Done | Teacher Home, Classes collection, next/live context and Start Class paths exist. | Production data/API integration. |
+| Public landing / product entry | Done | `/` is the public Kakshya homepage with Teacher, Student and class-code entry paths. | Production analytics/SEO/content refinement after deployment. |
+| Teacher Home / Classes | Done | Authenticated Teacher Home is `/app`; Classes collection, next/live context and Start Class paths exist. | Production data/API integration. |
 | Create class | Done | Minimal create flow with class name as the required field. | Dedicated Edit Class flow is not yet complete. |
 | Student join / enrollment | Done for prototype | Teacher-added students receive Kakshya credentials and are enrolled immediately. Class code/invite link remains a secondary authenticated access-request flow requiring teacher approval. Student email is not required. | Memberships and requests remain local-only until backend exists. |
 | QR join | Partial | QR surface exists in teacher invite UI. | QR is still a visual placeholder; real encoded join QR is missing. |
@@ -85,6 +87,7 @@ The minimized MVP PRD entered `main` at `223756d1` on 2026-10-03.
 
 Everything below it in the current history is the current product build sequence, including:
 
+- Public landing page
 - Teacher Home
 - Classes
 - Create Class
@@ -251,3 +254,26 @@ Additional rules implemented:
 - production Vite build passed after the complete slice
 
 This closes the major frontend identity inconsistency. Production security still depends on replacing local adapters with the backend.
+
+
+## Public landing page validation — 2026-10-04
+
+PR #39 separated the public website from the authenticated teacher workspace:
+
+```text
+/        → public Kakshya landing page
+/app     → authenticated teacher Home
+/student → authenticated student Home
+```
+
+The landing page deliberately uses Kakshya product UI rather than stock imagery and explains only the implemented/product-defining workflow: reusable resources, class-owned teaching context, live teaching, teacher-controlled student access and low-bandwidth direction.
+
+Browser validation confirmed:
+
+- public `/` renders without authentication
+- teacher login redirects to `/app`
+- teacher Home navigation remains inside `/app`
+- student login continues to `/student`
+- unknown routes fall back to `/`
+- no runtime or console errors were observed
+- production Vite build passed
