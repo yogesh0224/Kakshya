@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   Bell,
   ChevronDown,
@@ -9,6 +10,8 @@ import {
 } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import BrandMark from './BrandMark'
+import GlobalSearchDialog from './GlobalSearchDialog'
+import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 
 const navItems = [
   { label: 'Home', icon: Home, to: '/' },
@@ -66,7 +69,7 @@ function Sidebar() {
   )
 }
 
-function Topbar({ teacher, dateLabel }) {
+function Topbar({ teacher, dateLabel, onSearch, unreadCount }) {
   return (
     <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-5 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
       <div className="lg:hidden">
@@ -82,22 +85,25 @@ function Topbar({ teacher, dateLabel }) {
 
         <button
           type="button"
+          onClick={onSearch}
           aria-label="Search"
           className="ui-transition focus-ring grid h-10 w-10 place-items-center rounded-control text-[#34415B] hover:bg-subtle"
         >
           <Search size={19} strokeWidth={1.8} />
         </button>
 
-        <button
-          type="button"
-          aria-label="Notifications, 3 unread"
+        <Link
+          to="/notifications"
+          aria-label={'Notifications' + (unreadCount ? ', ' + unreadCount + ' unread' : '')}
           className="ui-transition focus-ring relative grid h-10 w-10 place-items-center rounded-control text-[#34415B] hover:bg-subtle"
         >
           <Bell size={19} strokeWidth={1.8} />
-          <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-none text-white">
-            3
-          </span>
-        </button>
+          {unreadCount ? (
+            <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-none text-white">
+              {unreadCount}
+            </span>
+          ) : null}
+        </Link>
 
         <span className="hidden h-5 w-px bg-line sm:block" />
 
@@ -136,15 +142,48 @@ function Topbar({ teacher, dateLabel }) {
 }
 
 function AppShell({ teacher, dateLabel, children }) {
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('teacher'))
+
+  useEffect(() => {
+    function handleShortcut(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+
+    window.addEventListener('keydown', handleShortcut)
+    const unsubscribe = subscribeToNotificationChanges(() => {
+      setUnreadCount(getUnreadNotificationCount('teacher'))
+    })
+
+    return () => {
+      window.removeEventListener('keydown', handleShortcut)
+      unsubscribe()
+    }
+  }, [])
+
   return (
     <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
       <div className="mx-auto flex min-h-screen max-w-[1720px] bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
         <Sidebar />
         <main className="min-w-0 flex-1 bg-[#F8FAFD]">
-          <Topbar teacher={teacher} dateLabel={dateLabel} />
+          <Topbar
+            teacher={teacher}
+            dateLabel={dateLabel}
+            onSearch={() => setSearchOpen(true)}
+            unreadCount={unreadCount}
+          />
           {children}
         </main>
       </div>
+
+      <GlobalSearchDialog
+        open={searchOpen}
+        role="teacher"
+        onClose={() => setSearchOpen(false)}
+      />
     </div>
   )
 }

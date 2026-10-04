@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   Bell,
   ChevronDown,
@@ -5,9 +6,12 @@ import {
   Download,
   Home,
   Layers3,
+  Search,
 } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import BrandMark from './BrandMark'
+import GlobalSearchDialog from './GlobalSearchDialog'
+import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 
 const navItems = [
   { label: 'Home', icon: Home, to: '/student' },
@@ -59,7 +63,7 @@ function DesktopRail({ student }) {
   )
 }
 
-function StudentTopbar({ student, dateLabel }) {
+function StudentTopbar({ student, dateLabel, onSearch, unreadCount }) {
   return (
     <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface px-4 sm:px-5 lg:h-[64px] lg:px-6">
       <div className="lg:hidden">
@@ -72,12 +76,20 @@ function StudentTopbar({ student, dateLabel }) {
         <span className="hidden pr-2 text-[10.5px] font-medium text-muted sm:inline">{dateLabel}</span>
         <button
           type="button"
-          aria-label="Notifications"
+          onClick={onSearch}
+          aria-label="Search"
+          className="focus-ring grid h-9 w-9 place-items-center rounded-control text-[#34415B] hover:bg-subtle"
+        >
+          <Search size={18} strokeWidth={1.8} />
+        </button>
+        <Link
+          to="/student/notifications"
+          aria-label={'Notifications' + (unreadCount ? ', ' + unreadCount + ' unread' : '')}
           className="focus-ring relative grid h-9 w-9 place-items-center rounded-control text-[#34415B] hover:bg-subtle"
         >
           <Bell size={18} strokeWidth={1.8} />
-          <span className="absolute right-[4px] top-[3px] h-2 w-2 rounded-full bg-danger" />
-        </button>
+          {unreadCount ? <span className="absolute right-[4px] top-[3px] h-2 w-2 rounded-full bg-danger" /> : null}
+        </Link>
         <button
           type="button"
           className="focus-ring ml-1 flex items-center gap-1 rounded-full"
@@ -120,16 +132,49 @@ function MobileBottomNav() {
 }
 
 function StudentShell({ student, dateLabel, children }) {
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('student'))
+
+  useEffect(() => {
+    function handleShortcut(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+
+    window.addEventListener('keydown', handleShortcut)
+    const unsubscribe = subscribeToNotificationChanges(() => {
+      setUnreadCount(getUnreadNotificationCount('student'))
+    })
+
+    return () => {
+      window.removeEventListener('keydown', handleShortcut)
+      unsubscribe()
+    }
+  }, [])
+
   return (
     <div className="min-h-screen bg-[#EDF2F8] lg:p-3">
       <div className="mx-auto flex min-h-screen max-w-[1500px] overflow-hidden bg-surface shadow-app lg:min-h-[calc(100vh-24px)] lg:rounded-[16px]">
         <DesktopRail student={student} />
         <main className="min-w-0 flex-1 bg-[#F8FAFD] pb-[72px] lg:pb-0">
-          <StudentTopbar student={student} dateLabel={dateLabel} />
+          <StudentTopbar
+            student={student}
+            dateLabel={dateLabel}
+            onSearch={() => setSearchOpen(true)}
+            unreadCount={unreadCount}
+          />
           {children}
         </main>
       </div>
       <MobileBottomNav />
+
+      <GlobalSearchDialog
+        open={searchOpen}
+        role="student"
+        onClose={() => setSearchOpen(false)}
+      />
     </div>
   )
 }
