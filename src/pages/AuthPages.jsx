@@ -23,20 +23,30 @@ import {
   resetPassword,
 } from '../lib/localAuth'
 
-function Field({ label, icon: Icon, type = 'text', value, onChange, placeholder, autoComplete, required = true }) {
+function Field({
+  label,
+  icon: Icon,
+  type = 'text',
+  value,
+  onChange,
+  placeholder,
+  autoComplete,
+  helper,
+  required = true,
+}) {
   const [visible, setVisible] = useState(false)
   const password = type === 'password'
   const resolvedType = password && visible ? 'text' : type
 
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[10.5px] font-semibold text-ink">{label}</span>
+      <span className="mb-1.5 block text-[10px] font-semibold text-ink">{label}</span>
       <span className="relative block">
         {Icon ? (
           <Icon
             size={15}
             strokeWidth={1.8}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#667085]"
             aria-hidden="true"
           />
         ) : null}
@@ -48,7 +58,7 @@ function Field({ label, icon: Icon, type = 'text', value, onChange, placeholder,
           autoComplete={autoComplete}
           required={required}
           className={
-            'focus-ring h-11 w-full rounded-control border border-line bg-surface pr-10 text-[11px] text-ink outline-none placeholder:text-muted hover:border-line-strong ' +
+            'auth-field h-11 w-full rounded-[8px] border border-[#D8E1ED] bg-white pr-10 text-[10.5px] text-ink outline-none placeholder:text-[#98A2B3] ' +
             (Icon ? 'pl-10' : 'pl-3.5')
           }
         />
@@ -57,12 +67,13 @@ function Field({ label, icon: Icon, type = 'text', value, onChange, placeholder,
             type="button"
             onClick={() => setVisible((current) => !current)}
             aria-label={visible ? 'Hide password' : 'Show password'}
-            className="focus-ring absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[7px] text-muted hover:bg-subtle"
+            className="focus-ring absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-[7px] text-muted transition-colors hover:bg-subtle hover:text-ink"
           >
             {visible ? <EyeOff size={14} strokeWidth={1.8} /> : <Eye size={14} strokeWidth={1.8} />}
           </button>
         ) : null}
       </span>
+      {helper ? <span className="mt-1.5 block text-[8.5px] text-muted">{helper}</span> : null}
     </label>
   )
 }
@@ -70,84 +81,108 @@ function Field({ label, icon: Icon, type = 'text', value, onChange, placeholder,
 function ErrorMessage({ children }) {
   if (!children) return null
   return (
-    <p role="alert" className="rounded-control border border-danger/15 bg-danger-soft px-3 py-2.5 text-[9.8px] font-medium text-danger">
+    <p role="alert" className="auth-state-enter rounded-[8px] border border-danger/15 bg-danger-soft px-3 py-2.5 text-[9.5px] font-medium text-danger">
       {children}
     </p>
   )
 }
 
-function PrimaryButton({ children, disabled = false }) {
+function PrimaryButton({ children, disabled = false, tone = 'brand' }) {
+  const toneClass =
+    tone === 'success'
+      ? 'bg-success hover:bg-success-strong'
+      : 'bg-brand hover:bg-brand-strong'
+
   return (
     <button
       type="submit"
       disabled={disabled}
-      className="focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.14)] hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted disabled:shadow-none"
+      className={
+        'auth-primary focus-ring inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] px-4 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted disabled:shadow-none ' +
+        toneClass
+      }
     >
       {children}
-      <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+      <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
     </button>
+  )
+}
+
+function Divider({ label = 'or' }) {
+  return (
+    <div className="my-4 flex items-center gap-3 text-[9px] text-muted">
+      <span className="h-px flex-1 bg-line" />
+      <span>{label}</span>
+      <span className="h-px flex-1 bg-line" />
+    </div>
+  )
+}
+
+function RememberRow({ forgotTo, role = 'teacher' }) {
+  const [remember, setRemember] = useState(true)
+
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <label className="flex cursor-pointer items-center gap-2 text-[9px] text-[#42516A]">
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(event) => setRemember(event.target.checked)}
+          className="h-3.5 w-3.5 rounded border-line text-brand accent-[#155EEF]"
+        />
+        Remember me
+      </label>
+      <Link
+        to={forgotTo || '/auth/forgot-password?role=' + role}
+        className="focus-ring rounded-[6px] px-1 py-1 text-[9px] font-semibold text-brand transition-colors hover:bg-brand-soft"
+      >
+        Forgot password?
+      </Link>
+    </div>
   )
 }
 
 export function AuthEntryPage() {
   return (
     <AuthShell
-      eyebrow="Welcome"
-      title="How do you use Kakshya?"
-      subtitle="Choose the shortest path. Teachers need an account to own classes and resources. Students can join a class without an email address."
+      title="Welcome to Kakshya"
+      subtitle="Continue as a teacher or join as a student."
       backTo={null}
+      width="max-w-[560px]"
     >
       <div className="space-y-3">
         <Link
           to="/auth/teacher/login"
-          className="focus-ring flex items-start gap-3 rounded-row border border-line bg-surface p-4 shadow-panel hover:border-brand/25 hover:bg-subtle"
+          className="auth-role-card focus-ring group flex items-center gap-3 rounded-[11px] border border-[#D9E3EF] bg-white p-4"
         >
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-            <GraduationCap size={20} strokeWidth={1.8} aria-hidden="true" />
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
+            <GraduationCap size={21} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[12px] font-semibold text-ink">I’m a teacher</span>
             <span className="mt-1 block text-[9.5px] leading-[15px] text-muted">
-              Sign in to your classes, Library, teaching memory and live classroom.
+              Create and manage classes, share materials and start teaching.
             </span>
           </span>
-          <ArrowRight size={16} strokeWidth={1.9} className="mt-1 shrink-0 text-muted" aria-hidden="true" />
+          <ArrowRight size={16} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden="true" />
         </Link>
 
-        <div className="rounded-row border border-success/20 bg-success-soft/30 p-4">
-          <div className="flex items-start gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-control bg-success-soft text-success">
-              <UsersRound size={20} strokeWidth={1.8} aria-hidden="true" />
+        <Link
+          to="/join"
+          className="auth-role-card focus-ring group flex items-center gap-3 rounded-[11px] border border-[#D9E3EF] bg-white p-4"
+        >
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[10px] bg-success-soft text-success">
+            <UsersRound size={21} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[12px] font-semibold text-ink">I’m a student</span>
+            <span className="mt-1 block text-[9.5px] leading-[15px] text-muted">
+              Join a class with a code or sign in to access your classes.
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-[12px] font-semibold text-ink">I’m a student</p>
-              <p className="mt-1 text-[9.5px] leading-[15px] text-muted">
-                Joining a teacher’s class should stay fast. A personal email address is not required.
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <Link
-              to="/join"
-              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-3 text-[10px] font-semibold text-white hover:bg-success-strong"
-            >
-              Join with class code
-              <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
-            </Link>
-            <Link
-              to="/auth/student/login"
-              className="focus-ring inline-flex h-10 items-center justify-center rounded-control border border-line bg-surface px-3 text-[10px] font-semibold text-brand hover:bg-subtle"
-            >
-              Sign in to existing account
-            </Link>
-          </div>
-        </div>
+          </span>
+          <ArrowRight size={16} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-success" aria-hidden="true" />
+        </Link>
       </div>
-
-      <p className="mt-5 text-center text-[8.8px] leading-[14px] text-muted">
-        No institution setup is required to get started.
-      </p>
     </AuthShell>
   )
 }
@@ -174,36 +209,35 @@ export function TeacherLoginPage() {
         return
       }
 
-      const destination = location.state?.from || '/'
-      navigate(destination, { replace: true })
-    }, 250)
+      navigate(location.state?.from || '/', { replace: true })
+    }, 280)
   }
 
   return (
     <AuthShell
-      eyebrow="Teacher"
-      title="Welcome back"
-      subtitle="Sign in to your classes, resources and teaching workspace."
+      role="teacher"
+      title="Teacher sign in"
+      subtitle="Sign in to access your classes, Library and live teaching tools."
+      backLabel="Back"
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
-        <Field label="Password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Enter password" />
+        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="yourname@example.com" />
+        <Field label="Password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Enter your password" />
 
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[8.8px] text-muted">Demo credentials are prefilled for frontend testing.</p>
-          <Link to="/auth/forgot-password?role=teacher" className="focus-ring shrink-0 rounded-[6px] px-1 py-1 text-[9px] font-semibold text-brand hover:bg-brand-soft">
-            Forgot password?
-          </Link>
-        </div>
-
+        <RememberRow role="teacher" />
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={busy || !email.trim() || !password}>{busy ? 'Signing in…' : 'Sign in'}</PrimaryButton>
+
+        <PrimaryButton disabled={busy || !email.trim() || !password}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </PrimaryButton>
       </form>
 
-      <p className="mt-5 text-center text-[9.5px] text-muted">
+      <Divider />
+
+      <p className="text-center text-[9.5px] text-muted">
         New to Kakshya?{' '}
-        <Link to="/auth/teacher/register" className="focus-ring rounded-[5px] font-semibold text-brand">
-          Create teacher account
+        <Link to="/auth/teacher/register" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
+          Create account
         </Link>
       </p>
     </AuthShell>
@@ -215,59 +249,65 @@ export function TeacherRegisterPage() {
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
-
-  const passwordValid = password.length >= 8
-  const confirmValid = password === confirm
+  const [busy, setBusy] = useState(false)
 
   function submit(event) {
     event.preventDefault()
     setError('')
 
-    if (!passwordValid) {
+    if (password.length < 8) {
       setError('Use at least 8 characters for your password.')
       return
     }
 
-    if (!confirmValid) {
-      setError('Passwords do not match.')
-      return
-    }
+    setBusy(true)
+    window.setTimeout(() => {
+      const result = registerTeacher({ name, email, password })
+      setBusy(false)
 
-    const result = registerTeacher({ name, email, password })
-    if (!result.ok) {
-      setError(result.error)
-      return
-    }
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
 
-    navigate('/', { replace: true })
+      navigate('/', { replace: true })
+    }, 280)
   }
 
   return (
     <AuthShell
-      eyebrow="Teacher account"
-      title="Start teaching in Kakshya"
-      subtitle="Create the account that owns your classes and reusable teaching material. Institution details can wait."
-      compact
+      role="teacher"
+      title="Create your teacher account"
+      subtitle="Set up your account to start creating classes and teaching with Kakshya."
+      backTo="/auth/teacher/login"
+      backLabel="Back"
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Your name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="e.g. Suresh Adhikari" />
-        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
-        <Field label="Password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="new-password" placeholder="At least 8 characters" />
-        <Field label="Confirm password" icon={ShieldCheck} type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Repeat password" />
-
-        <div className="rounded-control bg-[#F8FAFD] px-3 py-2.5 text-[8.8px] leading-[14px] text-muted">
-          No college, department or institutional approval is required. Kakshya classes are teacher-owned.
-        </div>
+        <Field label="Full name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
+        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="yourname@example.com" />
+        <Field
+          label="Password"
+          icon={KeyRound}
+          type="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+          placeholder="Create a password"
+          helper="Use at least 8 characters."
+        />
 
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={!name.trim() || !email.trim() || !password || !confirm}>Create account</PrimaryButton>
+        <PrimaryButton disabled={busy || !name.trim() || !email.trim() || !password}>
+          {busy ? 'Creating account…' : 'Create account'}
+        </PrimaryButton>
       </form>
 
       <p className="mt-5 text-center text-[9.5px] text-muted">
         Already have an account?{' '}
-        <Link to="/auth/teacher/login" className="focus-ring rounded-[5px] font-semibold text-brand">Sign in</Link>
+        <Link to="/auth/teacher/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
+          Sign in
+        </Link>
       </p>
     </AuthShell>
   )
@@ -276,56 +316,79 @@ export function TeacherRegisterPage() {
 export function StudentLoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [email, setEmail] = useState(demoCredentials.student.email)
+  const [identifier, setIdentifier] = useState(demoCredentials.student.username || demoCredentials.student.email)
   const [password, setPassword] = useState(demoCredentials.student.password)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   function submit(event) {
     event.preventDefault()
     setError('')
-    const result = loginStudent({ email, password })
+    setBusy(true)
 
-    if (!result.ok) {
-      setError(result.error)
-      return
-    }
+    window.setTimeout(() => {
+      const result = loginStudent({ identifier, password })
+      setBusy(false)
 
-    navigate(location.state?.from || '/student', { replace: true })
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+
+      navigate(location.state?.from || '/student', { replace: true })
+    }, 280)
   }
 
   return (
     <AuthShell
-      eyebrow="Student"
-      title="Continue your classes"
-      subtitle="Sign in only if you already use an account. New students can join a teacher’s class without email."
+      role="student"
+      title="Student sign in"
+      subtitle="Sign in to access your joined classes and materials."
+      backLabel="Back"
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
-        <Field label="Password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Enter password" />
-        <div className="flex items-center justify-between gap-3">
-          <Link to="/join" className="focus-ring rounded-[6px] px-1 py-1 text-[9px] font-semibold text-success-strong hover:bg-success-soft">
-            Join without email
-          </Link>
-          <Link to="/auth/forgot-password?role=student" className="focus-ring rounded-[6px] px-1 py-1 text-[9px] font-semibold text-brand hover:bg-brand-soft">
-            Forgot password?
-          </Link>
-        </div>
+        <Field
+          label="Email or username"
+          icon={Mail}
+          value={identifier}
+          onChange={setIdentifier}
+          autoComplete="username"
+          placeholder="Email or username"
+        />
+        <Field
+          label="Password"
+          icon={KeyRound}
+          type="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+          placeholder="Password"
+        />
 
+        <RememberRow role="student" />
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={!email.trim() || !password}>Sign in</PrimaryButton>
+
+        <PrimaryButton disabled={busy || !identifier.trim() || !password}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </PrimaryButton>
       </form>
 
-      <p className="mt-5 rounded-control border border-line bg-surface px-3 py-2.5 text-[8.8px] leading-[14px] text-muted">
-        Demo student credentials are prefilled. Student account creation is intentionally not forced into the class-join path.
-      </p>
+      <Divider />
+
+      <Link
+        to="/join"
+        className="focus-ring inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-brand/35 bg-white text-[10px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
+      >
+        Join a class instead
+        <ArrowRight size={13.5} strokeWidth={1.9} aria-hidden="true" />
+      </Link>
     </AuthShell>
   )
 }
 
 export function ForgotPasswordPage() {
   const [params] = useSearchParams()
-  const initialRole = params.get('role') === 'student' ? 'student' : 'teacher'
-  const [role, setRole] = useState(initialRole)
+  const role = params.get('role') === 'student' ? 'student' : 'teacher'
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
 
@@ -337,56 +400,45 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      eyebrow="Account recovery"
-      title="Reset your password"
-      subtitle="Enter the email used for your Kakshya account. The response stays intentionally generic."
-      compact
+      role={role}
+      title="Forgot your password?"
+      subtitle="Enter your email address and we’ll send you instructions to reset your password."
+      backTo={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+      backLabel="Back"
     >
       {sent ? (
-        <div>
-          <div className="rounded-row border border-success/25 bg-success-soft p-4">
-            <CheckCircle2 size={20} strokeWidth={1.9} className="text-success" aria-hidden="true" />
-            <p className="mt-2 text-[11px] font-semibold text-success-strong">Check your reset instructions</p>
-            <p className="mt-1 text-[9.3px] leading-[15px] text-[#426A55]">
-              If an account exists for that email, Kakshya would send a reset link. In this frontend prototype, continue below to test the reset screen.
+        <div className="auth-state-enter">
+          <div className="rounded-[10px] border border-brand/15 bg-[#F5F8FF] p-4">
+            <CheckCircle2 size={19} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
+            <p className="mt-2 text-[10.5px] font-semibold text-ink">Check your email</p>
+            <p className="mt-1 text-[9px] leading-[15px] text-muted">
+              If an account exists for that email, reset instructions are ready.
             </p>
           </div>
+
           <Link
             to="/auth/reset-password"
-            className="focus-ring mt-3 inline-flex h-10 w-full items-center justify-center rounded-control bg-brand text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring auth-primary mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand text-[10.5px] font-semibold text-white hover:bg-brand-strong"
           >
-            Continue to prototype reset
+            Continue
+            <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
           </Link>
         </div>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          <div>
-            <p className="mb-1.5 text-[10.5px] font-semibold text-ink">Account type</p>
-            <div className="grid grid-cols-2 gap-2 rounded-control bg-[#F2F4F7] p-1">
-              {[
-                ['teacher', 'Teacher'],
-                ['student', 'Student'],
-              ].map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setRole(id)}
-                  aria-pressed={role === id}
-                  className={
-                    'focus-ring h-9 rounded-[7px] text-[9.8px] font-semibold ' +
-                    (role === id ? 'bg-white text-ink shadow-sm' : 'text-muted')
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
-          <PrimaryButton disabled={!email.trim()}>Send reset instructions</PrimaryButton>
+          <Field label="Email address" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
+          <PrimaryButton disabled={!email.trim()}>Send instructions</PrimaryButton>
         </form>
       )}
+
+      <p className="mt-5 text-center">
+        <Link
+          to={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+          className="focus-ring rounded-[6px] px-1 py-1 text-[9px] font-semibold text-brand hover:underline"
+        >
+          Back to sign in
+        </Link>
+      </p>
     </AuthShell>
   )
 }
@@ -418,33 +470,60 @@ export function ResetPasswordPage() {
       return
     }
 
-    navigate(result.role === 'student' ? '/auth/student/login' : '/auth/teacher/login', {
-      replace: true,
-      state: { resetComplete: true },
-    })
+    navigate(result.role === 'student' ? '/auth/student/login' : '/auth/teacher/login', { replace: true })
+  }
+
+  if (!pending) {
+    return (
+      <AuthShell
+        title="Reset link expired"
+        subtitle="Request a new password reset to continue."
+        backTo="/auth/forgot-password"
+        backLabel="Back"
+      >
+        <Link
+          to="/auth/forgot-password"
+          className="focus-ring auth-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+        >
+          Request new reset
+          <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
+        </Link>
+      </AuthShell>
+    )
   }
 
   return (
     <AuthShell
-      eyebrow="New password"
-      title={pending ? 'Choose a new password' : 'Reset session expired'}
-      subtitle={pending ? 'Use a new password for ' + pending.email + '.' : 'Request a fresh password reset to continue.'}
+      role={pending.role}
+      title="Reset your password"
+      subtitle="Enter a new password for your account."
+      backTo={pending.role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+      backLabel="Back"
     >
-      {pending ? (
-        <form onSubmit={submit} className="space-y-4">
-          <Field label="New password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="new-password" placeholder="At least 8 characters" />
-          <Field label="Confirm password" icon={ShieldCheck} type="password" value={confirm} onChange={setConfirm} autoComplete="new-password" placeholder="Repeat password" />
-          <ErrorMessage>{error}</ErrorMessage>
-          <PrimaryButton disabled={!password || !confirm}>Update password</PrimaryButton>
-        </form>
-      ) : (
-        <Link
-          to="/auth/forgot-password"
-          className="focus-ring inline-flex h-10 w-full items-center justify-center rounded-control bg-brand text-[10.5px] font-semibold text-white hover:bg-brand-strong"
-        >
-          Request new reset
-        </Link>
-      )}
+      <form onSubmit={submit} className="space-y-4">
+        <Field
+          label="New password"
+          icon={KeyRound}
+          type="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+          placeholder="Create a new password"
+          helper="Use at least 8 characters."
+        />
+        <Field
+          label="Confirm new password"
+          icon={ShieldCheck}
+          type="password"
+          value={confirm}
+          onChange={setConfirm}
+          autoComplete="new-password"
+          placeholder="Confirm new password"
+        />
+
+        <ErrorMessage>{error}</ErrorMessage>
+        <PrimaryButton disabled={!password || !confirm}>Reset password</PrimaryButton>
+      </form>
     </AuthShell>
   )
 }
