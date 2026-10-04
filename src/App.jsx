@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import TeacherHome from './pages/TeacherHome'
 import ClassesPage from './pages/ClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
@@ -32,6 +32,7 @@ import {
   TeacherRegisterPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
+import { canStudentAccessClass } from './lib/localMemberships'
 
 function RequireAuth({ role, children }) {
   const location = useLocation()
@@ -46,6 +47,21 @@ function RequireAuth({ role, children }) {
 }
 
 function PublicAuthRoute({ children }) {
+  return children
+}
+
+function RequireStudentClassAccess({ children }) {
+  const { classId } = useParams()
+  const session = getAuthSession()
+
+  if (!session || session.role !== 'student') {
+    return <Navigate to="/auth/student/login" replace />
+  }
+
+  if (!canStudentAccessClass(session.userId, classId)) {
+    return <Navigate to="/student/classes" replace />
+  }
+
   return children
 }
 
@@ -82,12 +98,12 @@ function App() {
 
         <Route path="/student" element={<RequireAuth role="student"><StudentHome /></RequireAuth>} />
         <Route path="/student/classes" element={<RequireAuth role="student"><StudentClassesPage /></RequireAuth>} />
-        <Route path="/student/classes/:classId" element={<RequireAuth role="student"><StudentClassPage /></RequireAuth>} />
-        <Route path="/student/classes/:classId/join" element={<RequireAuth role="student"><StudentLiveJoinPage /></RequireAuth>} />
-        <Route path="/student/classes/:classId/live" element={<RequireAuth role="student"><StudentLiveStagePage /></RequireAuth>} />
+        <Route path="/student/classes/:classId" element={<RequireAuth role="student"><RequireStudentClassAccess><StudentClassPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/join" element={<RequireAuth role="student"><RequireStudentClassAccess><StudentLiveJoinPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/live" element={<RequireAuth role="student"><RequireStudentClassAccess><StudentLiveStagePage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/assignments" element={<RequireAuth role="student"><StudentAssignmentsPage /></RequireAuth>} />
         <Route path="/student/assignments/:assignmentId" element={<RequireAuth role="student"><StudentAssignmentSubmissionPage /></RequireAuth>} />
-        <Route path="/student/classes/:classId/resources" element={<RequireAuth role="student"><StudentClassResourcesPage /></RequireAuth>} />
+        <Route path="/student/classes/:classId/resources" element={<RequireAuth role="student"><RequireStudentClassAccess><StudentClassResourcesPage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/resources/:resourceId" element={<RequireAuth role="student"><StudentResourcePage /></RequireAuth>} />
         <Route path="/student/downloads" element={<RequireAuth role="student"><StudentDownloadsPage /></RequireAuth>} />
         <Route path="/student/notifications" element={<RequireAuth role="student"><NotificationsPage role="student" /></RequireAuth>} />
