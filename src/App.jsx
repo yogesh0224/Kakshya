@@ -7,6 +7,8 @@ import ClassResourcesPage from './pages/ClassResourcesPage'
 import ClassStudentsPage from './pages/ClassStudentsPage'
 import LibraryPage from './pages/LibraryPage'
 import LivePreflightPage from './pages/LivePreflightPage'
+import LiveTeachingPage from './pages/LiveTeachingPage'
+import SessionSummaryPage from './pages/SessionSummaryPage'
 
 function App() {
   return (
@@ -20,6 +22,8 @@ function App() {
         <Route path="/classes/:classId/students" element={<ClassStudentsPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/classes/:classId/start" element={<LivePreflightPage />} />
+        <Route path="/classes/:classId/live" element={<LiveTeachingPage />} />
+        <Route path="/classes/:classId/live/summary" element={<SessionSummaryPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
