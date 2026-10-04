@@ -224,6 +224,12 @@
 
 .landing-v6-hero::before {
   left: -224px;
+  transform: translate3d(
+    calc(var(--hero-x) * .18),
+    calc(var(--hero-y) * .18),
+    0
+  );
+  transition: transform 220ms linear;
   background:
     radial-gradient(circle at 66% 42%, rgba(135, 192, 255, .48), transparent 46%),
     rgba(228, 240, 255, .78);
@@ -231,6 +237,12 @@
 
 .landing-v6-hero::after {
   right: -224px;
+  transform: translate3d(
+    calc(var(--hero-x) * -.18),
+    calc(var(--hero-y) * -.18),
+    0
+  );
+  transition: transform 220ms linear;
   background:
     radial-gradient(circle at 30% 45%, rgba(125, 229, 183, .36), transparent 47%),
     rgba(231, 246, 255, .7);
@@ -611,7 +623,16 @@
   color: var(--brand);
   font-size: 27px;
   font-weight: 500;
-  transform: translateY(-50%);
+  opacity: 0;
+  transform: translate(-10px, -50%);
+}
+
+.landing-v6-how.is-motion-visible .landing-v6-step:not(:last-child)::after {
+  animation: landing-v6-flow-in 520ms 520ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
+
+.landing-v6-how.is-motion-visible .landing-v6-step:nth-child(2)::after {
+  animation-delay: 650ms;
 }
 
 .landing-v6-step-number {
@@ -867,6 +888,28 @@
   animation: landing-v6-menu-in 220ms cubic-bezier(.22, 1, .36, 1) both;
 }
 
+@keyframes landing-v6-flow-in {
+  from {
+    opacity: 0;
+    transform: translate(-10px, -50%);
+  }
+  to {
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+
+@keyframes landing-v6-flow-in-mobile {
+  from {
+    opacity: 0;
+    transform: translate(50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(50%, 0);
+  }
+}
+
 @keyframes landing-v6-menu-in {
   from {
     opacity: 0;
@@ -969,7 +1012,11 @@
     top: auto;
     right: 50%;
     bottom: -36px;
-    transform: translateX(50%);
+    transform: translate(50%, -8px);
+  }
+
+  .landing-v6-how.is-motion-visible .landing-v6-step:not(:last-child)::after {
+    animation-name: landing-v6-flow-in-mobile;
   }
 
   .landing-v6-role-grid {
