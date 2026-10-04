@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { classOverviewData } from '../data/classOverview'
+import { libraryData } from '../data/libraryData'
+import { getLibraryResources } from '../lib/localLibrary'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const participantSeed = [
@@ -59,6 +61,35 @@ function buildResources(item) {
   })
 }
 
+function libraryToLiveResource(resource) {
+  const kind =
+    resource.type === 'slides'
+      ? 'slides'
+      : resource.type === 'image'
+        ? 'image'
+        : resource.type === 'link'
+          ? 'link'
+          : 'pdf'
+
+  const totalMatch = String(resource.detail || '').match(/(\d+)/)
+  const total = kind === 'image' || kind === 'link' ? 1 : Math.max(Number(totalMatch?.[1] || 1), 1)
+
+  return {
+    id: resource.id,
+    name: resource.name,
+    kind,
+    position: 1,
+    total,
+    source: 'library',
+  }
+}
+
+function annotationKey(mode, resourceId, page) {
+  if (mode === 'whiteboard') return 'whiteboard'
+  if (mode === 'screen') return 'screen'
+  return resourceId + ':' + page
+}
+
 function LiveTopBar({ item, elapsed, participantCount, totalStudents, onEnd }) {
   return (
     <header className="flex h-[64px] shrink-0 items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
@@ -97,7 +128,7 @@ function LiveTopBar({ item, elapsed, participantCount, totalStudents, onEnd }) {
   )
 }
 
-function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
+function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAddResource, mode }) {
   return (
     <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
       <div className="shrink-0 pb-3">
@@ -135,7 +166,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
                   <span className="block truncate text-[10.5px] font-semibold text-white">{resource.name}</span>
                   <span className="mt-1 block text-[8.8px] text-[#98A2B3]">
                     {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : 'PDF'}
-                    {resource.total > 1 ? ' · ' + resource.position + '/' + resource.total : ''}
+                    {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
                   </span>
                 </span>
                 <span className="text-[9px] text-[#667085]">{index + 1}</span>
@@ -168,9 +199,10 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
 
       <button
         type="button"
+        onClick={onAddResource}
         className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-white/20 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
       >
-        + Add resource
+        + Add from Library
       </button>
     </aside>
   )
@@ -299,6 +331,27 @@ function WhiteboardStage() {
   )
 }
 
+function LinkStage({ resource }) {
+  return (
+    <div className="mx-auto flex min-h-[460px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
+      <div className="max-w-[460px] text-center">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
+        <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">External teaching resource</p>
+        <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
+        <p className="mt-2 text-[10.5px] leading-[17px] text-[#475467]">
+          This reference was added from your Library. Kakshya keeps the class stage stable while the external source is opened separately.
+        </p>
+        <button
+          type="button"
+          className="focus-ring mt-5 h-10 rounded-control bg-brand px-5 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+        >
+          Open reference
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ScreenShareStage() {
   return (
     <div className="mx-auto flex h-full min-h-[520px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_20px_60px_rgba(16,24,40,0.22)]">
@@ -311,7 +364,166 @@ function ScreenShareStage() {
   )
 }
 
-function PresenterToolbar({ mode, resource, page, onPrevious, onNext }) {
+function AnnotationLayer({
+  tool,
+  strokes,
+  onAddStroke,
+  onUpdateStroke,
+  onEraseAt,
+}) {
+  const [drawingId, setDrawingId] = useState('')
+  const [pointer, setPointer] = useState(null)
+
+  function pointFromEvent(event) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * 1000,
+      y: ((event.clientY - rect.top) / rect.height) * 1000,
+    }
+  }
+
+  function handlePointerDown(event) {
+    const point = pointFromEvent(event)
+
+    if (tool === 'eraser') {
+      onEraseAt(point)
+      return
+    }
+
+    if (tool !== 'pen' && tool !== 'highlight') return
+
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const id = 'stroke-' + Date.now() + '-' + Math.round(point.x) + '-' + Math.round(point.y)
+    setDrawingId(id)
+    onAddStroke({ id, tool, points: [point] })
+  }
+
+  function handlePointerMove(event) {
+    const point = pointFromEvent(event)
+
+    if (tool === 'pointer') {
+      setPointer(point)
+      return
+    }
+
+    if (tool === 'eraser' && event.buttons === 1) {
+      onEraseAt(point)
+      return
+    }
+
+    if (drawingId) onUpdateStroke(drawingId, point)
+  }
+
+  function stopDrawing(event) {
+    if (drawingId) {
+      event.currentTarget.releasePointerCapture?.(event.pointerId)
+      setDrawingId('')
+    }
+  }
+
+  return (
+    <svg
+      viewBox="0 0 1000 1000"
+      preserveAspectRatio="none"
+      className={
+        'absolute inset-0 z-20 h-full w-full touch-none ' +
+        (tool === 'pointer' ? 'cursor-default' : tool === 'eraser' ? 'cursor-cell' : 'cursor-crosshair')
+      }
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={stopDrawing}
+      onPointerCancel={stopDrawing}
+      onPointerLeave={() => {
+        if (tool === 'pointer') setPointer(null)
+      }}
+      aria-label="Presentation annotation layer"
+    >
+      {strokes.map((stroke) => (
+        <polyline
+          key={stroke.id}
+          points={stroke.points.map((point) => point.x + ',' + point.y).join(' ')}
+          fill="none"
+          stroke={stroke.tool === 'highlight' ? '#F79009' : '#155EEF'}
+          strokeWidth={stroke.tool === 'highlight' ? 18 : 4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={stroke.tool === 'highlight' ? 0.32 : 0.95}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+      {tool === 'pointer' && pointer ? (
+        <>
+          <circle cx={pointer.x} cy={pointer.y} r="17" fill="#F04438" opacity="0.16" />
+          <circle cx={pointer.x} cy={pointer.y} r="7" fill="#F04438" />
+        </>
+      ) : null}
+    </svg>
+  )
+}
+
+function AddResourceModal({ open, available, onClose, onAdd }) {
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-[75] grid place-items-center bg-black/60 px-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="live-add-resource-title"
+        className="w-full max-w-[520px] rounded-[14px] border border-white/10 bg-[#101828] p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
+      >
+        <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
+        <h2 id="live-add-resource-title" className="mt-1 text-[18px] font-semibold">Add from Library</h2>
+        <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">
+          Add material without leaving the live class. Existing desk resources are hidden here.
+        </p>
+
+        <div className="mt-4 max-h-[340px] space-y-2 overflow-y-auto pr-1">
+          {available.length ? (
+            available.map((resource) => (
+              <div key={resource.id} className="flex items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+                  {resource.type === 'slides' ? (
+                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
+                  ) : (
+                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[10.5px] font-semibold text-white">{resource.name}</p>
+                  <p className="mt-0.5 truncate text-[8.8px] text-[#98A2B3]">
+                    {resource.typeLabel || resource.type} · {resource.subject || 'Unassigned'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onAdd(resource)}
+                  className="focus-ring h-8 shrink-0 rounded-[7px] bg-brand px-3 text-[9.5px] font-semibold text-white hover:bg-brand-strong"
+                >
+                  Add
+                </button>
+              </div>
+            ))
+          ) : (
+            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[10px] text-[#98A2B3]">
+              Every Library resource is already on Today’s Desk.
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[10px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool, onToolChange, onClear, annotationCount }) {
   const paged = mode === 'resource' && resource && resource.total > 1
 
   return (
@@ -337,9 +549,36 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext }) {
         <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle">Fit</button>
         <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle">100%</button>
         <span className="h-5 w-px bg-line" />
-        <button type="button" className="focus-ring h-8 w-8 rounded-[7px] border border-line text-[13px] text-[#42516A] hover:bg-subtle" aria-label="Pointer">↖</button>
-        <button type="button" className="focus-ring h-8 w-8 rounded-[7px] border border-line text-[13px] text-[#42516A] hover:bg-subtle" aria-label="Pen">✎</button>
-        <button type="button" className="focus-ring h-8 w-8 rounded-[7px] border border-line text-[13px] text-[#42516A] hover:bg-subtle" aria-label="Highlight">▰</button>
+        {[
+          ['pointer', '↖', 'Pointer'],
+          ['pen', '✎', 'Pen'],
+          ['highlight', '▰', 'Highlighter'],
+          ['eraser', '⌫', 'Eraser'],
+        ].map(([id, glyph, label]) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onToolChange(id)}
+            aria-label={label}
+            aria-pressed={activeTool === id}
+            className={
+              'focus-ring h-8 w-8 rounded-[7px] border text-[13px] transition-colors ' +
+              (activeTool === id
+                ? 'border-brand bg-brand-soft text-brand'
+                : 'border-line text-[#42516A] hover:bg-subtle')
+            }
+          >
+            {glyph}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={onClear}
+          disabled={!annotationCount}
+          className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9px] font-medium text-[#42516A] hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Clear {annotationCount ? '(' + annotationCount + ')' : ''}
+        </button>
       </div>
 
       {paged ? (
@@ -540,14 +779,16 @@ function LiveTeachingPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const item = resolveClassWorkspace(classId)
-  const allResources = useMemo(() => buildResources(item), [item])
+  const baseResources = useMemo(() => buildResources(item), [item])
+  const libraryResources = useMemo(() => getLibraryResources(libraryData.resources), [])
 
-  const preparedIds = location.state?.resources?.length ? location.state.resources : allResources.map((resource) => resource.id)
-  const resources = allResources.filter((resource) => preparedIds.includes(resource.id))
-  const initialResource = resources[0] || allResources[0]
+  const preparedIds = location.state?.resources?.length ? location.state.resources : baseResources.map((resource) => resource.id)
+  const preparedResources = baseResources.filter((resource) => preparedIds.includes(resource.id))
+  const initialResource = preparedResources[0] || baseResources[0]
 
+  const [resources, setResources] = useState(preparedResources.length ? preparedResources : baseResources)
   const [activeId, setActiveId] = useState(initialResource?.id || '')
-  const [positions, setPositions] = useState(() => Object.fromEntries(allResources.map((resource) => [resource.id, resource.position])))
+  const [positions, setPositions] = useState(() => Object.fromEntries(baseResources.map((resource) => [resource.id, resource.position])))
   const [mode, setMode] = useState('resource')
   const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
   const [camOn, setCamOn] = useState(location.state?.camera ?? true)
@@ -555,14 +796,77 @@ function LiveTeachingPage() {
   const [elapsed, setElapsed] = useState(0)
   const [endOpen, setEndOpen] = useState(false)
   const [usedIds, setUsedIds] = useState(() => new Set(initialResource ? [initialResource.id] : []))
+  const [activeTool, setActiveTool] = useState('pointer')
+  const [annotations, setAnnotations] = useState({})
+  const [resourceModalOpen, setResourceModalOpen] = useState(false)
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
     return () => window.clearInterval(timer)
   }, [])
 
-  const activeResource = allResources.find((resource) => resource.id === activeId) || initialResource
+  const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
+
+  const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page)
+  const currentStrokes = annotations[currentAnnotationKey] || []
+  const availableLibraryResources = libraryResources.filter(
+    (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
+  )
+
+  function addStroke(stroke) {
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), stroke],
+    }))
+  }
+
+  function updateStroke(strokeId, point) {
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: (current[currentAnnotationKey] || []).map((stroke) =>
+        stroke.id === strokeId ? { ...stroke, points: [...stroke.points, point] } : stroke,
+      ),
+    }))
+  }
+
+  function eraseAt(point) {
+    const threshold = 42
+    setAnnotations((current) => {
+      const strokes = current[currentAnnotationKey] || []
+      let closestId = ''
+      let closestDistance = Infinity
+
+      strokes.forEach((stroke) => {
+        stroke.points.forEach((strokePoint) => {
+          const distance = Math.hypot(strokePoint.x - point.x, strokePoint.y - point.y)
+          if (distance < closestDistance) {
+            closestDistance = distance
+            closestId = stroke.id
+          }
+        })
+      })
+
+      if (!closestId || closestDistance > threshold) return current
+
+      return {
+        ...current,
+        [currentAnnotationKey]: strokes.filter((stroke) => stroke.id !== closestId),
+      }
+    })
+  }
+
+  function clearCurrentAnnotations() {
+    setAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
+  }
+
+  function addLibraryResource(resource) {
+    const liveResource = libraryToLiveResource(resource)
+    setResources((current) => [...current, liveResource])
+    setPositions((current) => ({ ...current, [liveResource.id]: liveResource.position }))
+    setResourceModalOpen(false)
+    selectResource(liveResource.id)
+  }
 
   function selectResource(resourceId) {
     setActiveId(resourceId)
@@ -605,9 +909,11 @@ function LiveTeachingPage() {
         <div className="grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_292px]">
         <DeskRail
           resources={resources}
+          positions={positions}
           activeId={activeId}
           onSelect={selectResource}
           onWhiteboard={() => setMode('whiteboard')}
+          onAddResource={() => setResourceModalOpen(true)}
           mode={mode}
         />
 
@@ -618,6 +924,10 @@ function LiveTeachingPage() {
             page={page}
             onPrevious={() => changePage(-1)}
             onNext={() => changePage(1)}
+            activeTool={activeTool}
+            onToolChange={setActiveTool}
+            onClear={clearCurrentAnnotations}
+            annotationCount={currentStrokes.length}
           />
 
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
@@ -625,6 +935,16 @@ function LiveTeachingPage() {
               <span className="h-1.5 w-1.5 rounded-full bg-success" />
               Students following
             </div>
+
+            {mode !== 'screen' ? (
+              <AnnotationLayer
+                tool={activeTool}
+                strokes={currentStrokes}
+                onAddStroke={addStroke}
+                onUpdateStroke={updateStroke}
+                onEraseAt={eraseAt}
+              />
+            ) : null}
 
             {mode === 'whiteboard' ? (
               <WhiteboardStage />
@@ -634,6 +954,8 @@ function LiveTeachingPage() {
               <SlidesStage resource={activeResource} page={page} />
             ) : activeResource?.kind === 'image' ? (
               <ImageStage resource={activeResource} />
+            ) : activeResource?.kind === 'link' ? (
+              <LinkStage resource={activeResource} />
             ) : (
               <PdfStage resource={activeResource} page={page} />
             )}
@@ -658,6 +980,13 @@ function LiveTeachingPage() {
         onPresent={() => setMode('resource')}
         onWhiteboard={() => setMode('whiteboard')}
         onScreen={() => setMode('screen')}
+      />
+
+      <AddResourceModal
+        open={resourceModalOpen}
+        available={availableLibraryResources}
+        onClose={() => setResourceModalOpen(false)}
+        onAdd={addLibraryResource}
       />
 
       <EndClassModal
