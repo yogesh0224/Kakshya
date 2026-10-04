@@ -1,8 +1,8 @@
 import { assignmentSeed } from '../data/assignmentData'
+import { getAuthSession } from './localAuth'
 
 const ASSIGNMENTS_KEY = 'kakshya:assignments:v1'
 const SUBMISSIONS_KEY = 'kakshya:student-submissions:v1'
-const STUDENT_ID = 'aarav-shrestha'
 
 function readJson(key, fallback) {
   if (typeof window === 'undefined') return fallback
@@ -50,16 +50,21 @@ export function createAssignment(input) {
 }
 
 const seedSubmissions = {
-  [STUDENT_ID + ':html-forms-reflection']: {
+  ['student-aarav:html-forms-reflection']: {
     id: 'submission-html-forms-reflection',
     assignmentId: 'html-forms-reflection',
-    studentId: STUDENT_ID,
+    studentId: 'student-aarav',
     state: 'submitted',
     text: 'Client-side validation improves feedback, but it should never replace server validation.',
     files: [],
     updatedAt: '2026-09-30T17:32:00',
     submittedAt: '2026-09-30T17:32:00',
   },
+}
+
+function currentStudentId() {
+  const session = getAuthSession()
+  return session?.role === 'student' ? session.userId : 'anonymous-student'
 }
 
 function readSubmissions() {
@@ -70,16 +75,16 @@ function readSubmissions() {
 
 export function getStudentSubmission(assignmentId) {
   const submissions = readSubmissions()
-  return submissions[STUDENT_ID + ':' + assignmentId] || null
+  return submissions[currentStudentId() + ':' + assignmentId] || null
 }
 
 export function saveStudentDraft(assignmentId, patch) {
   const submissions = readSubmissions()
-  const key = STUDENT_ID + ':' + assignmentId
+  const key = currentStudentId() + ':' + assignmentId
   const previous = submissions[key] || {
     id: 'submission-' + assignmentId,
     assignmentId,
-    studentId: STUDENT_ID,
+    studentId: currentStudentId(),
     state: 'draft',
     text: '',
     files: [],
@@ -101,11 +106,11 @@ export function saveStudentDraft(assignmentId, patch) {
 
 export function submitStudentAssignment(assignmentId) {
   const submissions = readSubmissions()
-  const key = STUDENT_ID + ':' + assignmentId
+  const key = currentStudentId() + ':' + assignmentId
   const previous = submissions[key] || {
     id: 'submission-' + assignmentId,
     assignmentId,
-    studentId: STUDENT_ID,
+    studentId: currentStudentId(),
     text: '',
     files: [],
   }
