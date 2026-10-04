@@ -1,0 +1,24 @@
+name: Portal runtime smoke
+
+on:
+  push:
+    branches:
+      - fix/blank-portal-runtime
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npm install --no-save playwright
+      - run: npx playwright install chromium
+      - run: nohup npm run dev -- --host 127.0.0.1 > /tmp/kakshya-vite.log 2>&1 &
+      - run: sleep 3
+      - run: node scripts/portal-smoke.cjs
