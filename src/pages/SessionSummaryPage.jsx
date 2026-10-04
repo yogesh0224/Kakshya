@@ -71,7 +71,7 @@ function SessionSummaryPage() {
             </p>
           </div>
 
-          <div className="mt-4 rounded-row border border-brand/15 bg-brand-soft/40 p-4">
+          <div className="mt-4 rounded-row border border-brand/20 bg-brand-soft/40 p-4">
             <p className="text-[11px] font-semibold text-brand">Session context saved</p>
             <p className="mt-1 text-[9.8px] leading-[15px] text-[#42516A]">
               Kakshya can use this resource position, attendance context and resource history to prepare the next class.
