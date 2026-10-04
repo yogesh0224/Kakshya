@@ -39,16 +39,16 @@ function AuthTypewriterTitle({ text }) {
         setTyping(false)
         finishTimer = window.setTimeout(() => {
           if (!cancelled) setFinished(true)
-        }, 820)
+        }, 720)
         return
       }
 
       const current = text[index - 1]
-      const delay = current === ' ' ? 22 : current === '?' || current === '!' ? 85 : 38
+      const delay = current === ' ' ? 18 : current === '?' || current === '!' ? 72 : 32
       timer = window.setTimeout(typeNext, delay)
     }
 
-    timer = window.setTimeout(typeNext, 260)
+    timer = window.setTimeout(typeNext, 180)
 
     return () => {
       cancelled = true
