@@ -110,7 +110,7 @@ function ImageStage() {
 
 function TeacherPresence({ teacher, initials = 'SA' }) {
   return (
-    <aside className="flex h-[44px] shrink-0 items-center justify-end sm:h-full sm:min-h-0 sm:items-start">
+    <aside className="order-1 flex h-[44px] shrink-0 items-center justify-end sm:order-2 sm:h-full sm:min-h-0 sm:items-start">
       <div className="flex items-center gap-2 rounded-[10px] border border-white/10 bg-[#101828] px-2 py-1.5 shadow-[0_8px_24px_rgba(16,24,40,0.18)] sm:w-full sm:flex-col sm:items-stretch sm:gap-0 sm:overflow-hidden sm:p-0">
         <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand text-[8px] font-semibold text-white sm:h-[92px] sm:w-full sm:rounded-none sm:bg-[#1D2939] sm:text-[10px]">
           <span className="grid h-8 w-8 place-items-center rounded-full bg-brand sm:h-10 sm:w-10">{initials}</span>
