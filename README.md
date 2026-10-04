@@ -8,6 +8,7 @@ The frontend is being implemented one product page at a time so each route can b
 
 The current `main` branch contains the post-MVP-PRD product build, including:
 
+- authentication entry, teacher account flows, student sign-in/join sessions and role-protected routes
 - teacher Home, Classes, Create Class and class workspace flows
 - reusable Library and class resources
 - student join by class code/invite link and teacher roster membership
@@ -69,3 +70,12 @@ For new work:
 6. delete the feature branch immediately after merge
 
 Merged branches are not kept as product history; GitHub PRs and the `main` commit history already preserve that history.
+
+
+## Authentication prototype
+
+The frontend authentication contract is implemented, but account/session persistence is still local-only until the backend is connected.
+
+A new student does not need an account to join a class: `/join` and `/join/:code` remain public and create a lightweight student session after a successful join.
+
+Teacher/student demo credentials are prefilled directly on the local sign-in screens for frontend validation.
