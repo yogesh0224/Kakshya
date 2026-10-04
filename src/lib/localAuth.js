@@ -20,6 +20,9 @@ const seedAccounts = [
     username: 'aarav',
     email: 'aarav@example.com',
     password: 'Kakshya123',
+    active: true,
+    provisionedByTeacher: true,
+    createdAt: '2026-09-20T10:00:00.000Z',
   },
 ]
 
@@ -69,6 +72,43 @@ function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase()
 }
 
+function normalizeUsername(value) {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '')
+}
+
+function usernameBaseFromName(name) {
+  const parts = String(name || '')
+    .normalize('NFKD')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+
+  if (!parts.length) return 'student'
+  if (parts.length === 1) return parts[0]
+  return (parts[0] + '.' + parts[parts.length - 1]).slice(0, 24)
+}
+
+function uniqueStudentUsername(name, accounts) {
+  const base = usernameBaseFromName(name)
+  let candidate = base
+  let suffix = 2
+
+  while (accounts.some((item) => item.role === 'student' && normalizeUsername(item.username) === candidate)) {
+    candidate = base + suffix
+    suffix += 1
+  }
+
+  return candidate
+}
+
+function generateTemporaryPassword() {
+  const chunk = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const digits = String(Math.floor(100 + Math.random() * 900))
+  return 'Kakshya@' + chunk + digits
+}
+
 function createSession(account, mode = 'account') {
   return {
     id: 'session-' + Date.now(),
@@ -77,6 +117,7 @@ function createSession(account, mode = 'account') {
     name: account.name,
     email: account.email || '',
     mode,
+    username: account.username || '',
     createdAt: new Date().toISOString(),
   }
 }
@@ -154,6 +195,10 @@ export function loginStudent({ identifier, email, password }) {
     return { ok: false, error: 'Username/email or password is incorrect.' }
   }
 
+  if (account.active === false) {
+    return { ok: false, error: 'This student account is inactive. Ask your teacher to restore access.' }
+  }
+
   const session = createSession(account)
   saveProfile('student', {
     name: account.name,
@@ -162,6 +207,66 @@ export function loginStudent({ identifier, email, password }) {
   })
   publishSession(session)
   return { ok: true, session }
+}
+
+export function getStudentAccounts() {
+  return getAccounts().filter((item) => item.role === 'student')
+}
+
+export function getStudentAccount(accountId) {
+  return getStudentAccounts().find((item) => item.id === accountId) || null
+}
+
+export function provisionStudentAccount({ name, contact = '' }) {
+  const cleanName = String(name || '').trim()
+  if (!cleanName) return { ok: false, error: 'Enter the student name.' }
+
+  const accounts = getAccounts()
+  const username = uniqueStudentUsername(cleanName, accounts)
+  const password = generateTemporaryPassword()
+  const account = {
+    id: 'student-' + Date.now(),
+    role: 'student',
+    name: cleanName,
+    username,
+    email: normalizeEmail(contact.includes('@') ? contact : ''),
+    contact: String(contact || '').trim(),
+    password,
+    active: true,
+    provisionedByTeacher: true,
+    createdAt: new Date().toISOString(),
+    credentialUpdatedAt: new Date().toISOString(),
+  }
+
+  persistAccounts([...accounts, account])
+  return { ok: true, account, credentials: { username, password } }
+}
+
+export function resetStudentCredentialPassword(accountId) {
+  const accounts = getAccounts()
+  const index = accounts.findIndex((item) => item.id === accountId && item.role === 'student')
+  if (index < 0) return { ok: false, error: 'Student account not found.' }
+
+  const password = generateTemporaryPassword()
+  const next = [...accounts]
+  next[index] = {
+    ...next[index],
+    password,
+    credentialUpdatedAt: new Date().toISOString(),
+  }
+  persistAccounts(next)
+  return { ok: true, account: next[index], credentials: { username: next[index].username, password } }
+}
+
+export function setStudentAccountActive(accountId, active) {
+  const accounts = getAccounts()
+  const index = accounts.findIndex((item) => item.id === accountId && item.role === 'student')
+  if (index < 0) return { ok: false, error: 'Student account not found.' }
+
+  const next = [...accounts]
+  next[index] = { ...next[index], active: Boolean(active) }
+  persistAccounts(next)
+  return { ok: true, account: next[index] }
 }
 
 export function createStudentJoinSession(name) {
