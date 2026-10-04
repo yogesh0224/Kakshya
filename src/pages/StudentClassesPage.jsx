@@ -6,12 +6,12 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
+import { getStudentClasses, studentExperience } from '../data/studentExperience'
 
 const stateOrder = { live: 0, upcoming: 1, recent: 2 }
 
 function StudentClassesPage() {
-  const classes = [...studentExperience.classes].sort((a, b) => stateOrder[a.state] - stateOrder[b.state])
+  const classes = [...getStudentClasses()].sort((a, b) => stateOrder[a.state] - stateOrder[b.state])
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
