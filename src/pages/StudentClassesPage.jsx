@@ -26,7 +26,7 @@ function StudentClassesPage() {
             to="/join"
             className="focus-ring inline-flex h-10 items-center justify-center rounded-control border border-brand/20 bg-brand-soft/40 px-4 text-[11px] font-semibold text-brand hover:bg-brand-soft"
           >
-            Join a class
+            Join with code
           </Link>
         </div>
 
