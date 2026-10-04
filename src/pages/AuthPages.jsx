@@ -168,7 +168,7 @@ export function AuthEntryPage() {
         </Link>
 
         <Link
-          to="/join"
+          to="/auth/student/login"
           className="auth-role-card focus-ring group flex items-center gap-4 rounded-[12px] border border-[#D9E3EF] bg-white p-5"
         >
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[12px] bg-success-soft text-success">
@@ -177,7 +177,7 @@ export function AuthEntryPage() {
           <span className="min-w-0 flex-1">
             <span className="block text-[16px] font-semibold text-ink">I’m a student</span>
             <span className="mt-1.5 block text-[13px] leading-5 text-muted">
-              Join a class with a code or sign in to access your classes.
+              Sign in with the username and password provided by your teacher.
             </span>
           </span>
           <ArrowRight size={18} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-success" aria-hidden="true" />
@@ -345,17 +345,17 @@ export function StudentLoginPage() {
     <AuthShell
       role="student"
       title="Student sign in"
-      subtitle="Access your classes and saved materials."
+      subtitle="Use the username and password provided by your teacher."
       backLabel="Back"
     >
       <form onSubmit={submit} className="auth-form-stagger space-y-5">
         <Field
-          label="Email or username"
-          icon={Mail}
+          label="Username"
+          icon={UserRound}
           value={identifier}
           onChange={setIdentifier}
           autoComplete="username"
-          placeholder="Email or username"
+          placeholder="Username from your teacher"
         />
         <Field
           label="Password"
@@ -400,12 +400,39 @@ export function ForgotPasswordPage() {
     setSent(true)
   }
 
+  if (role === 'student') {
+    return (
+      <AuthShell
+        role="student"
+        title="Forgot your password?"
+        subtitle="Student access is managed by your teacher."
+        backTo="/auth/student/login"
+        backLabel="Back"
+      >
+        <div className="auth-state-enter rounded-[12px] border border-brand/15 bg-[#F5F8FF] p-4 text-center">
+          <KeyRound size={22} strokeWidth={1.8} className="mx-auto text-brand" aria-hidden="true" />
+          <p className="mt-3 text-[15px] font-semibold text-ink">Ask your teacher to reset it</p>
+          <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-5 text-muted">
+            Your teacher can create a new temporary password from the Students page and share it with you privately.
+          </p>
+        </div>
+
+        <Link
+          to="/auth/student/login"
+          className="auth-secondary focus-ring mt-4 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
+        >
+          Back to student sign in
+        </Link>
+      </AuthShell>
+    )
+  }
+
   return (
     <AuthShell
       role={role}
       title="Forgot your password?"
       subtitle="Enter your email and we’ll send you a link to reset your password."
-      backTo={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+      backTo="/auth/teacher/login"
       backLabel="Back"
     >
       {sent ? (
