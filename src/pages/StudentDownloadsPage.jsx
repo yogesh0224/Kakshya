@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ExternalLink,
   HardDrive,
@@ -16,12 +16,43 @@ import {
   getStorageUsage,
   removeResourceDownload,
 } from '../lib/localDownloads'
+import { getPreferences } from '../lib/localSettings'
 
 function StudentDownloadsPage() {
   const [downloads, setDownloads] = useState(() => getDownloadedResources())
   const [message, setMessage] = useState('')
   const usage = useMemo(() => getStorageUsage(), [downloads])
   const percent = Math.min((usage.usedBytes / usage.limitBytes) * 100, 100)
+
+  useEffect(() => {
+    if (getPreferences('student').downloads.askBeforeUpdates) return
+
+    let cancelled = false
+
+    async function updatePendingFiles() {
+      const pending = getDownloadedResources().filter(
+        (item) => (item.version || 1) < (item.resource.version || 1),
+      )
+
+      if (!pending.length) return
+
+      let updated = 0
+      for (const item of pending) {
+        const result = await downloadResource(item.resource)
+        if (result.ok) updated += 1
+      }
+
+      if (!cancelled && updated) {
+        setDownloads(getDownloadedResources())
+        setMessage(updated + ' offline file' + (updated === 1 ? '' : 's') + ' updated automatically.')
+      }
+    }
+
+    updatePendingFiles()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   function refresh() {
     setDownloads(getDownloadedResources())
