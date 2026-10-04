@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import '@fontsource/manrope/400.css'
 import '@fontsource/manrope/500.css'
 import '@fontsource/manrope/600.css'
@@ -52,60 +52,254 @@ const studentItems = [
   { label: 'Keep learning', icon: Repeat2, tone: 'orange' },
 ]
 
+const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const EASE_SMOOTH = 'cubic-bezier(0.16, 1, 0.3, 1)'
+
 function toneClass(tone) {
-  return `landing-v5-tone-${tone}`
+  return `landing-v6-tone-${tone}`
 }
 
-function useLandingMotion() {
-  useEffect(() => {
-    const nodes = Array.from(document.querySelectorAll('[data-landing-motion]'))
-    if (!nodes.length) return undefined
+function animateElement(element, keyframes, options) {
+  if (!element?.animate) return null
+  return element.animate(keyframes, {
+    fill: 'forwards',
+    ...options,
+  })
+}
 
+function usePremiumLandingMotion(heroRef) {
+  useEffect(() => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reduced || !('IntersectionObserver' in window)) {
-      nodes.forEach((node) => node.classList.add('is-visible'))
+
+    if (reduced) {
+      document.querySelectorAll('[data-motion-hidden]').forEach((node) => {
+        node.style.opacity = '1'
+        node.style.transform = 'none'
+        node.style.clipPath = 'none'
+        node.style.filter = 'none'
+      })
+      document.querySelectorAll('[data-orbit-path]').forEach((path) => {
+        path.style.strokeDashoffset = '0'
+      })
       return undefined
     }
 
+    const hero = heroRef.current
+    if (hero) {
+      const eyebrow = hero.querySelector('[data-hero-eyebrow]')
+      const titleLines = Array.from(hero.querySelectorAll('[data-hero-line]'))
+      const underline = hero.querySelector('[data-hero-underline]')
+      const actions = hero.querySelector('[data-hero-actions]')
+      const code = hero.querySelector('[data-hero-code]')
+      const orbitPaths = Array.from(hero.querySelectorAll('[data-orbit-path]'))
+      const orbitCards = Array.from(hero.querySelectorAll('[data-orbit-card]'))
+      const orbitDots = Array.from(hero.querySelectorAll('[data-orbit-dot]'))
+
+      animateElement(
+        eyebrow,
+        [
+          { opacity: 0, transform: 'translateY(10px)', filter: 'blur(6px)', letterSpacing: '.34em' },
+          { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)', letterSpacing: '.28em' },
+        ],
+        { duration: 520, delay: 80, easing: EASE_OUT },
+      )
+
+      titleLines.forEach((line, index) => {
+        animateElement(
+          line,
+          [
+            { opacity: 0, transform: 'translateY(105%)', filter: 'blur(8px)' },
+            { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
+          ],
+          { duration: 760, delay: 150 + index * 105, easing: EASE_OUT },
+        )
+      })
+
+      animateElement(
+        underline,
+        [
+          { transform: 'scaleX(0)', opacity: .25 },
+          { transform: 'scaleX(1)', opacity: 1 },
+        ],
+        { duration: 640, delay: 650, easing: EASE_OUT },
+      )
+
+      animateElement(
+        actions,
+        [
+          { opacity: 0, transform: 'translateY(18px) scale(.985)' },
+          { opacity: 1, transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 560, delay: 440, easing: EASE_OUT },
+      )
+
+      animateElement(
+        code,
+        [
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 460, delay: 540, easing: EASE_OUT },
+      )
+
+      orbitPaths.forEach((path, index) => {
+        const length = path.getTotalLength?.() || 900
+        path.style.strokeDasharray = String(length)
+        path.style.strokeDashoffset = String(length)
+        animateElement(
+          path,
+          [
+            { strokeDashoffset: length, opacity: .15 },
+            { strokeDashoffset: 0, opacity: 1 },
+          ],
+          { duration: 1100, delay: 220 + index * 80, easing: EASE_SMOOTH },
+        )
+      })
+
+      orbitCards.forEach((card, index) => {
+        const side = card.dataset.side === 'left' ? -1 : 1
+        animateElement(
+          card,
+          [
+            {
+              opacity: 0,
+              transform: `translate3d(${side * 26}px, 18px, 0) scale(.9) rotate(${side * -2.5}deg)`,
+              filter: 'blur(6px)',
+            },
+            {
+              opacity: 1,
+              transform: 'translate3d(0,0,0) scale(1) rotate(0deg)',
+              filter: 'blur(0)',
+            },
+          ],
+          { duration: 720, delay: 360 + index * 95, easing: EASE_OUT },
+        )
+      })
+
+      orbitDots.forEach((dot, index) => {
+        animateElement(
+          dot,
+          [
+            { opacity: 0, transform: 'scale(.2)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: 420, delay: 740 + index * 70, easing: EASE_OUT },
+        )
+      })
+    }
+
+    const sections = Array.from(document.querySelectorAll('[data-motion-section]'))
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return
-          entry.target.classList.add('is-visible')
-          observer.unobserve(entry.target)
+
+          const section = entry.target
+          const items = Array.from(section.querySelectorAll('[data-motion-item]'))
+
+          items.forEach((item, index) => {
+            const kind = item.dataset.motionKind || 'rise'
+            let frames
+
+            if (kind === 'heading') {
+              frames = [
+                { opacity: 0, transform: 'translateY(26px)', clipPath: 'inset(0 0 28% 0)', filter: 'blur(5px)' },
+                { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 0 0 0)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'left') {
+              frames = [
+                { opacity: 0, transform: 'translateX(-26px) scale(.99)', filter: 'blur(4px)' },
+                { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'right') {
+              frames = [
+                { opacity: 0, transform: 'translateX(26px) scale(.99)', filter: 'blur(4px)' },
+                { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'scale') {
+              frames = [
+                { opacity: 0, transform: 'translateY(12px) scale(.94)' },
+                { opacity: 1, transform: 'translateY(0) scale(1)' },
+              ]
+            } else {
+              frames = [
+                { opacity: 0, transform: 'translateY(22px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+              ]
+            }
+
+            animateElement(item, frames, {
+              duration: kind === 'heading' ? 760 : 620,
+              delay: Number(item.dataset.motionDelay || index * 80),
+              easing: EASE_OUT,
+            })
+          })
+
+          observer.unobserve(section)
         })
       },
-      { threshold: 0.16, rootMargin: '0px 0px -48px 0px' },
+      { threshold: .18, rootMargin: '0px 0px -8% 0px' },
     )
 
-    nodes.forEach((node) => observer.observe(node))
-    return () => observer.disconnect()
-  }, [])
+    sections.forEach((section) => observer.observe(section))
+
+    const pointerTarget = heroRef.current
+    let frame = null
+
+    const updateParallax = (event) => {
+      if (!pointerTarget) return
+      if (frame) cancelAnimationFrame(frame)
+
+      frame = requestAnimationFrame(() => {
+        const rect = pointerTarget.getBoundingClientRect()
+        const x = (event.clientX - rect.left) / rect.width - .5
+        const y = (event.clientY - rect.top) / rect.height - .5
+        pointerTarget.style.setProperty('--hero-x', `${(x * 10).toFixed(2)}px`)
+        pointerTarget.style.setProperty('--hero-y', `${(y * 7).toFixed(2)}px`)
+      })
+    }
+
+    const resetParallax = () => {
+      if (!pointerTarget) return
+      pointerTarget.style.setProperty('--hero-x', '0px')
+      pointerTarget.style.setProperty('--hero-y', '0px')
+    }
+
+    pointerTarget?.addEventListener('pointermove', updateParallax)
+    pointerTarget?.addEventListener('pointerleave', resetParallax)
+
+    return () => {
+      observer.disconnect()
+      if (frame) cancelAnimationFrame(frame)
+      pointerTarget?.removeEventListener('pointermove', updateParallax)
+      pointerTarget?.removeEventListener('pointerleave', resetParallax)
+    }
+  }, [heroRef])
 }
 
 function LandingHeader({ signedIn, workspaceHref }) {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <header className="landing-v5-header">
-      <div className="landing-v5-shell landing-v5-header-inner">
+    <header className="landing-v6-header">
+      <div className="landing-v6-shell landing-v6-header-inner">
         <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-xl">
           <BrandMark />
         </Link>
 
-        <nav className="landing-v5-nav" aria-label="Public navigation">
+        <nav className="landing-v6-nav" aria-label="Public navigation">
           <a href="#how-it-works">How it works</a>
           <a href="#teachers">For teachers</a>
           <a href="#students">For students</a>
         </nav>
 
-        <div className="landing-v5-header-actions">
-          <Link to="/auth" className="landing-v5-btn landing-v5-btn-ghost focus-ring">
+        <div className="landing-v6-header-actions">
+          <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
             Sign in
           </Link>
           <Link
             to={signedIn ? workspaceHref : '/auth/teacher/register'}
-            className="landing-v5-btn landing-v5-btn-primary focus-ring"
+            className="landing-v6-btn landing-v6-btn-primary focus-ring"
           >
             {signedIn ? 'Open workspace' : 'Get started'}
             <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
@@ -114,7 +308,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
 
         <button
           type="button"
-          className="landing-v5-menu-button focus-ring"
+          className="landing-v6-menu-button focus-ring"
           aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((value) => !value)}
@@ -124,15 +318,15 @@ function LandingHeader({ signedIn, workspaceHref }) {
       </div>
 
       {menuOpen ? (
-        <div className="landing-v5-mobile-menu">
+        <div className="landing-v6-mobile-menu">
           <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
           <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
           <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
-          <div className="landing-v5-mobile-actions">
-            <Link to="/auth" className="landing-v5-btn landing-v5-btn-ghost focus-ring">Sign in</Link>
+          <div className="landing-v6-mobile-actions">
+            <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
             <Link
               to={signedIn ? workspaceHref : '/auth/teacher/register'}
-              className="landing-v5-btn landing-v5-btn-primary focus-ring"
+              className="landing-v6-btn landing-v6-btn-primary focus-ring"
             >
               {signedIn ? 'Workspace' : 'Get started'}
             </Link>
@@ -143,43 +337,69 @@ function LandingHeader({ signedIn, workspaceHref }) {
   )
 }
 
-function HeroCard({ icon: Icon, label, tone, className }) {
+function OrbitCard({ icon: Icon, label, tone, side, className }) {
   return (
-    <div className={`landing-v5-hero-card ${toneClass(tone)} ${className}`} aria-hidden="true">
+    <div
+      data-motion-hidden
+      data-orbit-card
+      data-side={side}
+      className={`landing-v6-orbit-card ${toneClass(tone)} ${className}`}
+      aria-hidden="true"
+    >
       <Icon size={30} strokeWidth={1.9} />
       <span>{label}</span>
     </div>
   )
 }
 
-function HeroVisuals() {
-  return (
-    <>
-      <div className="landing-v5-orbit landing-v5-orbit-left" aria-hidden="true">
-        <span className="landing-v5-orbit-line" />
-        <span className="landing-v5-orbit-dot landing-v5-orbit-dot-a" />
-        <span className="landing-v5-orbit-dot landing-v5-orbit-dot-b" />
-        <HeroCard className="landing-v5-card-live" icon={Video} label="Live" tone="blue" />
-        <HeroCard className="landing-v5-card-resource" icon={FileText} label="Resources" tone="green" />
-      </div>
+function HeroOrbit({ side }) {
+  const isLeft = side === 'left'
 
-      <div className="landing-v5-orbit landing-v5-orbit-right" aria-hidden="true">
-        <span className="landing-v5-orbit-line" />
-        <span className="landing-v5-orbit-dot landing-v5-orbit-dot-a" />
-        <span className="landing-v5-orbit-dot landing-v5-orbit-dot-b" />
-        <HeroCard className="landing-v5-card-student" icon={UsersRound} label="Students" tone="violet" />
-        <HeroCard className="landing-v5-card-light" icon={Gauge} label="Lightweight" tone="orange" />
-      </div>
-    </>
+  return (
+    <div className={`landing-v6-orbit landing-v6-orbit-${side}`} aria-hidden="true">
+      <svg className="landing-v6-orbit-svg" viewBox="0 0 360 360" fill="none">
+        <ellipse
+          data-orbit-path
+          className="landing-v6-orbit-path"
+          cx="180"
+          cy="180"
+          rx="148"
+          ry="108"
+          transform={isLeft ? 'rotate(15 180 180)' : 'rotate(-15 180 180)'}
+        />
+      </svg>
+
+      <span data-motion-hidden data-orbit-dot className="landing-v6-orbit-dot landing-v6-dot-a" />
+      <span data-motion-hidden data-orbit-dot className="landing-v6-orbit-dot landing-v6-dot-b" />
+
+      {isLeft ? (
+        <>
+          <OrbitCard side="left" className="landing-v6-card-a" icon={Video} label="Live" tone="blue" />
+          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Resources" tone="green" />
+        </>
+      ) : (
+        <>
+          <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" />
+          <OrbitCard side="right" className="landing-v6-card-b" icon={Gauge} label="Lightweight" tone="orange" />
+        </>
+      )}
+    </div>
   )
 }
 
 function FeatureStrip() {
   return (
-    <div data-landing-motion className="landing-v5-feature-strip landing-v5-motion">
-      {features.map(({ label, icon: Icon, tone }) => (
-        <div className="landing-v5-feature" key={label}>
-          <span className={`landing-v5-feature-icon ${toneClass(tone)}`}>
+    <div className="landing-v6-feature-strip" data-motion-section>
+      {features.map(({ label, icon: Icon, tone }, index) => (
+        <div
+          data-motion-hidden
+          data-motion-item
+          data-motion-kind="scale"
+          data-motion-delay={index * 85}
+          className="landing-v6-feature"
+          key={label}
+        >
+          <span className={`landing-v6-feature-icon ${toneClass(tone)}`}>
             <Icon size={22} strokeWidth={1.9} aria-hidden="true" />
           </span>
           <span>{label}</span>
@@ -190,20 +410,22 @@ function FeatureStrip() {
   )
 }
 
-function StepCard({ number, label, icon: Icon, tone, delay = 0 }) {
+function StepCard({ number, label, icon: Icon, tone, index }) {
   return (
     <article
-      data-landing-motion
-      className="landing-v5-step landing-v5-motion"
-      style={{ '--landing-motion-delay': `${delay}ms` }}
+      data-motion-hidden
+      data-motion-item
+      data-motion-kind="rise"
+      data-motion-delay={index * 110}
+      className="landing-v6-step"
     >
-      <span className={`landing-v5-step-number ${toneClass(tone)}`}>{number}</span>
-      <span className={`landing-v5-step-icon ${toneClass(tone)}`}>
+      <span className={`landing-v6-step-number ${toneClass(tone)}`}>{number}</span>
+      <span className={`landing-v6-step-icon ${toneClass(tone)}`}>
         <Icon size={25} strokeWidth={1.9} aria-hidden="true" />
       </span>
       <div>
         <h3>{label}</h3>
-        <div className="landing-v5-step-lines" aria-hidden="true">
+        <div className="landing-v6-step-lines" aria-hidden="true">
           <span />
           <span />
         </div>
@@ -214,10 +436,10 @@ function StepCard({ number, label, icon: Icon, tone, delay = 0 }) {
 
 function ActionGrid({ items }) {
   return (
-    <div className="landing-v5-action-grid">
+    <div className="landing-v6-action-grid">
       {items.map(({ label, icon: Icon, tone }) => (
-        <div className="landing-v5-action-item" key={label}>
-          <span className={`landing-v5-action-icon ${toneClass(tone)}`}>
+        <div className="landing-v6-action-item" key={label}>
+          <span className={`landing-v6-action-icon ${toneClass(tone)}`}>
             <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
           </span>
           <span>{label}</span>
@@ -228,7 +450,8 @@ function ActionGrid({ items }) {
 }
 
 function PublicLandingPage() {
-  useLandingMotion()
+  const heroRef = useRef(null)
+  usePremiumLandingMotion(heroRef)
 
   const session = getAuthSession()
   const signedIn = Boolean(session)
@@ -237,36 +460,50 @@ function PublicLandingPage() {
   const studentHref = signedIn && session?.role === 'student' ? '/student' : '/join'
 
   return (
-    <div className="landing-v5">
+    <div className="landing-v6">
       <LandingHeader signedIn={signedIn} workspaceHref={workspaceHref} />
 
       <main>
-        <section className="landing-v5-hero">
-          <div className="landing-v5-shell landing-v5-hero-inner">
-            <HeroVisuals />
+        <section ref={heroRef} className="landing-v6-hero">
+          <div className="landing-v6-shell landing-v6-hero-inner">
+            <HeroOrbit side="left" />
+            <HeroOrbit side="right" />
 
-            <div className="landing-v5-hero-copy">
-              <p className="landing-v5-eyebrow">Teach · Share · Grow</p>
-              <h1>
-                A calmer way
-                <br />
-                to <span>teach.</span>
+            <div className="landing-v6-hero-copy">
+              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Teach · Share · Grow</p>
+
+              <h1 aria-label="A calmer way to teach.">
+                <span className="landing-v6-title-mask">
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">A calmer way</span>
+                </span>
+                <span className="landing-v6-title-mask">
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">
+                    to <span className="landing-v6-title-accent">teach.</span>
+                  </span>
+                </span>
               </h1>
 
-              <div className="landing-v5-hero-actions">
-                <Link to={teacherHref} className="landing-v5-btn landing-v5-btn-primary landing-v5-btn-large focus-ring">
+              <span
+                data-motion-hidden
+                data-hero-underline
+                className="landing-v6-hero-underline"
+                aria-hidden="true"
+              />
+
+              <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
+                <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
                   {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
 
-                <Link to={studentHref} className="landing-v5-btn landing-v5-btn-ghost landing-v5-btn-large focus-ring">
+                <Link to={studentHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
                   {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
               </div>
 
               {!signedIn ? (
-                <Link to="/join" className="landing-v5-code-link focus-ring">
+                <Link data-motion-hidden data-hero-code to="/join" className="landing-v6-code-link focus-ring">
                   Have a class code?
                   <span>Join here</span>
                   <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
@@ -275,38 +512,52 @@ function PublicLandingPage() {
             </div>
           </div>
 
-          <div className="landing-v5-shell">
+          <div className="landing-v6-shell">
             <FeatureStrip />
           </div>
         </section>
 
-        <section id="how-it-works" className="landing-v5-section landing-v5-how scroll-mt-20">
-          <div className="landing-v5-shell">
-            <div data-landing-motion className="landing-v5-section-heading landing-v5-motion">
-              <p className="landing-v5-kicker">How Kakshya works</p>
+        <section
+          id="how-it-works"
+          data-motion-section
+          className="landing-v6-section landing-v6-how scroll-mt-20"
+        >
+          <div className="landing-v6-shell">
+            <div
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="heading"
+              className="landing-v6-section-heading"
+            >
+              <p className="landing-v6-kicker">How Kakshya works</p>
               <h2>Prepare. Teach. Continue.</h2>
               <p>One simple rhythm for every class.</p>
             </div>
 
-            <div className="landing-v5-steps">
+            <div className="landing-v6-steps">
               {steps.map((step, index) => (
-                <StepCard key={step.label} {...step} delay={index * 90} />
+                <StepCard key={step.label} {...step} index={index} />
               ))}
             </div>
           </div>
         </section>
 
-        <section className="landing-v5-section landing-v5-role-section">
-          <div className="landing-v5-shell landing-v5-role-grid">
+        <section
+          data-motion-section
+          className="landing-v6-section landing-v6-role-section"
+        >
+          <div className="landing-v6-shell landing-v6-role-grid">
             <article
               id="teachers"
-              data-landing-motion
-              className="landing-v5-role-card landing-v5-role-teacher landing-v5-motion scroll-mt-20"
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="left"
+              className="landing-v6-role-card landing-v6-role-teacher scroll-mt-20"
             >
-              <p className="landing-v5-kicker">For teachers</p>
+              <p className="landing-v6-kicker">For teachers</p>
               <h2>Create. Teach. Share.</h2>
               <ActionGrid items={teacherItems} />
-              <Link to={teacherHref} className="landing-v5-btn landing-v5-btn-primary focus-ring">
+              <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
                 {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
@@ -314,14 +565,16 @@ function PublicLandingPage() {
 
             <article
               id="students"
-              data-landing-motion
-              className="landing-v5-role-card landing-v5-role-student landing-v5-motion scroll-mt-20"
-              style={{ '--landing-motion-delay': '90ms' }}
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="right"
+              data-motion-delay="100"
+              className="landing-v6-role-card landing-v6-role-student scroll-mt-20"
             >
-              <p className="landing-v5-kicker landing-v5-kicker-green">For students</p>
+              <p className="landing-v6-kicker landing-v6-kicker-green">For students</p>
               <h2>Join. Follow. Continue.</h2>
               <ActionGrid items={studentItems} />
-              <Link to={studentHref} className="landing-v5-btn landing-v5-btn-green focus-ring">
+              <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
                 {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
@@ -329,29 +582,43 @@ function PublicLandingPage() {
           </div>
         </section>
 
-        <section className="landing-v5-commitment">
-          <div data-landing-motion className="landing-v5-shell landing-v5-motion">
-            <p className="landing-v5-kicker">Built with care</p>
-            <div className="landing-v5-commitment-row">
-              <div>
-                <span className="landing-v5-commitment-icon landing-v5-tone-green"><Accessibility size={19} /></span>
-                Accessible
-              </div>
-              <div>
-                <span className="landing-v5-commitment-icon landing-v5-tone-blue"><UsersRound size={19} /></span>
-                Student-friendly
-              </div>
-              <div>
-                <span className="landing-v5-commitment-icon landing-v5-tone-violet"><Sparkles size={19} /></span>
-                Simple by design
-              </div>
+        <section data-motion-section className="landing-v6-commitment">
+          <div className="landing-v6-shell">
+            <p
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="heading"
+              className="landing-v6-kicker"
+            >
+              Built with care
+            </p>
+
+            <div className="landing-v6-commitment-row">
+              {[
+                { label: 'Accessible', icon: Accessibility, tone: 'green' },
+                { label: 'Student-friendly', icon: UsersRound, tone: 'blue' },
+                { label: 'Simple by design', icon: Sparkles, tone: 'violet' },
+              ].map(({ label, icon: Icon, tone }, index) => (
+                <div
+                  key={label}
+                  data-motion-hidden
+                  data-motion-item
+                  data-motion-kind="scale"
+                  data-motion-delay={120 + index * 85}
+                >
+                  <span className={`landing-v6-commitment-icon ${toneClass(tone)}`}>
+                    <Icon size={19} />
+                  </span>
+                  {label}
+                </div>
+              ))}
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="landing-v5-footer">
-        <div className="landing-v5-shell landing-v5-footer-inner">
+      <footer className="landing-v6-footer">
+        <div className="landing-v6-shell landing-v6-footer-inner">
           <div>
             <BrandMark />
             <p>A calmer way to teach.</p>
