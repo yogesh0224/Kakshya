@@ -17,9 +17,9 @@ export const studentExperience = {
       nextLabel: 'Today · 6:00 PM – 7:00 PM',
       announcement: 'Please review the Normalization slides before class. We will solve more examples and do a short quiz.',
       resources: [
-        { id: 'dbms-notes', name: 'DBMS Notes (Units 1–3).pdf', meta: '2.4 MB · PDF', type: 'pdf', access: 'downloadable', status: 'Available offline' },
-        { id: 'normalization-slides', name: 'Normalization Slides.pptx', meta: '5.1 MB · Slides', type: 'slides', access: 'present-only', status: 'Visible during live class' },
-        { id: 'er-diagram', name: 'ER Diagram (Full).png', meta: '1.2 MB · Image', type: 'image', access: 'class-visible', status: 'Shared by teacher' },
+        { id: 'dbms-notes', name: 'DBMS Notes (Units 1–3).pdf', meta: '2.4 MB · PDF', sizeBytes: 2516582, type: 'pdf', access: 'downloadable', version: 2, updatedAt: '2026-10-03T16:30:00', status: 'Available offline' },
+        { id: 'normalization-slides', name: 'Normalization Slides.pptx', meta: '5.1 MB · Slides', sizeBytes: 5347738, type: 'slides', access: 'present-only', version: 1, updatedAt: '2026-10-03T15:40:00', status: 'Visible during live class' },
+        { id: 'er-diagram', name: 'ER Diagram (Full).png', meta: '1.2 MB · Image', sizeBytes: 1258291, type: 'image', access: 'class-visible', version: 1, updatedAt: '2026-10-03T14:20:00', status: 'Shared by teacher' },
       ],
       assignment: {
         title: 'Normalization Practice',
@@ -38,7 +38,7 @@ export const studentExperience = {
       nextTopic: 'ER Model & Normalization',
       announcement: 'Bring your ER model exercise sheet for the next class.',
       resources: [
-        { id: 'er-model-notes', name: 'ER Model Notes.pdf', meta: '1.7 MB · PDF', type: 'pdf', access: 'downloadable', status: 'Available offline' },
+        { id: 'er-model-notes', name: 'ER Model Notes.pdf', meta: '1.7 MB · PDF', sizeBytes: 1782579, type: 'pdf', access: 'downloadable', version: 1, updatedAt: '2026-10-02T11:15:00', status: 'Available offline' },
       ],
       assignment: {
         title: 'ER Model Exercise',
@@ -57,7 +57,7 @@ export const studentExperience = {
       nextTopic: 'CSS Layouts',
       announcement: 'HTML Forms revision material is now available.',
       resources: [
-        { id: 'html-forms', name: 'HTML Forms & Validation.pdf', meta: '1.8 MB · PDF', type: 'pdf', access: 'downloadable', status: 'Available offline' },
+        { id: 'html-forms', name: 'HTML Forms & Validation.pdf', meta: '1.8 MB · PDF', sizeBytes: 1887437, type: 'pdf', access: 'downloadable', version: 1, updatedAt: '2026-09-28T12:10:00', status: 'Available offline' },
       ],
       assignment: null,
     },
@@ -70,4 +70,19 @@ export const studentExperience = {
 
 export function getStudentClass(classId) {
   return studentExperience.classes.find((item) => item.id === classId) || studentExperience.classes[0]
+}
+
+
+export function getStudentResource(resourceId) {
+  for (const classItem of studentExperience.classes) {
+    const resource = classItem.resources.find((item) => item.id === resourceId)
+    if (resource) return { ...resource, classId: classItem.id, classTitle: classItem.title, teacher: classItem.teacher }
+  }
+
+  return null
+}
+
+export function getStudentVisibleResources(classId) {
+  const classItem = getStudentClass(classId)
+  return classItem.resources.filter((resource) => resource.access !== 'present-only')
 }
