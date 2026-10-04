@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { findClassByJoinCode, joinClassByCode, normalizeJoinCode } from '../lib/localMemberships'
 import { getUserProfile } from '../lib/localSettings'
+import { createStudentJoinSession } from '../lib/localAuth'
 
 function JoinClassPage() {
   const { code: routeCode = '' } = useParams()
@@ -29,8 +30,15 @@ function JoinClassPage() {
       return
     }
 
+    const session = createStudentJoinSession(name)
+    if (!session.ok) {
+      setError(session.error)
+      return
+    }
+
     navigate('/student/classes/' + result.classItem.id, {
       state: { joinedClass: result.classItem.title },
+      replace: true,
     })
   }
 
@@ -38,14 +46,14 @@ function JoinClassPage() {
     <main className="min-h-screen bg-[#F6F8FC] px-4 py-8 text-ink sm:px-6">
       <div className="mx-auto w-full max-w-[520px]">
         <div className="flex items-center justify-between">
-          <Link to="/student" aria-label="Kakshya student home" className="focus-ring rounded-[8px]">
+          <Link to="/auth" aria-label="Kakshya" className="focus-ring rounded-[8px]">
             <BrandMark />
           </Link>
           <Link
-            to="/student"
+            to="/auth/student/login"
             className="focus-ring rounded-[8px] px-2 py-1 text-[11px] font-semibold text-brand hover:bg-brand-soft"
           >
-            Student home
+            Student sign in
           </Link>
         </div>
 
