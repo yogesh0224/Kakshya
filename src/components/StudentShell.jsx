@@ -1,6 +1,5 @@
 import {
   Bell,
-  BookOpen,
   ChevronDown,
   Home,
   Layers3,
