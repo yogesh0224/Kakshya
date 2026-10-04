@@ -11,6 +11,7 @@ const tabs = [
   { label: 'Overview', suffix: '' },
   { label: 'Resources', suffix: '/resources' },
   { label: 'Students', suffix: '/students' },
+  { label: 'Assignments', suffix: '/assignments' },
 ]
 
 function ClassWorkspaceHeader({ item }) {

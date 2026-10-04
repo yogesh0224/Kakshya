@@ -5,6 +5,7 @@ import CreateClassPage from './pages/CreateClassPage'
 import ClassOverviewPage from './pages/ClassOverviewPage'
 import ClassResourcesPage from './pages/ClassResourcesPage'
 import ClassStudentsPage from './pages/ClassStudentsPage'
+import ClassAssignmentsPage from './pages/ClassAssignmentsPage'
 import LibraryPage from './pages/LibraryPage'
 import LivePreflightPage from './pages/LivePreflightPage'
 import LiveTeachingPage from './pages/LiveTeachingPage'
@@ -14,6 +15,8 @@ import StudentClassesPage from './pages/StudentClassesPage'
 import StudentClassPage from './pages/StudentClassPage'
 import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
 import StudentLiveStagePage from './pages/StudentLiveStagePage'
+import StudentAssignmentsPage from './pages/StudentAssignmentsPage'
+import StudentAssignmentSubmissionPage from './pages/StudentAssignmentSubmissionPage'
 
 function App() {
   return (
@@ -25,6 +28,7 @@ function App() {
         <Route path="/classes/:classId" element={<ClassOverviewPage />} />
         <Route path="/classes/:classId/resources" element={<ClassResourcesPage />} />
         <Route path="/classes/:classId/students" element={<ClassStudentsPage />} />
+        <Route path="/classes/:classId/assignments" element={<ClassAssignmentsPage />} />
         <Route path="/library" element={<LibraryPage />} />
         <Route path="/classes/:classId/start" element={<LivePreflightPage />} />
         <Route path="/classes/:classId/live" element={<LiveTeachingPage />} />
@@ -34,6 +38,8 @@ function App() {
         <Route path="/student/classes/:classId" element={<StudentClassPage />} />
         <Route path="/student/classes/:classId/join" element={<StudentLiveJoinPage />} />
         <Route path="/student/classes/:classId/live" element={<StudentLiveStagePage />} />
+        <Route path="/student/assignments" element={<StudentAssignmentsPage />} />
+        <Route path="/student/assignments/:assignmentId" element={<StudentAssignmentSubmissionPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

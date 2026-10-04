@@ -10,11 +10,15 @@ import {
 import { Link, useParams } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
 import { getStudentClass, studentExperience } from '../data/studentExperience'
+import { getAssignmentStudentState, getAssignments } from '../lib/localAssignments'
 
 function StudentClassPage() {
   const { classId } = useParams()
   const item = getStudentClass(classId)
   const isLive = item.state === 'live'
+  const nearestAssignment = getAssignments(classId)
+    .filter((assignment) => !['submitted', 'past'].includes(getAssignmentStudentState(assignment)))
+    .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0]
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
@@ -115,7 +119,7 @@ function StudentClassPage() {
           </div>
         </section>
 
-        {item.assignment ? (
+        {nearestAssignment ? (
           <section className="mt-4 rounded-panel border border-line bg-surface p-4 shadow-panel">
             <div className="flex items-start gap-3">
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-attention-soft text-attention">
@@ -123,12 +127,15 @@ function StudentClassPage() {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-[9.5px] font-semibold uppercase tracking-[0.04em] text-muted">Nearest due</p>
-                <h2 className="mt-1 text-[12px] font-semibold text-ink">{item.assignment.title}</h2>
-                <p className="mt-1 text-[9.5px] text-muted">{item.assignment.due} · {item.assignment.status}</p>
+                <h2 className="mt-1 text-[12px] font-semibold text-ink">{nearestAssignment.title}</h2>
+                <p className="mt-1 text-[9.5px] text-muted">Due {nearestAssignment.dueLabel} · {getAssignmentStudentState(nearestAssignment) === 'draft' ? 'Draft saved' : 'Not submitted'}</p>
               </div>
-              <button type="button" className="focus-ring rounded-[7px] px-2 py-1 text-[10px] font-semibold text-brand hover:bg-brand-soft">
+              <Link
+                to={'/student/assignments/' + nearestAssignment.id}
+                className="focus-ring rounded-[7px] px-2 py-1 text-[10px] font-semibold text-brand hover:bg-brand-soft"
+              >
                 Open
-              </button>
+              </Link>
             </div>
           </section>
         ) : null}
