@@ -179,7 +179,7 @@ function JoinClassPage() {
         </label>
 
         {error ? (
-          <p role="alert" className="auth-state-enter rounded-[8px] border border-danger/15 bg-danger-soft px-3 py-2.5 text-[9.5px] font-medium text-danger">
+          <p role="alert" className="auth-state-enter rounded-[9px] border border-danger/15 bg-danger-soft px-3.5 py-3 text-[13px] font-medium leading-5 text-danger">
             {error}
           </p>
         ) : null}
