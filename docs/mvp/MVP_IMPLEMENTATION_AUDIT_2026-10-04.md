@@ -106,6 +106,12 @@ At audit time the repository had **34 branches**: `main` plus 33 development/ref
 
 After merging PR #30, there are no useful unmerged feature PRs. All important branch work is represented in `main`.
 
+### Cleanup execution
+
+**Completed on 2026-10-04.** The audited branch cleanup ran successfully and the repository now has exactly one branch: `main`.
+
+The one-time cleanup workflow was removed immediately after completion, so no permanent maintenance workflow was added solely for this cleanup.
+
 ### Retention policy
 
 Keep:
@@ -118,7 +124,7 @@ Delete after merge:
 - exploratory branches superseded by the MVP PRD baseline
 - old reference branches whose content already exists in `main`
 
-### Branches safe to delete
+### Branches deleted by this audit
 
 ```text
 codex/resource-reuse
