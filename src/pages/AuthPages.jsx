@@ -7,6 +7,7 @@ import {
   GraduationCap,
   KeyRound,
   Mail,
+  QrCode,
   ShieldCheck,
   UserRound,
   UsersRound,
@@ -148,7 +149,7 @@ export function AuthEntryPage() {
       title="Welcome to Kakshya"
       subtitle="Continue as a teacher or join as a student."
       backTo={null}
-      width="max-w-[560px]"
+      centerHeader
     >
       <div className="space-y-3">
         <Link
@@ -234,12 +235,14 @@ export function TeacherLoginPage() {
 
       <Divider />
 
-      <p className="text-center text-[9.5px] text-muted">
-        New to Kakshya?{' '}
-        <Link to="/auth/teacher/register" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
-          Create account
-        </Link>
-      </p>
+      <p className="mb-2 text-center text-[9px] text-muted">New to Kakshya?</p>
+      <Link
+        to="/auth/teacher/register"
+        className="focus-ring inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-brand/35 bg-white text-[10px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
+      >
+        <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
+        Create a teacher account
+      </Link>
     </AuthShell>
   )
 }
@@ -279,7 +282,7 @@ export function TeacherRegisterPage() {
     <AuthShell
       role="teacher"
       title="Create your teacher account"
-      subtitle="Set up your account to start creating classes and teaching with Kakshya."
+      subtitle="Start teaching with your own classes."
       backTo="/auth/teacher/login"
       backLabel="Back"
     >
@@ -298,7 +301,7 @@ export function TeacherRegisterPage() {
         />
 
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={busy || !name.trim() || !email.trim() || !password}>
+        <PrimaryButton disabled={busy}>
           {busy ? 'Creating account…' : 'Create account'}
         </PrimaryButton>
       </form>
@@ -343,7 +346,7 @@ export function StudentLoginPage() {
     <AuthShell
       role="student"
       title="Student sign in"
-      subtitle="Sign in to access your joined classes and materials."
+      subtitle="Access your classes and saved materials."
       backLabel="Back"
     >
       <form onSubmit={submit} className="space-y-4">
@@ -379,8 +382,8 @@ export function StudentLoginPage() {
         to="/join"
         className="focus-ring inline-flex h-10 w-full items-center justify-center gap-2 rounded-[8px] border border-brand/35 bg-white text-[10px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
       >
-        Join a class instead
-        <ArrowRight size={13.5} strokeWidth={1.9} aria-hidden="true" />
+        <QrCode size={14.5} strokeWidth={1.8} aria-hidden="true" />
+        Join a class with code
       </Link>
     </AuthShell>
   )
@@ -402,7 +405,7 @@ export function ForgotPasswordPage() {
     <AuthShell
       role={role}
       title="Forgot your password?"
-      subtitle="Enter your email address and we’ll send you instructions to reset your password."
+      subtitle="Enter your email and we’ll send you a link to reset your password."
       backTo={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
       backLabel="Back"
     >
@@ -427,7 +430,7 @@ export function ForgotPasswordPage() {
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <Field label="Email address" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
-          <PrimaryButton disabled={!email.trim()}>Send instructions</PrimaryButton>
+          <PrimaryButton>Send reset link</PrimaryButton>
         </form>
       )}
 
