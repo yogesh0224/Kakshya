@@ -16,7 +16,7 @@ import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { formatAppDateLabel, useLocale } from '../lib/localization'
 import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings'
-import { logout } from '../lib/localAuth'
+import { getAuthSession, logout } from '../lib/localAuth'
 
 const navItems = [
   { labelKey: 'nav.home', icon: Home, to: '/student' },
@@ -171,6 +171,8 @@ function StudentShell({ student, dateLabel, children }) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('student'))
   const [profile, setProfile] = useState(() => getUserProfile('student'))
+  const session = getAuthSession()
+  const sessionName = session?.role === 'student' ? session.name : ''
 
   useEffect(() => {
     function handleShortcut(event) {
@@ -204,8 +206,8 @@ function StudentShell({ student, dateLabel, children }) {
         <DesktopRail
           student={{
             ...student,
-            name: profile.name || student.name,
-            initials: (profile.name || student.name)
+            name: sessionName || profile.name || student.name,
+            initials: (sessionName || profile.name || student.name)
               .split(' ')
               .filter(Boolean)
               .slice(0, 2)

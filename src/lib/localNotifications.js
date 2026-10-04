@@ -1,5 +1,7 @@
 import { notificationSeed } from '../data/notificationData'
 import { getPreferences } from './localSettings'
+import { getAuthSession } from './localAuth'
+import { canStudentAccessClass } from './localMemberships'
 
 const STORAGE_KEY = 'kakshya:notifications:v1'
 const EVENT_NAME = 'kakshya:notifications-changed'
@@ -11,15 +13,16 @@ function readState() {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return { teacher: [], student: [] }
     const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object'
-      ? {
-          teacher: Array.isArray(parsed.teacher) ? parsed.teacher : [],
-          student: Array.isArray(parsed.student) ? parsed.student : [],
-        }
-      : { teacher: [], student: [] }
+    return parsed && typeof parsed === 'object' ? parsed : { teacher: [], student: [] }
   } catch {
     return { teacher: [], student: [] }
   }
+}
+
+function notificationScope(role) {
+  if (role !== 'student') return role
+  const session = getAuthSession()
+  return session?.role === 'student' && session.userId ? 'student:' + session.userId : 'student'
 }
 
 function writeState(state) {
@@ -29,11 +32,27 @@ function writeState(state) {
 }
 
 export function getNotifications(role) {
-  const seen = new Set(readState()[role] || [])
+  const scope = notificationScope(role)
+  const state = readState()
+  const legacySeen =
+    role === 'student' &&
+    session?.userId === 'student-aarav' &&
+    !state[scope]
+      ? state.student || []
+      : []
+  const seen = new Set(state[scope] || legacySeen)
   const preferences = getPreferences(role).notifications
+  const session = role === 'student' ? getAuthSession() : null
 
   return (notificationSeed[role] || [])
     .filter((notification) => {
+      if (
+        role === 'student' &&
+        notification.classId &&
+        (!session?.userId || !canStudentAccessClass(session.userId, notification.classId))
+      ) {
+        return false
+      }
       if (['class', 'live'].includes(notification.kind)) return preferences.classReminders
       if (notification.kind === 'assignment') return preferences.assignmentUpdates
       if (notification.kind === 'resource') return preferences.resourceUpdates
@@ -51,15 +70,17 @@ export function getUnreadNotificationCount(role) {
 
 export function markNotificationRead(role, notificationId) {
   const state = readState()
-  const next = new Set(state[role] || [])
+  const scope = notificationScope(role)
+  const next = new Set(state[scope] || [])
   next.add(notificationId)
-  writeState({ ...state, [role]: [...next] })
+  writeState({ ...state, [scope]: [...next] })
 }
 
 export function markAllNotificationsRead(role) {
   const state = readState()
-  const ids = (notificationSeed[role] || []).map((item) => item.id)
-  writeState({ ...state, [role]: ids })
+  const scope = notificationScope(role)
+  const ids = getNotifications(role).map((item) => item.id)
+  writeState({ ...state, [scope]: ids })
 }
 
 export function subscribeToNotificationChanges(listener) {

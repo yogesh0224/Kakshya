@@ -13,9 +13,11 @@ import { getAssignmentStudentState, getAssignments } from '../lib/localAssignmen
 
 function StudentHome() {
   const classes = getStudentClasses()
+  const classIds = new Set(classes.map((item) => item.id))
   const liveClass = classes.find((item) => item.state === 'live')
   const upcoming = classes.find((item) => item.state === 'upcoming')
   const dueAssignment = getAssignments()
+    .filter((assignment) => classIds.has(assignment.classId))
     .filter((assignment) => !['submitted', 'past'].includes(getAssignmentStudentState(assignment)))
     .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0]
   const dueClass = dueAssignment
@@ -31,7 +33,9 @@ function StudentHome() {
       className: item.title,
       time: 'Latest',
     }))
-  const recentUpdates = announcementUpdates.length ? announcementUpdates : studentExperience.recent
+  const allowedClassTitles = new Set(classes.map((item) => item.title))
+  const seededRecent = studentExperience.recent.filter((item) => allowedClassTitles.has(item.className))
+  const recentUpdates = announcementUpdates.length ? announcementUpdates : seededRecent
 
   return (
     <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
@@ -108,8 +112,9 @@ function StudentHome() {
             </Link>
           </div>
 
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-            {classes.slice(0, 4).map((item) => (
+          {classes.length ? (
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+              {classes.slice(0, 4).map((item) => (
               <Link
                 key={item.id}
                 to={'/student/classes/' + item.id}
@@ -128,8 +133,17 @@ function StudentHome() {
                   </div>
                 </div>
               </Link>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="mt-3 rounded-row border border-dashed border-line-strong bg-surface px-5 py-8 text-center">
+              <BookOpen size={24} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
+              <p className="mt-2 text-[12px] font-semibold text-ink">No classes assigned yet</p>
+              <p className="mx-auto mt-1 max-w-[360px] text-[10px] leading-4 text-muted">
+                Classes your teacher adds you to will appear here automatically after you sign in.
+              </p>
+            </div>
+          )}
         </section>
 
         <section className="mt-5 grid gap-3 md:grid-cols-2">
@@ -156,13 +170,17 @@ function StudentHome() {
               <h2 className="text-[13px] font-semibold text-ink">Recent updates</h2>
             </div>
             <div className="mt-2 divide-y divide-line">
-              {recentUpdates.map((item) => (
-                <div key={item.id} className="py-2.5">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
-                  <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
-                  <p className="mt-0.5 text-[9px] text-muted">{item.className} · {item.time}</p>
-                </div>
-              ))}
+              {recentUpdates.length ? (
+                recentUpdates.map((item) => (
+                  <div key={item.id} className="py-2.5">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
+                    <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
+                    <p className="mt-0.5 text-[9px] text-muted">{item.className} · {item.time}</p>
+                  </div>
+                ))
+              ) : (
+                <div className="py-4 text-[10px] text-muted">No class updates yet.</div>
+              )}
             </div>
           </div>
         </section>

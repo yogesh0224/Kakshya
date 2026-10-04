@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
+import { getStudentClasses, studentExperience } from '../data/studentExperience'
 import { getAssignmentStudentState, getAssignments } from '../lib/localAssignments'
 
 const stateCopy = {
@@ -17,11 +17,11 @@ const stateCopy = {
   past: { label: 'Past due', tone: 'bg-danger-soft text-danger' },
 }
 
-function classNameFor(classId) {
-  return studentExperience.classes.find((item) => item.id === classId)?.title || 'Class'
+function classNameFor(classId, classes) {
+  return classes.find((item) => item.id === classId)?.title || 'Class'
 }
 
-function AssignmentCard({ assignment }) {
+function AssignmentCard({ assignment, classes }) {
   const state = getAssignmentStudentState(assignment)
   const copy = stateCopy[state] || stateCopy['not-started']
 
@@ -42,7 +42,7 @@ function AssignmentCard({ assignment }) {
           <span className="truncate text-[11.5px] font-semibold text-ink">{assignment.title}</span>
           <span className={'rounded-full px-2 py-1 text-[8px] font-semibold ' + copy.tone}>{copy.label}</span>
         </span>
-        <span className="mt-0.5 block text-[9.5px] text-muted">{classNameFor(assignment.classId)}</span>
+        <span className="mt-0.5 block text-[9.5px] text-muted">{classNameFor(assignment.classId, classes)}</span>
         <span className="mt-1.5 inline-flex items-center gap-1.5 text-[9px] text-[#42516A]">
           <CalendarClock size={12.5} strokeWidth={1.8} aria-hidden="true" />
           Due {assignment.dueLabel}
@@ -55,7 +55,9 @@ function AssignmentCard({ assignment }) {
 }
 
 function StudentAssignmentsPage() {
-  const assignments = getAssignments()
+  const classes = getStudentClasses()
+  const classIds = new Set(classes.map((item) => item.id))
+  const assignments = getAssignments().filter((assignment) => classIds.has(assignment.classId))
   const grouped = assignments.reduce(
     (groups, assignment) => {
       const state = getAssignmentStudentState(assignment)
@@ -98,7 +100,7 @@ function StudentAssignmentsPage() {
               {items.length ? (
                 <div className="space-y-2">
                   {items.map((assignment) => (
-                    <AssignmentCard key={assignment.id} assignment={assignment} />
+                    <AssignmentCard key={assignment.id} assignment={assignment} classes={classes} />
                   ))}
                 </div>
               ) : (

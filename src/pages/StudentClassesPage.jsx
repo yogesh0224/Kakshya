@@ -26,12 +26,13 @@ function StudentClassesPage() {
             to="/join"
             className="focus-ring inline-flex h-10 items-center justify-center rounded-control border border-brand/20 bg-brand-soft/40 px-4 text-[11px] font-semibold text-brand hover:bg-brand-soft"
           >
-            Join a class
+            Join with code
           </Link>
         </div>
 
-        <div className="mt-5 space-y-2.5">
-          {classes.map((item) => (
+        {classes.length ? (
+          <div className="mt-5 space-y-2.5">
+            {classes.map((item) => (
             <Link
               key={item.id}
               to={'/student/classes/' + item.id}
@@ -60,8 +61,17 @@ function StudentClassesPage() {
 
               <ChevronRight size={17} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
             </Link>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-5 rounded-row border border-dashed border-line-strong bg-surface px-5 py-10 text-center">
+            <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
+            <p className="mt-2 text-[12px] font-semibold text-ink">No classes assigned yet</p>
+            <p className="mx-auto mt-1 max-w-[380px] text-[10px] leading-4 text-muted">
+              Ask your teacher to add you to a class. It will appear here automatically.
+            </p>
+          </div>
+        )}
       </div>
     </StudentShell>
   )
