@@ -76,7 +76,7 @@ Merged branches are not kept as product history; GitHub PRs and the `main` commi
 
 The frontend authentication contract is implemented, but account/session persistence is still local-only until the backend is connected.
 
-Student identity is teacher-provisioned. Adding a student creates a Kakshya username and temporary password and enrolls that student in the selected class; email is not required.
+Student identity is teacher-provisioned. Adding a new student creates a Kakshya username and temporary password and enrolls that student in the selected class; email is not required. Existing student accounts can be reused across additional classes without generating another identity.
 
 `/join` and `/join/:code` remain public entry points for class-code discovery, but a student must sign in with teacher-issued credentials before requesting access. The teacher approves or declines that request.
 
