@@ -7,6 +7,7 @@ This audit reconciles the current `main` branch with the lean MVP source of trut
 - MVP PRD: `docs/mvp/Kakshya_MVP_PRD_v1.0.md`
 - MVP baseline commit: `223756d1` — **docs: add Kakshya MVP PRD reference**
 - Audit head after completing the missing join/announcement slice: `0c92040c`
+- Authentication UX/session slice merged via PR #31: `ab72f988`
 
 The baseline matters because all product implementation work after `223756d1` belongs to the post-MVP-PRD build sequence. Earlier exploratory branches and superseded UI work are not product source-of-truth branches.
 
@@ -55,7 +56,7 @@ The current application also contains several features that the lean MVP PRD exp
 | Weak-network behavior | Partial | Reconnect/degraded-state UI and local teaching-state preservation exist. | Real provider/network integration and browser-level validation. |
 | English + Nepali | Partial | Locale preference, shell/navigation translations, date/numeral behavior and Devanagari support exist. | Full product-string translation coverage and visual QA across all routes. |
 | Accessibility | Partial | Focus states, semantic labels and mobile-target work are present throughout major flows. | Formal WCAG 2.2 AA audit and browser/device matrix. |
-| Authentication | Missing | Current product uses prototype local profiles/settings. | Real teacher/student authentication/session service. |
+| Authentication | Partial | Entry, teacher sign-in/register, returning-student sign-in, forgot/reset states, role sessions, route guards and logout are implemented behind a local auth adapter. Student class join remains public and creates a lightweight student session without requiring email. | Replace local account/session storage with real backend authentication, secure session handling, recovery delivery and server-authoritative identity. |
 | Backend persistence / authorization | Missing | Current prototype intentionally uses localStorage/frontend adapters for several domains. | Production APIs, server state and authoritative permissions. |
 | Real resource processing | Missing | Resource previews and local fixtures support the frontend flow. | Upload service, conversion/render pipeline and protected delivery. |
 | Real live provider / realtime | Missing | Provider-agnostic UX is built. | RTC/provider adapter, presence, stage sync, annotation sync and reconnect transport. |
@@ -97,6 +98,7 @@ Everything below it in the current history is the current product build sequence
 - Notifications/search
 - Settings/localization
 - Join-by-code/link + class announcements
+- Authentication entry/sign-in/register/reset UX, role sessions and protected routes
 
 The authoritative implementation history is therefore the **commit history of `main`**, not retained feature branches.
 
@@ -191,7 +193,7 @@ Do **not** add another broad UI module yet.
 
 The highest-value remaining work is to replace prototype adapters with production seams in this order:
 
-1. authentication + role/session model
+1. replace the local auth adapter with a real authentication/session backend
 2. backend class/membership/announcement persistence
 3. real resource upload/processing/delivery
 4. managed live provider + realtime stage/presence/annotation synchronization
@@ -199,3 +201,23 @@ The highest-value remaining work is to replace prototype adapters with productio
 6. automated critical-journey QA / CI and pilot instrumentation
 
 That sequence tests the real Kakshya idea instead of continuing to widen the UI surface.
+
+
+## Authentication slice validation — 2026-10-04
+
+PR #31 added the authentication UX contract before backend integration.
+
+Validated in the merged implementation:
+
+- public role entry at `/auth`
+- teacher sign in and teacher registration
+- returning-student sign in
+- forgot/reset password prototype states
+- public student join-by-code/link without mandatory email
+- lightweight student session creation after successful class join
+- teacher/student role guards on protected routes
+- intended-route return after sign in
+- teacher/student account menus and sign out
+- frontend production build completed successfully after merge
+
+The auth adapter currently stores prototype accounts and sessions locally. It is deliberately shaped so the backend can replace authentication behavior without redesigning the pages.
