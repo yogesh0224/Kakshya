@@ -22,11 +22,14 @@ import StudentResourcePage from './pages/StudentResourcePage'
 import StudentDownloadsPage from './pages/StudentDownloadsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
+import JoinClassPage from './pages/JoinClassPage'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/join" element={<JoinClassPage />} />
+        <Route path="/join/:code" element={<JoinClassPage />} />
         <Route path="/" element={<TeacherHome />} />
         <Route path="/classes" element={<ClassesPage />} />
         <Route path="/classes/new" element={<CreateClassPage />} />
