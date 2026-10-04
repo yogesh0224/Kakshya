@@ -241,6 +241,7 @@ Teacher adds student
 Additional rules implemented:
 
 - teacher can reset a temporary password and copy updated login details
+- an existing Kakshya student account can be reused across additional classes without creating a second identity
 - teacher can pause or restore a student account
 - class code / invite link is secondary, not an anonymous identity mechanism
 - a signed-in student using a class code creates an access request; the teacher approves or declines it
