@@ -40,6 +40,7 @@ export const notificationSeed = {
   student: [
     {
       id: 's-live',
+      classId: 'dbms-tuition',
       kind: 'live',
       title: 'DBMS Tuition is live now',
       detail: 'Suresh Adhikari started the class on Normalization.',
@@ -49,6 +50,7 @@ export const notificationSeed = {
     },
     {
       id: 's-assignment',
+      classId: 'dbms-tuition',
       kind: 'assignment',
       title: 'Normalization Practice is due tomorrow',
       detail: 'DBMS Tuition · Due 8:00 PM.',
@@ -58,6 +60,7 @@ export const notificationSeed = {
     },
     {
       id: 's-resource',
+      classId: 'dbms-tuition',
       kind: 'resource',
       title: 'ER Diagram (Full).png was shared',
       detail: 'New material in DBMS Tuition.',
@@ -67,6 +70,7 @@ export const notificationSeed = {
     },
     {
       id: 's-announcement',
+      classId: 'web-tech-revision',
       kind: 'announcement',
       title: 'New announcement in Web Tech Revision',
       detail: 'HTML Forms revision material is now available.',
