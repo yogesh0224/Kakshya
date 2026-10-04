@@ -1,0 +1,63 @@
+name: One-time branch cleanup
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/one-time-branch-cleanup.yml
+
+permissions:
+  contents: write
+
+jobs:
+  prune-merged-and-obsolete-branches:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+
+      - name: Delete audited branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          branches=(
+            "codex/resource-reuse"
+            "codex/teacher-today-preflight"
+            "docs/mvp-reference"
+            "docs/mvp-reference-2026-10-03"
+            "fix/classes-blank-screen"
+            "frontend/assignments-v1"
+            "frontend/class-overview-v1"
+            "frontend/class-resources-polish"
+            "frontend/class-resources-v1"
+            "frontend/class-students-v1"
+            "frontend/classes-page-polish"
+            "frontend/classes-page-v1"
+            "frontend/create-class-page-v1"
+            "frontend/create-class-polish"
+            "frontend/library-v1"
+            "frontend/live-annotations-resources-v1"
+            "frontend/live-following-badge-fix"
+            "frontend/live-preflight-v1"
+            "frontend/live-resilience-participation-v1"
+            "frontend/live-teaching-workspace-v1"
+            "frontend/live-workspace-viewport-fix"
+            "frontend/mvp-m1-join-announcements-v1"
+            "frontend/session-persistence-v1"
+            "frontend/settings-localization-v1"
+            "frontend/shared-notifications-search-v1"
+            "frontend/student-experience-v1"
+            "frontend/student-live-mobile-layout-fix"
+            "frontend/student-offline-bytes-v1"
+            "frontend/student-resources-offline-v1"
+            "frontend/teacher-home-polish"
+            "frontend/teacher-home-reference-rebuild"
+            "frontend/teacher-home-v1"
+            "redesign/home-v2"
+          )
+
+          for branch in "${branches[@]}"; do
+            echo "Deleting $branch"
+            git push origin --delete "$branch" || echo "Already absent or not deletable: $branch"
+          done
