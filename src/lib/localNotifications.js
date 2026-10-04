@@ -34,7 +34,12 @@ function writeState(state) {
 export function getNotifications(role) {
   const scope = notificationScope(role)
   const state = readState()
-  const legacySeen = role === 'student' && !state[scope] ? state.student || [] : []
+  const legacySeen =
+    role === 'student' &&
+    session?.userId === 'student-aarav' &&
+    !state[scope]
+      ? state.student || []
+      : []
   const seen = new Set(state[scope] || legacySeen)
   const preferences = getPreferences(role).notifications
   const session = role === 'student' ? getAuthSession() : null
