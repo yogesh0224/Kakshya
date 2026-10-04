@@ -49,9 +49,23 @@ export function createAssignment(input) {
   return assignment
 }
 
+const seedSubmissions = {
+  [STUDENT_ID + ':html-forms-reflection']: {
+    id: 'submission-html-forms-reflection',
+    assignmentId: 'html-forms-reflection',
+    studentId: STUDENT_ID,
+    state: 'submitted',
+    text: 'Client-side validation improves feedback, but it should never replace server validation.',
+    files: [],
+    updatedAt: '2026-09-30T17:32:00',
+    submittedAt: '2026-09-30T17:32:00',
+  },
+}
+
 function readSubmissions() {
-  const stored = readJson(SUBMISSIONS_KEY, {})
-  return stored && typeof stored === 'object' ? stored : {}
+  const stored = readJson(SUBMISSIONS_KEY, null)
+  if (!stored || typeof stored !== 'object') return seedSubmissions
+  return stored
 }
 
 export function getStudentSubmission(assignmentId) {
