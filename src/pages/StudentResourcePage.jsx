@@ -14,7 +14,6 @@ import StudentShell from '../components/StudentShell'
 import { getStudentResource, studentExperience } from '../data/studentExperience'
 import {
   downloadResource,
-  formatBytes,
   getDownloadState,
   removeResourceDownload,
 } from '../lib/localDownloads'
