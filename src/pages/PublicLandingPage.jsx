@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import '@fontsource/manrope/400.css'
 import '@fontsource/manrope/500.css'
 import '@fontsource/manrope/600.css'
@@ -54,6 +54,33 @@ const studentItems = [
 
 function toneClass(tone) {
   return `landing-v5-tone-${tone}`
+}
+
+function useLandingMotion() {
+  useEffect(() => {
+    const nodes = Array.from(document.querySelectorAll('[data-landing-motion]'))
+    if (!nodes.length) return undefined
+
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduced || !('IntersectionObserver' in window)) {
+      nodes.forEach((node) => node.classList.add('is-visible'))
+      return undefined
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return
+          entry.target.classList.add('is-visible')
+          observer.unobserve(entry.target)
+        })
+      },
+      { threshold: 0.16, rootMargin: '0px 0px -48px 0px' },
+    )
+
+    nodes.forEach((node) => observer.observe(node))
+    return () => observer.disconnect()
+  }, [])
 }
 
 function LandingHeader({ signedIn, workspaceHref }) {
@@ -149,7 +176,7 @@ function HeroVisuals() {
 
 function FeatureStrip() {
   return (
-    <div className="landing-v5-feature-strip">
+    <div data-landing-motion className="landing-v5-feature-strip landing-v5-motion">
       {features.map(({ label, icon: Icon, tone }) => (
         <div className="landing-v5-feature" key={label}>
           <span className={`landing-v5-feature-icon ${toneClass(tone)}`}>
@@ -163,9 +190,13 @@ function FeatureStrip() {
   )
 }
 
-function StepCard({ number, label, icon: Icon, tone }) {
+function StepCard({ number, label, icon: Icon, tone, delay = 0 }) {
   return (
-    <article className="landing-v5-step">
+    <article
+      data-landing-motion
+      className="landing-v5-step landing-v5-motion"
+      style={{ '--landing-motion-delay': `${delay}ms` }}
+    >
       <span className={`landing-v5-step-number ${toneClass(tone)}`}>{number}</span>
       <span className={`landing-v5-step-icon ${toneClass(tone)}`}>
         <Icon size={25} strokeWidth={1.9} aria-hidden="true" />
@@ -197,6 +228,8 @@ function ActionGrid({ items }) {
 }
 
 function PublicLandingPage() {
+  useLandingMotion()
+
   const session = getAuthSession()
   const signedIn = Boolean(session)
   const workspaceHref = session?.role === 'student' ? '/student' : '/app'
@@ -249,14 +282,16 @@ function PublicLandingPage() {
 
         <section id="how-it-works" className="landing-v5-section landing-v5-how scroll-mt-20">
           <div className="landing-v5-shell">
-            <div className="landing-v5-section-heading">
+            <div data-landing-motion className="landing-v5-section-heading landing-v5-motion">
               <p className="landing-v5-kicker">How Kakshya works</p>
               <h2>Prepare. Teach. Continue.</h2>
               <p>One simple rhythm for every class.</p>
             </div>
 
             <div className="landing-v5-steps">
-              {steps.map((step) => <StepCard key={step.label} {...step} />)}
+              {steps.map((step, index) => (
+                <StepCard key={step.label} {...step} delay={index * 90} />
+              ))}
             </div>
           </div>
         </section>
@@ -265,7 +300,8 @@ function PublicLandingPage() {
           <div className="landing-v5-shell landing-v5-role-grid">
             <article
               id="teachers"
-              className="landing-v5-role-card landing-v5-role-teacher scroll-mt-20"
+              data-landing-motion
+              className="landing-v5-role-card landing-v5-role-teacher landing-v5-motion scroll-mt-20"
             >
               <p className="landing-v5-kicker">For teachers</p>
               <h2>Create. Teach. Share.</h2>
@@ -278,7 +314,9 @@ function PublicLandingPage() {
 
             <article
               id="students"
-              className="landing-v5-role-card landing-v5-role-student scroll-mt-20"
+              data-landing-motion
+              className="landing-v5-role-card landing-v5-role-student landing-v5-motion scroll-mt-20"
+              style={{ '--landing-motion-delay': '90ms' }}
             >
               <p className="landing-v5-kicker landing-v5-kicker-green">For students</p>
               <h2>Join. Follow. Continue.</h2>
@@ -292,7 +330,7 @@ function PublicLandingPage() {
         </section>
 
         <section className="landing-v5-commitment">
-          <div className="landing-v5-shell">
+          <div data-landing-motion className="landing-v5-shell landing-v5-motion">
             <p className="landing-v5-kicker">Built with care</p>
             <div className="landing-v5-commitment-row">
               <div>
