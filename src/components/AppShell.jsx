@@ -32,35 +32,24 @@ function Sidebar({ t }) {
       </div>
 
       <nav aria-label="Primary navigation" className="space-y-1 px-3 pt-3">
-        {navItems.map(({ labelKey, icon: Icon, to }) =>
-          to ? (
-            <NavLink
-              key={labelKey}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                [
-                  'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
-                  isActive
-                    ? 'bg-brand-soft text-brand'
-                    : 'text-[#44516B] hover:bg-subtle hover:text-ink',
-                ].join(' ')
-              }
-            >
-              <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
-              <span>{t(labelKey)}</span>
-            </NavLink>
-          ) : (
-            <button
-              key={label}
-              type="button"
-              className="ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium text-[#44516B] hover:bg-subtle hover:text-ink"
-            >
-              <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ),
-        )}
+        {navItems.map(({ labelKey, icon: Icon, to }) => (
+          <NavLink
+            key={labelKey}
+            to={to}
+            end={to === '/'}
+            className={({ isActive }) =>
+              [
+                'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
+                isActive
+                  ? 'bg-brand-soft text-brand'
+                  : 'text-[#44516B] hover:bg-subtle hover:text-ink',
+              ].join(' ')
+            }
+          >
+            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+            <span>{t(labelKey)}</span>
+          </NavLink>
+        ))}
       </nav>
 
       <div className="mt-auto px-6 pb-6 text-[11px] leading-[17px] text-muted">
