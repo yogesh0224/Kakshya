@@ -1,6 +1,7 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from './BrandMark'
+import AuthTypewriterTitle from './AuthTypewriterTitle'
 import { getLocaleSettings, saveLocaleSettings } from '../lib/localSettings'
 import { useState } from 'react'
 
@@ -12,7 +13,6 @@ function AuthShell({
   backLabel = 'Back',
   role = 'teacher',
   width = 'max-w-[520px]',
-  centerHeader = false,
 }) {
   const [language, setLanguage] = useState(() => getLocaleSettings(role).language)
 
@@ -59,10 +59,10 @@ function AuthShell({
             </Link>
           ) : null}
 
-          <div className={'auth-heading ' + (centerHeader ? 'text-center' : '')}>
-            <h1 className="auth-title text-[32px] font-semibold leading-[1.08] tracking-[-0.04em] text-ink sm:text-[36px]">{title}</h1>
+          <div className="auth-heading text-center">
+            <AuthTypewriterTitle text={title} />
             {subtitle ? (
-              <p className={'auth-subtitle mt-3 text-[14px] leading-[1.6] text-muted ' + (centerHeader ? 'mx-auto max-w-[350px]' : 'max-w-[390px]')}>{subtitle}</p>
+              <p className="auth-subtitle mx-auto mt-3 max-w-[360px] text-[14px] leading-[1.6] text-muted">{subtitle}</p>
             ) : null}
           </div>
 
