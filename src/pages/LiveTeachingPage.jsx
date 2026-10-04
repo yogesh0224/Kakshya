@@ -128,7 +128,7 @@ function LiveTopBar({ item, elapsed, participantCount, totalStudents, onEnd }) {
   )
 }
 
-function DeskRail({ resources, activeId, onSelect, onWhiteboard, onAddResource, mode }) {
+function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAddResource, mode }) {
   return (
     <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
       <div className="shrink-0 pb-3">
@@ -166,7 +166,7 @@ function DeskRail({ resources, activeId, onSelect, onWhiteboard, onAddResource, 
                   <span className="block truncate text-[10.5px] font-semibold text-white">{resource.name}</span>
                   <span className="mt-1 block text-[8.8px] text-[#98A2B3]">
                     {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : 'PDF'}
-                    {resource.total > 1 ? ' · ' + resource.position + '/' + resource.total : ''}
+                    {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
                   </span>
                 </span>
                 <span className="text-[9px] text-[#667085]">{index + 1}</span>
@@ -331,6 +331,27 @@ function WhiteboardStage() {
   )
 }
 
+function LinkStage({ resource }) {
+  return (
+    <div className="mx-auto flex min-h-[460px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
+      <div className="max-w-[460px] text-center">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
+        <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">External teaching resource</p>
+        <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
+        <p className="mt-2 text-[10.5px] leading-[17px] text-[#475467]">
+          This reference was added from your Library. Kakshya keeps the class stage stable while the external source is opened separately.
+        </p>
+        <button
+          type="button"
+          className="focus-ring mt-5 h-10 rounded-control bg-brand px-5 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+        >
+          Open reference
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function ScreenShareStage() {
   return (
     <div className="mx-auto flex h-full min-h-[520px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_20px_60px_rgba(16,24,40,0.22)]">
@@ -382,6 +403,11 @@ function AnnotationLayer({
 
     if (tool === 'pointer') {
       setPointer(point)
+      return
+    }
+
+    if (tool === 'eraser' && event.buttons === 1) {
+      onEraseAt(point)
       return
     }
 
@@ -883,6 +909,7 @@ function LiveTeachingPage() {
         <div className="grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_292px]">
         <DeskRail
           resources={resources}
+          positions={positions}
           activeId={activeId}
           onSelect={selectResource}
           onWhiteboard={() => setMode('whiteboard')}
@@ -927,6 +954,8 @@ function LiveTeachingPage() {
               <SlidesStage resource={activeResource} page={page} />
             ) : activeResource?.kind === 'image' ? (
               <ImageStage resource={activeResource} />
+            ) : activeResource?.kind === 'link' ? (
+              <LinkStage resource={activeResource} />
             ) : (
               <PdfStage resource={activeResource} page={page} />
             )}
