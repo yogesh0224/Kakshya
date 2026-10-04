@@ -21,6 +21,7 @@ import StudentClassResourcesPage from './pages/StudentClassResourcesPage'
 import StudentResourcePage from './pages/StudentResourcePage'
 import StudentDownloadsPage from './pages/StudentDownloadsPage'
 import NotificationsPage from './pages/NotificationsPage'
+import SettingsPage from './pages/SettingsPage'
 
 function App() {
   return (
@@ -48,7 +49,15 @@ function App() {
         <Route path="/student/resources/:resourceId" element={<StudentResourcePage />} />
         <Route path="/student/downloads" element={<StudentDownloadsPage />} />
         <Route path="/notifications" element={<NotificationsPage role="teacher" />} />
+        <Route path="/settings" element={<Navigate to="/settings/profile" replace />} />
+        <Route path="/settings/profile" element={<SettingsPage role="teacher" section="profile" />} />
+        <Route path="/settings/preferences" element={<SettingsPage role="teacher" section="preferences" />} />
+        <Route path="/settings/language" element={<SettingsPage role="teacher" section="language" />} />
         <Route path="/student/notifications" element={<NotificationsPage role="student" />} />
+        <Route path="/student/settings" element={<Navigate to="/student/settings/profile" replace />} />
+        <Route path="/student/settings/profile" element={<SettingsPage role="student" section="profile" />} />
+        <Route path="/student/settings/preferences" element={<SettingsPage role="student" section="preferences" />} />
+        <Route path="/student/settings/language" element={<SettingsPage role="student" section="language" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
