@@ -421,10 +421,10 @@ export function ForgotPasswordPage() {
 
           <Link
             to="/auth/reset-password"
-            className="focus-ring auth-primary mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring auth-primary mt-4 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand text-[15px] font-semibold text-white hover:bg-brand-strong"
           >
             Continue
-            <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
+            <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
           </Link>
         </div>
       ) : (
@@ -486,10 +486,10 @@ export function ResetPasswordPage() {
       >
         <Link
           to="/auth/forgot-password"
-          className="focus-ring auth-primary inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] bg-brand text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+          className="focus-ring auth-primary inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand text-[15px] font-semibold text-white hover:bg-brand-strong"
         >
           Request new reset
-          <ArrowRight size={14.5} strokeWidth={2} aria-hidden="true" />
+          <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
         </Link>
       </AuthShell>
     )
