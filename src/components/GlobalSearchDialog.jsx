@@ -33,9 +33,7 @@ function buildTeacherItems() {
     icon: BookOpen,
   }))
 
-  const assignmentItems = getAssignments()
-    .filter((item) => classIds.has(item.classId))
-    .map((item) => ({
+  const assignmentItems = getAssignments().map((item) => ({
     id: 'assignment-' + item.id,
     type: 'Assignment',
     title: item.title,
@@ -73,7 +71,9 @@ function buildStudentItems() {
       })),
   )
 
-  const assignmentItems = getAssignments().map((item) => ({
+  const assignmentItems = getAssignments()
+    .filter((item) => classIds.has(item.classId))
+    .map((item) => ({
     id: 'student-assignment-' + item.id,
     type: 'Task',
     title: item.title,
