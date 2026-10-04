@@ -1,0 +1,152 @@
+import {
+  ArrowRight,
+  BookOpen,
+  Clock3,
+  FileText,
+  Radio,
+  UsersRound,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import StudentShell from '../components/StudentShell'
+import { studentExperience } from '../data/studentExperience'
+
+function StudentHome() {
+  const liveClass = studentExperience.classes.find((item) => item.state === 'live')
+  const upcoming = studentExperience.classes.find((item) => item.state === 'upcoming')
+
+  return (
+    <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
+      <div className="mx-auto max-w-[980px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
+        <div>
+          <p className="text-[10.5px] font-medium text-muted">Your day</p>
+          <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">
+            What’s happening now
+          </h1>
+          <p className="mt-1 text-[11px] leading-5 text-muted">Live class first, then what comes next.</p>
+        </div>
+
+        {liveClass ? (
+          <section className="mt-5 overflow-hidden rounded-panel border border-success/25 bg-surface shadow-panel">
+            <div className="flex items-center justify-between gap-3 border-b border-success/20 bg-success-soft px-4 py-3">
+              <div className="flex items-center gap-2">
+                <Radio size={17} strokeWidth={1.9} className="text-success" aria-hidden="true" />
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-success-strong">Live now</p>
+              </div>
+              <span className="rounded-full bg-success px-2.5 py-1 text-[9px] font-semibold text-white">In progress</span>
+            </div>
+
+            <div className="p-4 sm:p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-ink">{liveClass.title}</h2>
+                  <p className="mt-1 text-[11px] text-[#42516A]">{liveClass.subject}</p>
+                  <p className="mt-2 text-[10px] text-muted">
+                    {liveClass.teacher} · {liveClass.liveTopic} · {liveClass.liveStarted}
+                  </p>
+                </div>
+
+                <Link
+                  to={'/student/classes/' + liveClass.id + '/join'}
+                  className="focus-ring inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-control bg-success px-5 text-[12px] font-semibold text-white shadow-start hover:bg-success-strong"
+                >
+                  Join live class
+                  <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+                </Link>
+              </div>
+            </div>
+          </section>
+        ) : null}
+
+        {upcoming ? (
+          <section className="mt-4 rounded-panel border border-line bg-surface p-4 shadow-panel sm:p-5">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+                <Clock3 size={18} strokeWidth={1.8} aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9.5px] font-semibold uppercase tracking-[0.05em] text-muted">Up next</p>
+                <h2 className="mt-1 text-[15px] font-semibold text-ink">{upcoming.title}</h2>
+                <p className="mt-1 text-[10px] text-muted">{upcoming.nextLabel} · {upcoming.nextTopic}</p>
+              </div>
+              <Link
+                to={'/student/classes/' + upcoming.id}
+                className="focus-ring rounded-[7px] px-2 py-1 text-[10px] font-semibold text-brand hover:bg-brand-soft"
+              >
+                Open
+              </Link>
+            </div>
+          </section>
+        ) : null}
+
+        <section className="mt-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-[15px] font-semibold text-ink">Your classes</h2>
+              <p className="mt-0.5 text-[9.8px] text-muted">Teacher and current context first.</p>
+            </div>
+            <Link to="/student/classes" className="focus-ring rounded-[7px] px-2 py-1 text-[10px] font-semibold text-brand hover:bg-brand-soft">
+              View all
+            </Link>
+          </div>
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+            {studentExperience.classes.slice(0, 4).map((item) => (
+              <Link
+                key={item.id}
+                to={'/student/classes/' + item.id}
+                className="focus-ring rounded-row border border-line bg-surface p-4 shadow-panel hover:border-brand/20 hover:bg-subtle"
+              >
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+                    <BookOpen size={18} strokeWidth={1.8} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[12px] font-semibold text-ink">{item.title}</p>
+                    <p className="mt-0.5 truncate text-[9.8px] text-muted">{item.teacher}</p>
+                    <p className="mt-2 text-[9.8px] text-[#42516A]">
+                      {item.state === 'live' ? 'Live now' : item.nextLabel}
+                    </p>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-5 grid gap-3 md:grid-cols-2">
+          {liveClass?.assignment ? (
+            <div className="rounded-panel border border-line bg-surface p-4 shadow-panel">
+              <div className="flex items-center gap-2">
+                <FileText size={17} strokeWidth={1.8} className="text-attention" aria-hidden="true" />
+                <h2 className="text-[13px] font-semibold text-ink">Due soon</h2>
+              </div>
+              <p className="mt-3 text-[11.5px] font-semibold text-ink">{liveClass.assignment.title}</p>
+              <p className="mt-1 text-[9.8px] text-muted">{liveClass.title} · {liveClass.assignment.due}</p>
+              <button type="button" className="focus-ring mt-3 h-9 rounded-control border border-line px-3 text-[10px] font-semibold text-brand hover:bg-subtle">
+                Open assignment
+              </button>
+            </div>
+          ) : null}
+
+          <div className="rounded-panel border border-line bg-surface p-4 shadow-panel">
+            <div className="flex items-center gap-2">
+              <UsersRound size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
+              <h2 className="text-[13px] font-semibold text-ink">Recent updates</h2>
+            </div>
+            <div className="mt-2 divide-y divide-line">
+              {studentExperience.recent.map((item) => (
+                <div key={item.id} className="py-2.5">
+                  <p className="text-[9px] font-semibold uppercase tracking-[0.04em] text-muted">{item.label}</p>
+                  <p className="mt-1 text-[10.5px] font-medium text-ink">{item.title}</p>
+                  <p className="mt-0.5 text-[9px] text-muted">{item.className} · {item.time}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    </StudentShell>
+  )
+}
+
+export default StudentHome
