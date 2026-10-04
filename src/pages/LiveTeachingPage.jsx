@@ -532,17 +532,25 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
         <p className="truncate text-[10.5px] font-semibold text-ink">
           {mode === 'whiteboard' ? 'Whiteboard' : mode === 'screen' ? 'Screen Share' : resource?.name}
         </p>
-        <p className="mt-0.5 text-[8.8px] text-muted">
-          {mode === 'resource' && resource
-            ? resource.kind === 'slides'
-              ? 'Slide ' + page + ' of ' + resource.total
-              : resource.kind === 'pdf'
-                ? 'Page ' + page + ' of ' + resource.total
-                : 'Image'
-            : mode === 'whiteboard'
-              ? 'Live whiteboard'
-              : 'External source'}
-        </p>
+        <div className="mt-0.5 flex min-w-0 items-center gap-2">
+          <p className="truncate text-[8.8px] text-muted">
+            {mode === 'resource' && resource
+              ? resource.kind === 'slides'
+                ? 'Slide ' + page + ' of ' + resource.total
+                : resource.kind === 'pdf'
+                  ? 'Page ' + page + ' of ' + resource.total
+                  : resource.kind === 'link'
+                    ? 'External reference'
+                    : 'Image'
+              : mode === 'whiteboard'
+                ? 'Live whiteboard'
+                : 'External source'}
+          </p>
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2 py-0.5 text-[8.5px] font-semibold text-success-strong md:inline-flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-success" />
+            Students following
+          </span>
+        </div>
       </div>
 
       <div className="hidden items-center gap-1.5 sm:flex">
@@ -931,11 +939,6 @@ function LiveTeachingPage() {
           />
 
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
-            <div className="absolute left-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-white/95 px-2.5 py-1 text-[8.8px] font-semibold text-success-strong shadow-sm">
-              <span className="h-1.5 w-1.5 rounded-full bg-success" />
-              Students following
-            </div>
-
             {mode !== 'screen' ? (
               <AnnotationLayer
                 tool={activeTool}
