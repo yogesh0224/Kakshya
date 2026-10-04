@@ -29,7 +29,7 @@ function AuthShell({
             <BrandMark />
           </Link>
 
-          <div className="flex items-center gap-2 text-[9px] font-semibold">
+          <div className="auth-language flex items-center gap-2 text-[13px] font-semibold">
             <button
               type="button"
               onClick={() => chooseLanguage('en')}
@@ -52,21 +52,21 @@ function AuthShell({
           {backTo ? (
             <Link
               to={backTo}
-              className="focus-ring mb-5 inline-flex w-fit items-center gap-1.5 rounded-[7px] px-1 py-1 text-[9px] font-medium text-muted transition-colors hover:text-brand"
+              className="auth-back focus-ring mb-6 inline-flex w-fit items-center gap-2 rounded-[7px] px-1 py-1 text-[13px] font-medium text-muted transition-colors hover:text-brand"
             >
-              <ArrowLeft size={13} strokeWidth={1.8} aria-hidden="true" />
+              <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
               {backLabel}
             </Link>
           ) : null}
 
-          <div className={centerHeader ? 'text-center' : ''}>
-            <h1 className="text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">{title}</h1>
+          <div className={'auth-heading ' + (centerHeader ? 'text-center' : '')}>
+            <h1 className="auth-title text-[32px] font-semibold leading-[1.08] tracking-[-0.04em] text-ink sm:text-[36px]">{title}</h1>
             {subtitle ? (
-              <p className={'mt-2 text-[10.5px] leading-[17px] text-muted ' + (centerHeader ? 'mx-auto max-w-[340px]' : 'max-w-[390px]')}>{subtitle}</p>
+              <p className={'auth-subtitle mt-3 text-[14px] leading-[1.6] text-muted ' + (centerHeader ? 'mx-auto max-w-[350px]' : 'max-w-[390px]')}>{subtitle}</p>
             ) : null}
           </div>
 
-          <div className="mt-6">{children}</div>
+          <div className="auth-content mt-8">{children}</div>
         </div>
       </section>
     </main>
