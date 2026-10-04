@@ -8,6 +8,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useState } from 'react'
 import { getStudentClass } from '../data/studentExperience'
+import { getPreferences } from '../lib/localSettings'
 
 function DeviceToggle({ icon: Icon, title, enabled, onToggle, optional = false }) {
   return (
@@ -39,8 +40,9 @@ function StudentLiveJoinPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
   const item = getStudentClass(classId)
-  const [microphone, setMicrophone] = useState(true)
-  const [camera, setCamera] = useState(false)
+  const liveDefaults = getPreferences('student').live
+  const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
+  const [camera, setCamera] = useState(liveDefaults.cameraOn)
   const [joining, setJoining] = useState(false)
   const isLive = item.state === 'live'
 

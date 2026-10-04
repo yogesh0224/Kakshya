@@ -18,6 +18,7 @@ import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { getLatestClassSession } from '../lib/localSessions'
+import { getPreferences } from '../lib/localSettings'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const fallbackResources = [
@@ -163,6 +164,7 @@ function LivePreflightPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
   const item = resolveClassWorkspace(classId)
+  const liveDefaults = useMemo(() => getPreferences('teacher').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const classSummary = useMemo(
     () => classesPage.classes.find((entry) => entry.id === classId),
@@ -192,8 +194,8 @@ function LivePreflightPage() {
     : fallbackResources
 
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
-  const [microphone, setMicrophone] = useState(true)
-  const [camera, setCamera] = useState(true)
+  const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
+  const [camera, setCamera] = useState(liveDefaults.cameraOn)
   const [selectedResources, setSelectedResources] = useState(() => {
     const availableIds = new Set(resources.map((resource) => resource.id))
     const previous = (latestSession?.usedResourceIds || []).filter((resourceId) => availableIds.has(resourceId))

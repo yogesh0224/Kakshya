@@ -18,6 +18,7 @@ import {
   markNotificationRead,
   subscribeToNotificationChanges,
 } from '../lib/localNotifications'
+import { subscribeToSettingsChanges } from '../lib/localSettings'
 
 const iconMap = {
   students: UsersRound,
@@ -35,7 +36,16 @@ function NotificationsPage({ role = 'teacher' }) {
 
   useEffect(() => {
     setItems(getNotifications(role))
-    return subscribeToNotificationChanges(() => setItems(getNotifications(role)))
+    const refresh = () => setItems(getNotifications(role))
+    const unsubscribeNotifications = subscribeToNotificationChanges(refresh)
+    const unsubscribeSettings = subscribeToSettingsChanges((event) => {
+      if (!event.detail?.role || event.detail.role === role) refresh()
+    })
+
+    return () => {
+      unsubscribeNotifications()
+      unsubscribeSettings()
+    }
   }, [role])
 
   const visible = useMemo(
