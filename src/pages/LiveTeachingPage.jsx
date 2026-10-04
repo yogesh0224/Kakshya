@@ -1,0 +1,669 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Database,
+  EllipsisVertical,
+  FileText,
+  Laptop,
+  Mic,
+  Presentation,
+  UsersRound,
+  Video,
+  Wifi,
+} from 'lucide-react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { classOverviewData } from '../data/classOverview'
+import { resolveClassWorkspace } from '../lib/classWorkspace'
+
+const participantSeed = [
+  { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
+  { id: 'pratiksha', name: 'Pratiksha Karki', initials: 'PK', status: 'online' },
+  { id: 'roshan', name: 'Roshan Maharjan', initials: 'RM', status: 'online', hand: true },
+  { id: 'nisha', name: 'Nisha Shrestha', initials: 'NS', status: 'online' },
+  { id: 'kriti', name: 'Kriti Verma', initials: 'KV', status: 'online' },
+  { id: 'sabin', name: 'Sabin Thapa', initials: 'ST', status: 'online' },
+  { id: 'aayush', name: 'Aayush K.C.', initials: 'AK', status: 'online' },
+  { id: 'manisha', name: 'Manisha Gurung', initials: 'MG', status: 'online' },
+]
+
+const questionSeed = [
+  { id: 'q1', name: 'Roshan Maharjan', question: 'Can you explain why 2NF still allows transitive dependency?', time: '1 min ago' },
+  { id: 'q2', name: 'Pratiksha Karki', question: 'Will this example be available in the notes after class?', time: '3 min ago' },
+]
+
+function formatDuration(seconds) {
+  const minutes = Math.floor(seconds / 60)
+  const remaining = seconds % 60
+  return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
+}
+
+function buildResources(item) {
+  const source = classOverviewData[item.id]?.resources || item.resources || []
+
+  if (!source.length) {
+    return [
+      { id: 'notes', name: 'Class Notes.pdf', kind: 'pdf', position: 1, total: 24 },
+      { id: 'slides', name: 'Teaching Slides.pptx', kind: 'slides', position: 1, total: 18 },
+    ]
+  }
+
+  return source.map((resource) => {
+    if (resource.type === 'slides') {
+      return { ...resource, kind: 'slides', position: resource.id === 'normalization-slides' ? 14 : 1, total: 28 }
+    }
+    if (resource.type === 'image') {
+      return { ...resource, kind: 'image', position: 1, total: 1 }
+    }
+    return { ...resource, kind: 'pdf', position: resource.id === 'dbms-notes' ? 14 : 1, total: 42 }
+  })
+}
+
+function LiveTopBar({ item, elapsed, participantCount, onEnd }) {
+  return (
+    <header className="flex h-[64px] items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand text-white">
+          <Database size={18} strokeWidth={1.9} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-danger px-2 py-0.5 text-[9px] font-semibold tracking-[0.04em]">LIVE</span>
+            <h1 className="truncate text-[13px] font-semibold">{item.name}</h1>
+          </div>
+          <p className="mt-0.5 truncate text-[9.5px] text-[#98A2B3]">{item.subject}</p>
+        </div>
+      </div>
+
+      <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[9.5px] font-medium text-[#D0D5DD] sm:inline-flex">
+          <Wifi size={13} strokeWidth={1.9} className="text-success" aria-hidden="true" />
+          Stable
+        </span>
+        <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[9.5px] font-medium text-[#D0D5DD] md:inline-flex">
+          <UsersRound size={13} strokeWidth={1.9} aria-hidden="true" />
+          {participantCount} students
+        </span>
+        <span className="min-w-[58px] text-center text-[11px] font-semibold tabular-nums text-white">{formatDuration(elapsed)}</span>
+        <button
+          type="button"
+          onClick={onEnd}
+          className="focus-ring h-9 rounded-control bg-danger px-3 text-[10.5px] font-semibold text-white hover:bg-danger-strong"
+        >
+          End Class
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function DeskRail({ resources, activeId, onSelect, onWhiteboard, mode }) {
+  return (
+    <aside className="hidden border-r border-white/10 bg-[#101828] p-3 text-white lg:block">
+      <div className="mb-3">
+        <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Today’s Desk</p>
+        <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">Prepared teaching material</p>
+      </div>
+
+      <div className="space-y-2">
+        {resources.map((resource, index) => {
+          const active = mode === 'resource' && activeId === resource.id
+          return (
+            <button
+              key={resource.id}
+              type="button"
+              onClick={() => onSelect(resource.id)}
+              className={
+                'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
+                (active
+                  ? 'border-brand/50 bg-brand/15'
+                  : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
+              }
+            >
+              <div className="flex items-start gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+                  {resource.kind === 'slides' ? (
+                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
+                  ) : resource.kind === 'image' ? (
+                    <span className="text-[15px]" aria-hidden="true">▧</span>
+                  ) : (
+                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[10.5px] font-semibold text-white">{resource.name}</span>
+                  <span className="mt-1 block text-[8.8px] text-[#98A2B3]">
+                    {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : 'PDF'}
+                    {resource.total > 1 ? ' · ' + resource.position + '/' + resource.total : ''}
+                  </span>
+                </span>
+                <span className="text-[9px] text-[#667085]">{index + 1}</span>
+              </div>
+            </button>
+          )
+        })}
+
+        <button
+          type="button"
+          onClick={onWhiteboard}
+          className={
+            'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
+            (mode === 'whiteboard'
+              ? 'border-brand/50 bg-brand/15'
+              : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
+          }
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+              <span className="text-[16px]" aria-hidden="true">✎</span>
+            </span>
+            <span>
+              <span className="block text-[10.5px] font-semibold text-white">Whiteboard</span>
+              <span className="mt-1 block text-[8.8px] text-[#98A2B3]">Blank teaching canvas</span>
+            </span>
+          </div>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        className="focus-ring mt-3 h-9 w-full rounded-control border border-dashed border-white/15 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
+      >
+        + Add resource
+      </button>
+    </aside>
+  )
+}
+
+function PdfStage({ resource, page }) {
+  return (
+    <div className="mx-auto w-full max-w-[720px] rounded-[6px] bg-white px-8 py-7 shadow-[0_20px_60px_rgba(16,24,40,0.18)] sm:px-12 sm:py-10">
+      <p className="text-[8.5px] font-medium uppercase tracking-[0.08em] text-muted">Database Management Systems</p>
+      <h2 className="mt-3 text-[22px] font-semibold tracking-[-0.03em] text-ink">2.3 Normalization</h2>
+      <p className="mt-2 text-[10.5px] leading-[18px] text-[#475467]">
+        Normalization organizes attributes and relationships so the database avoids unnecessary duplication while preserving meaningful dependencies.
+      </p>
+
+      <div className="mt-6 rounded-[10px] border border-brand/15 bg-brand-soft/45 p-4">
+        <p className="text-[10px] font-semibold text-brand">Functional dependency</p>
+        <p className="mt-1 text-[10px] leading-[17px] text-[#34415B]">
+          If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
+        </p>
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        {[
+          ['1NF', 'Atomic values'],
+          ['2NF', 'No partial dependency'],
+          ['3NF', 'No transitive dependency'],
+        ].map(([title, detail]) => (
+          <div key={title} className="rounded-[9px] border border-line bg-[#FCFDFE] p-3">
+            <p className="text-[13px] font-semibold text-ink">{title}</p>
+            <p className="mt-1 text-[9.5px] leading-[15px] text-muted">{detail}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-8 flex items-center justify-between border-t border-line pt-3 text-[8.5px] text-muted">
+        <span>{resource.name}</span>
+        <span>Page {page} of {resource.total}</span>
+      </div>
+    </div>
+  )
+}
+
+function SlidesStage({ resource, page }) {
+  return (
+    <div className="mx-auto aspect-[16/9] w-full max-w-[820px] overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
+      <div className="flex h-full">
+        <div className="w-[10px] bg-[#F05B2B]" />
+        <div className="flex flex-1 flex-col p-8 sm:p-10">
+          <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
+          <h2 className="mt-3 text-[26px] font-semibold tracking-[-0.03em] text-ink">Second Normal Form (2NF)</h2>
+          <p className="mt-2 max-w-[620px] text-[11px] leading-[18px] text-[#475467]">
+            A relation is in 2NF when it is already in 1NF and every non-key attribute depends on the whole candidate key.
+          </p>
+
+          <div className="mt-6 grid flex-1 grid-cols-[1fr_44px_1fr] items-center gap-3">
+            <div className="rounded-[10px] border border-danger/15 bg-danger-soft p-4">
+              <p className="text-[10px] font-semibold text-danger">Before</p>
+              <p className="mt-2 text-[9.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
+            </div>
+            <div className="text-center text-[18px] text-muted">→</div>
+            <div className="rounded-[10px] border border-success/20 bg-success-soft p-4">
+              <p className="text-[10px] font-semibold text-success-strong">After</p>
+              <p className="mt-2 text-[9.5px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
+            </div>
+          </div>
+
+          <div className="mt-4 flex items-center justify-between text-[8.5px] text-muted">
+            <span>{resource.name}</span>
+            <span>Slide {page} of {resource.total}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ImageStage({ resource }) {
+  return (
+    <div className="mx-auto w-full max-w-[760px] rounded-[8px] bg-white p-7 shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-[8.5px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
+          <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.03em] text-ink">ER Diagram</h2>
+        </div>
+        <span className="text-[8.5px] text-muted">{resource.name}</span>
+      </div>
+
+      <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
+        <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/35 bg-brand-soft p-3 text-center">
+          <p className="text-[10px] font-semibold text-ink">STUDENT</p>
+          <p className="mt-1 text-[8px] text-muted">StudentID · Name · Email</p>
+        </div>
+        <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/35 bg-brand-soft p-3 text-center">
+          <p className="text-[10px] font-semibold text-ink">COURSE</p>
+          <p className="mt-1 text-[8px] text-muted">CourseID · Title · Credit</p>
+        </div>
+        <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/35 bg-secondary-soft p-3 text-center">
+          <p className="text-[10px] font-semibold text-ink">ENROLLMENT</p>
+          <p className="mt-1 text-[8px] text-muted">StudentID · CourseID · Grade</p>
+        </div>
+        <div className="absolute left-[33%] top-[22%] h-px w-[34%] bg-brand/30" />
+        <div className="absolute left-1/2 top-[22%] h-[54%] w-px -translate-x-1/2 bg-brand/30" />
+        <div className="absolute left-[28%] top-[58%] h-px w-[22%] rotate-[34deg] bg-secondary/30" />
+        <div className="absolute right-[28%] top-[58%] h-px w-[22%] -rotate-[34deg] bg-secondary/30" />
+      </div>
+    </div>
+  )
+}
+
+function WhiteboardStage() {
+  return (
+    <div
+      className="relative mx-auto h-full min-h-[520px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)]"
+      style={{
+        backgroundImage:
+          'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
+        backgroundSize: '24px 24px',
+      }}
+    >
+      <div className="absolute left-[12%] top-[18%] rotate-[-2deg] text-[24px] font-semibold text-[#34415B]">Normalization</div>
+      <div className="absolute left-[13%] top-[28%] h-[3px] w-[180px] rotate-[-2deg] rounded-full bg-brand/60" />
+      <div className="absolute left-[18%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">1NF</div>
+      <div className="absolute left-[43%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">2NF</div>
+      <div className="absolute right-[17%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">3NF</div>
+    </div>
+  )
+}
+
+function ScreenShareStage() {
+  return (
+    <div className="mx-auto flex h-full min-h-[520px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_20px_60px_rgba(16,24,40,0.22)]">
+      <div className="text-center">
+        <Laptop size={46} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
+        <p className="mt-4 text-[16px] font-semibold text-white">Screen share preview</p>
+        <p className="mt-1 text-[10.5px] text-[#98A2B3]">The selected application or screen appears here for students.</p>
+      </div>
+    </div>
+  )
+}
+
+function PresenterToolbar({ mode, resource, page, onPrevious, onNext }) {
+  const paged = mode === 'resource' && resource && resource.total > 1
+
+  return (
+    <div className="flex h-11 items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3">
+      <div className="min-w-0">
+        <p className="truncate text-[10.5px] font-semibold text-ink">
+          {mode === 'whiteboard' ? 'Whiteboard' : mode === 'screen' ? 'Screen Share' : resource?.name}
+        </p>
+        <p className="mt-0.5 text-[8.8px] text-muted">
+          {mode === 'resource' && resource
+            ? resource.kind === 'slides'
+              ? 'Slide ' + page + ' of ' + resource.total
+              : resource.kind === 'pdf'
+                ? 'Page ' + page + ' of ' + resource.total
+                : 'Image'
+            : mode === 'whiteboard'
+              ? 'Live whiteboard'
+              : 'External source'}
+        </p>
+      </div>
+
+      <div className="hidden items-center gap-1.5 sm:flex">
+        <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle">Fit</button>
+        <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle">100%</button>
+        <span className="h-5 w-px bg-line" />
+        <button type="button" className="focus-ring h-8 w-8 rounded-[7px] border border-line text-[13px] text-[#42516A] hover:bg-subtle" aria-label="Pointer">↖</button>
+        <button type="button" className="focus-ring h-8 w-8 rounded-[7px] border border-line text-[13px] text-[#42516A] hover:bg-subtle" aria-label="Pen">✎</button>
+        <button type="button" className="focus-ring h-8 w-8 rounded-[7px] border border-line text-[13px] text-[#42516A] hover:bg-subtle" aria-label="Highlight">▰</button>
+      </div>
+
+      {paged ? (
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onPrevious}
+            disabled={page <= 1}
+            className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line text-[#42516A] disabled:opacity-35"
+            aria-label="Previous page"
+          >
+            <ChevronLeft size={15} strokeWidth={1.9} />
+          </button>
+          <span className="min-w-[56px] text-center text-[9.5px] font-semibold tabular-nums text-[#42516A]">{page}/{resource.total}</span>
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={page >= resource.total}
+            className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line text-[#42516A] disabled:opacity-35"
+            aria-label="Next page"
+          >
+            <ChevronRight size={15} strokeWidth={1.9} />
+          </button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function ParticipantRail({ tab, setTab, participants, questions }) {
+  return (
+    <aside className="hidden border-l border-white/10 bg-[#101828] text-white xl:block">
+      <div className="border-b border-white/10 p-3">
+        <div className="grid grid-cols-2 rounded-[8px] bg-white/[0.04] p-1">
+          {['participants', 'qa'].map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setTab(value)}
+              className={
+                'focus-ring h-8 rounded-[6px] text-[9.5px] font-semibold ' +
+                (tab === value ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
+              }
+            >
+              {value === 'participants' ? 'Participants' : 'Q&A'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="p-3">
+        <div className="mb-3 overflow-hidden rounded-[10px] border border-white/10 bg-[#0B1220]">
+          <div className="flex h-[112px] items-center justify-center bg-gradient-to-br from-[#1D2939] to-[#101828]">
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">SA</span>
+          </div>
+          <div className="flex items-center justify-between px-3 py-2">
+            <div>
+              <p className="text-[9.8px] font-semibold text-white">You · Teacher</p>
+              <p className="mt-0.5 text-[8.5px] text-[#98A2B3]">Camera preview</p>
+            </div>
+            <span className="h-2 w-2 rounded-full bg-success" />
+          </div>
+        </div>
+
+        {tab === 'participants' ? (
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">In class</p>
+              <span className="text-[8.8px] text-[#98A2B3]">{participants.length}</span>
+            </div>
+            <div className="space-y-1">
+              {participants.map((person, index) => (
+                <div key={person.id} className="flex min-h-[42px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
+                  <span className={
+                    'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[8.5px] font-semibold ' +
+                    (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/15 text-[#6CE9A6]' : 'bg-secondary/15 text-[#BDB4FE]')
+                  }>
+                    {person.initials}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[9.8px] font-medium text-white">{person.name}</p>
+                    <p className="mt-0.5 text-[8.4px] text-[#667085]">Following presentation</p>
+                  </div>
+                  {person.hand ? (
+                    <span className="rounded-full bg-attention/15 px-2 py-1 text-[8px] font-semibold text-[#FEC84B]">Hand raised</span>
+                  ) : (
+                    <span className="h-2 w-2 rounded-full bg-success" />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Questions</p>
+              <span className="rounded-full bg-brand/20 px-2 py-0.5 text-[8.5px] font-semibold text-[#84ADFF]">{questions.length}</span>
+            </div>
+            <div className="space-y-2">
+              {questions.map((question) => (
+                <div key={question.id} className="rounded-[9px] border border-white/10 bg-white/[0.03] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-[9.5px] font-semibold text-white">{question.name}</p>
+                    <span className="shrink-0 text-[8px] text-[#667085]">{question.time}</span>
+                  </div>
+                  <p className="mt-1.5 text-[9px] leading-[14px] text-[#D0D5DD]">{question.question}</p>
+                  <button type="button" className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[8.5px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]">
+                    Mark answered
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function ControlDock({ micOn, camOn, mode, onMic, onCam, onPresent, onWhiteboard, onScreen }) {
+  const controls = [
+    { id: 'mic', label: micOn ? 'Mic on' : 'Mic off', icon: Mic, active: micOn, onClick: onMic },
+    { id: 'cam', label: camOn ? 'Camera on' : 'Camera off', icon: Video, active: camOn, onClick: onCam },
+    { id: 'present', label: 'Present', icon: Presentation, active: mode === 'resource', onClick: onPresent },
+    { id: 'whiteboard', label: 'Whiteboard', icon: FileText, active: mode === 'whiteboard', onClick: onWhiteboard },
+    { id: 'screen', label: 'Screen share', icon: Laptop, active: mode === 'screen', onClick: onScreen },
+  ]
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-[14px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.34)]">
+        {controls.map(({ id, label, icon: Icon, active, onClick }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={onClick}
+            aria-pressed={active}
+            className={
+              'focus-ring flex h-10 min-w-[54px] flex-col items-center justify-center rounded-[9px] px-2 text-[7.8px] font-medium transition-colors ' +
+              (active ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:bg-white/[0.05] hover:text-white')
+            }
+          >
+            <Icon size={15} strokeWidth={1.9} aria-hidden="true" />
+            <span className="mt-0.5 hidden sm:block">{label}</span>
+          </button>
+        ))}
+        <span className="mx-0.5 h-7 w-px bg-white/10" />
+        <button type="button" className="focus-ring grid h-10 w-10 place-items-center rounded-[9px] text-[#98A2B3] hover:bg-white/[0.05] hover:text-white" aria-label="More live controls">
+          <EllipsisVertical size={17} strokeWidth={1.8} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCancel, onEnd }) {
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/55 px-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
+        <p className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
+        <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
+        <p className="mt-1 text-[10.5px] leading-4 text-muted">Students will leave the live room. You’ll review the session summary before returning to the class.</p>
+
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
+            <p className="text-[13px] font-semibold text-ink tabular-nums">{formatDuration(elapsed)}</p>
+            <p className="mt-0.5 text-[8.5px] text-muted">Duration</p>
+          </div>
+          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
+            <p className="text-[13px] font-semibold text-ink">{participantCount}</p>
+            <p className="mt-0.5 text-[8.5px] text-muted">Students</p>
+          </div>
+          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
+            <p className="text-[13px] font-semibold text-ink">{resourcesUsed}</p>
+            <p className="mt-0.5 text-[8.5px] text-muted">Resources</p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-[1fr_130px] gap-2">
+          <button type="button" onClick={onEnd} className="focus-ring h-10 rounded-control bg-danger text-[11px] font-semibold text-white hover:bg-danger-strong">
+            End & review
+          </button>
+          <button type="button" onClick={onCancel} className="focus-ring h-10 rounded-control border border-line text-[11px] font-semibold text-[#42516A] hover:bg-subtle">
+            Keep teaching
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function LiveTeachingPage() {
+  const { classId } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const item = resolveClassWorkspace(classId)
+  const allResources = useMemo(() => buildResources(item), [item])
+
+  const preparedIds = location.state?.resources?.length ? location.state.resources : allResources.map((resource) => resource.id)
+  const resources = allResources.filter((resource) => preparedIds.includes(resource.id))
+  const initialResource = resources[0] || allResources[0]
+
+  const [activeId, setActiveId] = useState(initialResource?.id || '')
+  const [positions, setPositions] = useState(() => Object.fromEntries(allResources.map((resource) => [resource.id, resource.position])))
+  const [mode, setMode] = useState('resource')
+  const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
+  const [camOn, setCamOn] = useState(location.state?.camera ?? true)
+  const [railTab, setRailTab] = useState('participants')
+  const [elapsed, setElapsed] = useState(0)
+  const [endOpen, setEndOpen] = useState(false)
+  const [usedIds, setUsedIds] = useState(() => new Set(initialResource ? [initialResource.id] : []))
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const activeResource = allResources.find((resource) => resource.id === activeId) || initialResource
+  const page = activeResource ? positions[activeResource.id] || 1 : 1
+
+  function selectResource(resourceId) {
+    setActiveId(resourceId)
+    setMode('resource')
+    setUsedIds((current) => new Set([...current, resourceId]))
+  }
+
+  function changePage(delta) {
+    if (!activeResource) return
+    setPositions((current) => {
+      const next = Math.min(Math.max((current[activeResource.id] || 1) + delta, 1), activeResource.total)
+      return { ...current, [activeResource.id]: next }
+    })
+  }
+
+  function endSession() {
+    navigate('/classes/' + item.id + '/live/summary', {
+      replace: true,
+      state: {
+        elapsed,
+        participantCount: participantSeed.length,
+        resourcesUsed: usedIds.size,
+        lastResource: activeResource?.name || 'Whiteboard',
+        lastPosition: mode === 'resource' && activeResource?.total > 1 ? page : null,
+      },
+    })
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0B1220]">
+      <LiveTopBar
+        item={item}
+        elapsed={elapsed}
+        participantCount={participantSeed.length}
+        onEnd={() => setEndOpen(true)}
+      />
+
+      <div className="grid min-h-[calc(100vh-64px)] grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_280px]">
+        <DeskRail
+          resources={resources}
+          activeId={activeId}
+          onSelect={selectResource}
+          onWhiteboard={() => setMode('whiteboard')}
+          mode={mode}
+        />
+
+        <main className="min-w-0 bg-[#E9EEF5] pb-[88px]">
+          <PresenterToolbar
+            mode={mode}
+            resource={activeResource}
+            page={page}
+            onPrevious={() => changePage(-1)}
+            onNext={() => changePage(1)}
+          />
+
+          <div className="relative flex min-h-[calc(100vh-108px)] items-center justify-center overflow-auto p-4 sm:p-6">
+            <div className="absolute left-4 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-success/20 bg-white/95 px-2.5 py-1 text-[8.8px] font-semibold text-success-strong shadow-sm">
+              <span className="h-1.5 w-1.5 rounded-full bg-success" />
+              Students following
+            </div>
+
+            {mode === 'whiteboard' ? (
+              <WhiteboardStage />
+            ) : mode === 'screen' ? (
+              <ScreenShareStage />
+            ) : activeResource?.kind === 'slides' ? (
+              <SlidesStage resource={activeResource} page={page} />
+            ) : activeResource?.kind === 'image' ? (
+              <ImageStage resource={activeResource} />
+            ) : (
+              <PdfStage resource={activeResource} page={page} />
+            )}
+          </div>
+        </main>
+
+        <ParticipantRail
+          tab={railTab}
+          setTab={setRailTab}
+          participants={participantSeed}
+          questions={questionSeed}
+        />
+      </div>
+
+      <ControlDock
+        micOn={micOn}
+        camOn={camOn}
+        mode={mode}
+        onMic={() => setMicOn((value) => !value)}
+        onCam={() => setCamOn((value) => !value)}
+        onPresent={() => setMode('resource')}
+        onWhiteboard={() => setMode('whiteboard')}
+        onScreen={() => setMode('screen')}
+      />
+
+      <EndClassModal
+        open={endOpen}
+        elapsed={elapsed}
+        resourcesUsed={usedIds.size}
+        participantCount={participantSeed.length}
+        onCancel={() => setEndOpen(false)}
+        onEnd={endSession}
+      />
+    </div>
+  )
+}
+
+export default LiveTeachingPage
