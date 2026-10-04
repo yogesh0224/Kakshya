@@ -87,19 +87,24 @@ function StudentClassPage() {
         ) : null}
 
         <section className="mt-4 rounded-panel border border-line bg-surface p-4 shadow-panel">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-[13px] font-semibold text-ink">Recent resources</h2>
               <p className="mt-0.5 text-[9.5px] text-muted">Material your teacher has shared with this class.</p>
             </div>
-            <BookOpen size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
+            <Link
+              to={'/student/classes/' + item.id + '/resources'}
+              className="focus-ring shrink-0 rounded-[7px] px-2 py-1 text-[9.5px] font-semibold text-brand hover:bg-brand-soft"
+            >
+              View all
+            </Link>
           </div>
 
           <div className="mt-2 divide-y divide-line">
             {item.resources.filter((resource) => resource.access !== 'present-only').map((resource) => (
-              <button
+              <Link
                 key={resource.id}
-                type="button"
+                to={'/student/resources/' + resource.id}
                 className="focus-ring flex w-full items-center gap-3 py-3 text-left"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
@@ -114,7 +119,7 @@ function StudentClassPage() {
                 ) : (
                   <ArrowRight size={15} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
                 )}
-              </button>
+              </Link>
             ))}
           </div>
         </section>
