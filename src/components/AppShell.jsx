@@ -12,7 +12,7 @@ import { Link, NavLink } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
-import { useLocale } from '../lib/localization'
+import { formatAppDateLabel, useLocale } from '../lib/localization'
 import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings'
 
 const navItems = [
@@ -140,7 +140,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
 }
 
 function AppShell({ teacher, dateLabel, children }) {
-  const { language, setLanguage, t } = useLocale('teacher')
+  const { language, localeSettings, setLanguage, t } = useLocale('teacher')
   const [searchOpen, setSearchOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('teacher'))
   const [profile, setProfile] = useState(() => getUserProfile('teacher'))
@@ -188,7 +188,7 @@ function AppShell({ teacher, dateLabel, children }) {
                 .join('')
                 .toUpperCase(),
             }}
-            dateLabel={dateLabel}
+            dateLabel={formatAppDateLabel(dateLabel, localeSettings)}
             onSearch={() => setSearchOpen(true)}
             unreadCount={unreadCount}
             t={t}
