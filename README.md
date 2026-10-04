@@ -6,20 +6,17 @@ The frontend is being implemented one product page at a time so each route can b
 
 ## Current implementation
 
-### Teacher Home
+The current `main` branch contains the post-MVP-PRD product build, including:
 
-The first production page focuses on the next teaching decision instead of generic dashboard metrics:
+- teacher Home, Classes, Create Class and class workspace flows
+- reusable Library and class resources
+- student join by class code/invite link and teacher roster membership
+- class-scoped announcements
+- live preflight, resource-first teaching stage, annotation, resource switching, session memory and end-class flow
+- student Home, Classes, Resources and Live Stage
+- additional broader-PRD work already integrated: assignments, offline downloads, notifications/search and settings/localization
 
-- compact date/context intro
-- dominant next-class module with one green Start class action
-- continue-from-last-class teaching context
-- prepared resource previews
-- today’s schedule
-- actionable Needs attention items
-- quick access to active classes
-- English / Nepali-ready typography and layout
-- desktop-first teacher responsiveness with a simplified narrow-screen shell
-- WCAG-oriented focus states and reduced-motion behavior
+See [the implementation audit](./docs/mvp/MVP_IMPLEMENTATION_AUDIT_2026-10-04.md) for the exact lean-MVP status and production gaps.
 
 ## Stack
 
@@ -56,3 +53,19 @@ The lean MVP PRD is maintained separately as the product-scope reference for the
 ## Implementation note
 
 The architecture document originally establishes TypeScript as the repository baseline. The current implementation uses JavaScript/JSX because the product owner explicitly selected React + Tailwind CSS + JavaScript for this build. The deviation is recorded in [ADR-001](./docs/decisions/ADR-001-javascript-frontend.md).
+
+
+## Branch workflow
+
+`main` is the only long-lived implementation branch.
+
+For new work:
+
+1. branch from current `main`
+2. build one coherent vertical slice
+3. open a PR into `main`
+4. validate the flow
+5. merge it
+6. delete the feature branch immediately after merge
+
+Merged branches are not kept as product history; GitHub PRs and the `main` commit history already preserve that history.
