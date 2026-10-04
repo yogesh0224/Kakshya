@@ -4,14 +4,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { findClassByJoinCode, joinClassByCode, normalizeJoinCode } from '../lib/localMemberships'
 import { getUserProfile } from '../lib/localSettings'
-import { createStudentJoinSession } from '../lib/localAuth'
+import { createStudentJoinSession, getAuthSession } from '../lib/localAuth'
 
 function JoinClassPage() {
   const { code: routeCode = '' } = useParams()
   const navigate = useNavigate()
+  const authSession = getAuthSession()
   const studentProfile = getUserProfile('student')
   const [code, setCode] = useState(() => normalizeJoinCode(routeCode))
-  const [name, setName] = useState(() => studentProfile.name || '')
+  const [name, setName] = useState(() =>
+    authSession?.role === 'student' ? authSession.name || studentProfile.name || '' : '',
+  )
   const [error, setError] = useState('')
 
   const classItem = useMemo(() => findClassByJoinCode(code), [code])
