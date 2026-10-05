@@ -88,8 +88,13 @@ function resolveDirectoryClass(classId) {
     id: summary.id,
     title: summary.title,
     subject: summary.subject || summary.context || 'Class',
-    teacher: 'Suresh Adhikari',
-    teacherInitials: 'SA',
+    teacher: summary.ownerName || 'Suresh Adhikari',
+    teacherInitials: (summary.ownerName || 'Suresh Adhikari')
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join(''),
     state: summary.state === 'live' ? 'live' : 'upcoming',
     liveTopic: summary.liveTopic || summary.nextTopic || 'Live class',
     liveStarted: summary.liveStarted || 'Started recently',
