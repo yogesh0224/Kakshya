@@ -19,6 +19,8 @@ import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { getLatestClassSession } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
+import { getAuthSession } from '../lib/localAuth'
+import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const fallbackResources = [
@@ -163,6 +165,7 @@ function ReadySummary({ providerReady, microphone, camera, resourcesReady, phase
 function LivePreflightPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
+  const session = getAuthSession()
   const item = resolveClassWorkspace(classId)
   const liveDefaults = useMemo(() => getPreferences('teacher').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
@@ -225,6 +228,13 @@ function LivePreflightPage() {
 
   function enterClass() {
     if (!providerReady || !microphone || !resourcesReady || phase !== 'preflight') return
+
+    const teachingSession = recordTeachingSessionStarted(session?.userId)
+    if (!teachingSession.ok) {
+      navigate('/teach', { replace: true })
+      return
+    }
+
     setPhase('joining')
     window.setTimeout(() => {
       navigate('/classes/' + item.id + '/live', {
