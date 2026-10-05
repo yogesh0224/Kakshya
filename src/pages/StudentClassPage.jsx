@@ -22,7 +22,7 @@ function StudentClassPage() {
       <div className="app-page-enter ui-container-standard ui-page">
         <Link
           to="/student/classes"
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12.5px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-muted hover:text-brand"
         >
           <span aria-hidden="true">←</span>
           Your classes
@@ -32,7 +32,7 @@ function StudentClassPage() {
           <div>
             <p className="text-[12.5px] font-medium text-muted">{item.subject}</p>
             <h1 className="mt-0.5 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">{item.title}</h1>
-            <p className="mt-1 text-[12.5px] text-muted">Teacher · {item.teacher}</p>
+            <p className="mt-1 text-[12px] text-muted">Teacher · {item.teacher}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -69,7 +69,7 @@ function StudentClassPage() {
             <p className="text-[14px] font-semibold text-ink">
               {isLive ? item.liveTopic : item.nextTopic || item.nextLabel}
             </p>
-            <p className="mt-1 text-[12.5px] text-muted">
+            <p className="mt-1 text-[12px] text-muted">
               {isLive ? item.liveStarted : item.nextLabel}
             </p>
           </div>
@@ -84,7 +84,7 @@ function StudentClassPage() {
               </div>
               <Link
                 to={'/student/classes/' + item.id + '/resources'}
-                className="focus-ring rounded-[7px] px-2 py-1 text-[12.5px] font-semibold text-brand hover:bg-brand-soft"
+                className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
               >
                 View all
               </Link>
@@ -102,7 +102,7 @@ function StudentClassPage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[12px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                    <span className="mt-0.5 block text-[12.5px] text-muted">{resource.meta} · {resource.status}</span>
+                    <span className="mt-0.5 block text-[12px] text-muted">{resource.meta} · {resource.status}</span>
                   </span>
                   {resource.access === 'downloadable'
                     ? <Download size={15} strokeWidth={1.8} className="shrink-0 text-muted" />
@@ -119,7 +119,7 @@ function StudentClassPage() {
                   <Bell size={16} strokeWidth={1.8} className="text-attention" />
                   <h2 className="text-[14px] font-semibold text-ink">Latest announcement</h2>
                 </div>
-                <p className="mt-3 text-[12.5px] leading-[17px] text-[#42516A]">{item.announcement}</p>
+                <p className="mt-3 text-[12px] leading-[17px] text-[#42516A]">{item.announcement}</p>
               </section>
             ) : null}
 
