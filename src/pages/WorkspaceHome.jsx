@@ -367,7 +367,7 @@ function MaterialsPanel({ learning }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[11px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                <span className="mt-0.5 block truncate text-[9.8px] text-muted">{resource.classTitle}</span>
+                <span className="mt-0.5 block truncate text-[10.5px] text-muted">{resource.classTitle}</span>
               </span>
               <ChevronRight size={14.5} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
@@ -426,7 +426,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
               <ClassIcon item={item} mode={mode} compact />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[11.5px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
-                <p className="mt-0.5 truncate text-[9.8px] text-muted">{item.subject || item.context || 'Class'}</p>
+                <p className="mt-0.5 truncate text-[10.5px] text-muted">{item.subject || item.context || 'Class'}</p>
               </div>
               <ChevronRight size={15} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
