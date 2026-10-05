@@ -25,6 +25,8 @@ import AppShell from '../components/AppShell'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { getCreatedClasses } from '../lib/localClasses'
+import { getAuthSession } from '../lib/localAuth'
+import { getTeachingClassIds } from '../lib/localMemberships'
 
 const filterOptions = [
   { id: 'all', label: 'All Classes' },
@@ -373,14 +375,16 @@ function EmptyClasses() {
 
 function ClassesPage() {
   const location = useLocation()
+  const session = getAuthSession()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [subject, setSubject] = useState('All Subjects')
 
-  const allClasses = useMemo(
-    () => [...getCreatedClasses(), ...classesPage.classes],
-    [],
-  )
+  const allClasses = useMemo(() => {
+    const teachingIds = new Set(getTeachingClassIds(session?.userId))
+    return [...getCreatedClasses(), ...classesPage.classes]
+      .filter((item) => teachingIds.has(item.id))
+  }, [session?.userId])
 
   const counts = useMemo(() => {
     const all = allClasses.length
