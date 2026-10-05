@@ -421,7 +421,7 @@ export function TeacherRegisterPage() {
       role="teacher"
       title="Create your teacher account"
       subtitle="Start teaching with your own classes."
-      backTo="/auth/teacher/login"
+      backTo="/auth/login"
       backLabel="Back"
     >
       <form onSubmit={submit} className="auth-form-stagger space-y-5">
@@ -601,7 +601,7 @@ export function ForgotPasswordPage() {
 
       <p className="mt-6 text-center">
         <Link
-          to={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+          to="/auth/login"
           className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand hover:underline"
         >
           Back to sign in
@@ -638,7 +638,7 @@ export function ResetPasswordPage() {
       return
     }
 
-    navigate(result.role === 'student' ? '/auth/student/login' : '/auth/teacher/login', { replace: true })
+    navigate('/auth/login', { replace: true })
   }
 
   if (!pending) {
@@ -665,7 +665,7 @@ export function ResetPasswordPage() {
       role={pending.role}
       title="Reset your password"
       subtitle="Enter a new password for your account."
-      backTo={pending.role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+      backTo="/auth/login"
       backLabel="Back"
     >
       <form onSubmit={submit} className="auth-form-stagger space-y-5">
