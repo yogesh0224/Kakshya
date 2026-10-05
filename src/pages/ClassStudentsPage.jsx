@@ -25,7 +25,7 @@ import {
   removeMembership,
   subscribeToMembershipChanges,
 } from '../lib/localMemberships'
-import { getStudentAccount } from '../lib/localAuth'
+import { getAccountById } from '../lib/localAuth'
 
 const rosterSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', joined: '28 Sep 2026', method: 'Class code', status: 'Active' },
@@ -289,7 +289,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 }
 
 function membershipToRoster(item) {
-  const account = item.studentId ? getStudentAccount(item.studentId) : null
+  const account = item.userId || item.studentId ? getAccountById(item.userId || item.studentId) : null
   return {
     id: item.id,
     membershipId: item.id,
@@ -337,7 +337,7 @@ function ClassStudentsPage() {
   }, [query, roster])
 
   function approveRequest(request) {
-    const account = getStudentAccount(request.studentId)
+    const account = getAccountById(request.userId || request.studentId)
     if (!account) return
 
     enrollStudentAccount({
