@@ -1563,3 +1563,76 @@ html[data-reduced-motion='true'] *::after {
   }
 }
 
+
+
+/* Shared application motion — restrained, fast, and reduced-motion safe. */
+.app-page-enter {
+  animation: app-page-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-panel-enter {
+  animation: app-panel-arrive 360ms 70ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-stagger > * {
+  opacity: 0;
+  animation: app-panel-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.app-stagger > *:nth-child(1) {
+  animation-delay: 55ms;
+}
+
+.app-stagger > *:nth-child(2) {
+  animation-delay: 105ms;
+}
+
+.app-stagger > *:nth-child(3) {
+  animation-delay: 155ms;
+}
+
+.app-stagger > *:nth-child(4) {
+  animation-delay: 205ms;
+}
+
+.app-panel-interactive {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.app-panel-interactive:hover {
+  transform: translateY(-1px);
+  border-color: #cbd7e6;
+}
+
+.app-row-interactive {
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+@keyframes app-page-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes app-panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.997);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
