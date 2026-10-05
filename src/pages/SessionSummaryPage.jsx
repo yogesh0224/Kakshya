@@ -42,9 +42,9 @@ function SessionSummaryPage() {
               <Check size={21} strokeWidth={2.1} aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[13px] font-semibold uppercase tracking-[0.05em] text-success-strong">Session ended</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-success-strong">Session ended</p>
               <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.03em] text-ink">{item.name} class summary</h1>
-              <p className="mt-1 text-[13px] text-muted">Review what happened before returning to the class workspace.</p>
+              <p className="mt-1 text-[12px] text-muted">Review what happened before returning to the class workspace.</p>
             </div>
           </div>
 
@@ -69,7 +69,7 @@ function SessionSummaryPage() {
           <div className="mt-4 rounded-row border border-line bg-[#F8FAFD] p-4">
             <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Teaching continuation point</p>
             <p className="mt-2 text-[13px] font-semibold text-ink">{summary.lastResource}</p>
-            <p className="mt-1 text-[13px] text-muted">
+            <p className="mt-1 text-[12px] text-muted">
               {summary.lastPosition
                 ? 'Stopped at page / slide ' + summary.lastPosition + '.'
                 : 'The last teaching stage has been saved.'}
@@ -78,7 +78,7 @@ function SessionSummaryPage() {
           </div>
 
           <div className="mt-4 rounded-row border border-brand/20 bg-brand-soft/40 p-4">
-            <p className="text-[13px] font-semibold text-brand">Session context saved</p>
+            <p className="text-[12px] font-semibold text-brand">Session context saved</p>
             <p className="mt-1 text-[12px] leading-[15px] text-[#42516A]">
               Kakshya can use this resource position, attendance context and resource history to prepare the next class.
             </p>
@@ -88,14 +88,14 @@ function SessionSummaryPage() {
             <button
               type="button"
               onClick={() => navigate('/classes/' + item.id + '/resources')}
-              className="focus-ring h-10 rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-brand hover:bg-subtle"
+              className="focus-ring h-10 rounded-control border border-line bg-surface px-4 text-[12px] font-semibold text-brand hover:bg-subtle"
             >
               Review resources
             </button>
             <button
               type="button"
               onClick={() => navigate('/classes/' + item.id)}
-              className="focus-ring h-10 rounded-control bg-brand px-5 text-[13px] font-semibold text-white hover:bg-brand-strong"
+              className="focus-ring h-10 rounded-control bg-brand px-5 text-[12px] font-semibold text-white hover:bg-brand-strong"
             >
               Finish & return to class
             </button>
