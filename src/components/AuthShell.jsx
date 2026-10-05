@@ -11,7 +11,7 @@ function AuthShell({
   subtitle,
   backTo = '/auth',
   backLabel = 'Back',
-  role = 'teacher',
+  role = 'account',
   width = 'max-w-[520px]',
 }) {
   const [language, setLanguage] = useState(() => getLocaleSettings(role).language)
