@@ -295,11 +295,11 @@ function LandingHeader({ signedIn, workspaceHref }) {
         </nav>
 
         <div className="landing-v6-header-actions">
-          <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
+          <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
             Sign in
           </Link>
           <Link
-            to={signedIn ? workspaceHref : '/auth/teacher/register'}
+            to={signedIn ? workspaceHref : '/auth/register'}
             className="landing-v6-btn landing-v6-btn-primary focus-ring"
           >
             {signedIn ? 'Open workspace' : 'Get started'}
@@ -324,9 +324,9 @@ function LandingHeader({ signedIn, workspaceHref }) {
           <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
           <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
           <div className="landing-v6-mobile-actions">
-            <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
+            <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
             <Link
-              to={signedIn ? workspaceHref : '/auth/teacher/register'}
+              to={signedIn ? workspaceHref : '/auth/register'}
               className="landing-v6-btn landing-v6-btn-primary focus-ring"
             >
               {signedIn ? 'Workspace' : 'Get started'}
@@ -456,9 +456,9 @@ function PublicLandingPage() {
 
   const session = getAuthSession()
   const signedIn = Boolean(session)
-  const workspaceHref = session?.role === 'student' ? '/student' : '/app'
-  const teacherHref = signedIn && session?.role === 'teacher' ? '/app' : '/auth/teacher/register'
-  const studentHref = signedIn && session?.role === 'student' ? '/student' : '/join'
+  const workspaceHref = '/app'
+  const createClassHref = signedIn ? '/classes/new' : '/auth/register'
+  const joinClassHref = '/join'
 
   return (
     <div className="landing-v6">
@@ -492,13 +492,13 @@ function PublicLandingPage() {
               />
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
-                <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
-                  {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
+                <Link to={createClassHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
+                  'Create a class'
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
 
-                <Link to={studentHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
-                  {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
+                <Link to={joinClassHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
+                  'Join a class'
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
               </div>
@@ -558,8 +558,8 @@ function PublicLandingPage() {
               <p className="landing-v6-kicker">For teachers</p>
               <h2>Create. Teach. Share.</h2>
               <ActionGrid items={teacherItems} />
-              <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
-                {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
+              <Link to={createClassHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
+                'Create a class'
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
@@ -575,8 +575,8 @@ function PublicLandingPage() {
               <p className="landing-v6-kicker landing-v6-kicker-green">For students</p>
               <h2>Join. Follow. Continue.</h2>
               <ActionGrid items={studentItems} />
-              <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
-                {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
+              <Link to={joinClassHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
+                'Join a class'
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
