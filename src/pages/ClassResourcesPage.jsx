@@ -133,7 +133,7 @@ function ResourceRow({ item, classId }) {
 
       <Link
         to={'/classes/' + classId + '/start'}
-        className="focus-ring ml-[52px] inline-flex h-8 items-center justify-center gap-1.5 rounded-control border border-line bg-white px-3 text-[13.5px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
+        className="focus-ring ml-[52px] inline-flex h-8 items-center justify-center gap-1.5 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
       >
         <Presentation size={13.5} strokeWidth={1.8} />
         Use in class
@@ -191,7 +191,7 @@ function ClassResourcesPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-[21px] font-semibold tracking-[-0.025em] text-ink">Resources</h2>
-            <p className="mt-0.5 text-[13.5px] text-muted">
+            <p className="mt-0.5 text-[12.5px] text-muted">
               Prepare what you teach with and what students can keep afterward.
             </p>
           </div>
@@ -225,7 +225,7 @@ function ClassResourcesPage() {
                   onClick={() => setFilter(id)}
                   aria-pressed={filter === id}
                   className={
-                    'focus-ring h-9 rounded-full border px-3 text-[13.5px] font-semibold ' +
+                    'focus-ring h-9 rounded-full border px-3 text-[12px] font-semibold ' +
                     (filter === id
                       ? 'border-brand bg-brand-soft text-brand'
                       : 'border-line bg-white text-[#526077] hover:bg-subtle')
@@ -243,7 +243,7 @@ function ClassResourcesPage() {
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
               <div>
                 <h3 className="text-[14px] font-semibold text-ink">Class materials</h3>
-                <p className="mt-0.5 text-[13.5px] text-muted">
+                <p className="mt-0.5 text-[12px] text-muted">
                   {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
                 </p>
               </div>
@@ -258,14 +258,14 @@ function ClassResourcesPage() {
             ) : (
               <div className="px-5 py-10 text-center">
                 <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-                <p className="mt-2 text-[13.5px] font-semibold text-ink">No resources found</p>
+                <p className="mt-2 text-[12.5px] font-semibold text-ink">No resources found</p>
                 <p className="mt-1 text-[12px] text-muted">Try another filter or search.</p>
               </div>
             )}
           </section>
 
           <aside className="app-panel-enter rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
-            <p className="text-[13.5px] font-semibold uppercase tracking-[0.05em] text-muted">Access</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Access</p>
             <div className="mt-3 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] text-muted">Shared after class</span>
@@ -284,7 +284,7 @@ function ClassResourcesPage() {
             </div>
 
             <div className="mt-4 border-t border-line pt-3">
-              <p className="text-[13.5px] leading-[16px] text-muted">
+              <p className="text-[12px] leading-[16px] text-muted">
                 Shared resources stay available to students. Present-only material disappears after class.
               </p>
             </div>
