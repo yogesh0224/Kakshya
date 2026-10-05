@@ -48,21 +48,21 @@ function SharedMaterialsPage() {
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1180px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11.5px] font-medium leading-4 text-muted">Learning</p>
+            <p className="text-[14px] font-medium leading-4 text-muted">Learning</p>
             <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
               Materials
             </h1>
-            <p className="mt-0.5 text-[12.5px] leading-5 text-muted">
+            <p className="mt-0.5 text-[14px] leading-5 text-muted">
               Everything shared with you, across your classes.
             </p>
           </div>
 
           <Link
             to="/join"
-            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[14px] font-semibold text-white hover:bg-brand-strong"
           >
             <BookOpen size={15.5} strokeWidth={1.8} />
             Join another class
@@ -76,7 +76,7 @@ function SharedMaterialsPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search materials or classes"
-              className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[11.5px] text-ink placeholder:text-muted"
+              className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[14px] text-ink placeholder:text-muted"
             />
           </label>
         </div>
@@ -84,8 +84,8 @@ function SharedMaterialsPage() {
         <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
           <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
             <div>
-              <h2 className="text-[13.5px] font-semibold text-ink">Shared with you</h2>
-              <p className="mt-0.5 text-[10px] text-muted">{filtered.length} {filtered.length === 1 ? 'material' : 'materials'}</p>
+              <h2 className="text-[14px] font-semibold text-ink">Shared with you</h2>
+              <p className="mt-0.5 text-[11px] text-muted">{filtered.length} {filtered.length === 1 ? 'material' : 'materials'}</p>
             </div>
           </div>
 
@@ -106,21 +106,21 @@ function SharedMaterialsPage() {
                         <Icon size={18} strokeWidth={1.8} />
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-[12px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                        <span className="mt-0.5 block truncate text-[10px] text-muted">{resource.meta || resource.type}</span>
+                        <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
+                        <span className="mt-0.5 block truncate text-[11px] text-muted">{resource.meta || resource.type}</span>
                       </span>
                     </Link>
 
                     <Link
                       to={'/student/classes/' + resource.classId}
-                      className="focus-ring ml-[52px] truncate rounded-[6px] text-[10.5px] font-medium text-[#42516A] hover:text-brand sm:ml-0"
+                      className="focus-ring ml-[52px] truncate rounded-[6px] text-[12px] font-medium text-[#42516A] hover:text-brand sm:ml-0"
                     >
                       {resource.classTitle}
                     </Link>
 
                     <Link
                       to={'/student/resources/' + resource.id}
-                      className="focus-ring ml-[52px] inline-flex h-8 items-center rounded-[8px] border border-line px-3 text-[10px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
+                      className="focus-ring ml-[52px] inline-flex h-8 items-center rounded-[8px] border border-line px-3 text-[11px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
                     >
                       Open
                     </Link>
@@ -131,10 +131,10 @@ function SharedMaterialsPage() {
           ) : (
             <div className="px-5 py-10 text-center">
               <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-              <p className="mt-2 text-[11.5px] font-semibold text-ink">
+              <p className="mt-2 text-[14px] font-semibold text-ink">
                 {materials.length ? 'No materials match your search' : 'No shared materials yet'}
               </p>
-              <p className="mx-auto mt-1 max-w-[360px] text-[10.5px] leading-5 text-muted">
+              <p className="mx-auto mt-1 max-w-[360px] text-[12px] leading-5 text-muted">
                 {materials.length
                   ? 'Try another title or class name.'
                   : 'Resources shared in your learning classes will appear here automatically.'}
