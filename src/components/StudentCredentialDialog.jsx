@@ -229,7 +229,7 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
             <div className="mt-4 rounded-[10px] bg-[#F8FAFD] px-3.5 py-3 text-[10px] leading-[16px] text-muted">
               {result.existingAccount
                 ? 'The student keeps their existing password. If they need a new one, use Manage sign-in access from the roster.'
-                : 'The student signs in with this username and temporary password. The production backend will later replace local credential storage.'}
+                : 'The learner signs in with this username and temporary password. Share these details privately.'}
             </div>
 
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -252,7 +252,7 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
           </div>
         ) : (
           <div className="p-5">
-            <div className="grid grid-cols-2 rounded-[9px] bg-[#F2F4F7] p-1" role="tablist" aria-label="Student account type">
+            <div className="grid grid-cols-2 rounded-[9px] bg-[#F2F4F7] p-1" role="tablist" aria-label="Managed learner account type">
               <button
                 type="button"
                 role="tab"
