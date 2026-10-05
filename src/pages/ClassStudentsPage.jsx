@@ -49,7 +49,7 @@ function Avatar({ initials, index = 0, size = 'normal' }) {
     'bg-secondary-soft text-secondary',
     'bg-attention-soft text-attention-strong',
   ]
-  const dimensions = size === 'small' ? 'h-9 w-9 text-[10px]' : 'h-10 w-10 text-[10.5px]'
+  const dimensions = size === 'small' ? 'h-9 w-9 text-[11px]' : 'h-10 w-10 text-[10.5px]'
 
   return (
     <span className={'grid shrink-0 place-items-center rounded-full font-semibold ' + dimensions + ' ' + tones[index % tones.length]}>
@@ -108,7 +108,7 @@ function InvitePanel({ item, onAddStudent }) {
       </div>
 
       <div className="mt-4 border-t border-line pt-3">
-        <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-[0.04em] text-muted">Optional self-join</p>
+        <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.04em] text-muted">Optional self-join</p>
         <div className="grid gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_180px]">
         <button
           type="button"
@@ -120,8 +120,8 @@ function InvitePanel({ item, onAddStudent }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[11px] font-semibold text-ink">Class Link</span>
-            <span className="mt-1 block truncate text-[10px] text-muted">{joinLink.replace(/^https?:\/\//, '')}</span>
-            <span className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-semibold text-brand">
+            <span className="mt-1 block truncate text-[11px] text-muted">{joinLink.replace(/^https?:\/\//, '')}</span>
+            <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brand">
               {copied === 'link' ? <Check size={12.5} strokeWidth={1.9} aria-hidden="true" /> : <Copy size={12.5} strokeWidth={1.9} aria-hidden="true" />}
               {copied === 'link' ? 'Copied' : 'Copy link'}
             </span>
@@ -139,7 +139,7 @@ function InvitePanel({ item, onAddStudent }) {
           <span className="min-w-0 flex-1">
             <span className="block text-[11px] font-semibold text-ink">Join Code</span>
             <span className="mt-1 block text-[18px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</span>
-            <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-brand">
+            <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-brand">
               {copied === 'code' ? <Check size={12.5} strokeWidth={1.9} aria-hidden="true" /> : <Copy size={12.5} strokeWidth={1.9} aria-hidden="true" />}
               {copied === 'code' ? 'Copied' : 'Copy code'}
             </span>
@@ -150,7 +150,7 @@ function InvitePanel({ item, onAddStudent }) {
           <QrGlyph />
           <div>
             <p className="text-[11px] font-semibold text-ink">QR Code</p>
-            <p className="mt-1 text-[9.8px] leading-[14px] text-muted">QR joining is coming next. Share the class link or join code for now.</p>
+            <p className="mt-1 text-[10.5px] leading-[14px] text-muted">QR joining is coming next. Share the class link or join code for now.</p>
           </div>
         </div>
       </div>
@@ -165,10 +165,10 @@ function PendingRequests({ requests, onApprove, onDecline }) {
       <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
         <div>
           <h2 className="text-[14px] font-semibold text-ink">Pending join requests</h2>
-          <p className="mt-0.5 text-[10px] text-muted">{requests.length} waiting for review</p>
+          <p className="mt-0.5 text-[11px] text-muted">{requests.length} waiting for review</p>
         </div>
         {requests.length ? (
-          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-danger-soft px-2 text-[10px] font-semibold text-danger">
+          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-danger-soft px-2 text-[11px] font-semibold text-danger">
             {requests.length}
           </span>
         ) : null}
@@ -182,7 +182,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <Avatar initials={request.initials} index={index} size="small" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[11.5px] font-semibold text-ink">{request.name}</p>
-                  <p className="mt-0.5 text-[9.8px] text-muted">{request.method} · {request.requestedLabel || 'Recently'}</p>
+                  <p className="mt-0.5 text-[10.5px] text-muted">{request.method} · {request.requestedLabel || 'Recently'}</p>
                 </div>
               </div>
 
@@ -190,7 +190,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onApprove(request)}
-                  className="focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-control bg-brand text-[10px] font-semibold text-white hover:bg-brand-strong"
+                  className="focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-control bg-brand text-[11px] font-semibold text-white hover:bg-brand-strong"
                 >
                   <Check size={13.5} strokeWidth={2} aria-hidden="true" />
                   Approve
@@ -198,7 +198,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onDecline(request.id)}
-                  className="focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-control border border-line text-[10px] font-semibold text-[#526077] hover:bg-subtle"
+                  className="focus-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-control border border-line text-[11px] font-semibold text-[#526077] hover:bg-subtle"
                 >
                   <X size={13.5} strokeWidth={2} aria-hidden="true" />
                   Decline
@@ -212,7 +212,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
               <Check size={17} strokeWidth={2} aria-hidden="true" />
             </span>
             <p className="mt-2 text-[11px] font-semibold text-ink">No pending requests</p>
-            <p className="mt-1 text-[9.8px] text-muted">New requests will appear here.</p>
+            <p className="mt-1 text-[10.5px] text-muted">New requests will appear here.</p>
           </div>
         )}
       </div>
@@ -229,18 +229,18 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 
       <div className="min-w-0">
         <p className="truncate text-[11.8px] font-semibold text-ink">{student.name}</p>
-        <p className="mt-0.5 text-[9.8px] text-muted">
+        <p className="mt-0.5 text-[10.5px] text-muted">
           {student.username ? '@' + student.username + ' · ' : ''}{student.method}
         </p>
       </div>
 
       <div className="hidden md:block">
-        <p className="text-[10px] font-medium text-[#42516A]">{student.joined}</p>
-        <p className="mt-0.5 text-[9.5px] text-muted">Joined</p>
+        <p className="text-[11px] font-medium text-[#42516A]">{student.joined}</p>
+        <p className="mt-0.5 text-[10.5px] text-muted">Joined</p>
       </div>
 
       <span className={
-        'hidden w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[9.5px] font-semibold sm:inline-flex ' +
+        'hidden w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold sm:inline-flex ' +
         (student.status === 'Paused' ? 'bg-[#F2F4F7] text-muted' : 'bg-success-soft text-success-strong')
       }>
         <span className={'h-1.5 w-1.5 rounded-full ' + (student.status === 'Paused' ? 'bg-muted' : 'bg-success')} />
@@ -400,7 +400,7 @@ function ClassStudentsPage() {
             <div className="flex flex-col gap-3 border-b border-line p-3.5 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-[14px] font-semibold text-ink">Class roster</h3>
-                <p className="mt-0.5 text-[10px] text-muted">{roster.length} students enrolled</p>
+                <p className="mt-0.5 text-[11px] text-muted">{roster.length} students enrolled</p>
               </div>
 
               <label className="relative w-full sm:w-[300px]">
@@ -421,7 +421,7 @@ function ClassStudentsPage() {
               </label>
             </div>
 
-            <div className="hidden grid-cols-[44px_minmax(0,1fr)_150px_112px_42px] items-center gap-3 border-b border-line bg-[#FCFDFE] px-3 py-2 text-[9.5px] font-semibold uppercase tracking-[0.035em] text-muted md:grid">
+            <div className="hidden grid-cols-[44px_minmax(0,1fr)_150px_112px_42px] items-center gap-3 border-b border-line bg-[#FCFDFE] px-3 py-2 text-[10.5px] font-semibold uppercase tracking-[0.035em] text-muted md:grid">
               <span />
               <span>Student</span>
               <span>Joined</span>
@@ -446,7 +446,7 @@ function ClassStudentsPage() {
                 <div className="px-5 py-10 text-center">
                   <UsersRound size={24} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
                   <p className="mt-2 text-[12px] font-semibold text-ink">No students match your search.</p>
-                  <p className="mt-1 text-[10px] text-muted">Try another name or clear the search.</p>
+                  <p className="mt-1 text-[11px] text-muted">Try another name or clear the search.</p>
                 </div>
               )}
             </div>
@@ -457,11 +457,11 @@ function ClassStudentsPage() {
 
             <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
               <h3 className="text-[13px] font-semibold text-ink">Student access</h3>
-              <p className="mt-1.5 text-[10px] leading-[15px] text-muted">
+              <p className="mt-1.5 text-[11px] leading-[15px] text-muted">
                 Teacher-added students sign in with a Kakshya username and temporary password. Class code and invite link remain optional enrollment tools.
               </p>
               <div className="mt-3 flex items-center justify-between rounded-control bg-brand-soft/40 px-3 py-2.5">
-                <span className="text-[10px] font-medium text-[#42516A]">Class code</span>
+                <span className="text-[11px] font-medium text-[#42516A]">Class code</span>
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.06em] text-brand">
                   {item.classCode}
                   <Copy size={13} strokeWidth={1.8} aria-hidden="true" />
