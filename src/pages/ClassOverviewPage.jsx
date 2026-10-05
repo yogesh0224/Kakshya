@@ -7,7 +7,6 @@ import {
   Copy,
   FileText,
   History,
-  Presentation,
   UsersRound,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -55,10 +54,10 @@ function NextSession({ item }) {
         </div>
 
         <Link
-          to={'/classes/' + item.id + '/start'}
-          className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-success px-3.5 text-[10.8px] font-semibold text-white hover:bg-success-strong"
+          to={'/classes/' + item.id + '/resources'}
+          className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.8px] font-semibold text-brand hover:bg-brand-soft"
         >
-          Start class
+          Prepare resources
           <ArrowRight size={14} strokeWidth={2} />
         </Link>
       </div>
@@ -184,7 +183,7 @@ function ResourcesCard({ item }) {
                 </span>
                 <span className="mt-0.5 block truncate text-[10.5px] text-muted">{resource.meta}</span>
               </span>
-              <Presentation size={15} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
+              <ArrowRight size={14} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
           ))}
         </div>
