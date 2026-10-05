@@ -1,6 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
-import TeacherHome from './pages/TeacherHome'
 import WorkspaceHome from './pages/WorkspaceHome'
 import ClassesPage from './pages/ClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
@@ -31,9 +30,6 @@ import {
   AuthEntryPage,
   ForgotPasswordPage,
   ResetPasswordPage,
-  StudentLoginPage,
-  TeacherLoginPage,
-  TeacherRegisterPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
