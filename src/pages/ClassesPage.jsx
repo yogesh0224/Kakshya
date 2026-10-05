@@ -25,6 +25,8 @@ import AppShell from '../components/AppShell'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { getCreatedClasses } from '../lib/localClasses'
+import { getAuthSession } from '../lib/localAuth'
+import { getTeachingClassIds } from '../lib/localMemberships'
 
 const filterOptions = [
   { id: 'all', label: 'All Classes' },
@@ -365,7 +367,7 @@ function ClassRow({ item }) {
 function EmptyClasses() {
   return (
     <div className="rounded-panel border border-dashed border-line-strong bg-surface px-6 py-12 text-center">
-      <p className="text-[14px] font-semibold text-ink">No classes match these filters.</p>
+      <p className="text-[14px] font-semibold text-ink">No teaching classes match these filters.</p>
       <p className="mt-1 text-[12px] text-muted">Try another status, subject or search term.</p>
     </div>
   )
@@ -377,10 +379,11 @@ function ClassesPage() {
   const [status, setStatus] = useState('all')
   const [subject, setSubject] = useState('All Subjects')
 
-  const allClasses = useMemo(
-    () => [...getCreatedClasses(), ...classesPage.classes],
-    [],
-  )
+  const allClasses = useMemo(() => {
+    const session = getAuthSession()
+    const teachingIds = new Set(getTeachingClassIds(session?.userId))
+    return [...getCreatedClasses(), ...classesPage.classes].filter((item) => teachingIds.has(item.id))
+  }, [])
 
   const counts = useMemo(() => {
     const all = allClasses.length
