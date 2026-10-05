@@ -1,32 +1,40 @@
-import { getOwnedClassIds, getTeachingClassIds } from './localMemberships'
+import { getOwnedClassIds } from './localMemberships'
 
-const STORAGE_KEY = 'kakshya:teaching-access:v1'
+const STORAGE_KEY = 'kakshya:teaching-access:v2'
+const LEGACY_STORAGE_KEY = 'kakshya:teaching-access:v1'
 const EVENT_NAME = 'kakshya:teaching-access-changed'
+const TEAM_ISSUER = 'kakshya-team'
 
 const seedAccess = [
   {
     userId: 'teacher-suresh',
     status: 'approved',
+    teacherProfile: {
+      id: 'teacher-profile-suresh',
+      status: 'verified',
+      createdBy: TEAM_ISSUER,
+    },
+    issuedBy: TEAM_ISSUER,
     plan: 'pilot',
-    source: 'seed',
+    subscription: {
+      status: 'active',
+      plan: 'pilot',
+      startedAt: '2026-09-01T08:00:00.000Z',
+    },
     approvedAt: '2026-09-01T08:00:00.000Z',
     createdAt: '2026-09-01T08:00:00.000Z',
   },
 ]
 
-function readStore() {
-  if (typeof window === 'undefined') return []
-
+function readJson(key) {
+  if (typeof window === 'undefined') return null
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seedAccess))
-      return seedAccess
-    }
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return null
     const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
+    return Array.isArray(parsed) ? parsed : null
   } catch {
-    return []
+    return null
   }
 }
 
@@ -36,36 +44,45 @@ function writeStore(items) {
   window.dispatchEvent(new Event(EVENT_NAME))
 }
 
-function migrateExistingTeacher(userId) {
-  if (!userId) return null
-  const teachingClassIds = getTeachingClassIds(userId)
-  if (!teachingClassIds.length) return null
+function migrateLegacyStore() {
+  const legacy = readJson(LEGACY_STORAGE_KEY) || []
+  const migrated = []
 
-  const access = {
-    userId,
-    status: 'approved',
-    plan: 'legacy-pilot',
-    source: 'membership-migration',
-    approvedAt: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-  }
+  legacy.forEach((item) => {
+    if (item.userId === 'teacher-suresh') return
 
-  const current = readStore()
-  writeStore([access, ...current.filter((item) => item.userId !== userId)])
-  return access
+    if (item.status === 'requested' || item.application) {
+      migrated.push({
+        userId: item.userId,
+        status: 'requested',
+        teacherProfile: {
+          status: 'pending',
+          createdBy: null,
+        },
+        issuedBy: null,
+        plan: null,
+        subscription: { status: 'none', plan: null },
+        requestedAt: item.requestedAt || item.createdAt || new Date().toISOString(),
+        createdAt: item.createdAt || new Date().toISOString(),
+        application: item.application || null,
+        migrationNote: 'Teaching access must be re-issued by the Kakshya team.',
+      })
+    }
+  })
+
+  const initial = [...seedAccess, ...migrated.filter((item) => item.userId !== 'teacher-suresh')]
+  writeStore(initial)
+  return initial
 }
 
-export function getTeachingAccess(userId) {
-  if (!userId) return { userId: '', status: 'none', plan: null }
-
-  const current = readStore().find((item) => item.userId === userId)
+function readStore() {
+  const current = readJson(STORAGE_KEY)
   if (current) return current
+  return migrateLegacyStore()
+}
 
-  return migrateExistingTeacher(userId) || {
-    userId,
-    status: 'none',
-    plan: null,
-  }
+function isTeamIssued(access) {
+  return access?.issuedBy === TEAM_ISSUER && access?.teacherProfile?.status === 'verified'
 }
 
 function isTrialExpired(access) {
@@ -73,20 +90,66 @@ function isTrialExpired(access) {
   return new Date(access.trialEndsAt).getTime() < Date.now()
 }
 
+function isSubscriptionActive(access) {
+  return access?.subscription?.status === 'active'
+}
+
+export function getTeachingAccess(userId) {
+  if (!userId) {
+    return {
+      userId: '',
+      status: 'none',
+      plan: null,
+      subscription: { status: 'none', plan: null },
+    }
+  }
+
+  return readStore().find((item) => item.userId === userId) || {
+    userId,
+    status: 'none',
+    teacherProfile: { status: 'none', createdBy: null },
+    issuedBy: null,
+    plan: null,
+    subscription: { status: 'none', plan: null },
+  }
+}
+
 export function hasTeachingAccess(userId) {
   const access = getTeachingAccess(userId)
-  if (access.status === 'approved') return true
-  if (access.status === 'trial') return !isTrialExpired(access)
+  if (!isTeamIssued(access)) return false
+
+  if (access.status === 'trial') {
+    return !isTrialExpired(access) && access.subscription?.status === 'trialing'
+  }
+
+  if (access.status === 'approved') {
+    return isSubscriptionActive(access)
+  }
+
   return false
 }
 
 export function canCreateClass(userId) {
   const access = getTeachingAccess(userId)
+  if (!hasTeachingAccess(userId)) return false
+
   if (access.status === 'approved') return true
-  if (access.status !== 'trial' || isTrialExpired(access)) return false
+  if (access.status !== 'trial') return false
 
   const maxClasses = Number(access.limits?.classes || 1)
   return getOwnedClassIds(userId).length < maxClasses
+}
+
+export function canStartTeachingSession(userId) {
+  const access = getTeachingAccess(userId)
+  if (!hasTeachingAccess(userId)) return false
+
+  if (access.status === 'approved') return isSubscriptionActive(access)
+  if (access.status !== 'trial') return false
+
+  const used = Number(access.usage?.liveSessionsStarted || 0)
+  const max = Number(access.limits?.liveSessions || 2)
+  return used < max
 }
 
 export function requestTeachingAccess({
@@ -107,15 +170,23 @@ export function requestTeachingAccess({
   const current = readStore()
   const existing = current.find((item) => item.userId === userId)
 
-  if (existing && ['trial', 'approved'].includes(existing.status)) {
+  if (isTeamIssued(existing) && ['trial', 'approved'].includes(existing.status)) {
     return { ok: true, access: existing, alreadyEnabled: true }
   }
 
   const access = {
     userId,
     status: 'requested',
+    teacherProfile: {
+      status: 'pending',
+      createdBy: null,
+    },
+    issuedBy: null,
     plan: null,
-    source: 'application',
+    subscription: {
+      status: 'none',
+      plan: null,
+    },
     requestedAt: new Date().toISOString(),
     createdAt: existing?.createdAt || new Date().toISOString(),
     application: {
@@ -133,29 +204,42 @@ export function requestTeachingAccess({
   return { ok: true, access }
 }
 
+// Team-side prototype helpers. These are intentionally not exposed in learner UI.
 export function grantTeachingTrial(userId, {
   days = 14,
   maxClasses = 1,
-  maxLiveSessions = 3,
+  maxLiveSessions = 2,
 } = {}) {
   if (!userId) return { ok: false, error: 'User is required.' }
 
   const now = new Date()
-  const trialEndsAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString()
   const current = readStore()
   const existing = current.find((item) => item.userId === userId)
-
   const access = {
     ...existing,
     userId,
     status: 'trial',
+    teacherProfile: {
+      id: existing?.teacherProfile?.id || 'teacher-profile-' + userId,
+      status: 'verified',
+      createdBy: TEAM_ISSUER,
+      verifiedAt: now.toISOString(),
+    },
+    issuedBy: TEAM_ISSUER,
     plan: 'free_trial',
-    source: existing?.source || 'team-review',
+    subscription: {
+      status: 'trialing',
+      plan: 'free_trial',
+      startedAt: now.toISOString(),
+    },
     trialStartedAt: now.toISOString(),
-    trialEndsAt,
+    trialEndsAt: new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString(),
     limits: {
       classes: maxClasses,
       liveSessions: maxLiveSessions,
+    },
+    usage: {
+      liveSessionsStarted: Number(existing?.usage?.liveSessionsStarted || 0),
     },
     createdAt: existing?.createdAt || now.toISOString(),
   }
@@ -164,18 +248,76 @@ export function grantTeachingTrial(userId, {
   return { ok: true, access }
 }
 
-export function approveTeachingAccess(userId, { plan = 'starter' } = {}) {
+export function activateTeachingSubscription(userId, {
+  plan = 'starter',
+} = {}) {
   if (!userId) return { ok: false, error: 'User is required.' }
 
+  const now = new Date()
   const current = readStore()
   const existing = current.find((item) => item.userId === userId)
   const access = {
     ...existing,
     userId,
     status: 'approved',
+    teacherProfile: {
+      id: existing?.teacherProfile?.id || 'teacher-profile-' + userId,
+      status: 'verified',
+      createdBy: TEAM_ISSUER,
+      verifiedAt: existing?.teacherProfile?.verifiedAt || now.toISOString(),
+    },
+    issuedBy: TEAM_ISSUER,
     plan,
-    approvedAt: new Date().toISOString(),
-    createdAt: existing?.createdAt || new Date().toISOString(),
+    subscription: {
+      status: 'active',
+      plan,
+      startedAt: existing?.subscription?.startedAt || now.toISOString(),
+      activatedAt: now.toISOString(),
+    },
+    approvedAt: now.toISOString(),
+    createdAt: existing?.createdAt || now.toISOString(),
+  }
+
+  writeStore([access, ...current.filter((item) => item.userId !== userId)])
+  return { ok: true, access }
+}
+
+export function setTeachingSubscriptionStatus(userId, status) {
+  const allowed = ['active', 'past_due', 'canceled', 'paused']
+  if (!allowed.includes(status)) return { ok: false, error: 'Unsupported subscription status.' }
+
+  const current = readStore()
+  const existing = current.find((item) => item.userId === userId)
+  if (!existing || !isTeamIssued(existing)) return { ok: false, error: 'Teacher profile not found.' }
+
+  const access = {
+    ...existing,
+    subscription: {
+      ...(existing.subscription || {}),
+      status,
+      updatedAt: new Date().toISOString(),
+    },
+  }
+
+  writeStore([access, ...current.filter((item) => item.userId !== userId)])
+  return { ok: true, access }
+}
+
+export function recordTeachingSessionStarted(userId) {
+  const current = readStore()
+  const existing = current.find((item) => item.userId === userId)
+  if (!existing || !canStartTeachingSession(userId)) {
+    return { ok: false, error: 'Teaching session is not available for this account.' }
+  }
+
+  if (existing.status !== 'trial') return { ok: true, access: existing }
+
+  const access = {
+    ...existing,
+    usage: {
+      ...(existing.usage || {}),
+      liveSessionsStarted: Number(existing.usage?.liveSessionsStarted || 0) + 1,
+    },
   }
 
   writeStore([access, ...current.filter((item) => item.userId !== userId)])
@@ -187,12 +329,16 @@ export function suspendTeachingAccess(userId) {
 
   const current = readStore()
   const existing = current.find((item) => item.userId === userId)
+  if (!existing || !isTeamIssued(existing)) return { ok: false, error: 'Teacher profile not found.' }
+
   const access = {
     ...existing,
-    userId,
     status: 'suspended',
+    subscription: {
+      ...(existing.subscription || {}),
+      status: 'paused',
+    },
     suspendedAt: new Date().toISOString(),
-    createdAt: existing?.createdAt || new Date().toISOString(),
   }
 
   writeStore([access, ...current.filter((item) => item.userId !== userId)])
@@ -201,11 +347,16 @@ export function suspendTeachingAccess(userId) {
 
 export function getTeachingAccessStatusLabel(access) {
   const value = access?.status || 'none'
-  if (value === 'requested') return 'Under review'
-  if (value === 'trial') return isTrialExpired(access) ? 'Trial ended' : 'Teaching trial'
-  if (value === 'approved') return 'Teaching enabled'
+  if (value === 'requested') return 'Team review pending'
+  if (value === 'trial') {
+    if (isTrialExpired(access)) return 'Trial ended'
+    return 'Verified teaching trial'
+  }
+  if (value === 'approved') {
+    return isSubscriptionActive(access) ? 'Teacher subscription active' : 'Subscription inactive'
+  }
   if (value === 'suspended') return 'Teaching paused'
-  return 'Not enabled'
+  return 'Learning account'
 }
 
 export function subscribeToTeachingAccess(callback) {
