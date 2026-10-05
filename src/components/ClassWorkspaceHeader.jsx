@@ -31,7 +31,7 @@ function ClassWorkspaceHeader({ item }) {
   return (
     <section className="border-b border-line bg-surface">
       <div className="ui-container-workspace pt-4">
-        <div className="flex items-center gap-2 text-[13px] text-muted">
+        <div className="flex items-center gap-2 text-[12px] text-muted">
           <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
             Classes
           </Link>
