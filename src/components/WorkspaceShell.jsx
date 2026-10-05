@@ -154,7 +154,7 @@ function WorkspaceTopbar() {
             </span>
             <div className="hidden text-left md:block">
               <p className="max-w-[150px] truncate text-[12px] font-semibold leading-4 text-ink">{session?.name}</p>
-              <p className="text-[12px] leading-4 text-muted">Kakshya account</p>
+              <p className="text-[12px] leading-[14px] text-muted">Kakshya account</p>
             </div>
             <ChevronDown size={14} className="hidden text-muted sm:block" aria-hidden="true" />
           </button>
