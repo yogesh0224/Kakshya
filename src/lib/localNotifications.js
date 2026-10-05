@@ -1,7 +1,8 @@
 import { notificationSeed } from '../data/notificationData'
 import { getPreferences } from './localSettings'
 import { getAuthSession } from './localAuth'
-import { canStudentAccessClass } from './localMemberships'
+import { canStudentAccessClass, getTeachingClassIds } from './localMemberships'
+import { hasTeachingAccess } from './localTeachingAccess'
 
 const STORAGE_KEY = 'kakshya:notifications:v1'
 const EVENT_NAME = 'kakshya:notifications-changed'
@@ -20,9 +21,10 @@ function readState() {
 }
 
 function notificationScope(role) {
-  if (role !== 'student') return role
   const session = getAuthSession()
-  return session?.role === 'student' && session.userId ? 'student:' + session.userId : 'student'
+  if (role === 'account') return session?.userId ? 'account:' + session.userId : 'account'
+  if (role === 'student') return session?.userId ? 'student:' + session.userId : 'student'
+  return role
 }
 
 function writeState(state) {
@@ -31,18 +33,47 @@ function writeState(state) {
   window.dispatchEvent(new CustomEvent(EVENT_NAME))
 }
 
-export function getNotifications(role) {
+function matchesPreferences(notification, preferences) {
+  if (['class', 'live'].includes(notification.kind)) return preferences.classReminders
+  if (notification.kind === 'assignment') return preferences.assignmentUpdates
+  if (notification.kind === 'resource') return preferences.resourceUpdates
+  return true
+}
+
+export function getNotifications(role = 'account') {
   const scope = notificationScope(role)
   const state = readState()
-  const session = role === 'student' ? getAuthSession() : null
+  const session = getAuthSession()
+  const seen = new Set(state[scope] || [])
+  const preferences = getPreferences(role === 'account' ? 'account' : role).notifications
+
+  if (role === 'account') {
+    if (!session?.userId) return []
+
+    const teaching = hasTeachingAccess(session.userId) && getTeachingClassIds(session.userId).length
+      ? notificationSeed.teacher
+      : []
+
+    const learning = notificationSeed.student.filter(
+      (notification) =>
+        !notification.classId || canStudentAccessClass(session.userId, notification.classId),
+    )
+
+    return [...teaching, ...learning]
+      .filter((notification) => matchesPreferences(notification, preferences))
+      .map((notification) => ({
+        ...notification,
+        unread: notification.unread && !seen.has(notification.id),
+      }))
+  }
+
   const legacySeen =
     role === 'student' &&
     session?.userId === 'student-aarav' &&
     !state[scope]
       ? state.student || []
       : []
-  const seen = new Set(state[scope] || legacySeen)
-  const preferences = getPreferences(role).notifications
+  const roleSeen = new Set(state[scope] || legacySeen)
 
   return (notificationSeed[role] || [])
     .filter((notification) => {
@@ -53,22 +84,19 @@ export function getNotifications(role) {
       ) {
         return false
       }
-      if (['class', 'live'].includes(notification.kind)) return preferences.classReminders
-      if (notification.kind === 'assignment') return preferences.assignmentUpdates
-      if (notification.kind === 'resource') return preferences.resourceUpdates
-      return true
+      return matchesPreferences(notification, preferences)
     })
     .map((notification) => ({
       ...notification,
-      unread: notification.unread && !seen.has(notification.id),
+      unread: notification.unread && !roleSeen.has(notification.id),
     }))
 }
 
-export function getUnreadNotificationCount(role) {
+export function getUnreadNotificationCount(role = 'account') {
   return getNotifications(role).filter((item) => item.unread).length
 }
 
-export function markNotificationRead(role, notificationId) {
+export function markNotificationRead(role = 'account', notificationId) {
   const state = readState()
   const scope = notificationScope(role)
   const next = new Set(state[scope] || [])
@@ -76,7 +104,7 @@ export function markNotificationRead(role, notificationId) {
   writeState({ ...state, [scope]: [...next] })
 }
 
-export function markAllNotificationsRead(role) {
+export function markAllNotificationsRead(role = 'account') {
   const state = readState()
   const scope = notificationScope(role)
   const ids = getNotifications(role).map((item) => item.id)

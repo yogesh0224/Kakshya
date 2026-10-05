@@ -18,7 +18,9 @@ import {
   demoCredentials,
   getPendingPasswordReset,
   login,
+  loginAccount,
   loginStudent,
+  registerAccount,
   registerTeacher,
   requestPasswordReset,
   resetPassword,
@@ -147,42 +149,179 @@ export function AuthEntryPage() {
   return (
     <AuthShell
       title="Welcome to Kakshya"
-      subtitle="Continue as a teacher or join as a student."
+      subtitle="One account for the classes you teach and the classes you join."
       backTo={null}
     >
-      <div className="auth-sequence space-y-4">
+      <div className="auth-sequence space-y-3">
         <Link
-          to="/auth/teacher/login"
-          className="auth-role-card focus-ring group flex items-center gap-4 rounded-[12px] border border-[#D9E3EF] bg-white p-5"
+          to="/auth/login"
+          className="auth-primary focus-ring inline-flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand px-4 text-[15px] font-semibold text-white hover:bg-brand-strong"
         >
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
-            <GraduationCap size={24} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold text-ink">I’m a teacher</span>
-            <span className="mt-1.5 block text-[13px] leading-5 text-muted">
-              Create and manage classes, share materials and start teaching.
-            </span>
-          </span>
-          <ArrowRight size={18} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-brand" aria-hidden="true" />
+          Sign in
+          <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
         </Link>
 
         <Link
-          to="/auth/student/login"
-          className="auth-role-card focus-ring group flex items-center gap-4 rounded-[12px] border border-[#D9E3EF] bg-white p-5"
+          to="/auth/register"
+          className="auth-secondary focus-ring inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
         >
-          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-[12px] bg-success-soft text-success">
-            <UsersRound size={24} strokeWidth={1.8} aria-hidden="true" />
+          <UserRound size={15} strokeWidth={1.8} aria-hidden="true" />
+          Create account
+        </Link>
+
+        <Divider label="or" />
+
+        <Link
+          to="/join"
+          className="auth-role-card focus-ring group flex items-center gap-4 rounded-[12px] border border-[#D9E3EF] bg-white p-4"
+        >
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[11px] bg-success-soft text-success">
+            <QrCode size={21} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold text-ink">I’m a student</span>
-            <span className="mt-1.5 block text-[13px] leading-5 text-muted">
-              Sign in with the username and password provided by your teacher.
-            </span>
+            <span className="block text-[15px] font-semibold text-ink">Join a class</span>
+            <span className="mt-1 block text-[12.5px] leading-5 text-muted">Use a class code or invitation link.</span>
           </span>
-          <ArrowRight size={18} strokeWidth={1.9} className="shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-success" aria-hidden="true" />
+          <ArrowRight size={17} strokeWidth={1.9} className="shrink-0 text-muted" aria-hidden="true" />
         </Link>
       </div>
+    </AuthShell>
+  )
+}
+
+export function AccountLoginPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [identifier, setIdentifier] = useState(demoCredentials.account.email)
+  const [password, setPassword] = useState(demoCredentials.account.password)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  function submit(event) {
+    event.preventDefault()
+    setError('')
+    setBusy(true)
+
+    window.setTimeout(() => {
+      const result = loginAccount({ identifier, password })
+      setBusy(false)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      navigate(location.state?.from || '/app', { replace: true })
+    }, 220)
+  }
+
+  return (
+    <AuthShell
+      title="Sign in to Kakshya"
+      subtitle="Your account follows you whether you are teaching, learning, or both."
+      backLabel="Back"
+    >
+      <form onSubmit={submit} className="auth-form-stagger space-y-5">
+        <Field
+          label="Email or username"
+          icon={UserRound}
+          value={identifier}
+          onChange={setIdentifier}
+          autoComplete="username"
+          placeholder="you@example.com"
+        />
+        <Field
+          label="Password"
+          icon={KeyRound}
+          type="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+          placeholder="Enter your password"
+        />
+
+        <RememberRow forgotTo="/auth/forgot-password" />
+        <ErrorMessage>{error}</ErrorMessage>
+
+        <PrimaryButton disabled={busy || !identifier.trim() || !password}>
+          {busy ? 'Signing in…' : 'Sign in'}
+        </PrimaryButton>
+      </form>
+
+      <Divider />
+
+      <p className="mb-2.5 text-center text-[13px] text-muted">New to Kakshya?</p>
+      <Link
+        to="/auth/register"
+        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
+      >
+        <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
+        Create account
+      </Link>
+    </AuthShell>
+  )
+}
+
+export function AccountRegisterPage() {
+  const navigate = useNavigate()
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  function submit(event) {
+    event.preventDefault()
+    setError('')
+
+    if (password.length < 8) {
+      setError('Use at least 8 characters for your password.')
+      return
+    }
+
+    setBusy(true)
+    window.setTimeout(() => {
+      const result = registerAccount({ name, email, password })
+      setBusy(false)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      navigate('/app', { replace: true })
+    }, 220)
+  }
+
+  return (
+    <AuthShell
+      title="Create your Kakshya account"
+      subtitle="Create classes, join classes, or do both from the same account."
+      backTo="/auth/login"
+      backLabel="Back"
+    >
+      <form onSubmit={submit} className="auth-form-stagger space-y-5">
+        <Field label="Full name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
+        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
+        <Field
+          label="Password"
+          icon={KeyRound}
+          type="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+          placeholder="Create a password"
+          helper="Use at least 8 characters."
+        />
+
+        <ErrorMessage>{error}</ErrorMessage>
+        <PrimaryButton disabled={busy}>
+          {busy ? 'Creating account…' : 'Create account'}
+        </PrimaryButton>
+      </form>
+
+      <p className="mt-6 text-center text-[13px] text-muted">
+        Already have an account?{' '}
+        <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
+          Sign in
+        </Link>
+      </p>
     </AuthShell>
   )
 }
@@ -282,7 +421,7 @@ export function TeacherRegisterPage() {
       role="teacher"
       title="Create your teacher account"
       subtitle="Start teaching with your own classes."
-      backTo="/auth/teacher/login"
+      backTo="/auth/login"
       backLabel="Back"
     >
       <form onSubmit={submit} className="auth-form-stagger space-y-5">
@@ -462,7 +601,7 @@ export function ForgotPasswordPage() {
 
       <p className="mt-6 text-center">
         <Link
-          to={role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+          to="/auth/login"
           className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand hover:underline"
         >
           Back to sign in
@@ -499,7 +638,7 @@ export function ResetPasswordPage() {
       return
     }
 
-    navigate(result.role === 'student' ? '/auth/student/login' : '/auth/teacher/login', { replace: true })
+    navigate('/auth/login', { replace: true })
   }
 
   if (!pending) {
@@ -526,7 +665,7 @@ export function ResetPasswordPage() {
       role={pending.role}
       title="Reset your password"
       subtitle="Enter a new password for your account."
-      backTo={pending.role === 'student' ? '/auth/student/login' : '/auth/teacher/login'}
+      backTo="/auth/login"
       backLabel="Back"
     >
       <form onSubmit={submit} className="auth-form-stagger space-y-5">

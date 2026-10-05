@@ -15,7 +15,7 @@ import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { formatAppDateLabel, useLocale } from '../lib/localization'
 import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings'
-import { logout } from '../lib/localAuth'
+import { getAuthSession, logout } from '../lib/localAuth'
 
 const navItems = [
   { labelKey: 'nav.home', icon: Home, to: '/app' },
@@ -28,7 +28,7 @@ function Sidebar({ t }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
       <div className="flex h-[64px] items-center px-6">
-        <Link to="/app" aria-label="Kakshya teacher home" className="focus-ring rounded-[8px]">
+        <Link to="/app" aria-label="Kakshya teaching home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
       </div>
@@ -92,7 +92,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
         >
           <Bell size={19} strokeWidth={1.8} />
           {unreadCount ? (
-            <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-none text-white">
+            <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[10.5px] font-semibold leading-none text-white">
               {unreadCount}
             </span>
           ) : null}
@@ -144,11 +144,11 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
             <div className="absolute right-0 top-[48px] z-50 w-[210px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
               <div className="px-2.5 py-2">
                 <p className="truncate text-[10px] font-semibold text-ink">{teacher.name}</p>
-                <p className="mt-0.5 text-[8.5px] text-muted">Teacher account</p>
+                <p className="mt-0.5 text-[10.5px] text-muted">Kakshya account</p>
               </div>
               <Link
                 to="/settings/profile"
-                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle"
+                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle"
               >
                 <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
                 Account settings
@@ -156,7 +156,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
               <button
                 type="button"
                 onClick={onSignOut}
-                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[9.5px] font-medium text-danger hover:bg-danger-soft"
+                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[10.5px] font-medium text-danger hover:bg-danger-soft"
               >
                 <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
                 Sign out
@@ -171,11 +171,12 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
 
 function AppShell({ teacher, dateLabel, children }) {
   const navigate = useNavigate()
-  const { language, localeSettings, setLanguage, t } = useLocale('teacher')
+  const session = getAuthSession()
+  const { language, localeSettings, setLanguage, t } = useLocale('account')
   const [searchOpen, setSearchOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('teacher'))
-  const [profile, setProfile] = useState(() => getUserProfile('teacher'))
+  const [profile, setProfile] = useState(() => getUserProfile('account'))
 
   useEffect(() => {
     function handleShortcut(event) {
@@ -190,8 +191,8 @@ function AppShell({ teacher, dateLabel, children }) {
       setUnreadCount(getUnreadNotificationCount('teacher'))
     })
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
-      if (!event.detail?.role || event.detail.role === 'teacher') {
-        setProfile(getUserProfile('teacher'))
+      if (!event.detail?.role || event.detail.role === 'account') {
+        setProfile(getUserProfile('account'))
         setUnreadCount(getUnreadNotificationCount('teacher'))
       }
     })
@@ -211,8 +212,8 @@ function AppShell({ teacher, dateLabel, children }) {
           <Topbar
             teacher={{
               ...teacher,
-              name: profile.name || teacher.name,
-              initials: (profile.name || teacher.name)
+              name: session?.name || profile.name || teacher.name,
+              initials: (session?.name || profile.name || teacher.name)
                 .split(' ')
                 .filter(Boolean)
                 .slice(0, 2)
@@ -231,7 +232,7 @@ function AppShell({ teacher, dateLabel, children }) {
             onSignOut={() => {
               logout()
               setAccountOpen(false)
-              navigate('/auth/teacher/login', { replace: true })
+              navigate('/auth/login', { replace: true })
             }}
           />
           {children}

@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import AppShell from './AppShell'
+import WorkspaceShell from './WorkspaceShell'
 import StudentShell from './StudentShell'
 import { studentExperience } from '../data/studentExperience'
 import { teacherHome } from '../data/teacherHome'
@@ -16,7 +17,7 @@ const settingsNav = [
   { id: 'language', icon: Languages, labelKey: 'settings.language' },
 ]
 
-function SettingsShell({ role = 'teacher', children }) {
+function SettingsShell({ role = 'account', children }) {
   const { language, t } = useLocale(role)
   const base = role === 'student' ? '/student/settings' : '/settings'
 
@@ -24,7 +25,9 @@ function SettingsShell({ role = 'teacher', children }) {
     <div className={language === 'ne' ? 'font-devanagari' : ''}>
       <div className="mx-auto max-w-[1040px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
         <div>
-          <p className="text-[10.5px] font-medium text-muted">{role === 'student' ? t('role.student') : t('role.teacher')}</p>
+          <p className="text-[10.5px] font-medium text-muted">
+            {role === 'account' ? 'Kakshya account' : role === 'student' ? t('role.student') : t('role.teacher')}
+          </p>
           <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">{t('settings.title')}</h1>
           <p className="mt-1 max-w-[620px] text-[11px] leading-5 text-muted">{t('settings.subtitle')}</p>
         </div>
@@ -56,6 +59,10 @@ function SettingsShell({ role = 'teacher', children }) {
       </div>
     </div>
   )
+
+  if (role === 'account') {
+    return <WorkspaceShell>{content}</WorkspaceShell>
+  }
 
   if (role === 'student') {
     return (

@@ -19,7 +19,7 @@ import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings
 import { getAuthSession, logout } from '../lib/localAuth'
 
 const navItems = [
-  { labelKey: 'nav.home', icon: Home, to: '/student' },
+  { labelKey: 'nav.home', icon: Home, to: '/app' },
   { labelKey: 'nav.classes', icon: Layers3, to: '/student/classes' },
   { labelKey: 'nav.tasks', icon: ClipboardList, to: '/student/assignments' },
   { labelKey: 'nav.downloads', icon: Download, to: '/student/downloads' },
@@ -29,7 +29,7 @@ function DesktopRail({ student, t }) {
   return (
     <aside className="hidden w-[210px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
       <div className="flex h-[64px] items-center px-6">
-        <Link to="/student" aria-label="Kakshya student home" className="focus-ring rounded-[8px]">
+        <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
       </div>
@@ -60,7 +60,7 @@ function DesktopRail({ student, t }) {
           </span>
           <div className="min-w-0">
             <p className="truncate text-[10.5px] font-semibold text-ink">{student.name}</p>
-            <p className="mt-0.5 text-[9px] text-muted">{t('role.student')}</p>
+            <p className="mt-0.5 text-[10.5px] text-muted">Learning</p>
           </div>
         </div>
       </div>
@@ -113,11 +113,11 @@ function StudentTopbar({ student, dateLabel, onSearch, unreadCount, t, accountOp
             <div className="absolute right-0 top-[44px] z-50 w-[205px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
               <div className="px-2.5 py-2">
                 <p className="truncate text-[10px] font-semibold text-ink">{student.name}</p>
-                <p className="mt-0.5 text-[8.5px] text-muted">Student account</p>
+                <p className="mt-0.5 text-[10.5px] text-muted">Kakshya account</p>
               </div>
               <Link
-                to="/student/settings/profile"
-                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle"
+                to="/settings/profile"
+                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle"
               >
                 <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
                 Account settings
@@ -125,7 +125,7 @@ function StudentTopbar({ student, dateLabel, onSearch, unreadCount, t, accountOp
               <button
                 type="button"
                 onClick={onSignOut}
-                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[9.5px] font-medium text-danger hover:bg-danger-soft"
+                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[10.5px] font-medium text-danger hover:bg-danger-soft"
               >
                 <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
                 Sign out
@@ -151,7 +151,7 @@ function MobileBottomNav({ t }) {
           end={to === '/student'}
           className={({ isActive }) =>
             [
-              'focus-ring flex flex-col items-center justify-center gap-1 rounded-[8px] text-[9px] font-semibold',
+              'focus-ring flex flex-col items-center justify-center gap-1 rounded-[8px] text-[10.5px] font-semibold',
               isActive ? 'text-brand' : 'text-muted',
             ].join(' ')
           }
@@ -166,13 +166,13 @@ function MobileBottomNav({ t }) {
 
 function StudentShell({ student, dateLabel, children }) {
   const navigate = useNavigate()
-  const { localeSettings, t } = useLocale('student')
+  const { localeSettings, t } = useLocale('account')
   const [searchOpen, setSearchOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('student'))
-  const [profile, setProfile] = useState(() => getUserProfile('student'))
+  const [profile, setProfile] = useState(() => getUserProfile('account'))
   const session = getAuthSession()
-  const sessionName = session?.role === 'student' ? session.name : ''
+  const sessionName = session?.name || ''
 
   useEffect(() => {
     function handleShortcut(event) {
@@ -187,8 +187,8 @@ function StudentShell({ student, dateLabel, children }) {
       setUnreadCount(getUnreadNotificationCount('student'))
     })
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
-      if (!event.detail?.role || event.detail.role === 'student') {
-        setProfile(getUserProfile('student'))
+      if (!event.detail?.role || event.detail.role === 'account') {
+        setProfile(getUserProfile('account'))
         setUnreadCount(getUnreadNotificationCount('student'))
       }
     })
@@ -221,8 +221,8 @@ function StudentShell({ student, dateLabel, children }) {
           <StudentTopbar
             student={{
               ...student,
-              name: profile.name || student.name,
-              initials: (profile.name || student.name)
+              name: sessionName || profile.name || student.name,
+              initials: (sessionName || profile.name || student.name)
                 .split(' ')
                 .filter(Boolean)
                 .slice(0, 2)
@@ -239,7 +239,7 @@ function StudentShell({ student, dateLabel, children }) {
             onSignOut={() => {
               logout()
               setAccountOpen(false)
-              navigate('/auth/student/login', { replace: true })
+              navigate('/auth/login', { replace: true })
             }}
           />
           {children}

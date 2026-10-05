@@ -2,78 +2,126 @@ import {
   BookOpen,
   ChevronRight,
   Clock3,
+  FileText,
   Radio,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import StudentShell from '../components/StudentShell'
-import { getStudentClasses, studentExperience } from '../data/studentExperience'
+import WorkspaceShell from '../components/WorkspaceShell'
+import { getStudentClasses } from '../data/studentExperience'
 
-const stateOrder = { live: 0, upcoming: 1, recent: 2 }
+const stateOrder = { live: 0, upcoming: 1, recent: 2, noSchedule: 3 }
 
 function StudentClassesPage() {
-  const classes = [...getStudentClasses()].sort((a, b) => stateOrder[a.state] - stateOrder[b.state])
+  const classes = [...getStudentClasses()].sort(
+    (a, b) => (stateOrder[a.state] ?? 4) - (stateOrder[b.state] ?? 4),
+  )
 
   return (
-    <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
-      <div className="mx-auto max-w-[900px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
+    <WorkspaceShell>
+      <div className="mx-auto max-w-[1180px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10.5px] font-medium text-muted">Learning spaces</p>
-            <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Classes</h1>
-            <p className="mt-1 text-[11px] text-muted">Live, upcoming and recent classes in one simple list.</p>
+            <p className="text-[11.5px] font-medium leading-4 text-muted">Learning</p>
+            <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
+              Your classes
+            </h1>
+            <p className="mt-0.5 text-[12.5px] leading-5 text-muted">
+              Join live sessions, open materials and keep up with what is next.
+            </p>
           </div>
+
           <Link
             to="/join"
-            className="focus-ring inline-flex h-10 items-center justify-center rounded-control border border-brand/20 bg-brand-soft/40 px-4 text-[11px] font-semibold text-brand hover:bg-brand-soft"
+            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white hover:bg-brand-strong"
           >
-            Join with code
+            <BookOpen size={15.5} strokeWidth={1.8} />
+            Join another class
           </Link>
         </div>
 
         {classes.length ? (
-          <div className="mt-5 space-y-2.5">
-            {classes.map((item) => (
-            <Link
-              key={item.id}
-              to={'/student/classes/' + item.id}
-              className="focus-ring flex items-center gap-3 rounded-row border border-line bg-surface p-3.5 shadow-panel hover:border-brand/20 hover:bg-subtle"
-            >
-              <span className={
-                'grid h-11 w-11 shrink-0 place-items-center rounded-control ' +
-                (item.state === 'live' ? 'bg-success-soft text-success' : 'bg-brand-soft text-brand')
-              }>
-                {item.state === 'live' ? <Radio size={19} strokeWidth={1.9} /> : <BookOpen size={19} strokeWidth={1.8} />}
-              </span>
+          <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+            <div className="divide-y divide-line">
+              {classes.map((item) => {
+                const resources = (item.resources || []).filter((resource) => resource.access !== 'present-only')
+                return (
+                  <div
+                    key={item.id}
+                    className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_220px_auto] sm:items-center"
+                  >
+                    <Link
+                      to={'/student/classes/' + item.id}
+                      className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]"
+                    >
+                      <span
+                        className={
+                          'grid h-11 w-11 shrink-0 place-items-center rounded-[10px] ' +
+                          (item.state === 'live'
+                            ? 'bg-success-soft text-success'
+                            : 'bg-brand-soft text-brand')
+                        }
+                      >
+                        {item.state === 'live'
+                          ? <Radio size={19} strokeWidth={1.9} />
+                          : <BookOpen size={19} strokeWidth={1.8} />}
+                      </span>
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-[12px] font-semibold text-ink">{item.title}</p>
-                  {item.state === 'live' ? (
-                    <span className="rounded-full bg-success px-2 py-0.5 text-[8px] font-semibold text-white">LIVE</span>
-                  ) : null}
-                </div>
-                <p className="mt-0.5 text-[9.8px] text-muted">{item.teacher}</p>
-                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[9.5px] text-[#42516A]">
-                  <Clock3 size={12.5} strokeWidth={1.8} aria-hidden="true" />
-                  {item.state === 'live' ? item.liveTopic + ' · ' + item.liveStarted : item.nextLabel}
-                </p>
-              </div>
+                      <span className="min-w-0">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-[13px] font-semibold text-ink group-hover:text-brand">{item.title}</span>
+                          {item.state === 'live' ? (
+                            <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-semibold text-success-strong">Live</span>
+                          ) : null}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[10.5px] text-muted">{item.subject}</span>
+                      </span>
+                    </Link>
 
-              <ChevronRight size={17} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
-            </Link>
-            ))}
-          </div>
+                    <div className="ml-[56px] min-w-0 sm:ml-0">
+                      <p className="inline-flex items-center gap-1.5 text-[10.5px] font-medium text-[#42516A]">
+                        <Clock3 size={13} strokeWidth={1.8} />
+                        {item.state === 'live'
+                          ? item.liveTopic + ' · ' + item.liveStarted
+                          : item.nextLabel || 'No upcoming session'}
+                      </p>
+                      <Link
+                        to={'/student/classes/' + item.id + '/resources'}
+                        className="focus-ring mt-1 flex items-center gap-1.5 rounded-[5px] text-[10px] font-semibold text-brand hover:underline"
+                      >
+                        <FileText size={12.5} strokeWidth={1.8} />
+                        {resources.length} {resources.length === 1 ? 'material' : 'materials'}
+                      </Link>
+                    </div>
+
+                    <Link
+                      to={'/student/classes/' + item.id}
+                      aria-label={'Open ' + item.title}
+                      className="focus-ring ml-[56px] inline-grid h-8 w-8 place-items-center rounded-[8px] text-muted hover:bg-subtle hover:text-brand sm:ml-0"
+                    >
+                      <ChevronRight size={16} strokeWidth={1.8} />
+                    </Link>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
         ) : (
-          <div className="mt-5 rounded-row border border-dashed border-line-strong bg-surface px-5 py-10 text-center">
-            <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
-            <p className="mt-2 text-[12px] font-semibold text-ink">No classes assigned yet</p>
-            <p className="mx-auto mt-1 max-w-[380px] text-[10px] leading-4 text-muted">
-              Ask your teacher to add you to a class. It will appear here automatically.
+          <div className="mt-5 rounded-panel border border-line bg-surface px-5 py-10 text-center shadow-panel">
+            <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" />
+            <p className="mt-2 text-[12px] font-semibold text-ink">No learning classes yet</p>
+            <p className="mx-auto mt-1 max-w-[380px] text-[10.5px] leading-5 text-muted">
+              Join with a class code or invitation link. Your classes will appear here.
             </p>
+            <Link
+              to="/join"
+              className="focus-ring mt-4 inline-flex h-9 items-center rounded-control bg-brand px-4 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+            >
+              Join a class
+            </Link>
           </div>
         )}
       </div>
-    </StudentShell>
+    </WorkspaceShell>
   )
 }
 

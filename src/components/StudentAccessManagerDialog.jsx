@@ -21,11 +21,11 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
     if (!account) return ''
     const passwordLine = newPassword ? '\nTemporary password: ' + newPassword : ''
     return [
-      'Kakshya student access',
-      'Student: ' + account.name,
+      'Kakshya managed learner access',
+      'Learner: ' + account.name,
       'Class: ' + classItem.title,
       'Username: ' + account.username + passwordLine,
-      'Sign in: ' + (typeof window === 'undefined' ? '/auth/student/login' : window.location.origin + '/auth/student/login'),
+      'Sign in: ' + (typeof window === 'undefined' ? '/auth/login' : window.location.origin + '/auth/login'),
     ].join('\n')
   }, [account, classItem, newPassword])
 
@@ -69,7 +69,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-brand">Student access</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-brand">Managed learner access</p>
             <h2 id="student-access-manager-title" className="mt-1 text-[20px] font-semibold tracking-[-0.025em] text-ink">
               {account.name}
             </h2>
@@ -91,7 +91,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
 
             <div className="mt-3 flex items-center justify-between gap-3 rounded-[9px] bg-white px-3.5 py-3">
               <div>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.05em] text-muted">Username</p>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted">Username</p>
                 <p className="mt-1 text-[14px] font-semibold text-ink">{account.username}</p>
               </div>
               <button type="button" onClick={() => copy(account.username, 'username')} className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[10px] font-semibold text-brand hover:bg-brand-soft">
@@ -103,7 +103,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
             {newPassword ? (
               <div className="auth-state-enter mt-2.5 flex items-center justify-between gap-3 rounded-[9px] border border-attention/20 bg-attention-soft/60 px-3.5 py-3">
                 <div>
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.05em] text-attention-strong">New temporary password</p>
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-attention-strong">New temporary password</p>
                   <p className="mt-1 font-mono text-[14px] font-semibold tracking-[0.03em] text-ink">{newPassword}</p>
                 </div>
                 <button type="button" onClick={() => copy(newPassword, 'password')} className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[10px] font-semibold text-brand hover:bg-white">
@@ -146,12 +146,12 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
               }
             >
               <Power size={15} strokeWidth={1.8} />
-              {account.active === false ? 'Restore student access' : 'Pause student access'}
+              {account.active === false ? 'Restore managed account' : 'Pause managed account'}
             </button>
           </div>
 
-          <p className="mt-4 text-[9.5px] leading-[15px] text-muted">
-            Passwords are visible here only because this is the frontend prototype. The production backend should store password hashes and issue/reset credentials securely.
+          <p className="mt-4 text-[10.5px] leading-[15px] text-muted">
+            These controls apply only to a managed learner account created for class access. Personal Kakshya accounts manage their own sign-in.
           </p>
         </div>
       </section>

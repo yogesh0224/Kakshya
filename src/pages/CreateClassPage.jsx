@@ -14,10 +14,11 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
-import { teacherHome } from '../data/teacherHome'
 import { generateJoinCode, saveCreatedClass } from '../lib/localClasses'
+import { getAuthSession } from '../lib/localAuth'
+import { upsertClassMembership } from '../lib/localMemberships'
 
 const scheduleDays = [
   { value: '', label: 'No regular schedule' },
@@ -210,7 +211,7 @@ function JoinMethods() {
             </span>
             <span>
               <span className="block text-[10.5px] font-semibold text-ink">{label}</span>
-              <span className="mt-0.5 block text-[9.5px] text-muted">{detail}</span>
+              <span className="mt-0.5 block text-[10.5px] text-muted">{detail}</span>
             </span>
           </div>
         ))}
@@ -219,7 +220,7 @@ function JoinMethods() {
           <QrGlyph />
           <span>
             <span className="block text-[10.5px] font-semibold text-ink">QR Code</span>
-            <span className="mt-0.5 block text-[9.5px] text-muted">Scan to join</span>
+            <span className="mt-0.5 block text-[10.5px] text-muted">Scan to join</span>
           </span>
         </div>
       </div>
@@ -314,6 +315,7 @@ function CreateClassPage() {
       return
     }
 
+    const session = getAuthSession()
     const joinCode = generateJoinCode()
     const newClass = {
       id: 'local-' + Date.now(),
@@ -328,15 +330,26 @@ function CreateClassPage() {
       nextLabel: scheduleComplete ? days + ' · ' + time : undefined,
       nextTopic: subject || 'Class ready',
       createdLocally: true,
+      ownerUserId: session?.userId || '',
     }
 
     saveCreatedClass(newClass)
+    if (session?.userId) {
+      upsertClassMembership({
+        classId: newClass.id,
+        classCode: joinCode,
+        userId: session.userId,
+        userName: session.name,
+        role: 'owner',
+        method: 'Class creator',
+      })
+    }
     navigate('/classes', { state: { createdClass: trimmedName } })
   }
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
-      <div className="mx-auto max-w-[1500px] px-4 pb-6 pt-4 sm:px-5 lg:px-6 xl:px-7">
+    <WorkspaceShell>
+      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pb-6 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <PageHeader />
 
         <div className="mt-4 grid gap-3.5 xl:grid-cols-[minmax(0,1.12fr)_minmax(340px,.88fr)] xl:items-start">
@@ -493,7 +506,7 @@ function CreateClassPage() {
           </div>
         </div>
       </div>
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 

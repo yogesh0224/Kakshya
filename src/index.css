@@ -1563,3 +1563,360 @@ html[data-reduced-motion='true'] *::after {
   }
 }
 
+
+
+/* Shared application motion — restrained, fast, and reduced-motion safe. */
+.app-page-enter {
+  animation: app-page-arrive 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-panel-enter {
+  animation: app-panel-arrive 360ms 70ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.app-stagger > * {
+  opacity: 0;
+  animation: app-panel-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.app-stagger > *:nth-child(1) {
+  animation-delay: 55ms;
+}
+
+.app-stagger > *:nth-child(2) {
+  animation-delay: 105ms;
+}
+
+.app-stagger > *:nth-child(3) {
+  animation-delay: 155ms;
+}
+
+.app-stagger > *:nth-child(4) {
+  animation-delay: 205ms;
+}
+
+.app-panel-interactive {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+
+.app-panel-interactive:hover {
+  transform: translateY(-1px);
+  border-color: #cbd7e6;
+}
+
+.app-row-interactive {
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+
+@keyframes app-page-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes app-panel-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.997);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+
+/* Shared live-room motion and feedback. */
+.live-room-enter {
+  animation: live-room-arrive 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-stage-swap {
+  transform-origin: center center;
+  animation: live-stage-arrive 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-dock-enter {
+  animation: live-dock-arrive 300ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-overlay-enter {
+  animation: live-overlay-arrive 160ms ease-out both;
+}
+
+.live-sheet-enter {
+  transform-origin: center bottom;
+  animation: live-sheet-arrive 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-status-pop {
+  animation: live-status-arrive 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-teacher-card {
+  animation: live-presence-arrive 300ms 90ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.live-follow-dot {
+  animation: live-follow-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes live-room-arrive {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes live-stage-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.996);
+    filter: blur(1px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes live-dock-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes live-overlay-arrive {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes live-sheet-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes live-status-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes live-presence-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(7px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes live-follow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(18, 183, 106, 0);
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgba(18, 183, 106, 0.12);
+  }
+}
+
+
+/* Workspace greeting */
+.workspace-greeting {
+  isolation: isolate;
+  border: 1px solid rgba(213, 222, 235, 0.72);
+  background:
+    radial-gradient(circle at 50% 115%, rgba(21, 94, 239, 0.10), transparent 38%),
+    linear-gradient(180deg, rgba(255,255,255,0.96), rgba(248,250,253,0.76));
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.9),
+    0 10px 34px rgba(16,24,40,0.035);
+  animation: workspace-greeting-arrive 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.workspace-greeting-kicker {
+  opacity: 0;
+  animation: workspace-greeting-rise 420ms 70ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.workspace-greeting-title {
+  opacity: 0;
+  animation: workspace-greeting-rise 520ms 120ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.workspace-greeting-copy {
+  opacity: 0;
+  animation: workspace-greeting-rise 480ms 210ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.workspace-greeting-name {
+  position: relative;
+  display: inline-block;
+}
+
+.workspace-greeting-name::after {
+  content: '';
+  position: absolute;
+  left: 2%;
+  right: 0;
+  bottom: -4px;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(21,94,239,0.18), rgba(21,94,239,0.72), rgba(21,94,239,0.14));
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: workspace-name-sweep 620ms 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.workspace-greeting-orb {
+  position: absolute;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  filter: blur(2px);
+  opacity: 0.55;
+}
+
+.workspace-greeting-orb-a {
+  width: 180px;
+  height: 180px;
+  left: 9%;
+  top: -112px;
+  background: radial-gradient(circle, rgba(21,94,239,0.13), rgba(21,94,239,0));
+  animation: workspace-orb-a 7s ease-in-out infinite alternate;
+}
+
+.workspace-greeting-orb-b {
+  width: 220px;
+  height: 220px;
+  right: 7%;
+  bottom: -160px;
+  background: radial-gradient(circle, rgba(18,183,106,0.09), rgba(18,183,106,0));
+  animation: workspace-orb-b 8s ease-in-out infinite alternate;
+}
+
+@keyframes workspace-greeting-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.997);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes workspace-greeting-rise {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+    filter: blur(2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes workspace-name-sweep {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes workspace-orb-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(14px, 8px, 0) scale(1.06);
+  }
+}
+
+@keyframes workspace-orb-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  to {
+    transform: translate3d(-16px, -8px, 0) scale(1.05);
+  }
+}
+
+@media (max-width: 639px) {
+  .workspace-greeting {
+    border-radius: 16px;
+  }
+
+  .workspace-greeting-orb {
+    opacity: 0.36;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-greeting,
+  .workspace-greeting-kicker,
+  .workspace-greeting-title,
+  .workspace-greeting-copy,
+  .workspace-greeting-name::after,
+  .workspace-greeting-orb {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+
+  .workspace-greeting-name::after {
+    transform: scaleX(1);
+  }
+}
