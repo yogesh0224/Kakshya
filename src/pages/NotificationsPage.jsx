@@ -134,7 +134,7 @@ function NotificationsPage({ role = 'account' }) {
                       <span className="min-w-0 flex-1 text-[10.8px] font-semibold leading-4 text-ink">{item.title}</span>
                       {item.unread ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" /> : null}
                     </span>
-                    <span className="mt-1 block text-[9.3px] leading-[14px] text-muted">{item.detail}</span>
+                    <span className="mt-1 block text-[10.5px] leading-[14px] text-muted">{item.detail}</span>
                     <span className="mt-1.5 block text-[10.5px] text-muted">{item.time}</span>
                   </span>
                 </button>
