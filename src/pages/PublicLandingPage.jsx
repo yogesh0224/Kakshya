@@ -23,6 +23,7 @@ import {
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession } from '../lib/localAuth'
+import { hasTeachingAccess } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
 const features = [
@@ -457,7 +458,8 @@ function PublicLandingPage() {
   const session = getAuthSession()
   const signedIn = Boolean(session)
   const workspaceHref = '/app'
-  const teacherHref = signedIn ? '/classes/new' : '/auth/register'
+  const teachingEnabled = hasTeachingAccess(session?.userId)
+  const teacherHref = signedIn ? (teachingEnabled ? '/classes/new' : '/teach') : '/auth/register'
   const studentHref = '/join'
 
   return (
@@ -493,7 +495,7 @@ function PublicLandingPage() {
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
                 <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
-                  {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
+                  {signedIn && teachingEnabled ? 'Create a class' : 'Teach on Kakshya'}
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
 
@@ -559,7 +561,7 @@ function PublicLandingPage() {
               <h2>Create. Teach. Share.</h2>
               <ActionGrid items={teacherItems} />
               <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
-                {signedIn && session?.role === 'teacher' ? 'Open workspace' : 'Start teaching'}
+                {signedIn && teachingEnabled ? 'Create a class' : 'Teach on Kakshya'}
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
