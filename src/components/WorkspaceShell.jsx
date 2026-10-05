@@ -2,10 +2,10 @@ import { useState } from 'react'
 import {
   BookOpen,
   ChevronDown,
-  Home,
-  Layers3,
   FileText,
-  Library,
+  FolderOpen,
+  GraduationCap,
+  Home,
   LogOut,
   Plus,
   Settings,
@@ -14,7 +14,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import { getAuthSession, logout } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
-
+import { getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -28,16 +28,16 @@ function initialsFromName(name) {
 
 function WorkspaceSidebar() {
   const session = getAuthSession()
-  const teachingCount = getTeachingClassIds(session?.userId).length
+  const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
+
   const navItems = [
     { label: 'Home', icon: Home, to: '/app', end: true },
-    ...(teachingCount ? [{ label: 'Teaching', icon: Layers3, to: '/classes' }] : []),
-    ...(learningCount ? [{ label: 'Learning', icon: BookOpen, to: '/student/classes' }] : []),
+    { label: 'Classes', icon: BookOpen, to: '/classes' },
     ...(learningCount ? [{ label: 'Materials', icon: FileText, to: '/materials' }] : []),
-    ...(teachingCount ? [{ label: 'Library', icon: Library, to: '/library' }] : []),
-    ...(!teachingCount ? [{ label: 'Teaching', icon: Layers3, to: '/classes' }] : []),
-    ...(!learningCount ? [{ label: 'Learning', icon: BookOpen, to: '/student/classes' }] : []),
+    ...(teachingEnabled
+      ? [{ label: 'My Library', icon: FolderOpen, to: '/library' }]
+      : [{ label: 'Teach on Kakshya', icon: GraduationCap, to: '/teach' }]),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
 
@@ -72,7 +72,7 @@ function WorkspaceSidebar() {
 
       <div className="mt-auto border-t border-line px-5 py-4">
         <p className="text-[10.5px] leading-[16px] text-muted">
-          Your role is set by each class.
+          One account. Your role comes from each class.
         </p>
       </div>
     </aside>
@@ -86,7 +86,9 @@ function WorkspaceTopbar() {
   const initials = initialsFromName(session?.name)
   const teachingCount = getTeachingClassIds(session?.userId).length
   const learningCount = getLearningClassIds(session?.userId).length
-  const learningFirst = teachingCount === 0 && learningCount > 0
+  const teachingAccess = getTeachingAccess(session?.userId)
+  const teachingEnabled = hasTeachingAccess(session?.userId)
+  const learningFirst = learningCount > 0 && teachingCount === 0
 
   function signOut() {
     logout()
@@ -108,23 +110,31 @@ function WorkspaceTopbar() {
 
       <div className="ml-auto flex items-center gap-2">
         <Link
-          to={learningFirst ? '/classes/new' : '/join'}
+          to={teachingEnabled && !learningFirst ? '/join' : teachingEnabled ? '/classes/new' : '/teach'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-[11px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
         >
-          {learningFirst
-            ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
-            : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />}
-          {learningFirst ? 'Create class' : 'Join class'}
+          {teachingEnabled
+            ? learningFirst
+              ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
+              : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+            : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
+          {teachingEnabled
+            ? learningFirst
+              ? 'Create class'
+              : 'Join class'
+            : teachingAccess.status === 'requested'
+              ? 'Teaching request'
+              : 'Teach on Kakshya'}
         </Link>
 
         <Link
-          to={learningFirst ? '/join' : '/classes/new'}
+          to={learningFirst || !teachingEnabled ? '/join' : '/classes/new'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control bg-brand px-3 text-[11px] font-semibold text-white shadow-[0_4px_12px_rgba(21,94,239,0.14)] hover:bg-brand-strong sm:inline-flex"
         >
-          {learningFirst
+          {learningFirst || !teachingEnabled
             ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
             : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
-          {learningFirst ? 'Join class' : 'Create class'}
+          {learningFirst || !teachingEnabled ? 'Join class' : 'Create class'}
         </Link>
 
         <span className="hidden h-5 w-px bg-line sm:block" />
@@ -148,15 +158,23 @@ function WorkspaceTopbar() {
           </button>
 
           {accountOpen ? (
-            <div className="absolute right-0 top-[46px] z-50 w-[210px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
+            <div className="absolute right-0 top-[46px] z-50 w-[220px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
               <div className="border-b border-line px-2.5 py-2">
                 <p className="truncate text-[10px] font-semibold text-ink">{session?.name}</p>
                 <p className="mt-0.5 truncate text-[8.5px] text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
               </div>
               <Link
-                to="/settings/profile"
+                to="/teach"
                 onClick={() => setAccountOpen(false)}
                 className="focus-ring mt-1 flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle"
+              >
+                <GraduationCap size={14} strokeWidth={1.8} aria-hidden="true" />
+                Teaching access
+              </Link>
+              <Link
+                to="/settings/profile"
+                onClick={() => setAccountOpen(false)}
+                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle"
               >
                 <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
                 Account settings
