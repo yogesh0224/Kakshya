@@ -12,6 +12,7 @@ import {
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import { getAuthSession, logout } from '../lib/localAuth'
+import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 
 const navItems = [
   { label: 'Home', icon: Home, to: '/app', end: true },
@@ -61,21 +62,10 @@ function WorkspaceSidebar() {
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-line px-3 py-3">
-        <Link
-          to="/classes/new"
-          className="focus-ring flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[12px] font-medium text-[#44516B] hover:bg-subtle hover:text-ink"
-        >
-          <Plus size={17} strokeWidth={1.8} aria-hidden="true" />
-          Create class
-        </Link>
-        <Link
-          to="/join"
-          className="focus-ring mt-1 flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[12px] font-medium text-[#44516B] hover:bg-subtle hover:text-ink"
-        >
-          <BookOpen size={17} strokeWidth={1.8} aria-hidden="true" />
-          Join class
-        </Link>
+      <div className="mt-auto border-t border-line px-5 py-4">
+        <p className="text-[10.5px] leading-[16px] text-muted">
+          Your role is set by each class.
+        </p>
       </div>
     </aside>
   )
@@ -86,6 +76,9 @@ function WorkspaceTopbar() {
   const session = getAuthSession()
   const [accountOpen, setAccountOpen] = useState(false)
   const initials = initialsFromName(session?.name)
+  const teachingCount = getTeachingClassIds(session?.userId).length
+  const learningCount = getLearningClassIds(session?.userId).length
+  const learningFirst = teachingCount === 0 && learningCount > 0
 
   function signOut() {
     logout()
@@ -107,19 +100,23 @@ function WorkspaceTopbar() {
 
       <div className="ml-auto flex items-center gap-2">
         <Link
-          to="/join"
+          to={learningFirst ? '/classes/new' : '/join'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-[11px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
         >
-          <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-          Join class
+          {learningFirst
+            ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
+            : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />}
+          {learningFirst ? 'Create class' : 'Join class'}
         </Link>
 
         <Link
-          to="/classes/new"
+          to={learningFirst ? '/join' : '/classes/new'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control bg-brand px-3 text-[11px] font-semibold text-white shadow-[0_4px_12px_rgba(21,94,239,0.14)] hover:bg-brand-strong sm:inline-flex"
         >
-          <Plus size={15} strokeWidth={2} aria-hidden="true" />
-          Create class
+          {learningFirst
+            ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+            : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
+          {learningFirst ? 'Join class' : 'Create class'}
         </Link>
 
         <span className="hidden h-5 w-px bg-line sm:block" />
