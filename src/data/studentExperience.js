@@ -103,7 +103,7 @@ function resolveDirectoryClass(classId) {
 
 export function getCurrentStudentId() {
   const session = getAuthSession()
-  return session?.role === 'student' ? session.userId : ''
+  return session?.userId || ''
 }
 
 export function getStudentClasses() {
