@@ -44,9 +44,11 @@ function UnifiedClassesPage() {
   const teachingAccess = getTeachingAccess(session?.userId)
 
   const rows = useMemo(() => {
-    const teaching = getTeachingClassIds(session?.userId)
-      .map((classId) => resolveTeachingClass(classId))
-      .filter(Boolean)
+    const teaching = teachingEnabled
+      ? getTeachingClassIds(session?.userId)
+          .map((classId) => resolveTeachingClass(classId))
+      : []
+.filter(Boolean)
       .map((item) => ({
         item,
         role: 'teaching',
@@ -65,7 +67,7 @@ function UnifiedClassesPage() {
       }))
 
     return [...teaching, ...learning]
-  }, [session?.userId])
+  }, [session?.userId, teachingEnabled])
 
   const counts = {
     all: rows.length,
