@@ -169,6 +169,11 @@ export function loginAccount({ identifier, email, password }) {
   }
 
   const session = createSession(account)
+  saveProfile('account', {
+    name: account.name,
+    email: account.email || '',
+    emailVerified: Boolean(account.email),
+  })
   saveProfile('teacher', {
     name: account.name,
     email: account.email || '',
@@ -205,6 +210,7 @@ export function registerAccount({ name, email, password }) {
   }
 
   persistAccounts([...accounts, account])
+  saveProfile('account', { name: account.name, email: account.email, emailVerified: true })
   saveProfile('teacher', { name: account.name, email: account.email, emailVerified: true })
   saveProfile('student', { name: account.name, email: account.email, emailVerified: true })
 
