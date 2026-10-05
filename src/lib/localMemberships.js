@@ -183,6 +183,13 @@ export function getTeachingClassIds(userId) {
     .map((item) => item.classId)
 }
 
+export function getOwnedClassIds(userId) {
+  if (!userId) return []
+  return readMemberships()
+    .filter((item) => item.userId === userId && item.role === 'owner')
+    .map((item) => item.classId)
+}
+
 export function getLearningClassIds(userId) {
   if (!userId) return []
   return readMemberships()
