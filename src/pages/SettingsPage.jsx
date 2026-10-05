@@ -169,11 +169,11 @@ function ProfileSettings({ role }) {
                 <CircleAlert size={11.5} strokeWidth={1.8} aria-hidden="true" />
                 Email verification required
               </div>
-            ) : role === 'student' ? (
+            ) : (
               <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2 py-1 text-[8.5px] font-semibold text-brand">
-                Email not required for class access
+                Managed access can work without email
               </div>
-            ) : null}
+            )}
 
             <p className="mt-3 text-[8.8px] leading-[14px] text-muted">
               Password changes, session revocation and account deletion need the real authentication service before they can be safely enabled.
