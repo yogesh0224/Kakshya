@@ -25,7 +25,7 @@ import {
   removeMembership,
   subscribeToMembershipChanges,
 } from '../lib/localMemberships'
-import { getStudentAccount } from '../lib/localAuth'
+import { getAccount } from '../lib/localAuth'
 
 const rosterSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', joined: '28 Sep 2026', method: 'Class code', status: 'Active' },
@@ -259,7 +259,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 
       {open ? (
         <div className="absolute right-3 top-[50px] z-20 w-[188px] rounded-control border border-line bg-surface p-1.5 shadow-panel">
-          {student.studentId ? (
+          {student.managedAccess ? (
             <button
               type="button"
               onClick={() => {
@@ -269,7 +269,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
               className="focus-ring flex w-full items-center gap-2 rounded-[7px] px-3 py-2 text-left text-[10.5px] font-semibold text-brand hover:bg-brand-soft"
             >
               <KeyRound size={13.5} strokeWidth={1.8} />
-              Manage sign-in access
+              Manage teacher-provided sign-in
             </button>
           ) : null}
           <button
@@ -289,7 +289,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 }
 
 function membershipToRoster(item) {
-  const account = item.studentId ? getStudentAccount(item.studentId) : null
+  const account = item.studentId ? getAccount(item.studentId) : null
   return {
     id: item.id,
     membershipId: item.id,
@@ -300,6 +300,7 @@ function membershipToRoster(item) {
     joined: 'Today',
     method: item.method || 'Class code',
     status: account?.active === false ? 'Paused' : 'Active',
+    managedAccess: Boolean(account?.provisionedByTeacher),
   }
 }
 
@@ -309,7 +310,7 @@ function ClassStudentsPage() {
   const [query, setQuery] = useState('')
   const [roster, setRoster] = useState(() => [
     ...rosterSeed.slice(0, Math.max(item.students, 0)),
-    ...getMembershipsForClass(item.id).map(membershipToRoster),
+    ...getMembershipsForClass(item.id).filter((membership) => membership.role === 'student').map(membershipToRoster),
   ])
   const [requests, setRequests] = useState(() => getJoinRequestsForClass(item.id))
   const [menuId, setMenuId] = useState('')
@@ -318,7 +319,9 @@ function ClassStudentsPage() {
 
   useEffect(() => {
     function syncMemberships() {
-      const memberships = getMembershipsForClass(item.id).map(membershipToRoster)
+      const memberships = getMembershipsForClass(item.id)
+        .filter((membership) => membership.role === 'student')
+        .map(membershipToRoster)
       setRoster((current) => {
         const seeded = current.filter((student) => !student.membershipId)
         return [...seeded, ...memberships]
@@ -337,7 +340,7 @@ function ClassStudentsPage() {
   }, [query, roster])
 
   function approveRequest(request) {
-    const account = getStudentAccount(request.studentId)
+    const account = getAccount(request.studentId)
     if (!account) return
 
     enrollStudentAccount({
