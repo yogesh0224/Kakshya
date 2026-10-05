@@ -123,9 +123,9 @@ function App() {
         <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage role="teacher" /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
-        <Route path="/settings/profile" element={<RequireAuth><SettingsPage role="teacher" section="profile" /></RequireAuth>} />
-        <Route path="/settings/preferences" element={<RequireAuth><SettingsPage role="teacher" section="preferences" /></RequireAuth>} />
-        <Route path="/settings/language" element={<RequireAuth><SettingsPage role="teacher" section="language" /></RequireAuth>} />
+        <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />
+        <Route path="/settings/preferences" element={<RequireAuth><SettingsPage section="preferences" /></RequireAuth>} />
+        <Route path="/settings/language" element={<RequireAuth><SettingsPage section="language" /></RequireAuth>} />
 
         <Route path="/student" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
@@ -138,10 +138,10 @@ function App() {
         <Route path="/student/resources/:resourceId" element={<RequireAuth><StudentResourcePage /></RequireAuth>} />
         <Route path="/student/downloads" element={<RequireAuth><StudentDownloadsPage /></RequireAuth>} />
         <Route path="/student/notifications" element={<RequireAuth><NotificationsPage role="student" /></RequireAuth>} />
-        <Route path="/student/settings" element={<RequireAuth><Navigate to="/student/settings/profile" replace /></RequireAuth>} />
-        <Route path="/student/settings/profile" element={<RequireAuth><SettingsPage role="student" section="profile" /></RequireAuth>} />
-        <Route path="/student/settings/preferences" element={<RequireAuth><SettingsPage role="student" section="preferences" /></RequireAuth>} />
-        <Route path="/student/settings/language" element={<RequireAuth><SettingsPage role="student" section="language" /></RequireAuth>} />
+        <Route path="/student/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
+        <Route path="/student/settings/profile" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
+        <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
+        <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
