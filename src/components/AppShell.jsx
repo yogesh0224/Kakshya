@@ -92,7 +92,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
         >
           <Bell size={19} strokeWidth={1.8} />
           {unreadCount ? (
-            <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[9px] font-semibold leading-none text-white">
+            <span className="absolute right-[5px] top-[2px] grid h-[17px] min-w-[17px] place-items-center rounded-full bg-danger px-1 text-[10.5px] font-semibold leading-none text-white">
               {unreadCount}
             </span>
           ) : null}
@@ -144,11 +144,11 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
             <div className="absolute right-0 top-[48px] z-50 w-[210px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
               <div className="px-2.5 py-2">
                 <p className="truncate text-[10px] font-semibold text-ink">{teacher.name}</p>
-                <p className="mt-0.5 text-[8.5px] text-muted">Kakshya account</p>
+                <p className="mt-0.5 text-[10.5px] text-muted">Kakshya account</p>
               </div>
               <Link
                 to="/settings/profile"
-                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle"
+                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle"
               >
                 <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
                 Account settings
@@ -156,7 +156,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
               <button
                 type="button"
                 onClick={onSignOut}
-                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[9.5px] font-medium text-danger hover:bg-danger-soft"
+                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[10.5px] font-medium text-danger hover:bg-danger-soft"
               >
                 <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
                 Sign out
