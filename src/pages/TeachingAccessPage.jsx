@@ -331,20 +331,19 @@ function TeachingAccessPage() {
   return (
     <WorkspaceShell>
       <div className="mx-auto max-w-[1040px] px-4 pb-9 pt-5 sm:px-5 lg:px-6 xl:px-7">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
             <p className="text-[11.5px] font-medium leading-4 text-muted">Teaching on Kakshya</p>
-            <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
-              Want to teach with Kakshya?
-            </h1>
-            <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-muted">
-              We onboard teachers personally during the pilot so your first real class gets the right setup and support.
-            </p>
+            <span className="inline-flex items-center rounded-full border border-line bg-white px-2.5 py-1 text-[9.5px] font-semibold text-[#42516A]">
+              {getTeachingAccessStatusLabel(access)}
+            </span>
           </div>
-
-          <span className="inline-flex w-fit items-center rounded-full border border-line bg-white px-3 py-1.5 text-[10px] font-semibold text-[#42516A]">
-            {getTeachingAccessStatusLabel(access)}
-          </span>
+          <h1 className="mt-1 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
+            Want to teach with Kakshya?
+          </h1>
+          <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-muted">
+            We onboard teachers personally during the pilot so your first real class gets the right setup and support.
+          </p>
         </div>
 
         {canApply ? (
