@@ -95,14 +95,14 @@ function UnifiedClassesPage() {
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1180px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11.5px] font-medium leading-4 text-muted">Workspace</p>
+            <p className="text-[13.5px] font-medium leading-4 text-muted">Workspace</p>
             <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
               Classes
             </h1>
-            <p className="mt-0.5 text-[12.5px] leading-5 text-muted">
+            <p className="mt-0.5 text-[13.5px] leading-5 text-muted">
               One place for the classes you teach and the classes you join.
             </p>
           </div>
@@ -110,14 +110,14 @@ function UnifiedClassesPage() {
           <div className="flex flex-wrap gap-2">
             <Link
               to="/join"
-              className="focus-ring inline-flex h-10 items-center gap-2 rounded-control border border-line bg-white px-4 text-[11px] font-semibold text-[#42516A] hover:bg-subtle"
+              className="focus-ring inline-flex h-10 items-center gap-2 rounded-control border border-line bg-white px-4 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
             >
               <BookOpen size={15.5} strokeWidth={1.8} />
               Join class
             </Link>
             <Link
               to={creationAvailable ? '/classes/new' : '/teach'}
-              className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
+              className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
             >
               {creationAvailable
                 ? <Plus size={15.5} strokeWidth={2} />
@@ -146,12 +146,12 @@ function UnifiedClassesPage() {
                   type="button"
                   onClick={() => changeView(key)}
                   className={
-                    'focus-ring rounded-[8px] px-3 py-1.5 text-[10.5px] font-semibold ' +
+                    'focus-ring rounded-[8px] px-3 py-1.5 text-[12px] font-semibold ' +
                     (view === key ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')
                   }
                 >
                   {label}
-                  <span className="ml-1.5 text-[10.5px] font-medium text-muted">{counts[key]}</span>
+                  <span className="ml-1.5 text-[12px] font-medium text-muted">{counts[key]}</span>
                 </button>
               ))}
             </div>
@@ -162,7 +162,7 @@ function UnifiedClassesPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search classes"
-                className="focus-ring h-9 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[10.8px] text-ink placeholder:text-muted"
+                className="focus-ring h-9 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink placeholder:text-muted"
               />
             </label>
           </div>
@@ -186,20 +186,20 @@ function UnifiedClassesPage() {
                           : <BookOpen size={18} strokeWidth={1.8} />}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-[13px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
-                        <p className="mt-0.5 truncate text-[10.5px] text-muted">{context}</p>
+                        <p className="truncate text-[14px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
+                        <p className="mt-0.5 truncate text-[12px] text-muted">{context}</p>
                       </div>
                     </div>
 
                     <div className="ml-[52px] sm:ml-0">
-                      <span className={'inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold ' + roleTone(role)}>
+                      <span className={'inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold ' + roleTone(role)}>
                         {teaching ? 'Teaching' : 'Learning'}
                       </span>
                     </div>
 
                     <div className="ml-[52px] min-w-0 sm:ml-0">
-                      <p className="truncate text-[10.5px] font-medium text-[#42516A]">{classStateLabel(item)}</p>
-                      <p className="mt-0.5 truncate text-[10.5px] text-muted">
+                      <p className="truncate text-[12px] font-medium text-[#42516A]">{classStateLabel(item)}</p>
+                      <p className="mt-0.5 truncate text-[12px] text-muted">
                         {teaching
                           ? (item.students || 0) + ' students'
                           : 'Materials and live access'}
@@ -214,8 +214,8 @@ function UnifiedClassesPage() {
           ) : (
             <div className="px-5 py-12 text-center">
               <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" />
-              <p className="mt-2 text-[11.5px] font-semibold text-ink">No classes here yet</p>
-              <p className="mx-auto mt-1 max-w-[420px] text-[10.5px] leading-5 text-muted">
+              <p className="mt-2 text-[13.5px] font-semibold text-ink">No classes here yet</p>
+              <p className="mx-auto mt-1 max-w-[420px] text-[12px] leading-5 text-muted">
                 {view === 'teaching'
                   ? 'Teaching classes appear here after teaching access is enabled and you create or join one as a teacher.'
                   : view === 'learning'
