@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'kakshya:library-resources'
+const STORAGE_KEY = 'kakshya:library-resources:v2'
+const LEGACY_STORAGE_KEY = 'kakshya:library-resources'
 
 function readStoredResources() {
   if (typeof window === 'undefined') return null
@@ -13,13 +14,56 @@ function readStoredResources() {
   }
 }
 
-export function getLibraryResources(defaultResources) {
-  return readStoredResources() || defaultResources
+function readLegacyResources() {
+  if (typeof window === 'undefined') return null
+
+  try {
+    const raw = window.localStorage.getItem(LEGACY_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
 }
 
-export function saveLibraryResources(resources) {
+function writeAllResources(resources) {
   if (typeof window === 'undefined') return
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(resources))
+}
+
+function initializeStore(defaultResources = []) {
+  const existing = readStoredResources()
+  if (existing) return existing
+
+  const legacy = readLegacyResources()
+  const initial = (legacy || defaultResources).map((item) => ({
+    ...item,
+    ownerUserId: item.ownerUserId || 'teacher-suresh',
+  }))
+
+  writeAllResources(initial)
+  return initial
+}
+
+export function getLibraryResources(defaultResources = [], ownerUserId = '') {
+  const all = initializeStore(defaultResources)
+  if (!ownerUserId) return all
+  return all.filter((item) => item.ownerUserId === ownerUserId)
+}
+
+export function saveLibraryResources(resources, ownerUserId = '') {
+  if (typeof window === 'undefined') return
+
+  if (!ownerUserId) {
+    writeAllResources(resources)
+    return
+  }
+
+  const all = initializeStore([])
+  const otherOwners = all.filter((item) => item.ownerUserId !== ownerUserId)
+  const owned = resources.map((item) => ({ ...item, ownerUserId }))
+  writeAllResources([...owned, ...otherOwners])
 }
 
 export function recentUseRank(item) {
