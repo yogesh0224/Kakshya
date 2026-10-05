@@ -212,7 +212,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 
       <div className="ml-[48px] sm:ml-0">
         <p className="text-[12px] font-medium text-[#42516A]">{student.joined}</p>
-        <p className="mt-0.5 text-[11px] text-muted">Joined</p>
+        <p className="mt-0.5 text-[12px] text-muted">Joined</p>
       </div>
 
       <div className="ml-[48px] sm:ml-0">
