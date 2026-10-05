@@ -58,7 +58,7 @@ function ResourceArtwork({ type }) {
     return (
       <span className="relative grid h-11 w-11 shrink-0 place-items-end overflow-hidden rounded-[8px] bg-[#FDE9E7] pb-1.5" aria-hidden="true">
         <span className="absolute inset-[7px] rounded-[5px] bg-danger" />
-        <span className="relative z-10 text-[9.5px] font-semibold text-white">PDF</span>
+        <span className="relative z-10 text-[10.5px] font-semibold text-white">PDF</span>
       </span>
     )
   }
@@ -284,7 +284,7 @@ function AnnouncementPanel({ announcement, onPost }) {
             className="focus-ring mt-1.5 w-full resize-none rounded-control border border-line bg-surface px-3 py-2.5 text-[11px] leading-[17px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="text-[9.5px] text-muted">{text.length}/280 · Class-scoped update</span>
+            <span className="text-[10.5px] text-muted">{text.length}/280 · Class-scoped update</span>
             <button
               type="submit"
               disabled={!text.trim()}
@@ -340,7 +340,7 @@ function ResourcesPanel({ resources, classId }) {
               <ResourceArtwork type={resource.type} />
               <div className="min-w-0">
                 <p className="truncate text-[11.5px] font-semibold leading-4 text-ink">{resource.name}</p>
-                <p className="mt-0.5 truncate text-[9.8px] leading-[14px] text-muted">{resource.meta}</p>
+                <p className="mt-0.5 truncate text-[10.5px] leading-[14px] text-muted">{resource.meta}</p>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -443,7 +443,7 @@ function StudentsPanel({ item }) {
             <span
               key={initials}
               className={[
-                'grid h-8 w-8 place-items-center rounded-full border-2 border-surface text-[9.5px] font-semibold',
+                'grid h-8 w-8 place-items-center rounded-full border-2 border-surface text-[10.5px] font-semibold',
                 index % 3 === 0
                   ? 'bg-brand-soft text-brand'
                   : index % 3 === 1
@@ -455,7 +455,7 @@ function StudentsPanel({ item }) {
             </span>
           ))}
           {item.students > 5 ? (
-            <span className="grid h-8 w-8 place-items-center rounded-full border-2 border-surface bg-[#F2F4F7] text-[9.5px] font-semibold text-muted">
+            <span className="grid h-8 w-8 place-items-center rounded-full border-2 border-surface bg-[#F2F4F7] text-[10.5px] font-semibold text-muted">
               +{Math.max(item.students - 5, 0)}
             </span>
           ) : null}
@@ -510,9 +510,9 @@ function ActivityPanel({ items }) {
               <ActivityIcon type={item.type} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[10.8px] font-semibold leading-4 text-ink">{item.title}</p>
-                {item.detail ? <p className="mt-0.5 truncate text-[9.8px] leading-[14px] text-muted">{item.detail}</p> : null}
+                {item.detail ? <p className="mt-0.5 truncate text-[10.5px] leading-[14px] text-muted">{item.detail}</p> : null}
               </div>
-              <span className="shrink-0 text-[9.5px] text-muted">{item.date}</span>
+              <span className="shrink-0 text-[10.5px] text-muted">{item.date}</span>
             </div>
           ))
         ) : (
@@ -543,7 +543,7 @@ function ClassOverviewPage() {
     <WorkspaceShell>
       <ClassWorkspaceHeader item={item} />
 
-      <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.78fr)_minmax(300px,.88fr)] xl:items-start">
           <div className="space-y-3.5">
             <NextClassPanel item={item} />
