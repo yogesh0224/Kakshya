@@ -901,7 +901,7 @@ function LiveTeachingPage() {
   const location = useLocation()
   const session = getAuthSession()
   const item = resolveClassWorkspace(classId)
-  const lowBandwidthAuto = useMemo(() => getPreferences('teacher').live.lowBandwidthAuto, [])
+  const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const baseResources = useMemo(() => buildResources(item), [item])
   const libraryResources = useMemo(
