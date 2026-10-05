@@ -152,6 +152,15 @@ export function canStartTeachingSession(userId) {
   return used < max
 }
 
+export function canEnterTeachingSession(userId, classId) {
+  const access = getTeachingAccess(userId)
+  if (!hasTeachingAccess(userId) || !classId) return false
+
+  const active = access.activeSession
+  if (!active || active.classId !== classId || !active.expiresAt) return false
+  return new Date(active.expiresAt).getTime() > Date.now()
+}
+
 export function requestTeachingAccess({
   userId,
   name,
@@ -303,21 +312,48 @@ export function setTeachingSubscriptionStatus(userId, status) {
   return { ok: true, access }
 }
 
-export function recordTeachingSessionStarted(userId) {
+export function recordTeachingSessionStarted(userId, classId) {
   const current = readStore()
   const existing = current.find((item) => item.userId === userId)
-  if (!existing || !canStartTeachingSession(userId)) {
+  if (!existing || !classId || !canStartTeachingSession(userId)) {
     return { ok: false, error: 'Teaching session is not available for this account.' }
   }
 
-  if (existing.status !== 'trial') return { ok: true, access: existing }
+  const now = new Date()
+  const activeSession = {
+    classId,
+    startedAt: now.toISOString(),
+    expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
+  }
 
   const access = {
     ...existing,
-    usage: {
-      ...(existing.usage || {}),
-      liveSessionsStarted: Number(existing.usage?.liveSessionsStarted || 0) + 1,
-    },
+    activeSession,
+    usage:
+      existing.status === 'trial'
+        ? {
+            ...(existing.usage || {}),
+            liveSessionsStarted: Number(existing.usage?.liveSessionsStarted || 0) + 1,
+          }
+        : existing.usage,
+  }
+
+  writeStore([access, ...current.filter((item) => item.userId !== userId)])
+  return { ok: true, access }
+}
+
+export function endTeachingSession(userId, classId) {
+  const current = readStore()
+  const existing = current.find((item) => item.userId === userId)
+  if (!existing) return { ok: false, error: 'Teacher profile not found.' }
+
+  if (classId && existing.activeSession?.classId !== classId) {
+    return { ok: true, access: existing }
+  }
+
+  const access = {
+    ...existing,
+    activeSession: null,
   }
 
   writeStore([access, ...current.filter((item) => item.userId !== userId)])
