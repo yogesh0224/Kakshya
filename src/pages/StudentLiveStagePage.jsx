@@ -11,7 +11,13 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
-import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
+import { getAuthSession } from '../lib/localAuth'
+import {
+  addLiveQuestion,
+  getLiveRoomState,
+  subscribeToLiveRoomState,
+  updateLiveParticipantSignal,
+} from '../lib/localLiveRoom'
 
 const teacherStage = {
   resourceId: 'dbms-notes',
@@ -276,6 +282,7 @@ function StudentLiveStagePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const item = getStudentClass(classId)
+  const session = getAuthSession()
 
   const [handRaised, setHandRaised] = useState(false)
   const [questionsOpen, setQuestionsOpen] = useState(false)
@@ -289,6 +296,23 @@ function StudentLiveStagePage() {
     setRoomState(getLiveRoomState(classId))
     return subscribeToLiveRoomState(classId, setRoomState)
   }, [classId])
+
+  useEffect(() => {
+    if (!session?.userId) return
+    const initials = String(session.name || 'Student')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase()
+
+    updateLiveParticipantSignal(classId, session.userId, {
+      name: session.name || 'Student',
+      initials,
+      handRaised,
+    })
+  }, [classId, session?.userId, session?.name, handRaised])
 
   const fallbackResource = useMemo(
     () => item.resources.find((resource) => resource.id === teacherStage.resourceId) || item.resources[0],
@@ -314,8 +338,22 @@ function StudentLiveStagePage() {
   function askQuestion() {
     const text = questionText.trim()
     if (!text) return
-    setQuestions((current) => [...current, { id: 'q-' + Date.now(), text, time: 'just now' }])
+
+    const question = {
+      id: 'q-' + Date.now(),
+      text,
+      time: 'just now',
+      userId: session?.userId || 'student',
+      name: session?.name || 'Student',
+    }
+
+    setQuestions((current) => [...current, question])
+    addLiveQuestion(classId, question)
     setQuestionText('')
+  }
+
+  function toggleHand() {
+    setHandRaised((value) => !value)
   }
 
   const stageTitle =
@@ -408,7 +446,7 @@ function StudentLiveStagePage() {
         <div className="flex items-center gap-1 rounded-[13px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_14px_42px_rgba(0,0,0,0.32)] backdrop-blur">
           <button
             type="button"
-            onClick={() => setHandRaised((value) => !value)}
+            onClick={toggleHand}
             aria-pressed={handRaised}
             className={
               'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[10.5px] font-medium transition-all ' +
