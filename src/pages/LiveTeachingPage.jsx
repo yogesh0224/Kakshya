@@ -145,7 +145,7 @@ function LiveTopBar({
           <UsersRound size={13} strokeWidth={1.9} aria-hidden="true" />
           {participantCount} / {Math.max(totalStudents || participantCount, participantCount)} online
         </span>
-        <span className="min-w-[58px] text-center text-[13px] font-semibold tabular-nums text-white">{formatDuration(elapsed)}</span>
+        <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-white">{formatDuration(elapsed)}</span>
         <button
           type="button"
           onClick={onEnd}
@@ -163,7 +163,7 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
     <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
       <div className="shrink-0 pb-3">
         <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Today’s Desk</p>
-        <p className="mt-1 text-[13px] leading-4 text-[#98A2B3]">Prepared teaching material</p>
+        <p className="mt-1 text-[12px] leading-4 text-[#98A2B3]">Prepared teaching material</p>
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
@@ -248,8 +248,8 @@ function PdfStage({ resource, page }) {
       </p>
 
       <div className="mt-6 rounded-[10px] border border-brand/20 bg-brand-soft/40 p-4">
-        <p className="text-[13px] font-semibold text-brand">Functional dependency</p>
-        <p className="mt-1 text-[13px] leading-[17px] text-[#34415B]">
+        <p className="text-[12px] font-semibold text-brand">Functional dependency</p>
+        <p className="mt-1 text-[12px] leading-[17px] text-[#34415B]">
           If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
         </p>
       </div>
@@ -283,18 +283,18 @@ function SlidesStage({ resource, page }) {
         <div className="flex flex-1 flex-col p-8 sm:p-10">
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
           <h2 className="mt-3 text-[26px] font-semibold tracking-[-0.03em] text-ink">Second Normal Form (2NF)</h2>
-          <p className="mt-2 max-w-[620px] text-[13px] leading-[18px] text-[#475467]">
+          <p className="mt-2 max-w-[620px] text-[12px] leading-[18px] text-[#475467]">
             A relation is in 2NF when it is already in 1NF and every non-key attribute depends on the whole candidate key.
           </p>
 
           <div className="mt-6 grid flex-1 grid-cols-[1fr_44px_1fr] items-center gap-3">
             <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-4">
-              <p className="text-[13px] font-semibold text-danger">Before</p>
+              <p className="text-[12px] font-semibold text-danger">Before</p>
               <p className="mt-2 text-[11.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
             </div>
             <div className="text-center text-[18px] text-muted">→</div>
             <div className="rounded-[10px] border border-success/20 bg-success-soft p-4">
-              <p className="text-[13px] font-semibold text-success-strong">After</p>
+              <p className="text-[12px] font-semibold text-success-strong">After</p>
               <p className="mt-2 text-[11.5px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
             </div>
           </div>
@@ -322,15 +322,15 @@ function ImageStage({ resource }) {
 
       <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
         <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[13px] font-semibold text-ink">STUDENT</p>
+          <p className="text-[12px] font-semibold text-ink">STUDENT</p>
           <p className="mt-1 text-[11.5px] text-muted">StudentID · Name · Email</p>
         </div>
         <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[13px] font-semibold text-ink">COURSE</p>
+          <p className="text-[12px] font-semibold text-ink">COURSE</p>
           <p className="mt-1 text-[11.5px] text-muted">CourseID · Title · Credit</p>
         </div>
         <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/30 bg-secondary-soft p-3 text-center">
-          <p className="text-[13px] font-semibold text-ink">ENROLLMENT</p>
+          <p className="text-[12px] font-semibold text-ink">ENROLLMENT</p>
           <p className="mt-1 text-[11.5px] text-muted">StudentID · CourseID · Grade</p>
         </div>
         <div className="absolute left-[33%] top-[22%] h-px w-[34%] bg-brand/30" />
@@ -366,7 +366,7 @@ function LinkStage({ resource }) {
     <div className="mx-auto flex min-h-[460px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
       <div className="max-w-[460px] text-center">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
-        <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-muted">External teaching resource</p>
+        <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">External teaching resource</p>
         <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
         <p className="mt-2 text-[11.5px] leading-[17px] text-[#475467]">
           This reference was added from your Library. Kakshya keeps the class stage stable while the external source is opened separately.
@@ -504,7 +504,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
       >
         <p className="text-[11.5px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
         <h2 id="live-add-resource-title" className="mt-1 text-[18px] font-semibold">Add from Library</h2>
-        <p className="mt-1 text-[13px] leading-4 text-[#98A2B3]">
+        <p className="mt-1 text-[12px] leading-4 text-[#98A2B3]">
           Add material without leaving the live class. Existing desk resources are hidden here.
         </p>
 
@@ -535,7 +535,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
               </div>
             ))
           ) : (
-            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[13px] text-[#98A2B3]">
+            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[12px] text-[#98A2B3]">
               Every Library resource is already on Today’s Desk.
             </div>
           )}
@@ -544,7 +544,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
         <button
           type="button"
           onClick={onClose}
-          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[13px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
+          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[12px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
         >
           Close
         </button>
@@ -591,7 +591,7 @@ function PresenterToolbar({
   return (
     <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2">
       <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-ink">
+        <p className="truncate text-[12px] font-semibold text-ink">
           {mode === 'whiteboard' ? 'Whiteboard' : mode === 'screen' ? 'Screen Share' : resource?.name}
         </p>
         <div className="mt-0.5 flex min-w-0 items-center gap-2">
@@ -877,10 +877,10 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCance
         </div>
 
         <div className="mt-4 grid grid-cols-[1fr_130px] gap-2">
-          <button type="button" onClick={onEnd} className="focus-ring h-10 rounded-control bg-danger text-[13px] font-semibold text-white hover:bg-danger-strong">
+          <button type="button" onClick={onEnd} className="focus-ring h-10 rounded-control bg-danger text-[12px] font-semibold text-white hover:bg-danger-strong">
             End & review
           </button>
-          <button type="button" onClick={onCancel} className="focus-ring h-10 rounded-control border border-line text-[13px] font-semibold text-[#42516A] hover:bg-subtle">
+          <button type="button" onClick={onCancel} className="focus-ring h-10 rounded-control border border-line text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
             Keep teaching
           </button>
         </div>
