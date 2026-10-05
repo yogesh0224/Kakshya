@@ -23,6 +23,7 @@ const seedAccounts = [
     password: 'Kakshya123',
     active: true,
     provisionedByTeacher: true,
+    managedByClassId: 'dbms-tuition',
     createdAt: '2026-09-20T10:00:00.000Z',
   },
   {
@@ -34,6 +35,7 @@ const seedAccounts = [
     password: 'Kakshya123',
     active: true,
     provisionedByTeacher: true,
+    managedByClassId: 'dbms-tuition',
     createdAt: '2026-09-29T09:00:00.000Z',
   },
   {
@@ -45,6 +47,7 @@ const seedAccounts = [
     password: 'Kakshya123',
     active: true,
     provisionedByTeacher: true,
+    managedByClassId: 'dbms-tuition',
     createdAt: '2026-09-29T09:30:00.000Z',
   },
 ]
@@ -286,7 +289,7 @@ export function getStudentAccount(accountId) {
   return getStudentAccounts().find((item) => item.id === accountId) || null
 }
 
-export function provisionStudentAccount({ name, contact = '' }) {
+export function provisionStudentAccount({ name, contact = '', managedByClassId = '' }) {
   const cleanName = String(name || '').trim()
   if (!cleanName) return { ok: false, error: 'Enter the learner name.' }
 
@@ -303,6 +306,7 @@ export function provisionStudentAccount({ name, contact = '' }) {
     password,
     active: true,
     provisionedByTeacher: true,
+    managedByClassId: 'dbms-tuition',
     createdAt: new Date().toISOString(),
     credentialUpdatedAt: new Date().toISOString(),
   }
