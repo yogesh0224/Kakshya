@@ -23,10 +23,10 @@ function StudentClassPage() {
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1050px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-standard ui-page">
         <Link
           to="/student/classes"
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[10.5px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12.5px] font-medium text-muted hover:text-brand"
         >
           <span aria-hidden="true">←</span>
           Your classes
@@ -34,15 +34,15 @@ function StudentClassPage() {
 
         <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11.5px] font-medium text-muted">{item.subject}</p>
+            <p className="text-[12.5px] font-medium text-muted">{item.subject}</p>
             <h1 className="mt-0.5 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">{item.title}</h1>
-            <p className="mt-1 text-[10.5px] text-muted">Teacher · {item.teacher}</p>
+            <p className="mt-1 text-[12.5px] text-muted">Teacher · {item.teacher}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Link
               to={'/student/classes/' + item.id + '/resources'}
-              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-white px-4 text-[11px] font-semibold text-[#42516A] hover:bg-subtle"
+              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-white px-4 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
             >
               <FileText size={15.5} strokeWidth={1.8} />
               Materials
@@ -51,7 +51,7 @@ function StudentClassPage() {
             {isLive ? (
               <Link
                 to={'/student/classes/' + item.id + '/join'}
-                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-4 text-[11px] font-semibold text-white hover:bg-success-strong"
+                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-4 text-[12px] font-semibold text-white hover:bg-success-strong"
               >
                 <Radio size={15.5} strokeWidth={1.9} />
                 Join live class
@@ -66,14 +66,14 @@ function StudentClassPage() {
               {isLive
                 ? <Radio size={16} strokeWidth={1.9} className="text-success" />
                 : <Clock3 size={16} strokeWidth={1.8} className="text-brand" />}
-              <p className="text-[11px] font-semibold text-ink">{isLive ? 'Live now' : 'Next session'}</p>
+              <p className="text-[12px] font-semibold text-ink">{isLive ? 'Live now' : 'Next session'}</p>
             </div>
           </div>
           <div className="p-4">
-            <p className="text-[13px] font-semibold text-ink">
+            <p className="text-[14px] font-semibold text-ink">
               {isLive ? item.liveTopic : item.nextTopic || item.nextLabel}
             </p>
-            <p className="mt-1 text-[10.5px] text-muted">
+            <p className="mt-1 text-[12.5px] text-muted">
               {isLive ? item.liveStarted : item.nextLabel}
             </p>
           </div>
@@ -83,12 +83,12 @@ function StudentClassPage() {
           <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-[13.5px] font-semibold text-ink">Materials</h2>
-                <p className="mt-0.5 text-[10px] text-muted">Recently shared in this class.</p>
+                <h2 className="text-[14px] font-semibold text-ink">Materials</h2>
+                <p className="mt-0.5 text-[12px] text-muted">Recently shared in this class.</p>
               </div>
               <Link
                 to={'/student/classes/' + item.id + '/resources'}
-                className="focus-ring rounded-[7px] px-2 py-1 text-[10.5px] font-semibold text-brand hover:bg-brand-soft"
+                className="focus-ring rounded-[7px] px-2 py-1 text-[12.5px] font-semibold text-brand hover:bg-brand-soft"
               >
                 View all
               </Link>
@@ -105,8 +105,8 @@ function StudentClassPage() {
                     <FileText size={16} strokeWidth={1.8} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[11px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                    <span className="mt-0.5 block text-[10.5px] text-muted">{resource.meta} · {resource.status}</span>
+                    <span className="block truncate text-[12px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
+                    <span className="mt-0.5 block text-[12.5px] text-muted">{resource.meta} · {resource.status}</span>
                   </span>
                   {resource.access === 'downloadable'
                     ? <Download size={15} strokeWidth={1.8} className="shrink-0 text-muted" />
@@ -121,9 +121,9 @@ function StudentClassPage() {
               <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
                 <div className="flex items-center gap-2">
                   <Bell size={16} strokeWidth={1.8} className="text-attention" />
-                  <h2 className="text-[13px] font-semibold text-ink">Latest announcement</h2>
+                  <h2 className="text-[14px] font-semibold text-ink">Latest announcement</h2>
                 </div>
-                <p className="mt-3 text-[10.5px] leading-[17px] text-[#42516A]">{item.announcement}</p>
+                <p className="mt-3 text-[12.5px] leading-[17px] text-[#42516A]">{item.announcement}</p>
               </section>
             ) : null}
 
@@ -134,13 +134,13 @@ function StudentClassPage() {
                     <FileText size={16} strokeWidth={1.8} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.04em] text-muted">Nearest due</p>
-                    <h2 className="mt-1 text-[11.5px] font-semibold text-ink">{nearestAssignment.title}</h2>
-                    <p className="mt-1 text-[10px] text-muted">Due {nearestAssignment.dueLabel}</p>
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Nearest due</p>
+                    <h2 className="mt-1 text-[12.5px] font-semibold text-ink">{nearestAssignment.title}</h2>
+                    <p className="mt-1 text-[12px] text-muted">Due {nearestAssignment.dueLabel}</p>
                   </div>
                   <Link
                     to={'/student/assignments/' + nearestAssignment.id}
-                    className="focus-ring rounded-[7px] px-2 py-1 text-[10px] font-semibold text-brand hover:bg-brand-soft"
+                    className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
                   >
                     Open
                   </Link>
@@ -150,9 +150,9 @@ function StudentClassPage() {
               <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
                 <div className="flex items-center gap-2">
                   <BookOpen size={16} strokeWidth={1.8} className="text-success" />
-                  <h2 className="text-[13px] font-semibold text-ink">You’re caught up</h2>
+                  <h2 className="text-[14px] font-semibold text-ink">You’re caught up</h2>
                 </div>
-                <p className="mt-2 text-[10.5px] leading-[17px] text-muted">No urgent work is waiting in this class.</p>
+                <p className="mt-2 text-[12.5px] leading-[17px] text-muted">No urgent work is waiting in this class.</p>
               </section>
             )}
           </div>
