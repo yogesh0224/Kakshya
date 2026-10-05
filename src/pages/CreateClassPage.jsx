@@ -39,7 +39,7 @@ const scheduleTimes = [
 
 function FieldLabel({ children, optional = false, htmlFor }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[14px] font-semibold leading-4 text-ink">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-[13px] font-semibold leading-4 text-ink">
       {children}
       {optional ? <span className="ml-1 font-normal text-muted">(optional)</span> : <span className="ml-1 text-danger">*</span>}
     </label>
@@ -83,7 +83,7 @@ function PageHeader() {
     <div>
       <Link
         to="/classes"
-        className="ui-transition focus-ring inline-flex items-center gap-2 rounded-[7px] text-[14px] font-medium text-[#42516A] hover:text-brand"
+        className="ui-transition focus-ring inline-flex items-center gap-2 rounded-[7px] text-[13px] font-medium text-[#42516A] hover:text-brand"
       >
         <span aria-hidden="true">←</span>
         Back to Classes
@@ -111,7 +111,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
         </span>
         <div>
           <h2 className="text-[17px] font-semibold leading-6 text-ink">Class Preview</h2>
-          <p className="mt-0.5 text-[14px] leading-4 text-muted">How this class will appear after creation.</p>
+          <p className="mt-0.5 text-[12px] leading-4 text-muted">How this class will appear after creation.</p>
         </div>
       </div>
 
@@ -128,7 +128,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
               </h3>
               <span
                 className={[
-                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13.5px] font-semibold',
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold',
                   hasSchedule ? 'bg-success-soft text-success-strong' : 'bg-brand-soft text-brand',
                 ].join(' ')}
               >
@@ -137,9 +137,9 @@ function ClassPreview({ name, subject, institution, days, time }) {
               </span>
             </div>
 
-            <p className="mt-1 text-[13.5px] leading-4 text-[#42516A]">{scheduleText}</p>
+            <p className="mt-1 text-[12.5px] leading-4 text-[#42516A]">{scheduleText}</p>
 
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] leading-4 text-muted">
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <UsersRound size={13} strokeWidth={1.8} aria-hidden="true" />
                 0 students
@@ -157,7 +157,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
           </div>
         </div>
 
-        <div className="mt-3 flex items-center gap-2 rounded-control bg-[#F5F7FB] px-3 py-2.5 text-[14px] text-muted">
+        <div className="mt-3 flex items-center gap-2 rounded-control bg-[#F5F7FB] px-3 py-2.5 text-[12px] text-muted">
           <Database size={15} strokeWidth={1.8} className="shrink-0 text-[#52617A]" aria-hidden="true" />
           <span>
             Subject:&nbsp;
@@ -197,7 +197,7 @@ function JoinMethods() {
         <UsersRound size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
         <div>
           <p className="text-[13.5px] font-semibold text-ink">How students join</p>
-          <p className="mt-0.5 text-[13.5px] leading-4 text-muted">
+          <p className="mt-0.5 text-[12px] leading-4 text-muted">
             After creation, Kakshya generates a class link, join code and QR code.
           </p>
         </div>
@@ -210,8 +210,8 @@ function JoinMethods() {
               <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
             </span>
             <span>
-              <span className="block text-[13.5px] font-semibold text-ink">{label}</span>
-              <span className="mt-0.5 block text-[13.5px] text-muted">{detail}</span>
+              <span className="block text-[12px] font-semibold text-ink">{label}</span>
+              <span className="mt-0.5 block text-[12px] text-muted">{detail}</span>
             </span>
           </div>
         ))}
@@ -219,8 +219,8 @@ function JoinMethods() {
         <div className="flex items-center gap-2.5 rounded-control bg-surface px-2.5 py-2">
           <QrGlyph />
           <span>
-            <span className="block text-[13.5px] font-semibold text-ink">QR Code</span>
-            <span className="mt-0.5 block text-[13.5px] text-muted">Scan to join</span>
+            <span className="block text-[12px] font-semibold text-ink">QR Code</span>
+            <span className="mt-0.5 block text-[12px] text-muted">Scan to join</span>
           </span>
         </div>
       </div>
@@ -261,12 +261,12 @@ function NextSteps() {
         <span className="absolute bottom-5 left-[14px] top-5 w-px bg-brand/15" aria-hidden="true" />
         {items.map((item, index) => (
           <div key={item.title} className="relative flex gap-3">
-            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[14px] font-semibold text-brand">
+            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-semibold text-brand">
               {index + 1}
             </span>
             <div className="pt-0.5">
-              <p className="text-[14px] font-semibold leading-4 text-ink">{item.title}</p>
-              <p className="mt-1 text-[13.5px] leading-[15px] text-muted">{item.detail}</p>
+              <p className="text-[13px] font-semibold leading-4 text-ink">{item.title}</p>
+              <p className="mt-1 text-[12px] leading-[15px] text-muted">{item.detail}</p>
             </div>
           </div>
         ))}
@@ -377,7 +377,7 @@ function CreateClassPage() {
                 ].join(' ')}
                 autoFocus
               />
-              <p id="class-name-help" className="mt-1 text-[13.5px] leading-4 text-muted">
+              <p id="class-name-help" className="mt-1 text-[12px] leading-4 text-muted">
                 Use a clear name students will recognize.
               </p>
             </div>
@@ -419,7 +419,7 @@ function CreateClassPage() {
 
             <div className="mt-4">
               <FieldLabel htmlFor="schedule-days" optional>Schedule</FieldLabel>
-              <div className="mb-2 flex items-center gap-2 text-[13.5px] leading-4 text-muted">
+              <div className="mb-2 flex items-center gap-2 text-[12px] leading-4 text-muted">
                 <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
                 Add a regular class time now, or skip it and start whenever you need.
               </div>
@@ -456,7 +456,7 @@ function CreateClassPage() {
 
             <div className="mt-4 flex gap-2.5 rounded-row border border-brand/15 bg-brand-soft/50 p-3">
               <Info size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-              <p className="text-[13.5px] leading-[15px] text-[#42516A]">
+              <p className="text-[12px] leading-[15px] text-[#42516A]">
                 <span className="font-semibold text-brand">Live-class setup and student invitations can wait.</span>
                 {' '}Create the class first, then configure the provider and invite students from the class page.
               </p>
@@ -470,7 +470,7 @@ function CreateClassPage() {
               <div
                 id="class-form-error"
                 role="alert"
-                className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[14px] font-medium text-danger-strong"
+                className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger-strong"
               >
                 {error}
               </div>
