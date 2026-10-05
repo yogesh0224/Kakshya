@@ -128,8 +128,9 @@ function syncProfile(account) {
     emailVerified: Boolean(account.email),
   }
 
-  // Settings are still stored in the existing role-scoped prototype buckets.
-  // Keep both in sync while the product moves to one account identity.
+  saveProfile('account', profile)
+
+  // Keep legacy buckets synced while older screens finish migrating.
   saveProfile('teacher', profile)
   saveProfile('student', profile)
 }
