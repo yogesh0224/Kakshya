@@ -2,6 +2,7 @@ import { notificationSeed } from '../data/notificationData'
 import { getPreferences } from './localSettings'
 import { getAuthSession } from './localAuth'
 import { canStudentAccessClass, getTeachingClassIds } from './localMemberships'
+import { hasTeachingAccess } from './localTeachingAccess'
 
 const STORAGE_KEY = 'kakshya:notifications:v1'
 const EVENT_NAME = 'kakshya:notifications-changed'
@@ -49,7 +50,7 @@ export function getNotifications(role = 'account') {
   if (role === 'account') {
     if (!session?.userId) return []
 
-    const teaching = getTeachingClassIds(session.userId).length
+    const teaching = hasTeachingAccess(session.userId) && getTeachingClassIds(session.userId).length
       ? notificationSeed.teacher
       : []
 
