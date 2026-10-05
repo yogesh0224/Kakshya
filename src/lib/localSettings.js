@@ -2,6 +2,38 @@ const STORAGE_KEY = 'kakshya:user-settings:v1'
 const EVENT_NAME = 'kakshya:settings-changed'
 
 const defaults = {
+  account: {
+    profile: {
+      name: '',
+      email: '',
+      phone: '',
+      institution: '',
+      emailVerified: false,
+    },
+    preferences: {
+      notifications: {
+        classReminders: true,
+        assignmentUpdates: true,
+        resourceUpdates: true,
+      },
+      live: {
+        microphoneOn: true,
+        cameraOn: false,
+        lowBandwidthAuto: true,
+      },
+      downloads: {
+        askBeforeUpdates: true,
+      },
+      accessibility: {
+        reducedMotion: false,
+      },
+    },
+    locale: {
+      language: 'en',
+      timeFormat: '12',
+      numerals: 'latin',
+    },
+  },
   teacher: {
     profile: {
       name: 'Suresh Adhikari',
@@ -126,19 +158,25 @@ function writeRole(role, value) {
   return value
 }
 
-export function getUserSettings(role = 'teacher') {
-  return mergeSettings(role, readStore()[role])
+export function getUserSettings(role = 'account') {
+  const store = readStore()
+  const saved =
+    role === 'account'
+      ? store.account || store.teacher || store.student
+      : store[role]
+
+  return mergeSettings(role, saved)
 }
 
-export function getUserProfile(role = 'teacher') {
+export function getUserProfile(role = 'account') {
   return getUserSettings(role).profile
 }
 
-export function getPreferences(role = 'teacher') {
+export function getPreferences(role = 'account') {
   return getUserSettings(role).preferences
 }
 
-export function getLocaleSettings(role = 'teacher') {
+export function getLocaleSettings(role = 'account') {
   return getUserSettings(role).locale
 }
 
@@ -198,7 +236,7 @@ export function saveLocaleSettings(role, localePatch) {
   return next.locale
 }
 
-export function applyDocumentSettings(role = 'teacher') {
+export function applyDocumentSettings(role = 'account') {
   if (typeof document === 'undefined') return
   const settings = getUserSettings(role)
   document.documentElement.lang = settings.locale.language === 'ne' ? 'ne' : 'en'
