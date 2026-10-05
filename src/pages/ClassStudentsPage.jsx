@@ -300,7 +300,10 @@ function membershipToRoster(item) {
     joined: 'Today',
     method: item.method || 'Class code',
     status: account?.active === false ? 'Paused' : 'Active',
-    managedCredentials: Boolean(account?.provisionedByTeacher),
+    managedCredentials: Boolean(
+      account?.provisionedByTeacher &&
+      account?.managedByClassId === item.classId,
+    ),
   }
 }
 
