@@ -157,9 +157,9 @@ function App() {
         <Route path="/library" element={<RequireAuth><LibraryPage /></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage role="teacher" /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
-        <Route path="/settings/profile" element={<RequireAuth><SettingsPage role="teacher" section="profile" /></RequireAuth>} />
-        <Route path="/settings/preferences" element={<RequireAuth><SettingsPage role="teacher" section="preferences" /></RequireAuth>} />
-        <Route path="/settings/language" element={<RequireAuth><SettingsPage role="teacher" section="language" /></RequireAuth>} />
+        <Route path="/settings/profile" element={<RequireAuth><SettingsPage role="account" section="profile" /></RequireAuth>} />
+        <Route path="/settings/preferences" element={<RequireAuth><SettingsPage role="account" section="preferences" /></RequireAuth>} />
+        <Route path="/settings/language" element={<RequireAuth><SettingsPage role="account" section="language" /></RequireAuth>} />
 
         <Route path="/student" element={<Navigate to="/app" replace />} />
         <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
