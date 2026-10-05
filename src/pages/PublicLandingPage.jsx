@@ -33,7 +33,7 @@ const features = [
 ]
 
 const steps = [
-  { number: '1', label: 'Create a class', icon: Plus, tone: 'blue' },
+  { number: '1', label: Create a class, icon: Plus, tone: 'blue' },
   { number: '2', label: 'Teach live', icon: Video, tone: 'violet' },
   { number: '3', label: 'Keep learning', icon: BookOpen, tone: 'green' },
 ]
@@ -46,7 +46,7 @@ const teacherItems = [
 ]
 
 const studentItems = [
-  { label: 'Join a class', icon: UsersRound, tone: 'blue' },
+  { label: Join a class, icon: UsersRound, tone: 'blue' },
   { label: 'Access resources', icon: BookOpen, tone: 'green' },
   { label: 'Follow live', icon: Video, tone: 'violet' },
   { label: 'Keep learning', icon: Repeat2, tone: 'orange' },
@@ -493,12 +493,12 @@ function PublicLandingPage() {
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
                 <Link to={createClassHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
-                  'Create a class'
+                  Create a class
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
 
                 <Link to={joinClassHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
-                  'Join a class'
+                  Join a class
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
               </div>
@@ -559,7 +559,7 @@ function PublicLandingPage() {
               <h2>Create. Teach. Share.</h2>
               <ActionGrid items={teacherItems} />
               <Link to={createClassHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
-                'Create a class'
+                Create a class
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
@@ -576,7 +576,7 @@ function PublicLandingPage() {
               <h2>Join. Follow. Continue.</h2>
               <ActionGrid items={studentItems} />
               <Link to={joinClassHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
-                'Join a class'
+                Join a class
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
