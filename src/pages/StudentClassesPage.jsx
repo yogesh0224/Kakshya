@@ -21,7 +21,7 @@ function StudentClassesPage() {
       <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[13.5px] font-medium leading-4 text-muted">Learning</p>
+            <p className="text-[12.5px] font-medium leading-4 text-muted">Learning</p>
             <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
               Your classes
             </h1>
@@ -32,7 +32,7 @@ function StudentClassesPage() {
 
           <Link
             to="/join"
-            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[13.5px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[12.5px] font-semibold text-white hover:bg-brand-strong"
           >
             <BookOpen size={15.5} strokeWidth={1.8} />
             Join another class
@@ -108,7 +108,7 @@ function StudentClassesPage() {
         ) : (
           <div className="mt-5 rounded-panel border border-line bg-surface px-5 py-10 text-center shadow-panel">
             <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" />
-            <p className="mt-2 text-[14px] font-semibold text-ink">No learning classes yet</p>
+            <p className="mt-2 text-[13px] font-semibold text-ink">No learning classes yet</p>
             <p className="mx-auto mt-1 max-w-[380px] text-[12px] leading-5 text-muted">
               Join with a class code or invitation link. Your classes will appear here.
             </p>
