@@ -1,48 +1,52 @@
 import { saveProfile } from './localSettings'
 
-const ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'
-const SESSION_KEY = 'kakshya:auth-session:v1'
-const RESET_KEY = 'kakshya:auth-reset:v1'
+const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
+const LEGACY_ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'
+const SESSION_KEY = 'kakshya:auth-session:v2'
+const LEGACY_SESSION_KEY = 'kakshya:auth-session:v1'
+const RESET_KEY = 'kakshya:auth-reset:v2'
 const EVENT_NAME = 'kakshya:auth-changed'
 
 const seedAccounts = [
   {
     id: 'teacher-suresh',
-    role: 'teacher',
     name: 'Suresh Adhikari',
     email: 'suresh@example.com',
+    username: 'suresh',
     password: 'Kakshya123',
+    active: true,
+    legacyRole: 'teacher',
+    createdAt: '2026-09-01T08:00:00.000Z',
   },
   {
     id: 'student-aarav',
-    role: 'student',
     name: 'Aarav Shrestha',
-    username: 'aarav',
     email: 'aarav@example.com',
+    username: 'aarav',
     password: 'Kakshya123',
     active: true,
-    provisionedByTeacher: true,
+    legacyRole: 'student',
     createdAt: '2026-09-20T10:00:00.000Z',
   },
   {
     id: 'student-sagar',
-    role: 'student',
     name: 'Sagar Bista',
-    username: 'sagar.bista',
     email: '',
+    username: 'sagar.bista',
     password: 'Kakshya123',
     active: true,
+    legacyRole: 'student',
     provisionedByTeacher: true,
     createdAt: '2026-09-29T09:00:00.000Z',
   },
   {
     id: 'student-anita',
-    role: 'student',
     name: 'Anita Lama',
-    username: 'anita.lama',
     email: '',
+    username: 'anita.lama',
     password: 'Kakshya123',
     active: true,
+    legacyRole: 'student',
     provisionedByTeacher: true,
     createdAt: '2026-09-29T09:30:00.000Z',
   },
@@ -50,7 +54,6 @@ const seedAccounts = [
 
 function readJson(key, fallback) {
   if (typeof window === 'undefined') return fallback
-
   try {
     const raw = window.localStorage.getItem(key)
     return raw ? JSON.parse(raw) : fallback
@@ -64,30 +67,54 @@ function writeJson(key, value) {
   window.localStorage.setItem(key, JSON.stringify(value))
 }
 
+function normalizeEmail(value) {
+  return String(value || '').trim().toLowerCase()
+}
+
+function normalizeUsername(value) {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '')
+}
+
+function normalizeLegacyAccount(item) {
+  if (!item) return null
+  return {
+    ...item,
+    active: item.active !== false,
+    legacyRole: item.legacyRole || item.role || null,
+    role: undefined,
+  }
+}
+
+function migrateLegacyAccounts() {
+  const legacy = readJson(LEGACY_ACCOUNTS_KEY, null)
+  if (!Array.isArray(legacy)) return null
+  return legacy.map(normalizeLegacyAccount).filter(Boolean)
+}
+
 function getAccounts() {
   const stored = readJson(ACCOUNTS_KEY, null)
-  if (!Array.isArray(stored)) {
-    writeJson(ACCOUNTS_KEY, seedAccounts)
-    return seedAccounts
-  }
+  if (Array.isArray(stored)) return stored
 
-  const storedById = new Map(stored.map((item) => [item.id, item]))
-  const mergedSeeds = seedAccounts.map((seed) => ({
-    ...seed,
-    ...(storedById.get(seed.id) || {}),
-  }))
-  const custom = stored.filter((item) => !seedAccounts.some((seed) => seed.id === item.id))
-  const merged = [...mergedSeeds, ...custom]
-
-  if (JSON.stringify(merged) !== JSON.stringify(stored)) {
-    writeJson(ACCOUNTS_KEY, merged)
-  }
-
-  return merged
+  const migrated = migrateLegacyAccounts()
+  const initial = migrated?.length ? migrated : seedAccounts
+  writeJson(ACCOUNTS_KEY, initial)
+  return initial
 }
 
 function persistAccounts(accounts) {
   writeJson(ACCOUNTS_KEY, accounts)
+}
+
+function createSession(account, mode = 'account') {
+  return {
+    id: 'session-' + Date.now(),
+    userId: account.id,
+    name: account.name,
+    email: account.email || '',
+    username: account.username || '',
+    mode,
+    createdAt: new Date().toISOString(),
+  }
 }
 
 function publishSession(session) {
@@ -97,97 +124,66 @@ function publishSession(session) {
     writeJson(SESSION_KEY, session)
   } else {
     window.localStorage.removeItem(SESSION_KEY)
+    window.localStorage.removeItem(LEGACY_SESSION_KEY)
   }
 
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { session } }))
   return session
 }
 
-function normalizeEmail(value) {
-  return String(value || '').trim().toLowerCase()
-}
-
-function normalizeUsername(value) {
-  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9._-]/g, '')
-}
-
-function usernameBaseFromName(name) {
-  const parts = String(name || '')
-    .normalize('NFKD')
-    .replace(/[^a-zA-Z0-9\s]/g, ' ')
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-
-  if (!parts.length) return 'student'
-  if (parts.length === 1) return parts[0]
-  return (parts[0] + '.' + parts[parts.length - 1]).slice(0, 24)
-}
-
-function uniqueStudentUsername(name, accounts) {
-  const base = usernameBaseFromName(name)
-  let candidate = base
-  let suffix = 2
-
-  while (accounts.some((item) => item.role === 'student' && normalizeUsername(item.username) === candidate)) {
-    candidate = base + suffix
-    suffix += 1
-  }
-
-  return candidate
-}
-
-function generateTemporaryPassword() {
-  const chunk = Math.random().toString(36).slice(2, 6).toUpperCase()
-  const digits = String(Math.floor(100 + Math.random() * 900))
-  return 'Kakshya@' + chunk + digits
-}
-
-function createSession(account, mode = 'account') {
-  return {
-    id: 'session-' + Date.now(),
-    userId: account.id,
-    role: account.role,
-    name: account.name,
-    email: account.email || '',
-    mode,
-    username: account.username || '',
-    createdAt: new Date().toISOString(),
-  }
+function migrateLegacySession() {
+  const legacy = readJson(LEGACY_SESSION_KEY, null)
+  if (!legacy?.userId) return null
+  const account = getAccounts().find((item) => item.id === legacy.userId)
+  if (!account) return null
+  const session = createSession(account, legacy.mode || 'account')
+  writeJson(SESSION_KEY, session)
+  return session
 }
 
 export function getAuthSession() {
-  const session = readJson(SESSION_KEY, null)
+  const session = readJson(SESSION_KEY, null) || migrateLegacySession()
   return session && typeof session === 'object' ? session : null
 }
 
-export function isAuthenticated(role) {
-  const session = getAuthSession()
-  return Boolean(session && (!role || session.role === role))
+export function getAccount(accountId) {
+  return getAccounts().find((item) => item.id === accountId) || null
 }
 
-export function login({ role, email, password }) {
-  const normalizedEmail = normalizeEmail(email)
-  const account = getAccounts().find(
-    (item) => item.role === role && normalizeEmail(item.email) === normalizedEmail,
+export function isAuthenticated() {
+  return Boolean(getAuthSession())
+}
+
+export function loginAccount({ identifier, email, password }) {
+  const value = String(identifier || email || '').trim().toLowerCase()
+  const account = getAccounts().find((item) =>
+    [normalizeEmail(item.email), normalizeUsername(item.username)].filter(Boolean).includes(value),
   )
 
   if (!account || account.password !== password) {
-    return { ok: false, error: 'Email or password is incorrect.' }
+    return { ok: false, error: 'Email, username or password is incorrect.' }
+  }
+
+  if (account.active === false) {
+    return { ok: false, error: 'This account is inactive.' }
   }
 
   const session = createSession(account)
-  saveProfile(role, {
+  saveProfile('teacher', {
     name: account.name,
-    email: account.email,
-    emailVerified: true,
+    email: account.email || '',
+    emailVerified: Boolean(account.email),
+  })
+  saveProfile('student', {
+    name: account.name,
+    email: account.email || '',
+    emailVerified: Boolean(account.email),
   })
   publishSession(session)
-  return { ok: true, session }
+  return { ok: true, session, account }
 }
 
-export function registerTeacher({ name, email, password }) {
+export function registerAccount({ name, email, password }) {
   const normalizedEmail = normalizeEmail(email)
   if (!name?.trim() || !normalizedEmail || !password) {
     return { ok: false, error: 'Complete all required fields.' }
@@ -199,53 +195,69 @@ export function registerTeacher({ name, email, password }) {
   }
 
   const account = {
-    id: 'teacher-' + Date.now(),
-    role: 'teacher',
+    id: 'user-' + Date.now(),
     name: name.trim(),
     email: normalizedEmail,
+    username: '',
     password,
+    active: true,
+    createdAt: new Date().toISOString(),
   }
 
   persistAccounts([...accounts, account])
-  saveProfile('teacher', {
-    name: account.name,
-    email: account.email,
-    emailVerified: true,
-  })
+  saveProfile('teacher', { name: account.name, email: account.email, emailVerified: true })
+  saveProfile('student', { name: account.name, email: account.email, emailVerified: true })
 
   const session = createSession(account)
   publishSession(session)
-  return { ok: true, session }
+  return { ok: true, session, account }
+}
+
+// Compatibility wrappers while old screens are migrated.
+export function login({ email, password }) {
+  return loginAccount({ email, password })
+}
+
+export function registerTeacher(args) {
+  return registerAccount(args)
 }
 
 export function loginStudent({ identifier, email, password }) {
-  const value = String(identifier || email || '').trim().toLowerCase()
-  const account = getAccounts().find(
-    (item) =>
-      item.role === 'student' &&
-      [normalizeEmail(item.email), String(item.username || '').trim().toLowerCase()].includes(value),
-  )
+  return loginAccount({ identifier: identifier || email, password })
+}
 
-  if (!account || account.password !== password) {
-    return { ok: false, error: 'Username or password is incorrect.' }
+function usernameBaseFromName(name) {
+  const parts = String(name || '')
+    .normalize('NFKD')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (!parts.length) return 'learner'
+  if (parts.length === 1) return parts[0]
+  return (parts[0] + '.' + parts[parts.length - 1]).slice(0, 24)
+}
+
+function uniqueUsername(name, accounts) {
+  const base = usernameBaseFromName(name)
+  let candidate = base
+  let suffix = 2
+  while (accounts.some((item) => normalizeUsername(item.username) === candidate)) {
+    candidate = base + suffix
+    suffix += 1
   }
+  return candidate
+}
 
-  if (account.active === false) {
-    return { ok: false, error: 'This student account is inactive. Ask your teacher to restore access.' }
-  }
-
-  const session = createSession(account)
-  saveProfile('student', {
-    name: account.name,
-    email: account.email,
-    emailVerified: Boolean(account.email),
-  })
-  publishSession(session)
-  return { ok: true, session }
+function generateTemporaryPassword() {
+  const chunk = Math.random().toString(36).slice(2, 6).toUpperCase()
+  const digits = String(Math.floor(100 + Math.random() * 900))
+  return 'Kakshya@' + chunk + digits
 }
 
 export function getStudentAccounts() {
-  return getAccounts().filter((item) => item.role === 'student')
+  return getAccounts().filter((item) => item.legacyRole === 'student' || item.provisionedByTeacher)
 }
 
 export function getStudentAccount(accountId) {
@@ -254,14 +266,13 @@ export function getStudentAccount(accountId) {
 
 export function provisionStudentAccount({ name, contact = '' }) {
   const cleanName = String(name || '').trim()
-  if (!cleanName) return { ok: false, error: 'Enter the student name.' }
+  if (!cleanName) return { ok: false, error: 'Enter the learner name.' }
 
   const accounts = getAccounts()
-  const username = uniqueStudentUsername(cleanName, accounts)
+  const username = uniqueUsername(cleanName, accounts)
   const password = generateTemporaryPassword()
   const account = {
-    id: 'student-' + Date.now(),
-    role: 'student',
+    id: 'user-' + Date.now(),
     name: cleanName,
     username,
     email: normalizeEmail(contact.includes('@') ? contact : ''),
@@ -269,6 +280,7 @@ export function provisionStudentAccount({ name, contact = '' }) {
     password,
     active: true,
     provisionedByTeacher: true,
+    legacyRole: 'student',
     createdAt: new Date().toISOString(),
     credentialUpdatedAt: new Date().toISOString(),
   }
@@ -279,24 +291,20 @@ export function provisionStudentAccount({ name, contact = '' }) {
 
 export function resetStudentCredentialPassword(accountId) {
   const accounts = getAccounts()
-  const index = accounts.findIndex((item) => item.id === accountId && item.role === 'student')
-  if (index < 0) return { ok: false, error: 'Student account not found.' }
+  const index = accounts.findIndex((item) => item.id === accountId)
+  if (index < 0) return { ok: false, error: 'Account not found.' }
 
   const password = generateTemporaryPassword()
   const next = [...accounts]
-  next[index] = {
-    ...next[index],
-    password,
-    credentialUpdatedAt: new Date().toISOString(),
-  }
+  next[index] = { ...next[index], password, credentialUpdatedAt: new Date().toISOString() }
   persistAccounts(next)
   return { ok: true, account: next[index], credentials: { username: next[index].username, password } }
 }
 
 export function setStudentAccountActive(accountId, active) {
   const accounts = getAccounts()
-  const index = accounts.findIndex((item) => item.id === accountId && item.role === 'student')
-  if (index < 0) return { ok: false, error: 'Student account not found.' }
+  const index = accounts.findIndex((item) => item.id === accountId)
+  if (index < 0) return { ok: false, error: 'Account not found.' }
 
   const next = [...accounts]
   next[index] = { ...next[index], active: Boolean(active) }
@@ -308,26 +316,17 @@ export function logout() {
   publishSession(null)
 }
 
-export function requestPasswordReset({ role, email }) {
+export function requestPasswordReset({ email }) {
   const normalizedEmail = normalizeEmail(email)
-  const account = getAccounts().find(
-    (item) => item.role === role && normalizeEmail(item.email) === normalizedEmail,
-  )
+  const account = getAccounts().find((item) => normalizeEmail(item.email) === normalizedEmail)
 
   if (account) {
-    writeJson(RESET_KEY, {
-      role,
-      email: normalizedEmail,
-      requestedAt: new Date().toISOString(),
-    })
+    writeJson(RESET_KEY, { email: normalizedEmail, requestedAt: new Date().toISOString() })
   } else if (typeof window !== 'undefined') {
     window.localStorage.removeItem(RESET_KEY)
   }
 
-  return {
-    ok: true,
-    accountFound: Boolean(account),
-  }
+  return { ok: true, accountFound: Boolean(account) }
 }
 
 export function getPendingPasswordReset() {
@@ -339,18 +338,14 @@ export function resetPassword({ password }) {
   if (!pending) return { ok: false, error: 'This reset session has expired. Request a new reset.' }
 
   const accounts = getAccounts()
-  const index = accounts.findIndex(
-    (item) => item.role === pending.role && normalizeEmail(item.email) === normalizeEmail(pending.email),
-  )
-
+  const index = accounts.findIndex((item) => normalizeEmail(item.email) === normalizeEmail(pending.email))
   if (index < 0) return { ok: false, error: 'This account could not be found.' }
 
   const next = [...accounts]
   next[index] = { ...next[index], password }
   persistAccounts(next)
-
   if (typeof window !== 'undefined') window.localStorage.removeItem(RESET_KEY)
-  return { ok: true, role: pending.role, email: pending.email }
+  return { ok: true, email: pending.email }
 }
 
 export function subscribeToAuthChanges(listener) {
@@ -360,6 +355,8 @@ export function subscribeToAuthChanges(listener) {
 }
 
 export const demoCredentials = {
+  account: { email: 'suresh@example.com', password: 'Kakshya123' },
+  learner: { username: 'aarav', email: 'aarav@example.com', password: 'Kakshya123' },
   teacher: { email: 'suresh@example.com', password: 'Kakshya123' },
   student: { username: 'aarav', email: 'aarav@example.com', password: 'Kakshya123' },
 }
