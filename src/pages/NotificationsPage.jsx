@@ -8,11 +8,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import AppShell from '../components/AppShell'
 import WorkspaceShell from '../components/WorkspaceShell'
-import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
-import { teacherHome } from '../data/teacherHome'
 import {
   getNotifications,
   markAllNotificationsRead,
@@ -30,24 +26,24 @@ const iconMap = {
   announcement: Bell,
 }
 
-function NotificationsPage({ role = 'account' }) {
+function NotificationsPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState('all')
-  const [items, setItems] = useState(() => getNotifications(role))
+  const [items, setItems] = useState(() => getNotifications('account'))
 
   useEffect(() => {
-    setItems(getNotifications(role))
-    const refresh = () => setItems(getNotifications(role))
+    setItems(getNotifications('account'))
+    const refresh = () => setItems(getNotifications('account'))
     const unsubscribeNotifications = subscribeToNotificationChanges(refresh)
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
-      if (!event.detail?.role || event.detail.role === role) refresh()
+      if (!event.detail?.role || event.detail.role === 'account') refresh()
     })
 
     return () => {
       unsubscribeNotifications()
       unsubscribeSettings()
     }
-  }, [role])
+  }, []
 
   const visible = useMemo(
     () => (filter === 'unread' ? items.filter((item) => item.unread) : items),
@@ -57,12 +53,12 @@ function NotificationsPage({ role = 'account' }) {
   const unreadCount = items.filter((item) => item.unread).length
 
   function openNotification(item) {
-    if (item.unread) markNotificationRead(role, item.id)
+    if (item.unread) markNotificationRead('account', item.id)
     navigate(item.target)
   }
 
   function markAll() {
-    markAllNotificationsRead(role)
+    markAllNotificationsRead('account')
   }
 
   const content = (
@@ -71,7 +67,7 @@ function NotificationsPage({ role = 'account' }) {
         <div>
           <p className="text-[11.5px] font-medium text-muted">Updates that need attention</p>
           <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Notifications</h1>
-          <p className="mt-1 text-[12.5px] text-muted">Open an update and Kakshya takes you to the relevant class, task or resource.</p>
+          <p className="mt-1 text-[12.5px] text-muted">Open an update and Kakshya takes you to the relevant class, live session or material.</p>
         </div>
 
         <button
@@ -145,30 +141,14 @@ function NotificationsPage({ role = 'account' }) {
           <div className="px-5 py-10 text-center">
             <CheckCheck size={22} strokeWidth={1.7} className="mx-auto text-success" aria-hidden="true" />
             <p className="mt-2 text-[11.5px] font-semibold text-ink">{filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}</p>
-            <p className="mt-1 text-[11.5px] text-muted">{filter === 'unread' ? 'New unread updates will appear here.' : 'Class, resource and assignment updates will appear here.'}</p>
+            <p className="mt-1 text-[11.5px] text-muted">{filter === 'unread' ? 'New unread updates will appear here.' : 'Class, live-session and material updates will appear here.'}</p>
           </div>
         )}
       </section>
     </div>
   )
 
-  if (role === 'account') {
-    return <WorkspaceShell>{content}</WorkspaceShell>
-  }
-
-  if (role === 'student') {
-    return (
-      <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
-        {content}
-      </StudentShell>
-    )
-  }
-
-  return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
-      {content}
-    </AppShell>
-  )
+  return <WorkspaceShell>{content}</WorkspaceShell>
 }
 
 export default NotificationsPage
