@@ -88,7 +88,7 @@ function ResourceGlyph({ type }) {
 function VisibilityBadge({ item }) {
   if (item.visibility === 'teacher-private') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2F4F7] px-2.5 py-1 text-[10px] font-semibold text-[#526077]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2F4F7] px-2.5 py-1 text-[12px] font-semibold text-[#526077]">
         <Lock size={12} strokeWidth={1.8} />
         Private
       </span>
@@ -97,7 +97,7 @@ function VisibilityBadge({ item }) {
 
   if (item.visibility === 'present-only') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-attention-soft px-2.5 py-1 text-[10px] font-semibold text-attention-strong">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-attention-soft px-2.5 py-1 text-[12px] font-semibold text-attention-strong">
         <Eye size={12} strokeWidth={1.8} />
         Present only
       </span>
@@ -105,7 +105,7 @@ function VisibilityBadge({ item }) {
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[10px] font-semibold text-success-strong">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[12px] font-semibold text-success-strong">
       <UsersRound size={12} strokeWidth={1.8} />
       Shared
     </span>
@@ -118,13 +118,13 @@ function ResourceRow({ item, classId }) {
       <div className="flex min-w-0 items-center gap-3">
         <ResourceGlyph type={item.type} />
         <div className="min-w-0">
-          <p className="truncate text-[12.5px] font-semibold text-ink">{item.name}</p>
-          <p className="mt-0.5 truncate text-[10.8px] text-muted">{item.meta}</p>
+          <p className="truncate text-[13.5px] font-semibold text-ink">{item.name}</p>
+          <p className="mt-0.5 truncate text-[12px] text-muted">{item.meta}</p>
         </div>
       </div>
 
       <div className="ml-[52px] min-w-0 sm:ml-0">
-        <p className="truncate text-[10.8px] font-medium text-[#42516A]">{item.lastUsed}</p>
+        <p className="truncate text-[12px] font-medium text-[#42516A]">{item.lastUsed}</p>
       </div>
 
       <div className="ml-[52px] sm:ml-0">
@@ -133,7 +133,7 @@ function ResourceRow({ item, classId }) {
 
       <Link
         to={'/classes/' + classId + '/start'}
-        className="focus-ring ml-[52px] inline-flex h-8 items-center justify-center gap-1.5 rounded-control border border-line bg-white px-3 text-[10.5px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
+        className="focus-ring ml-[52px] inline-flex h-8 items-center justify-center gap-1.5 rounded-control border border-line bg-white px-3 text-[13.5px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
       >
         <Presentation size={13.5} strokeWidth={1.8} />
         Use in class
@@ -187,18 +187,18 @@ function ClassResourcesPage() {
     <WorkspaceShell>
       <ClassWorkspaceHeader item={item} />
 
-      <div className="app-page-enter mx-auto max-w-[1360px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-[21px] font-semibold tracking-[-0.025em] text-ink">Resources</h2>
-            <p className="mt-0.5 text-[11.5px] text-muted">
+            <p className="mt-0.5 text-[13.5px] text-muted">
               Prepare what you teach with and what students can keep afterward.
             </p>
           </div>
 
           <Link
             to="/library"
-            className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
           >
             <FileText size={15.5} strokeWidth={1.8} />
             Open My Library
@@ -213,7 +213,7 @@ function ClassResourcesPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search resources"
-                className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[11px] text-ink placeholder:text-muted"
+                className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink placeholder:text-muted"
               />
             </label>
 
@@ -225,7 +225,7 @@ function ClassResourcesPage() {
                   onClick={() => setFilter(id)}
                   aria-pressed={filter === id}
                   className={
-                    'focus-ring h-9 rounded-full border px-3 text-[10.5px] font-semibold ' +
+                    'focus-ring h-9 rounded-full border px-3 text-[13.5px] font-semibold ' +
                     (filter === id
                       ? 'border-brand bg-brand-soft text-brand'
                       : 'border-line bg-white text-[#526077] hover:bg-subtle')
@@ -243,7 +243,7 @@ function ClassResourcesPage() {
             <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
               <div>
                 <h3 className="text-[14px] font-semibold text-ink">Class materials</h3>
-                <p className="mt-0.5 text-[10.5px] text-muted">
+                <p className="mt-0.5 text-[13.5px] text-muted">
                   {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
                 </p>
               </div>
@@ -258,25 +258,25 @@ function ClassResourcesPage() {
             ) : (
               <div className="px-5 py-10 text-center">
                 <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-                <p className="mt-2 text-[11.5px] font-semibold text-ink">No resources found</p>
-                <p className="mt-1 text-[10.8px] text-muted">Try another filter or search.</p>
+                <p className="mt-2 text-[13.5px] font-semibold text-ink">No resources found</p>
+                <p className="mt-1 text-[12px] text-muted">Try another filter or search.</p>
               </div>
             )}
           </section>
 
           <aside className="app-panel-enter rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted">Access</p>
+            <p className="text-[13.5px] font-semibold uppercase tracking-[0.05em] text-muted">Access</p>
             <div className="mt-3 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[10.8px] text-muted">Shared after class</span>
+                <span className="text-[12px] text-muted">Shared after class</span>
                 <span className="text-[13px] font-semibold text-ink">{sharedCount}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[10.8px] text-muted">Present only</span>
+                <span className="text-[12px] text-muted">Present only</span>
                 <span className="text-[13px] font-semibold text-ink">{presentOnlyCount}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-[10.8px] text-muted">Private</span>
+                <span className="text-[12px] text-muted">Private</span>
                 <span className="text-[13px] font-semibold text-ink">
                   {resources.length - sharedCount - presentOnlyCount}
                 </span>
@@ -284,7 +284,7 @@ function ClassResourcesPage() {
             </div>
 
             <div className="mt-4 border-t border-line pt-3">
-              <p className="text-[10.5px] leading-[16px] text-muted">
+              <p className="text-[13.5px] leading-[16px] text-muted">
                 Shared resources stay available to students. Present-only material disappears after class.
               </p>
             </div>
