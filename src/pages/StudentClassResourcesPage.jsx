@@ -135,13 +135,6 @@ function StudentClassResourcesPage() {
             <p className="mt-1 text-[13px] text-muted">Material your teacher shares will appear here.</p>
           </div>
         ) : null}
-
-        <Link
-          to="/student/downloads"
-          className="focus-ring mt-5 inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-brand shadow-panel hover:bg-subtle"
-        >
-          View offline downloads
-        </Link>
       </div>
     </WorkspaceShell>
   )
