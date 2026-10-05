@@ -211,7 +211,7 @@ function JoinMethods() {
             </span>
             <span>
               <span className="block text-[10.5px] font-semibold text-ink">{label}</span>
-              <span className="mt-0.5 block text-[9.5px] text-muted">{detail}</span>
+              <span className="mt-0.5 block text-[10.5px] text-muted">{detail}</span>
             </span>
           </div>
         ))}
@@ -220,7 +220,7 @@ function JoinMethods() {
           <QrGlyph />
           <span>
             <span className="block text-[10.5px] font-semibold text-ink">QR Code</span>
-            <span className="mt-0.5 block text-[9.5px] text-muted">Scan to join</span>
+            <span className="mt-0.5 block text-[10.5px] text-muted">Scan to join</span>
           </span>
         </div>
       </div>
