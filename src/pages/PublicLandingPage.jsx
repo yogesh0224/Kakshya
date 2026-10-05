@@ -299,7 +299,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
             Sign in
           </Link>
           <Link
-            to={signedIn ? workspaceHref : '/auth/teacher/register'}
+            to={signedIn ? workspaceHref : '/auth/register'}
             className="landing-v6-btn landing-v6-btn-primary focus-ring"
           >
             {signedIn ? 'Open workspace' : 'Get started'}
@@ -326,7 +326,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
           <div className="landing-v6-mobile-actions">
             <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
             <Link
-              to={signedIn ? workspaceHref : '/auth/teacher/register'}
+              to={signedIn ? workspaceHref : '/auth/register'}
               className="landing-v6-btn landing-v6-btn-primary focus-ring"
             >
               {signedIn ? 'Workspace' : 'Get started'}
@@ -456,9 +456,9 @@ function PublicLandingPage() {
 
   const session = getAuthSession()
   const signedIn = Boolean(session)
-  const workspaceHref = session?.role === 'student' ? '/student' : '/app'
-  const teacherHref = signedIn && session?.role === 'teacher' ? '/app' : '/auth/teacher/register'
-  const studentHref = signedIn && session?.role === 'student' ? '/student' : '/join'
+  const workspaceHref = '/app'
+  const teacherHref = signedIn ? '/classes/new' : '/auth/register'
+  const studentHref = '/join'
 
   return (
     <div className="landing-v6">
