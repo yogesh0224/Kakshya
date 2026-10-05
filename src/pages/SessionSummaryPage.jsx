@@ -52,22 +52,22 @@ function SessionSummaryPage() {
             <div className="rounded-row border border-line bg-[#FCFDFE] p-4">
               <Clock3 size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               <p className="mt-3 text-[20px] font-semibold text-ink tabular-nums">{formatDuration(summary.elapsed)}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted">Live duration</p>
+              <p className="mt-0.5 text-[12px] text-muted">Live duration</p>
             </div>
             <div className="rounded-row border border-line bg-[#FCFDFE] p-4">
               <UsersRound size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               <p className="mt-3 text-[20px] font-semibold text-ink">{summary.participantCount}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted">Students present</p>
+              <p className="mt-0.5 text-[12px] text-muted">Students present</p>
             </div>
             <div className="rounded-row border border-line bg-[#FCFDFE] p-4">
               <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
               <p className="mt-3 text-[20px] font-semibold text-ink">{summary.resourcesUsed}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted">Resources used</p>
+              <p className="mt-0.5 text-[12px] text-muted">Resources used</p>
             </div>
           </div>
 
           <div className="mt-4 rounded-row border border-line bg-[#F8FAFD] p-4">
-            <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-muted">Teaching continuation point</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Teaching continuation point</p>
             <p className="mt-2 text-[13px] font-semibold text-ink">{summary.lastResource}</p>
             <p className="mt-1 text-[13px] text-muted">
               {summary.lastPosition
@@ -79,7 +79,7 @@ function SessionSummaryPage() {
 
           <div className="mt-4 rounded-row border border-brand/20 bg-brand-soft/40 p-4">
             <p className="text-[13px] font-semibold text-brand">Session context saved</p>
-            <p className="mt-1 text-[11.5px] leading-[15px] text-[#42516A]">
+            <p className="mt-1 text-[12px] leading-[15px] text-[#42516A]">
               Kakshya can use this resource position, attendance context and resource history to prepare the next class.
             </p>
           </div>
