@@ -44,8 +44,8 @@ function SettingRow({ icon: Icon, title, detail, control }) {
         <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11.5px] font-semibold text-ink">{title}</p>
-        <p className="mt-0.5 text-[11.5px] leading-[14px] text-muted">{detail}</p>
+        <p className="text-[12px] font-semibold text-ink">{title}</p>
+        <p className="mt-0.5 text-[12px] leading-[14px] text-muted">{detail}</p>
       </div>
       {control}
     </div>
@@ -55,7 +55,7 @@ function SettingRow({ icon: Icon, title, detail, control }) {
 function SaveBanner({ message }) {
   if (!message) return null
   return (
-    <div role="status" className="mb-3 flex items-center gap-2 rounded-control border border-success/20 bg-success-soft px-3 py-2.5 text-[11.5px] font-medium text-success-strong">
+    <div role="status" className="mb-3 flex items-center gap-2 rounded-control border border-success/20 bg-success-soft px-3 py-2.5 text-[12px] font-medium text-success-strong">
       <Check size={14} strokeWidth={2} aria-hidden="true" />
       {message}
     </div>
@@ -91,7 +91,7 @@ function ProfileSettings({ role }) {
       <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
         <div>
           <h2 className="text-[14px] font-semibold text-ink">{t('settings.profile')}</h2>
-          <p className="mt-1 text-[11.5px] leading-[15px] text-muted">
+          <p className="mt-1 text-[12px] leading-[15px] text-muted">
             {role === 'account'
               ? 'This is the identity attached to your Kakshya account across the classes you join or teach.'
               : role === 'student'
@@ -107,7 +107,7 @@ function ProfileSettings({ role }) {
               id={role + '-profile-name'}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[11.5px] outline-none"
+              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none"
               required
             />
           </div>
@@ -122,7 +122,7 @@ function ProfileSettings({ role }) {
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder={role === 'student' || role === 'account' ? 'Optional contact email' : 'you@example.com'}
-              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[11.5px] outline-none placeholder:text-muted"
+              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
             />
           </div>
 
@@ -133,7 +133,7 @@ function ProfileSettings({ role }) {
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
               placeholder="e.g. +977 98XXXXXXXX"
-              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[11.5px] outline-none placeholder:text-muted"
+              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
             />
           </div>
 
@@ -145,7 +145,7 @@ function ProfileSettings({ role }) {
                 value={institution}
                 onChange={(event) => setInstitution(event.target.value)}
                 placeholder="College, tuition center or leave blank"
-                className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[11.5px] outline-none placeholder:text-muted"
+                className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
               />
             </div>
           ) : null}
@@ -154,7 +154,7 @@ function ProfileSettings({ role }) {
         <button
           type="submit"
           disabled={!name.trim()}
-          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted"
+          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted"
         >
           <Save size={14} strokeWidth={1.9} aria-hidden="true" />
           {t('settings.saveChanges')}
@@ -168,20 +168,20 @@ function ProfileSettings({ role }) {
           </span>
           <div>
             <h2 className="text-[12.5px] font-semibold text-ink">Account & session</h2>
-            <p className="mt-1 text-[11.5px] leading-[14px] text-muted">You’re signed in on this browser.</p>
+            <p className="mt-1 text-[12px] leading-[14px] text-muted">You’re signed in on this browser.</p>
 
             {email ? (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-attention-soft px-2 py-1 text-[11.5px] font-semibold text-attention-strong">
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-attention-soft px-2 py-1 text-[12px] font-semibold text-attention-strong">
                 <CircleAlert size={11.5} strokeWidth={1.8} aria-hidden="true" />
                 Email verification required
               </div>
             ) : role === 'student' ? (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2 py-1 text-[11.5px] font-semibold text-brand">
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2 py-1 text-[12px] font-semibold text-brand">
                 Email not required for class access
               </div>
             ) : null}
 
-            <p className="mt-3 text-[11.5px] leading-[14px] text-muted">
+            <p className="mt-3 text-[12px] leading-[14px] text-muted">
               Password changes, session revocation and account deletion are not available during the current pilot.
             </p>
           </div>
@@ -218,10 +218,10 @@ function PreferencesSettings({ role }) {
 
       <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
         <h2 className="text-[14px] font-semibold text-ink">{t('settings.preferences')}</h2>
-        <p className="mt-1 text-[11.5px] leading-[15px] text-muted">Defaults are grouped by what they change in your teaching or learning flow.</p>
+        <p className="mt-1 text-[12px] leading-[15px] text-muted">Defaults are grouped by what they change in your teaching or learning flow.</p>
 
         <div className="mt-4">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Stay informed</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Stay informed</p>
           <div className="mt-1">
             <SettingRow
               icon={BellRing}
@@ -245,7 +245,7 @@ function PreferencesSettings({ role }) {
         </div>
 
         <div className="mt-5">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">{role === 'teacher' ? 'Start teaching' : 'Join live class'}</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">{role === 'teacher' ? 'Start teaching' : 'Join live class'}</p>
           <div className="mt-1">
             <SettingRow
               icon={Mic}
@@ -269,7 +269,7 @@ function PreferencesSettings({ role }) {
         </div>
 
         <div className="mt-5">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">Downloads & accessibility</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Downloads & accessibility</p>
           <div className="mt-1">
             <SettingRow
               icon={Download}
@@ -289,7 +289,7 @@ function PreferencesSettings({ role }) {
         <button
           type="button"
           onClick={save}
-          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white hover:bg-brand-strong"
+          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
         >
           <Save size={14} strokeWidth={1.9} aria-hidden="true" />
           {t('settings.savePreferences')}
@@ -326,7 +326,7 @@ function LanguageSettings({ role }) {
           </span>
           <div>
             <h2 className="text-[14px] font-semibold text-ink">{t('settings.language')}</h2>
-            <p className="mt-1 text-[11.5px] leading-[15px] text-muted">Choose interface language and how dates, times and numerals should appear.</p>
+            <p className="mt-1 text-[12px] leading-[15px] text-muted">Choose interface language and how dates, times and numerals should appear.</p>
           </div>
         </div>
 
@@ -348,7 +348,7 @@ function LanguageSettings({ role }) {
                 }
               >
                 <span className="block text-[12.5px] font-semibold text-ink">{title}</span>
-                <span className="mt-0.5 block text-[11.5px] text-muted">{detail}</span>
+                <span className="mt-0.5 block text-[12px] text-muted">{detail}</span>
               </button>
             ))}
           </div>
@@ -383,31 +383,31 @@ function LanguageSettings({ role }) {
         </div>
 
         <div className="mt-4 rounded-row border border-line bg-[#F8FAFD] p-3">
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-muted">Preview</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Preview</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             <div className="rounded-control bg-surface p-2.5">
-              <p className="text-[11.5px] text-muted">Date</p>
+              <p className="text-[12px] text-muted">Date</p>
               <p className="mt-1 text-[12.5px] font-semibold text-ink">{preview.date}</p>
             </div>
             <div className="rounded-control bg-surface p-2.5">
-              <p className="text-[11.5px] text-muted">Class time</p>
+              <p className="text-[12px] text-muted">Class time</p>
               <p className="mt-1 text-[12.5px] font-semibold text-ink">{preview.time}</p>
             </div>
             <div className="rounded-control bg-surface p-2.5">
-              <p className="text-[11.5px] text-muted">Students</p>
+              <p className="text-[12px] text-muted">Students</p>
               <p className="mt-1 text-[12.5px] font-semibold text-ink">{preview.students}</p>
             </div>
           </div>
         </div>
 
-        <p className="mt-3 text-[11.5px] leading-[14px] text-muted">
+        <p className="mt-3 text-[12px] leading-[14px] text-muted">
           Class codes and verification codes keep unambiguous Latin characters. Bikram Sambat display is not enabled until the product calendar requirement is validated.
         </p>
 
         <button
           type="button"
           onClick={apply}
-          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11.5px] font-semibold text-white hover:bg-brand-strong"
+          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
         >
           <Check size={14} strokeWidth={2} aria-hidden="true" />
           {t('settings.applyLanguage')}
