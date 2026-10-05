@@ -92,9 +92,11 @@ function ProfileSettings({ role }) {
         <div>
           <h2 className="text-[14px] font-semibold text-ink">{t('settings.profile')}</h2>
           <p className="mt-1 text-[9.5px] leading-[15px] text-muted">
-            {role === 'student'
-              ? 'Your class identity does not depend on having an email address.'
-              : 'Keep the identity students see in classes and live sessions up to date.'}
+            {role === 'account'
+              ? 'This is the identity attached to your Kakshya account across the classes you join or teach.'
+              : role === 'student'
+                ? 'Your class identity does not depend on having an email address.'
+                : 'Keep the identity students see in classes and live sessions up to date.'}
           </p>
         </div>
 
@@ -112,14 +114,14 @@ function ProfileSettings({ role }) {
 
           <div>
             <label htmlFor={role + '-profile-email'} className="mb-1.5 block text-[10px] font-semibold text-ink">
-              Email <span className="font-normal text-muted">{role === 'student' ? '(optional)' : ''}</span>
+              Email <span className="font-normal text-muted">{role === 'student' || role === 'account' ? '(optional for provisioned accounts)' : ''}</span>
             </label>
             <input
               id={role + '-profile-email'}
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder={role === 'student' ? 'Optional contact email' : 'you@example.com'}
+              placeholder={role === 'student' || role === 'account' ? 'Optional contact email' : 'you@example.com'}
               className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[10.5px] outline-none placeholder:text-muted"
             />
           </div>
@@ -415,7 +417,7 @@ function LanguageSettings({ role }) {
   )
 }
 
-function SettingsPage({ role = 'teacher', section = 'profile' }) {
+function SettingsPage({ role = 'account', section = 'profile' }) {
   return (
     <SettingsShell role={role}>
       {section === 'preferences' ? (
