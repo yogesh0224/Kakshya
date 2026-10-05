@@ -10,9 +10,8 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useParams } from 'react-router-dom'
-import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
-import { teacherHome } from '../data/teacherHome'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const filters = [
@@ -225,10 +224,10 @@ function ClassResourcesPage() {
   const selected = resources.find((resource) => resource.id === selectedId) || resources[0]
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
+    <WorkspaceShell>
       <ClassWorkspaceHeader item={item} />
 
-      <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-[21px] font-semibold tracking-[-0.025em] text-ink">Resources</h2>
@@ -311,7 +310,7 @@ function ClassResourcesPage() {
           <PreviewPanel item={selected} />
         </div>
       </div>
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 
