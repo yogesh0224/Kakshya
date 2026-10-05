@@ -42,10 +42,10 @@ function StudentClassResourcesPage() {
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1050px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-standard ui-page">
         <Link
           to={'/student/classes/' + item.id}
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[10px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[13px] font-medium text-muted hover:text-brand"
         >
           <span aria-hidden="true">←</span>
           {item.title}
@@ -53,23 +53,23 @@ function StudentClassResourcesPage() {
         <span className="mx-2 text-muted">·</span>
         <Link
           to="/materials"
-          className="focus-ring inline-flex items-center rounded-[7px] text-[10.5px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center rounded-[7px] text-[12.5px] font-medium text-muted hover:text-brand"
         >
           All materials
         </Link>
 
         <div className="mt-3">
-          <p className="text-[11.5px] font-medium text-muted">Shared material</p>
+          <p className="text-[12.5px] font-medium text-muted">Shared material</p>
           <h1 className="mt-0.5 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">Resources</h1>
-          <p className="mt-1 text-[12px] text-muted">Open what your teacher shared and keep approved files available offline.</p>
+          <p className="mt-1 text-[13px] text-muted">Open what your teacher shared and keep approved files available offline.</p>
         </div>
 
         {!online ? (
           <div role="status" className="mt-4 flex items-start gap-2.5 rounded-row border border-attention/25 bg-attention-soft p-3">
             <WifiOff size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-attention" aria-hidden="true" />
             <div>
-              <p className="text-[10.5px] font-semibold text-attention-strong">You’re offline</p>
-              <p className="mt-0.5 text-[10.5px] leading-[14px] text-[#6E5528]">
+              <p className="text-[12.5px] font-semibold text-attention-strong">You’re offline</p>
+              <p className="mt-0.5 text-[12.5px] leading-[14px] text-[#6E5528]">
                 Downloaded resources can still open. Other files will need a connection.
               </p>
             </div>
@@ -103,9 +103,9 @@ function StudentClassResourcesPage() {
                 </span>
 
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-semibold text-ink">{resource.name}</span>
-                  <span className="mt-0.5 block text-[10px] text-muted">{resource.meta}</span>
-                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px]">
+                  <span className="block truncate text-[13px] font-semibold text-ink">{resource.name}</span>
+                  <span className="mt-0.5 block text-[13px] text-muted">{resource.meta}</span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px]">
                     {resource.access === 'downloadable' ? (
                       <span className="inline-flex items-center gap-1 text-[#42516A]">
                         <Download size={11.5} strokeWidth={1.8} aria-hidden="true" />
@@ -131,14 +131,14 @@ function StudentClassResourcesPage() {
 
         {!resources.length ? (
           <div className="mt-5 rounded-row border border-dashed border-line-strong bg-surface px-4 py-8 text-center">
-            <p className="text-[10px] font-medium text-ink">No shared resources yet</p>
-            <p className="mt-1 text-[10px] text-muted">Material your teacher shares will appear here.</p>
+            <p className="text-[13px] font-medium text-ink">No shared resources yet</p>
+            <p className="mt-1 text-[13px] text-muted">Material your teacher shares will appear here.</p>
           </div>
         ) : null}
 
         <Link
           to="/student/downloads"
-          className="focus-ring mt-5 inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[10px] font-semibold text-brand shadow-panel hover:bg-subtle"
+          className="focus-ring mt-5 inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[13px] font-semibold text-brand shadow-panel hover:bg-subtle"
         >
           View offline downloads
         </Link>
