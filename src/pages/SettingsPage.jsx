@@ -102,7 +102,7 @@ function ProfileSettings({ role }) {
 
         <div className="mt-4 grid gap-3">
           <div>
-            <label htmlFor={role + '-profile-name'} className="mb-1.5 block text-[10px] font-semibold text-ink">Name</label>
+            <label htmlFor={role + '-profile-name'} className="mb-1.5 block text-[11px] font-semibold text-ink">Name</label>
             <input
               id={role + '-profile-name'}
               value={name}
@@ -113,7 +113,7 @@ function ProfileSettings({ role }) {
           </div>
 
           <div>
-            <label htmlFor={role + '-profile-email'} className="mb-1.5 block text-[10px] font-semibold text-ink">
+            <label htmlFor={role + '-profile-email'} className="mb-1.5 block text-[11px] font-semibold text-ink">
               Email <span className="font-normal text-muted">{role === 'student' || role === 'account' ? '(optional for provisioned accounts)' : ''}</span>
             </label>
             <input
@@ -127,7 +127,7 @@ function ProfileSettings({ role }) {
           </div>
 
           <div>
-            <label htmlFor={role + '-profile-phone'} className="mb-1.5 block text-[10px] font-semibold text-ink">Phone <span className="font-normal text-muted">(optional)</span></label>
+            <label htmlFor={role + '-profile-phone'} className="mb-1.5 block text-[11px] font-semibold text-ink">Phone <span className="font-normal text-muted">(optional)</span></label>
             <input
               id={role + '-profile-phone'}
               value={phone}
@@ -139,7 +139,7 @@ function ProfileSettings({ role }) {
 
           {role === 'teacher' ? (
             <div>
-              <label htmlFor="teacher-profile-institution" className="mb-1.5 block text-[10px] font-semibold text-ink">Institution <span className="font-normal text-muted">(optional)</span></label>
+              <label htmlFor="teacher-profile-institution" className="mb-1.5 block text-[11px] font-semibold text-ink">Institution <span className="font-normal text-muted">(optional)</span></label>
               <input
                 id="teacher-profile-institution"
                 value={institution}
@@ -331,7 +331,7 @@ function LanguageSettings({ role }) {
         </div>
 
         <fieldset className="mt-4">
-          <legend className="text-[10px] font-semibold text-ink">Interface language</legend>
+          <legend className="text-[11px] font-semibold text-ink">Interface language</legend>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {[
               ['en', 'English', 'English interface'],
@@ -356,12 +356,12 @@ function LanguageSettings({ role }) {
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor={role + '-time-format'} className="mb-1.5 block text-[10px] font-semibold text-ink">Time format</label>
+            <label htmlFor={role + '-time-format'} className="mb-1.5 block text-[11px] font-semibold text-ink">Time format</label>
             <select
               id={role + '-time-format'}
               value={locale.timeFormat}
               onChange={(event) => patch('timeFormat', event.target.value)}
-              className="focus-ring h-10 w-full rounded-control border border-line bg-surface px-3 text-[10px] text-ink outline-none"
+              className="focus-ring h-10 w-full rounded-control border border-line bg-surface px-3 text-[11px] text-ink outline-none"
             >
               <option value="12">12-hour · 6:00 PM</option>
               <option value="24">24-hour · 18:00</option>
@@ -369,12 +369,12 @@ function LanguageSettings({ role }) {
           </div>
 
           <div>
-            <label htmlFor={role + '-numerals'} className="mb-1.5 block text-[10px] font-semibold text-ink">Numerals</label>
+            <label htmlFor={role + '-numerals'} className="mb-1.5 block text-[11px] font-semibold text-ink">Numerals</label>
             <select
               id={role + '-numerals'}
               value={locale.numerals}
               onChange={(event) => patch('numerals', event.target.value)}
-              className="focus-ring h-10 w-full rounded-control border border-line bg-surface px-3 text-[10px] text-ink outline-none"
+              className="focus-ring h-10 w-full rounded-control border border-line bg-surface px-3 text-[11px] text-ink outline-none"
             >
               <option value="latin">Latin · 123</option>
               <option value="deva">Devanagari · १२३</option>
@@ -387,15 +387,15 @@ function LanguageSettings({ role }) {
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             <div className="rounded-control bg-surface p-2.5">
               <p className="text-[10.5px] text-muted">Date</p>
-              <p className="mt-1 text-[10px] font-semibold text-ink">{preview.date}</p>
+              <p className="mt-1 text-[11px] font-semibold text-ink">{preview.date}</p>
             </div>
             <div className="rounded-control bg-surface p-2.5">
               <p className="text-[10.5px] text-muted">Class time</p>
-              <p className="mt-1 text-[10px] font-semibold text-ink">{preview.time}</p>
+              <p className="mt-1 text-[11px] font-semibold text-ink">{preview.time}</p>
             </div>
             <div className="rounded-control bg-surface p-2.5">
               <p className="text-[10.5px] text-muted">Students</p>
-              <p className="mt-1 text-[10px] font-semibold text-ink">{preview.students}</p>
+              <p className="mt-1 text-[11px] font-semibold text-ink">{preview.students}</p>
             </div>
           </div>
         </div>
