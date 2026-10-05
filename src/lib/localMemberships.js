@@ -173,7 +173,7 @@ export function canManageClass(userId, classId) {
 }
 
 export function canLearnInClass(userId, classId) {
-  return Boolean(getMembershipForUser(classId, userId))
+  return getClassRole(userId, classId) === 'student'
 }
 
 export function getTeachingClassIds(userId) {
@@ -268,8 +268,12 @@ export function requestClassJoin({ code, userId, userName, studentId, studentNam
     return { ok: false, error: 'Sign in to request class access.' }
   }
 
-  if (canLearnInClass(resolvedUserId, classItem.id)) {
+  const existingRole = getClassRole(resolvedUserId, classItem.id)
+  if (existingRole === 'student') {
     return { ok: true, classItem, alreadyEnrolled: true }
+  }
+  if (['owner', 'teacher'].includes(existingRole)) {
+    return { ok: false, error: 'You already teach this class.' }
   }
 
   const current = readJoinRequests()
