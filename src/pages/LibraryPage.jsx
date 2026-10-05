@@ -11,10 +11,10 @@ import {
   Search,
   UsersRound,
 } from 'lucide-react'
-import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import { libraryData } from '../data/libraryData'
-import { teacherHome } from '../data/teacherHome'
 import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib/localLibrary'
+import { getAuthSession } from '../lib/localAuth'
 
 const filters = [
   ['all', 'All'],
@@ -145,6 +145,18 @@ function ClassesUsing({ classes }) {
 }
 
 function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
+  if (!item) {
+    return (
+      <section className="rounded-panel border border-line bg-surface p-5 shadow-panel xl:sticky xl:top-[84px]">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">My Library</p>
+        <h2 className="mt-1 text-[15px] font-semibold text-ink">No resource selected</h2>
+        <p className="mt-1 text-[10.5px] leading-5 text-muted">
+          Upload a teaching resource or add a link. Resources you own will stay separate from materials shared with you as a learner.
+        </p>
+      </section>
+    )
+  }
+
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
       <div className="flex items-start justify-between gap-3">
@@ -305,10 +317,11 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
 
 function LibraryPage() {
   const fileInputRef = useRef(null)
-  const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources))
+  const session = getAuthSession()
+  const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
-  const [selectedId, setSelectedId] = useState(libraryData.resources[0].id)
+  const [selectedId, setSelectedId] = useState(() => getLibraryResources(libraryData.resources, session?.userId)[0]?.id || '')
   const [shareOpen, setShareOpen] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
@@ -367,7 +380,7 @@ function LibraryPage() {
 
     setResources((current) => {
       const next = [uploaded, ...current]
-      saveLibraryResources(next)
+      saveLibraryResources(next, session?.userId)
       return next
     })
     setSelectedId(uploaded.id)
@@ -398,7 +411,7 @@ function LibraryPage() {
 
     setResources((current) => {
       const next = [linked, ...current]
-      saveLibraryResources(next)
+      saveLibraryResources(next, session?.userId)
       return next
     })
     setSelectedId(linked.id)
@@ -409,26 +422,27 @@ function LibraryPage() {
   }
 
   function shareSelectedToClass(className) {
+    if (!selected) return
     setResources((current) => {
       const next = current.map((resource) =>
         resource.id === selected.id && !resource.classes.includes(className)
           ? { ...resource, classes: [...resource.classes, className] }
           : resource,
       )
-      saveLibraryResources(next)
+      saveLibraryResources(next, session?.userId)
       return next
     })
     setShareOpen(false)
   }
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
+    <WorkspaceShell>
       <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[11.5px] font-medium text-muted">Reusable teaching material</p>
-            <h1 className="mt-0.5 text-[29px] font-semibold leading-[36px] tracking-[-0.035em] text-ink">Library</h1>
-            <p className="mt-0.5 text-[12.5px] leading-5 text-muted">Upload once, reuse across all your classes.</p>
+            <p className="text-[11.5px] font-medium text-muted">My teaching resources</p>
+            <h1 className="mt-0.5 text-[29px] font-semibold leading-[36px] tracking-[-0.035em] text-ink">My Library</h1>
+            <p className="mt-0.5 text-[12.5px] leading-5 text-muted">Resources you own and can reuse across the classes you teach.</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -517,7 +531,7 @@ function LibraryPage() {
                   <ResourceCard
                     key={item.id}
                     item={item}
-                    selected={selected.id === item.id}
+                    selected={selected?.id === item.id}
                     onSelect={(id) => {
                       setSelectedId(id)
                       setShareOpen(false)
@@ -528,8 +542,8 @@ function LibraryPage() {
             ) : (
               <div className="rounded-row border border-dashed border-line-strong bg-subtle px-5 py-12 text-center">
                 <FileText size={25} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
-                <p className="mt-2 text-[12px] font-semibold text-ink">No resources match this view.</p>
-                <p className="mt-1 text-[10.5px] text-muted">Try another filter or upload a new resource.</p>
+                <p className="mt-2 text-[12px] font-semibold text-ink">{resources.length ? 'No resources match this view.' : 'Your Library is empty.'}</p>
+                <p className="mt-1 text-[10.5px] text-muted">{resources.length ? 'Try another filter or upload a new resource.' : 'Upload a teaching resource or add a link to start your reusable Library.'}</p>
               </div>
             )}
           </section>
@@ -556,7 +570,7 @@ function LibraryPage() {
         }}
         onAdd={handleAddLink}
       />
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 
