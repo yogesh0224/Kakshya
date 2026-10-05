@@ -18,6 +18,8 @@ import AppShell from '../components/AppShell'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { generateJoinCode, saveCreatedClass } from '../lib/localClasses'
+import { getAuthSession } from '../lib/localAuth'
+import { assignClassRole } from '../lib/localMemberships'
 
 const scheduleDays = [
   { value: '', label: 'No regular schedule' },
@@ -285,6 +287,7 @@ function inferIcon(subject) {
 
 function CreateClassPage() {
   const navigate = useNavigate()
+  const session = getAuthSession()
   const [name, setName] = useState('')
   const [subject, setSubject] = useState('')
   const [institution, setInstitution] = useState('')
@@ -328,9 +331,23 @@ function CreateClassPage() {
       nextLabel: scheduleComplete ? days + ' · ' + time : undefined,
       nextTopic: subject || 'Class ready',
       createdLocally: true,
+      ownerUserId: session?.userId || '',
     }
 
     saveCreatedClass(newClass)
+
+    if (session?.userId) {
+      assignClassRole({
+        classId: newClass.id,
+        classCode: newClass.joinCode,
+        userId: session.userId,
+        userName: session.name,
+        username: session.username,
+        role: 'owner',
+        method: 'Created class',
+      })
+    }
+
     navigate('/classes', { state: { createdClass: trimmedName } })
   }
 
