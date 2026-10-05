@@ -10,7 +10,7 @@ import {
   Plus,
   Settings,
 } from 'lucide-react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import { getAuthSession, logout } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
@@ -70,17 +70,14 @@ function WorkspaceSidebar() {
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-line px-5 py-4">
-        <p className="text-[10.5px] leading-[16px] text-muted">
-          One account. Your role comes from each class.
-        </p>
-      </div>
+      <div className="mt-auto" />
     </aside>
   )
 }
 
 function WorkspaceTopbar() {
   const navigate = useNavigate()
+  const location = useLocation()
   const session = getAuthSession()
   const [accountOpen, setAccountOpen] = useState(false)
   const initials = initialsFromName(session?.name)
@@ -110,34 +107,36 @@ function WorkspaceTopbar() {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <Link
-          to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
-          className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-[11px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
-        >
-          {creationAvailable
-            ? learningFirst
-              ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
-              : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-            : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
-          {creationAvailable
-            ? learningFirst
-              ? 'Create class'
-              : 'Join class'
-            : teachingAccess.status === 'requested'
-              ? 'Teaching request'
-              : teachingEnabled
-                ? 'Teaching access'
-                : 'Teach on Kakshya'}
-        </Link>
+        {location.pathname !== '/teach' ? (
+          <Link
+            to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
+            className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-[11px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
+          >
+            {creationAvailable
+              ? learningFirst
+                ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+              : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
+            {creationAvailable
+              ? learningFirst
+                ? 'Create class'
+                : 'Join class'
+              : teachingAccess.status === 'requested'
+                ? 'Teaching request'
+                : teachingEnabled
+                  ? 'Teaching access'
+                  : 'Teach on Kakshya'}
+          </Link>
+        ) : null}
 
         <Link
-          to={creationAvailable && !learningFirst ? '/classes/new' : '/join'}
+          to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control bg-brand px-3 text-[11px] font-semibold text-white shadow-[0_4px_12px_rgba(21,94,239,0.14)] hover:bg-brand-strong sm:inline-flex"
         >
-          {creationAvailable && !learningFirst
-            ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
-            : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />}
-          {creationAvailable && !learningFirst ? 'Create class' : 'Join class'}
+          {location.pathname === '/teach' || !creationAvailable || learningFirst
+            ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+            : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
+          {location.pathname === '/teach' || !creationAvailable || learningFirst ? 'Join class' : 'Create class'}
         </Link>
 
         <span className="hidden h-5 w-px bg-line sm:block" />
