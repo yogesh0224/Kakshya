@@ -89,9 +89,8 @@ function JoinClassPage() {
   if (requested && classItem) {
     return (
       <AuthShell
-        role="student"
         title="Request sent"
-        subtitle="Your teacher will approve access to this class."
+        subtitle="A class owner or teacher will approve your access."
         backTo="/app"
         backLabel="Classes"
       >
@@ -99,9 +98,9 @@ function JoinClassPage() {
 
         <div className="auth-state-enter mt-5 rounded-[12px] border border-success/25 bg-success-soft/60 px-4 py-4 text-center">
           <ShieldCheck size={22} strokeWidth={1.9} className="mx-auto text-success" aria-hidden="true" />
-          <p className="mt-2 text-[14px] font-semibold text-success-strong">Waiting for teacher approval</p>
+          <p className="mt-2 text-[14px] font-semibold text-success-strong">Waiting for approval</p>
           <p className="mx-auto mt-1 max-w-[320px] text-[12.5px] leading-5 text-[#426A55]">
-            Once approved, the class will appear automatically in your student workspace.
+            Once approved, the class will appear automatically under Learning in your workspace.
           </p>
         </div>
 
@@ -181,7 +180,6 @@ function JoinClassPage() {
 
   return (
     <AuthShell
-      role="student"
       title="Join a class"
       subtitle="Enter a class code. Sign in with your Kakshya account if access needs approval."
       backTo="/auth"
