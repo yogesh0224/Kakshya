@@ -67,7 +67,7 @@ function ProcessTimeline() {
 
       <div className="mt-5 rounded-row bg-success-soft/50 p-3.5">
         <p className="text-[10.5px] font-semibold text-ink">Your learning account stays unchanged.</p>
-        <p className="mt-1 text-[9.8px] leading-4 text-muted">
+        <p className="mt-1 text-[10.5px] leading-4 text-muted">
           You can keep joining classes, opening shared materials and attending live sessions at every stage.
         </p>
       </div>
@@ -334,7 +334,7 @@ function TeachingAccessPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[11.5px] font-medium leading-4 text-muted">Teaching on Kakshya</p>
-            <span className="inline-flex items-center rounded-full border border-line bg-white px-2.5 py-1 text-[9.5px] font-semibold text-[#42516A]">
+            <span className="inline-flex items-center rounded-full border border-line bg-white px-2.5 py-1 text-[10.5px] font-semibold text-[#42516A]">
               {getTeachingAccessStatusLabel(access)}
             </span>
           </div>
