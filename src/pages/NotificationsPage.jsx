@@ -43,7 +43,7 @@ function NotificationsPage() {
       unsubscribeNotifications()
       unsubscribeSettings()
     }
-  }, []
+  }, [])
 
   const visible = useMemo(
     () => (filter === 'unread' ? items.filter((item) => item.unread) : items),
