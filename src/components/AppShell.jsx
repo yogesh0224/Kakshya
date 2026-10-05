@@ -15,7 +15,7 @@ import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { formatAppDateLabel, useLocale } from '../lib/localization'
 import { getUserProfile, subscribeToSettingsChanges } from '../lib/localSettings'
-import { logout } from '../lib/localAuth'
+import { getAuthSession, logout } from '../lib/localAuth'
 
 const navItems = [
   { labelKey: 'nav.home', icon: Home, to: '/app' },
@@ -28,7 +28,7 @@ function Sidebar({ t }) {
   return (
     <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
       <div className="flex h-[64px] items-center px-6">
-        <Link to="/app" aria-label="Kakshya teacher home" className="focus-ring rounded-[8px]">
+        <Link to="/app" aria-label="Kakshya teaching home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
       </div>
@@ -144,7 +144,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
             <div className="absolute right-0 top-[48px] z-50 w-[210px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
               <div className="px-2.5 py-2">
                 <p className="truncate text-[10px] font-semibold text-ink">{teacher.name}</p>
-                <p className="mt-0.5 text-[8.5px] text-muted">Teacher account</p>
+                <p className="mt-0.5 text-[8.5px] text-muted">Kakshya account</p>
               </div>
               <Link
                 to="/settings/profile"
@@ -171,6 +171,7 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
 
 function AppShell({ teacher, dateLabel, children }) {
   const navigate = useNavigate()
+  const session = getAuthSession()
   const { language, localeSettings, setLanguage, t } = useLocale('teacher')
   const [searchOpen, setSearchOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
@@ -211,8 +212,8 @@ function AppShell({ teacher, dateLabel, children }) {
           <Topbar
             teacher={{
               ...teacher,
-              name: profile.name || teacher.name,
-              initials: (profile.name || teacher.name)
+              name: session?.name || profile.name || teacher.name,
+              initials: (session?.name || profile.name || teacher.name)
                 .split(' ')
                 .filter(Boolean)
                 .slice(0, 2)
@@ -231,7 +232,7 @@ function AppShell({ teacher, dateLabel, children }) {
             onSignOut={() => {
               logout()
               setAccountOpen(false)
-              navigate('/auth/teacher/login', { replace: true })
+              navigate('/auth/login', { replace: true })
             }}
           />
           {children}
