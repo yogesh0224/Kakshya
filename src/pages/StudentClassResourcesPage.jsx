@@ -8,12 +8,11 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import StudentShell from '../components/StudentShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import {
   getStudentClass,
   getStudentVisibleResources,
-  studentExperience,
-} from '../data/studentExperience'
+ } from '../data/studentExperience'
 import { getDownloadState } from '../lib/localDownloads'
 
 function iconFor(resource) {
@@ -42,8 +41,8 @@ function StudentClassResourcesPage() {
   }, [])
 
   return (
-    <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
-      <div className="mx-auto max-w-[860px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
+    <WorkspaceShell>
+      <div className="mx-auto max-w-[1050px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <Link
           to={'/student/classes/' + item.id}
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[10px] font-medium text-muted hover:text-brand"
@@ -51,11 +50,18 @@ function StudentClassResourcesPage() {
           <span aria-hidden="true">←</span>
           {item.title}
         </Link>
+        <span className="mx-2 text-muted">·</span>
+        <Link
+          to="/materials"
+          className="focus-ring inline-flex items-center rounded-[7px] text-[10.5px] font-medium text-muted hover:text-brand"
+        >
+          All materials
+        </Link>
 
         <div className="mt-3">
-          <p className="text-[10.5px] font-medium text-muted">Shared material</p>
-          <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Resources</h1>
-          <p className="mt-1 text-[11px] text-muted">Open what your teacher shared and keep approved files available offline.</p>
+          <p className="text-[11.5px] font-medium text-muted">Shared material</p>
+          <h1 className="mt-0.5 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">Resources</h1>
+          <p className="mt-1 text-[12px] text-muted">Open what your teacher shared and keep approved files available offline.</p>
         </div>
 
         {!online ? (
@@ -98,8 +104,8 @@ function StudentClassResourcesPage() {
 
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[11px] font-semibold text-ink">{resource.name}</span>
-                  <span className="mt-0.5 block text-[9px] text-muted">{resource.meta}</span>
-                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[8.8px]">
+                  <span className="mt-0.5 block text-[10px] text-muted">{resource.meta}</span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[9.8px]">
                     {resource.access === 'downloadable' ? (
                       <span className="inline-flex items-center gap-1 text-[#42516A]">
                         <Download size={11.5} strokeWidth={1.8} aria-hidden="true" />
@@ -126,7 +132,7 @@ function StudentClassResourcesPage() {
         {!resources.length ? (
           <div className="mt-5 rounded-row border border-dashed border-line-strong bg-surface px-4 py-8 text-center">
             <p className="text-[10px] font-medium text-ink">No shared resources yet</p>
-            <p className="mt-1 text-[9px] text-muted">Material your teacher shares will appear here.</p>
+            <p className="mt-1 text-[10px] text-muted">Material your teacher shares will appear here.</p>
           </div>
         ) : null}
 
@@ -137,7 +143,7 @@ function StudentClassResourcesPage() {
           View offline downloads
         </Link>
       </div>
-    </StudentShell>
+    </WorkspaceShell>
   )
 }
 
