@@ -306,7 +306,7 @@ export function provisionStudentAccount({ name, contact = '', managedByClassId =
     password,
     active: true,
     provisionedByTeacher: true,
-    managedByClassId: 'dbms-tuition',
+    managedByClassId,
     createdAt: new Date().toISOString(),
     credentialUpdatedAt: new Date().toISOString(),
   }
