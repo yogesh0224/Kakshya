@@ -60,10 +60,10 @@ function StudentLiveJoinPage() {
     <div className="min-h-screen bg-[#F4F7FB] px-4 py-5 sm:py-8">
       <div className="app-page-enter mx-auto max-w-[520px]">
         <div className="flex items-center justify-between">
-          <Link to={'/student/classes/' + item.id} className="focus-ring rounded-[7px] text-[10px] font-medium text-muted hover:text-brand">
+          <Link to={'/student/classes/' + item.id} className="focus-ring rounded-[7px] text-[11px] font-medium text-muted hover:text-brand">
             ← Back to class
           </Link>
-          <span className="text-[10px] font-semibold text-brand">Kakshya</span>
+          <span className="text-[11px] font-semibold text-brand">Kakshya</span>
         </div>
 
         <section className="mt-5 rounded-panel border border-line bg-surface p-4 shadow-panel sm:p-5">
