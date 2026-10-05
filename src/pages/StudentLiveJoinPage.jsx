@@ -20,7 +20,7 @@ function DeviceToggle({ icon: Icon, title, enabled, onToggle, optional = false }
         <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-ink">{title}</p>
+        <p className="text-[12px] font-semibold text-ink">{title}</p>
         <p className="mt-0.5 text-[12px] text-muted">{optional ? 'Optional for this class' : enabled ? 'Ready' : 'Off'}</p>
       </div>
       <button
@@ -60,10 +60,10 @@ function StudentLiveJoinPage() {
     <div className="min-h-screen bg-[#F4F7FB] px-4 py-5 sm:py-8">
       <div className="app-page-enter mx-auto max-w-[520px]">
         <div className="flex items-center justify-between">
-          <Link to={'/student/classes/' + item.id} className="focus-ring rounded-[7px] text-[13px] font-medium text-muted hover:text-brand">
+          <Link to={'/student/classes/' + item.id} className="focus-ring rounded-[7px] text-[12px] font-medium text-muted hover:text-brand">
             ← Back to class
           </Link>
-          <span className="text-[13px] font-semibold text-brand">Kakshya</span>
+          <span className="text-[12px] font-semibold text-brand">Kakshya</span>
         </div>
 
         <section className="mt-5 rounded-panel border border-line bg-surface p-4 shadow-panel sm:p-5">
@@ -101,7 +101,7 @@ function StudentLiveJoinPage() {
           ) : (
             <div className="mt-5 rounded-row border border-brand/20 bg-brand-soft p-4 text-center">
               <Check size={19} strokeWidth={1.9} className="mx-auto text-brand" aria-hidden="true" />
-              <p className="mt-2 text-[13px] font-semibold text-ink">You’re in the right place</p>
+              <p className="mt-2 text-[12px] font-semibold text-ink">You’re in the right place</p>
               <p className="mt-1 text-[12px] leading-[15px] text-muted">
                 This class has not started yet. Keep this page open and join when your teacher begins the session.
               </p>
