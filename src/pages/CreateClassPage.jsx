@@ -18,6 +18,8 @@ import AppShell from '../components/AppShell'
 import { classesPage } from '../data/classesPage'
 import { teacherHome } from '../data/teacherHome'
 import { generateJoinCode, saveCreatedClass } from '../lib/localClasses'
+import { getAuthSession } from '../lib/localAuth'
+import { upsertClassMembership } from '../lib/localMemberships'
 
 const scheduleDays = [
   { value: '', label: 'No regular schedule' },
@@ -314,6 +316,7 @@ function CreateClassPage() {
       return
     }
 
+    const session = getAuthSession()
     const joinCode = generateJoinCode()
     const newClass = {
       id: 'local-' + Date.now(),
@@ -328,9 +331,20 @@ function CreateClassPage() {
       nextLabel: scheduleComplete ? days + ' · ' + time : undefined,
       nextTopic: subject || 'Class ready',
       createdLocally: true,
+      ownerUserId: session?.userId || '',
     }
 
     saveCreatedClass(newClass)
+    if (session?.userId) {
+      upsertClassMembership({
+        classId: newClass.id,
+        classCode: joinCode,
+        userId: session.userId,
+        userName: session.name,
+        role: 'owner',
+        method: 'Class creator',
+      })
+    }
     navigate('/classes', { state: { createdClass: trimmedName } })
   }
 
