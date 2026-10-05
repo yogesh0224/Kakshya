@@ -12,7 +12,7 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import {
   getStudentClass,
   getStudentVisibleResources,
- } from '../data/studentExperience'
+} from '../data/studentExperience'
 import { getDownloadState } from '../lib/localDownloads'
 
 function iconFor(resource) {
