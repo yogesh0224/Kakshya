@@ -18,7 +18,6 @@ import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
 import StudentLiveStagePage from './pages/StudentLiveStagePage'
 import StudentClassResourcesPage from './pages/StudentClassResourcesPage'
 import StudentResourcePage from './pages/StudentResourcePage'
-import StudentDownloadsPage from './pages/StudentDownloadsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
 import JoinClassPage from './pages/JoinClassPage'
@@ -156,7 +155,7 @@ function App() {
         <Route path="/student/assignments/:assignmentId" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes/:classId/resources" element={<RequireAuth><RequireStudentClassAccess><StudentClassResourcesPage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/resources/:resourceId" element={<RequireAuth><StudentResourcePage /></RequireAuth>} />
-        <Route path="/student/downloads" element={<RequireAuth><StudentDownloadsPage /></RequireAuth>} />
+        <Route path="/student/downloads" element={<RequireAuth><Navigate to="/materials" replace /></RequireAuth>} />
         <Route path="/student/notifications" element={<RequireAuth><Navigate to="/notifications" replace /></RequireAuth>} />
         <Route path="/student/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/profile" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
