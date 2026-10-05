@@ -65,14 +65,14 @@ function NextSession({ item }) {
       {next ? (
         <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
           <div className="rounded-row bg-[#F8FAFD] px-3.5 py-3">
-            <p className="text-[12.5px] font-medium text-muted">Continue from</p>
+            <p className="text-[12px] font-medium text-muted">Continue from</p>
             <p className="mt-1 truncate text-[12.5px] font-semibold text-[#34415B]">
               {next.lastTaught || 'New session'}
               {next.lastPosition ? ' · ' + next.lastPosition : ''}
             </p>
           </div>
           <div className="rounded-row bg-[#F8FAFD] px-3.5 py-3">
-            <p className="text-[12.5px] font-medium text-muted">Prepared material</p>
+            <p className="text-[12px] font-medium text-muted">Prepared material</p>
             <p className="mt-1 text-[12.5px] font-semibold text-[#34415B]">
               {(item.resources || []).length} {(item.resources || []).length === 1 ? 'resource' : 'resources'} in class
             </p>
@@ -128,11 +128,11 @@ function AnnouncementCard({ announcement, onPost }) {
             className="focus-ring w-full resize-none rounded-control border border-line bg-white px-3 py-2.5 text-[12px] leading-[17px] text-ink placeholder:text-muted"
           />
           <div className="mt-2 flex items-center justify-between gap-3">
-            <span className="text-[12.5px] text-muted">{text.length}/280</span>
+            <span className="text-[12px] text-muted">{text.length}/280</span>
             <button
               type="submit"
               disabled={!text.trim()}
-              className="focus-ring h-8 rounded-control bg-brand px-3 text-[12.5px] font-semibold text-white hover:bg-brand-strong disabled:opacity-40"
+              className="focus-ring h-8 rounded-control bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:opacity-40"
             >
               Post
             </button>
@@ -141,7 +141,7 @@ function AnnouncementCard({ announcement, onPost }) {
       ) : announcement ? (
         <div className="mt-3 rounded-row bg-[#F8FAFD] px-3.5 py-3">
           <p className="text-[12.5px] leading-[18px] text-[#33415D]">{announcement.text}</p>
-          <p className="mt-1.5 text-[12.5px] text-muted">{announcement.posted}</p>
+          <p className="mt-1.5 text-[12px] text-muted">{announcement.posted}</p>
         </div>
       ) : (
         <p className="mt-3 text-[12px] text-muted">No announcement posted.</p>
@@ -181,7 +181,7 @@ function ResourcesCard({ item }) {
                 <span className="block truncate text-[12.5px] font-semibold text-ink group-hover:text-brand">
                   {resource.name}
                 </span>
-                <span className="mt-0.5 block truncate text-[12.5px] text-muted">{resource.meta}</span>
+                <span className="mt-0.5 block truncate text-[12px] text-muted">{resource.meta}</span>
               </span>
               <ArrowRight size={14} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
@@ -223,13 +223,13 @@ function ClassAccessCard({ item }) {
 
       <div className="mt-3 flex items-end justify-between gap-3 rounded-row bg-brand-soft/45 p-3.5">
         <div>
-          <p className="text-[12.5px] text-muted">Class code</p>
+          <p className="text-[12px] text-muted">Class code</p>
           <p className="mt-0.5 text-[19px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</p>
         </div>
         <button
           type="button"
           onClick={copyInvite}
-          className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-control border border-brand/20 bg-white px-3 text-[12.5px] font-semibold text-brand hover:bg-brand-soft"
+          className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-control border border-brand/20 bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft"
         >
           {copied ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.8} />}
           {copied ? 'Copied' : 'Copy invite'}
@@ -263,7 +263,7 @@ function RecentActivityCard({ items = [] }) {
               <div className="min-w-0">
                 <p className="truncate text-[12px] font-semibold text-ink">{activity.title}</p>
                 {activity.detail ? (
-                  <p className="mt-0.5 truncate text-[12.5px] text-muted">{activity.detail}</p>
+                  <p className="mt-0.5 truncate text-[12px] text-muted">{activity.detail}</p>
                 ) : null}
                 <p className="mt-0.5 text-[12px] text-muted">{activity.date}</p>
               </div>
