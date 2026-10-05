@@ -270,7 +270,7 @@ export function getStudentAccount(accountId) {
   return getStudentAccounts().find((item) => item.id === accountId) || null
 }
 
-export function provisionStudentAccount({ name, contact = '' }) {
+export function provisionStudentAccount({ name, contact = '', managedByClassId = '' }) {
   const cleanName = String(name || '').trim()
   if (!cleanName) return { ok: false, error: 'Enter the learner name.' }
 
@@ -286,6 +286,7 @@ export function provisionStudentAccount({ name, contact = '' }) {
     password,
     active: true,
     provisionedByTeacher: true,
+    managedByClassId: String(managedByClassId || ''),
     legacyRole: 'student',
     createdAt: new Date().toISOString(),
     credentialUpdatedAt: new Date().toISOString(),
