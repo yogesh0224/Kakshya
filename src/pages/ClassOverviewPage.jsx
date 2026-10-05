@@ -15,11 +15,10 @@ import {
   Video,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
-import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
-import { teacherHome } from '../data/teacherHome'
 import { getCreatedClasses } from '../lib/localClasses'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getLatestClassAnnouncement, saveClassAnnouncement } from '../lib/localAnnouncements'
@@ -88,7 +87,7 @@ function ResourceArtwork({ type }) {
 function ClassHeader({ item }) {
   return (
     <section className="border-b border-line bg-surface">
-      <div className="mx-auto max-w-[1500px] px-4 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div className="flex items-center gap-2 text-[11.5px] text-muted">
           <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
             Classes
@@ -541,7 +540,7 @@ function ClassOverviewPage() {
   }
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
+    <WorkspaceShell>
       <ClassWorkspaceHeader item={item} />
 
       <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
@@ -559,7 +558,7 @@ function ClassOverviewPage() {
           </div>
         </div>
       </div>
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 
