@@ -45,7 +45,7 @@ function StudentClassResourcesPage() {
       <div className="app-page-enter ui-container-standard ui-page">
         <Link
           to={'/student/classes/' + item.id}
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[13px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-muted hover:text-brand"
         >
           <span aria-hidden="true">←</span>
           {item.title}
@@ -53,7 +53,7 @@ function StudentClassResourcesPage() {
         <span className="mx-2 text-muted">·</span>
         <Link
           to="/materials"
-          className="focus-ring inline-flex items-center rounded-[7px] text-[12.5px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center rounded-[7px] text-[12px] font-medium text-muted hover:text-brand"
         >
           All materials
         </Link>
@@ -68,8 +68,8 @@ function StudentClassResourcesPage() {
           <div role="status" className="mt-4 flex items-start gap-2.5 rounded-row border border-attention/25 bg-attention-soft p-3">
             <WifiOff size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-attention" aria-hidden="true" />
             <div>
-              <p className="text-[12.5px] font-semibold text-attention-strong">You’re offline</p>
-              <p className="mt-0.5 text-[12.5px] leading-[14px] text-[#6E5528]">
+              <p className="text-[12px] font-semibold text-attention-strong">You’re offline</p>
+              <p className="mt-0.5 text-[12px] leading-[14px] text-[#6E5528]">
                 Downloaded resources can still open. Other files will need a connection.
               </p>
             </div>
@@ -103,9 +103,9 @@ function StudentClassResourcesPage() {
                 </span>
 
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold text-ink">{resource.name}</span>
-                  <span className="mt-0.5 block text-[13px] text-muted">{resource.meta}</span>
-                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px]">
+                  <span className="block truncate text-[12px] font-semibold text-ink">{resource.name}</span>
+                  <span className="mt-0.5 block text-[12px] text-muted">{resource.meta}</span>
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                     {resource.access === 'downloadable' ? (
                       <span className="inline-flex items-center gap-1 text-[#42516A]">
                         <Download size={11.5} strokeWidth={1.8} aria-hidden="true" />
@@ -131,8 +131,8 @@ function StudentClassResourcesPage() {
 
         {!resources.length ? (
           <div className="mt-5 rounded-row border border-dashed border-line-strong bg-surface px-4 py-8 text-center">
-            <p className="text-[13px] font-medium text-ink">No shared resources yet</p>
-            <p className="mt-1 text-[13px] text-muted">Material your teacher shares will appear here.</p>
+            <p className="text-[12px] font-medium text-ink">No shared resources yet</p>
+            <p className="mt-1 text-[12px] text-muted">Material your teacher shares will appear here.</p>
           </div>
         ) : null}
       </div>
