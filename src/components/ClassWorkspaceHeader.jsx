@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import {
+  Check,
   Copy,
   Database,
-  EllipsisVertical,
   UsersRound,
   Video,
 } from 'lucide-react'
@@ -11,77 +12,78 @@ const tabs = [
   { label: 'Overview', suffix: '' },
   { label: 'Resources', suffix: '/resources' },
   { label: 'Students', suffix: '/students' },
-  { label: 'Assignments', suffix: '/assignments' },
 ]
 
 function ClassWorkspaceHeader({ item }) {
   const basePath = '/classes/' + item.id
+  const [copied, setCopied] = useState(false)
+
+  async function copyClassCode() {
+    try {
+      await navigator.clipboard.writeText(item.classCode)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1400)
+    } catch {
+      setCopied(false)
+    }
+  }
 
   return (
     <section className="border-b border-line bg-surface">
-      <div className="mx-auto max-w-[1500px] px-4 pt-4 sm:px-5 lg:px-6 xl:px-7">
-        <div className="flex items-center gap-2 text-[11.5px] text-muted">
+      <div className="mx-auto max-w-[1500px] px-4 pt-3 sm:px-5 lg:px-6 xl:px-7">
+        <div className="flex items-center gap-2 text-[11px] text-muted">
           <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
             Classes
           </Link>
           <span aria-hidden="true">›</span>
-          <span className="font-medium text-[#42516A]">{item.name}</span>
+          <span className="truncate font-medium text-[#42516A]">{item.name}</span>
         </div>
 
-        <div className="mt-3 flex flex-col gap-4 pb-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-4">
-            <span className="grid h-[70px] w-[70px] shrink-0 place-items-center rounded-[13px] bg-brand-soft text-brand">
-              <Database size={31} strokeWidth={1.7} aria-hidden="true" />
+        <div className="mt-2.5 flex flex-col gap-3 pb-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
+              <Database size={25} strokeWidth={1.7} aria-hidden="true" />
             </span>
 
             <div className="min-w-0">
-              <h1 className="truncate text-[29px] font-semibold leading-[36px] tracking-[-0.035em] text-ink">
+              <h1 className="truncate text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
                 {item.name}
               </h1>
 
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] leading-5 text-[#3E4D68]">
-                <span>{item.subject}</span>
-                <span className="text-line-strong">|</span>
-                <span>{item.institution}</span>
+              <p className="mt-0.5 truncate text-[11.5px] text-muted">
+                {item.subject} · {item.institution}
               </p>
 
-              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] leading-4 text-muted">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.8px] text-muted">
                 <span className="inline-flex items-center gap-1.5">
-                  <UsersRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
+                  <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
                   {item.students} students
                 </span>
-                <span className="text-line-strong">|</span>
                 <button
                   type="button"
+                  onClick={copyClassCode}
                   className="focus-ring inline-flex items-center gap-1.5 rounded-[6px] hover:text-brand"
                   aria-label={'Copy class code ' + item.classCode}
                 >
-                  Class code: <span className="font-semibold text-[#46546D]">{item.classCode}</span>
-                  <Copy size={13.5} strokeWidth={1.8} aria-hidden="true" />
+                  Code <span className="font-semibold tracking-[0.05em] text-[#46546D]">{item.classCode}</span>
+                  {copied
+                    ? <Check size={13} strokeWidth={2} className="text-success" aria-hidden="true" />
+                    : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
                 </button>
-              </p>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <Link
-              to={basePath + '/start'}
-              className="ui-transition focus-ring inline-flex h-11 min-w-[185px] items-center justify-center gap-2 rounded-control bg-success px-5 text-[13px] font-semibold text-white shadow-start hover:bg-success-strong"
-            >
-              <Video size={18} strokeWidth={2} aria-hidden="true" />
-              Start Class
-            </Link>
-            <button
-              type="button"
-              aria-label="More class actions"
-              className="ui-transition focus-ring grid h-11 w-11 place-items-center rounded-control border border-line bg-surface text-[#4B5870] hover:bg-subtle"
-            >
-              <EllipsisVertical size={19} strokeWidth={1.8} />
-            </button>
-          </div>
+          <Link
+            to={basePath + '/start'}
+            className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-4 text-[12px] font-semibold text-white shadow-start hover:-translate-y-0.5 hover:bg-success-strong"
+          >
+            <Video size={16.5} strokeWidth={2} aria-hidden="true" />
+            Start class
+          </Link>
         </div>
 
-        <nav aria-label="Class sections" className="flex h-11 items-end gap-7 overflow-x-auto">
+        <nav aria-label="Class sections" className="flex h-10 items-end gap-6 overflow-x-auto">
           {tabs.map((tab) => (
             <NavLink
               key={tab.label}
@@ -89,7 +91,7 @@ function ClassWorkspaceHeader({ item }) {
               end={tab.suffix === ''}
               className={({ isActive }) =>
                 [
-                  'focus-ring relative flex h-11 shrink-0 items-center px-0.5 text-[12.5px] font-semibold',
+                  'focus-ring relative flex h-10 shrink-0 items-center px-0.5 text-[12px] font-semibold',
                   isActive ? 'text-brand' : 'text-[#536078] hover:text-ink',
                 ].join(' ')
               }
