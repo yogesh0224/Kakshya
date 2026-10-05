@@ -70,7 +70,7 @@ function StudentClassesPage() {
                         <span className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-[13px] font-semibold text-ink group-hover:text-brand">{item.title}</span>
                           {item.state === 'live' ? (
-                            <span className="rounded-full bg-success-soft px-2 py-0.5 text-[9px] font-semibold text-success-strong">Live</span>
+                            <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-semibold text-success-strong">Live</span>
                           ) : null}
                         </span>
                         <span className="mt-0.5 block truncate text-[10.5px] text-muted">{item.subject}</span>
