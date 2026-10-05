@@ -21,11 +21,11 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
     if (!account) return ''
     const passwordLine = newPassword ? '\nTemporary password: ' + newPassword : ''
     return [
-      'Kakshya student access',
-      'Student: ' + account.name,
+      'Kakshya managed learner access',
+      'Learner: ' + account.name,
       'Class: ' + classItem.title,
       'Username: ' + account.username + passwordLine,
-      'Sign in: ' + (typeof window === 'undefined' ? '/auth/student/login' : window.location.origin + '/auth/student/login'),
+      'Sign in: ' + (typeof window === 'undefined' ? '/auth/login' : window.location.origin + '/auth/login'),
     ].join('\n')
   }, [account, classItem, newPassword])
 
@@ -69,7 +69,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
       >
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-brand">Student access</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-brand">Managed learner access</p>
             <h2 id="student-access-manager-title" className="mt-1 text-[20px] font-semibold tracking-[-0.025em] text-ink">
               {account.name}
             </h2>
@@ -146,12 +146,12 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
               }
             >
               <Power size={15} strokeWidth={1.8} />
-              {account.active === false ? 'Restore student access' : 'Pause student access'}
+              {account.active === false ? 'Restore managed account' : 'Pause managed account'}
             </button>
           </div>
 
           <p className="mt-4 text-[9.5px] leading-[15px] text-muted">
-            Passwords are visible here only because this is the frontend prototype. The production backend should store password hashes and issue/reset credentials securely.
+            These credential controls apply only to a teacher-provisioned managed account. Normal Kakshya accounts manage their own credentials. Production must store password hashes and enforce this boundary on the backend.
           </p>
         </div>
       </section>
