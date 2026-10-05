@@ -1,4 +1,4 @@
-import { getTeachingClassIds } from './localMemberships'
+import { getOwnedClassIds, getTeachingClassIds } from './localMemberships'
 
 const STORAGE_KEY = 'kakshya:teaching-access:v1'
 const EVENT_NAME = 'kakshya:teaching-access-changed'
@@ -68,12 +68,25 @@ export function getTeachingAccess(userId) {
   }
 }
 
+function isTrialExpired(access) {
+  if (access?.status !== 'trial' || !access?.trialEndsAt) return false
+  return new Date(access.trialEndsAt).getTime() < Date.now()
+}
+
 export function hasTeachingAccess(userId) {
-  return ['trial', 'approved'].includes(getTeachingAccess(userId).status)
+  const access = getTeachingAccess(userId)
+  if (access.status === 'approved') return true
+  if (access.status === 'trial') return !isTrialExpired(access)
+  return false
 }
 
 export function canCreateClass(userId) {
-  return hasTeachingAccess(userId)
+  const access = getTeachingAccess(userId)
+  if (access.status === 'approved') return true
+  if (access.status !== 'trial' || isTrialExpired(access)) return false
+
+  const maxClasses = Number(access.limits?.classes || 1)
+  return getOwnedClassIds(userId).length < maxClasses
 }
 
 export function requestTeachingAccess({
@@ -189,7 +202,7 @@ export function suspendTeachingAccess(userId) {
 export function getTeachingAccessStatusLabel(access) {
   const value = access?.status || 'none'
   if (value === 'requested') return 'Under review'
-  if (value === 'trial') return 'Teaching trial'
+  if (value === 'trial') return isTrialExpired(access) ? 'Trial ended' : 'Teaching trial'
   if (value === 'approved') return 'Teaching enabled'
   if (value === 'suspended') return 'Teaching paused'
   return 'Not enabled'
