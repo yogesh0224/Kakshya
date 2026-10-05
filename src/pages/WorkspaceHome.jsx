@@ -340,12 +340,17 @@ function MaterialsPanel({ learning }) {
 
   return (
     <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-      <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-4">
-        <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
-        <div>
-          <h2 className="text-[13.5px] font-semibold text-ink">Materials</h2>
-          <p className="text-[10px] text-muted">Shared across your classes</p>
+      <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4">
+        <div className="flex items-center gap-2.5">
+          <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
+          <div>
+            <h2 className="text-[13.5px] font-semibold text-ink">Materials</h2>
+            <p className="text-[10px] text-muted">Shared across your classes</p>
+          </div>
         </div>
+        <Link to="/materials" className="focus-ring rounded-[7px] px-2 py-1 text-[10.5px] font-semibold text-brand hover:bg-brand-soft">
+          View all
+        </Link>
       </div>
 
       {materials.length ? (
