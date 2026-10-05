@@ -154,7 +154,7 @@ function JoinClassPage() {
         <ClassSummary classItem={classItem} />
 
         <div className="mt-4 rounded-[10px] border border-line bg-white px-4 py-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Joining as</p>
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.05em] text-muted">Joining as</p>
           <p className="mt-1 text-[14px] font-semibold text-ink">{authSession.name}</p>
           {authSession.username ? <p className="mt-0.5 text-[12px] text-muted">@{authSession.username}</p> : null}
         </div>
