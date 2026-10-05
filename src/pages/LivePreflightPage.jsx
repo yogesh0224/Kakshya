@@ -229,7 +229,7 @@ function LivePreflightPage() {
   function enterClass() {
     if (!providerReady || !microphone || !resourcesReady || phase !== 'preflight') return
 
-    const teachingSession = recordTeachingSessionStarted(session?.userId)
+    const teachingSession = recordTeachingSessionStarted(session?.userId, item.id)
     if (!teachingSession.ok) {
       navigate('/teach', { replace: true })
       return
