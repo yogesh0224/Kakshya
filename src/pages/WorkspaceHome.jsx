@@ -465,6 +465,33 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
   )
 }
 
+function greetingForNow() {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good morning'
+  if (hour < 18) return 'Good afternoon'
+  return 'Good evening'
+}
+
+function workspaceGreetingCopy({ teaching, learning, teachingEnabled }) {
+  if (teaching.length && learning.length) {
+    return 'Everything you teach and learn is ready in one place.'
+  }
+
+  if (learning.length) {
+    return 'Your classes, materials and live sessions are ready when you are.'
+  }
+
+  if (teaching.length) {
+    return 'Your classes, students and teaching materials are ready.'
+  }
+
+  if (teachingEnabled) {
+    return 'Create your first class or join one to start learning.'
+  }
+
+  return 'Join a class now, and teach later when you are ready.'
+}
+
 function WorkspaceHome() {
   const session = getAuthSession()
   const teachingAccess = getTeachingAccess(session?.userId)
@@ -483,32 +510,35 @@ function WorkspaceHome() {
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1500px] px-4 pb-7 pt-4 sm:px-5 lg:px-6 xl:px-7">
-        <div className="mb-4">
-          <p className="text-[11.5px] font-medium leading-4 text-muted">Your workspace</p>
-          <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
-            Welcome back, {session?.name?.split(' ')[0] || 'there'}
-          </h1>
-          <p className="mt-0.5 text-[12.5px] leading-5 text-muted">
-            {teaching.length && learning.length
-              ? 'Your classes, live sessions and materials in one place.'
-              : learning.length
-                ? 'Join class, find materials and enter live sessions without hunting around.'
-                : teaching.length
-                  ? 'Your teaching spaces, students and materials are ready.'
-                  : teachingEnabled
-                    ? 'Join a class or create one to get started.'
-                    : 'Join a class to learn, or request teaching access when you want to teach.'}
-          </p>
-        </div>
+      <div className="mx-auto max-w-[1500px] px-4 pb-7 pt-3 sm:px-5 lg:px-6 xl:px-7">
+        <section className="workspace-greeting relative mb-5 overflow-hidden rounded-[20px] px-4 py-7 text-center sm:py-8">
+          <span className="workspace-greeting-orb workspace-greeting-orb-a" aria-hidden="true" />
+          <span className="workspace-greeting-orb workspace-greeting-orb-b" aria-hidden="true" />
 
-        <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
+          <div className="relative z-10 mx-auto max-w-[760px]">
+            <p className="workspace-greeting-kicker text-[10.5px] font-semibold uppercase tracking-[0.10em] text-brand">
+              Your Kakshya
+            </p>
+            <h1 className="workspace-greeting-title mt-2 text-[31px] font-semibold leading-[38px] tracking-[-0.045em] text-ink sm:text-[36px] sm:leading-[43px]">
+              {greetingForNow()},{' '}
+              <span className="workspace-greeting-name">
+                {session?.name?.split(' ')[0] || 'there'}
+              </span>
+              <span className="text-brand">.</span>
+            </h1>
+            <p className="workspace-greeting-copy mx-auto mt-2 max-w-[620px] text-[12px] leading-5 text-muted sm:text-[12.5px]">
+              {workspaceGreetingCopy({ teaching, learning, teachingEnabled })}
+            </p>
+          </div>
+        </section>
+
+        <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
           <FocusPanel focus={focus} creationAvailable={creationAvailable} />
           <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
         {primaryItems.length ? (
-          <div className="mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.65fr)] xl:items-start">
+          <div className="app-stagger mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1.55fr)_minmax(330px,.65fr)] xl:items-start">
             <PrimaryContextPanel mode={primaryMode} items={primaryItems} />
 
             <div className="space-y-3.5">
@@ -523,7 +553,7 @@ function WorkspaceHome() {
             </div>
           </div>
         ) : (
-          <div className="mt-3.5 grid gap-3.5 md:grid-cols-2">
+          <div className="app-stagger mt-3.5 grid gap-3.5 md:grid-cols-2">
             <SecondaryContextPanel
               mode="learning"
               items={[]}
