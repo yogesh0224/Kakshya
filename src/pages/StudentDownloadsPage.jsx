@@ -7,8 +7,7 @@ import {
   WifiOff,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import StudentShell from '../components/StudentShell'
-import { studentExperience } from '../data/studentExperience'
+import WorkspaceShell from '../components/WorkspaceShell'
 import {
   downloadResource,
   formatBytes,
@@ -82,8 +81,8 @@ function StudentDownloadsPage() {
   }
 
   return (
-    <StudentShell student={studentExperience.student} dateLabel={studentExperience.dateLabel}>
-      <div className="mx-auto max-w-[860px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
+    <WorkspaceShell>
+      <div className="mx-auto max-w-[1050px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <div>
           <p className="text-[10.5px] font-medium text-muted">Low-data access</p>
           <h1 className="mt-0.5 text-[26px] font-semibold tracking-[-0.035em] text-ink sm:text-[30px]">Downloads</h1>
@@ -98,12 +97,12 @@ function StudentDownloadsPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-[11px] font-semibold text-ink">Offline storage</p>
-                <p className="text-[9px] text-muted">{formatBytes(usage.usedBytes)} of {formatBytes(usage.limitBytes)}</p>
+                <p className="text-[10px] text-muted">{formatBytes(usage.usedBytes)} of {formatBytes(usage.limitBytes)}</p>
               </div>
               <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#EEF2F6]">
                 <div className="h-full rounded-full bg-brand" style={{ width: percent + '%' }} />
               </div>
-              <p className="mt-2 text-[8.8px] leading-[14px] text-muted">
+              <p className="mt-2 text-[9.8px] leading-[14px] text-muted">
                 Remove local copies anytime. The teacher’s shared resource stays in Kakshya.
               </p>
             </div>
@@ -132,8 +131,8 @@ function StudentDownloadsPage() {
                     >
                       {item.resource.name}
                     </Link>
-                    <p className="mt-0.5 text-[9px] text-muted">{item.resource.classTitle} · {formatBytes(item.sizeBytes)}</p>
-                    <p className="mt-1.5 text-[8.8px] text-[#42516A]">
+                    <p className="mt-0.5 text-[10px] text-muted">{item.resource.classTitle} · {formatBytes(item.sizeBytes)}</p>
+                    <p className="mt-1.5 text-[9.8px] text-[#42516A]">
                       Downloaded {new Date(item.downloadedAt).toLocaleDateString()}
                     </p>
                     {updateAvailable ? (
@@ -189,14 +188,14 @@ function StudentDownloadsPage() {
           <div className="mt-4 rounded-row border border-dashed border-line-strong bg-surface px-4 py-9 text-center">
             <HardDrive size={22} strokeWidth={1.7} className="mx-auto text-muted" />
             <p className="mt-2 text-[10.5px] font-semibold text-ink">No offline files</p>
-            <p className="mt-1 text-[9px] text-muted">Download approved class resources to study with less data.</p>
+            <p className="mt-1 text-[10px] text-muted">Download approved class resources to study with less data.</p>
             <Link to="/student/classes" className="focus-ring mt-3 inline-flex h-9 items-center rounded-control bg-brand px-4 text-[9.5px] font-semibold text-white">
               Open classes
             </Link>
           </div>
         ) : null}
       </div>
-    </StudentShell>
+    </WorkspaceShell>
   )
 }
 
