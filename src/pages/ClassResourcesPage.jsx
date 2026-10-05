@@ -133,7 +133,7 @@ function ResourceRow({ item, selected, onSelect }) {
 
       <span className="min-w-0">
         <span className="block truncate text-[12.5px] font-semibold text-ink">{item.name}</span>
-        <span className="mt-0.5 block text-[10px] text-muted">{item.meta}</span>
+        <span className="mt-0.5 block text-[11px] text-muted">{item.meta}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2">
           <VisibilityBadge item={item} />
           <span className="text-[10.5px] text-muted">{item.lastUsed}</span>
@@ -159,7 +159,7 @@ function ResourceRow({ item, selected, onSelect }) {
 function PreviewPanel({ item }) {
   return (
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted">Selected resource</p>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">Selected resource</p>
       <h2 className="mt-1 truncate text-[16px] font-semibold text-ink">{item.name}</h2>
       <p className="mt-0.5 text-[10.5px] text-muted">{item.meta}</p>
 
@@ -178,9 +178,9 @@ function PreviewPanel({ item }) {
       </div>
 
       <div className="mt-4 rounded-row border border-line bg-[#FCFDFE] p-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.045em] text-muted">Teaching context</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.045em] text-muted">Teaching context</p>
         <p className="mt-1.5 text-[11px] font-semibold text-ink">{item.lastUsed}</p>
-        <p className="mt-1 text-[10px] text-muted">{item.detail}</p>
+        <p className="mt-1 text-[11px] text-muted">{item.detail}</p>
       </div>
 
       <div className="mt-4">
@@ -284,7 +284,7 @@ function ClassResourcesPage() {
           <section className="rounded-panel border border-line bg-surface p-3 shadow-panel">
             <div className="px-1 pb-2">
               <h3 className="text-[14px] font-semibold text-ink">Class materials</h3>
-              <p className="mt-0.5 text-[10px] text-muted">{filtered.length} resources</p>
+              <p className="mt-0.5 text-[11px] text-muted">{filtered.length} resources</p>
             </div>
 
             <div className="divide-y divide-line overflow-hidden rounded-row border border-line">
