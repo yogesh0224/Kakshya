@@ -61,11 +61,21 @@ function WorkspaceSidebar() {
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-line px-5 py-5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted">One Kakshya account</p>
-        <p className="mt-1.5 text-[10.5px] leading-[16px] text-[#536078]">
-          Teach in one class. Learn in another.
-        </p>
+      <div className="mt-auto border-t border-line px-3 py-3">
+        <Link
+          to="/classes/new"
+          className="focus-ring flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[12px] font-medium text-[#44516B] hover:bg-subtle hover:text-ink"
+        >
+          <Plus size={17} strokeWidth={1.8} aria-hidden="true" />
+          Create class
+        </Link>
+        <Link
+          to="/join"
+          className="focus-ring mt-1 flex h-10 items-center gap-2.5 rounded-[10px] px-3 text-[12px] font-medium text-[#44516B] hover:bg-subtle hover:text-ink"
+        >
+          <BookOpen size={17} strokeWidth={1.8} aria-hidden="true" />
+          Join class
+        </Link>
       </div>
     </aside>
   )
