@@ -98,7 +98,7 @@ export function formatLocalePreview(localeSettings) {
   return { date, time, students }
 }
 
-export function useLocale(role = 'teacher') {
+export function useLocale(role = 'account') {
   const [localeSettings, setLocaleState] = useState(() => getLocaleSettings(role))
 
   useEffect(() => {
