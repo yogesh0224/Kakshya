@@ -23,7 +23,7 @@ import { getStudentVisibleResources } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getAuthSession } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
-import { getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
+import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 
 function resolveClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
@@ -138,7 +138,7 @@ function collectMaterials(learning) {
   return resources.slice(0, 5)
 }
 
-function FocusPanel({ focus, teachingEnabled }) {
+function FocusPanel({ focus, creationAvailable }) {
   if (!focus) {
     return (
       <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
@@ -149,9 +149,9 @@ function FocusPanel({ focus, teachingEnabled }) {
             <p className="mt-1 text-[11.5px] leading-5 text-muted">Join a class to learn, or create one to teach.</p>
           </div>
           <div className="hidden gap-2 sm:flex">
-            <Link to={teachingEnabled ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[11px] font-semibold text-[#42516A] hover:bg-subtle">
+            <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[11px] font-semibold text-[#42516A] hover:bg-subtle">
               <Plus size={14.5} strokeWidth={2} />
-              {teachingEnabled ? 'Create class' : 'Teach on Kakshya'}
+              {creationAvailable ? 'Create class' : 'Teach on Kakshya'}
             </Link>
             <Link to="/join" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong">
               <BookOpen size={14.5} strokeWidth={1.8} />
@@ -383,7 +383,7 @@ function MaterialsPanel({ learning }) {
   )
 }
 
-function SecondaryContextPanel({ mode, items, teachingEnabled, teachingStatus }) {
+function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable, teachingStatus }) {
   const learning = mode === 'learning'
   const title = learning ? 'Learning' : teachingEnabled ? 'Teaching' : 'Teach on Kakshya'
   const subtitle = learning
@@ -394,14 +394,16 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, teachingStatus })
         ? 'Request under review'
         : 'Teaching access is intentional'
   const Icon = learning ? BookOpen : Layers3
-  const actionTo = learning ? '/join' : teachingEnabled ? '/classes/new' : '/teach'
+  const actionTo = learning ? '/join' : creationAvailable ? '/classes/new' : '/teach'
   const actionLabel = learning
     ? 'Join a class'
-    : teachingEnabled
+    : creationAvailable
       ? 'Create class'
       : teachingStatus === 'requested'
         ? 'View request'
-        : 'Request access'
+        : teachingEnabled
+          ? 'Teaching access'
+          : 'Request access'
 
   return (
     <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
@@ -470,6 +472,7 @@ function WorkspaceHome() {
   const focus = chooseFocus(teaching, learning)
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
+  const creationAvailable = canCreateClass(session?.userId)
 
   const primaryMode = teaching.length > 0 ? 'teaching' : 'learning'
   const primaryItems = primaryMode === 'teaching' ? teaching : learning
@@ -498,7 +501,7 @@ function WorkspaceHome() {
         </div>
 
         <div className="grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
-          <FocusPanel focus={focus} teachingEnabled={teachingEnabled} />
+          <FocusPanel focus={focus} creationAvailable={creationAvailable} />
           <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
@@ -512,6 +515,7 @@ function WorkspaceHome() {
                 mode={secondaryMode}
                 items={secondaryItems}
                 teachingEnabled={teachingEnabled}
+                creationAvailable={creationAvailable}
                 teachingStatus={teachingAccess.status}
               />
             </div>
@@ -522,12 +526,14 @@ function WorkspaceHome() {
               mode="learning"
               items={[]}
               teachingEnabled={teachingEnabled}
+              creationAvailable={creationAvailable}
               teachingStatus={teachingAccess.status}
             />
             <SecondaryContextPanel
               mode="teaching"
               items={[]}
               teachingEnabled={teachingEnabled}
+              creationAvailable={creationAvailable}
               teachingStatus={teachingAccess.status}
             />
           </div>
