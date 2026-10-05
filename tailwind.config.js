@@ -51,14 +51,14 @@ export default {
       },
       fontFamily: {
         sans: [
-          'Geist',
-          'Inter',
+          'Manrope',
           'Noto Sans Devanagari',
           'ui-sans-serif',
           'system-ui',
           'sans-serif',
         ],
-        devanagari: ['Noto Sans Devanagari', 'Geist', 'Inter', 'ui-sans-serif', 'system-ui'],
+        devanagari: ['Noto Sans Devanagari', 'Manrope', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['IBM Plex Mono', 'ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
       },
     },
   },
