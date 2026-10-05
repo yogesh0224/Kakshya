@@ -98,7 +98,7 @@ function UnifiedClassesPage() {
       <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[13.5px] font-medium leading-4 text-muted">Workspace</p>
+            <p className="text-[12px] font-medium leading-4 text-muted">Workspace</p>
             <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
               Classes
             </h1>
@@ -214,7 +214,7 @@ function UnifiedClassesPage() {
           ) : (
             <div className="px-5 py-12 text-center">
               <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" />
-              <p className="mt-2 text-[13.5px] font-semibold text-ink">No classes here yet</p>
+              <p className="mt-2 text-[12px] font-semibold text-ink">No classes here yet</p>
               <p className="mx-auto mt-1 max-w-[420px] text-[12px] leading-5 text-muted">
                 {view === 'teaching'
                   ? 'Teaching classes appear here after teaching access is enabled and you create or join one as a teacher.'
