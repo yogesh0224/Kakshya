@@ -308,7 +308,7 @@ function AnnouncementPanel({ announcement, onPost }) {
               <EllipsisVertical size={16} strokeWidth={1.8} />
             </button>
           </div>
-          <p className="mt-1 text-[10px] text-muted">{announcement.posted}</p>
+          <p className="mt-1 text-[11px] text-muted">{announcement.posted}</p>
         </div>
       ) : (
         <p className="pt-3 text-[11.5px] text-muted">No announcement has been posted yet.</p>
