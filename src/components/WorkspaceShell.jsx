@@ -84,10 +84,10 @@ function WorkspaceTopbar() {
   const session = getAuthSession()
   const [accountOpen, setAccountOpen] = useState(false)
   const initials = initialsFromName(session?.name)
-  const teachingCount = getTeachingClassIds(session?.userId).length
-  const learningCount = getLearningClassIds(session?.userId).length
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
+  const teachingCount = teachingEnabled ? getTeachingClassIds(session?.userId).length : 0
+  const learningCount = getLearningClassIds(session?.userId).length
   const creationAvailable = canCreateClass(session?.userId)
   const learningFirst = learningCount > 0 && teachingCount === 0
 
