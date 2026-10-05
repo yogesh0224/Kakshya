@@ -42,7 +42,7 @@ function SessionSummaryPage() {
               <Check size={21} strokeWidth={2.1} aria-hidden="true" />
             </span>
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-success-strong">Session ended</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-success-strong">Session ended</p>
               <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.03em] text-ink">{item.name} class summary</h1>
               <p className="mt-1 text-[11px] text-muted">Review what happened before returning to the class workspace.</p>
             </div>
@@ -69,7 +69,7 @@ function SessionSummaryPage() {
           <div className="mt-4 rounded-row border border-line bg-[#F8FAFD] p-4">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted">Teaching continuation point</p>
             <p className="mt-2 text-[12px] font-semibold text-ink">{summary.lastResource}</p>
-            <p className="mt-1 text-[10px] text-muted">
+            <p className="mt-1 text-[11px] text-muted">
               {summary.lastPosition
                 ? 'Stopped at page / slide ' + summary.lastPosition + '.'
                 : 'The last teaching stage has been saved.'}
