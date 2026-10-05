@@ -92,9 +92,7 @@ function ProfileSettings({ role }) {
         <div>
           <h2 className="text-[14px] font-semibold text-ink">{t('settings.profile')}</h2>
           <p className="mt-1 text-[9.5px] leading-[15px] text-muted">
-            {role === 'student'
-              ? 'Your class identity does not depend on having an email address.'
-              : 'Keep the identity students see in classes and live sessions up to date.'}
+            Keep the identity people see across your Kakshya classes up to date.
           </p>
         </div>
 
@@ -112,14 +110,14 @@ function ProfileSettings({ role }) {
 
           <div>
             <label htmlFor={role + '-profile-email'} className="mb-1.5 block text-[10px] font-semibold text-ink">
-              Email <span className="font-normal text-muted">{role === 'student' ? '(optional)' : ''}</span>
+              Email <span className="font-normal text-muted">(optional for managed access)</span>
             </label>
             <input
               id={role + '-profile-email'}
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder={role === 'student' ? 'Optional contact email' : 'you@example.com'}
+              placeholder="you@example.com"
               className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[10.5px] outline-none placeholder:text-muted"
             />
           </div>
@@ -135,18 +133,16 @@ function ProfileSettings({ role }) {
             />
           </div>
 
-          {role === 'teacher' ? (
-            <div>
-              <label htmlFor="teacher-profile-institution" className="mb-1.5 block text-[10px] font-semibold text-ink">Institution <span className="font-normal text-muted">(optional)</span></label>
-              <input
-                id="teacher-profile-institution"
-                value={institution}
-                onChange={(event) => setInstitution(event.target.value)}
-                placeholder="College, tuition center or leave blank"
-                className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[10.5px] outline-none placeholder:text-muted"
-              />
-            </div>
-          ) : null}
+          <div>
+            <label htmlFor="account-profile-institution" className="mb-1.5 block text-[10px] font-semibold text-ink">Institution <span className="font-normal text-muted">(optional)</span></label>
+            <input
+              id="account-profile-institution"
+              value={institution}
+              onChange={(event) => setInstitution(event.target.value)}
+              placeholder="School, college, tuition center or leave blank"
+              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[10.5px] outline-none placeholder:text-muted"
+            />
+          </div>
         </div>
 
         <button
@@ -230,7 +226,7 @@ function PreferencesSettings({ role }) {
             <SettingRow
               icon={BellRing}
               title="Assignment updates"
-              detail={role === 'teacher' ? 'Notify when submissions arrive or due dates need attention.' : 'Notify when assignments are created, changed or nearly due.'}
+              detail="Notify when assignments, due dates or submissions change."
               control={<Toggle checked={preferences.notifications.assignmentUpdates} onChange={(value) => patch('notifications', 'assignmentUpdates', value)} label="Assignment updates" />}
             />
             <SettingRow
@@ -243,7 +239,7 @@ function PreferencesSettings({ role }) {
         </div>
 
         <div className="mt-5">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">{role === 'teacher' ? 'Start teaching' : 'Join live class'}</p>
+          <p className="text-[9px] font-semibold uppercase tracking-[0.06em] text-muted">Live class defaults</p>
           <div className="mt-1">
             <SettingRow
               icon={Mic}
@@ -254,7 +250,7 @@ function PreferencesSettings({ role }) {
             <SettingRow
               icon={Video}
               title="Camera on by default"
-              detail={role === 'student' ? 'Camera remains optional in live classes.' : 'Video stays secondary to teaching material.'}
+              detail="You can change this before or during a live class."
               control={<Toggle checked={preferences.live.cameraOn} onChange={(value) => patch('live', 'cameraOn', value)} label="Camera on by default" />}
             />
             <SettingRow
