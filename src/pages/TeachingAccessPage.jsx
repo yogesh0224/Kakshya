@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock3,
+  CreditCard,
   GraduationCap,
   Library,
   Plus,
@@ -13,13 +14,14 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import { getAuthSession } from '../lib/localAuth'
 import {
   canCreateClass,
+  canStartTeachingSession,
   getTeachingAccess,
   getTeachingAccessStatusLabel,
   hasTeachingAccess,
   requestTeachingAccess,
 } from '../lib/localTeachingAccess'
 
-function StatusCard({ access, teachingEnabled, creationAvailable }) {
+function StatusCard({ access, teachingEnabled, creationAvailable, liveAvailable }) {
   const status = access.status
 
   if (status === 'requested') {
@@ -32,8 +34,8 @@ function StatusCard({ access, teachingEnabled, creationAvailable }) {
           <div>
             <p className="text-[12px] font-semibold text-attention-strong">Teaching request under review</p>
             <p className="mt-1 max-w-[620px] text-[10.8px] leading-5 text-[#6B5B2B]">
-              The Kakshya team can review your teaching context with you before enabling a trial.
-              You can keep joining and learning in classes while this is pending.
+              This request does not unlock teacher tools. The Kakshya team will coordinate with you,
+              verify your teaching context and explicitly activate a teacher profile before any class can be created or started.
             </p>
           </div>
         </div>
@@ -54,9 +56,15 @@ function StatusCard({ access, teachingEnabled, creationAvailable }) {
             </p>
             <p className="mt-1 text-[10.8px] leading-5 text-muted">
               {teachingEnabled
-                ? 'Use the trial to run the real Kakshya loop: create a class, bring learners in, prepare resources and teach live.'
-                : 'Your learning access is unchanged. The Kakshya team can coordinate the next teaching plan with you.'}
+                ? 'Your verified teacher profile is in a controlled free trial. You can create one trial class and run up to ' + Number(access.limits?.liveSessions || 2) + ' live teaching sessions.'
+                : 'Your learning access is unchanged. The Kakshya team can coordinate subscription activation if you want to continue teaching.'}
             </p>
+            {teachingEnabled ? (
+              <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-brand/15 bg-white px-3 py-1.5 text-[9.8px] font-semibold text-[#42516A]">
+                <Clock3 size={13} strokeWidth={1.8} />
+                {Math.max(0, Number(access.limits?.liveSessions || 2) - Number(access.usage?.liveSessionsStarted || 0))} free live session{Math.max(0, Number(access.limits?.liveSessions || 2) - Number(access.usage?.liveSessionsStarted || 0)) === 1 ? '' : 's'} remaining
+              </div>
+            ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
               {creationAvailable ? (
                 <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
@@ -78,8 +86,16 @@ function StatusCard({ access, teachingEnabled, creationAvailable }) {
             </div>
             {teachingEnabled && !creationAvailable ? (
               <p className="mt-3 text-[9.8px] leading-4 text-muted">
-                Your trial class allowance is already in use. Continue testing the existing class before moving to an ongoing plan.
+                Your trial class allowance is already in use. Continue with that class during the trial.
               </p>
+            ) : null}
+            {teachingEnabled && !liveAvailable ? (
+              <div className="mt-3 rounded-row border border-attention/20 bg-attention-soft/50 p-3">
+                <p className="text-[10px] font-semibold text-attention-strong">Free live sessions completed</p>
+                <p className="mt-1 text-[9.8px] leading-4 text-[#6B5B2B]">
+                  Continued live teaching now requires subscription activation by the Kakshya team.
+                </p>
+              </div>
             ) : null}
           </div>
         </div>
@@ -95,9 +111,9 @@ function StatusCard({ access, teachingEnabled, creationAvailable }) {
             <CheckCircle2 size={19} strokeWidth={1.9} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-ink">Teaching is enabled on your account</p>
+            <p className="text-[12px] font-semibold text-ink">Verified teacher profile · subscription active</p>
             <p className="mt-1 text-[10.8px] leading-5 text-muted">
-              You can create classes, own reusable resources and teach in the classes where you have an owner or teacher role.
+              The Kakshya team has verified your teacher profile and your teaching subscription is active. You can create classes, own reusable resources and teach where your class role allows it.
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
@@ -135,6 +151,7 @@ function TeachingAccessPage() {
   const [access, setAccess] = useState(initialAccess)
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const creationAvailable = canCreateClass(session?.userId)
+  const liveAvailable = canStartTeachingSession(session?.userId)
   const [teachingContext, setTeachingContext] = useState('')
   const [subjects, setSubjects] = useState('')
   const [studentCount, setStudentCount] = useState('')
@@ -177,7 +194,7 @@ function TeachingAccessPage() {
               Teach on Kakshya
             </h1>
             <p className="mt-1 max-w-[680px] text-[12.5px] leading-5 text-muted">
-              Teaching is an enabled capability, not a separate account. You can still learn in other classes with the same Kakshya account.
+              Your Kakshya login stays the same. A teacher profile is created and activated only through coordination with the Kakshya team, while you can continue learning in other classes with this account.
             </p>
           </div>
 
@@ -188,7 +205,12 @@ function TeachingAccessPage() {
 
         {access.status !== 'none' ? (
           <div className="mt-5">
-            <StatusCard access={access} teachingEnabled={teachingEnabled} creationAvailable={creationAvailable} />
+            <StatusCard
+              access={access}
+              teachingEnabled={teachingEnabled}
+              creationAvailable={creationAvailable}
+              liveAvailable={liveAvailable}
+            />
           </div>
         ) : null}
 
@@ -201,16 +223,17 @@ function TeachingAccessPage() {
               <div>
                 <h2 className="text-[14px] font-semibold text-ink">How teaching access works</h2>
                 <p className="mt-1 text-[10.8px] leading-5 text-muted">
-                  During the pilot, Kakshya keeps teaching access intentional so the team can support real classes closely.
+                  During the pilot, teacher profiles are team-managed so real teaching spaces stay organized, supported and commercially clear.
                 </p>
               </div>
             </div>
 
             <div className="mt-5 space-y-3">
               {[
-                ['1', 'Request access', 'Tell us what you teach and the kind of learners you work with.'],
-                ['2', 'Short team review', 'The team coordinates onboarding and makes sure the setup fits your teaching context.'],
-                ['3', 'Teaching trial', 'Try the real class workflow before moving to an ongoing teaching plan.'],
+                ['1', 'Request a conversation', 'Tell us what you teach and the kind of learners you work with.'],
+                ['2', 'Team verifies your teacher profile', 'Kakshya coordinates onboarding and explicitly activates teaching access.'],
+                ['3', 'Run the free trial', 'Use one trial class and up to two live teaching sessions with real learners.'],
+                ['4', 'Continue by subscription', 'After the trial, the team activates an ongoing teaching plan for continued classes and live sessions.'],
               ].map(([number, title, detail]) => (
                 <div key={number} className="flex gap-3 rounded-row border border-line bg-[#FBFCFE] p-3.5">
                   <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">{number}</span>
@@ -226,14 +249,24 @@ function TeachingAccessPage() {
           <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
             <div className="flex items-center gap-2">
               <ShieldCheck size={17} strokeWidth={1.8} className="text-success" />
-              <h2 className="text-[13.5px] font-semibold text-ink">What unlocks</h2>
+              <h2 className="text-[13.5px] font-semibold text-ink">Verified teacher profile</h2>
             </div>
 
             <div className="mt-4 space-y-3 text-[10.5px] leading-5 text-[#42516A]">
-              <p>• Create and own teaching classes.</p>
+              <p>• Create and own teaching classes only after team activation.</p>
               <p>• Build a reusable personal teaching library.</p>
               <p>• Invite learners and manage class access.</p>
-              <p>• Run live teaching sessions where your class role allows it.</p>
+              <p>• Run live classes within trial or subscription limits.</p>
+            </div>
+
+            <div className="mt-4 flex items-start gap-2 rounded-row border border-line bg-[#FBFCFE] p-3.5">
+              <CreditCard size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" />
+              <div>
+                <p className="text-[10.5px] font-semibold text-ink">Subscription comes after the trial</p>
+                <p className="mt-1 text-[9.8px] leading-4 text-muted">
+                  The current prototype models subscription status but does not process payments yet.
+                </p>
+              </div>
             </div>
 
             <div className="mt-5 rounded-row bg-success-soft/50 p-3.5">
@@ -248,9 +281,9 @@ function TeachingAccessPage() {
         {canApply ? (
           <section className="mt-4 rounded-panel border border-line bg-surface p-5 shadow-panel">
             <div>
-              <h2 className="text-[14px] font-semibold text-ink">Request teaching access</h2>
+              <h2 className="text-[14px] font-semibold text-ink">Request teacher onboarding</h2>
               <p className="mt-1 text-[10.8px] leading-5 text-muted">
-                Keep this short. The goal is to understand your teaching context, not to make you complete a long application.
+                This only starts a conversation with the Kakshya team. It does not create a teacher profile or unlock Create Class.
               </p>
             </div>
 
@@ -319,7 +352,7 @@ function TeachingAccessPage() {
                   type="submit"
                   className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
                 >
-                  Request teaching access
+                  Request teacher onboarding
                   <ArrowRight size={15} strokeWidth={2} />
                 </button>
               </div>
