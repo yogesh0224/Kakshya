@@ -55,13 +55,13 @@ function ResourceArtwork({ type, large = false }) {
   return (
     <div className={frame + ' overflow-hidden rounded-[10px] border border-line ' + (slides ? 'bg-[#FFF7F2]' : 'bg-[#FFF9F8]')}>
       <div className={large ? 'mx-auto mt-6 w-[76%] rounded-[9px] border border-line bg-white p-5 shadow-sm' : 'm-2.5 rounded-[7px] border border-line bg-white p-2'}>
-        <div className={'text-[13.5px] font-semibold ' + (slides ? 'text-[#E0561B]' : 'text-ink')}>
+        <div className={'text-[12px] font-semibold ' + (slides ? 'text-[#E0561B]' : 'text-ink')}>
           {slides ? 'Teaching Slides' : 'Lecture Notes'}
         </div>
         <div className="mt-2 h-1.5 w-4/5 rounded-full bg-line" />
         <div className="mt-1 h-1.5 w-full rounded-full bg-subtle" />
         <div className="mt-1 h-1.5 w-3/4 rounded-full bg-subtle" />
-        <div className={'mt-3 rounded-[4px] px-2 py-1 text-[13.5px] font-semibold ' + (slides ? 'bg-[#FFF0E6] text-[#E0561B]' : 'bg-brand-soft text-brand')}>
+        <div className={'mt-3 rounded-[4px] px-2 py-1 text-[12px] font-semibold ' + (slides ? 'bg-[#FFF0E6] text-[#E0561B]' : 'bg-brand-soft text-brand')}>
           {slides ? 'Presentation' : 'Study material'}
         </div>
       </div>
@@ -71,7 +71,7 @@ function ResourceArtwork({ type, large = false }) {
 
 function TypeBadge({ typeLabel }) {
   return (
-    <span className="rounded-full bg-[#F2F4F7] px-2 py-1 text-[13.5px] font-semibold text-[#596579]">
+    <span className="rounded-full bg-[#F2F4F7] px-2 py-1 text-[12px] font-semibold text-[#596579]">
       {typeLabel}
     </span>
   )
@@ -95,18 +95,18 @@ function ResourceCard({ item, selected, onSelect }) {
         <span className="flex items-start justify-between gap-2">
           <span className="min-w-0">
             <span className="block truncate text-[13.5px] font-semibold leading-5 text-ink">{item.name}</span>
-            <span className="mt-0.5 block truncate text-[13px] leading-4 text-muted">{item.subject}</span>
+            <span className="mt-0.5 block truncate text-[12px] leading-4 text-muted">{item.subject}</span>
           </span>
           <TypeBadge typeLabel={item.typeLabel} />
         </span>
 
-        <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] text-muted">
+        <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
           <span>{item.size}</span>
           <span>·</span>
           <span>{item.lastUsed}</span>
         </span>
 
-        <span className="mt-2 flex items-center gap-1.5 text-[13.5px] text-[#506079]">
+        <span className="mt-2 flex items-center gap-1.5 text-[12px] text-[#506079]">
           <UsersRound size={12.5} strokeWidth={1.8} aria-hidden="true" />
           {item.classes.length
             ? 'Used in ' + item.classes.length + (item.classes.length === 1 ? ' class' : ' classes')
@@ -120,7 +120,7 @@ function ResourceCard({ item, selected, onSelect }) {
 function ClassesUsing({ classes }) {
   if (!classes.length) {
     return (
-      <div className="rounded-control border border-dashed border-line-strong bg-subtle px-3 py-3 text-[13px] text-muted">
+      <div className="rounded-control border border-dashed border-line-strong bg-subtle px-3 py-3 text-[12px] text-muted">
         This resource is not currently attached to a class.
       </div>
     )
@@ -131,10 +131,10 @@ function ClassesUsing({ classes }) {
       {classes.map((className, index) => (
         <div key={className} className="flex items-center gap-2.5 rounded-control border border-line bg-[#FCFDFE] px-3 py-2.5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-            <span className="text-[13px] font-semibold">{index + 1}</span>
+            <span className="text-[12px] font-semibold">{index + 1}</span>
           </span>
           <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink">{className}</span>
-          <span className="inline-flex items-center gap-1 text-[13.5px] font-semibold text-success-strong">
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-success-strong">
             <Check size={12} strokeWidth={2} aria-hidden="true" />
             Shared
           </span>
@@ -148,9 +148,9 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
   if (!item) {
     return (
       <section className="rounded-panel border border-line bg-surface p-5 shadow-panel xl:sticky xl:top-[84px]">
-        <p className="text-[13px] font-semibold uppercase tracking-[0.05em] text-muted">My Library</p>
+        <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">My Library</p>
         <h2 className="mt-1 text-[15px] font-semibold text-ink">No resource selected</h2>
-        <p className="mt-1 text-[13.5px] leading-5 text-muted">
+        <p className="mt-1 text-[12px] leading-5 text-muted">
           Upload a teaching resource or add a link. Resources you own will stay separate from materials shared with you as a learner.
         </p>
       </section>
@@ -161,9 +161,9 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
     <section className="rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.05em] text-muted">Selected resource</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Selected resource</p>
           <h2 className="mt-1 truncate text-[16px] font-semibold leading-6 text-ink">{item.name}</h2>
-          <p className="mt-0.5 text-[13.5px] text-muted">{item.size} · {item.typeLabel}</p>
+          <p className="mt-0.5 text-[12px] text-muted">{item.size} · {item.typeLabel}</p>
         </div>
         <button
           type="button"
@@ -181,14 +181,14 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button
           type="button"
-          className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line text-[13.5px] font-semibold text-brand hover:bg-subtle"
+          className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line text-[12.5px] font-semibold text-brand hover:bg-subtle"
         >
           <Eye size={15} strokeWidth={1.9} aria-hidden="true" />
           Open
         </button>
         <button
           type="button"
-          className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand text-[13.5px] font-semibold text-white hover:bg-brand-strong"
+          className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand text-[12.5px] font-semibold text-white hover:bg-brand-strong"
         >
           <Presentation size={15} strokeWidth={1.9} aria-hidden="true" />
           Present
@@ -197,25 +197,25 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
 
       <div className="mt-4 grid grid-cols-2 gap-2 rounded-row border border-line bg-[#FCFDFE] p-3">
         <div>
-          <p className="text-[13.5px] font-semibold uppercase tracking-[0.04em] text-muted">Last used</p>
-          <p className="mt-1 text-[13.5px] font-semibold text-ink">{item.lastUsed}</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Last used</p>
+          <p className="mt-1 text-[12px] font-semibold text-ink">{item.lastUsed}</p>
         </div>
         <div>
-          <p className="text-[13.5px] font-semibold uppercase tracking-[0.04em] text-muted">Added</p>
-          <p className="mt-1 text-[13.5px] font-semibold text-ink">{item.added}</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Added</p>
+          <p className="mt-1 text-[12px] font-semibold text-ink">{item.added}</p>
         </div>
       </div>
 
       <div className="mt-4">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-[13.5px] font-semibold text-ink">Classes using this resource</h3>
-            <p className="mt-0.5 text-[13.5px] text-muted">Reuse one resource across multiple classes.</p>
+            <h3 className="text-[12.5px] font-semibold text-ink">Classes using this resource</h3>
+            <p className="mt-0.5 text-[12px] text-muted">Reuse one resource across multiple classes.</p>
           </div>
           <button
             type="button"
             onClick={() => setShareOpen((value) => !value)}
-            className="focus-ring shrink-0 rounded-[7px] px-2 py-1 text-[13px] font-semibold text-brand hover:bg-brand-soft"
+            className="focus-ring shrink-0 rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
           >
             Share
           </button>
@@ -227,7 +227,7 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
 
         {shareOpen ? (
           <div className="mt-2.5 rounded-control border border-brand/20 bg-brand-soft/40 p-2.5">
-            <p className="text-[13px] font-semibold text-ink">Share to another class</p>
+            <p className="text-[12px] font-semibold text-ink">Share to another class</p>
             <div className="mt-2 space-y-1.5">
               {['C Programming Tuition', 'Web Tech Revision', 'Data Structures Lab']
                 .filter((className) => !item.classes.includes(className))
@@ -237,7 +237,7 @@ function PreviewPanel({ item, shareOpen, setShareOpen, onShareClass }) {
                     key={className}
                     type="button"
                     onClick={() => onShareClass(className)}
-                    className="focus-ring flex h-8 w-full items-center justify-between rounded-[7px] bg-surface px-2.5 text-left text-[13px] font-medium text-[#42516A] hover:bg-subtle"
+                    className="focus-ring flex h-8 w-full items-center justify-between rounded-[7px] bg-surface px-2.5 text-left text-[12px] font-medium text-[#42516A] hover:bg-subtle"
                   >
                     <span className="truncate">{className}</span>
                     <Plus size={13} strokeWidth={2} className="text-brand" aria-hidden="true" />
@@ -264,33 +264,33 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         className="w-full max-w-[460px] rounded-panel border border-line bg-surface p-4 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
       >
         <div>
-          <p className="text-[13px] font-semibold uppercase tracking-[0.05em] text-muted">Library resource</p>
+          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Library resource</p>
           <h2 id="add-link-title" className="mt-1 text-[18px] font-semibold text-ink">Add Link</h2>
-          <p className="mt-1 text-[13.5px] leading-4 text-muted">Save a web resource so you can reuse it across classes.</p>
+          <p className="mt-1 text-[12px] leading-4 text-muted">Save a web resource so you can reuse it across classes.</p>
         </div>
 
         <div className="mt-4">
-          <label htmlFor="link-title" className="mb-1.5 block text-[13px] font-semibold text-ink">Resource name</label>
+          <label htmlFor="link-title" className="mb-1.5 block text-[12px] font-semibold text-ink">Resource name</label>
           <input
             id="link-title"
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. SQL Practice Playground"
-            className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[13.5px] outline-none placeholder:text-muted"
+            className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12.5px] outline-none placeholder:text-muted"
             autoFocus
           />
         </div>
 
         <div className="mt-3">
-          <label htmlFor="link-url" className="mb-1.5 block text-[13px] font-semibold text-ink">URL</label>
+          <label htmlFor="link-url" className="mb-1.5 block text-[12px] font-semibold text-ink">URL</label>
           <input
             id="link-url"
             type="url"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             placeholder="https://"
-            className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[13.5px] outline-none placeholder:text-muted"
+            className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12.5px] outline-none placeholder:text-muted"
           />
         </div>
 
@@ -298,14 +298,14 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
           <button
             type="button"
             onClick={onAdd}
-            className="focus-ring h-10 rounded-control bg-brand text-[13.5px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring h-10 rounded-control bg-brand text-[12.5px] font-semibold text-white hover:bg-brand-strong"
           >
             Add to Library
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="focus-ring h-10 rounded-control border border-line text-[13.5px] font-semibold text-[#42516A] hover:bg-subtle"
+            className="focus-ring h-10 rounded-control border border-line text-[12.5px] font-semibold text-[#42516A] hover:bg-subtle"
           >
             Cancel
           </button>
@@ -440,7 +440,7 @@ function LibraryPage() {
       <div className="app-page-enter ui-container-workspace ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[13.5px] font-medium text-muted">My teaching resources</p>
+            <p className="text-[12.5px] font-medium text-muted">My teaching resources</p>
             <h1 className="mt-0.5 text-[29px] font-semibold leading-[36px] tracking-[-0.035em] text-ink">My Library</h1>
             <p className="mt-0.5 text-[13.5px] leading-5 text-muted">Resources you own and can reuse across the classes you teach.</p>
           </div>
@@ -449,7 +449,7 @@ function LibraryPage() {
             <button
               type="button"
               onClick={() => setLinkOpen(true)}
-              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[13.5px] font-semibold text-brand hover:bg-subtle"
+              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-surface px-4 text-[12.5px] font-semibold text-brand hover:bg-subtle"
             >
               <Link2 size={15} strokeWidth={1.9} aria-hidden="true" />
               Add Link
@@ -457,7 +457,7 @@ function LibraryPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[13.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.14)] hover:bg-brand-strong"
+              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[12.5px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.14)] hover:bg-brand-strong"
             >
               <Plus size={16} strokeWidth={2} aria-hidden="true" />
               Upload Resource
@@ -487,7 +487,7 @@ function LibraryPage() {
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search your library…"
                 aria-label="Search library"
-                className="focus-ring h-10 w-full rounded-control border border-line bg-surface pl-10 pr-4 text-[13.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
+                className="focus-ring h-10 w-full rounded-control border border-line bg-surface pl-10 pr-4 text-[12.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
               />
             </label>
 
@@ -499,7 +499,7 @@ function LibraryPage() {
                   onClick={() => setFilter(id)}
                   aria-pressed={filter === id}
                   className={
-                    'focus-ring h-9 rounded-full border px-3.5 text-[13.5px] font-semibold ' +
+                    'focus-ring h-9 rounded-full border px-3.5 text-[12px] font-semibold ' +
                     (filter === id
                       ? 'border-brand bg-brand-soft text-brand'
                       : 'border-line bg-surface text-[#4A5870] hover:bg-subtle')
@@ -517,9 +517,9 @@ function LibraryPage() {
             <div className="flex items-center justify-between gap-3 px-1 pb-3">
               <div>
                 <h2 className="text-[14px] font-semibold text-ink">Your resources</h2>
-                <p className="mt-0.5 text-[13px] text-muted">{filtered.length} resources</p>
+                <p className="mt-0.5 text-[12px] text-muted">{filtered.length} resources</p>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
+              <span className="inline-flex items-center gap-1.5 text-[12px] text-muted">
                 <Clock3 size={13.5} strokeWidth={1.8} aria-hidden="true" />
                 Recently used first
               </span>
@@ -543,7 +543,7 @@ function LibraryPage() {
               <div className="rounded-row border border-dashed border-line-strong bg-subtle px-5 py-12 text-center">
                 <FileText size={25} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
                 <p className="mt-2 text-[13px] font-semibold text-ink">{resources.length ? 'No resources match this view.' : 'Your Library is empty.'}</p>
-                <p className="mt-1 text-[13.5px] text-muted">{resources.length ? 'Try another filter or upload a new resource.' : 'Upload a teaching resource or add a link to start your reusable Library.'}</p>
+                <p className="mt-1 text-[12px] text-muted">{resources.length ? 'Try another filter or upload a new resource.' : 'Upload a teaching resource or add a link to start your reusable Library.'}</p>
               </div>
             )}
           </section>
