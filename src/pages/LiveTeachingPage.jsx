@@ -26,7 +26,13 @@ import { getLatestClassSession, saveClassSession } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { endTeachingSession } from '../lib/localTeachingAccess'
-import { endLiveRoom, publishLiveRoomState } from '../lib/localLiveRoom'
+import {
+  endLiveRoom,
+  getLiveRoomState,
+  publishLiveRoomState,
+  resolveLiveQuestion,
+  subscribeToLiveRoomState,
+} from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const participantSeed = [
@@ -959,6 +965,48 @@ function LiveTeachingPage() {
     }
   }, [lowBandwidthAuto])
 
+  useEffect(() => {
+    return subscribeToLiveRoomState(item.id, (state) => {
+      const signals = Object.values(state?.participantSignals || {})
+      if (signals.length) {
+        setParticipants((current) => {
+          const byId = new Map(current.map((participant) => [participant.id, participant]))
+
+          signals.forEach((signal) => {
+            const existing = byId.get(signal.id)
+            byId.set(signal.id, {
+              id: signal.id,
+              name: signal.name || existing?.name || 'Student',
+              initials: signal.initials || existing?.initials || 'ST',
+              status: 'online',
+              hand: Boolean(signal.handRaised),
+            })
+          })
+
+          const next = [...byId.values()]
+          return JSON.stringify(next) === JSON.stringify(current) ? current : next
+        })
+      }
+
+      if (Array.isArray(state?.questions)) {
+        setQuestions((current) => {
+          const seeded = current.filter((question) => !question.userId)
+          const openLive = state.questions
+            .filter((question) => !question.answered)
+            .map((question) => ({
+              id: question.id,
+              name: question.name || 'Student',
+              question: question.text,
+              time: question.time || 'just now',
+              userId: question.userId,
+            }))
+          const next = [...seeded, ...openLive]
+          return JSON.stringify(next) === JSON.stringify(current) ? current : next
+        })
+      }
+    })
+  }, [item.id])
+
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
 
@@ -1095,11 +1143,25 @@ function LiveTeachingPage() {
         participant.id === participantId ? { ...participant, hand: false } : participant,
       ),
     )
+    const room = getLiveRoomState?.(item.id)
+    if (room?.participantSignals?.[participantId]) {
+      publishLiveRoomState(item.id, {
+        participantSignals: {
+          ...room.participantSignals,
+          [participantId]: {
+            ...room.participantSignals[participantId],
+            handRaised: false,
+          },
+        },
+      })
+    }
   }
 
   function answerQuestion(questionId) {
-    setQuestions((current) => current.filter((question) => question.id !== questionId))
+    const question = questions.find((item) => item.id === questionId)
+    setQuestions((current) => current.filter((item) => item.id !== questionId))
     setAnsweredCount((count) => count + 1)
+    if (question?.userId) resolveLiveQuestion(item.id, questionId)
   }
 
   function endSession() {
