@@ -14,7 +14,7 @@ import { getStudentClass } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getAuthSession } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
-import { getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
+import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 
 function resolveTeachingClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
@@ -40,6 +40,7 @@ function UnifiedClassesPage() {
   const [query, setQuery] = useState('')
   const view = ['all', 'teaching', 'learning'].includes(params.get('view')) ? params.get('view') : 'all'
   const teachingEnabled = hasTeachingAccess(session?.userId)
+  const creationAvailable = canCreateClass(session?.userId)
   const teachingAccess = getTeachingAccess(session?.userId)
 
   const rows = useMemo(() => {
@@ -113,17 +114,19 @@ function UnifiedClassesPage() {
               Join class
             </Link>
             <Link
-              to={teachingEnabled ? '/classes/new' : '/teach'}
+              to={creationAvailable ? '/classes/new' : '/teach'}
               className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
             >
-              {teachingEnabled
+              {creationAvailable
                 ? <Plus size={15.5} strokeWidth={2} />
                 : <GraduationCap size={15.5} strokeWidth={1.8} />}
-              {teachingEnabled
+              {creationAvailable
                 ? 'Create class'
                 : teachingAccess.status === 'requested'
                   ? 'Teaching request'
-                  : 'Teach on Kakshya'}
+                  : teachingEnabled
+                    ? 'Teaching access'
+                    : 'Teach on Kakshya'}
             </Link>
           </div>
         </div>
