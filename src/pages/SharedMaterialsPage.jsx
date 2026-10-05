@@ -85,7 +85,7 @@ function SharedMaterialsPage() {
           <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
             <div>
               <h2 className="text-[14px] font-semibold text-ink">Shared with you</h2>
-              <p className="mt-0.5 text-[11px] text-muted">{filtered.length} {filtered.length === 1 ? 'material' : 'materials'}</p>
+              <p className="mt-0.5 text-[12px] text-muted">{filtered.length} {filtered.length === 1 ? 'material' : 'materials'}</p>
             </div>
           </div>
 
@@ -107,7 +107,7 @@ function SharedMaterialsPage() {
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                        <span className="mt-0.5 block truncate text-[11px] text-muted">{resource.meta || resource.type}</span>
+                        <span className="mt-0.5 block truncate text-[12px] text-muted">{resource.meta || resource.type}</span>
                       </span>
                     </Link>
 
@@ -120,7 +120,7 @@ function SharedMaterialsPage() {
 
                     <Link
                       to={'/student/resources/' + resource.id}
-                      className="focus-ring ml-[52px] inline-flex h-8 items-center rounded-[8px] border border-line px-3 text-[11px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
+                      className="focus-ring ml-[52px] inline-flex h-8 items-center rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft sm:ml-0"
                     >
                       Open
                     </Link>
