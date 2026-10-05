@@ -33,7 +33,7 @@ const features = [
 ]
 
 const steps = [
-  { number: '1', label: Create a class, icon: Plus, tone: 'blue' },
+  { number: '1', label: 'Create a class', icon: Plus, tone: 'blue' },
   { number: '2', label: 'Teach live', icon: Video, tone: 'violet' },
   { number: '3', label: 'Keep learning', icon: BookOpen, tone: 'green' },
 ]
@@ -46,7 +46,7 @@ const teacherItems = [
 ]
 
 const studentItems = [
-  { label: Join a class, icon: UsersRound, tone: 'blue' },
+  { label: 'Join a class', icon: UsersRound, tone: 'blue' },
   { label: 'Access resources', icon: BookOpen, tone: 'green' },
   { label: 'Follow live', icon: Video, tone: 'violet' },
   { label: 'Keep learning', icon: Repeat2, tone: 'orange' },
