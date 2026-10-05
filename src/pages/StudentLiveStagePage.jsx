@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Hand,
+  Laptop,
   MessageCircleQuestion,
   Mic,
   Send,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
+import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 
 const teacherStage = {
   resourceId: 'dbms-notes',
@@ -117,6 +119,79 @@ function ImageStage({ resource }) {
   )
 }
 
+function ReadOnlyAnnotations({ strokes = [] }) {
+  if (!strokes.length) return null
+
+  return (
+    <svg
+      viewBox="0 0 1000 1000"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+      aria-hidden="true"
+    >
+      {strokes.map((stroke) => (
+        <polyline
+          key={stroke.id}
+          points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
+          fill="none"
+          stroke={stroke.tool === 'highlight' ? '#F79009' : '#155EEF'}
+          strokeWidth={stroke.tool === 'highlight' ? 18 : 4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={stroke.tool === 'highlight' ? 0.32 : 0.95}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+    </svg>
+  )
+}
+
+function WhiteboardFollowStage() {
+  return (
+    <div
+      className="relative mx-auto h-full min-h-[500px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
+      style={{
+        backgroundImage:
+          'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
+        backgroundSize: '24px 24px',
+      }}
+    >
+      <div className="absolute left-[12%] top-[18%] rotate-[-2deg] text-[24px] font-semibold text-[#34415B]">Normalization</div>
+      <div className="absolute left-[13%] top-[28%] h-[3px] w-[180px] rotate-[-2deg] rounded-full bg-brand/60" />
+      <div className="absolute left-[18%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">1NF</div>
+      <div className="absolute left-[43%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">2NF</div>
+      <div className="absolute right-[17%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">3NF</div>
+    </div>
+  )
+}
+
+function ScreenFollowStage() {
+  return (
+    <div className="mx-auto flex h-full min-h-[500px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
+      <div className="text-center">
+        <Laptop size={44} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
+        <p className="mt-4 text-[16px] font-semibold text-white">Teacher is sharing their screen</p>
+        <p className="mt-1 text-[10.5px] text-[#98A2B3]">The shared application stays synchronized here.</p>
+      </div>
+    </div>
+  )
+}
+
+function LinkFollowStage({ resource }) {
+  return (
+    <div className="mx-auto flex min-h-[440px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
+      <div className="max-w-[460px] text-center">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
+        <p className="mt-5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Teacher reference</p>
+        <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
+        <p className="mt-2 text-[10.5px] leading-[17px] text-[#475467]">
+          Your teacher is presenting an external reference. The live stage remains locked to the teacher.
+        </p>
+      </div>
+    </div>
+  )
+}
+
 function TeacherPresence({ teacher, initials = 'SA' }) {
   return (
     <aside className="order-1 flex h-[44px] shrink-0 items-center justify-end sm:order-2 sm:h-full sm:min-h-0 sm:items-start">
@@ -208,12 +283,33 @@ function StudentLiveStagePage() {
   const [questionText, setQuestionText] = useState('')
   const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
   const [camOn, setCamOn] = useState(location.state?.camera ?? false)
+  const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
 
-  const activeResource = useMemo(
+  useEffect(() => {
+    setRoomState(getLiveRoomState(classId))
+    return subscribeToLiveRoomState(classId, setRoomState)
+  }, [classId])
+
+  const fallbackResource = useMemo(
     () => item.resources.find((resource) => resource.id === teacherStage.resourceId) || item.resources[0],
     [item.resources],
   )
-  const page = teacherStage.page
+
+  const activeResource = useMemo(() => {
+    if (!roomState?.resource) return fallbackResource
+    const matched = item.resources.find((resource) => resource.id === roomState.resource.id)
+    return {
+      ...(matched || {}),
+      id: roomState.resource.id,
+      name: roomState.resource.name || matched?.name || 'Teacher resource',
+      type: roomState.resource.kind || matched?.type || 'pdf',
+      total: roomState.resource.total || matched?.total || 1,
+    }
+  }, [fallbackResource, item.resources, roomState?.resource])
+
+  const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
+  const page = roomState?.status === 'live' ? roomState.page || 1 : teacherStage.page
+  const annotations = roomState?.status === 'live' ? roomState.annotations || [] : []
 
   function askQuestion() {
     const text = questionText.trim()
@@ -222,12 +318,25 @@ function StudentLiveStagePage() {
     setQuestionText('')
   }
 
+  const stageTitle =
+    mode === 'whiteboard'
+      ? 'Whiteboard'
+      : mode === 'screen'
+        ? 'Screen share'
+        : activeResource.name
+
   const stageMeta =
-    activeResource.type === 'pdf'
-      ? 'Page ' + page
-      : activeResource.type === 'slides'
-        ? 'Presentation'
-        : 'Image'
+    mode === 'whiteboard'
+      ? 'Live whiteboard'
+      : mode === 'screen'
+        ? 'Teacher screen'
+        : activeResource.type === 'pdf'
+          ? 'Page ' + page
+          : activeResource.type === 'slides'
+            ? 'Presentation'
+            : activeResource.type === 'link'
+              ? 'External reference'
+              : 'Image'
 
   return (
     <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
@@ -258,7 +367,7 @@ function StudentLiveStagePage() {
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] pb-[78px]">
         <div className="flex min-h-[50px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
           <div className="min-w-0">
-            <p className="truncate text-[11px] font-semibold text-ink">{activeResource.name}</p>
+            <p className="truncate text-[11px] font-semibold text-ink">{stageTitle}</p>
             <p className="mt-0.5 text-[10.5px] text-muted">{stageMeta}</p>
           </div>
 
@@ -273,13 +382,20 @@ function StudentLiveStagePage() {
 
           <div className="order-2 min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE] sm:order-1">
             <div
-              key={activeResource.id + ':' + page}
-              className="live-stage-swap flex min-h-full items-start justify-center p-2 sm:p-3"
+              key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
+              className="live-stage-swap relative flex min-h-full items-start justify-center p-2 sm:p-3"
             >
-              {activeResource.type === 'slides' ? (
+              <ReadOnlyAnnotations strokes={annotations} />
+              {mode === 'whiteboard' ? (
+                <WhiteboardFollowStage />
+              ) : mode === 'screen' ? (
+                <ScreenFollowStage />
+              ) : activeResource.type === 'slides' ? (
                 <SlidesStage resource={activeResource} />
               ) : activeResource.type === 'image' ? (
                 <ImageStage resource={activeResource} />
+              ) : activeResource.type === 'link' ? (
+                <LinkFollowStage resource={activeResource} />
               ) : (
                 <PdfStage resource={activeResource} page={page} />
               )}
@@ -336,6 +452,25 @@ function StudentLiveStagePage() {
           </button>
         </div>
       </div>
+
+      {roomState?.status === 'ended' ? (
+        <div className="live-overlay-enter fixed inset-0 z-40 grid place-items-center bg-[#0B1220]/80 px-4 backdrop-blur-sm">
+          <div className="live-sheet-enter w-full max-w-[420px] rounded-[16px] border border-white/10 bg-[#101828] p-5 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#6CE9A6]">Class ended</p>
+            <h2 className="mt-2 text-[20px] font-semibold">The live session has finished.</h2>
+            <p className="mt-1 text-[11px] leading-5 text-[#98A2B3]">
+              Shared materials remain available from the class page.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/student/classes/' + item.id)}
+              className="focus-ring mt-5 h-10 w-full rounded-control bg-brand text-[11px] font-semibold text-white hover:bg-brand-strong"
+            >
+              Return to class
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <QuestionSheet
         open={questionsOpen}
