@@ -18,6 +18,8 @@ import { libraryData } from '../data/libraryData'
 import { getLibraryResources } from '../lib/localLibrary'
 import { getLatestClassSession, saveClassSession } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
+import { getAuthSession } from '../lib/localAuth'
+import { endTeachingSession } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const participantSeed = [
@@ -897,11 +899,15 @@ function LiveTeachingPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  const session = getAuthSession()
   const item = resolveClassWorkspace(classId)
   const lowBandwidthAuto = useMemo(() => getPreferences('teacher').live.lowBandwidthAuto, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const baseResources = useMemo(() => buildResources(item), [item])
-  const libraryResources = useMemo(() => getLibraryResources(libraryData.resources), [])
+  const libraryResources = useMemo(
+    () => getLibraryResources(libraryData.resources, session?.userId),
+    [session?.userId],
+  )
 
   const preparedIds = location.state?.resources?.length ? location.state.resources : baseResources.map((resource) => resource.id)
   const preparedResources = baseResources.filter((resource) => preparedIds.includes(resource.id))
@@ -1089,6 +1095,7 @@ function LiveTeachingPage() {
     }
 
     saveClassSession(session)
+    endTeachingSession(getAuthSession()?.userId, item.id)
 
     navigate('/classes/' + item.id + '/live/summary', {
       replace: true,
