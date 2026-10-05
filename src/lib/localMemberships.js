@@ -74,6 +74,7 @@ function normalizeMembership(item) {
     role: item.role || 'student',
     studentId: userId,
     studentName: userName,
+    name: userName,
     initials: item.initials || initialsFromName(userName),
   }
 }
@@ -96,8 +97,17 @@ function readMemberships() {
 
   const legacy = readRaw(LEGACY_STORAGE_KEY) || []
   const migrated = legacy.map(normalizeMembership).filter(Boolean)
+  const createdOwners = getCreatedClasses().map((item) => ({
+    id: 'membership-' + item.id + '-' + (item.ownerUserId || 'teacher-suresh'),
+    classId: item.id,
+    classCode: normalizeJoinCode(item.joinCode),
+    userId: item.ownerUserId || 'teacher-suresh',
+    userName: item.ownerUserId ? '' : 'Suresh Adhikari',
+    role: 'owner',
+    method: item.ownerUserId ? 'Class creator' : 'Legacy class creator',
+  }))
   const keyed = new Map()
-  ;[...seededMemberships, ...migrated].forEach((item) => keyed.set(item.classId + ':' + item.userId, item))
+  ;[...seededMemberships, ...createdOwners, ...migrated].forEach((item) => keyed.set(item.classId + ':' + item.userId, normalizeMembership(item)))
   const initial = [...keyed.values()]
   writeMemberships(initial, false)
   return initial
