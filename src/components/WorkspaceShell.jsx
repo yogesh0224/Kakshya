@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Home,
   Layers3,
+  FileText,
   Library,
   LogOut,
   Plus,
@@ -14,13 +15,6 @@ import BrandMark from './BrandMark'
 import { getAuthSession, logout } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 
-const navItems = [
-  { label: 'Home', icon: Home, to: '/app', end: true },
-  { label: 'Teaching', icon: Layers3, to: '/classes' },
-  { label: 'Learning', icon: BookOpen, to: '/student/classes' },
-  { label: 'Library', icon: Library, to: '/library' },
-  { label: 'Settings', icon: Settings, to: '/settings/profile' },
-]
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -33,6 +27,20 @@ function initialsFromName(name) {
 }
 
 function WorkspaceSidebar() {
+  const session = getAuthSession()
+  const teachingCount = getTeachingClassIds(session?.userId).length
+  const learningCount = getLearningClassIds(session?.userId).length
+  const navItems = [
+    { label: 'Home', icon: Home, to: '/app', end: true },
+    ...(teachingCount ? [{ label: 'Teaching', icon: Layers3, to: '/classes' }] : []),
+    ...(learningCount ? [{ label: 'Learning', icon: BookOpen, to: '/student/classes' }] : []),
+    ...(learningCount ? [{ label: 'Materials', icon: FileText, to: '/materials' }] : []),
+    ...(teachingCount ? [{ label: 'Library', icon: Library, to: '/library' }] : []),
+    ...(!teachingCount ? [{ label: 'Teaching', icon: Layers3, to: '/classes' }] : []),
+    ...(!learningCount ? [{ label: 'Learning', icon: BookOpen, to: '/student/classes' }] : []),
+    { label: 'Settings', icon: Settings, to: '/settings/profile' },
+  ]
+
   return (
     <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
       <div className="flex h-[64px] items-center px-6">
