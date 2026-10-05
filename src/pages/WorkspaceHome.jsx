@@ -467,11 +467,13 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
 
 function WorkspaceHome() {
   const session = getAuthSession()
-  const teaching = getTeachingClassIds(session?.userId).map(resolveClass).filter(Boolean)
-  const learning = getLearningClassIds(session?.userId).map(resolveClass).filter(Boolean)
-  const focus = chooseFocus(teaching, learning)
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
+  const teaching = teachingEnabled
+    ? getTeachingClassIds(session?.userId).map(resolveClass).filter(Boolean)
+    : []
+  const learning = getLearningClassIds(session?.userId).map(resolveClass).filter(Boolean)
+  const focus = chooseFocus(teaching, learning)
   const creationAvailable = canCreateClass(session?.userId)
 
   const primaryMode = teaching.length > 0 ? 'teaching' : 'learning'
