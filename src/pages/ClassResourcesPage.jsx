@@ -92,7 +92,7 @@ function ResourceArtwork({ type, large = false }) {
   return (
     <div className={frame + ' overflow-hidden rounded-[9px] border border-line ' + (slide ? 'bg-[#FFF7F2]' : 'bg-[#FFF8F7]')}>
       <div className={large ? 'mx-auto mt-7 w-[74%] rounded-[8px] border border-line bg-white p-5 shadow-sm' : 'm-2 rounded-[6px] border border-line bg-white p-1.5'}>
-        <div className={'text-[8px] font-semibold ' + (slide ? 'text-[#E0561B]' : 'text-ink')}>
+        <div className={'text-[10.5px] font-semibold ' + (slide ? 'text-[#E0561B]' : 'text-ink')}>
           {slide ? '2.3 Normalization' : 'Database Notes'}
         </div>
         <div className="mt-2 h-1.5 w-4/5 rounded-full bg-line" />
@@ -112,7 +112,7 @@ function VisibilityBadge({ item }) {
   const [Icon, className] = config[item.visibility] || config['class-visible']
 
   return (
-    <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[9.5px] font-semibold ' + className}>
+    <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ' + className}>
       <Icon size={12} strokeWidth={1.9} aria-hidden="true" />
       {item.visibilityLabel}
     </span>
@@ -136,7 +136,7 @@ function ResourceRow({ item, selected, onSelect }) {
         <span className="mt-0.5 block text-[10px] text-muted">{item.meta}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-2">
           <VisibilityBadge item={item} />
-          <span className="text-[9.5px] text-muted">{item.lastUsed}</span>
+          <span className="text-[10.5px] text-muted">{item.lastUsed}</span>
         </span>
       </span>
 
@@ -186,7 +186,7 @@ function PreviewPanel({ item }) {
       <div className="mt-4">
         <p className="text-[10.5px] font-semibold text-ink">Visibility</p>
         <div className="mt-2"><VisibilityBadge item={item} /></div>
-        <p className="mt-2 text-[9.8px] leading-[15px] text-muted">
+        <p className="mt-2 text-[10.5px] leading-[15px] text-muted">
           {item.visibility === 'teacher-private'
             ? 'Only you can see this resource until you change its visibility.'
             : item.visibility === 'present-only'
@@ -299,7 +299,7 @@ function ClassResourcesPage() {
                 ))
               ) : (
                 <div className="rounded-row border border-dashed border-line-strong bg-subtle px-5 py-10 text-center">
-                  <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
+                  <FileText size={24} strokeWidth={1.7} className="app-page-enter mx-auto text-muted" aria-hidden="true" />
                   <p className="mt-2 text-[12px] font-semibold text-ink">No resources match this view.</p>
                   <p className="mt-1 text-[10.5px] text-muted">Try another file type or search term.</p>
                 </div>
