@@ -26,6 +26,7 @@ import { getLatestClassSession, saveClassSession } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { endTeachingSession } from '../lib/localTeachingAccess'
+import { endLiveRoom, publishLiveRoomState } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 const participantSeed = [
@@ -967,6 +968,27 @@ function LiveTeachingPage() {
     (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
   )
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      publishLiveRoomState(item.id, {
+        status: 'live',
+        mode,
+        resource: activeResource
+          ? {
+              id: activeResource.id,
+              name: activeResource.name,
+              kind: activeResource.kind,
+              total: activeResource.total,
+            }
+          : null,
+        page,
+        annotations: currentStrokes,
+      })
+    }, 45)
+
+    return () => window.clearTimeout(timer)
+  }, [item.id, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, currentStrokes])
+
   function addStroke(stroke) {
     setAnnotations((current) => ({
       ...current,
@@ -1103,6 +1125,7 @@ function LiveTeachingPage() {
     }
 
     saveClassSession(session)
+    endLiveRoom(item.id)
     endTeachingSession(getAuthSession()?.userId, item.id)
 
     navigate('/classes/' + item.id + '/live/summary', {
