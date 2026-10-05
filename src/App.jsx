@@ -35,7 +35,7 @@ import {
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
-import { canCreateClass, hasTeachingAccess } from './lib/localTeachingAccess'
+import { canCreateClass, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
 function RequireAuth({ children }) {
   const location = useLocation()
@@ -62,6 +62,15 @@ function RequireClassCreationAccess({ children }) {
 
   if (!session) return <Navigate to="/auth/login" replace />
   if (!canCreateClass(session.userId)) return <Navigate to="/teach" replace />
+
+  return children
+}
+
+function RequireLiveTeachingAccess({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!canStartTeachingSession(session.userId)) return <Navigate to="/teach" replace />
 
   return children
 }
@@ -111,16 +120,16 @@ function App() {
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
         <Route path="/classes" element={<RequireAuth><UnifiedClassesPage /></RequireAuth>} />
-        <Route path="/teaching/classes" element={<RequireAuth><ClassesPage /></RequireAuth>} />
+        <Route path="/teaching/classes" element={<RequireAuth><RequireTeachingEntitlement><ClassesPage /></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/new" element={<RequireAuth><RequireClassCreationAccess><CreateClassPage /></RequireClassCreationAccess></RequireAuth>} />
-        <Route path="/classes/:classId" element={<RequireAuth><RequireTeachingClassAccess><ClassOverviewPage /></RequireTeachingClassAccess></RequireAuth>} />
-        <Route path="/classes/:classId/resources" element={<RequireAuth><RequireTeachingClassAccess><ClassResourcesPage /></RequireTeachingClassAccess></RequireAuth>} />
-        <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireAuth>} />
-        <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingClassAccess><ClassAssignmentsPage /></RequireTeachingClassAccess></RequireAuth>} />
+        <Route path="/classes/:classId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassOverviewPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/resources" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassResourcesPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassAssignmentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/library" element={<RequireAuth><RequireTeachingEntitlement><LibraryPage /></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/start" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/live" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireAuth>} />
+        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingAccess></RequireAuth>} />
+        <Route path="/classes/:classId/live" element={<RequireAuth><RequireLiveTeachingAccess><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireLiveTeachingAccess></RequireAuth>} />
+        <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />
