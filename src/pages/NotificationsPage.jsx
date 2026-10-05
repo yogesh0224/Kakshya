@@ -66,7 +66,7 @@ function NotificationsPage({ role = 'account' }) {
   }
 
   const content = (
-    <div className="mx-auto max-w-[900px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
+    <div className="app-page-enter mx-auto max-w-[900px] px-4 pb-8 pt-5 sm:px-5 lg:px-7 lg:pt-7">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[10.5px] font-medium text-muted">Updates that need attention</p>
@@ -78,7 +78,7 @@ function NotificationsPage({ role = 'account' }) {
           type="button"
           onClick={markAll}
           disabled={!unreadCount}
-          className="focus-ring inline-flex h-9 items-center justify-center gap-2 rounded-control border border-line bg-surface px-3 text-[9.8px] font-semibold text-brand shadow-panel hover:bg-subtle disabled:cursor-not-allowed disabled:text-muted disabled:shadow-none"
+          className="focus-ring inline-flex h-9 items-center justify-center gap-2 rounded-control border border-line bg-surface px-3 text-[10.5px] font-semibold text-brand shadow-panel hover:bg-subtle disabled:cursor-not-allowed disabled:text-muted disabled:shadow-none"
         >
           <CheckCheck size={14} strokeWidth={1.9} aria-hidden="true" />
           Mark all read
@@ -96,7 +96,7 @@ function NotificationsPage({ role = 'account' }) {
             onClick={() => setFilter(id)}
             aria-pressed={filter === id}
             className={
-              'focus-ring h-8 rounded-full border px-3 text-[9.5px] font-semibold ' +
+              'focus-ring h-8 rounded-full border px-3 text-[10.5px] font-semibold ' +
               (filter === id
                 ? 'border-brand bg-brand-soft text-brand'
                 : 'border-line bg-surface text-muted hover:bg-subtle')
@@ -135,7 +135,7 @@ function NotificationsPage({ role = 'account' }) {
                       {item.unread ? <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" aria-label="Unread" /> : null}
                     </span>
                     <span className="mt-1 block text-[9.3px] leading-[14px] text-muted">{item.detail}</span>
-                    <span className="mt-1.5 block text-[8.5px] text-muted">{item.time}</span>
+                    <span className="mt-1.5 block text-[10.5px] text-muted">{item.time}</span>
                   </span>
                 </button>
               )
@@ -145,7 +145,7 @@ function NotificationsPage({ role = 'account' }) {
           <div className="px-5 py-10 text-center">
             <CheckCheck size={22} strokeWidth={1.7} className="mx-auto text-success" aria-hidden="true" />
             <p className="mt-2 text-[10.5px] font-semibold text-ink">{filter === 'unread' ? 'You’re all caught up' : 'No notifications yet'}</p>
-            <p className="mt-1 text-[9px] text-muted">{filter === 'unread' ? 'New unread updates will appear here.' : 'Class, resource and assignment updates will appear here.'}</p>
+            <p className="mt-1 text-[10.5px] text-muted">{filter === 'unread' ? 'New unread updates will appear here.' : 'Class, resource and assignment updates will appear here.'}</p>
           </div>
         )}
       </section>
