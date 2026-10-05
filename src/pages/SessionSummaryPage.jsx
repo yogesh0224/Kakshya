@@ -5,8 +5,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import AppShell from '../components/AppShell'
-import { teacherHome } from '../data/teacherHome'
+import WorkspaceShell from '../components/WorkspaceShell'
 import { getLatestClassSession } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
@@ -35,8 +34,8 @@ function SessionSummaryPage() {
   }
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
-      <div className="mx-auto max-w-[1040px] px-4 pb-8 pt-6 sm:px-5 lg:px-6">
+    <WorkspaceShell>
+      <div className="app-page-enter mx-auto max-w-[1040px] px-4 pb-8 pt-6 sm:px-5 lg:px-6">
         <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
           <div className="flex items-start gap-3">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-success-soft text-success">
@@ -103,7 +102,7 @@ function SessionSummaryPage() {
           </div>
         </section>
       </div>
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 
