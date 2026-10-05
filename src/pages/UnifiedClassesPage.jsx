@@ -47,14 +47,14 @@ function UnifiedClassesPage() {
     const teaching = teachingEnabled
       ? getTeachingClassIds(session?.userId)
           .map((classId) => resolveTeachingClass(classId))
+          .filter(Boolean)
+          .map((item) => ({
+            item,
+            role: 'teaching',
+            href: '/classes/' + item.id,
+            context: item.context || item.subject || 'Teaching class',
+          }))
       : []
-.filter(Boolean)
-      .map((item) => ({
-        item,
-        role: 'teaching',
-        href: '/classes/' + item.id,
-        context: item.context || item.subject || 'Teaching class',
-      }))
 
     const learning = getLearningClassIds(session?.userId)
       .map((classId) => getStudentClass(classId))
