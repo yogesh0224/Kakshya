@@ -146,11 +146,21 @@ function ClassResourcesPage() {
   const { classId } = useParams()
   const item = resolveClassWorkspace(classId)
   const resources = item.resources?.length
-    ? fallbackResources.map((preset) => {
-        const source = item.resources.find((resource) => resource.id === preset.id)
-        return source ? { ...preset, ...source, meta: preset.meta } : preset
+    ? item.resources.map((source) => {
+        const preset = fallbackResources.find((resource) => resource.id === source.id)
+        return preset
+          ? { ...preset, ...source, meta: preset.meta }
+          : {
+              ...source,
+              meta: source.meta || source.type?.toUpperCase() || 'Resource',
+              visibility: source.visibility || 'class-visible',
+              visibilityLabel: source.visibilityLabel || 'Shared with class',
+              lastUsed: source.lastUsed || 'Not presented yet',
+            }
       })
-    : fallbackResources
+    : item.id === 'dbms-tuition'
+      ? fallbackResources
+      : []
 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -191,7 +201,7 @@ function ClassResourcesPage() {
             className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
           >
             <FileText size={15.5} strokeWidth={1.8} />
-            Add from My Library
+            Open My Library
           </Link>
         </div>
 
