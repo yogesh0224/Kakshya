@@ -12,12 +12,14 @@ import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getAuthSession } from '../lib/localAuth'
 import {
+  canCreateClass,
   getTeachingAccess,
   getTeachingAccessStatusLabel,
+  hasTeachingAccess,
   requestTeachingAccess,
 } from '../lib/localTeachingAccess'
 
-function StatusCard({ access }) {
+function StatusCard({ access, teachingEnabled, creationAvailable }) {
   const status = access.status
 
   if (status === 'requested') {
@@ -47,21 +49,38 @@ function StatusCard({ access }) {
             <GraduationCap size={19} strokeWidth={1.9} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-ink">Your teaching trial is active</p>
+            <p className="text-[12px] font-semibold text-ink">
+              {teachingEnabled ? 'Your teaching trial is active' : 'Your teaching trial has ended'}
+            </p>
             <p className="mt-1 text-[10.8px] leading-5 text-muted">
-              Use the trial to run the real Kakshya loop: create a class, bring learners in,
-              prepare resources and teach live.
+              {teachingEnabled
+                ? 'Use the trial to run the real Kakshya loop: create a class, bring learners in, prepare resources and teach live.'
+                : 'Your learning access is unchanged. The Kakshya team can coordinate the next teaching plan with you.'}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
-                <Plus size={14.5} strokeWidth={2} />
-                Create class
-              </Link>
-              <Link to="/library" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle">
-                <Library size={14.5} strokeWidth={1.8} />
-                Open My Library
-              </Link>
+              {creationAvailable ? (
+                <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
+                  <Plus size={14.5} strokeWidth={2} />
+                  Create trial class
+                </Link>
+              ) : teachingEnabled ? (
+                <Link to="/classes?view=teaching" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
+                  <GraduationCap size={14.5} strokeWidth={1.8} />
+                  Open teaching class
+                </Link>
+              ) : null}
+              {teachingEnabled ? (
+                <Link to="/library" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle">
+                  <Library size={14.5} strokeWidth={1.8} />
+                  Open My Library
+                </Link>
+              ) : null}
             </div>
+            {teachingEnabled && !creationAvailable ? (
+              <p className="mt-3 text-[9.8px] leading-4 text-muted">
+                Your trial class allowance is already in use. Continue testing the existing class before moving to an ongoing plan.
+              </p>
+            ) : null}
           </div>
         </div>
       </div>
@@ -114,6 +133,8 @@ function TeachingAccessPage() {
   const session = getAuthSession()
   const initialAccess = useMemo(() => getTeachingAccess(session?.userId), [session?.userId])
   const [access, setAccess] = useState(initialAccess)
+  const teachingEnabled = hasTeachingAccess(session?.userId)
+  const creationAvailable = canCreateClass(session?.userId)
   const [teachingContext, setTeachingContext] = useState('')
   const [subjects, setSubjects] = useState('')
   const [studentCount, setStudentCount] = useState('')
@@ -167,7 +188,7 @@ function TeachingAccessPage() {
 
         {access.status !== 'none' ? (
           <div className="mt-5">
-            <StatusCard access={access} />
+            <StatusCard access={access} teachingEnabled={teachingEnabled} creationAvailable={creationAvailable} />
           </div>
         ) : null}
 
