@@ -103,7 +103,7 @@ function WorkspaceTopbar() {
       </div>
 
       <div className="hidden lg:block">
-        <p className="text-[11px] font-medium text-muted">Workspace</p>
+        <p className="text-[12px] font-medium text-muted">Workspace</p>
       </div>
 
       <div className="ml-auto flex items-center gap-2">
@@ -149,12 +149,12 @@ function WorkspaceTopbar() {
             aria-label={'Open account menu for ' + (session?.name || 'account')}
             className="focus-ring flex items-center gap-2 rounded-full"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-live-chrome text-[12px] font-semibold text-white">
               {initials}
             </span>
             <div className="hidden text-left md:block">
               <p className="max-w-[150px] truncate text-[12px] font-semibold leading-4 text-ink">{session?.name}</p>
-              <p className="text-[11px] leading-4 text-muted">Kakshya account</p>
+              <p className="text-[12px] leading-4 text-muted">Kakshya account</p>
             </div>
             <ChevronDown size={14} className="hidden text-muted sm:block" aria-hidden="true" />
           </button>
@@ -163,12 +163,12 @@ function WorkspaceTopbar() {
             <div className="absolute right-0 top-[46px] z-50 w-[220px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
               <div className="border-b border-line px-2.5 py-2">
                 <p className="truncate text-[12px] font-semibold text-ink">{session?.name}</p>
-                <p className="mt-0.5 truncate text-[11px] text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
+                <p className="mt-0.5 truncate text-[12px] text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
               </div>
               <Link
                 to="/teach"
                 onClick={() => setAccountOpen(false)}
-                className="focus-ring mt-1 flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[11.5px] font-medium text-[#42516A] hover:bg-subtle"
+                className="focus-ring mt-1 flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[12px] font-medium text-[#42516A] hover:bg-subtle"
               >
                 <GraduationCap size={14} strokeWidth={1.8} aria-hidden="true" />
                 Teaching access
@@ -176,7 +176,7 @@ function WorkspaceTopbar() {
               <Link
                 to="/settings/profile"
                 onClick={() => setAccountOpen(false)}
-                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[11.5px] font-medium text-[#42516A] hover:bg-subtle"
+                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[12px] font-medium text-[#42516A] hover:bg-subtle"
               >
                 <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
                 Account settings
@@ -184,7 +184,7 @@ function WorkspaceTopbar() {
               <button
                 type="button"
                 onClick={signOut}
-                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[11.5px] font-medium text-danger hover:bg-danger-soft"
+                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[12px] font-medium text-danger hover:bg-danger-soft"
               >
                 <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
                 Sign out
