@@ -488,12 +488,12 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[75] grid place-items-center bg-black/60 px-4">
+    <div className="live-overlay-enter fixed inset-0 z-[75] grid place-items-center bg-black/60 px-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="live-add-resource-title"
-        className="w-full max-w-[520px] rounded-[14px] border border-white/10 bg-[#101828] p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
+        className="live-sheet-enter w-full max-w-[520px] rounded-[14px] border border-white/10 bg-[#101828] p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
       >
         <p className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
         <h2 id="live-add-resource-title" className="mt-1 text-[18px] font-semibold">Add from Library</h2>
@@ -848,8 +848,8 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCance
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
+    <div className="live-overlay-enter fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
         <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
         <p className="mt-1 text-[10.5px] leading-4 text-muted">Students will leave the live room. You’ll review the session summary before returning to the class.</p>
@@ -1112,7 +1112,7 @@ function LiveTeachingPage() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#0B1220]">
+    <div className="live-room-enter flex h-screen overflow-hidden bg-[#0B1220]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <LiveTopBar
           item={item}
