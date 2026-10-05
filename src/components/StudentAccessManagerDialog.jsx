@@ -151,7 +151,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
           </div>
 
           <p className="mt-4 text-[10.5px] leading-[15px] text-muted">
-            These credential controls apply only to a teacher-provisioned managed account. Normal Kakshya accounts manage their own credentials. Production must store password hashes and enforce this boundary on the backend.
+            These controls apply only to a managed learner account created for class access. Personal Kakshya accounts manage their own sign-in.
           </p>
         </div>
       </section>
