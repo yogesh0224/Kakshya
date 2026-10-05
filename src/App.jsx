@@ -12,7 +12,6 @@ import LibraryPage from './pages/LibraryPage'
 import LivePreflightPage from './pages/LivePreflightPage'
 import LiveTeachingPage from './pages/LiveTeachingPage'
 import SessionSummaryPage from './pages/SessionSummaryPage'
-import StudentHome from './pages/StudentHome'
 import StudentClassesPage from './pages/StudentClassesPage'
 import StudentClassPage from './pages/StudentClassPage'
 import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
@@ -105,7 +104,7 @@ function App() {
         <Route path="/settings/preferences" element={<RequireAuth><SettingsPage role="teacher" section="preferences" /></RequireAuth>} />
         <Route path="/settings/language" element={<RequireAuth><SettingsPage role="teacher" section="language" /></RequireAuth>} />
 
-        <Route path="/student" element={<RequireAuth><StudentHome /></RequireAuth>} />
+        <Route path="/student" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
         <Route path="/student/classes/:classId" element={<RequireAuth><RequireStudentClassAccess><StudentClassPage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/classes/:classId/join" element={<RequireAuth><RequireStudentClassAccess><StudentLiveJoinPage /></RequireStudentClassAccess></RequireAuth>} />
