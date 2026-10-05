@@ -64,12 +64,12 @@ function JoinClassPage() {
   function join(event) {
     event.preventDefault()
 
-    if (authSession?.role !== 'student') return
+    if (!authSession?.userId) return
 
     const result = requestClassJoin({
       code,
-      studentName: authSession.name,
-      studentId: authSession.userId,
+      userName: authSession.name,
+      userId: authSession.userId,
       method: cameFromInviteLink ? 'Invite link' : 'Class code',
     })
 
@@ -92,7 +92,7 @@ function JoinClassPage() {
         role="student"
         title="Request sent"
         subtitle="Your teacher will approve access to this class."
-        backTo="/student/classes"
+        backTo="/app"
         backLabel="Classes"
       >
         <ClassSummary classItem={classItem} />
@@ -106,41 +106,40 @@ function JoinClassPage() {
         </div>
 
         <Link
-          to="/student/classes"
+          to="/app"
           className="auth-secondary focus-ring mt-4 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/30 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
         >
-          Back to my classes
+          Back to workspace
         </Link>
       </AuthShell>
     )
   }
 
   if (step === 'confirm' && classItem) {
-    if (authSession?.role !== 'student') {
+    if (!authSession?.userId) {
       const returnPath = '/join/' + normalizeJoinCode(classItem.joinCode || classItem.classCode)
 
       return (
         <AuthShell
-          role="student"
           title="Sign in to continue"
-          subtitle="Use the student credentials provided by your teacher."
+          subtitle="Use your Kakshya account, then request access to this class."
           backTo="/join"
           backLabel="Back"
         >
           <ClassSummary classItem={classItem} />
 
           <Link
-            to="/auth/student/login"
+            to="/auth/login"
             state={{ from: returnPath }}
             className="auth-primary focus-ring mt-5 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand px-4 text-[15px] font-semibold text-white hover:bg-brand-strong"
           >
-            Student sign in
+            Sign in
             <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
           </Link>
 
           <div className="auth-state-enter mt-4 flex items-start gap-2.5 rounded-[10px] bg-[#F4F8FF] px-3.5 py-3.5 text-[12.5px] leading-5 text-[#42516A]">
             <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-            <p>If your teacher has already added you, use the username and temporary password they gave you.</p>
+            <p>One account can join this class and still create or teach other classes.</p>
           </div>
         </AuthShell>
       )
@@ -148,9 +147,8 @@ function JoinClassPage() {
 
     return (
       <AuthShell
-        role="student"
         title="Request class access"
-        subtitle="Your teacher must approve access before the class appears in your workspace."
+        subtitle="The class owner or teacher must approve access before it appears in your learning list."
         backTo="/join"
         backLabel="Back"
       >
@@ -185,7 +183,7 @@ function JoinClassPage() {
     <AuthShell
       role="student"
       title="Join a class"
-      subtitle="Enter a class code, then sign in with your teacher-provided student credentials."
+      subtitle="Enter a class code. Sign in with your Kakshya account if access needs approval."
       backTo="/auth"
       backLabel="Back"
     >
@@ -255,12 +253,12 @@ function JoinClassPage() {
 
       <div className="auth-state-enter mt-4 flex items-start gap-2.5 rounded-[10px] bg-[#F4F8FF] px-3.5 py-3.5 text-[12.5px] leading-5 text-[#42516A]">
         <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-        <p>Teacher-added students are already enrolled. In that case, simply sign in to see the class.</p>
+        <p>If you already have access, signing in will take you straight to the class.</p>
       </div>
 
       <p className="mt-6 text-center text-[13px] text-muted">
-        Already have student credentials?{' '}
-        <Link to="/auth/student/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
+        Already have a Kakshya account?{' '}
+        <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
           Sign in
         </Link>
       </p>
