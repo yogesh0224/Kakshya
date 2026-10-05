@@ -11,11 +11,10 @@ import {
   X,
 } from 'lucide-react'
 import { useParams } from 'react-router-dom'
-import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import StudentCredentialDialog from '../components/StudentCredentialDialog'
 import StudentAccessManagerDialog from '../components/StudentAccessManagerDialog'
-import { teacherHome } from '../data/teacherHome'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import {
   enrollStudentAccount,
@@ -208,7 +207,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
           ))
         ) : (
           <div className="py-6 text-center">
-            <span className="mx-auto grid h-9 w-9 place-items-center rounded-full bg-success-soft text-success">
+            <span className="app-page-enter mx-auto grid h-9 w-9 place-items-center rounded-full bg-success-soft text-success">
               <Check size={17} strokeWidth={2} aria-hidden="true" />
             </span>
             <p className="mt-2 text-[11px] font-semibold text-ink">No pending requests</p>
@@ -378,7 +377,7 @@ function ClassStudentsPage() {
   }
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
+    <WorkspaceShell>
       <ClassWorkspaceHeader item={{ ...item, students: roster.length }} />
 
       <div className="mx-auto max-w-[1500px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
@@ -487,7 +486,7 @@ function ClassStudentsPage() {
         onClose={() => setManageStudent(null)}
         onChanged={handleAccountChanged}
       />
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 
