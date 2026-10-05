@@ -182,14 +182,12 @@ html[data-reduced-motion='true'] *::after {
 
 .auth-typewriter-title {
   font-family:
-    'IBM Plex Mono',
-    'Cascadia Mono',
-    'SFMono-Regular',
-    Consolas,
-    'Liberation Mono',
-    monospace;
-  font-variant-ligatures: none;
-  letter-spacing: -0.045em;
+    'Manrope',
+    'Noto Sans Devanagari',
+    ui-sans-serif,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.04em;
   text-wrap: balance;
 }
 
