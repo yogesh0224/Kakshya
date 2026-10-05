@@ -51,18 +51,18 @@ function SharedMaterialsPage() {
       <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[14px] font-medium leading-4 text-muted">Learning</p>
+            <p className="text-[12px] font-medium leading-4 text-muted">Learning</p>
             <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
               Materials
             </h1>
-            <p className="mt-0.5 text-[14px] leading-5 text-muted">
+            <p className="mt-0.5 text-[13.5px] leading-5 text-muted">
               Everything shared with you, across your classes.
             </p>
           </div>
 
           <Link
             to="/join"
-            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[14px] font-semibold text-white hover:bg-brand-strong"
+            className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
           >
             <BookOpen size={15.5} strokeWidth={1.8} />
             Join another class
@@ -76,7 +76,7 @@ function SharedMaterialsPage() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search materials or classes"
-              className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[14px] text-ink placeholder:text-muted"
+              className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink placeholder:text-muted"
             />
           </label>
         </div>
@@ -131,7 +131,7 @@ function SharedMaterialsPage() {
           ) : (
             <div className="px-5 py-10 text-center">
               <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-              <p className="mt-2 text-[14px] font-semibold text-ink">
+              <p className="mt-2 text-[12px] font-semibold text-ink">
                 {materials.length ? 'No materials match your search' : 'No shared materials yet'}
               </p>
               <p className="mx-auto mt-1 max-w-[360px] text-[12px] leading-5 text-muted">
