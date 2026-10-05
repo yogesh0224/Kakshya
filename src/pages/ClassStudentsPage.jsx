@@ -102,10 +102,10 @@ function InvitePanel({ item, onAddStudent }) {
             <span className="text-[14px] font-semibold">#</span>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[12.5px] font-medium text-muted">Class code</span>
+            <span className="block text-[12px] font-medium text-muted">Class code</span>
             <span className="mt-0.5 block text-[17px] font-semibold tracking-[0.08em] text-ink">{item.classCode}</span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand">
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand">
             {copied === 'code' ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.8} />}
             {copied === 'code' ? 'Copied' : 'Copy'}
           </span>
@@ -120,12 +120,12 @@ function InvitePanel({ item, onAddStudent }) {
             <Link2 size={16} strokeWidth={1.8} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[12.5px] font-medium text-muted">Invite link</span>
+            <span className="block text-[12px] font-medium text-muted">Invite link</span>
             <span className="mt-1 block truncate text-[12px] font-medium text-[#42516A]">
               {joinLink.replace(/^https?:\/\//, '')}
             </span>
           </span>
-          <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand">
+          <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand">
             {copied === 'link' ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.8} />}
             {copied === 'link' ? 'Copied' : 'Copy'}
           </span>
@@ -141,12 +141,12 @@ function PendingRequests({ requests, onApprove, onDecline }) {
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <h3 className="text-[14px] font-semibold text-ink">Join requests</h3>
-          <p className="mt-0.5 text-[12.5px] text-muted">
+          <p className="mt-0.5 text-[12px] text-muted">
             {requests.length ? requests.length + ' waiting' : 'Nothing waiting'}
           </p>
         </div>
         {requests.length ? (
-          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-danger-soft px-2 text-[12.5px] font-semibold text-danger">
+          <span className="grid h-7 min-w-7 place-items-center rounded-full bg-danger-soft px-2 text-[12px] font-semibold text-danger">
             {requests.length}
           </span>
         ) : null}
@@ -160,7 +160,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <Avatar initials={request.initials} index={index} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[12.5px] font-semibold text-ink">{request.name}</p>
-                  <p className="mt-0.5 text-[12.5px] text-muted">{request.method} · {request.requestedLabel || 'Recently'}</p>
+                  <p className="mt-0.5 text-[12px] text-muted">{request.method} · {request.requestedLabel || 'Recently'}</p>
                 </div>
               </div>
 
@@ -168,7 +168,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onApprove(request)}
-                  className="focus-ring inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control bg-brand text-[12.5px] font-semibold text-white hover:bg-brand-strong"
+                  className="focus-ring inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control bg-brand text-[12px] font-semibold text-white hover:bg-brand-strong"
                 >
                   <Check size={13} strokeWidth={2} />
                   Approve
@@ -176,7 +176,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onDecline(request.id)}
-                  className="focus-ring inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line text-[12.5px] font-semibold text-[#526077] hover:bg-subtle"
+                  className="focus-ring inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line text-[12px] font-semibold text-[#526077] hover:bg-subtle"
                 >
                   <X size={13} strokeWidth={2} />
                   Decline
@@ -204,7 +204,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
         <Avatar initials={student.initials} index={index} />
         <div className="min-w-0">
           <p className="truncate text-[12.5px] font-semibold text-ink">{student.name}</p>
-          <p className="mt-0.5 truncate text-[12.5px] text-muted">
+          <p className="mt-0.5 truncate text-[12px] text-muted">
             {student.username ? '@' + student.username + ' · ' : ''}{student.method}
           </p>
         </div>
@@ -217,7 +217,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 
       <div className="ml-[48px] sm:ml-0">
         <span className={
-          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-semibold ' +
+          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ' +
           (student.status === 'Paused' ? 'bg-[#F2F4F7] text-muted' : 'bg-success-soft text-success-strong')
         }>
           <span className={'h-1.5 w-1.5 rounded-full ' + (student.status === 'Paused' ? 'bg-muted' : 'bg-success')} />
@@ -244,7 +244,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
                 onManage(student)
                 setMenuId('')
               }}
-              className="focus-ring flex w-full items-center gap-2 rounded-[7px] px-3 py-2 text-left text-[12.5px] font-semibold text-brand hover:bg-brand-soft"
+              className="focus-ring flex w-full items-center gap-2 rounded-[7px] px-3 py-2 text-left text-[12px] font-semibold text-brand hover:bg-brand-soft"
             >
               <KeyRound size={13.5} strokeWidth={1.8} />
               Manage sign-in
@@ -256,7 +256,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
               onRemove(student.id)
               setMenuId('')
             }}
-            className="focus-ring w-full rounded-[7px] px-3 py-2 text-left text-[12.5px] font-semibold text-danger hover:bg-danger-soft"
+            className="focus-ring w-full rounded-[7px] px-3 py-2 text-left text-[12px] font-semibold text-danger hover:bg-danger-soft"
           >
             Remove from class
           </button>
@@ -402,7 +402,7 @@ function ClassStudentsPage() {
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-[14px] font-semibold text-ink">Roster</h3>
-                <p className="mt-0.5 text-[12.5px] text-muted">{roster.length} enrolled</p>
+                <p className="mt-0.5 text-[12px] text-muted">{roster.length} enrolled</p>
               </div>
 
               <label className="relative w-full sm:w-[280px]">
