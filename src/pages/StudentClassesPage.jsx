@@ -86,7 +86,7 @@ function StudentClassesPage() {
                       </p>
                       <Link
                         to={'/student/classes/' + item.id + '/resources'}
-                        className="focus-ring mt-1 flex items-center gap-1.5 rounded-[5px] text-[11px] font-semibold text-brand hover:underline"
+                        className="focus-ring mt-1 flex items-center gap-1.5 rounded-[5px] text-[12px] font-semibold text-brand hover:underline"
                       >
                         <FileText size={12.5} strokeWidth={1.8} />
                         {resources.length} {resources.length === 1 ? 'material' : 'materials'}
