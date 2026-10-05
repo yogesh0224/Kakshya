@@ -14,7 +14,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import { getAuthSession, logout } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
-import { getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
+import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -88,6 +88,7 @@ function WorkspaceTopbar() {
   const learningCount = getLearningClassIds(session?.userId).length
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
+  const creationAvailable = canCreateClass(session?.userId)
   const learningFirst = learningCount > 0 && teachingCount === 0
 
   function signOut() {
@@ -110,31 +111,33 @@ function WorkspaceTopbar() {
 
       <div className="ml-auto flex items-center gap-2">
         <Link
-          to={teachingEnabled && !learningFirst ? '/join' : teachingEnabled ? '/classes/new' : '/teach'}
+          to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control border border-line bg-surface px-3 text-[11px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
         >
-          {teachingEnabled
+          {creationAvailable
             ? learningFirst
               ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
               : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
             : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
-          {teachingEnabled
+          {creationAvailable
             ? learningFirst
               ? 'Create class'
               : 'Join class'
             : teachingAccess.status === 'requested'
               ? 'Teaching request'
-              : 'Teach on Kakshya'}
+              : teachingEnabled
+                ? 'Teaching access'
+                : 'Teach on Kakshya'}
         </Link>
 
         <Link
-          to={learningFirst || !teachingEnabled ? '/join' : '/classes/new'}
+          to={creationAvailable && !learningFirst ? '/classes/new' : '/join'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-control bg-brand px-3 text-[11px] font-semibold text-white shadow-[0_4px_12px_rgba(21,94,239,0.14)] hover:bg-brand-strong sm:inline-flex"
         >
-          {learningFirst || !teachingEnabled
-            ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-            : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
-          {learningFirst || !teachingEnabled ? 'Join class' : 'Create class'}
+          {creationAvailable && !learningFirst
+            ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
+            : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />}
+          {creationAvailable && !learningFirst ? 'Create class' : 'Join class'}
         </Link>
 
         <span className="hidden h-5 w-px bg-line sm:block" />
