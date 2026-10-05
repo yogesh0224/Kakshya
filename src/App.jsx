@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 import WorkspaceHome from './pages/WorkspaceHome'
+import SharedMaterialsPage from './pages/SharedMaterialsPage'
 import ClassesPage from './pages/ClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
 import ClassOverviewPage from './pages/ClassOverviewPage'
@@ -87,6 +88,7 @@ function App() {
 
         <Route path="/" element={<PublicLandingPage />} />
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
+        <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/classes" element={<RequireAuth><ClassesPage /></RequireAuth>} />
         <Route path="/classes/new" element={<RequireAuth><CreateClassPage /></RequireAuth>} />
         <Route path="/classes/:classId" element={<RequireAuth><RequireTeachingClassAccess><ClassOverviewPage /></RequireTeachingClassAccess></RequireAuth>} />
