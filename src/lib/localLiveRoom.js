@@ -21,10 +21,12 @@ export function getLiveRoomState(classId) {
 export function publishLiveRoomState(classId, state) {
   if (typeof window === 'undefined' || !classId) return null
 
+  const current = getLiveRoomState(classId) || {}
   const next = {
+    ...current,
     ...state,
     classId,
-    status: state?.status || 'live',
+    status: state?.status || current.status || 'live',
     updatedAt: new Date().toISOString(),
   }
 
@@ -68,4 +70,56 @@ export function subscribeToLiveRoomState(classId, callback) {
     window.removeEventListener(EVENT_NAME, handleLocal)
     window.removeEventListener('storage', handleStorage)
   }
+}
+
+
+export function updateLiveParticipantSignal(classId, participantId, patch) {
+  if (!classId || !participantId) return null
+  const current = getLiveRoomState(classId) || {}
+  const participantSignals = current.participantSignals || {}
+
+  return publishLiveRoomState(classId, {
+    participantSignals: {
+      ...participantSignals,
+      [participantId]: {
+        ...(participantSignals[participantId] || {}),
+        ...patch,
+        id: participantId,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+  })
+}
+
+export function addLiveQuestion(classId, question) {
+  if (!classId || !question?.id || !question?.text) return null
+  const current = getLiveRoomState(classId) || {}
+  const questions = Array.isArray(current.questions) ? current.questions : []
+
+  if (questions.some((item) => item.id === question.id)) return current
+
+  return publishLiveRoomState(classId, {
+    questions: [
+      ...questions,
+      {
+        ...question,
+        answered: false,
+        createdAt: question.createdAt || new Date().toISOString(),
+      },
+    ],
+  })
+}
+
+export function resolveLiveQuestion(classId, questionId) {
+  if (!classId || !questionId) return null
+  const current = getLiveRoomState(classId) || {}
+  const questions = Array.isArray(current.questions) ? current.questions : []
+
+  return publishLiveRoomState(classId, {
+    questions: questions.map((question) =>
+      question.id === questionId
+        ? { ...question, answered: true, answeredAt: new Date().toISOString() }
+        : question,
+    ),
+  })
 }
