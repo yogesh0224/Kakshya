@@ -14,9 +14,8 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
-import { teacherHome } from '../data/teacherHome'
 import { generateJoinCode, saveCreatedClass } from '../lib/localClasses'
 import { getAuthSession } from '../lib/localAuth'
 import { upsertClassMembership } from '../lib/localMemberships'
@@ -349,8 +348,8 @@ function CreateClassPage() {
   }
 
   return (
-    <AppShell teacher={teacherHome.teacher} dateLabel={teacherHome.topBarDate}>
-      <div className="mx-auto max-w-[1500px] px-4 pb-6 pt-4 sm:px-5 lg:px-6 xl:px-7">
+    <WorkspaceShell>
+      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pb-6 pt-4 sm:px-5 lg:px-6 xl:px-7">
         <PageHeader />
 
         <div className="mt-4 grid gap-3.5 xl:grid-cols-[minmax(0,1.12fr)_minmax(340px,.88fr)] xl:items-start">
@@ -507,7 +506,7 @@ function CreateClassPage() {
           </div>
         </div>
       </div>
-    </AppShell>
+    </WorkspaceShell>
   )
 }
 
