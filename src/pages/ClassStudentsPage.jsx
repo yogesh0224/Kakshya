@@ -306,9 +306,18 @@ function ClassStudentsPage() {
       .filter((membership) => membership.role === 'student')
       .map(membershipToRoster)
 
+  const initialMembershipCount = useMemo(
+    () => getMembershipsForClass(item.id).filter((membership) => membership.role === 'student').length,
+    [item.id],
+  )
+  const seededRoster = useMemo(
+    () => rosterSeed.slice(0, Math.max(item.students - initialMembershipCount, 0)),
+    [item.id, item.students, initialMembershipCount],
+  )
+
   const [query, setQuery] = useState('')
   const [roster, setRoster] = useState(() =>
-    mergeRoster(rosterSeed.slice(0, Math.max(item.students, 0)), memberships()),
+    mergeRoster(seededRoster, memberships()),
   )
   const [requests, setRequests] = useState(() => getJoinRequestsForClass(item.id))
   const [menuId, setMenuId] = useState('')
@@ -317,16 +326,13 @@ function ClassStudentsPage() {
 
   useEffect(() => {
     function syncMemberships() {
-      setRoster((current) => {
-        const seeded = current.filter((student) => !student.membershipId)
-        return mergeRoster(seeded, memberships())
-      })
+      setRoster(() => mergeRoster(seededRoster, memberships()))
       setRequests(getJoinRequestsForClass(item.id))
     }
 
     syncMemberships()
     return subscribeToMembershipChanges(syncMemberships)
-  }, [item.id])
+  }, [item.id, seededRoster])
 
   const filteredRoster = useMemo(() => {
     const term = query.trim().toLowerCase()
