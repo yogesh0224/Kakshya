@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import AppShell from '../components/AppShell'
+import WorkspaceShell from '../components/WorkspaceShell'
 import StudentShell from '../components/StudentShell'
 import { studentExperience } from '../data/studentExperience'
 import { teacherHome } from '../data/teacherHome'
@@ -29,7 +30,7 @@ const iconMap = {
   announcement: Bell,
 }
 
-function NotificationsPage({ role = 'teacher' }) {
+function NotificationsPage({ role = 'account' }) {
   const navigate = useNavigate()
   const [filter, setFilter] = useState('all')
   const [items, setItems] = useState(() => getNotifications(role))
@@ -150,6 +151,10 @@ function NotificationsPage({ role = 'teacher' }) {
       </section>
     </div>
   )
+
+  if (role === 'account') {
+    return <WorkspaceShell>{content}</WorkspaceShell>
+  }
 
   if (role === 'student') {
     return (
