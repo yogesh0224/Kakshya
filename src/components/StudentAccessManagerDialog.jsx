@@ -91,7 +91,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
 
             <div className="mt-3 flex items-center justify-between gap-3 rounded-[9px] bg-white px-3.5 py-3">
               <div>
-                <p className="text-[9px] font-semibold uppercase tracking-[0.05em] text-muted">Username</p>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted">Username</p>
                 <p className="mt-1 text-[14px] font-semibold text-ink">{account.username}</p>
               </div>
               <button type="button" onClick={() => copy(account.username, 'username')} className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[10px] font-semibold text-brand hover:bg-brand-soft">
@@ -103,7 +103,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
             {newPassword ? (
               <div className="auth-state-enter mt-2.5 flex items-center justify-between gap-3 rounded-[9px] border border-attention/20 bg-attention-soft/60 px-3.5 py-3">
                 <div>
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.05em] text-attention-strong">New temporary password</p>
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-attention-strong">New temporary password</p>
                   <p className="mt-1 font-mono text-[14px] font-semibold tracking-[0.03em] text-ink">{newPassword}</p>
                 </div>
                 <button type="button" onClick={() => copy(newPassword, 'password')} className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[10px] font-semibold text-brand hover:bg-white">
@@ -150,7 +150,7 @@ function StudentAccessManagerDialog({ open, account, classItem, onClose, onChang
             </button>
           </div>
 
-          <p className="mt-4 text-[9.5px] leading-[15px] text-muted">
+          <p className="mt-4 text-[10.5px] leading-[15px] text-muted">
             These credential controls apply only to a teacher-provisioned managed account. Normal Kakshya accounts manage their own credentials. Production must store password hashes and enforce this boundary on the backend.
           </p>
         </div>
