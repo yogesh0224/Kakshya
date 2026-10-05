@@ -168,7 +168,7 @@ function ProfileSettings({ role }) {
           </span>
           <div>
             <h2 className="text-[11px] font-semibold text-ink">Account & session</h2>
-            <p className="mt-1 text-[10.5px] leading-[14px] text-muted">This browser is the current prototype session.</p>
+            <p className="mt-1 text-[10.5px] leading-[14px] text-muted">You’re signed in on this browser.</p>
 
             {email ? (
               <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-attention-soft px-2 py-1 text-[10.5px] font-semibold text-attention-strong">
@@ -182,7 +182,7 @@ function ProfileSettings({ role }) {
             ) : null}
 
             <p className="mt-3 text-[10.5px] leading-[14px] text-muted">
-              Password changes, session revocation and account deletion need the real authentication service before they can be safely enabled.
+              Password changes, session revocation and account deletion are not available during the current pilot.
             </p>
           </div>
         </div>
