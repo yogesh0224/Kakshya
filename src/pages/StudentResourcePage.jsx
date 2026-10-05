@@ -24,7 +24,7 @@ function ResourcePreview({ resource }) {
   if (resource.type === 'image') {
     return (
       <div className="relative mx-auto h-[300px] max-w-[580px] rounded-[8px] bg-white p-6 shadow-sm">
-        <p className="text-[8px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
+        <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
         <h2 className="mt-1 text-[18px] font-semibold text-ink">ER Diagram</h2>
         <div className="absolute left-[12%] top-[35%] w-[28%] rounded-[7px] border border-brand/30 bg-brand-soft p-3 text-center text-[10px] font-semibold text-ink">STUDENT</div>
         <div className="absolute right-[12%] top-[35%] w-[28%] rounded-[7px] border border-brand/30 bg-brand-soft p-3 text-center text-[10px] font-semibold text-ink">COURSE</div>
@@ -41,7 +41,7 @@ function ResourcePreview({ resource }) {
         <div className="flex h-full">
           <div className="w-2 bg-[#F05B2B]" />
           <div className="p-6">
-            <p className="text-[8px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Teaching Slides</p>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Teaching Slides</p>
             <h2 className="mt-2 text-[20px] font-semibold text-ink">Normalization</h2>
             <p className="mt-2 text-[10.5px] leading-[15px] text-muted">This slide deck is used by your teacher during class.</p>
           </div>
@@ -52,7 +52,7 @@ function ResourcePreview({ resource }) {
 
   return (
     <div className="mx-auto min-h-[360px] w-full max-w-[620px] rounded-[8px] bg-white px-6 py-7 shadow-sm">
-      <p className="text-[8px] font-medium uppercase tracking-[0.08em] text-muted">Study material</p>
+      <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">Study material</p>
       <h2 className="mt-2 text-[20px] font-semibold text-ink">Database Notes</h2>
       <p className="mt-3 text-[10px] leading-[17px] text-[#475467]">
         Normalization organizes attributes and relationships so a database avoids unnecessary duplication while preserving meaningful dependencies.
