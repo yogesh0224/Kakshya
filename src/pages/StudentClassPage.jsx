@@ -106,7 +106,7 @@ function StudentClassPage() {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[11px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                    <span className="mt-0.5 block text-[9.8px] text-muted">{resource.meta} · {resource.status}</span>
+                    <span className="mt-0.5 block text-[10.5px] text-muted">{resource.meta} · {resource.status}</span>
                   </span>
                   {resource.access === 'downloadable'
                     ? <Download size={15} strokeWidth={1.8} className="shrink-0 text-muted" />
