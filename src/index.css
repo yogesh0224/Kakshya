@@ -165,7 +165,7 @@ html[data-reduced-motion='true'] *::after {
 
 .auth-surface {
   transform-origin: 50% 18%;
-  animation: auth-surface-arrive 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: auth-surface-arrive 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .auth-panel-enter {
@@ -173,7 +173,7 @@ html[data-reduced-motion='true'] *::after {
 }
 
 .auth-back {
-  animation: auth-item-arrive 340ms 70ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: auth-item-arrive 300ms 40ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .auth-title {
@@ -217,16 +217,16 @@ html[data-reduced-motion='true'] *::after {
 
 .auth-subtitle {
   opacity: 0;
-  animation: auth-item-arrive 420ms 760ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: auth-item-arrive 320ms 150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .auth-content {
   opacity: 0;
-  animation: auth-content-arrive 440ms 835ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: auth-content-arrive 340ms 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .auth-language {
-  animation: auth-item-arrive 340ms 80ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: auth-item-arrive 300ms 50ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .auth-form-stagger > *,
@@ -237,32 +237,32 @@ html[data-reduced-motion='true'] *::after {
 
 .auth-form-stagger > *:nth-child(1),
 .auth-sequence > *:nth-child(1) {
-  animation-delay: 880ms;
+  animation-delay: 240ms;
 }
 
 .auth-form-stagger > *:nth-child(2),
 .auth-sequence > *:nth-child(2) {
-  animation-delay: 925ms;
+  animation-delay: 275ms;
 }
 
 .auth-form-stagger > *:nth-child(3),
 .auth-sequence > *:nth-child(3) {
-  animation-delay: 970ms;
+  animation-delay: 310ms;
 }
 
 .auth-form-stagger > *:nth-child(4),
 .auth-sequence > *:nth-child(4) {
-  animation-delay: 1015ms;
+  animation-delay: 345ms;
 }
 
 .auth-form-stagger > *:nth-child(5),
 .auth-sequence > *:nth-child(5) {
-  animation-delay: 1060ms;
+  animation-delay: 380ms;
 }
 
 .auth-form-stagger > *:nth-child(6),
 .auth-sequence > *:nth-child(6) {
-  animation-delay: 1105ms;
+  animation-delay: 415ms;
 }
 
 .auth-state-enter {
@@ -412,7 +412,7 @@ html[data-reduced-motion='true'] *::after {
 }
 
 .auth-divider {
-  animation: auth-item-arrive 340ms 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: auth-item-arrive 300ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes auth-surface-arrive {
