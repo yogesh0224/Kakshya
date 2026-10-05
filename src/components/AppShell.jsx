@@ -172,11 +172,11 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
 function AppShell({ teacher, dateLabel, children }) {
   const navigate = useNavigate()
   const session = getAuthSession()
-  const { language, localeSettings, setLanguage, t } = useLocale('teacher')
+  const { language, localeSettings, setLanguage, t } = useLocale('account')
   const [searchOpen, setSearchOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('teacher'))
-  const [profile, setProfile] = useState(() => getUserProfile('teacher'))
+  const [profile, setProfile] = useState(() => getUserProfile('account'))
 
   useEffect(() => {
     function handleShortcut(event) {
@@ -191,7 +191,7 @@ function AppShell({ teacher, dateLabel, children }) {
       setUnreadCount(getUnreadNotificationCount('teacher'))
     })
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
-      if (!event.detail?.role || event.detail.role === 'teacher') {
+      if (!event.detail?.role || event.detail.role === 'account') {
         setProfile(getUserProfile('teacher'))
         setUnreadCount(getUnreadNotificationCount('teacher'))
       }
