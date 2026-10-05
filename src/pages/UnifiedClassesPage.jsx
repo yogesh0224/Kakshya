@@ -151,7 +151,7 @@ function UnifiedClassesPage() {
                   }
                 >
                   {label}
-                  <span className="ml-1.5 text-[9px] font-medium text-muted">{counts[key]}</span>
+                  <span className="ml-1.5 text-[10.5px] font-medium text-muted">{counts[key]}</span>
                 </button>
               ))}
             </div>
@@ -199,7 +199,7 @@ function UnifiedClassesPage() {
 
                     <div className="ml-[52px] min-w-0 sm:ml-0">
                       <p className="truncate text-[10.5px] font-medium text-[#42516A]">{classStateLabel(item)}</p>
-                      <p className="mt-0.5 truncate text-[9.8px] text-muted">
+                      <p className="mt-0.5 truncate text-[10.5px] text-muted">
                         {teaching
                           ? (item.students || 0) + ' students'
                           : 'Materials and live access'}
