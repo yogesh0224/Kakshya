@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Clock3,
-  CreditCard,
   GraduationCap,
   Library,
   Plus,
@@ -21,137 +21,61 @@ import {
   requestTeachingAccess,
 } from '../lib/localTeachingAccess'
 
-function StatusCard({ access, teachingEnabled, creationAvailable, liveAvailable }) {
-  const status = access.status
+const steps = [
+  {
+    title: 'Send a request',
+    detail: 'Tell us what you teach and who you usually teach.',
+  },
+  {
+    title: 'Talk with our team',
+    detail: 'We confirm the teaching setup and help you get ready.',
+  },
+  {
+    title: 'Teach 2 live classes free',
+    detail: 'Try one real class with your learners before paying.',
+  },
+  {
+    title: 'Choose a teaching plan',
+    detail: 'Continue teaching after the trial with an active plan.',
+  },
+]
 
-  if (status === 'requested') {
-    return (
-      <div className="rounded-panel border border-attention/25 bg-attention-soft/45 p-5">
-        <div className="flex items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-white text-attention shadow-sm">
-            <Clock3 size={19} strokeWidth={1.9} />
-          </span>
-          <div>
-            <p className="text-[12px] font-semibold text-attention-strong">Teaching request under review</p>
-            <p className="mt-1 max-w-[620px] text-[10.8px] leading-5 text-[#6B5B2B]">
-              This request does not unlock teacher tools. The Kakshya team will coordinate with you,
-              verify your teaching context and explicitly activate a teacher profile before any class can be created or started.
-            </p>
-          </div>
-        </div>
+function ProcessTimeline() {
+  return (
+    <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+      <div className="flex items-center gap-2">
+        <GraduationCap size={17} strokeWidth={1.8} className="text-brand" />
+        <h2 className="text-[13.5px] font-semibold text-ink">How it works</h2>
       </div>
-    )
-  }
 
-  if (status === 'trial') {
-    return (
-      <div className="rounded-panel border border-brand/20 bg-brand-soft/45 p-5">
-        <div className="flex items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-white text-brand shadow-sm">
-            <GraduationCap size={19} strokeWidth={1.9} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-ink">
-              {teachingEnabled ? 'Your teaching trial is active' : 'Your teaching trial has ended'}
-            </p>
-            <p className="mt-1 text-[10.8px] leading-5 text-muted">
-              {teachingEnabled
-                ? 'Your verified teacher profile is in a controlled free trial. You can create one trial class and run up to ' + Number(access.limits?.liveSessions || 2) + ' live teaching sessions.'
-                : 'Your learning access is unchanged. The Kakshya team can coordinate subscription activation if you want to continue teaching.'}
-            </p>
-            {teachingEnabled ? (
-              <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-brand/15 bg-white px-3 py-1.5 text-[9.8px] font-semibold text-[#42516A]">
-                <Clock3 size={13} strokeWidth={1.8} />
-                {Math.max(0, Number(access.limits?.liveSessions || 2) - Number(access.usage?.liveSessionsStarted || 0))} free live session{Math.max(0, Number(access.limits?.liveSessions || 2) - Number(access.usage?.liveSessionsStarted || 0)) === 1 ? '' : 's'} remaining
-              </div>
+      <div className="mt-4">
+        {steps.map((step, index) => (
+          <div key={step.title} className="relative flex gap-3 pb-4 last:pb-0">
+            {index < steps.length - 1 ? (
+              <span className="absolute left-[13px] top-7 h-[calc(100%-16px)] w-px bg-line" />
             ) : null}
-            <div className="mt-4 flex flex-wrap gap-2">
-              {creationAvailable ? (
-                <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
-                  <Plus size={14.5} strokeWidth={2} />
-                  Create trial class
-                </Link>
-              ) : teachingEnabled ? (
-                <Link to="/classes?view=teaching" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
-                  <GraduationCap size={14.5} strokeWidth={1.8} />
-                  Open teaching class
-                </Link>
-              ) : null}
-              {teachingEnabled ? (
-                <Link to="/library" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle">
-                  <Library size={14.5} strokeWidth={1.8} />
-                  Open My Library
-                </Link>
-              ) : null}
-            </div>
-            {teachingEnabled && !creationAvailable ? (
-              <p className="mt-3 text-[9.8px] leading-4 text-muted">
-                Your trial class allowance is already in use. Continue with that class during the trial.
-              </p>
-            ) : null}
-            {teachingEnabled && !liveAvailable ? (
-              <div className="mt-3 rounded-row border border-attention/20 bg-attention-soft/50 p-3">
-                <p className="text-[10px] font-semibold text-attention-strong">Free live sessions completed</p>
-                <p className="mt-1 text-[9.8px] leading-4 text-[#6B5B2B]">
-                  Continued live teaching now requires subscription activation by the Kakshya team.
-                </p>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  if (status === 'approved') {
-    return (
-      <div className="rounded-panel border border-success/25 bg-success-soft/45 p-5">
-        <div className="flex items-start gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-white text-success shadow-sm">
-            <CheckCircle2 size={19} strokeWidth={1.9} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-ink">Verified teacher profile · subscription active</p>
-            <p className="mt-1 text-[10.8px] leading-5 text-muted">
-              The Kakshya team has verified your teacher profile and your teaching subscription is active. You can create classes, own reusable resources and teach where your class role allows it.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
-                <Plus size={14.5} strokeWidth={2} />
-                Create class
-              </Link>
-              <Link to="/library" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle">
-                <Library size={14.5} strokeWidth={1.8} />
-                My Library
-              </Link>
+            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">
+              {index + 1}
+            </span>
+            <div className="pt-0.5">
+              <p className="text-[11px] font-semibold text-ink">{step.title}</p>
+              <p className="mt-0.5 text-[10px] leading-4 text-muted">{step.detail}</p>
             </div>
           </div>
-        </div>
+        ))}
       </div>
-    )
-  }
 
-  if (status === 'suspended') {
-    return (
-      <div className="rounded-panel border border-danger/20 bg-danger-soft/55 p-5">
-        <p className="text-[12px] font-semibold text-danger">Teaching access is currently paused</p>
-        <p className="mt-1 text-[10.8px] leading-5 text-[#7A3641]">
-          Existing learning access is unaffected. Contact the Kakshya team before creating or running new teaching spaces.
+      <div className="mt-5 rounded-row bg-success-soft/50 p-3.5">
+        <p className="text-[10.5px] font-semibold text-ink">Your learning account stays unchanged.</p>
+        <p className="mt-1 text-[9.8px] leading-4 text-muted">
+          You can keep joining classes, opening shared materials and attending live sessions at every stage.
         </p>
       </div>
-    )
-  }
-
-  return null
+    </section>
+  )
 }
 
-function TeachingAccessPage() {
-  const session = getAuthSession()
-  const initialAccess = useMemo(() => getTeachingAccess(session?.userId), [session?.userId])
-  const [access, setAccess] = useState(initialAccess)
-  const teachingEnabled = hasTeachingAccess(session?.userId)
-  const creationAvailable = canCreateClass(session?.userId)
-  const liveAvailable = canStartTeachingSession(session?.userId)
+function RequestForm({ session, onRequested }) {
   const [teachingContext, setTeachingContext] = useState('')
   const [subjects, setSubjects] = useState('')
   const [studentCount, setStudentCount] = useState('')
@@ -179,22 +103,242 @@ function TeachingAccessPage() {
       return
     }
 
-    setAccess(result.access)
+    onRequested(result.access)
   }
 
-  const canApply = access.status === 'none'
+  return (
+    <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+      <div>
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-brand">Teacher onboarding</p>
+        <h2 className="mt-1 text-[17px] font-semibold tracking-[-0.02em] text-ink">Tell us about your teaching</h2>
+        <p className="mt-1 text-[10.8px] leading-5 text-muted">
+          This starts a conversation with the Kakshya team. It does not unlock teacher tools automatically.
+        </p>
+      </div>
+
+      <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
+        <label className="block">
+          <span className="text-[10.5px] font-semibold text-ink">Teaching context *</span>
+          <select
+            value={teachingContext}
+            onChange={(event) => setTeachingContext(event.target.value)}
+            className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line bg-white px-3 text-[11px] text-ink"
+          >
+            <option value="">Choose one</option>
+            <option value="School / college">School / college</option>
+            <option value="Tuition / coaching">Tuition / coaching</option>
+            <option value="Independent tutor">Independent tutor</option>
+            <option value="Peer / study group">Peer / study group</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="text-[10.5px] font-semibold text-ink">What do you teach? *</span>
+          <input
+            value={subjects}
+            onChange={(event) => setSubjects(event.target.value)}
+            placeholder="e.g. DBMS, Mathematics, JavaScript"
+            className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line px-3 text-[11px] text-ink placeholder:text-muted"
+          />
+        </label>
+
+        <label className="block">
+          <span className="text-[10.5px] font-semibold text-ink">Typical learner count</span>
+          <input
+            value={studentCount}
+            onChange={(event) => setStudentCount(event.target.value)}
+            placeholder="e.g. 12"
+            className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line px-3 text-[11px] text-ink placeholder:text-muted"
+          />
+        </label>
+
+        <label className="block">
+          <span className="text-[10.5px] font-semibold text-ink">Phone / contact</span>
+          <input
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+            placeholder="Optional"
+            className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line px-3 text-[11px] text-ink placeholder:text-muted"
+          />
+        </label>
+
+        <label className="block sm:col-span-2">
+          <span className="text-[10.5px] font-semibold text-ink">Anything useful for us to know?</span>
+          <textarea
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            rows={3}
+            placeholder="Optional"
+            className="focus-ring mt-1.5 w-full resize-none rounded-control border border-line px-3 py-2.5 text-[11px] text-ink placeholder:text-muted"
+          />
+        </label>
+
+        {error ? <p className="text-[10.5px] font-medium text-danger sm:col-span-2">{error}</p> : null}
+
+        <div className="sm:col-span-2">
+          <button
+            type="submit"
+            className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
+          >
+            Request teacher onboarding
+            <ArrowRight size={15} strokeWidth={2} />
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+function RequestedState() {
+  return (
+    <section className="rounded-panel border border-success/25 bg-surface p-6 shadow-panel">
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-success-soft text-success">
+          <CheckCircle2 size={21} strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-success-strong">Request received</p>
+          <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">We’ll coordinate the teaching trial with you.</h2>
+          <p className="mt-1 max-w-[650px] text-[10.8px] leading-5 text-muted">
+            We’ll use the details you shared to understand what you teach, your learner group and the best setup for your first class.
+            Your account remains a normal learning account until the Kakshya team activates your teacher profile.
+          </p>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link
+              to="/classes"
+              className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+            >
+              <BookOpen size={14.5} strokeWidth={1.8} />
+              Back to classes
+            </Link>
+            <Link
+              to="/app"
+              className="focus-ring inline-flex h-9 items-center rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle"
+            >
+              Go to home
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function TrialState({ access, creationAvailable, liveAvailable }) {
+  const maxSessions = Number(access.limits?.liveSessions || 2)
+  const usedSessions = Number(access.usage?.liveSessionsStarted || 0)
+  const remaining = Math.max(0, maxSessions - usedSessions)
+
+  return (
+    <section className="rounded-panel border border-brand/20 bg-surface p-5 shadow-panel">
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
+          <GraduationCap size={21} strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-brand">Verified teaching trial</p>
+          <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">
+            {liveAvailable ? 'Your free teaching trial is active.' : 'Your free live sessions are complete.'}
+          </h2>
+          <p className="mt-1 max-w-[650px] text-[10.8px] leading-5 text-muted">
+            {liveAvailable
+              ? 'Use your trial class with real learners. Kakshya will keep your learning classes available at the same time.'
+              : 'You can keep learning normally. Continued live teaching starts once the Kakshya team activates your teaching plan.'}
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-[#FBFCFE] px-3 text-[10px] font-semibold text-[#42516A]">
+              <Clock3 size={13.5} strokeWidth={1.8} />
+              {remaining} of {maxSessions} free live {remaining === 1 ? 'class' : 'classes'} remaining
+            </span>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {creationAvailable ? (
+              <Link
+                to="/classes/new"
+                className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+              >
+                <Plus size={14.5} strokeWidth={2} />
+                Create trial class
+              </Link>
+            ) : (
+              <Link
+                to="/classes?view=teaching"
+                className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
+              >
+                <GraduationCap size={14.5} strokeWidth={1.8} />
+                Open teaching class
+              </Link>
+            )}
+
+            <Link
+              to="/library"
+              className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle"
+            >
+              <Library size={14.5} strokeWidth={1.8} />
+              My Library
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function ApprovedState() {
+  return (
+    <section className="rounded-panel border border-success/25 bg-surface p-5 shadow-panel">
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-success-soft text-success">
+          <ShieldCheck size={21} strokeWidth={1.9} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-success-strong">Teaching plan active</p>
+          <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">Your teacher profile is active.</h2>
+          <p className="mt-1 max-w-[650px] text-[10.8px] leading-5 text-muted">
+            You can create teaching classes, manage your reusable Library and run live sessions in classes where you have a teaching role.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link to="/classes/new" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3.5 text-[10.5px] font-semibold text-white hover:bg-brand-strong">
+              <Plus size={14.5} strokeWidth={2} />
+              Create class
+            </Link>
+            <Link to="/library" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle">
+              <Library size={14.5} strokeWidth={1.8} />
+              My Library
+            </Link>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function TeachingAccessPage() {
+  const session = getAuthSession()
+  const initialAccess = useMemo(() => getTeachingAccess(session?.userId), [session?.userId])
+  const [access, setAccess] = useState(initialAccess)
+  const teachingEnabled = hasTeachingAccess(session?.userId)
+  const creationAvailable = canCreateClass(session?.userId)
+  const liveAvailable = canStartTeachingSession(session?.userId)
+
+  const status = access.status || 'none'
+  const canApply = status === 'none'
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[980px] px-4 pb-9 pt-4 sm:px-5 lg:px-6 xl:px-7">
-        <p className="text-[11.5px] font-medium leading-4 text-muted">Teaching access</p>
-        <div className="mt-0.5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mx-auto max-w-[1040px] px-4 pb-9 pt-5 sm:px-5 lg:px-6 xl:px-7">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
-              Teach on Kakshya
+            <p className="text-[11.5px] font-medium leading-4 text-muted">Teaching on Kakshya</p>
+            <h1 className="mt-0.5 text-[25px] font-semibold leading-[31px] tracking-[-0.035em] text-ink">
+              Want to teach with Kakshya?
             </h1>
-            <p className="mt-1 max-w-[680px] text-[12.5px] leading-5 text-muted">
-              Your Kakshya login stays the same. A teacher profile is created and activated only through coordination with the Kakshya team, while you can continue learning in other classes with this account.
+            <p className="mt-1 max-w-[650px] text-[12px] leading-5 text-muted">
+              We onboard teachers personally during the pilot so your first real class gets the right setup and support.
             </p>
           </div>
 
@@ -203,160 +347,55 @@ function TeachingAccessPage() {
           </span>
         </div>
 
-        {access.status !== 'none' ? (
+        {canApply ? (
+          <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(300px,.8fr)] lg:items-start">
+            <RequestForm session={session} onRequested={setAccess} />
+            <ProcessTimeline />
+          </div>
+        ) : null}
+
+        {status === 'requested' ? (
           <div className="mt-5">
-            <StatusCard
+            <RequestedState />
+          </div>
+        ) : null}
+
+        {status === 'trial' ? (
+          <div className="mt-5">
+            <TrialState
               access={access}
-              teachingEnabled={teachingEnabled}
               creationAvailable={creationAvailable}
-              liveAvailable={liveAvailable}
+              liveAvailable={liveAvailable && teachingEnabled}
             />
           </div>
         ) : null}
 
-        <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,.85fr)] lg:items-start">
-          <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
+        {status === 'approved' && teachingEnabled ? (
+          <div className="mt-5">
+            <ApprovedState />
+          </div>
+        ) : null}
+
+        {status === 'suspended' || (status === 'approved' && !teachingEnabled) ? (
+          <section className="mt-5 rounded-panel border border-attention/25 bg-surface p-5 shadow-panel">
             <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
-                <GraduationCap size={19} strokeWidth={1.8} />
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-attention-soft text-attention">
+                <Clock3 size={19} strokeWidth={1.9} />
               </span>
               <div>
-                <h2 className="text-[14px] font-semibold text-ink">How teaching access works</h2>
-                <p className="mt-1 text-[10.8px] leading-5 text-muted">
-                  During the pilot, teacher profiles are team-managed so real teaching spaces stay organized, supported and commercially clear.
+                <h2 className="text-[14px] font-semibold text-ink">Teaching is currently paused</h2>
+                <p className="mt-1 max-w-[640px] text-[10.8px] leading-5 text-muted">
+                  Your learning access is unchanged. The Kakshya team can help with the next teaching plan when you’re ready to continue.
                 </p>
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              {[
-                ['1', 'Request a conversation', 'Tell us what you teach and the kind of learners you work with.'],
-                ['2', 'Team verifies your teacher profile', 'Kakshya coordinates onboarding and explicitly activates teaching access.'],
-                ['3', 'Run the free trial', 'Use one trial class and up to two live teaching sessions with real learners.'],
-                ['4', 'Continue by subscription', 'After the trial, the team activates an ongoing teaching plan for continued classes and live sessions.'],
-              ].map(([number, title, detail]) => (
-                <div key={number} className="flex gap-3 rounded-row border border-line bg-[#FBFCFE] p-3.5">
-                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">{number}</span>
-                  <div>
-                    <p className="text-[11px] font-semibold text-ink">{title}</p>
-                    <p className="mt-0.5 text-[10px] leading-4 text-muted">{detail}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
-            <div className="flex items-center gap-2">
-              <ShieldCheck size={17} strokeWidth={1.8} className="text-success" />
-              <h2 className="text-[13.5px] font-semibold text-ink">Verified teacher profile</h2>
-            </div>
-
-            <div className="mt-4 space-y-3 text-[10.5px] leading-5 text-[#42516A]">
-              <p>• Create and own teaching classes only after team activation.</p>
-              <p>• Build a reusable personal teaching library.</p>
-              <p>• Invite learners and manage class access.</p>
-              <p>• Run live classes within trial or subscription limits.</p>
-            </div>
-
-            <div className="mt-4 flex items-start gap-2 rounded-row border border-line bg-[#FBFCFE] p-3.5">
-              <CreditCard size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" />
-              <div>
-                <p className="text-[10.5px] font-semibold text-ink">Subscription comes after the trial</p>
-                <p className="mt-1 text-[9.8px] leading-4 text-muted">
-                  The current prototype models subscription status but does not process payments yet.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 rounded-row bg-success-soft/50 p-3.5">
-              <p className="text-[10.5px] font-semibold text-ink">Learning never requires teaching access.</p>
-              <p className="mt-1 text-[9.8px] leading-4 text-muted">
-                Joining classes, opening shared materials and attending live sessions remain available to normal Kakshya accounts.
-              </p>
-            </div>
-          </section>
-        </div>
-
-        {canApply ? (
-          <section className="mt-4 rounded-panel border border-line bg-surface p-5 shadow-panel">
-            <div>
-              <h2 className="text-[14px] font-semibold text-ink">Request teacher onboarding</h2>
-              <p className="mt-1 text-[10.8px] leading-5 text-muted">
-                This only starts a conversation with the Kakshya team. It does not create a teacher profile or unlock Create Class.
-              </p>
-            </div>
-
-            <form onSubmit={submit} className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-[10.5px] font-semibold text-ink">Teaching context *</span>
-                <select
-                  value={teachingContext}
-                  onChange={(event) => setTeachingContext(event.target.value)}
-                  className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line bg-white px-3 text-[11px] text-ink"
+                <Link
+                  to="/classes"
+                  className="focus-ring mt-4 inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[10.5px] font-semibold text-[#42516A] hover:bg-subtle"
                 >
-                  <option value="">Choose one</option>
-                  <option value="School / college">School / college</option>
-                  <option value="Tuition / coaching">Tuition / coaching</option>
-                  <option value="Independent tutor">Independent tutor</option>
-                  <option value="Peer / study group">Peer / study group</option>
-                  <option value="Other">Other</option>
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="text-[10.5px] font-semibold text-ink">What do you teach? *</span>
-                <input
-                  value={subjects}
-                  onChange={(event) => setSubjects(event.target.value)}
-                  placeholder="e.g. DBMS, Mathematics, JavaScript"
-                  className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line px-3 text-[11px] text-ink placeholder:text-muted"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-[10.5px] font-semibold text-ink">Typical learner count</span>
-                <input
-                  value={studentCount}
-                  onChange={(event) => setStudentCount(event.target.value)}
-                  placeholder="e.g. 12"
-                  className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line px-3 text-[11px] text-ink placeholder:text-muted"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-[10.5px] font-semibold text-ink">Phone / contact</span>
-                <input
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  placeholder="Optional"
-                  className="focus-ring mt-1.5 h-10 w-full rounded-control border border-line px-3 text-[11px] text-ink placeholder:text-muted"
-                />
-              </label>
-
-              <label className="block sm:col-span-2">
-                <span className="text-[10.5px] font-semibold text-ink">Anything useful for the team to know?</span>
-                <textarea
-                  value={note}
-                  onChange={(event) => setNote(event.target.value)}
-                  rows={3}
-                  placeholder="Optional"
-                  className="focus-ring mt-1.5 w-full resize-none rounded-control border border-line px-3 py-2.5 text-[11px] text-ink placeholder:text-muted"
-                />
-              </label>
-
-              {error ? <p className="text-[10.5px] font-medium text-danger sm:col-span-2">{error}</p> : null}
-
-              <div className="sm:col-span-2">
-                <button
-                  type="submit"
-                  className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white hover:bg-brand-strong"
-                >
-                  Request teacher onboarding
-                  <ArrowRight size={15} strokeWidth={2} />
-                </button>
+                  <BookOpen size={14.5} strokeWidth={1.8} />
+                  Back to classes
+                </Link>
               </div>
-            </form>
+            </div>
           </section>
         ) : null}
       </div>
