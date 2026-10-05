@@ -29,13 +29,13 @@ function PdfStage({ resource, page }) {
     <div className="mx-auto w-full max-w-[760px] rounded-[7px] bg-white px-6 py-7 shadow-[0_18px_55px_rgba(16,24,40,0.18)] sm:px-10 sm:py-9">
       <p className="text-[11.5px] font-medium uppercase tracking-[0.08em] text-muted">Database Management Systems</p>
       <h2 className="mt-2 text-[21px] font-semibold tracking-[-0.03em] text-ink">2.3 Normalization</h2>
-      <p className="mt-2 text-[13px] leading-[18px] text-[#475467]">
+      <p className="mt-2 text-[12px] leading-[18px] text-[#475467]">
         Normalization organizes attributes and relationships so a database avoids unnecessary duplication while preserving meaningful dependencies.
       </p>
 
       <div className="mt-5 rounded-[9px] border border-brand/20 bg-brand-soft p-3.5">
-        <p className="text-[13px] font-semibold text-brand">Functional dependency</p>
-        <p className="mt-1 text-[13px] leading-[17px] text-[#34415B]">
+        <p className="text-[12px] font-semibold text-brand">Functional dependency</p>
+        <p className="mt-1 text-[12px] leading-[17px] text-[#34415B]">
           If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
         </p>
       </div>
@@ -69,18 +69,18 @@ function SlidesStage({ resource }) {
         <div className="flex flex-1 flex-col p-8 sm:p-10">
           <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
           <h2 className="mt-3 text-[24px] font-semibold tracking-[-0.03em] text-ink">Second Normal Form (2NF)</h2>
-          <p className="mt-2 max-w-[620px] text-[13px] leading-[18px] text-[#475467]">
+          <p className="mt-2 max-w-[620px] text-[12px] leading-[18px] text-[#475467]">
             A relation is in 2NF when it is already in 1NF and every non-key attribute depends on the whole candidate key.
           </p>
 
           <div className="mt-6 grid flex-1 grid-cols-[1fr_40px_1fr] items-center gap-3">
             <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-4">
-              <p className="text-[13px] font-semibold text-danger">Before</p>
+              <p className="text-[12px] font-semibold text-danger">Before</p>
               <p className="mt-2 text-[11.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
             </div>
             <div className="text-center text-[18px] text-muted">→</div>
             <div className="rounded-[10px] border border-success/20 bg-success-soft p-4">
-              <p className="text-[13px] font-semibold text-success-strong">After</p>
+              <p className="text-[12px] font-semibold text-success-strong">After</p>
               <p className="mt-2 text-[11.5px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
             </div>
           </div>
@@ -105,15 +105,15 @@ function ImageStage({ resource }) {
 
       <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
         <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[13px] font-semibold text-ink">STUDENT</p>
+          <p className="text-[12px] font-semibold text-ink">STUDENT</p>
           <p className="mt-1 text-[11.5px] text-muted">StudentID · Name · Email</p>
         </div>
         <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[13px] font-semibold text-ink">COURSE</p>
+          <p className="text-[12px] font-semibold text-ink">COURSE</p>
           <p className="mt-1 text-[11.5px] text-muted">CourseID · Title · Credit</p>
         </div>
         <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/30 bg-secondary-soft p-3 text-center">
-          <p className="text-[13px] font-semibold text-ink">ENROLLMENT</p>
+          <p className="text-[12px] font-semibold text-ink">ENROLLMENT</p>
           <p className="mt-1 text-[11.5px] text-muted">StudentID · CourseID · Grade</p>
         </div>
         <div className="absolute left-[33%] top-[22%] h-px w-[34%] bg-brand/30" />
@@ -241,7 +241,7 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
         <div className="mt-4 max-h-[230px] space-y-2 overflow-y-auto">
           {questions.length ? questions.map((question) => (
             <div key={question.id} className="rounded-row border border-line bg-[#FCFDFE] p-3">
-              <p className="text-[13px] leading-[17px] text-[#42516A]">{question.text}</p>
+              <p className="text-[12px] leading-[17px] text-[#42516A]">{question.text}</p>
               <p className="mt-1 flex items-center gap-2 text-[11.5px] text-muted">
                 <span>You · {question.time}</span>
                 {question.answered ? (
@@ -253,7 +253,7 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
             </div>
           )) : (
             <div className="rounded-row border border-dashed border-line px-3 py-6 text-center">
-              <p className="text-[13px] font-medium text-ink">No questions yet</p>
+              <p className="text-[12px] font-medium text-ink">No questions yet</p>
               <p className="mt-1 text-[11.5px] text-muted">Ask when you need clarification.</p>
             </div>
           )}
@@ -267,13 +267,13 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
               if (event.key === 'Enter') onAsk()
             }}
             placeholder="Type a question…"
-            className="focus-ring h-10 min-w-0 flex-1 rounded-control border border-line px-3 text-[13px] outline-none placeholder:text-muted"
+            className="focus-ring h-10 min-w-0 flex-1 rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
           />
           <button
             type="button"
             onClick={onAsk}
             disabled={!questionText.trim()}
-            className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[13px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Send size={14.5} strokeWidth={1.9} />
             Ask
@@ -436,7 +436,7 @@ function StudentLiveStagePage() {
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] pb-[78px]">
         <div className="flex min-h-[50px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold text-ink">{stageTitle}</p>
+            <p className="truncate text-[12px] font-semibold text-ink">{stageTitle}</p>
             <p className="mt-0.5 text-[11.5px] text-muted">{stageMeta}</p>
           </div>
 
@@ -527,13 +527,13 @@ function StudentLiveStagePage() {
           <div className="live-sheet-enter w-full max-w-[420px] rounded-[16px] border border-white/10 bg-[#101828] p-5 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
             <p className="text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[#6CE9A6]">Class ended</p>
             <h2 className="mt-2 text-[20px] font-semibold">The live session has finished.</h2>
-            <p className="mt-1 text-[13px] leading-5 text-[#98A2B3]">
+            <p className="mt-1 text-[12px] leading-5 text-[#98A2B3]">
               Shared materials remain available from the class page.
             </p>
             <button
               type="button"
               onClick={() => navigate('/student/classes/' + item.id)}
-              className="focus-ring mt-5 h-10 w-full rounded-control bg-brand text-[13px] font-semibold text-white hover:bg-brand-strong"
+              className="focus-ring mt-5 h-10 w-full rounded-control bg-brand text-[12px] font-semibold text-white hover:bg-brand-strong"
             >
               Return to class
             </button>
