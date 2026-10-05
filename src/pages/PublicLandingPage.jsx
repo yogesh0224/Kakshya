@@ -23,6 +23,7 @@ import {
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession } from '../lib/localAuth'
+import { getLearningClassIds } from '../lib/localMemberships'
 import { canCreateClass, hasTeachingAccess } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
@@ -461,7 +462,8 @@ function PublicLandingPage() {
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const creationAvailable = canCreateClass(session?.userId)
   const teacherHref = signedIn ? (creationAvailable ? '/classes/new' : '/teach') : '/auth/register'
-  const studentHref = '/join'
+  const hasLearningClasses = signedIn && getLearningClassIds(session?.userId).length > 0
+  const studentHref = hasLearningClasses ? '/classes?view=learning' : '/join'
 
   return (
     <div className="landing-v6">
@@ -501,7 +503,7 @@ function PublicLandingPage() {
                 </Link>
 
                 <Link to={studentHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
-                  {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
+                  {hasLearningClasses ? 'Open your classes' : 'Join a class'}
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
               </div>
@@ -579,7 +581,7 @@ function PublicLandingPage() {
               <h2>Join. Follow. Continue.</h2>
               <ActionGrid items={studentItems} />
               <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
-                {signedIn && session?.role === 'student' ? 'Open your classes' : 'Join your class'}
+                {hasLearningClasses ? 'Open your classes' : 'Join a class'}
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
