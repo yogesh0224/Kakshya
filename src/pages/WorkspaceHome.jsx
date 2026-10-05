@@ -7,6 +7,7 @@ import {
   Database,
   GraduationCap,
   Laptop,
+  Layers3,
   Library,
   Network,
   Plus,
