@@ -242,7 +242,14 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
           {questions.length ? questions.map((question) => (
             <div key={question.id} className="rounded-row border border-line bg-[#FCFDFE] p-3">
               <p className="text-[11px] leading-[17px] text-[#42516A]">{question.text}</p>
-              <p className="mt-1 text-[10.5px] text-muted">You · {question.time}</p>
+              <p className="mt-1 flex items-center gap-2 text-[10.5px] text-muted">
+                <span>You · {question.time}</span>
+                {question.answered ? (
+                  <span className="rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success-strong">Answered</span>
+                ) : (
+                  <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">Sent</span>
+                )}
+              </p>
             </div>
           )) : (
             <div className="rounded-row border border-dashed border-line px-3 py-6 text-center">
@@ -313,6 +320,30 @@ function StudentLiveStagePage() {
       handRaised,
     })
   }, [classId, session?.userId, session?.name, handRaised])
+
+  useEffect(() => {
+    if (!session?.userId) return
+
+    const signal = roomState?.participantSignals?.[session.userId]
+    if (typeof signal?.handRaised === 'boolean' && signal.handRaised !== handRaised) {
+      setHandRaised(signal.handRaised)
+    }
+
+    if (Array.isArray(roomState?.questions)) {
+      const mine = roomState.questions
+        .filter((question) => question.userId === session.userId)
+        .map((question) => ({
+          id: question.id,
+          text: question.text,
+          time: question.time || 'just now',
+          answered: Boolean(question.answered),
+        }))
+
+      setQuestions((current) =>
+        JSON.stringify(current) === JSON.stringify(mine) ? current : mine,
+      )
+    }
+  }, [roomState?.participantSignals, roomState?.questions, session?.userId, handRaised])
 
   const fallbackResource = useMemo(
     () => item.resources.find((resource) => resource.id === teacherStage.resourceId) || item.resources[0],
