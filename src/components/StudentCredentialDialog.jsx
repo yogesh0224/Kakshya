@@ -194,7 +194,7 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
               <div className="mt-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-3 rounded-[9px] bg-white px-3.5 py-3">
                   <div>
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.05em] text-muted">Username</p>
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted">Username</p>
                     <p className="mt-1 text-[14px] font-semibold text-ink">{result.credentials.username}</p>
                   </div>
                   <button
@@ -210,7 +210,7 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
                 {result.credentials.password ? (
                   <div className="flex items-center justify-between gap-3 rounded-[9px] bg-white px-3.5 py-3">
                     <div>
-                      <p className="text-[9px] font-semibold uppercase tracking-[0.05em] text-muted">Temporary password</p>
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-muted">Temporary password</p>
                       <p className="mt-1 font-mono text-[14px] font-semibold tracking-[0.03em] text-ink">{result.credentials.password}</p>
                     </div>
                     <button
@@ -313,7 +313,7 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
                       autoComplete="off"
                       className="focus-ring h-11 w-full rounded-control border border-line bg-white px-3.5 text-[12px] text-ink outline-none placeholder:text-muted"
                     />
-                    <span className="mt-1.5 block text-[9.5px] leading-[15px] text-muted">
+                    <span className="mt-1.5 block text-[10.5px] leading-[15px] text-muted">
                       Kakshya does not require a learner email to create class access.
                     </span>
                   </label>
@@ -360,9 +360,9 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[11px] font-semibold text-ink">{account.name}</span>
-                          <span className="mt-0.5 block truncate text-[9.5px] text-muted">@{account.username}</span>
+                          <span className="mt-0.5 block truncate text-[10.5px] text-muted">@{account.username}</span>
                         </span>
-                        <span className={'rounded-full px-2 py-1 text-[8.5px] font-semibold ' + (account.active === false ? 'bg-[#F2F4F7] text-muted' : 'bg-success-soft text-success-strong')}>
+                        <span className={'rounded-full px-2 py-1 text-[10.5px] font-semibold ' + (account.active === false ? 'bg-[#F2F4F7] text-muted' : 'bg-success-soft text-success-strong')}>
                           {account.active === false ? 'Paused' : 'Active'}
                         </span>
                       </button>
@@ -370,7 +370,7 @@ function StudentCredentialDialog({ open, classItem, existingNames = [], onClose,
                   ) : (
                     <div className="rounded-[10px] border border-dashed border-line-strong px-4 py-7 text-center">
                       <p className="text-[10.5px] font-semibold text-ink">No available managed learner accounts</p>
-                      <p className="mt-1 text-[9.5px] text-muted">Try another search or create a new learner.</p>
+                      <p className="mt-1 text-[10.5px] text-muted">Try another search or create a new learner.</p>
                     </div>
                   )}
                 </div>
