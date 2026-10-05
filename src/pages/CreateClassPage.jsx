@@ -39,7 +39,7 @@ const scheduleTimes = [
 
 function FieldLabel({ children, optional = false, htmlFor }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[12px] font-semibold leading-4 text-ink">
+    <label htmlFor={htmlFor} className="mb-1.5 block text-[14px] font-semibold leading-4 text-ink">
       {children}
       {optional ? <span className="ml-1 font-normal text-muted">(optional)</span> : <span className="ml-1 text-danger">*</span>}
     </label>
@@ -62,7 +62,7 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
         value={value}
         onChange={onChange}
         className={[
-          'focus-ring h-10 w-full appearance-none rounded-control border border-line bg-surface pr-10 text-[12.5px] text-ink outline-none hover:border-line-strong',
+          'focus-ring h-10 w-full appearance-none rounded-control border border-line bg-surface pr-10 text-[13.5px] text-ink outline-none hover:border-line-strong',
           Icon ? 'pl-10' : 'pl-3.5',
         ].join(' ')}
       >
@@ -83,7 +83,7 @@ function PageHeader() {
     <div>
       <Link
         to="/classes"
-        className="ui-transition focus-ring inline-flex items-center gap-2 rounded-[7px] text-[12px] font-medium text-[#42516A] hover:text-brand"
+        className="ui-transition focus-ring inline-flex items-center gap-2 rounded-[7px] text-[14px] font-medium text-[#42516A] hover:text-brand"
       >
         <span aria-hidden="true">←</span>
         Back to Classes
@@ -92,7 +92,7 @@ function PageHeader() {
       <h1 className="mt-3 text-[29px] font-semibold leading-[36px] tracking-[-0.035em] text-ink">
         Create Class
       </h1>
-      <p className="mt-0.5 text-[12.5px] leading-5 text-muted">
+      <p className="mt-0.5 text-[13.5px] leading-5 text-muted">
         Set up a class in seconds. You can add students, resources and live-class settings later.
       </p>
     </div>
@@ -111,7 +111,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
         </span>
         <div>
           <h2 className="text-[17px] font-semibold leading-6 text-ink">Class Preview</h2>
-          <p className="mt-0.5 text-[11px] leading-4 text-muted">How this class will appear after creation.</p>
+          <p className="mt-0.5 text-[14px] leading-4 text-muted">How this class will appear after creation.</p>
         </div>
       </div>
 
@@ -128,7 +128,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
               </h3>
               <span
                 className={[
-                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold',
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[13.5px] font-semibold',
                   hasSchedule ? 'bg-success-soft text-success-strong' : 'bg-brand-soft text-brand',
                 ].join(' ')}
               >
@@ -137,9 +137,9 @@ function ClassPreview({ name, subject, institution, days, time }) {
               </span>
             </div>
 
-            <p className="mt-1 text-[11.5px] leading-4 text-[#42516A]">{scheduleText}</p>
+            <p className="mt-1 text-[13.5px] leading-4 text-[#42516A]">{scheduleText}</p>
 
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] leading-4 text-muted">
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] leading-4 text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <UsersRound size={13} strokeWidth={1.8} aria-hidden="true" />
                 0 students
@@ -157,7 +157,7 @@ function ClassPreview({ name, subject, institution, days, time }) {
           </div>
         </div>
 
-        <div className="mt-3 flex items-center gap-2 rounded-control bg-[#F5F7FB] px-3 py-2.5 text-[11px] text-muted">
+        <div className="mt-3 flex items-center gap-2 rounded-control bg-[#F5F7FB] px-3 py-2.5 text-[14px] text-muted">
           <Database size={15} strokeWidth={1.8} className="shrink-0 text-[#52617A]" aria-hidden="true" />
           <span>
             Subject:&nbsp;
@@ -196,8 +196,8 @@ function JoinMethods() {
       <div className="flex items-start gap-2.5">
         <UsersRound size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
         <div>
-          <p className="text-[12.5px] font-semibold text-ink">How students join</p>
-          <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
+          <p className="text-[13.5px] font-semibold text-ink">How students join</p>
+          <p className="mt-0.5 text-[13.5px] leading-4 text-muted">
             After creation, Kakshya generates a class link, join code and QR code.
           </p>
         </div>
@@ -210,8 +210,8 @@ function JoinMethods() {
               <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
             </span>
             <span>
-              <span className="block text-[10.5px] font-semibold text-ink">{label}</span>
-              <span className="mt-0.5 block text-[10.5px] text-muted">{detail}</span>
+              <span className="block text-[13.5px] font-semibold text-ink">{label}</span>
+              <span className="mt-0.5 block text-[13.5px] text-muted">{detail}</span>
             </span>
           </div>
         ))}
@@ -219,8 +219,8 @@ function JoinMethods() {
         <div className="flex items-center gap-2.5 rounded-control bg-surface px-2.5 py-2">
           <QrGlyph />
           <span>
-            <span className="block text-[10.5px] font-semibold text-ink">QR Code</span>
-            <span className="mt-0.5 block text-[10.5px] text-muted">Scan to join</span>
+            <span className="block text-[13.5px] font-semibold text-ink">QR Code</span>
+            <span className="mt-0.5 block text-[13.5px] text-muted">Scan to join</span>
           </span>
         </div>
       </div>
@@ -261,12 +261,12 @@ function NextSteps() {
         <span className="absolute bottom-5 left-[14px] top-5 w-px bg-brand/15" aria-hidden="true" />
         {items.map((item, index) => (
           <div key={item.title} className="relative flex gap-3">
-            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
+            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[14px] font-semibold text-brand">
               {index + 1}
             </span>
             <div className="pt-0.5">
-              <p className="text-[12px] font-semibold leading-4 text-ink">{item.title}</p>
-              <p className="mt-1 text-[10.5px] leading-[15px] text-muted">{item.detail}</p>
+              <p className="text-[14px] font-semibold leading-4 text-ink">{item.title}</p>
+              <p className="mt-1 text-[13.5px] leading-[15px] text-muted">{item.detail}</p>
             </div>
           </div>
         ))}
@@ -349,7 +349,7 @@ function CreateClassPage() {
 
   return (
     <WorkspaceShell>
-      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pb-6 pt-4 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-workspace ui-page">
         <PageHeader />
 
         <div className="mt-4 grid gap-3.5 xl:grid-cols-[minmax(0,1.12fr)_minmax(340px,.88fr)] xl:items-start">
@@ -372,12 +372,12 @@ function CreateClassPage() {
                 aria-invalid={Boolean(error && !name.trim())}
                 aria-describedby={error ? 'class-form-error' : 'class-name-help'}
                 className={[
-                  'focus-ring h-10 w-full rounded-control border bg-surface px-3.5 text-[13px] text-ink outline-none placeholder:text-muted hover:border-line-strong',
+                  'focus-ring h-10 w-full rounded-control border bg-surface px-3.5 text-[14px] text-ink outline-none placeholder:text-muted hover:border-line-strong',
                   error && !name.trim() ? 'border-danger' : 'border-line',
                 ].join(' ')}
                 autoFocus
               />
-              <p id="class-name-help" className="mt-1 text-[10.5px] leading-4 text-muted">
+              <p id="class-name-help" className="mt-1 text-[13.5px] leading-4 text-muted">
                 Use a clear name students will recognize.
               </p>
             </div>
@@ -412,14 +412,14 @@ function CreateClassPage() {
                   value={institution}
                   onChange={(event) => setInstitution(event.target.value)}
                   placeholder="e.g. Kathmandu Engineering College"
-                  className="focus-ring h-10 w-full rounded-control border border-line bg-surface pl-10 pr-3.5 text-[12.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
+                  className="focus-ring h-10 w-full rounded-control border border-line bg-surface pl-10 pr-3.5 text-[13.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
                 />
               </div>
             </div>
 
             <div className="mt-4">
               <FieldLabel htmlFor="schedule-days" optional>Schedule</FieldLabel>
-              <div className="mb-2 flex items-center gap-2 text-[10.5px] leading-4 text-muted">
+              <div className="mb-2 flex items-center gap-2 text-[13.5px] leading-4 text-muted">
                 <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
                 Add a regular class time now, or skip it and start whenever you need.
               </div>
@@ -456,7 +456,7 @@ function CreateClassPage() {
 
             <div className="mt-4 flex gap-2.5 rounded-row border border-brand/15 bg-brand-soft/50 p-3">
               <Info size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-              <p className="text-[10.5px] leading-[15px] text-[#42516A]">
+              <p className="text-[13.5px] leading-[15px] text-[#42516A]">
                 <span className="font-semibold text-brand">Live-class setup and student invitations can wait.</span>
                 {' '}Create the class first, then configure the provider and invite students from the class page.
               </p>
@@ -470,7 +470,7 @@ function CreateClassPage() {
               <div
                 id="class-form-error"
                 role="alert"
-                className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[11px] font-medium text-danger-strong"
+                className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[14px] font-medium text-danger-strong"
               >
                 {error}
               </div>
@@ -479,7 +479,7 @@ function CreateClassPage() {
             <div className="mt-3 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_150px]">
               <button
                 type="submit"
-                className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[13px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong"
+                className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[14px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong"
               >
                 <Plus size={17} strokeWidth={2} aria-hidden="true" />
                 Create Class
@@ -487,7 +487,7 @@ function CreateClassPage() {
               <button
                 type="button"
                 onClick={() => navigate('/classes')}
-                className="ui-transition focus-ring h-10 rounded-control border border-line bg-surface px-4 text-[12.5px] font-semibold text-[#34415B] hover:bg-subtle"
+                className="ui-transition focus-ring h-10 rounded-control border border-line bg-surface px-4 text-[13.5px] font-semibold text-[#34415B] hover:bg-subtle"
               >
                 Cancel
               </button>
