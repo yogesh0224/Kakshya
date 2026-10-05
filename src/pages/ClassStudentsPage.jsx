@@ -259,7 +259,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
 
       {open ? (
         <div className="absolute right-3 top-[50px] z-20 w-[188px] rounded-control border border-line bg-surface p-1.5 shadow-panel">
-          {student.studentId ? (
+          {student.studentId && student.managedCredentials ? (
             <button
               type="button"
               onClick={() => {
@@ -300,6 +300,7 @@ function membershipToRoster(item) {
     joined: 'Today',
     method: item.method || 'Class code',
     status: account?.active === false ? 'Paused' : 'Active',
+    managedCredentials: Boolean(account?.provisionedByTeacher),
   }
 }
 
@@ -478,8 +479,12 @@ function ClassStudentsPage() {
       />
 
       <StudentAccessManagerDialog
-        open={Boolean(manageStudent?.studentId)}
-        account={manageStudent?.studentId ? getStudentAccount(manageStudent.studentId) : null}
+        open={Boolean(manageStudent?.studentId && manageStudent?.managedCredentials)}
+        account={
+          manageStudent?.studentId && manageStudent?.managedCredentials
+            ? getAccountById(manageStudent.studentId)
+            : null
+        }
         classItem={item}
         onClose={() => setManageStudent(null)}
         onChanged={handleAccountChanged}
