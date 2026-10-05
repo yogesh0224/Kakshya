@@ -1,5 +1,6 @@
 import { classesPage } from '../data/classesPage'
 import { getCreatedClasses } from './localClasses'
+import { getAccountById } from './localAuth'
 
 const STORAGE_KEY = 'kakshya:class-memberships:v1'
 const REQUESTS_KEY = 'kakshya:class-join-requests:v1'
@@ -136,6 +137,11 @@ export function getClassRole(userId, classId) {
 
   const createdClass = getCreatedClasses().find((item) => item.id === classId)
   if (createdClass?.ownerUserId === userId) return 'owner'
+  if (
+    createdClass &&
+    !createdClass.ownerUserId &&
+    getAccountById(userId)?.legacyRole === 'teacher'
+  ) return 'owner'
 
   if ((seededTeachingClassIds[userId] || []).includes(classId)) return 'owner'
   if ((seededLearningClassIds[userId] || []).includes(classId)) return 'student'
@@ -161,8 +167,12 @@ export function getTeachingClassIds(userId) {
   const explicit = readMemberships()
     .filter((item) => item.userId === userId && ['owner', 'teacher'].includes(item.role))
     .map((item) => item.classId)
+  const account = getAccountById(userId)
   const owned = getCreatedClasses()
-    .filter((item) => item.ownerUserId === userId)
+    .filter((item) =>
+      item.ownerUserId === userId ||
+      (!item.ownerUserId && account?.legacyRole === 'teacher'),
+    )
     .map((item) => item.id)
 
   return [...new Set([...seeded, ...explicit, ...owned])]
