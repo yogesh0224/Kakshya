@@ -31,7 +31,7 @@ const seedJoinRequests = [
 ]
 
 const seededMemberships = [
-  ...['dbms-tuition', 'bca-college-a', 'web-tech-revision', 'c-programming-tuition'].map((classId) => ({
+  ...classesPage.classes.map(({ id: classId }) => ({
     id: 'membership-' + classId + '-teacher-suresh',
     classId,
     userId: 'teacher-suresh',
