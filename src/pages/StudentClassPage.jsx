@@ -10,16 +10,12 @@ import {
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
-import { getAssignmentStudentState, getAssignments } from '../lib/localAssignments'
 
 function StudentClassPage() {
   const { classId } = useParams()
   const item = getStudentClass(classId)
   const isLive = item.state === 'live'
   const resources = item.resources.filter((resource) => resource.access !== 'present-only')
-  const nearestAssignment = getAssignments(classId)
-    .filter((assignment) => !['submitted', 'past'].includes(getAssignmentStudentState(assignment)))
-    .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0]
 
   return (
     <WorkspaceShell>
@@ -127,34 +123,15 @@ function StudentClassPage() {
               </section>
             ) : null}
 
-            {nearestAssignment ? (
-              <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-attention-soft text-attention">
-                    <FileText size={16} strokeWidth={1.8} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-muted">Nearest due</p>
-                    <h2 className="mt-1 text-[12.5px] font-semibold text-ink">{nearestAssignment.title}</h2>
-                    <p className="mt-1 text-[12px] text-muted">Due {nearestAssignment.dueLabel}</p>
-                  </div>
-                  <Link
-                    to={'/student/assignments/' + nearestAssignment.id}
-                    className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
-                  >
-                    Open
-                  </Link>
-                </div>
-              </section>
-            ) : (
-              <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-                <div className="flex items-center gap-2">
-                  <BookOpen size={16} strokeWidth={1.8} className="text-success" />
-                  <h2 className="text-[14px] font-semibold text-ink">You’re caught up</h2>
-                </div>
-                <p className="mt-2 text-[12.5px] leading-[17px] text-muted">No urgent work is waiting in this class.</p>
-              </section>
-            )}
+            <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
+              <div className="flex items-center gap-2">
+                <BookOpen size={16} strokeWidth={1.8} className="text-success" />
+                <h2 className="text-[14px] font-semibold text-ink">You’re caught up</h2>
+              </div>
+              <p className="mt-2 text-[12.5px] leading-[18px] text-muted">
+                Everything your teacher has shared is available from this class.
+              </p>
+            </section>
           </div>
         </div>
       </div>
