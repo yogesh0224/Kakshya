@@ -166,11 +166,11 @@ function MobileBottomNav({ t }) {
 
 function StudentShell({ student, dateLabel, children }) {
   const navigate = useNavigate()
-  const { localeSettings, t } = useLocale('student')
+  const { localeSettings, t } = useLocale('account')
   const [searchOpen, setSearchOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('student'))
-  const [profile, setProfile] = useState(() => getUserProfile('student'))
+  const [profile, setProfile] = useState(() => getUserProfile('account'))
   const session = getAuthSession()
   const sessionName = session?.name || ''
 
@@ -187,7 +187,7 @@ function StudentShell({ student, dateLabel, children }) {
       setUnreadCount(getUnreadNotificationCount('student'))
     })
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
-      if (!event.detail?.role || event.detail.role === 'student') {
+      if (!event.detail?.role || event.detail.role === 'account') {
         setProfile(getUserProfile('student'))
         setUnreadCount(getUnreadNotificationCount('student'))
       }
