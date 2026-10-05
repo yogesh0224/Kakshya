@@ -411,7 +411,7 @@ function LanguageSettings({ role }) {
   )
 }
 
-function SettingsPage({ role = 'teacher', section = 'profile' }) {
+function SettingsPage({ role = 'account', section = 'profile' }) {
   return (
     <SettingsShell role={role}>
       {section === 'preferences' ? (
