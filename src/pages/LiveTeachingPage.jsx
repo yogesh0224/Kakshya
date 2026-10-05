@@ -116,19 +116,19 @@ function LiveTopBar({
         </span>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-danger px-2 py-0.5 text-[9px] font-semibold tracking-[0.04em]">LIVE</span>
+            <span className="rounded-full bg-danger px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.04em]">LIVE</span>
             <h1 className="truncate text-[13px] font-semibold">{item.name}</h1>
           </div>
-          <p className="mt-0.5 truncate text-[9.5px] text-[#98A2B3]">{item.subject}</p>
+          <p className="mt-0.5 truncate text-[10.5px] text-[#98A2B3]">{item.subject}</p>
         </div>
       </div>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <span className={'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[9.5px] font-medium sm:inline-flex ' + connection.shell}>
+        <span className={'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10.5px] font-medium sm:inline-flex ' + connection.shell}>
           <Wifi size={13} strokeWidth={1.9} className={connection.dot} aria-hidden="true" />
           {connection.label}
         </span>
-        <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[9.5px] font-medium text-[#D0D5DD] md:inline-flex">
+        <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[10.5px] font-medium text-[#D0D5DD] md:inline-flex">
           <UsersRound size={13} strokeWidth={1.9} aria-hidden="true" />
           {participantCount} / {Math.max(totalStudents || participantCount, participantCount)} online
         </span>
@@ -149,8 +149,8 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
   return (
     <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
       <div className="shrink-0 pb-3">
-        <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Today’s Desk</p>
-        <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">Prepared teaching material</p>
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Today’s Desk</p>
+        <p className="mt-1 text-[11px] leading-4 text-[#98A2B3]">Prepared teaching material</p>
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
@@ -181,12 +181,12 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[10.5px] font-semibold text-white">{resource.name}</span>
-                  <span className="mt-1 block text-[8.8px] text-[#98A2B3]">
+                  <span className="mt-1 block text-[10.5px] text-[#98A2B3]">
                     {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : 'PDF'}
                     {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
                   </span>
                 </span>
-                <span className="text-[9px] text-[#667085]">{index + 1}</span>
+                <span className="text-[10.5px] text-[#667085]">{index + 1}</span>
               </div>
             </button>
           )
@@ -208,7 +208,7 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
             </span>
             <span>
               <span className="block text-[10.5px] font-semibold text-white">Whiteboard</span>
-              <span className="mt-1 block text-[8.8px] text-[#98A2B3]">Blank teaching canvas</span>
+              <span className="mt-1 block text-[10.5px] text-[#98A2B3]">Blank teaching canvas</span>
             </span>
           </div>
         </button>
@@ -217,7 +217,7 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
       <button
         type="button"
         onClick={onAddResource}
-        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-white/20 text-[9.8px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
+        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-white/20 text-[10.5px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
       >
         + Add from Library
       </button>
@@ -228,15 +228,15 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
 function PdfStage({ resource, page }) {
   return (
     <div className="mx-auto w-full max-w-[720px] rounded-[6px] bg-white px-8 py-7 shadow-[0_20px_60px_rgba(16,24,40,0.18)] sm:px-12 sm:py-10">
-      <p className="text-[8.5px] font-medium uppercase tracking-[0.08em] text-muted">Database Management Systems</p>
+      <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">Database Management Systems</p>
       <h2 className="mt-3 text-[22px] font-semibold tracking-[-0.03em] text-ink">2.3 Normalization</h2>
       <p className="mt-2 text-[10.5px] leading-[18px] text-[#475467]">
         Normalization organizes attributes and relationships so the database avoids unnecessary duplication while preserving meaningful dependencies.
       </p>
 
       <div className="mt-6 rounded-[10px] border border-brand/20 bg-brand-soft/40 p-4">
-        <p className="text-[10px] font-semibold text-brand">Functional dependency</p>
-        <p className="mt-1 text-[10px] leading-[17px] text-[#34415B]">
+        <p className="text-[11px] font-semibold text-brand">Functional dependency</p>
+        <p className="mt-1 text-[11px] leading-[17px] text-[#34415B]">
           If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
         </p>
       </div>
@@ -249,12 +249,12 @@ function PdfStage({ resource, page }) {
         ].map(([title, detail]) => (
           <div key={title} className="rounded-[9px] border border-line bg-[#FCFDFE] p-3">
             <p className="text-[13px] font-semibold text-ink">{title}</p>
-            <p className="mt-1 text-[9.5px] leading-[15px] text-muted">{detail}</p>
+            <p className="mt-1 text-[10.5px] leading-[15px] text-muted">{detail}</p>
           </div>
         ))}
       </div>
 
-      <div className="mt-8 flex items-center justify-between border-t border-line pt-3 text-[8.5px] text-muted">
+      <div className="mt-8 flex items-center justify-between border-t border-line pt-3 text-[10.5px] text-muted">
         <span>{resource.name}</span>
         <span>Page {page} of {resource.total}</span>
       </div>
@@ -268,7 +268,7 @@ function SlidesStage({ resource, page }) {
       <div className="flex h-full">
         <div className="w-[10px] bg-[#F05B2B]" />
         <div className="flex flex-1 flex-col p-8 sm:p-10">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
           <h2 className="mt-3 text-[26px] font-semibold tracking-[-0.03em] text-ink">Second Normal Form (2NF)</h2>
           <p className="mt-2 max-w-[620px] text-[11px] leading-[18px] text-[#475467]">
             A relation is in 2NF when it is already in 1NF and every non-key attribute depends on the whole candidate key.
@@ -276,17 +276,17 @@ function SlidesStage({ resource, page }) {
 
           <div className="mt-6 grid flex-1 grid-cols-[1fr_44px_1fr] items-center gap-3">
             <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-4">
-              <p className="text-[10px] font-semibold text-danger">Before</p>
-              <p className="mt-2 text-[9.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
+              <p className="text-[11px] font-semibold text-danger">Before</p>
+              <p className="mt-2 text-[10.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
             </div>
             <div className="text-center text-[18px] text-muted">→</div>
             <div className="rounded-[10px] border border-success/20 bg-success-soft p-4">
-              <p className="text-[10px] font-semibold text-success-strong">After</p>
-              <p className="mt-2 text-[9.5px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
+              <p className="text-[11px] font-semibold text-success-strong">After</p>
+              <p className="mt-2 text-[10.5px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between text-[8.5px] text-muted">
+          <div className="mt-4 flex items-center justify-between text-[10.5px] text-muted">
             <span>{resource.name}</span>
             <span>Slide {page} of {resource.total}</span>
           </div>
@@ -301,24 +301,24 @@ function ImageStage({ resource }) {
     <div className="mx-auto w-full max-w-[760px] rounded-[8px] bg-white p-7 shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-[8.5px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
+          <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
           <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.03em] text-ink">ER Diagram</h2>
         </div>
-        <span className="text-[8.5px] text-muted">{resource.name}</span>
+        <span className="text-[10.5px] text-muted">{resource.name}</span>
       </div>
 
       <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
         <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[10px] font-semibold text-ink">STUDENT</p>
-          <p className="mt-1 text-[8px] text-muted">StudentID · Name · Email</p>
+          <p className="text-[11px] font-semibold text-ink">STUDENT</p>
+          <p className="mt-1 text-[10.5px] text-muted">StudentID · Name · Email</p>
         </div>
         <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[10px] font-semibold text-ink">COURSE</p>
-          <p className="mt-1 text-[8px] text-muted">CourseID · Title · Credit</p>
+          <p className="text-[11px] font-semibold text-ink">COURSE</p>
+          <p className="mt-1 text-[10.5px] text-muted">CourseID · Title · Credit</p>
         </div>
         <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/30 bg-secondary-soft p-3 text-center">
-          <p className="text-[10px] font-semibold text-ink">ENROLLMENT</p>
-          <p className="mt-1 text-[8px] text-muted">StudentID · CourseID · Grade</p>
+          <p className="text-[11px] font-semibold text-ink">ENROLLMENT</p>
+          <p className="mt-1 text-[10.5px] text-muted">StudentID · CourseID · Grade</p>
         </div>
         <div className="absolute left-[33%] top-[22%] h-px w-[34%] bg-brand/30" />
         <div className="absolute left-1/2 top-[22%] h-[54%] w-px -translate-x-1/2 bg-brand/30" />
@@ -353,7 +353,7 @@ function LinkStage({ resource }) {
     <div className="mx-auto flex min-h-[460px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_20px_60px_rgba(16,24,40,0.18)]">
       <div className="max-w-[460px] text-center">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
-        <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">External teaching resource</p>
+        <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">External teaching resource</p>
         <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
         <p className="mt-2 text-[10.5px] leading-[17px] text-[#475467]">
           This reference was added from your Library. Kakshya keeps the class stage stable while the external source is opened separately.
@@ -489,9 +489,9 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
         aria-labelledby="live-add-resource-title"
         className="w-full max-w-[520px] rounded-[14px] border border-white/10 bg-[#101828] p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
       >
-        <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
         <h2 id="live-add-resource-title" className="mt-1 text-[18px] font-semibold">Add from Library</h2>
-        <p className="mt-1 text-[10px] leading-4 text-[#98A2B3]">
+        <p className="mt-1 text-[11px] leading-4 text-[#98A2B3]">
           Add material without leaving the live class. Existing desk resources are hidden here.
         </p>
 
@@ -508,21 +508,21 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[10.5px] font-semibold text-white">{resource.name}</p>
-                  <p className="mt-0.5 truncate text-[8.8px] text-[#98A2B3]">
+                  <p className="mt-0.5 truncate text-[10.5px] text-[#98A2B3]">
                     {resource.typeLabel || resource.type} · {resource.subject || 'Unassigned'}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onAdd(resource)}
-                  className="focus-ring h-8 shrink-0 rounded-[7px] bg-brand px-3 text-[9.5px] font-semibold text-white hover:bg-brand-strong"
+                  className="focus-ring h-8 shrink-0 rounded-[7px] bg-brand px-3 text-[10.5px] font-semibold text-white hover:bg-brand-strong"
                 >
                   Add
                 </button>
               </div>
             ))
           ) : (
-            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[10px] text-[#98A2B3]">
+            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[11px] text-[#98A2B3]">
               Every Library resource is already on Today’s Desk.
             </div>
           )}
@@ -531,7 +531,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
         <button
           type="button"
           onClick={onClose}
-          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[10px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
+          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[11px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
         >
           Close
         </button>
@@ -550,7 +550,7 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
           {mode === 'whiteboard' ? 'Whiteboard' : mode === 'screen' ? 'Screen Share' : resource?.name}
         </p>
         <div className="mt-0.5 flex min-w-0 items-center gap-2">
-          <p className="truncate text-[8.8px] text-muted">
+          <p className="truncate text-[10.5px] text-muted">
             {mode === 'resource' && resource
               ? resource.kind === 'slides'
                 ? 'Slide ' + page + ' of ' + resource.total
@@ -563,7 +563,7 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
                 ? 'Live whiteboard'
                 : 'External source'}
           </p>
-          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2 py-0.5 text-[8.5px] font-semibold text-success-strong md:inline-flex">
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2 py-0.5 text-[10.5px] font-semibold text-success-strong md:inline-flex">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
             Students following
           </span>
@@ -571,8 +571,8 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
       </div>
 
       <div className="hidden items-center gap-1.5 sm:flex">
-        <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle">Fit</button>
-        <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9.5px] font-medium text-[#42516A] hover:bg-subtle">100%</button>
+        <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle">Fit</button>
+        <button type="button" className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle">100%</button>
         <span className="h-5 w-px bg-line" />
         {[
           ['pointer', '↖', 'Pointer'],
@@ -600,7 +600,7 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
           type="button"
           onClick={onClear}
           disabled={!annotationCount}
-          className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[9px] font-medium text-[#42516A] hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
+          className="focus-ring h-8 rounded-[7px] border border-line px-2 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-40"
         >
           Clear {annotationCount ? '(' + annotationCount + ')' : ''}
         </button>
@@ -617,7 +617,7 @@ function PresenterToolbar({ mode, resource, page, onPrevious, onNext, activeTool
           >
             <ChevronLeft size={15} strokeWidth={1.9} />
           </button>
-          <span className="min-w-[56px] text-center text-[9.5px] font-semibold tabular-nums text-[#42516A]">{page}/{resource.total}</span>
+          <span className="min-w-[56px] text-center text-[10.5px] font-semibold tabular-nums text-[#42516A]">{page}/{resource.total}</span>
           <button
             type="button"
             onClick={onNext}
@@ -653,13 +653,13 @@ function ParticipantRail({
               type="button"
               onClick={() => setTab(value)}
               className={
-                'focus-ring relative h-8 rounded-[6px] text-[9.5px] font-semibold ' +
+                'focus-ring relative h-8 rounded-[6px] text-[10.5px] font-semibold ' +
                 (tab === value ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
               }
             >
               {value === 'participants' ? 'Participants' : 'Q&A'}
               {value === 'qa' && questions.length ? (
-                <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-brand/20 px-1.5 py-0.5 text-[7.5px] text-[#84ADFF]">
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-brand/20 px-1.5 py-0.5 text-[10.5px] text-[#84ADFF]">
                   {questions.length}
                 </span>
               ) : null}
@@ -674,7 +674,7 @@ function ParticipantRail({
             {degraded ? (
               <div className="px-4 text-center">
                 <Video size={22} strokeWidth={1.6} className="mx-auto text-[#667085]" aria-hidden="true" />
-                <p className="mt-2 text-[8.8px] font-medium text-[#98A2B3]">Video reduced to preserve teaching</p>
+                <p className="mt-2 text-[10.5px] font-medium text-[#98A2B3]">Video reduced to preserve teaching</p>
               </div>
             ) : (
               <span className="grid h-12 w-12 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">SA</span>
@@ -682,8 +682,8 @@ function ParticipantRail({
           </div>
           <div className="flex items-center justify-between px-3 py-2">
             <div>
-              <p className="text-[9.8px] font-semibold text-white">You · Teacher</p>
-              <p className="mt-0.5 text-[8.5px] text-[#98A2B3]">{degraded ? 'Video quality reduced' : 'Camera preview'}</p>
+              <p className="text-[10.5px] font-semibold text-white">You · Teacher</p>
+              <p className="mt-0.5 text-[10.5px] text-[#98A2B3]">{degraded ? 'Video quality reduced' : 'Camera preview'}</p>
             </div>
             <span className="h-2 w-2 rounded-full bg-success" />
           </div>
@@ -694,27 +694,27 @@ function ParticipantRail({
         {tab === 'participants' ? (
           <div>
             <div className="sticky top-0 z-10 mb-2 flex items-center justify-between bg-[#101828] py-1.5">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">In class</p>
-              <span className="text-[8.8px] text-[#98A2B3]">{participants.length}</span>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[#667085]">In class</p>
+              <span className="text-[10.5px] text-[#98A2B3]">{participants.length}</span>
             </div>
             <div className="space-y-1">
               {participants.map((person, index) => (
                 <div key={person.id} className="flex min-h-[46px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
                   <span className={
-                    'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[8.5px] font-semibold ' +
+                    'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[10.5px] font-semibold ' +
                     (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/20 text-[#6CE9A6]' : 'bg-secondary/20 text-[#BDB4FE]')
                   }>
                     {person.initials}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[9.8px] font-medium text-white">{person.name}</p>
-                    <p className="mt-0.5 text-[8.4px] text-[#667085]">{degraded ? 'Audio + stage active' : 'Following presentation'}</p>
+                    <p className="truncate text-[10.5px] font-medium text-white">{person.name}</p>
+                    <p className="mt-0.5 text-[10.5px] text-[#667085]">{degraded ? 'Audio + stage active' : 'Following presentation'}</p>
                   </div>
                   {person.hand ? (
                     <button
                       type="button"
                       onClick={() => onLowerHand(person.id)}
-                      className="focus-ring rounded-full bg-attention/20 px-2 py-1 text-[8px] font-semibold text-[#FEC84B] hover:bg-attention/30"
+                      className="focus-ring rounded-full bg-attention/20 px-2 py-1 text-[10.5px] font-semibold text-[#FEC84B] hover:bg-attention/30"
                     >
                       Acknowledge
                     </button>
@@ -728,29 +728,29 @@ function ParticipantRail({
         ) : (
           <div>
             <div className="sticky top-0 z-10 mb-2 flex items-center justify-between bg-[#101828] py-1.5">
-              <p className="text-[9px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Questions</p>
-              <span className="text-[8.5px] text-[#98A2B3]">{questions.length} open · {answeredCount} answered</span>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Questions</p>
+              <span className="text-[10.5px] text-[#98A2B3]">{questions.length} open · {answeredCount} answered</span>
             </div>
             <div className="space-y-2">
               {questions.length ? questions.map((question) => (
                 <div key={question.id} className="rounded-[9px] border border-white/10 bg-white/[0.03] p-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-[9.5px] font-semibold text-white">{question.name}</p>
-                    <span className="shrink-0 text-[8px] text-[#667085]">{question.time}</span>
+                    <p className="truncate text-[10.5px] font-semibold text-white">{question.name}</p>
+                    <span className="shrink-0 text-[10.5px] text-[#667085]">{question.time}</span>
                   </div>
-                  <p className="mt-1.5 text-[9px] leading-[14px] text-[#D0D5DD]">{question.question}</p>
+                  <p className="mt-1.5 text-[10.5px] leading-[14px] text-[#D0D5DD]">{question.question}</p>
                   <button
                     type="button"
                     onClick={() => onAnswerQuestion(question.id)}
-                    className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[8.5px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
+                    className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[10.5px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
                   >
                     Mark answered
                   </button>
                 </div>
               )) : (
                 <div className="rounded-[9px] border border-dashed border-white/10 px-3 py-6 text-center">
-                  <p className="text-[9.5px] font-medium text-[#D0D5DD]">No open questions</p>
-                  <p className="mt-1 text-[8.5px] text-[#667085]">New questions will appear here.</p>
+                  <p className="text-[10.5px] font-medium text-[#D0D5DD]">No open questions</p>
+                  <p className="mt-1 text-[10.5px] text-[#667085]">New questions will appear here.</p>
                 </div>
               )}
             </div>
@@ -791,7 +791,7 @@ function ControlDock({
             onClick={onClick}
             aria-pressed={active}
             className={
-              'focus-ring flex h-10 min-w-[54px] flex-col items-center justify-center rounded-[9px] px-2 text-[7.8px] font-medium transition-colors ' +
+              'focus-ring flex h-10 min-w-[54px] flex-col items-center justify-center rounded-[9px] px-2 text-[10.5px] font-medium transition-colors ' +
               (active ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:bg-white/[0.05] hover:text-white')
             }
           >
@@ -824,10 +824,10 @@ function LiveMoreMenu({ open, connectionState, onConnectionState, onClose }) {
     <div className="fixed bottom-[78px] left-1/2 z-50 w-[260px] -translate-x-1/2 rounded-[12px] border border-white/10 bg-[#101828] p-3 text-white shadow-[0_18px_50px_rgba(0,0,0,0.32)]">
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-[10px] font-semibold">Live controls</p>
-          <p className="mt-0.5 text-[8.5px] text-[#667085]">Prototype network-state controls</p>
+          <p className="text-[11px] font-semibold">Live controls</p>
+          <p className="mt-0.5 text-[10.5px] text-[#667085]">Prototype network-state controls</p>
         </div>
-        <button type="button" onClick={onClose} className="focus-ring rounded-[6px] px-2 py-1 text-[9px] text-[#98A2B3] hover:bg-white/[0.05]">Close</button>
+        <button type="button" onClick={onClose} className="focus-ring rounded-[6px] px-2 py-1 text-[10.5px] text-[#98A2B3] hover:bg-white/[0.05]">Close</button>
       </div>
 
       <div className="mt-3 space-y-1.5">
@@ -846,8 +846,8 @@ function LiveMoreMenu({ open, connectionState, onConnectionState, onClose }) {
             }
           >
             <span>
-              <span className="block text-[9.5px] font-semibold text-white">{label}</span>
-              <span className="mt-0.5 block text-[8px] text-[#667085]">{detail}</span>
+              <span className="block text-[10.5px] font-semibold text-white">{label}</span>
+              <span className="mt-0.5 block text-[10.5px] text-[#667085]">{detail}</span>
             </span>
             {connectionState === id ? <span className="h-2 w-2 rounded-full bg-brand" /> : null}
           </button>
@@ -863,22 +863,22 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCance
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4">
       <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
+        <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
         <p className="mt-1 text-[10.5px] leading-4 text-muted">Students will leave the live room. You’ll review the session summary before returning to the class.</p>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
             <p className="text-[13px] font-semibold text-ink tabular-nums">{formatDuration(elapsed)}</p>
-            <p className="mt-0.5 text-[8.5px] text-muted">Duration</p>
+            <p className="mt-0.5 text-[10.5px] text-muted">Duration</p>
           </div>
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
             <p className="text-[13px] font-semibold text-ink">{participantCount}</p>
-            <p className="mt-0.5 text-[8.5px] text-muted">Students</p>
+            <p className="mt-0.5 text-[10.5px] text-muted">Students</p>
           </div>
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
             <p className="text-[13px] font-semibold text-ink">{resourcesUsed}</p>
-            <p className="mt-0.5 text-[8.5px] text-muted">Resources</p>
+            <p className="mt-0.5 text-[10.5px] text-muted">Resources</p>
           </div>
         </div>
 
@@ -1143,7 +1143,7 @@ function LiveTeachingPage() {
             <div
               role="status"
               className={
-                'mx-3 mt-3 flex shrink-0 items-start gap-2.5 rounded-[9px] border px-3 py-2.5 text-[9.5px] ' +
+                'mx-3 mt-3 flex shrink-0 items-start gap-2.5 rounded-[9px] border px-3 py-2.5 text-[10.5px] ' +
                 (connectionState === 'reconnecting'
                   ? 'border-attention/30 bg-attention-soft text-[#7A4A05]'
                   : 'border-attention/20 bg-[#FFF9ED] text-[#7A4A05]')
