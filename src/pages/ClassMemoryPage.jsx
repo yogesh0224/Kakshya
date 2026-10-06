@@ -59,9 +59,18 @@ function contextualBoardLabel(entry, previous) {
   return explicit || 'Whiteboard'
 }
 
-function lessonPathLabel(entry) {
+function lessonPathLabel(entry, index, trace) {
   if (entry.kind === 'whiteboard') return 'Whiteboard'
-  return resourcePositionLabel(entry)
+
+  const label = resourcePositionLabel(entry)
+  const revisited = trace.slice(0, index).some(
+    (item) =>
+      item.kind === 'resource' &&
+      item.resourceId === entry.resourceId &&
+      Number(item.page || 1) === Number(entry.page || 1),
+  )
+
+  return revisited ? label + ' revisit' : label
 }
 
 function ClassMemoryPage() {
@@ -151,12 +160,12 @@ function ClassMemoryPage() {
           </Link>
         </div>
 
-        <header className="mt-4 border-b border-line pb-5">
+        <header className="mt-3 border-b border-line pb-4">
           <h1 className="max-w-[820px] text-[29px] font-semibold leading-[1.2] tracking-[-0.04em] text-ink sm:text-[31px]">
             {lessonTitle}
           </h1>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 ui-meta font-medium text-[#526077]">
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 ui-meta font-medium text-[#526077]">
             <span className="inline-flex items-center gap-1.5">
               <CalendarDays size={13.5} strokeWidth={1.8} className="text-muted" />
               {formatSessionDate(memory.endedAt)}
@@ -166,11 +175,9 @@ function ClassMemoryPage() {
               <Clock3 size={13.5} strokeWidth={1.8} className="text-muted" />
               {formatDuration(memory.durationSeconds)}
             </span>
+            <span className="text-[#C2C8D0]" aria-hidden="true">·</span>
+            <span>{trace.length} teaching {trace.length === 1 ? 'moment' : 'moments'}</span>
           </div>
-
-          <p className="mt-2 max-w-[680px] ui-body-sm leading-5 text-muted">
-            Teacher marks and board work captured from this class, kept in teaching order.
-          </p>
         </header>
 
         {trace.length ? (
@@ -203,7 +210,7 @@ function ClassMemoryPage() {
                         {index + 1}
                       </span>
                       <span className="ui-label font-semibold">
-                        {lessonPathLabel(entry)}
+                        {lessonPathLabel(entry, index, trace)}
                       </span>
                     </a>
                   )
@@ -211,7 +218,7 @@ function ClassMemoryPage() {
               </div>
             </div>
 
-            <div className="mt-6">
+            <div className="mt-5">
               {trace.map((entry, index) => {
                 const previous = trace[index - 1]
 
@@ -225,11 +232,8 @@ function ClassMemoryPage() {
                       key={entry.id}
                       className={(index ? 'mt-8 border-t border-line pt-7 ' : '') + 'scroll-mt-[138px]'}
                     >
-                      <div className="mb-3 flex items-start gap-3">
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary-soft text-[12px] font-bold text-secondary">
-                          {index + 1}
-                        </span>
-                        <div className="min-w-0 flex-1">
+                      <div className="mb-3">
+                        <div className="min-w-0">
                           <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
                             {contextualBoardLabel(entry, previous)}
                           </h2>
@@ -270,11 +274,7 @@ function ClassMemoryPage() {
                     className={(index ? 'mt-8 border-t border-line pt-7 ' : '') + 'scroll-mt-[138px]'}
                   >
                     <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand">
-                          {index + 1}
-                        </span>
-                        <div className="min-w-0">
+                      <div className="min-w-0">
                           <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">
                             {entry.resourceName}
                           </h2>
@@ -289,7 +289,6 @@ function ClassMemoryPage() {
                             </span>
                           </p>
                         </div>
-                      </div>
 
                       <Link
                         to={
@@ -302,7 +301,7 @@ function ClassMemoryPage() {
                           '&page=' +
                           (entry.page || 1)
                         }
-                        className="focus-ring ml-10 inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline sm:ml-0"
+                        className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline"
                       >
                         Focus view
                         <ArrowRight size={14} strokeWidth={1.8} />
