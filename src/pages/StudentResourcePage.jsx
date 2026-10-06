@@ -82,14 +82,21 @@ function ResourcePreview({ resource }) {
 }
 
 function formatMemoryDate(value) {
-  if (!value) return 'Class version'
+  if (!value) return 'Recent class'
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Class version'
+  if (Number.isNaN(date.getTime())) return 'Recent class'
   return date.toLocaleDateString(undefined, {
-    weekday: 'short',
     month: 'short',
     day: 'numeric',
   })
+}
+
+function memoryLessonLabel(session) {
+  const contextTitle = session?.resourceArtifacts?.find(
+    (artifact) => artifact?.contextSnapshot?.title,
+  )?.contextSnapshot?.title
+
+  return contextTitle || session?.topic || 'Class'
 }
 
 function resourceFromMemory(resourceId, memory, classItem) {
@@ -346,7 +353,7 @@ function StudentResourcePage() {
               <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="ui-label text-muted">{showingMemory ? 'Classroom copy' : 'Shared material'}</p>
+              <p className="ui-label text-muted">{showingMemory ? 'From class' : 'Shared material'}</p>
               <h1 className="mt-1 break-words text-[24px] font-semibold tracking-[-0.03em] text-ink">
                 {resource.name}
               </h1>
@@ -398,27 +405,19 @@ function StudentResourcePage() {
                 </button>
               ) : null}
             </div>
-          ) : selectedVersion ? (
-            <Link
-              to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
-              className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle"
-            >
-              <NotebookTabs size={15} strokeWidth={1.8} />
-              View full class day
-            </Link>
-          ) : null}
+) : null}
         </div>
 
         {memoryVersions.length ? (
-          <div className="mt-4 flex flex-col gap-3 rounded-panel border border-line bg-surface p-3 shadow-panel lg:flex-row lg:items-center lg:justify-between">
-            <div className="inline-flex w-fit rounded-[9px] bg-[#F2F4F7] p-1" role="group" aria-label="Resource version">
+          <div className="mt-3 flex flex-col gap-2.5 border-y border-line py-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="inline-flex w-fit rounded-[8px] bg-[#EEF2F6] p-1" role="group" aria-label="Resource version">
               <button
                 type="button"
                 disabled={!cleanAllowed}
                 onClick={useCleanVersion}
                 aria-pressed={view === 'clean'}
                 className={
-                  'focus-ring rounded-[7px] px-3.5 py-2 ui-label transition-colors disabled:cursor-not-allowed disabled:opacity-45 ' +
+                  'focus-ring rounded-[6px] px-3 py-1.5 ui-label transition-colors disabled:cursor-not-allowed disabled:opacity-45 ' +
                   (view === 'clean'
                     ? 'bg-white text-ink shadow-sm'
                     : 'text-muted hover:text-ink')
@@ -434,7 +433,7 @@ function StudentResourcePage() {
                 }}
                 aria-pressed={view === 'class'}
                 className={
-                  'focus-ring rounded-[7px] px-3.5 py-2 ui-label transition-colors ' +
+                  'focus-ring rounded-[6px] px-3 py-1.5 ui-label transition-colors ' +
                   (view === 'class'
                     ? 'bg-white text-brand shadow-sm'
                     : 'text-muted hover:text-ink')
@@ -445,20 +444,18 @@ function StudentResourcePage() {
             </div>
 
             {view === 'class' && selectedVersion ? (
-              <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-                <span className="ui-meta font-medium text-muted">Class day</span>
-                <select
-                  value={selectedVersion.session.id}
-                  onChange={(event) => selectMemory(event.target.value)}
-                  className="ui-control ui-control-sm focus-ring min-w-0 sm:max-w-[280px]"
-                >
-                  {memoryVersions.map(({ session }) => (
-                    <option key={session.id} value={session.id}>
-                      {formatMemoryDate(session.endedAt)} · {session.topic || 'Class'}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <select
+                aria-label="Class day"
+                value={selectedVersion.session.id}
+                onChange={(event) => selectMemory(event.target.value)}
+                className="ui-control ui-control-sm focus-ring min-w-0 sm:max-w-[300px]"
+              >
+                {memoryVersions.map(({ session }) => (
+                  <option key={session.id} value={session.id}>
+                    {formatMemoryDate(session.endedAt)} · {memoryLessonLabel(session)}
+                  </option>
+                ))}
+              </select>
             ) : (
               <p className="ui-meta text-muted">Original material without classroom writing.</p>
             )}
@@ -487,14 +484,14 @@ function StudentResourcePage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 ui-meta font-semibold text-brand">
                     <Highlighter size={12.5} strokeWidth={1.9} />
-                    Class version
+                    From class
                   </span>
                   <span className="ui-meta text-muted">
                     {formatMemoryDate(selectedVersion.session.endedAt)}
                   </span>
                 </div>
                 <p className="mt-1.5 text-[15px] font-semibold text-ink">
-                  {selectedVersion.session.topic || 'Class memory'}
+                  {memoryLessonLabel(selectedVersion.session)}
                 </p>
               </div>
 
@@ -576,33 +573,35 @@ function StudentResourcePage() {
                 </p>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={activePageIndex <= 0}
-                  onClick={() => selectMemoryPage(memoryPages[activePageIndex - 1]?.page)}
-                  className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
-                  aria-label="Previous taught page"
-                >
-                  <ChevronLeft size={15} strokeWidth={1.8} />
-                </button>
-                <span className="min-w-[104px] text-center ui-meta font-semibold text-[#42516A]">
-                  {resource.type === 'slides'
-                    ? 'Slide ' + (activeArtifact?.page || 1)
-                    : resource.type === 'image'
-                      ? 'Presented'
-                      : 'Page ' + (activeArtifact?.page || 1)}
-                </span>
-                <button
-                  type="button"
-                  disabled={activePageIndex < 0 || activePageIndex >= memoryPages.length - 1}
-                  onClick={() => selectMemoryPage(memoryPages[activePageIndex + 1]?.page)}
-                  className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
-                  aria-label="Next taught page"
-                >
-                  <ChevronRight size={15} strokeWidth={1.8} />
-                </button>
-              </div>
+              {memoryPages.length > 1 ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={activePageIndex <= 0}
+                    onClick={() => selectMemoryPage(memoryPages[activePageIndex - 1]?.page)}
+                    className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
+                    aria-label="Previous taught page"
+                  >
+                    <ChevronLeft size={15} strokeWidth={1.8} />
+                  </button>
+                  <span className="min-w-[104px] text-center ui-meta font-semibold text-[#42516A]">
+                    {resource.type === 'slides'
+                      ? 'Slide ' + (activeArtifact?.page || 1)
+                      : resource.type === 'image'
+                        ? 'Presented'
+                        : 'Page ' + (activeArtifact?.page || 1)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={activePageIndex < 0 || activePageIndex >= memoryPages.length - 1}
+                    onClick={() => selectMemoryPage(memoryPages[activePageIndex + 1]?.page)}
+                    className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
+                    aria-label="Next taught page"
+                  >
+                    <ChevronRight size={15} strokeWidth={1.8} />
+                  </button>
+                </div>
+              ) : null}
             </div>
           </section>
         ) : (
