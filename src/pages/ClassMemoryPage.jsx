@@ -159,7 +159,7 @@ function ClassMemoryPage() {
                 {lessonTitle}
               </h1>
               <p className="mt-1.5 max-w-[700px] ui-body-sm leading-6 text-muted">
-                Retrace the explanation in classroom order, with the same material, teacher marks, and board work kept together.
+                Retrace the captured classroom sequence, with resource positions, teacher marks, and board work kept together.
               </p>
             </div>
 
@@ -264,7 +264,9 @@ function ClassMemoryPage() {
 
                 const Icon = entry.resourceKind === 'slides' ? Presentation : FileText
                 const artifact = (memory.resourceArtifacts || []).find(
-                  (item) => item.resourceId === entry.resourceId && item.page === entry.page,
+                  (item) =>
+                    item.momentId === entry.id ||
+                    (!item.momentId && item.resourceId === entry.resourceId && item.page === entry.page),
                 )
                 const marks = artifact?.strokes?.length || 0
 
@@ -329,7 +331,7 @@ function ClassMemoryPage() {
                       <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
                       <p className="ui-meta leading-5 text-[#526077]">
                         {marks
-                          ? 'Teacher marks remain attached to the exact content used in class.'
+                          ? 'Teacher marks remain attached to the captured resource position from this teaching moment.'
                           : 'This content is preserved because it formed part of the teacher’s explanation.'}
                       </p>
                     </div>
