@@ -362,7 +362,7 @@ function StudentLiveStagePage() {
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            onClick={() => navigate('/student/classes/' + item.id)}
+            onClick={leaveClass}
             className="focus-ring rounded-[7px] px-2.5 py-1.5 text-[12px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
           >
             Leave
