@@ -100,6 +100,10 @@ function libraryToLiveResource(resource) {
     position: 1,
     total,
     source: 'library',
+    version: resource.version || null,
+    updatedAt: resource.updatedAt || null,
+    downloadUrl: resource.downloadUrl || null,
+    versionUrls: resource.versionUrls || null,
   }
 }
 
@@ -1181,11 +1185,16 @@ function LiveTeachingPage() {
       }))
       .filter((board) => usedBoardIds.has(board.id) || board.strokes.length)
 
+    const contextualTopic = resourceArtifacts
+      .map((artifact) => artifact?.contextSnapshot?.title)
+      .find((title) => String(title || '').trim())
+
     const completedSession = {
       id: 'session-' + Date.now(),
       classId: item.id,
-      memoryVersion: 2,
-      topic: item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
+      memoryVersion: 3,
+      preservation: 'immutable-context',
+      topic: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
       teacherName: session?.name || 'Teacher',
       endedAt: new Date().toISOString(),
       durationSeconds: elapsed,
