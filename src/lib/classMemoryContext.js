@@ -8,6 +8,17 @@ export function isLegacySyntheticTeachingSnapshot(snapshot) {
   return Boolean(snapshot?.format && LEGACY_SYNTHETIC_FORMATS.has(snapshot.format))
 }
 
+function isKnownDemoSnapshot(artifact, snapshot) {
+  const resourceId = artifact?.resourceId || snapshot?.resourceId || ''
+  const expectedFormat = {
+    'normalization-slides': 'teaching-slide',
+    'dbms-notes': 'teaching-note',
+    'er-diagram': 'er-diagram',
+  }[resourceId]
+
+  return Boolean(expectedFormat && snapshot?.format === expectedFormat)
+}
+
 export function isResourceEligibleForClassMemory(resource) {
   const visibility = resource?.visibility || resource?.access || 'class-visible'
   return !['present-only', 'teacher-private'].includes(visibility)
@@ -51,7 +62,13 @@ export function buildTeachingContextSnapshot(resource, page = 1) {
 
 export function resolveTeachingContextSnapshot(artifact) {
   const snapshot = artifact?.contextSnapshot
-  if (snapshot && !isLegacySyntheticTeachingSnapshot(snapshot)) return snapshot
+
+  if (
+    snapshot &&
+    (!isLegacySyntheticTeachingSnapshot(snapshot) || isKnownDemoSnapshot(artifact, snapshot))
+  ) {
+    return snapshot
+  }
 
   return buildTeachingContextSnapshot(
     {
