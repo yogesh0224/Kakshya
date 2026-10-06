@@ -112,7 +112,7 @@ function ClassMemoryPage() {
             Class Notebook
           </Link>
           <span className="text-[#C2C8D0]">/</span>
-          <span className="font-medium text-[#42516A]">{formatSessionDate(memory.endedAt)}</span>
+          <span className="font-medium text-[#42516A]">Class memory</span>
         </div>
 
         <header className="mt-3 pb-4">
@@ -120,7 +120,7 @@ function ClassMemoryPage() {
             <div className="max-w-[760px]">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex rounded-full bg-brand-soft px-2.5 py-1 ui-meta font-semibold text-brand">
-                  Classroom copy
+                  From class
                 </span>
                 <span className="ui-meta text-muted">{formatSessionDate(memory.endedAt)}</span>
               </div>
@@ -216,7 +216,11 @@ function ClassMemoryPage() {
                             </span>
                           </div>
                           <p className="mt-0.5 ui-meta text-muted">
-                            {previous ? 'Used after ' + momentTitle(previous) + ' to work through the idea.' : 'Worked example from this point in the lesson.'}
+                            {previous?.kind === 'resource'
+                              ? resourcePositionLabel(previous) + ' → board example · worked through the idea from ' + momentTitle(previous) + '.'
+                              : previous
+                                ? 'Continued from ' + momentTitle(previous) + ' with a worked example.'
+                                : 'Worked example from this point in the lesson.'}
                           </p>
                         </div>
                       </div>
