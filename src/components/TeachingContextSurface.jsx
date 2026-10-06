@@ -126,6 +126,38 @@ function TeachingDiagram({ snapshot }) {
   )
 }
 
+function GenericResourceSurface({ snapshot }) {
+  const label =
+    snapshot.resourceKind === 'slides'
+      ? 'Slide ' + snapshot.page
+      : snapshot.resourceKind === 'image'
+        ? 'Image'
+        : snapshot.resourceKind === 'link'
+          ? 'Reference'
+          : 'Page ' + snapshot.page
+
+  return (
+    <div className="flex min-h-[390px] w-full flex-col rounded-[10px] border border-[#E1E6ED] bg-white p-7 shadow-[0_10px_32px_rgba(16,24,40,0.08)] sm:p-9">
+      <div className="border-b border-[#EEF1F5] pb-5">
+        <p className="ui-meta font-semibold uppercase tracking-[0.08em] text-brand">{snapshot.eyebrow}</p>
+        <h2 className="mt-2 break-words text-[23px] font-semibold tracking-[-0.03em] text-ink">{snapshot.title}</h2>
+        <p className="mt-2 max-w-[620px] ui-body-sm leading-6 text-[#475467]">{snapshot.body}</p>
+      </div>
+
+      <div className="flex flex-1 items-center justify-center py-10">
+        <div className="max-w-[520px] rounded-[10px] border border-dashed border-line bg-[#F8FAFD] px-5 py-7 text-center">
+          <p className="ui-label text-ink">Prototype resource preview</p>
+          <p className="mt-1.5 ui-meta leading-5 text-muted">
+            Kakshya has not rendered the original file bytes here. The saved classroom copy only claims the resource position and teacher annotations that were actually captured.
+          </p>
+        </div>
+      </div>
+
+      <SurfaceFooter snapshot={snapshot} label={label} />
+    </div>
+  )
+}
+
 function TeachingReference({ snapshot }) {
   return (
     <div className="flex min-h-[390px] w-full items-center justify-center rounded-[10px] border border-[#E1E6ED] bg-white p-8 shadow-[0_10px_32px_rgba(16,24,40,0.08)]">
@@ -166,7 +198,9 @@ export function TeachingContextSurface({
 
   return (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
-      {snapshot.format === 'teaching-slide' ? (
+      {snapshot.format === 'resource-placeholder' ? (
+        <GenericResourceSurface snapshot={snapshot} />
+      ) : snapshot.format === 'teaching-slide' ? (
         <TeachingSlide snapshot={snapshot} />
       ) : snapshot.format === 'er-diagram' ? (
         <TeachingDiagram snapshot={snapshot} />
