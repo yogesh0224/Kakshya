@@ -33,52 +33,7 @@ import {
 } from '../lib/localSessions'
 
 function ResourcePreview({ resource }) {
-  if (resource.type === 'image') {
-    return (
-      <div className="relative mx-auto h-[320px] w-full max-w-[640px] rounded-[10px] border border-[#E1E6ED] bg-white p-7 shadow-[0_10px_32px_rgba(16,24,40,0.08)]">
-        <p className="ui-meta font-semibold uppercase tracking-[0.08em] text-brand">Entity relationship model</p>
-        <h2 className="mt-1.5 text-[20px] font-semibold tracking-[-0.025em] text-ink">ER Diagram</h2>
-        <div className="absolute left-[11%] top-[36%] w-[29%] rounded-[8px] border border-brand/25 bg-[#F7F9FE] p-3 text-center ui-meta font-semibold text-ink">STUDENT</div>
-        <div className="absolute right-[11%] top-[36%] w-[29%] rounded-[8px] border border-brand/25 bg-[#F7F9FE] p-3 text-center ui-meta font-semibold text-ink">COURSE</div>
-        <div className="absolute bottom-[13%] left-1/2 w-[31%] -translate-x-1/2 rounded-[8px] border border-secondary/25 bg-[#F8F7FF] p-3 text-center ui-meta font-semibold text-ink">ENROLLMENT</div>
-        <div className="absolute left-[40%] top-[43%] h-px w-[20%] bg-[#B6C5DD]" />
-        <div className="absolute left-1/2 top-[43%] h-[35%] w-px bg-[#B6C5DD]" />
-      </div>
-    )
-  }
-
-  if (resource.type === 'slides') {
-    return (
-      <div className="mx-auto aspect-[16/9] w-full max-w-[720px] overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_10px_32px_rgba(16,24,40,0.08)]">
-        <div className="flex h-full">
-          <div className="w-[8px] bg-[#E85D2A]" />
-          <div className="p-8">
-            <p className="ui-meta font-semibold uppercase tracking-[0.08em] text-[#C94F21]">Teaching slides</p>
-            <h2 className="mt-2 text-[24px] font-semibold tracking-[-0.03em] text-ink">Normalization</h2>
-            <p className="mt-2 max-w-[520px] ui-body-sm leading-6 text-muted">
-              The clean slide deck shared by your teacher.
-            </p>
-          </div>
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="mx-auto min-h-[430px] w-full max-w-[700px] rounded-[10px] border border-[#E1E6ED] bg-white px-8 py-8 shadow-[0_10px_32px_rgba(16,24,40,0.08)] sm:px-11">
-      <p className="ui-meta font-semibold uppercase tracking-[0.08em] text-brand">Study material</p>
-      <h2 className="mt-2 text-[23px] font-semibold tracking-[-0.03em] text-ink">Database Notes</h2>
-      <p className="mt-3 max-w-[580px] ui-body-sm leading-6 text-[#475467]">
-        Normalization organizes attributes and relationships so a database avoids unnecessary duplication while preserving meaningful dependencies.
-      </p>
-      <div className="mt-6 rounded-[10px] border border-brand/15 bg-[#F7F9FE] p-4">
-        <p className="ui-label text-brand">Clean source</p>
-        <p className="mt-1 ui-body-sm text-[#42516A]">
-          This version contains the material as shared, without classroom writing or board context.
-        </p>
-      </div>
-    </div>
-  )
+  return <TeachingContextSurface resource={resource} page={1} />
 }
 
 function formatMemoryDate(value) {
