@@ -1,15 +1,14 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 import WorkspaceHome from './pages/WorkspaceHome'
 import SharedMaterialsPage from './pages/SharedMaterialsPage'
 import TeachingAccessPage from './pages/TeachingAccessPage'
-import ClassesPage from './pages/ClassesPage'
 import UnifiedClassesPage from './pages/UnifiedClassesPage'
 import CreateClassPage from './pages/CreateClassPage'
 import ClassOverviewPage from './pages/ClassOverviewPage'
 import ClassResourcesPage from './pages/ClassResourcesPage'
 import ClassStudentsPage from './pages/ClassStudentsPage'
-import ClassAssignmentsPage from './pages/ClassAssignmentsPage'
 import LibraryPage from './pages/LibraryPage'
 import LivePreflightPage from './pages/LivePreflightPage'
 import LiveTeachingPage from './pages/LiveTeachingPage'
@@ -18,14 +17,14 @@ import StudentClassesPage from './pages/StudentClassesPage'
 import StudentClassPage from './pages/StudentClassPage'
 import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
 import StudentLiveStagePage from './pages/StudentLiveStagePage'
-import StudentAssignmentsPage from './pages/StudentAssignmentsPage'
-import StudentAssignmentSubmissionPage from './pages/StudentAssignmentSubmissionPage'
 import StudentClassResourcesPage from './pages/StudentClassResourcesPage'
+import ClassMemoryPage from './pages/ClassMemoryPage'
+import ClassNotebookPage from './pages/ClassNotebookPage'
 import StudentResourcePage from './pages/StudentResourcePage'
-import StudentDownloadsPage from './pages/StudentDownloadsPage'
 import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
 import JoinClassPage from './pages/JoinClassPage'
+import NotFoundPage from './pages/NotFoundPage'
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -36,6 +35,16 @@ import {
 import { getAuthSession } from './lib/localAuth'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
+
+function ScrollToTop() {
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [pathname])
+
+  return null
+}
 
 function RequireAuth({ children }) {
   const location = useLocation()
@@ -96,7 +105,14 @@ function RequireTeachingClassAccess({ children }) {
 }
 
 function PublicAuthRoute({ children }) {
+  const session = getAuthSession()
+  if (session) return <Navigate to="/app" replace />
   return children
+}
+
+function RedirectClassOverview() {
+  const { classId } = useParams()
+  return <Navigate to={'/classes/' + classId} replace />
 }
 
 function RequireStudentClassAccess({ children }) {
@@ -112,6 +128,7 @@ function RequireStudentClassAccess({ children }) {
 function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
         <Route path="/auth" element={<PublicAuthRoute><AuthEntryPage /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
@@ -130,12 +147,12 @@ function App() {
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
         <Route path="/classes" element={<RequireAuth><UnifiedClassesPage /></RequireAuth>} />
-        <Route path="/teaching/classes" element={<RequireAuth><RequireTeachingEntitlement><ClassesPage /></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/teaching/classes" element={<RequireAuth><Navigate to="/classes" replace /></RequireAuth>} />
         <Route path="/classes/new" element={<RequireAuth><RequireClassCreationAccess><CreateClassPage /></RequireClassCreationAccess></RequireAuth>} />
         <Route path="/classes/:classId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassOverviewPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/resources" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassResourcesPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassAssignmentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><RedirectClassOverview /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/library" element={<RequireAuth><RequireTeachingEntitlement><LibraryPage /></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
         <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
@@ -151,18 +168,20 @@ function App() {
         <Route path="/student/classes/:classId" element={<RequireAuth><RequireStudentClassAccess><StudentClassPage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/classes/:classId/join" element={<RequireAuth><RequireStudentClassAccess><StudentLiveJoinPage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/classes/:classId/live" element={<RequireAuth><RequireStudentClassAccess><StudentLiveStagePage /></RequireStudentClassAccess></RequireAuth>} />
-        <Route path="/student/assignments" element={<RequireAuth><StudentAssignmentsPage /></RequireAuth>} />
-        <Route path="/student/assignments/:assignmentId" element={<RequireAuth><StudentAssignmentSubmissionPage /></RequireAuth>} />
+        <Route path="/student/assignments" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
+        <Route path="/student/assignments/:assignmentId" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes/:classId/resources" element={<RequireAuth><RequireStudentClassAccess><StudentClassResourcesPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireStudentClassAccess><ClassMemoryPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/notebook" element={<RequireAuth><RequireStudentClassAccess><ClassNotebookPage /></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/resources/:resourceId" element={<RequireAuth><StudentResourcePage /></RequireAuth>} />
-        <Route path="/student/downloads" element={<RequireAuth><StudentDownloadsPage /></RequireAuth>} />
+        <Route path="/student/downloads" element={<RequireAuth><Navigate to="/materials" replace /></RequireAuth>} />
         <Route path="/student/notifications" element={<RequireAuth><Navigate to="/notifications" replace /></RequireAuth>} />
         <Route path="/student/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/profile" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
         <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   )

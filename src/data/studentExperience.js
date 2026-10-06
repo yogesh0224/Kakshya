@@ -1,8 +1,10 @@
 import { classesPage } from './classesPage'
+import { libraryData } from './libraryData'
 import { getLatestClassAnnouncement } from '../lib/localAnnouncements'
 import { getCreatedClasses } from '../lib/localClasses'
-import { getJoinedClassIds } from '../lib/localMemberships'
-import { getAuthSession } from '../lib/localAuth'
+import { getJoinedClassIds, getMembershipsForClass } from '../lib/localMemberships'
+import { getAccount, getAuthSession } from '../lib/localAuth'
+import { getClassResources } from '../lib/localClassResources'
 
 export const studentExperience = {
   student: {
@@ -80,23 +82,52 @@ function withLatestAnnouncement(item) {
   return localAnnouncement ? { ...item, announcement: localAnnouncement.text } : item
 }
 
+function withClassResources(item) {
+  if (!item) return item
+  const fixtureShared = libraryData.resources.filter((resource) =>
+    resource.classes?.includes(item.title),
+  )
+  return {
+    ...item,
+    resources: getClassResources(item.id, [...fixtureShared, ...(item.resources || [])]),
+  }
+}
+
+function resolveTeacherIdentity(classId, summary) {
+  const membership = getMembershipsForClass(classId).find((item) =>
+    ['owner', 'teacher'].includes(item.role),
+  )
+  const account = membership?.userId ? getAccount(membership.userId) : null
+  const name = account?.name || membership?.userName || summary?.ownerName || 'Teacher'
+  const initials = String(name)
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase() || 'T'
+  return { name, initials }
+}
+
 function resolveDirectoryClass(classId) {
   const summary = [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId)
   if (!summary) return null
+
+  const teacher = resolveTeacherIdentity(classId, summary)
 
   return withLatestAnnouncement({
     id: summary.id,
     title: summary.title,
     subject: summary.subject || summary.context || 'Class',
-    teacher: 'Suresh Adhikari',
-    teacherInitials: 'SA',
+    teacher: teacher.name,
+    teacherInitials: teacher.initials,
     state: summary.state === 'live' ? 'live' : 'upcoming',
     liveTopic: summary.liveTopic || summary.nextTopic || 'Live class',
     liveStarted: summary.liveStarted || 'Started recently',
     nextLabel: summary.nextLabel || 'No class scheduled',
     nextTopic: summary.nextTopic || '',
     announcement: null,
-    resources: [],
+    resources: getClassResources(classId, []),
     assignment: null,
   })
 }
@@ -115,6 +146,7 @@ export function getStudentClasses() {
   const base = studentExperience.classes
     .filter((item) => allowed.has(item.id))
     .map(withLatestAnnouncement)
+    .map(withClassResources)
   const baseIds = new Set(base.map((item) => item.id))
   const joined = enrolledIds
     .filter((classId) => !baseIds.has(classId))

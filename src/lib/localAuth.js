@@ -1,4 +1,4 @@
-import { saveProfile } from './localSettings'
+import { applyDocumentSettings, saveProfile } from './localSettings'
 
 const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
 const LEGACY_ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'
@@ -12,6 +12,7 @@ const seedAccounts = [
     id: 'teacher-suresh',
     name: 'Suresh Adhikari',
     email: 'suresh@example.com',
+    emailVerified: true,
     username: 'suresh',
     password: 'Kakshya123',
     active: true,
@@ -22,6 +23,7 @@ const seedAccounts = [
     id: 'student-aarav',
     name: 'Aarav Shrestha',
     email: 'aarav@example.com',
+    emailVerified: true,
     username: 'aarav',
     password: 'Kakshya123',
     active: true,
@@ -169,22 +171,13 @@ export function loginAccount({ identifier, email, password }) {
   }
 
   const session = createSession(account)
+  publishSession(session)
   saveProfile('account', {
     name: account.name,
     email: account.email || '',
-    emailVerified: Boolean(account.email),
+    emailVerified: Boolean(account.email) && account.emailVerified !== false,
   })
-  saveProfile('teacher', {
-    name: account.name,
-    email: account.email || '',
-    emailVerified: Boolean(account.email),
-  })
-  saveProfile('student', {
-    name: account.name,
-    email: account.email || '',
-    emailVerified: Boolean(account.email),
-  })
-  publishSession(session)
+  applyDocumentSettings('account')
   return { ok: true, session, account }
 }
 
@@ -203,6 +196,7 @@ export function registerAccount({ name, email, password }) {
     id: 'user-' + Date.now(),
     name: name.trim(),
     email: normalizedEmail,
+    emailVerified: false,
     username: '',
     password,
     active: true,
@@ -210,12 +204,11 @@ export function registerAccount({ name, email, password }) {
   }
 
   persistAccounts([...accounts, account])
-  saveProfile('account', { name: account.name, email: account.email, emailVerified: true })
-  saveProfile('teacher', { name: account.name, email: account.email, emailVerified: true })
-  saveProfile('student', { name: account.name, email: account.email, emailVerified: true })
 
   const session = createSession(account)
   publishSession(session)
+  saveProfile('account', { name: account.name, email: account.email, emailVerified: false })
+  applyDocumentSettings('account')
   return { ok: true, session, account }
 }
 
@@ -319,8 +312,66 @@ export function setStudentAccountActive(accountId, active) {
   return { ok: true, account: next[index] }
 }
 
+export function updateCurrentAccountProfile({ name, email }) {
+  const session = getAuthSession()
+  if (!session?.userId) return { ok: false, error: 'No active account session.' }
+
+  const cleanName = String(name || '').trim()
+  const cleanEmail = normalizeEmail(email)
+
+  if (!cleanName) return { ok: false, error: 'Enter your name.' }
+
+  const accounts = getAccounts()
+  const index = accounts.findIndex((item) => item.id === session.userId)
+  if (index < 0) return { ok: false, error: 'Account not found.' }
+
+  if (
+    cleanEmail &&
+    accounts.some((item, itemIndex) => itemIndex !== index && normalizeEmail(item.email) === cleanEmail)
+  ) {
+    return { ok: false, error: 'Another account already uses this email.' }
+  }
+
+  const emailChanged = normalizeEmail(accounts[index].email) !== cleanEmail
+  const next = [...accounts]
+  const emailVerified = cleanEmail
+    ? !emailChanged && getUserEmailVerification(accounts[index])
+    : false
+
+  next[index] = {
+    ...next[index],
+    name: cleanName,
+    email: cleanEmail,
+    emailVerified,
+  }
+  persistAccounts(next)
+
+  const profilePatch = {
+    name: cleanName,
+    email: cleanEmail,
+    emailVerified,
+  }
+
+  saveProfile('account', profilePatch)
+
+  const nextSession = {
+    ...session,
+    name: cleanName,
+    email: cleanEmail,
+  }
+  publishSession(nextSession)
+  applyDocumentSettings('account')
+
+  return { ok: true, account: next[index], session: nextSession, emailChanged }
+}
+
+function getUserEmailVerification(account) {
+  return account?.emailVerified !== false && Boolean(account?.email)
+}
+
 export function logout() {
   publishSession(null)
+  applyDocumentSettings('account')
 }
 
 export function requestPasswordReset({ email }) {

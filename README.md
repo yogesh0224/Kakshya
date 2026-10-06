@@ -8,16 +8,16 @@ The frontend is being implemented one product page at a time so each route can b
 
 The current `main` branch contains the post-MVP-PRD product build, including:
 
-- public Kakshya landing page at `/`, authentication entry, teacher account flows, teacher-issued student credentials and role-protected routes
-- authenticated teacher Home at `/app`, Classes, Create Class and class workspace flows
+- public Kakshya landing page at `/`, neutral account authentication, teacher-issued learner credentials and role-protected routes
+- unified authenticated workspace at `/app` for both learning and teaching contexts, plus Classes, Create Class and class workspace flows
 - reusable Library and class resources
 - teacher-managed student enrollment, credential reset/pause/restore, plus teacher-approved class-code requests
 - class-scoped announcements
 - live preflight, resource-first teaching stage, annotation, resource switching, session memory and end-class flow
-- student Home, Classes, Resources and Live Stage
+- learner Classes, Materials, Resources, Live Stage and class notebook / Class Memory
 - additional broader-PRD work already integrated: assignments, offline downloads, notifications/search and settings/localization
 
-See [the implementation audit](./docs/mvp/MVP_IMPLEMENTATION_AUDIT_2026-10-04.md) for the exact lean-MVP status and production gaps.
+See [the implementation audit](./docs/mvp/MVP_IMPLEMENTATION_AUDIT_2026-10-04.md) for the October 4 lean-MVP baseline and production gaps. The neutral-account and class-scoped-role foundation landed afterward, so current routing and authorization behavior should be read from the application code and newer PR history.
 
 ## Stack
 
@@ -76,23 +76,25 @@ Merged branches are not kept as product history; GitHub PRs and the `main` commi
 
 The frontend authentication contract is implemented, but account/session persistence is still local-only until the backend is connected.
 
-Student identity is teacher-provisioned. Adding a new student creates a Kakshya username and temporary password and enrolls that student in the selected class; email is not required. Existing student accounts can be reused across additional classes without generating another identity.
+Kakshya uses one neutral account identity. Teachers can still provision managed learner credentials for students who do not yet have an account; existing accounts can be reused across classes without generating another identity. Teaching capability is separate from account identity and is enabled through the teaching-access model.
 
 `/join` and `/join/:code` remain public entry points for class-code discovery, but a student must sign in with teacher-issued credentials before requesting access. The teacher approves or declines that request.
 
-Teacher/student demo credentials remain available in the local prototype for frontend validation. Passwords and sessions are still browser-local and must be replaced by the production backend.
+Demo credentials remain available in the local prototype for frontend validation. Passwords, sessions, memberships, teaching entitlement and most classroom state are still browser-local and must be replaced or enforced by production backend services.
 
 
 ## Public / application routing
 
-The product now separates the public website from authenticated workspaces:
+The product separates the public website from one authenticated workspace:
 
 ```text
 /                      public Kakshya landing page
-/app                   teacher Home
-/student               student Home
+/app                   unified account Home
+/classes               teaching and learning classes
+/materials             learning materials
+/student               compatibility redirect to /app
 /auth/...               authentication
 /join and /join/:code  class-code entry
 ```
 
-Teacher sign-in and registration default to `/app`. Student sign-in continues to `/student`.
+All successful account sign-ins and registrations continue to `/app`. Teaching and learning permissions are resolved from teaching entitlement and class-scoped membership rather than from a permanent account role.

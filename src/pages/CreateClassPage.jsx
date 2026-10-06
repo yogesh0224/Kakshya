@@ -2,16 +2,10 @@ import { useMemo, useState } from 'react'
 import {
   Building2,
   CalendarDays,
-  Check,
   ChevronDown,
   Clock3,
-  Copy,
   Database,
-  Eye,
-  Info,
-  Link2,
   Plus,
-  UsersRound,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -37,15 +31,6 @@ const scheduleTimes = [
   { value: '7:30 PM – 8:30 PM', label: '7:30 PM – 8:30 PM' },
 ]
 
-function FieldLabel({ children, optional = false, htmlFor }) {
-  return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-[12px] font-semibold leading-4 text-ink">
-      {children}
-      {optional ? <span className="ml-1 font-normal text-muted">(optional)</span> : <span className="ml-1 text-danger">*</span>}
-    </label>
-  )
-}
-
 function SelectField({ id, value, onChange, icon: Icon, children }) {
   return (
     <div className="relative">
@@ -61,10 +46,7 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
         id={id}
         value={value}
         onChange={onChange}
-        className={[
-          'focus-ring h-10 w-full appearance-none rounded-control border border-line bg-surface pr-10 text-[12.5px] text-ink outline-none hover:border-line-strong',
-          Icon ? 'pl-10' : 'pl-3.5',
-        ].join(' ')}
+        className={'ui-control ui-control-md ui-control-trailing focus-ring w-full appearance-none ' + (Icon ? 'ui-control-leading' : '')}
       >
         {children}
       </select>
@@ -75,203 +57,6 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
         aria-hidden="true"
       />
     </div>
-  )
-}
-
-function PageHeader() {
-  return (
-    <div>
-      <Link
-        to="/classes"
-        className="ui-transition focus-ring inline-flex items-center gap-2 rounded-[7px] text-[12px] font-medium text-[#42516A] hover:text-brand"
-      >
-        <span aria-hidden="true">←</span>
-        Back to Classes
-      </Link>
-
-      <h1 className="mt-3 text-[29px] font-semibold leading-[36px] tracking-[-0.035em] text-ink">
-        Create Class
-      </h1>
-      <p className="mt-0.5 text-[12.5px] leading-5 text-muted">
-        Set up a class in seconds. You can add students, resources and live-class settings later.
-      </p>
-    </div>
-  )
-}
-
-function ClassPreview({ name, subject, institution, days, time }) {
-  const hasSchedule = Boolean(days && time)
-  const scheduleText = hasSchedule ? days + ' · ' + time : 'No regular schedule yet'
-
-  return (
-    <section className="rounded-panel border border-success/25 bg-success-soft/30 p-3.5 shadow-panel">
-      <div className="flex items-center gap-2.5">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-success-soft text-success">
-          <Eye size={17} strokeWidth={1.9} aria-hidden="true" />
-        </span>
-        <div>
-          <h2 className="text-[17px] font-semibold leading-6 text-ink">Class Preview</h2>
-          <p className="mt-0.5 text-[11px] leading-4 text-muted">How this class will appear after creation.</p>
-        </div>
-      </div>
-
-      <div className="mt-3 rounded-row border border-line bg-surface p-3">
-        <div className="flex items-start gap-3">
-          <span className="grid h-[62px] w-[62px] shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
-            <Database size={28} strokeWidth={1.75} aria-hidden="true" />
-          </span>
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="truncate text-[18px] font-semibold leading-6 tracking-[-0.02em] text-ink">
-                {name.trim() || 'Untitled class'}
-              </h3>
-              <span
-                className={[
-                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold',
-                  hasSchedule ? 'bg-success-soft text-success-strong' : 'bg-brand-soft text-brand',
-                ].join(' ')}
-              >
-                <span className={['h-2 w-2 rounded-full', hasSchedule ? 'bg-success' : 'bg-brand'].join(' ')} />
-                {hasSchedule ? 'Upcoming' : 'Ready'}
-              </span>
-            </div>
-
-            <p className="mt-1 text-[11.5px] leading-4 text-[#42516A]">{scheduleText}</p>
-
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] leading-4 text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <UsersRound size={13} strokeWidth={1.8} aria-hidden="true" />
-                0 students
-              </span>
-              {institution.trim() ? (
-                <>
-                  <span>·</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Building2 size={13} strokeWidth={1.8} aria-hidden="true" />
-                    {institution.trim()}
-                  </span>
-                </>
-              ) : null}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-3 flex items-center gap-2 rounded-control bg-[#F5F7FB] px-3 py-2.5 text-[11px] text-muted">
-          <Database size={15} strokeWidth={1.8} className="shrink-0 text-[#52617A]" aria-hidden="true" />
-          <span>
-            Subject:&nbsp;
-            <span className="font-medium text-[#34415B]">{subject || 'Not selected'}</span>
-          </span>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function QrGlyph() {
-  return (
-    <span className="grid h-9 w-9 grid-cols-3 gap-[2px] rounded-control bg-brand-soft p-2" aria-hidden="true">
-      <span className="rounded-[1px] bg-brand" />
-      <span className="rounded-[1px] bg-brand/25" />
-      <span className="rounded-[1px] bg-brand" />
-      <span className="rounded-[1px] bg-brand/25" />
-      <span className="rounded-[1px] bg-brand" />
-      <span className="rounded-[1px] bg-brand/25" />
-      <span className="rounded-[1px] bg-brand" />
-      <span className="rounded-[1px] bg-brand/25" />
-      <span className="rounded-[1px] bg-brand" />
-    </span>
-  )
-}
-
-function JoinMethods() {
-  const methods = [
-    { label: 'Class Link', detail: 'Copy and share', icon: Link2 },
-    { label: 'Class Code', detail: 'Students enter code', icon: Copy },
-  ]
-
-  return (
-    <div className="rounded-row border border-line bg-[#FCFDFE] p-3">
-      <div className="flex items-start gap-2.5">
-        <UsersRound size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-        <div>
-          <p className="text-[12.5px] font-semibold text-ink">How students join</p>
-          <p className="mt-0.5 text-[10.5px] leading-4 text-muted">
-            After creation, Kakshya generates a class link, join code and QR code.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
-        {methods.map(({ label, detail, icon: Icon }) => (
-          <div key={label} className="flex items-center gap-2 rounded-control bg-surface px-2.5 py-1.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-              <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
-            </span>
-            <span>
-              <span className="block text-[10.5px] font-semibold text-ink">{label}</span>
-              <span className="mt-0.5 block text-[10.5px] text-muted">{detail}</span>
-            </span>
-          </div>
-        ))}
-
-        <div className="flex items-center gap-2.5 rounded-control bg-surface px-2.5 py-2">
-          <QrGlyph />
-          <span>
-            <span className="block text-[10.5px] font-semibold text-ink">QR Code</span>
-            <span className="mt-0.5 block text-[10.5px] text-muted">Scan to join</span>
-          </span>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function NextSteps() {
-  const items = [
-    {
-      title: 'Class is created instantly',
-      detail: 'You’ll return to Classes with your new class ready to open.',
-    },
-    {
-      title: 'Get your join link, code and QR',
-      detail: 'Share them with students whenever you are ready.',
-    },
-    {
-      title: 'Set up live teaching when needed',
-      detail: 'Connect the live-class provider later from the class settings.',
-    },
-    {
-      title: 'Add material and start teaching',
-      detail: 'Upload resources once and reuse them whenever this class meets.',
-    },
-  ]
-
-  return (
-    <section className="rounded-panel border border-line bg-surface p-3.5 shadow-panel">
-      <div className="flex items-center gap-2.5">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-soft text-brand">
-          <Check size={17} strokeWidth={2.1} aria-hidden="true" />
-        </span>
-        <h2 className="text-[17px] font-semibold leading-6 text-ink">What happens next?</h2>
-      </div>
-
-      <div className="relative mt-3 space-y-3">
-        <span className="absolute bottom-5 left-[14px] top-5 w-px bg-brand/15" aria-hidden="true" />
-        {items.map((item, index) => (
-          <div key={item.title} className="relative flex gap-3">
-            <span className="relative z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">
-              {index + 1}
-            </span>
-            <div className="pt-0.5">
-              <p className="text-[12px] font-semibold leading-4 text-ink">{item.title}</p>
-              <p className="mt-1 text-[10.5px] leading-[15px] text-muted">{item.detail}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
   )
 }
 
@@ -291,6 +76,7 @@ function CreateClassPage() {
   const [institution, setInstitution] = useState('')
   const [days, setDays] = useState('')
   const [time, setTime] = useState('')
+  const [moreOpen, setMoreOpen] = useState(false)
   const [error, setError] = useState('')
 
   const scheduleComplete = Boolean(days && time)
@@ -312,6 +98,7 @@ function CreateClassPage() {
 
     if (schedulePartial) {
       setError('Choose both schedule days and a time, or leave both empty.')
+      setMoreOpen(true)
       return
     }
 
@@ -331,9 +118,11 @@ function CreateClassPage() {
       nextTopic: subject || 'Class ready',
       createdLocally: true,
       ownerUserId: session?.userId || '',
+      ownerName: session?.name || 'Teacher',
     }
 
     saveCreatedClass(newClass)
+
     if (session?.userId) {
       upsertClassMembership({
         classId: newClass.id,
@@ -344,24 +133,38 @@ function CreateClassPage() {
         method: 'Class creator',
       })
     }
-    navigate('/classes', { state: { createdClass: trimmedName } })
+
+    navigate('/classes/' + newClass.id)
   }
 
   return (
     <WorkspaceShell>
-      <div className="app-page-enter mx-auto max-w-[1500px] px-4 pb-6 pt-4 sm:px-5 lg:px-6 xl:px-7">
-        <PageHeader />
+      <main className="app-page-enter ui-container-reading ui-page">
+        <Link
+          to="/classes"
+          className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
+        >
+          <span aria-hidden="true">←</span>
+          Classes
+        </Link>
 
-        <div className="mt-4 grid gap-3.5 xl:grid-cols-[minmax(0,1.12fr)_minmax(340px,.88fr)] xl:items-start">
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-panel border border-line bg-surface p-4 shadow-panel"
-            noValidate
-          >
-            <div>
-              <FieldLabel htmlFor="class-name">Class Name</FieldLabel>
+        <div className="mt-4">
+          <p className="ui-label text-muted">Teaching</p>
+          <h1 className="mt-1 ui-page-title text-ink">Create a class.</h1>
+          <p className="mt-1 max-w-[620px] ui-body text-muted">
+            Give the class a name. You can invite learners, add materials, and prepare live sessions afterward.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6"
+          noValidate
+        >
+          <div className="grid gap-4">
+            <label className="block">
+              <span className="ui-field-label">Class name *</span>
               <input
-                id="class-name"
                 type="text"
                 value={name}
                 onChange={(event) => {
@@ -370,142 +173,124 @@ function CreateClassPage() {
                 }}
                 placeholder="e.g. DBMS Tuition"
                 aria-invalid={Boolean(error && !name.trim())}
-                aria-describedby={error ? 'class-form-error' : 'class-name-help'}
-                className={[
-                  'focus-ring h-10 w-full rounded-control border bg-surface px-3.5 text-[13px] text-ink outline-none placeholder:text-muted hover:border-line-strong',
-                  error && !name.trim() ? 'border-danger' : 'border-line',
-                ].join(' ')}
-                autoFocus
+                className={'ui-control ui-control-lg focus-ring w-full placeholder:text-muted ' + (error && !name.trim() ? 'border-danger' : '')}
               />
-              <p id="class-name-help" className="mt-1 text-[10.5px] leading-4 text-muted">
-                Use a clear name students will recognize.
-              </p>
-            </div>
+              <span className="ui-field-help">Use a name learners will recognize immediately.</span>
+            </label>
 
-            <div className="mt-3.5">
-              <FieldLabel htmlFor="subject" optional>Subject</FieldLabel>
+            <label className="block">
+              <span className="ui-field-label">Subject</span>
               <SelectField
                 id="subject"
                 value={subject}
                 onChange={(event) => setSubject(event.target.value)}
                 icon={Database}
               >
-                <option value="">Select a subject</option>
+                <option value="">Add later</option>
                 {subjectOptions.map((item) => (
                   <option key={item} value={item}>{item}</option>
                 ))}
               </SelectField>
-            </div>
+            </label>
+          </div>
 
-            <div className="mt-4">
-              <FieldLabel htmlFor="institution" optional>Institution</FieldLabel>
-              <div className="relative">
-                <Building2
-                  size={17}
-                  strokeWidth={1.8}
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-brand"
-                  aria-hidden="true"
-                />
-                <input
-                  id="institution"
-                  type="text"
-                  value={institution}
-                  onChange={(event) => setInstitution(event.target.value)}
-                  placeholder="e.g. Kathmandu Engineering College"
-                  className="focus-ring h-10 w-full rounded-control border border-line bg-surface pl-10 pr-3.5 text-[12.5px] text-ink outline-none placeholder:text-muted hover:border-line-strong"
-                />
+          <button
+            type="button"
+            onClick={() => setMoreOpen((value) => !value)}
+            aria-expanded={moreOpen}
+            className="focus-ring mt-5 flex w-full items-center justify-between rounded-row border border-line bg-[#FBFCFE] px-4 py-3.5 text-left hover:bg-subtle"
+          >
+            <span>
+              <span className="block ui-label text-ink">Optional setup</span>
+              <span className="mt-0.5 block ui-meta text-muted">Institution and a regular schedule</span>
+            </span>
+            <ChevronDown
+              size={18}
+              strokeWidth={1.8}
+              className={'text-muted transition-transform ' + (moreOpen ? 'rotate-180' : '')}
+            />
+          </button>
+
+          {moreOpen ? (
+            <div className="app-panel-enter mt-4 border-t border-line pt-4">
+              <label className="block">
+                <span className="ui-field-label">Institution</span>
+                <div className="relative">
+                  <Building2
+                    size={17}
+                    strokeWidth={1.8}
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-brand"
+                  />
+                  <input
+                    value={institution}
+                    onChange={(event) => setInstitution(event.target.value)}
+                    placeholder="Optional"
+                    className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
+                  />
+                </div>
+              </label>
+
+              <div className="mt-4">
+                <span className="ui-field-label">Regular schedule</span>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <SelectField
+                    id="schedule-days"
+                    value={days}
+                    onChange={(event) => {
+                      setDays(event.target.value)
+                      if (error) setError('')
+                    }}
+                    icon={CalendarDays}
+                  >
+                    {scheduleDays.map((item) => (
+                      <option key={item.label} value={item.value}>{item.label}</option>
+                    ))}
+                  </SelectField>
+
+                  <SelectField
+                    id="schedule-time"
+                    value={time}
+                    onChange={(event) => {
+                      setTime(event.target.value)
+                      if (error) setError('')
+                    }}
+                    icon={Clock3}
+                  >
+                    {scheduleTimes.map((item) => (
+                      <option key={item.label} value={item.value}>{item.label}</option>
+                    ))}
+                  </SelectField>
+                </div>
+                <p className="ui-field-help">Leave both empty if the class does not follow a fixed schedule.</p>
               </div>
             </div>
+          ) : null}
 
-            <div className="mt-4">
-              <FieldLabel htmlFor="schedule-days" optional>Schedule</FieldLabel>
-              <div className="mb-2 flex items-center gap-2 text-[10.5px] leading-4 text-muted">
-                <CalendarDays size={14} strokeWidth={1.8} aria-hidden="true" />
-                Add a regular class time now, or skip it and start whenever you need.
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                <SelectField
-                  id="schedule-days"
-                  value={days}
-                  onChange={(event) => {
-                    setDays(event.target.value)
-                    if (error) setError('')
-                  }}
-                  icon={CalendarDays}
-                >
-                  {scheduleDays.map((item) => (
-                    <option key={item.label} value={item.value}>{item.label}</option>
-                  ))}
-                </SelectField>
+          {error ? <p role="alert" className="ui-field-error mt-4">{error}</p> : null}
 
-                <SelectField
-                  id="schedule-time"
-                  value={time}
-                  onChange={(event) => {
-                    setTime(event.target.value)
-                    if (error) setError('')
-                  }}
-                  icon={Clock3}
-                >
-                  {scheduleTimes.map((item) => (
-                    <option key={item.label} value={item.value}>{item.label}</option>
-                  ))}
-                </SelectField>
-              </div>
-            </div>
-
-            <div className="mt-4 flex gap-2.5 rounded-row border border-brand/15 bg-brand-soft/50 p-3">
-              <Info size={18} strokeWidth={1.9} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-              <p className="text-[10.5px] leading-[15px] text-[#42516A]">
-                <span className="font-semibold text-brand">Live-class setup and student invitations can wait.</span>
-                {' '}Create the class first, then configure the provider and invite students from the class page.
-              </p>
-            </div>
-
-            <div className="mt-3">
-              <JoinMethods />
-            </div>
-
-            {error ? (
-              <div
-                id="class-form-error"
-                role="alert"
-                className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[11px] font-medium text-danger-strong"
-              >
-                {error}
-              </div>
-            ) : null}
-
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_150px]">
-              <button
-                type="submit"
-                className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-brand px-4 text-[13px] font-semibold text-white shadow-[0_5px_14px_rgba(21,94,239,0.16)] hover:bg-brand-strong"
-              >
-                <Plus size={17} strokeWidth={2} aria-hidden="true" />
-                Create Class
-              </button>
+          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="ui-meta text-muted">
+              A class code and invite link are created automatically.
+            </p>
+            <div className="flex gap-2 sm:shrink-0">
               <button
                 type="button"
                 onClick={() => navigate('/classes')}
-                className="ui-transition focus-ring h-10 rounded-control border border-line bg-surface px-4 text-[12.5px] font-semibold text-[#34415B] hover:bg-subtle"
+                className="ui-control ui-control-md ui-button focus-ring flex-1 bg-white text-[#42516A] hover:bg-subtle sm:flex-none"
               >
                 Cancel
               </button>
+              <button
+                type="submit"
+                className="ui-control ui-control-md ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong sm:flex-none"
+              >
+                <Plus size={16} strokeWidth={2} />
+                Create class
+              </button>
             </div>
-          </form>
-
-          <div className="space-y-3.5 xl:sticky xl:top-[84px]">
-            <ClassPreview
-              name={name}
-              subject={subject}
-              institution={institution}
-              days={days}
-              time={time}
-            />
-            <NextSteps />
           </div>
-        </div>
-      </div>
+        </form>
+      </main>
     </WorkspaceShell>
   )
 }

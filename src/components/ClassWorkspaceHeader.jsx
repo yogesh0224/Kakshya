@@ -30,8 +30,8 @@ function ClassWorkspaceHeader({ item }) {
 
   return (
     <section className="border-b border-line bg-surface">
-      <div className="mx-auto max-w-[1500px] px-4 pt-3 sm:px-5 lg:px-6 xl:px-7">
-        <div className="flex items-center gap-2 text-[11px] text-muted">
+      <div className="ui-container-wide pt-4">
+        <div className="flex items-center gap-2 text-[12px] text-muted">
           <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
             Classes
           </Link>
@@ -50,11 +50,11 @@ function ClassWorkspaceHeader({ item }) {
                 {item.name}
               </h1>
 
-              <p className="mt-0.5 truncate text-[11.5px] text-muted">
+              <p className="mt-0.5 truncate text-[12.5px] text-muted">
                 {item.subject} · {item.institution}
               </p>
 
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.8px] text-muted">
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
                 <span className="inline-flex items-center gap-1.5">
                   <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
                   {item.students} students
@@ -76,7 +76,7 @@ function ClassWorkspaceHeader({ item }) {
 
           <Link
             to={basePath + '/start'}
-            className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-4 text-[12px] font-semibold text-white shadow-start hover:-translate-y-0.5 hover:bg-success-strong"
+            className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
           >
             <Video size={16.5} strokeWidth={2} aria-hidden="true" />
             Start class
@@ -91,7 +91,7 @@ function ClassWorkspaceHeader({ item }) {
               end={tab.suffix === ''}
               className={({ isActive }) =>
                 [
-                  'focus-ring relative flex h-10 shrink-0 items-center px-0.5 text-[12px] font-semibold',
+                  'focus-ring relative flex h-10 shrink-0 items-center px-0.5 text-[13px] font-semibold',
                   isActive ? 'text-brand' : 'text-[#536078] hover:text-ink',
                 ].join(' ')
               }

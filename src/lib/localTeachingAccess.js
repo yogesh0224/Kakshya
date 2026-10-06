@@ -321,6 +321,7 @@ export function recordTeachingSessionStarted(userId, classId) {
 
   const now = new Date()
   const activeSession = {
+    id: 'live-' + classId + '-' + now.getTime(),
     classId,
     startedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),

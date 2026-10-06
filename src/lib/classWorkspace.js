@@ -1,7 +1,9 @@
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
+import { libraryData } from '../data/libraryData'
 import { getCreatedClasses } from './localClasses'
 import { getLatestClassSession } from './localSessions'
+import { getClassResources } from './localClassResources'
 
 function withSessionMemory(item) {
   const latest = getLatestClassSession(item.id)
@@ -39,7 +41,12 @@ function withSessionMemory(item) {
 
 export function resolveClassWorkspace(classId) {
   const detailed = classOverviewData[classId]
-  if (detailed) return withSessionMemory(detailed)
+  if (detailed) {
+    return withSessionMemory({
+      ...detailed,
+      resources: getClassResources(classId, detailed.resources || []),
+    })
+  }
 
   const summary = [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId)
 
@@ -61,7 +68,10 @@ export function resolveClassWorkspace(classId) {
         }
       : null,
     announcement: null,
-    resources: [],
+    resources: getClassResources(
+      summary.id,
+      libraryData.resources.filter((resource) => resource.classes?.includes(summary.title)),
+    ),
     studentsPreview: [],
     recentActivity: [],
   })

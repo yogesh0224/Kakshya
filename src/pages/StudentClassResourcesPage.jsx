@@ -5,6 +5,7 @@ import {
   FileImage,
   FileText,
   Presentation,
+  Search,
   WifiOff,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -25,6 +26,7 @@ function StudentClassResourcesPage() {
   const { classId } = useParams()
   const item = getStudentClass(classId)
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+  const [query, setQuery] = useState('')
   const resources = useMemo(() => getStudentVisibleResources(classId), [classId])
 
   useEffect(() => {
@@ -40,109 +42,148 @@ function StudentClassResourcesPage() {
     }
   }, [])
 
+  const filtered = resources.filter((resource) => {
+    const term = query.trim().toLowerCase()
+    return !term || [resource.name, resource.meta, resource.type]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(term))
+  })
+
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1050px] px-4 pb-8 pt-4 sm:px-5 lg:px-6 xl:px-7">
-        <Link
-          to={'/student/classes/' + item.id}
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[10px] font-medium text-muted hover:text-brand"
-        >
-          <span aria-hidden="true">←</span>
-          {item.title}
-        </Link>
-        <span className="mx-2 text-muted">·</span>
-        <Link
-          to="/materials"
-          className="focus-ring inline-flex items-center rounded-[7px] text-[10.5px] font-medium text-muted hover:text-brand"
-        >
-          All materials
-        </Link>
+      <main className="app-page-enter ui-container-standard ui-page">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={'/student/classes/' + item.id}
+            className="focus-ring rounded-[7px] ui-label text-muted hover:text-brand"
+          >
+            ← {item.title}
+          </Link>
+          <span className="text-muted">·</span>
+          <Link
+            to="/materials"
+            className="focus-ring rounded-[7px] ui-label text-muted hover:text-brand"
+          >
+            All materials
+          </Link>
+        </div>
 
-        <div className="mt-3">
-          <p className="text-[11.5px] font-medium text-muted">Shared material</p>
-          <h1 className="mt-0.5 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">Resources</h1>
-          <p className="mt-1 text-[12px] text-muted">Open what your teacher shared and keep approved files available offline.</p>
+        <div className="mt-4">
+          <p className="ui-label text-muted">Learning</p>
+          <h1 className="mt-1 ui-page-title text-ink">Resources</h1>
+          <p className="mt-1 ui-body text-muted">
+            Open what your teacher shared and keep approved files available offline.
+          </p>
         </div>
 
         {!online ? (
           <div role="status" className="mt-4 flex items-start gap-2.5 rounded-row border border-attention/25 bg-attention-soft p-3">
             <WifiOff size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-attention" aria-hidden="true" />
             <div>
-              <p className="text-[10.5px] font-semibold text-attention-strong">You’re offline</p>
-              <p className="mt-0.5 text-[10.5px] leading-[14px] text-[#6E5528]">
-                Downloaded resources can still open. Other files will need a connection.
+              <p className="ui-label text-attention-strong">You’re offline</p>
+              <p className="mt-0.5 ui-meta text-[#6E5528]">
+                Downloaded resources still open. Other files need a connection.
               </p>
             </div>
           </div>
         ) : null}
 
-        <section className="mt-5 space-y-2.5">
-          {resources.map((resource) => {
-            const Icon = iconFor(resource)
-            const downloadState = getDownloadState(resource)
-            const availableOffline = downloadState.state === 'downloaded' || downloadState.state === 'update-available'
-            const disabledOffline = !online && !availableOffline
-
-            return (
-              <Link
-                key={resource.id}
-                to={disabledOffline ? '#' : '/student/resources/' + resource.id}
-                onClick={(event) => {
-                  if (disabledOffline) event.preventDefault()
-                }}
-                aria-disabled={disabledOffline}
-                className={
-                  'focus-ring flex items-center gap-3 rounded-row border bg-surface p-3.5 shadow-panel ' +
-                  (disabledOffline
-                    ? 'cursor-not-allowed border-line opacity-60'
-                    : 'border-line hover:border-brand/20 hover:bg-subtle')
-                }
-              >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-                  <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-                </span>
-
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-semibold text-ink">{resource.name}</span>
-                  <span className="mt-0.5 block text-[10px] text-muted">{resource.meta}</span>
-                  <span className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px]">
-                    {resource.access === 'downloadable' ? (
-                      <span className="inline-flex items-center gap-1 text-[#42516A]">
-                        <Download size={11.5} strokeWidth={1.8} aria-hidden="true" />
-                        Download allowed
-                      </span>
-                    ) : (
-                      <span className="text-[#42516A]">View in Kakshya</span>
-                    )}
-
-                    {downloadState.state === 'downloaded' ? (
-                      <span className="rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success-strong">Available offline</span>
-                    ) : downloadState.state === 'update-available' ? (
-                      <span className="rounded-full bg-attention-soft px-2 py-0.5 font-semibold text-attention-strong">Update available</span>
-                    ) : null}
-                  </span>
-                </span>
-
-                <ArrowRight size={16} strokeWidth={1.8} className="shrink-0 text-muted" aria-hidden="true" />
-              </Link>
-            )
-          })}
+        <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
+          <label className="relative block">
+            <span className="sr-only">Search class resources</span>
+            <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search resources"
+              className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
+            />
+          </label>
         </section>
 
-        {!resources.length ? (
-          <div className="mt-5 rounded-row border border-dashed border-line-strong bg-surface px-4 py-8 text-center">
-            <p className="text-[10px] font-medium text-ink">No shared resources yet</p>
-            <p className="mt-1 text-[10px] text-muted">Material your teacher shares will appear here.</p>
+        <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+          <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
+            <div>
+              <h2 className="ui-panel-title text-ink">Class materials</h2>
+              <p className="mt-0.5 ui-meta text-muted">
+                {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
+              </p>
+            </div>
           </div>
-        ) : null}
 
-        <Link
-          to="/student/downloads"
-          className="focus-ring mt-5 inline-flex h-10 items-center rounded-control border border-line bg-surface px-4 text-[10px] font-semibold text-brand shadow-panel hover:bg-subtle"
-        >
-          View offline downloads
-        </Link>
-      </div>
+          {filtered.length ? (
+            <div className="divide-y divide-line">
+              {filtered.map((resource) => {
+                const Icon = iconFor(resource)
+                const downloadState = getDownloadState(resource)
+                const availableOffline = downloadState.state === 'downloaded' || downloadState.state === 'update-available'
+                const disabledOffline = !online && !availableOffline
+
+                return (
+                  <Link
+                    key={resource.id}
+                    to={disabledOffline ? '#' : '/student/resources/' + resource.id}
+                    onClick={(event) => {
+                      if (disabledOffline) event.preventDefault()
+                    }}
+                    aria-disabled={disabledOffline}
+                    className={
+                      'app-row-interactive focus-ring group grid gap-3 px-4 py-4 transition-colors sm:grid-cols-[minmax(0,1fr)_170px_auto] sm:items-center ' +
+                      (disabledOffline
+                        ? 'cursor-not-allowed opacity-55'
+                        : 'hover:bg-subtle/60')
+                    }
+                  >
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
+                        <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13.5px] font-semibold text-ink group-hover:text-brand">
+                          {resource.name}
+                        </span>
+                        <span className="mt-0.5 block truncate ui-meta text-muted">{resource.meta}</span>
+                      </span>
+                    </span>
+
+                    <span className="ml-[56px] sm:ml-0">
+                      {downloadState.state === 'downloaded' ? (
+                        <span className="inline-flex rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
+                          Offline ready
+                        </span>
+                      ) : downloadState.state === 'update-available' ? (
+                        <span className="inline-flex rounded-full bg-attention-soft px-2.5 py-1 ui-meta font-semibold text-attention-strong">
+                          Update available
+                        </span>
+                      ) : resource.access === 'downloadable' ? (
+                        <span className="inline-flex items-center gap-1.5 ui-meta font-medium text-[#42516A]">
+                          <Download size={13} strokeWidth={1.8} />
+                          Downloadable
+                        </span>
+                      ) : (
+                        <span className="ui-meta text-muted">View in Kakshya</span>
+                      )}
+                    </span>
+
+                    <ArrowRight size={16} strokeWidth={1.8} className="hidden shrink-0 text-muted sm:block" aria-hidden="true" />
+                  </Link>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="px-5 py-10 text-center">
+              <FileText size={22} strokeWidth={1.8} className="mx-auto text-muted" />
+              <p className="mt-2 ui-label text-ink">
+                {resources.length ? 'No resources match your search' : 'No shared resources yet'}
+              </p>
+              <p className="mt-1 ui-meta text-muted">
+                {resources.length ? 'Try another search.' : 'Material your teacher shares will appear here.'}
+              </p>
+            </div>
+          )}
+        </section>
+      </main>
     </WorkspaceShell>
   )
 }

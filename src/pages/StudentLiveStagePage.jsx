@@ -6,123 +6,30 @@ import {
   Mic,
   Send,
   Video,
-  Wifi,
   X,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
+import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
   getLiveRoomState,
+  removeLiveParticipantSignal,
   subscribeToLiveRoomState,
   updateLiveParticipantSignal,
 } from '../lib/localLiveRoom'
 
-const teacherStage = {
-  resourceId: 'dbms-notes',
-  page: 14,
+function PdfStage({ resource, page, overlay }) {
+  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
 }
 
-function PdfStage({ resource, page }) {
-  return (
-    <div className="mx-auto w-full max-w-[760px] rounded-[7px] bg-white px-6 py-7 shadow-[0_18px_55px_rgba(16,24,40,0.18)] sm:px-10 sm:py-9">
-      <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">Database Management Systems</p>
-      <h2 className="mt-2 text-[21px] font-semibold tracking-[-0.03em] text-ink">2.3 Normalization</h2>
-      <p className="mt-2 text-[11px] leading-[18px] text-[#475467]">
-        Normalization organizes attributes and relationships so a database avoids unnecessary duplication while preserving meaningful dependencies.
-      </p>
-
-      <div className="mt-5 rounded-[9px] border border-brand/20 bg-brand-soft p-3.5">
-        <p className="text-[11px] font-semibold text-brand">Functional dependency</p>
-        <p className="mt-1 text-[11px] leading-[17px] text-[#34415B]">
-          If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
-        </p>
-      </div>
-
-      <div className="mt-5 grid gap-2.5 sm:grid-cols-3">
-        {[
-          ['1NF', 'Atomic values'],
-          ['2NF', 'No partial dependency'],
-          ['3NF', 'No transitive dependency'],
-        ].map(([title, detail]) => (
-          <div key={title} className="rounded-[8px] border border-line bg-[#FCFDFE] p-3">
-            <p className="text-[12px] font-semibold text-ink">{title}</p>
-            <p className="mt-1 text-[10.5px] leading-[15px] text-muted">{detail}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-7 flex items-center justify-between border-t border-line pt-3 text-[10.5px] text-muted">
-        <span>{resource.name}</span>
-        <span>Page {page} of 42</span>
-      </div>
-    </div>
-  )
+function SlidesStage({ resource, page, overlay }) {
+  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
 }
 
-function SlidesStage({ resource }) {
-  return (
-    <div className="mx-auto aspect-[16/9] w-full max-w-[820px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
-      <div className="flex h-full">
-        <div className="w-[10px] bg-[#F05B2B]" />
-        <div className="flex flex-1 flex-col p-8 sm:p-10">
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
-          <h2 className="mt-3 text-[24px] font-semibold tracking-[-0.03em] text-ink">Second Normal Form (2NF)</h2>
-          <p className="mt-2 max-w-[620px] text-[11px] leading-[18px] text-[#475467]">
-            A relation is in 2NF when it is already in 1NF and every non-key attribute depends on the whole candidate key.
-          </p>
-
-          <div className="mt-6 grid flex-1 grid-cols-[1fr_40px_1fr] items-center gap-3">
-            <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-4">
-              <p className="text-[11px] font-semibold text-danger">Before</p>
-              <p className="mt-2 text-[10.5px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
-            </div>
-            <div className="text-center text-[18px] text-muted">→</div>
-            <div className="rounded-[10px] border border-success/20 bg-success-soft p-4">
-              <p className="text-[11px] font-semibold text-success-strong">After</p>
-              <p className="mt-2 text-[10.5px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between text-[10.5px] text-muted">
-            <span>{resource.name}</span>
-            <span>Presentation</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ImageStage({ resource }) {
-  return (
-    <div className="mx-auto w-full max-w-[760px] rounded-[8px] bg-white p-7 shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
-      <div>
-        <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
-        <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.03em] text-ink">ER Diagram</h2>
-      </div>
-
-      <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
-        <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[11px] font-semibold text-ink">STUDENT</p>
-          <p className="mt-1 text-[10.5px] text-muted">StudentID · Name · Email</p>
-        </div>
-        <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[11px] font-semibold text-ink">COURSE</p>
-          <p className="mt-1 text-[10.5px] text-muted">CourseID · Title · Credit</p>
-        </div>
-        <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/30 bg-secondary-soft p-3 text-center">
-          <p className="text-[11px] font-semibold text-ink">ENROLLMENT</p>
-          <p className="mt-1 text-[10.5px] text-muted">StudentID · CourseID · Grade</p>
-        </div>
-        <div className="absolute left-[33%] top-[22%] h-px w-[34%] bg-brand/30" />
-        <div className="absolute left-1/2 top-[22%] h-[54%] w-px -translate-x-1/2 bg-brand/30" />
-      </div>
-
-      <p className="mt-3 truncate text-[10.5px] text-muted">{resource.name}</p>
-    </div>
-  )
+function ImageStage({ resource, overlay }) {
+  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
 }
 
 function ReadOnlyAnnotations({ strokes = [] }) {
@@ -152,21 +59,20 @@ function ReadOnlyAnnotations({ strokes = [] }) {
   )
 }
 
-function WhiteboardFollowStage() {
+function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
   return (
     <div
-      className="relative mx-auto h-full min-h-[500px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
+      className="relative mx-auto aspect-[16/9] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
       style={{
         backgroundImage:
           'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
         backgroundSize: '24px 24px',
       }}
     >
-      <div className="absolute left-[12%] top-[18%] rotate-[-2deg] text-[24px] font-semibold text-[#34415B]">Normalization</div>
-      <div className="absolute left-[13%] top-[28%] h-[3px] w-[180px] rotate-[-2deg] rounded-full bg-brand/60" />
-      <div className="absolute left-[18%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">1NF</div>
-      <div className="absolute left-[43%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">2NF</div>
-      <div className="absolute right-[17%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">3NF</div>
+      <span className="absolute left-4 top-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
+        {name}
+      </span>
+      {overlay}
     </div>
   )
 }
@@ -177,43 +83,24 @@ function ScreenFollowStage() {
       <div className="text-center">
         <Laptop size={44} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
         <p className="mt-4 text-[16px] font-semibold text-white">Teacher is sharing their screen</p>
-        <p className="mt-1 text-[10.5px] text-[#98A2B3]">The shared application stays synchronized here.</p>
+        <p className="mt-1 text-[12px] text-[#98A2B3]">The shared application stays synchronized here.</p>
       </div>
     </div>
   )
 }
 
-function LinkFollowStage({ resource }) {
-  return (
-    <div className="mx-auto flex min-h-[440px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
-      <div className="max-w-[460px] text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
-        <p className="mt-5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Teacher reference</p>
-        <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
-        <p className="mt-2 text-[10.5px] leading-[17px] text-[#475467]">
-          Your teacher is presenting an external reference. The live stage remains locked to the teacher.
-        </p>
-      </div>
-    </div>
-  )
+function LinkFollowStage({ resource, overlay }) {
+  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
 }
 
 function TeacherPresence({ teacher, initials = 'SA' }) {
   return (
-    <aside className="order-1 flex h-[44px] shrink-0 items-center justify-end sm:order-2 sm:h-full sm:min-h-0 sm:items-start">
-      <div className="live-teacher-card flex items-center gap-2 rounded-[10px] border border-white/10 bg-[#101828] px-2 py-1.5 shadow-[0_8px_24px_rgba(16,24,40,0.18)] sm:w-full sm:flex-col sm:items-stretch sm:gap-0 sm:overflow-hidden sm:p-0">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand text-[10.5px] font-semibold text-white sm:h-[92px] sm:w-full sm:rounded-none sm:bg-[#1D2939]">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-brand sm:h-10 sm:w-10">{initials}</span>
-        </div>
-        <div className="min-w-0 sm:px-2.5 sm:py-2">
-          <p className="truncate text-[10.5px] font-semibold text-white">{teacher}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] text-[#98A2B3]">
-            <span className="h-1.5 w-1.5 rounded-full bg-success" />
-            Teaching now
-          </p>
-        </div>
-      </div>
-    </aside>
+    <span className="hidden shrink-0 items-center gap-2 rounded-full bg-[#F2F4F7] px-2.5 py-1.5 sm:inline-flex">
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-brand text-[12px] font-semibold text-white">
+        {initials}
+      </span>
+      <span className="max-w-[150px] truncate text-[12px] font-semibold text-[#42516A]">{teacher}</span>
+    </span>
   )
 }
 
@@ -226,13 +113,13 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[13px] font-semibold text-ink">Ask your teacher</p>
-            <p className="mt-0.5 text-[10.5px] text-muted">Questions appear without interrupting the presentation.</p>
+            <p className="mt-0.5 text-[12px] text-muted">Questions appear without interrupting the presentation.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close questions"
-            className="focus-ring grid h-9 w-9 place-items-center rounded-control text-muted hover:bg-subtle"
+            className="ui-icon-button focus-ring rounded-control text-muted hover:bg-subtle"
           >
             <X size={17} strokeWidth={1.8} />
           </button>
@@ -241,8 +128,8 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
         <div className="mt-4 max-h-[230px] space-y-2 overflow-y-auto">
           {questions.length ? questions.map((question) => (
             <div key={question.id} className="rounded-row border border-line bg-[#FCFDFE] p-3">
-              <p className="text-[11px] leading-[17px] text-[#42516A]">{question.text}</p>
-              <p className="mt-1 flex items-center gap-2 text-[10.5px] text-muted">
+              <p className="text-[12px] leading-[17px] text-[#42516A]">{question.text}</p>
+              <p className="mt-1 flex items-center gap-2 text-[12px] text-muted">
                 <span>You · {question.time}</span>
                 {question.answered ? (
                   <span className="rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success-strong">Answered</span>
@@ -253,8 +140,8 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
             </div>
           )) : (
             <div className="rounded-row border border-dashed border-line px-3 py-6 text-center">
-              <p className="text-[11px] font-medium text-ink">No questions yet</p>
-              <p className="mt-1 text-[10.5px] text-muted">Ask when you need clarification.</p>
+              <p className="text-[12px] font-medium text-ink">No questions yet</p>
+              <p className="mt-1 text-[12px] text-muted">Ask when you need clarification.</p>
             </div>
           )}
         </div>
@@ -267,13 +154,13 @@ function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, 
               if (event.key === 'Enter') onAsk()
             }}
             placeholder="Type a question…"
-            className="focus-ring h-10 min-w-0 flex-1 rounded-control border border-line px-3 text-[11px] outline-none placeholder:text-muted"
+            className="ui-control ui-control-md focus-ring min-w-0 flex-1 placeholder:text-muted"
           />
           <button
             type="button"
             onClick={onAsk}
             disabled={!questionText.trim()}
-            className="focus-ring inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Send size={14.5} strokeWidth={1.9} />
             Ask
@@ -304,8 +191,12 @@ function StudentLiveStagePage() {
     return subscribeToLiveRoomState(classId, setRoomState)
   }, [classId])
 
+  const liveSessionId =
+    roomState?.status === 'live' ? roomState.liveSessionId || '' : ''
+
   useEffect(() => {
-    if (!session?.userId) return
+    if (!session?.userId || !liveSessionId) return () => undefined
+
     const initials = String(session.name || 'Student')
       .split(/\s+/)
       .filter(Boolean)
@@ -314,12 +205,22 @@ function StudentLiveStagePage() {
       .join('')
       .toUpperCase()
 
-    updateLiveParticipantSignal(classId, session.userId, {
-      name: session.name || 'Student',
-      initials,
-      handRaised,
-    })
-  }, [classId, session?.userId, session?.name, handRaised])
+    function publishPresence() {
+      updateLiveParticipantSignal(classId, session.userId, {
+        name: session.name || 'Student',
+        initials,
+        handRaised,
+      }, liveSessionId)
+    }
+
+    publishPresence()
+    const timer = window.setInterval(publishPresence, 15000)
+
+    return () => {
+      window.clearInterval(timer)
+      removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+    }
+  }, [classId, liveSessionId, session?.userId, session?.name, handRaised])
 
   useEffect(() => {
     if (!session?.userId) return
@@ -346,8 +247,14 @@ function StudentLiveStagePage() {
   }, [roomState?.participantSignals, roomState?.questions, session?.userId, handRaised])
 
   const fallbackResource = useMemo(
-    () => item.resources.find((resource) => resource.id === teacherStage.resourceId) || item.resources[0],
-    [item.resources],
+    () =>
+      item.resources[0] || {
+        id: 'live-resource',
+        name: roomState?.resource?.name || 'Live class material',
+        type: roomState?.resource?.kind || 'pdf',
+        total: roomState?.resource?.total || 1,
+      },
+    [item.resources, roomState?.resource],
   )
 
   const activeResource = useMemo(() => {
@@ -363,7 +270,7 @@ function StudentLiveStagePage() {
   }, [fallbackResource, item.resources, roomState?.resource])
 
   const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
-  const page = roomState?.status === 'live' ? roomState.page || 1 : teacherStage.page
+  const page = roomState?.status === 'live' ? roomState.page || 1 : 1
   const annotations = roomState?.status === 'live' ? roomState.annotations || [] : []
 
   function askQuestion() {
@@ -379,17 +286,48 @@ function StudentLiveStagePage() {
     }
 
     setQuestions((current) => [...current, question])
-    addLiveQuestion(classId, question)
+    addLiveQuestion(classId, question, liveSessionId)
     setQuestionText('')
   }
 
   function toggleHand() {
+    if (!liveSessionId) return
     setHandRaised((value) => !value)
+  }
+
+  function leaveClass() {
+    if (session?.userId && liveSessionId) {
+      removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+    }
+    navigate('/student/classes/' + item.id)
+  }
+
+  if (roomState?.status !== 'live' || !liveSessionId) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#F4F7FB] px-4">
+        <section className="w-full max-w-[460px] rounded-panel border border-line bg-white p-5 text-center shadow-panel">
+          <p className="ui-label text-muted">{roomState?.status === 'ended' ? 'Class finished' : 'Live class'}</p>
+          <h1 className="mt-1 ui-section-title text-ink">
+            {roomState?.status === 'ended' ? 'This live class has ended.' : 'The teacher is not live yet.'}
+          </h1>
+          <p className="mt-2 ui-body-sm text-muted">
+            Return to the class page and join again when an active live room is available.
+          </p>
+          <button
+            type="button"
+            onClick={leaveClass}
+            className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
+          >
+            Back to class
+          </button>
+        </section>
+      </div>
+    )
   }
 
   const stageTitle =
     mode === 'whiteboard'
-      ? 'Whiteboard'
+      ? roomState?.board?.name || 'Whiteboard'
       : mode === 'screen'
         ? 'Screen share'
         : activeResource.name
@@ -407,26 +345,25 @@ function StudentLiveStagePage() {
               ? 'External reference'
               : 'Image'
 
+  const stageAnnotationLayer =
+    mode !== 'screen' ? <ReadOnlyAnnotations strokes={annotations} /> : null
+
   return (
     <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
       <header className="flex h-[60px] shrink-0 items-center border-b border-white/10 px-3 text-white sm:px-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-danger px-2 py-0.5 text-[10.5px] font-semibold tracking-[0.04em]">LIVE</span>
-            <h1 className="truncate text-[12px] font-semibold">{item.title}</h1>
+            <span className="rounded-full bg-danger px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em]">LIVE</span>
+            <h1 className="truncate text-[13px] font-semibold">{item.title}</h1>
           </div>
-          <p className="mt-0.5 truncate text-[10.5px] text-[#98A2B3]">{item.teacher}</p>
+          <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.teacher}</p>
         </div>
 
         <div className="ml-auto flex items-center gap-2">
-          <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[10.5px] font-medium text-[#D0D5DD] sm:inline-flex">
-            <Wifi size={12.5} strokeWidth={1.8} className="text-success" aria-hidden="true" />
-            Stable
-          </span>
           <button
             type="button"
-            onClick={() => navigate('/student/classes/' + item.id)}
-            className="focus-ring rounded-[7px] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
+            onClick={leaveClass}
+            className="focus-ring rounded-[7px] px-2.5 py-1.5 text-[12px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
           >
             Leave
           </button>
@@ -434,39 +371,42 @@ function StudentLiveStagePage() {
       </header>
 
       <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] pb-[78px]">
-        <div className="flex min-h-[50px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
+        <div className="flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
           <div className="min-w-0">
-            <p className="truncate text-[11px] font-semibold text-ink">{stageTitle}</p>
-            <p className="mt-0.5 text-[10.5px] text-muted">{stageMeta}</p>
+            <p className="truncate text-[13px] font-semibold text-ink">{stageTitle}</p>
+            <p className="mt-0.5 text-[12px] text-muted">{stageMeta}</p>
           </div>
 
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[10.5px] font-semibold text-success-strong">
-            <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
-            Following teacher
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <TeacherPresence teacher={item.teacher} />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[12px] font-semibold text-success-strong">
+              <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
+              Following
+            </span>
+          </div>
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-rows-[44px_minmax(0,1fr)] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_116px] sm:grid-rows-1 sm:gap-3 sm:p-3">
-          <TeacherPresence teacher={item.teacher} />
-
-          <div className="order-2 min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE] sm:order-1">
+        <div className="min-h-0 flex-1 p-2 sm:p-3">
+          <div className="h-full min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE]">
             <div
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
               className="live-stage-swap relative flex min-h-full items-start justify-center p-2 sm:p-3"
             >
-              <ReadOnlyAnnotations strokes={annotations} />
               {mode === 'whiteboard' ? (
-                <WhiteboardFollowStage />
+                <WhiteboardFollowStage
+                  name={roomState?.board?.name || 'Whiteboard'}
+                  overlay={stageAnnotationLayer}
+                />
               ) : mode === 'screen' ? (
                 <ScreenFollowStage />
               ) : activeResource.type === 'slides' ? (
-                <SlidesStage resource={activeResource} />
+                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
               ) : activeResource.type === 'image' ? (
-                <ImageStage resource={activeResource} />
+                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : activeResource.type === 'link' ? (
-                <LinkFollowStage resource={activeResource} />
+                <LinkFollowStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : (
-                <PdfStage resource={activeResource} page={page} />
+                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
               )}
             </div>
           </div>
@@ -480,7 +420,7 @@ function StudentLiveStagePage() {
             onClick={toggleHand}
             aria-pressed={handRaised}
             className={
-              'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[10.5px] font-medium transition-all ' +
+              'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium transition-all ' +
               (handRaised
                 ? 'bg-attention/20 text-[#FEC84B]'
                 : 'text-[#98A2B3] hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white')
@@ -493,7 +433,7 @@ function StudentLiveStagePage() {
           <button
             type="button"
             onClick={() => setQuestionsOpen(true)}
-            className="focus-ring flex h-11 min-w-[62px] flex-col items-center justify-center rounded-[8px] px-2 text-[10.5px] font-medium text-[#98A2B3] transition-all hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white"
+            className="focus-ring flex h-11 min-w-[62px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium text-[#98A2B3] transition-all hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white"
           >
             <MessageCircleQuestion size={16} strokeWidth={1.9} aria-hidden="true" />
             <span className="mt-0.5">Ask</span>
@@ -522,24 +462,6 @@ function StudentLiveStagePage() {
         </div>
       </div>
 
-      {roomState?.status === 'ended' ? (
-        <div className="live-overlay-enter fixed inset-0 z-40 grid place-items-center bg-[#0B1220]/80 px-4 backdrop-blur-sm">
-          <div className="live-sheet-enter w-full max-w-[420px] rounded-[16px] border border-white/10 bg-[#101828] p-5 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#6CE9A6]">Class ended</p>
-            <h2 className="mt-2 text-[20px] font-semibold">The live session has finished.</h2>
-            <p className="mt-1 text-[11px] leading-5 text-[#98A2B3]">
-              Shared materials remain available from the class page.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate('/student/classes/' + item.id)}
-              className="focus-ring mt-5 h-10 w-full rounded-control bg-brand text-[11px] font-semibold text-white hover:bg-brand-strong"
-            >
-              Return to class
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       <QuestionSheet
         open={questionsOpen}

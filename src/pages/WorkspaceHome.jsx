@@ -88,7 +88,7 @@ function StatusPill({ item }) {
         : 'bg-brand'
 
   return (
-    <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ' + tone}>
+    <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold ' + tone}>
       <span className={'h-1.5 w-1.5 rounded-full ' + dot} />
       {label}
     </span>
@@ -135,7 +135,7 @@ function collectMaterials(learning) {
     })
   })
 
-  return resources.slice(0, 5)
+  return resources.slice(0, 4)
 }
 
 function FocusPanel({ focus, creationAvailable }) {
@@ -144,16 +144,16 @@ function FocusPanel({ focus, creationAvailable }) {
       <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
         <div className="flex min-h-[116px] items-center justify-between gap-5">
           <div>
-            <p className="text-[11.5px] font-medium text-muted">Start here</p>
+            <p className="text-[12px] font-medium text-muted">Start here</p>
             <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">Your Kakshya workspace is ready</h2>
-            <p className="mt-1 text-[11.5px] leading-5 text-muted">Join a class to learn, or create one to teach.</p>
+            <p className="mt-1 text-[12px] leading-5 text-muted">Join a class to learn, or create one to teach.</p>
           </div>
           <div className="hidden gap-2 sm:flex">
-            <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[11px] font-semibold text-[#42516A] hover:bg-subtle">
+            <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
               <Plus size={14.5} strokeWidth={2} />
               {creationAvailable ? 'Create class' : 'Teach on Kakshya'}
             </Link>
-            <Link to="/join" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong">
+            <Link to="/join" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong">
               <BookOpen size={14.5} strokeWidth={1.8} />
               Join class
             </Link>
@@ -174,17 +174,17 @@ function FocusPanel({ focus, creationAvailable }) {
     : classHref
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex h-[42px] items-center justify-between border-b border-line bg-[#FBFCFE] px-4">
         <div className="flex items-center gap-2">
           {live
             ? <Radio size={16} strokeWidth={1.9} className="text-success" aria-hidden="true" />
             : <CalendarDays size={16} strokeWidth={1.9} className="text-brand" aria-hidden="true" />}
-          <p className="text-[11.5px] font-semibold text-ink">
+          <p className="text-[12px] font-semibold text-ink">
             {live ? 'Happening now' : learning ? 'Up next' : 'Next teaching space'}
           </p>
         </div>
-        <span className="text-[10px] font-medium text-muted">{learning ? 'Learning' : 'Teaching'}</span>
+        <span className="text-[12px] font-medium text-muted">{learning ? 'Learning' : 'Teaching'}</span>
       </div>
 
       <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
@@ -195,8 +195,8 @@ function FocusPanel({ focus, creationAvailable }) {
               <h2 className="truncate text-[19px] font-semibold tracking-[-0.025em] text-ink">{item.title}</h2>
               <StatusPill item={item} />
             </div>
-            <p className="mt-1 truncate text-[11px] text-muted">{item.context} · {item.subject}</p>
-            <p className="mt-2 text-[11.5px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
+            <p className="mt-1 truncate text-[12px] text-muted">{item.context} · {item.subject}</p>
+            <p className="mt-2 text-[12px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
           </div>
         </div>
 
@@ -204,7 +204,7 @@ function FocusPanel({ focus, creationAvailable }) {
           {learning ? (
             <Link
               to={'/student/classes/' + item.id + '/resources'}
-              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-white px-4 text-[11.5px] font-semibold text-[#42516A] hover:bg-subtle"
+              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-white px-4 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
             >
               <FileText size={15.5} strokeWidth={1.8} />
               Materials
@@ -213,7 +213,7 @@ function FocusPanel({ focus, creationAvailable }) {
 
           <Link
             to={primaryHref}
-            className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[11.5px] font-semibold text-white ' + (live ? 'bg-success hover:bg-success-strong' : 'bg-brand hover:bg-brand-strong')}
+            className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[12px] font-semibold text-white ' + (live ? 'ui-priority-action ui-priority-action--live' : 'bg-brand hover:bg-brand-strong')}
           >
             {live ? <Video size={16} strokeWidth={2} /> : <ArrowRight size={15} strokeWidth={2} />}
             {live ? (learning ? 'Join live class' : 'Open live class') : 'Open class'}
@@ -234,13 +234,13 @@ function WorkspaceSummary({ teaching, learning }) {
   ]
 
   return (
-    <section className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel">
-      <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">Workspace</p>
+    <section className="app-panel-interactive rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Workspace</p>
       <div className="mt-3 grid grid-cols-3 divide-x divide-line">
         {metrics.map((metric) => (
           <div key={metric.label} className="px-3 first:pl-0 last:pr-0">
             <p className="text-[20px] font-semibold tracking-[-0.04em] text-ink">{metric.value}</p>
-            <p className="mt-0.5 text-[10.5px] font-semibold text-[#42516A]">{metric.label}</p>
+            <p className="mt-0.5 text-[12px] font-semibold text-[#42516A]">{metric.label}</p>
           </div>
         ))}
       </div>
@@ -259,23 +259,23 @@ function ContextRow({ item, mode }) {
       <Link to={classHref} className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]">
         <ClassIcon item={item} mode={mode} compact />
         <div className="min-w-0">
-          <h3 className="truncate text-[13.5px] font-semibold tracking-[-0.015em] text-ink group-hover:text-brand">{item.title}</h3>
-          <p className="mt-0.5 truncate text-[10.8px] text-muted">{item.context} · {item.subject}</p>
+          <h3 className="truncate text-[14px] font-semibold tracking-[-0.015em] text-ink group-hover:text-brand">{item.title}</h3>
+          <p className="mt-0.5 truncate text-[12px] text-muted">{item.context} · {item.subject}</p>
         </div>
       </Link>
 
       <div className="min-w-0 pl-[52px] sm:pl-0">
-        <p className="truncate text-[10.8px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
+        <p className="truncate text-[12px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
         {learning ? (
           <Link
             to={'/student/classes/' + item.id + '/resources'}
-            className="focus-ring mt-1 inline-flex items-center gap-1.5 rounded-[5px] text-[10px] font-semibold text-brand hover:underline"
+            className="focus-ring mt-1 inline-flex items-center gap-1.5 rounded-[5px] text-[12px] font-semibold text-brand hover:underline"
           >
             <FileText size={12.5} strokeWidth={1.8} />
             {visibleResourceCount} {visibleResourceCount === 1 ? 'material' : 'materials'}
           </Link>
         ) : (
-          <p className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-muted">
+          <p className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-muted">
             <UsersRound size={12.5} strokeWidth={1.8} aria-hidden="true" />
             {item.students || 0} students
           </p>
@@ -305,32 +305,32 @@ function PrimaryContextPanel({ mode, items }) {
   const Icon = learning ? BookOpen : Layers3
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex items-center gap-2.5">
           <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
           <div>
-            <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
-            <p className="text-[10.5px] text-muted">{subtitle}</p>
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
+            <p className="text-[12px] text-muted">{subtitle}</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
           {learning ? (
             <Link
               to="/join"
-              className="focus-ring hidden rounded-[7px] px-2 py-1 text-[10.5px] font-semibold text-brand hover:bg-brand-soft sm:inline-flex"
+              className="focus-ring hidden rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft sm:inline-flex"
             >
               Join another
             </Link>
           ) : null}
-          <Link to={viewAll} className="focus-ring rounded-[7px] px-2 py-1 text-[10.5px] font-semibold text-brand hover:bg-brand-soft">
+          <Link to={viewAll} className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
             View all
           </Link>
         </div>
       </div>
 
       <div>
-        {items.map((item) => <ContextRow key={item.id} item={item} mode={mode} />)}
+        {items.slice(0, 4).map((item) => <ContextRow key={item.id} item={item} mode={mode} />)}
       </div>
     </section>
   )
@@ -340,16 +340,16 @@ function MaterialsPanel({ learning }) {
   const materials = collectMaterials(learning)
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex items-center gap-2.5">
           <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
           <div>
-            <h2 className="text-[13.5px] font-semibold text-ink">Materials</h2>
-            <p className="text-[10px] text-muted">Shared across your classes</p>
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Materials</h2>
+            <p className="text-[12px] text-muted">Shared across your classes</p>
           </div>
         </div>
-        <Link to="/materials" className="focus-ring rounded-[7px] px-2 py-1 text-[10.5px] font-semibold text-brand hover:bg-brand-soft">
+        <Link to="/materials" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
           View all
         </Link>
       </div>
@@ -366,8 +366,8 @@ function MaterialsPanel({ learning }) {
                 <FileText size={16} strokeWidth={1.8} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                <span className="mt-0.5 block truncate text-[10.5px] text-muted">{resource.classTitle}</span>
+                <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
+                <span className="mt-0.5 block truncate text-[12px] text-muted">{resource.classTitle}</span>
               </span>
               <ChevronRight size={14.5} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
@@ -375,8 +375,8 @@ function MaterialsPanel({ learning }) {
         </div>
       ) : (
         <div className="px-4 py-5">
-          <p className="text-[10.8px] font-semibold text-ink">No shared materials yet</p>
-          <p className="mt-1 text-[10px] leading-4 text-muted">Materials shared by your classes will appear here.</p>
+          <p className="text-[12px] font-semibold text-ink">No shared materials yet</p>
+          <p className="mt-1 text-[12px] leading-4 text-muted">Materials shared by your classes will appear here.</p>
         </div>
       )}
     </section>
@@ -406,12 +406,12 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           : 'Request access'
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-4">
         <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
         <div>
-          <h2 className="text-[13.5px] font-semibold text-ink">{title}</h2>
-          <p className="text-[10px] text-muted">{subtitle}</p>
+          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
+          <p className="text-[12px] text-muted">{subtitle}</p>
         </div>
       </div>
 
@@ -425,8 +425,8 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
             >
               <ClassIcon item={item} mode={mode} compact />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[11.5px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
-                <p className="mt-0.5 truncate text-[10.5px] text-muted">{item.subject || item.context || 'Class'}</p>
+                <p className="truncate text-[13px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
+                <p className="mt-0.5 truncate text-[12px] text-muted">{item.subject || item.context || 'Class'}</p>
               </div>
               <ChevronRight size={15} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
@@ -434,7 +434,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
         </div>
       ) : (
         <div className="p-4">
-          <p className="text-[11px] font-semibold text-ink">
+          <p className="text-[12px] font-semibold text-ink">
             {learning
               ? 'Join another class whenever you need.'
               : teachingEnabled
@@ -443,7 +443,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
                   ? 'Your teaching request is being reviewed.'
                   : 'Want to teach on Kakshya?'}
           </p>
-          <p className="mt-1 text-[10px] leading-4 text-muted">
+          <p className="mt-1 text-[12px] leading-4 text-muted">
             {learning
               ? 'Use a class code or invitation link.'
               : teachingEnabled
@@ -454,7 +454,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           </p>
           <Link
             to={actionTo}
-            className="focus-ring mt-3 inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[10.5px] font-semibold text-brand hover:bg-brand-soft"
+            className="focus-ring mt-3 inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft"
           >
             {learning ? <BookOpen size={14.5} strokeWidth={1.8} /> : <Plus size={14.5} strokeWidth={2} />}
             {actionLabel}
@@ -503,20 +503,26 @@ function WorkspaceHome() {
   const focus = chooseFocus(teaching, learning)
   const creationAvailable = canCreateClass(session?.userId)
 
-  const primaryMode = teaching.length > 0 ? 'teaching' : 'learning'
-  const primaryItems = primaryMode === 'teaching' ? teaching : learning
+  const primaryMode = focus?.mode || (learning.length ? 'learning' : teaching.length ? 'teaching' : 'learning')
+  const primarySource = primaryMode === 'teaching' ? teaching : learning
+  const primaryItems = focus?.item
+    ? [
+        focus.item,
+        ...primarySource.filter((item) => item.id !== focus.item.id),
+      ]
+    : primarySource
   const secondaryMode = primaryMode === 'teaching' ? 'learning' : 'teaching'
   const secondaryItems = secondaryMode === 'teaching' ? teaching : learning
 
   return (
     <WorkspaceShell>
-      <div className="mx-auto max-w-[1500px] px-4 pb-7 pt-3 sm:px-5 lg:px-6 xl:px-7">
+      <div className="app-page-enter ui-container-workspace ui-page">
         <section className="workspace-greeting relative mb-5 overflow-hidden rounded-[20px] px-4 py-7 text-center sm:py-8">
           <span className="workspace-greeting-orb workspace-greeting-orb-a" aria-hidden="true" />
           <span className="workspace-greeting-orb workspace-greeting-orb-b" aria-hidden="true" />
 
           <div className="relative z-10 mx-auto max-w-[760px]">
-            <p className="workspace-greeting-kicker text-[10.5px] font-semibold uppercase tracking-[0.10em] text-brand">
+            <p className="workspace-greeting-kicker text-[12px] font-semibold uppercase tracking-[0.10em] text-brand">
               Your Kakshya
             </p>
             <h1 className="workspace-greeting-title mt-2 text-[31px] font-semibold leading-[38px] tracking-[-0.045em] text-ink sm:text-[36px] sm:leading-[43px]">
@@ -526,7 +532,7 @@ function WorkspaceHome() {
               </span>
               <span className="text-brand">.</span>
             </h1>
-            <p className="workspace-greeting-copy mx-auto mt-2 max-w-[620px] text-[12px] leading-5 text-muted sm:text-[12.5px]">
+            <p className="workspace-greeting-copy mx-auto mt-2 max-w-[620px] text-[13px] leading-5 text-muted sm:text-[13.5px]">
               {workspaceGreetingCopy({ teaching, learning, teachingEnabled })}
             </p>
           </div>
