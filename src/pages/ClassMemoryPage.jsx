@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
   CalendarDays,
   Clock3,
@@ -12,7 +13,12 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getStudentClass } from '../data/studentExperience'
-import { getClassMemory, getMemoryTraceItems } from '../lib/localSessions'
+import {
+  getAdjacentClassMemories,
+  getClassMemory,
+  getMemoryDisplayTitle,
+  getMemoryTraceItems,
+} from '../lib/localSessions'
 
 function formatDuration(seconds) {
   return Math.max(1, Math.round(Number(seconds || 0) / 60)) + ' min'
@@ -48,11 +54,8 @@ function ClassMemoryPage() {
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
 
-  const lessonTitle = useMemo(() => {
-    const topic = String(memory?.topic || '').trim()
-    const firstContext = memory?.resourceArtifacts?.find((artifact) => artifact.contextSnapshot)?.contextSnapshot
-    return firstContext?.title || topic || classItem?.subject || 'Class memory'
-  }, [memory, classItem?.subject])
+  const lessonTitle = getMemoryDisplayTitle(memory, classItem?.subject || 'Class memory')
+  const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
 
   useEffect(() => {
     if (!trace.length || typeof IntersectionObserver === 'undefined') return undefined
@@ -317,6 +320,46 @@ function ClassMemoryPage() {
             </p>
           </section>
         )}
+
+        {(adjacent.newer || adjacent.older) ? (
+          <nav className="mx-auto mt-8 flex max-w-[1080px] items-stretch justify-between gap-3 border-t border-line pt-5" aria-label="Class days">
+            {adjacent.older ? (
+              <Link
+                to={'/student/classes/' + classItem.id + '/memory/' + adjacent.older.id}
+                className="focus-ring group min-w-0 flex-1 rounded-[10px] border border-line bg-white px-3.5 py-3 hover:border-brand/20 hover:bg-subtle sm:max-w-[360px]"
+              >
+                <span className="flex items-center gap-1.5 ui-meta font-semibold text-muted">
+                  <ArrowLeft size={13.5} strokeWidth={1.8} />
+                  Previous class
+                </span>
+                <span className="mt-1 block truncate ui-label font-semibold text-ink group-hover:text-brand">
+                  {getMemoryDisplayTitle(adjacent.older, classItem.subject)}
+                </span>
+                <span className="mt-0.5 block ui-meta text-muted">
+                  {formatSessionDate(adjacent.older.endedAt)}
+                </span>
+              </Link>
+            ) : <span />}
+
+            {adjacent.newer ? (
+              <Link
+                to={'/student/classes/' + classItem.id + '/memory/' + adjacent.newer.id}
+                className="focus-ring group min-w-0 flex-1 rounded-[10px] border border-line bg-white px-3.5 py-3 text-right hover:border-brand/20 hover:bg-subtle sm:max-w-[360px]"
+              >
+                <span className="flex items-center justify-end gap-1.5 ui-meta font-semibold text-muted">
+                  Next class
+                  <ArrowRight size={13.5} strokeWidth={1.8} />
+                </span>
+                <span className="mt-1 block truncate ui-label font-semibold text-ink group-hover:text-brand">
+                  {getMemoryDisplayTitle(adjacent.newer, classItem.subject)}
+                </span>
+                <span className="mt-0.5 block ui-meta text-muted">
+                  {formatSessionDate(adjacent.newer.endedAt)}
+                </span>
+              </Link>
+            ) : <span />}
+          </nav>
+        ) : null}
       </main>
     </WorkspaceShell>
   )
