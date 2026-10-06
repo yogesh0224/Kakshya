@@ -93,7 +93,7 @@ function StudentLiveJoinPage() {
               <button
                 type="button"
                 onClick={joinClass}
-                className="focus-ring mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-control bg-success text-[13px] font-semibold text-white shadow-start hover:bg-success-strong"
+                className="ui-control ui-control-lg ui-button ui-priority-action ui-priority-action--live focus-ring mt-4 w-full"
               >
                 {joining ? 'Joining…' : 'Join class'}
               </button>
