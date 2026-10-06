@@ -271,19 +271,19 @@ function DeskRail({
   )
 }
 
-function PdfStage({ resource, page }) {
-  return <TeachingContextSurface resource={resource} page={page} />
+function PdfStage({ resource, page, overlay }) {
+  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
 }
 
-function SlidesStage({ resource, page }) {
-  return <TeachingContextSurface resource={resource} page={page} />
+function SlidesStage({ resource, page, overlay }) {
+  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
 }
 
-function ImageStage({ resource }) {
-  return <TeachingContextSurface resource={resource} page={1} />
+function ImageStage({ resource, overlay }) {
+  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
 }
 
-function WhiteboardStage({ name }) {
+function WhiteboardStage({ name, overlay }) {
   return (
     <div
       className="relative mx-auto h-full min-h-[520px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)]"
@@ -296,12 +296,13 @@ function WhiteboardStage({ name }) {
       <span className="absolute left-4 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
         {name}
       </span>
+      {overlay}
     </div>
   )
 }
 
-function LinkStage({ resource }) {
-  return <TeachingContextSurface resource={resource} page={1} />
+function LinkStage({ resource, overlay }) {
+  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
 }
 
 function ScreenShareStage() {
@@ -1217,6 +1218,17 @@ function LiveTeachingPage() {
     })
   }
 
+  const stageAnnotationLayer =
+    mode !== 'screen' ? (
+      <AnnotationLayer
+        tool={activeTool}
+        strokes={currentStrokes}
+        onAddStroke={addStroke}
+        onUpdateStroke={updateStroke}
+        onEraseAt={eraseAt}
+      />
+    ) : null
+
   return (
     <div className="live-room-enter flex h-screen overflow-hidden bg-[#0B1220]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -1274,32 +1286,25 @@ function LiveTeachingPage() {
           ) : null}
 
           <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
-            {mode !== 'screen' ? (
-              <AnnotationLayer
-                tool={activeTool}
-                strokes={currentStrokes}
-                onAddStroke={addStroke}
-                onUpdateStroke={updateStroke}
-                onEraseAt={eraseAt}
-              />
-            ) : null}
-
             <div
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
               className="live-stage-swap flex min-h-full w-full items-center justify-center"
             >
               {mode === 'whiteboard' ? (
-                <WhiteboardStage name={activeBoard?.name || 'Whiteboard'} />
+                <WhiteboardStage
+                  name={activeBoard?.name || 'Whiteboard'}
+                  overlay={stageAnnotationLayer}
+                />
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
-                <SlidesStage resource={activeResource} page={page} />
+                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
               ) : activeResource?.kind === 'image' ? (
-                <ImageStage resource={activeResource} />
+                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : activeResource?.kind === 'link' ? (
-                <LinkStage resource={activeResource} />
+                <LinkStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : (
-                <PdfStage resource={activeResource} page={page} />
+                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
               )}
             </div>
           </div>
