@@ -255,6 +255,7 @@ function ClassMemoryPage() {
                       <MemoryWhiteboard
                         board={{
                           ...(board || { id: entry.boardId, strokes: [] }),
+                          strokes: entry.strokes || board?.strokes || [],
                           name: contextualBoardLabel(entry, previous),
                         }}
                       />
