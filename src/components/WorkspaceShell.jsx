@@ -196,7 +196,7 @@ function WorkspaceTopbar() {
         >
           <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
           {unreadCount ? (
-            <span className="absolute -right-0.5 -top-0.5 grid min-h-[17px] min-w-[17px] place-items-center rounded-full border-2 border-white bg-danger px-1 text-[10px] font-bold leading-none text-white">
+            <span className="absolute -right-0.5 -top-0.5 grid min-h-[17px] min-w-[17px] place-items-center rounded-full border-2 border-white bg-danger px-1 ui-micro font-bold leading-none text-white">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           ) : null}
