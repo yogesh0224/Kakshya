@@ -191,6 +191,27 @@ test('legacy synthetic Class Memory snapshots fall back to neutral resource cont
   assert.equal(snapshot.page, 7)
 })
 
+test('known demo classroom materials keep their captured teaching snapshot', () => {
+  const snapshot = classMemory.resolveTeachingContextSnapshot({
+    resourceId: 'normalization-slides',
+    resourceName: 'Normalization Slides.pptx',
+    resourceKind: 'slides',
+    page: 22,
+    contextSnapshot: {
+      resourceId: 'normalization-slides',
+      resourceName: 'Normalization Slides.pptx',
+      resourceKind: 'slides',
+      format: 'teaching-slide',
+      title: 'Second Normal Form (2NF)',
+      page: 22,
+    },
+  })
+
+  assert.equal(snapshot.format, 'teaching-slide')
+  assert.equal(snapshot.title, 'Second Normal Form (2NF)')
+  assert.equal(snapshot.page, 22)
+})
+
 test('Class Memory display title prefers the saved lesson topic', () => {
   const title = sessions.getMemoryDisplayTitle({
     topic: 'Normalization',
