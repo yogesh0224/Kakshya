@@ -25,5 +25,8 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Run frontend integrity tests
+        run: npm test
+
       - name: Build frontend
         run: npm run build
