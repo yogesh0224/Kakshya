@@ -123,7 +123,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose }) {
 function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare }) {
   return (
     <div className="border-b border-line px-4 py-4 last:border-b-0">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_150px_minmax(170px,.75fr)_auto] sm:items-center">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_minmax(210px,.85fr)_auto] sm:items-center">
         <div className="flex min-w-0 items-center gap-3">
           <ResourceIcon type={item.type} />
           <div className="min-w-0">
@@ -420,7 +420,7 @@ function LibraryPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search resources, subjects, or classes"
-                className="ui-control ui-control-md focus-ring w-full pl-9 placeholder:text-muted"
+                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
               />
             </label>
 
