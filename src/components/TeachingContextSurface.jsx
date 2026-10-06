@@ -47,28 +47,47 @@ function TeachingSlide({ snapshot }) {
     <div className="aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.09)]">
       <div className="flex h-full">
         <div className="w-[8px] shrink-0 bg-[#E85D2A]" />
-        <div className="flex min-w-0 flex-1 flex-col p-7 sm:p-9">
-          <div>
-            <p className="ui-meta font-semibold uppercase tracking-[0.09em] text-[#C94F21]">{snapshot.eyebrow}</p>
-            <h2 className="mt-2 text-[25px] font-semibold tracking-[-0.035em] text-ink">{snapshot.title}</h2>
-            <p className="mt-2 max-w-[650px] ui-body-sm leading-6 text-[#475467]">{snapshot.body}</p>
-          </div>
-
-          <div className="mt-5 grid flex-1 grid-cols-[1fr_auto_1fr] items-center gap-4">
-            <div className="rounded-[10px] border border-[#F2D7D2] bg-[#FFF8F6] p-4">
-              <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-danger">Before</p>
-              <p className="mt-2 ui-body-sm leading-5 text-[#475467]">{snapshot.before}</p>
+        <div className="grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] p-7 sm:p-9">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start">
+            <div>
+              <p className="ui-meta font-semibold uppercase tracking-[0.09em] text-[#C94F21]">{snapshot.eyebrow}</p>
+              <h2 className="mt-2 text-[26px] font-semibold tracking-[-0.04em] text-ink">{snapshot.title}</h2>
+              <p className="mt-2 max-w-[610px] ui-body-sm leading-6 text-[#475467]">{snapshot.body}</p>
             </div>
 
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-[#F2F4F7] text-[16px] text-[#667085]" aria-hidden="true">→</span>
-
-            <div className="rounded-[10px] border border-[#CDE8DA] bg-[#F5FBF8] p-4">
-              <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-success-strong">After</p>
-              <p className="mt-2 ui-body-sm leading-5 text-[#475467]">{snapshot.after}</p>
+            <div className="rounded-[10px] border border-[#E4E9F0] bg-[#F8FAFC] px-3.5 py-3">
+              <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">Key idea</p>
+              <p className="mt-1.5 ui-label leading-5 text-[#34415B]">
+                Remove partial dependency by separating attributes into the relation they fully depend on.
+              </p>
             </div>
           </div>
 
-          <SurfaceFooter snapshot={snapshot} label={'Slide ' + snapshot.page} />
+          <div className="mt-5 grid min-h-0 grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] items-stretch gap-3">
+            <div className="flex min-h-0 flex-col justify-center rounded-[11px] border border-[#F0D4CE] bg-[#FFF8F6] p-4 sm:p-5">
+              <p className="ui-meta font-semibold uppercase tracking-[0.06em] text-danger">Before</p>
+              <p className="mt-3 text-[15px] font-medium leading-6 text-[#34415B]">{snapshot.before}</p>
+              <p className="mt-auto pt-4 ui-meta leading-5 text-[#7A514A]">
+                Student and course details repeat inside one combined relation.
+              </p>
+            </div>
+
+            <div className="grid place-items-center">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#F2F4F7] text-[16px] text-[#667085]" aria-hidden="true">→</span>
+            </div>
+
+            <div className="flex min-h-0 flex-col justify-center rounded-[11px] border border-[#CAE6D8] bg-[#F5FBF8] p-4 sm:p-5">
+              <p className="ui-meta font-semibold uppercase tracking-[0.06em] text-success-strong">After</p>
+              <p className="mt-3 text-[15px] font-medium leading-6 text-[#34415B]">{snapshot.after}</p>
+              <p className="mt-auto pt-4 ui-meta leading-5 text-[#426A55]">
+                Each relation now keeps attributes with the key they depend on.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-4">
+            <SurfaceFooter snapshot={snapshot} label={'Slide ' + snapshot.page} />
+          </div>
         </div>
       </div>
     </div>
