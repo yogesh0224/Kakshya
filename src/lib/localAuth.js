@@ -12,6 +12,7 @@ const seedAccounts = [
     id: 'teacher-suresh',
     name: 'Suresh Adhikari',
     email: 'suresh@example.com',
+    emailVerified: true,
     username: 'suresh',
     password: 'Kakshya123',
     active: true,
@@ -22,6 +23,7 @@ const seedAccounts = [
     id: 'student-aarav',
     name: 'Aarav Shrestha',
     email: 'aarav@example.com',
+    emailVerified: true,
     username: 'aarav',
     password: 'Kakshya123',
     active: true,
@@ -203,6 +205,7 @@ export function registerAccount({ name, email, password }) {
     id: 'user-' + Date.now(),
     name: name.trim(),
     email: normalizedEmail,
+    emailVerified: true,
     username: '',
     password,
     active: true,
@@ -317,6 +320,59 @@ export function setStudentAccountActive(accountId, active) {
   next[index] = { ...next[index], active: Boolean(active) }
   persistAccounts(next)
   return { ok: true, account: next[index] }
+}
+
+export function updateCurrentAccountProfile({ name, email }) {
+  const session = getAuthSession()
+  if (!session?.userId) return { ok: false, error: 'No active account session.' }
+
+  const cleanName = String(name || '').trim()
+  const cleanEmail = normalizeEmail(email)
+
+  if (!cleanName) return { ok: false, error: 'Enter your name.' }
+
+  const accounts = getAccounts()
+  const index = accounts.findIndex((item) => item.id === session.userId)
+  if (index < 0) return { ok: false, error: 'Account not found.' }
+
+  if (
+    cleanEmail &&
+    accounts.some((item, itemIndex) => itemIndex !== index && normalizeEmail(item.email) === cleanEmail)
+  ) {
+    return { ok: false, error: 'Another account already uses this email.' }
+  }
+
+  const emailChanged = normalizeEmail(accounts[index].email) !== cleanEmail
+  const next = [...accounts]
+  next[index] = {
+    ...next[index],
+    name: cleanName,
+    email: cleanEmail,
+  }
+  persistAccounts(next)
+
+  const profilePatch = {
+    name: cleanName,
+    email: cleanEmail,
+    emailVerified: cleanEmail ? !emailChanged && Boolean(getUserEmailVerification(next[index])) : false,
+  }
+
+  saveProfile('account', profilePatch)
+  saveProfile('teacher', profilePatch)
+  saveProfile('student', profilePatch)
+
+  const nextSession = {
+    ...session,
+    name: cleanName,
+    email: cleanEmail,
+  }
+  publishSession(nextSession)
+
+  return { ok: true, account: next[index], session: nextSession, emailChanged }
+}
+
+function getUserEmailVerification(account) {
+  return account?.emailVerified !== false && Boolean(account?.email)
 }
 
 export function logout() {
