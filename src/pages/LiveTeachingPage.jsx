@@ -1279,7 +1279,7 @@ function LiveTeachingPage() {
       }))
       .filter((board) => usedBoardIds.has(board.id) || board.strokes.length)
 
-    const session = {
+    const completedSession = {
       id: 'session-' + Date.now(),
       classId: item.id,
       memoryVersion: 1,
@@ -1306,13 +1306,13 @@ function LiveTeachingPage() {
       whiteboards,
     }
 
-    saveClassSession(session)
+    saveClassSession(completedSession)
     endLiveRoom(item.id)
     endTeachingSession(getAuthSession()?.userId, item.id)
 
     navigate('/classes/' + item.id + '/live/summary', {
       replace: true,
-      state: session,
+      state: completedSession,
     })
   }
 
