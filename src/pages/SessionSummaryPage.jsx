@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { getLatestClassSession } from '../lib/localSessions'
+import { getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 
 function formatDuration(seconds) {
@@ -31,6 +31,7 @@ function SessionSummaryPage() {
     lastResource: source.lastResourceName || source.lastResource || 'Class resource',
     lastPosition: source.lastPosition || null,
     annotationCount: source.annotationCount || 0,
+    memoryArtifactCount: getMemoryArtifactCount(source),
   }
 
   const metrics = [
@@ -50,7 +51,9 @@ function SessionSummaryPage() {
             <div>
               <p className="ui-label text-success-strong">Session finished</p>
               <h1 className="mt-1 ui-page-title text-ink">{item.name}</h1>
-              <p className="mt-1 ui-body text-muted">Your teaching position is ready for the next class.</p>
+              <p className="mt-1 ui-body text-muted">
+                Your teaching position is ready for the next class, and this session’s teaching trace is preserved.
+              </p>
             </div>
           </div>
 
@@ -63,6 +66,15 @@ function SessionSummaryPage() {
               </div>
             ))}
           </div>
+
+          {source.memoryVersion ? (
+            <div className="mt-4 rounded-row border border-success/20 bg-success-soft/45 p-4">
+              <p className="ui-label text-success-strong">Class memory created</p>
+              <p className="mt-1 ui-body-sm text-[#426A55]">
+                {summary.memoryArtifactCount} teaching artifact{summary.memoryArtifactCount === 1 ? '' : 's'} saved for learners, including annotated material and whiteboards from this session.
+              </p>
+            </div>
+          ) : null}
 
           <div className="mt-4 rounded-row border border-brand/20 bg-brand-soft/40 p-4">
             <p className="ui-label text-brand">Continue next time</p>
