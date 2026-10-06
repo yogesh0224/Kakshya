@@ -706,6 +706,85 @@ html[data-reduced-motion='true'] *::after {
   transform: translateY(0) scale(0.985);
 }
 
+/* Priority actions — use only for actions that matter immediately. */
+.ui-priority-action {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  border-color: #0e9f5d;
+  background: linear-gradient(135deg, #12b76a 0%, #0e9f5d 100%);
+  color: #ffffff;
+  box-shadow:
+    0 8px 22px rgba(18, 183, 106, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition:
+    transform var(--ui-motion-base) var(--ui-ease-out),
+    box-shadow var(--ui-motion-base) ease,
+    background-color var(--ui-motion-fast) ease,
+    border-color var(--ui-motion-fast) ease;
+}
+
+.ui-priority-action::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    linear-gradient(115deg, transparent 25%, rgba(255,255,255,0.16) 48%, transparent 70%);
+  background-size: 220% 100%;
+  background-position: 120% 0;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--ui-motion-fast) ease,
+    background-position 520ms var(--ui-ease-out);
+}
+
+.ui-priority-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #0b8a50;
+  background: linear-gradient(135deg, #10ad64 0%, #0b8a50 100%);
+  box-shadow:
+    0 12px 28px rgba(18, 183, 106, 0.23),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.ui-priority-action:hover:not(:disabled)::before {
+  opacity: 1;
+  background-position: -80% 0;
+}
+
+.ui-priority-action:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+.ui-priority-action--live::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: -2;
+  border: 1px solid rgba(18, 183, 106, 0.34);
+  border-radius: calc(var(--ui-radius-control) + 4px);
+  opacity: 0;
+  pointer-events: none;
+  animation: ui-priority-live-halo 2.8s ease-out infinite;
+}
+
+@keyframes ui-priority-live-halo {
+  0%, 46%, 100% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  58% {
+    opacity: 0.58;
+  }
+  82% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+
 textarea.ui-control {
   padding-block: 10px;
   line-height: 1.5;
