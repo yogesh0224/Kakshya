@@ -4,12 +4,21 @@ function normalizedKind(resource) {
 
 export function buildTeachingContextSnapshot(resource, page = 1) {
   const kind = normalizedKind(resource)
+  const sourceVersion = resource?.version || null
+  const resourceId = resource?.id || ''
+
   const base = {
-    resourceId: resource?.id || '',
+    resourceId,
     resourceName: resource?.name || 'Class resource',
     resourceKind: kind,
     page: Number(page || 1),
-    sourceVersion: resource?.version || null,
+    sourceVersion,
+    sourceIdentity: resourceId + '@' + (sourceVersion || 'captured'),
+    sourceUpdatedAt: resource?.updatedAt || null,
+    sourceUrl:
+      resource?.versionUrls?.[sourceVersion] ||
+      resource?.downloadUrl ||
+      null,
     capturedAt: new Date().toISOString(),
   }
 
