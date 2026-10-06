@@ -40,7 +40,7 @@ import {
   subscribeToLiveRoomState,
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { buildTeachingContextSnapshot } from '../lib/classMemoryContext'
+import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 
 const participantSeed = [
@@ -1273,8 +1273,7 @@ function LiveTeachingPage() {
       if (entry.kind !== 'resource') return false
 
       const resource = resourceById.get(entry.resourceId)
-      const visibility = resource?.visibility || resource?.access || 'class-visible'
-      return !['present-only', 'teacher-private'].includes(visibility)
+      return isResourceEligibleForClassMemory(resource)
     })
 
     const resourceArtifacts = memoryTrace
