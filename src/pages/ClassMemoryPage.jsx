@@ -14,7 +14,6 @@ import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getStudentClass } from '../data/studentExperience'
 import {
   getClassMemory,
-  getMemoryArtifactCount,
   getMemoryTraceItems,
 } from '../lib/localSessions'
 
