@@ -317,7 +317,10 @@ function StudentResourcePage() {
   }
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell
+      mode={showingMemory ? 'study' : 'default'}
+      label={showingMemory ? 'Class version' : 'Workspace'}
+    >
       <main className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-wrap items-center gap-2 ui-label">
           <Link
@@ -478,17 +481,38 @@ function StudentResourcePage() {
         ) : null}
 
         {showingMemory ? (
-          <div className="mt-4 grid gap-4 xl:grid-cols-[200px_minmax(0,1fr)] xl:items-start">
-            <aside className="xl:sticky xl:top-[84px]">
-              <div className="rounded-panel border border-line bg-surface p-3 shadow-panel">
-                <div className="px-1 pb-2">
-                  <p className="ui-label text-ink">Taught in this class</p>
-                  <p className="mt-0.5 ui-meta text-muted">
-                    {memoryPages.length} {memoryPages.length === 1 ? 'page' : 'pages'} used
-                  </p>
+          <section className="mt-4 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+            <div className="flex flex-col gap-3 border-b border-line px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 ui-meta font-semibold text-brand">
+                    <Highlighter size={12.5} strokeWidth={1.9} />
+                    Class version
+                  </span>
+                  <span className="ui-meta text-muted">
+                    {formatMemoryDate(selectedVersion.session.endedAt)}
+                  </span>
                 </div>
+                <p className="mt-1.5 text-[15px] font-semibold text-ink">
+                  {selectedVersion.session.topic || 'Class memory'}
+                </p>
+              </div>
 
-                <div className="mt-1 flex gap-2 overflow-x-auto pb-1 xl:block xl:space-y-1 xl:overflow-visible">
+              <Link
+                to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
+                className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline"
+              >
+                See boards and full lesson
+                <ArrowRight size={14} strokeWidth={1.8} />
+              </Link>
+            </div>
+
+            {memoryPages.length > 1 ? (
+              <div className="border-b border-line bg-[#FBFCFE] px-3 py-2.5 sm:px-4">
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
+                    Taught pages
+                  </span>
                   {memoryPages.map((artifact, index) => {
                     const active = artifact.page === activeArtifact?.page
                     return (
@@ -498,124 +522,89 @@ function StudentResourcePage() {
                         onClick={() => selectMemoryPage(artifact.page)}
                         aria-pressed={active}
                         className={
-                          'focus-ring flex min-w-[132px] items-center gap-2 rounded-[8px] px-2.5 py-2.5 text-left transition-colors xl:w-full xl:min-w-0 ' +
+                          'focus-ring flex min-w-fit items-center gap-2 rounded-full border px-2.5 py-1.5 transition-colors ' +
                           (active
-                            ? 'bg-brand-soft text-brand'
-                            : 'text-[#526077] hover:bg-subtle')
+                            ? 'border-brand/20 bg-brand-soft text-brand'
+                            : 'border-line bg-white text-[#526077] hover:border-brand/20 hover:text-brand')
                         }
                       >
                         <span className={
-                          'grid h-6 w-6 shrink-0 place-items-center rounded-full ui-meta font-semibold ' +
-                          (active ? 'bg-white text-brand' : 'bg-[#F2F4F7] text-muted')
+                          'grid h-5 w-5 place-items-center rounded-full ui-meta font-bold ' +
+                          (active ? 'bg-brand text-white' : 'bg-[#F2F4F7] text-muted')
                         }>
                           {index + 1}
                         </span>
-                        <span className="min-w-0">
-                          <span className="block ui-label font-semibold">
-                            {resource.type === 'slides'
-                              ? 'Slide ' + artifact.page
-                              : resource.type === 'image'
-                                ? 'Image'
-                                : 'Page ' + artifact.page}
-                          </span>
-                          <span className="mt-0.5 block ui-meta text-muted">
-                            {(artifact.strokes?.length || 0)
-                              ? artifact.strokes.length + ' teacher marks'
-                              : 'Shown in class'}
-                          </span>
+                        <span className="ui-label font-semibold">
+                          {resource.type === 'slides'
+                            ? 'Slide ' + artifact.page
+                            : resource.type === 'image'
+                              ? 'Image'
+                              : 'Page ' + artifact.page}
+                        </span>
+                        <span className="ui-meta text-muted">
+                          {(artifact.strokes?.length || 0)
+                            ? artifact.strokes.length + ' marks'
+                            : 'Shown'}
                         </span>
                       </button>
                     )
                   })}
                 </div>
+              </div>
+            ) : null}
 
-                <div className="mt-3 hidden border-t border-line px-1 pt-3 xl:block">
-                  <p className="ui-meta leading-5 text-muted">
-                    These are only the pages or slides your teacher actually used that day.
+            <div className="bg-[#EEF2F6] p-3 sm:p-5 lg:p-7">
+              {activeArtifact ? (
+                <TeachingContextSurface artifact={activeArtifact} />
+              ) : (
+                <div className="rounded-row border border-dashed border-line bg-white px-4 py-9 text-center">
+                  <p className="ui-label text-ink">Class context unavailable</p>
+                  <p className="mt-1 ui-meta text-muted">
+                    This session was saved before contextual classroom copies were available.
                   </p>
                 </div>
-              </div>
-            </aside>
+              )}
+            </div>
 
-            <section className="min-w-0 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-              <div className="flex flex-col gap-3 border-b border-line px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 ui-meta font-semibold text-brand">
-                      <Highlighter size={12.5} strokeWidth={1.9} />
-                      Class version
-                    </span>
-                    <span className="ui-meta text-muted">
-                      {formatMemoryDate(selectedVersion.session.endedAt)}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 ui-label text-ink">
-                    {selectedVersion.session.topic || 'Class memory'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={activePageIndex <= 0}
-                    onClick={() => selectMemoryPage(memoryPages[activePageIndex - 1]?.page)}
-                    className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
-                    aria-label="Previous taught page"
-                  >
-                    <ChevronLeft size={15} strokeWidth={1.8} />
-                  </button>
-                  <span className="min-w-[108px] text-center ui-meta font-semibold text-[#42516A]">
-                    {resource.type === 'slides'
-                      ? 'Slide ' + (activeArtifact?.page || 1)
-                      : resource.type === 'image'
-                        ? 'Presented'
-                        : 'Page ' + (activeArtifact?.page || 1)}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={activePageIndex < 0 || activePageIndex >= memoryPages.length - 1}
-                    onClick={() => selectMemoryPage(memoryPages[activePageIndex + 1]?.page)}
-                    className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
-                    aria-label="Next taught page"
-                  >
-                    <ChevronRight size={15} strokeWidth={1.8} />
-                  </button>
-                </div>
+            <div className="flex flex-col gap-3 border-t border-line bg-[#FBFCFE] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                <p className="ui-meta leading-5 text-[#526077]">
+                  {marks
+                    ? 'Teacher marks are preserved on the same content used during this class.'
+                    : 'This page was part of the explanation even though no marks were added.'}
+                </p>
               </div>
 
-              <div className="bg-[#EEF2F6] p-3 sm:p-5 lg:p-7">
-                {activeArtifact ? (
-                  <TeachingContextSurface artifact={activeArtifact} />
-                ) : (
-                  <div className="rounded-row border border-dashed border-line bg-white px-4 py-9 text-center">
-                    <p className="ui-label text-ink">Class context unavailable</p>
-                    <p className="mt-1 ui-meta text-muted">
-                      This session was saved before contextual classroom copies were available.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-3 border-t border-line bg-[#FBFCFE] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <div className="flex items-start gap-2.5">
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-                  <p className="ui-meta leading-5 text-[#526077]">
-                    {marks
-                      ? 'Teacher marks are preserved on the same content used during this class.'
-                      : 'This page was part of the teaching sequence even though no marks were added.'}
-                  </p>
-                </div>
-
-                <Link
-                  to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
-                  className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline"
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={activePageIndex <= 0}
+                  onClick={() => selectMemoryPage(memoryPages[activePageIndex - 1]?.page)}
+                  className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
+                  aria-label="Previous taught page"
                 >
-                  See boards and full lesson
-                  <ArrowRight size={14} strokeWidth={1.8} />
-                </Link>
+                  <ChevronLeft size={15} strokeWidth={1.8} />
+                </button>
+                <span className="min-w-[104px] text-center ui-meta font-semibold text-[#42516A]">
+                  {resource.type === 'slides'
+                    ? 'Slide ' + (activeArtifact?.page || 1)
+                    : resource.type === 'image'
+                      ? 'Presented'
+                      : 'Page ' + (activeArtifact?.page || 1)}
+                </span>
+                <button
+                  type="button"
+                  disabled={activePageIndex < 0 || activePageIndex >= memoryPages.length - 1}
+                  onClick={() => selectMemoryPage(memoryPages[activePageIndex + 1]?.page)}
+                  className="ui-icon-button focus-ring rounded-[8px] border border-line bg-white text-[#42516A] hover:bg-subtle disabled:opacity-35"
+                  aria-label="Next taught page"
+                >
+                  <ChevronRight size={15} strokeWidth={1.8} />
+                </button>
               </div>
-            </section>
-          </div>
+            </div>
+          </section>
         ) : (
           <section className="mt-4 rounded-panel border border-line bg-[#EEF2F6] p-3 shadow-panel sm:p-5 lg:p-7">
             {cleanAllowed && canOpenClean ? (
