@@ -78,7 +78,7 @@ function WorkspaceSidebar() {
   )
 }
 
-function WorkspaceTopbar() {
+function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())
@@ -147,12 +147,19 @@ function WorkspaceTopbar() {
         </Link>
       </div>
 
-      <div className="hidden lg:block">
-        <p className="text-[12px] font-medium text-muted">Workspace</p>
+      <div className="hidden lg:flex lg:items-center lg:gap-2">
+        {mode === 'study' ? (
+          <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-brand-soft text-brand">
+            <BookOpen size={14.5} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+        ) : null}
+        <p className={mode === 'study' ? 'ui-label font-semibold text-[#42516A]' : 'text-[12px] font-medium text-muted'}>
+          {label}
+        </p>
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        {location.pathname !== '/teach' ? (
+        {mode !== 'study' && location.pathname !== '/teach' ? (
           <Link
             to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
             className="ui-transition focus-ring hidden h-10 items-center gap-2 rounded-control border border-line bg-surface px-3.5 text-[12px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
@@ -174,6 +181,7 @@ function WorkspaceTopbar() {
           </Link>
         ) : null}
 
+        {mode !== 'study' ? (
         <Link
           to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
           className="ui-transition focus-ring hidden h-10 items-center gap-2 rounded-control bg-brand px-3.5 text-[12px] font-semibold text-white shadow-[0_4px_12px_rgba(21,94,239,0.14)] hover:bg-brand-strong sm:inline-flex"
@@ -183,6 +191,7 @@ function WorkspaceTopbar() {
             : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
           {location.pathname === '/teach' || !creationAvailable || learningFirst ? 'Join class' : 'Create class'}
         </Link>
+        ) : null}
 
         <Link
           to="/notifications"
@@ -266,13 +275,13 @@ function WorkspaceTopbar() {
   )
 }
 
-function WorkspaceShell({ children }) {
+function WorkspaceShell({ children, mode = 'default', label = 'Workspace' }) {
   return (
     <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
       <div className="mx-auto flex min-h-screen max-w-[1720px] bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
         <WorkspaceSidebar />
         <main className="min-w-0 flex-1 bg-[#F8FAFD]">
-          <WorkspaceTopbar />
+          <WorkspaceTopbar mode={mode} label={label} />
           {children}
         </main>
       </div>
