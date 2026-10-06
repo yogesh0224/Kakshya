@@ -320,10 +320,14 @@ export function findClassMemory(sessionId) {
 export function getResourceMemoryVersions(classId, resourceId) {
   return getClassMemories(classId)
     .map((session) => {
-      const artifacts = (session.resourceArtifacts || []).filter(
+      const matching = (session.resourceArtifacts || []).filter(
         (artifact) => artifact.resourceId === resourceId,
       )
-      if (!artifacts.length) return null
+      if (!matching.length) return null
+
+      const byPage = new Map()
+      matching.forEach((artifact) => byPage.set(Number(artifact.page || 1), artifact))
+      const artifacts = [...byPage.values()].sort((a, b) => Number(a.page || 1) - Number(b.page || 1))
       return { session, artifacts }
     })
     .filter(Boolean)
@@ -336,19 +340,5 @@ export function getMemoryArtifactCount(session) {
 
 export function getMemoryTraceItems(session) {
   if (!session?.teachingTrace?.length) return []
-
-  const seen = new Set()
-
-  return session.teachingTrace.filter((entry) => {
-    if (entry.kind === 'screen') return false
-
-    const key =
-      entry.kind === 'whiteboard'
-        ? 'whiteboard:' + (entry.boardId || entry.id)
-        : 'resource:' + (entry.resourceId || '') + ':' + Number(entry.page || 1)
-
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  })
+  return session.teachingTrace.filter((entry) => entry.kind !== 'screen')
 }
