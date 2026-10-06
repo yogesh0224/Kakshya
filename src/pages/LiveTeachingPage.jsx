@@ -1291,7 +1291,7 @@ function LiveTeachingPage() {
     const completedSession = {
       id: 'session-' + Date.now(),
       classId: item.id,
-      memoryVersion: 1,
+      memoryVersion: 2,
       topic: item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
       teacherName: session?.name || 'Teacher',
       endedAt: new Date().toISOString(),
