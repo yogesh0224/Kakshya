@@ -79,7 +79,7 @@ function ClassNotebookPage() {
   )
 
   return (
-    <WorkspaceShell>
+    <WorkspaceShell mode="study" label="Class notebook">
       <main className="app-page-enter ui-container-wide ui-page">
         <Link
           to={'/student/classes/' + classItem.id}
