@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 
@@ -44,46 +43,9 @@ function TeachingNote({ snapshot }) {
 }
 
 function TeachingSlide({ snapshot }) {
-  const frameRef = useRef(null)
-  const [scale, setScale] = useState(1)
-  const baseWidth = 840
-  const baseHeight = 472.5
-
-  useEffect(() => {
-    const frame = frameRef.current
-    if (!frame) return undefined
-
-    function measure() {
-      const width = frame.getBoundingClientRect().width
-      if (!width) return
-      setScale(width / baseWidth)
-    }
-
-    measure()
-
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure)
-      return () => window.removeEventListener('resize', measure)
-    }
-
-    const observer = new ResizeObserver(measure)
-    observer.observe(frame)
-    return () => observer.disconnect()
-  }, [])
-
   return (
-    <div
-      ref={frameRef}
-      className="relative aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.09)]"
-    >
-      <div
-        className="absolute left-0 top-0 flex origin-top-left bg-white"
-        style={{
-          width: baseWidth + 'px',
-          height: baseHeight + 'px',
-          transform: 'scale(' + scale + ')',
-        }}
-      >
+    <div className="aspect-[16/9] w-[840px] overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.09)]">
+      <div className="flex h-full">
         <div className="w-[8px] shrink-0 bg-[#E85D2A]" />
 
         <div className="grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] p-9">
@@ -265,12 +227,22 @@ export function TeachingContextSurface({
   const annotationStrokes = strokes || artifact?.strokes || []
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
 
+  if (snapshot.format === 'teaching-slide') {
+    return (
+      <div className={'w-full overflow-x-auto overscroll-x-contain pb-1 ' + className}>
+        <div className="relative mx-auto w-[840px]">
+          <TeachingSlide snapshot={snapshot} />
+          <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
+          {overlay}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
       {snapshot.format === 'resource-placeholder' ? (
         <GenericResourceSurface snapshot={snapshot} />
-      ) : snapshot.format === 'teaching-slide' ? (
-        <TeachingSlide snapshot={snapshot} />
       ) : snapshot.format === 'er-diagram' ? (
         <TeachingDiagram snapshot={snapshot} />
       ) : snapshot.format === 'external-reference' ? (
