@@ -8,184 +8,188 @@ import {
   Plus,
   Presentation,
   Search,
+  Share2,
   UsersRound,
+  X,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
 import { libraryData } from '../data/libraryData'
 import { getCreatedClasses } from '../lib/localClasses'
-import { getAuthSession } from '../lib/localAuth'
 import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib/localLibrary'
+import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 
 const filters = [
   ['all', 'All'],
   ['recent', 'Recent'],
-  ['pdf', 'PDF'],
+  ['pdf', 'PDFs'],
   ['slides', 'Slides'],
   ['image', 'Images'],
   ['link', 'Links'],
+  ['live', 'Used live'],
 ]
 
 function resolveTeachingClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
 }
 
-function typePresentation(type) {
-  if (type === 'slides') return { icon: Presentation, label: 'Slides', tone: 'bg-[#FFF0E6] text-[#E0561B]' }
-  if (type === 'image') return { icon: FileImage, label: 'Image', tone: 'bg-success-soft text-success-strong' }
-  if (type === 'link') return { icon: Link2, label: 'Link', tone: 'bg-secondary-soft text-secondary' }
-  return { icon: FileText, label: 'PDF', tone: 'bg-danger-soft text-danger' }
-}
-
-function ResourceRow({ item, selected, onSelect }) {
-  const type = typePresentation(item.type)
-  const Icon = type.icon
+function ResourceIcon({ type }) {
+  const map = {
+    pdf: FileText,
+    slides: Presentation,
+    image: FileImage,
+    link: Link2,
+  }
+  const Icon = map[type] || FileText
+  const tone =
+    type === 'slides'
+      ? 'bg-[#FFF0E6] text-[#E0561B]'
+      : type === 'image'
+        ? 'bg-success-soft text-success-strong'
+        : type === 'link'
+          ? 'bg-secondary-soft text-secondary'
+          : 'bg-danger-soft text-danger'
 
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(item.id)}
-      aria-pressed={selected}
-      className={
-        'app-row-interactive focus-ring grid w-full gap-3 border-b border-line px-4 py-3.5 text-left last:border-b-0 sm:grid-cols-[minmax(0,1fr)_130px_140px] sm:items-center ' +
-        (selected ? 'bg-brand-soft/35' : 'hover:bg-subtle/60')
-      }
-    >
-      <span className="flex min-w-0 items-center gap-3">
-        <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + type.tone}>
-          <Icon size={19} strokeWidth={1.8} />
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-[14px] font-semibold text-ink">{item.name}</span>
-          <span className="mt-0.5 block truncate ui-meta text-muted">{item.subject}</span>
-        </span>
-      </span>
-
-      <span className="ml-[56px] sm:ml-0">
-        <span className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
-          {item.typeLabel || type.label}
-        </span>
-      </span>
-
-      <span className="ml-[56px] min-w-0 sm:ml-0">
-        <span className="block truncate ui-label text-[#42516A]">{item.lastUsed}</span>
-        <span className="mt-0.5 block ui-meta text-muted">
-          {item.classes.length
-            ? item.classes.length + (item.classes.length === 1 ? ' class' : ' classes')
-            : 'Not shared yet'}
-        </span>
-      </span>
-    </button>
+    <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + tone}>
+      <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
+    </span>
   )
 }
 
-function SelectedResource({ item, shareTargets, onShareClass }) {
-  if (!item) {
-    return (
-      <section className="app-panel-enter rounded-panel border border-line bg-surface p-5 shadow-panel xl:sticky xl:top-[84px]">
-        <span className="grid h-11 w-11 place-items-center rounded-[11px] bg-brand-soft text-brand">
-          <FileText size={20} strokeWidth={1.8} />
-        </span>
-        <h2 className="mt-3 ui-panel-title text-ink">No resource selected</h2>
-        <p className="mt-1 ui-body-sm text-muted">
-          Upload a file or add a link to start your reusable teaching library.
-        </p>
-      </section>
-    )
-  }
+function TypeBadge({ item }) {
+  return (
+    <span className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
+      {item.typeLabel}
+    </span>
+  )
+}
 
-  const type = typePresentation(item.type)
-  const Icon = type.icon
-  const availableTargets = shareTargets.filter((className) => !item.classes.includes(className))
+function ShareMenu({ item, teachingClasses, onShare, onClose }) {
+  const available = teachingClasses.filter((classItem) => !item.classes.includes(classItem.title))
 
   return (
-    <section className="app-panel-enter rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
-      <div className="flex items-start gap-3">
-        <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + type.tone}>
-          <Icon size={19} strokeWidth={1.8} />
-        </span>
-        <div className="min-w-0">
-          <p className="ui-meta font-semibold text-muted">Selected resource</p>
-          <h2 className="mt-0.5 truncate text-[16px] font-semibold tracking-[-0.015em] text-ink">{item.name}</h2>
-          <p className="mt-0.5 ui-meta text-muted">{item.size} · {item.typeLabel || type.label}</p>
-        </div>
-      </div>
-
-      <dl className="mt-4 divide-y divide-line rounded-row border border-line bg-[#FCFDFE] px-3.5">
-        <div className="flex items-center justify-between gap-3 py-3">
-          <dt className="ui-meta text-muted">Subject</dt>
-          <dd className="truncate ui-label text-[#34415B]">{item.subject}</dd>
-        </div>
-        <div className="flex items-center justify-between gap-3 py-3">
-          <dt className="ui-meta text-muted">Last used</dt>
-          <dd className="truncate ui-label text-[#34415B]">{item.lastUsed}</dd>
-        </div>
-        <div className="flex items-center justify-between gap-3 py-3">
-          <dt className="ui-meta text-muted">Added</dt>
-          <dd className="ui-label text-[#34415B]">{item.added}</dd>
-        </div>
-      </dl>
-
-      <div className="mt-4">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="ui-label text-ink">Shared to classes</h3>
-            <p className="mt-0.5 ui-meta text-muted">Reuse the same resource without uploading again.</p>
-          </div>
-        </div>
-
-        {item.classes.length ? (
-          <div className="mt-2.5 space-y-2">
-            {item.classes.map((className) => (
-              <div key={className} className="flex items-center gap-2.5 rounded-control border border-line bg-[#FCFDFE] px-3 py-2.5">
-                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-success-soft text-success">
-                  <Check size={13} strokeWidth={2} />
-                </span>
-                <span className="min-w-0 flex-1 truncate ui-label text-ink">{className}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="mt-2.5 rounded-control border border-dashed border-line px-3 py-3 ui-meta text-muted">
-            Not shared to a class yet.
-          </div>
-        )}
-
-        {availableTargets.length ? (
-          <div className="mt-3">
-            <p className="ui-meta font-semibold text-muted">Share to</p>
-            <div className="mt-2 space-y-1.5">
-              {availableTargets.slice(0, 4).map((className) => (
-                <button
-                  key={className}
-                  type="button"
-                  onClick={() => onShareClass(className)}
-                  className="ui-control ui-control-sm focus-ring flex w-full items-center justify-between bg-white text-left ui-label text-[#42516A] hover:bg-brand-soft hover:text-brand"
-                >
-                  <span className="truncate">{className}</span>
-                  <Plus size={14} strokeWidth={2} />
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <p className="mt-3 ui-meta text-muted">
-            {shareTargets.length ? 'Already shared to all of your teaching classes.' : 'Create a teaching class to share this resource.'}
+    <div className="app-panel-enter mt-3 rounded-row border border-brand/20 bg-brand-soft/35 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <p className="ui-label text-ink">Share to a teaching class</p>
+          <p className="mt-0.5 ui-meta text-muted">
+            The resource stays in My Library and can be reused elsewhere.
           </p>
-        )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close sharing menu"
+          className="ui-icon-button focus-ring rounded-control text-muted hover:bg-white"
+        >
+          <X size={16} strokeWidth={1.8} />
+        </button>
       </div>
-    </section>
+
+      {available.length ? (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {available.map((classItem) => (
+            <button
+              key={classItem.id}
+              type="button"
+              onClick={() => onShare(classItem.title)}
+              className="focus-ring flex min-h-[44px] items-center justify-between rounded-control border border-line bg-white px-3 text-left ui-label text-[#42516A] hover:border-brand/25 hover:bg-brand-soft"
+            >
+              <span className="truncate">{classItem.title}</span>
+              <Plus size={14} strokeWidth={2} className="shrink-0 text-brand" />
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-3 rounded-control border border-dashed border-line bg-white px-3 py-3">
+          <p className="ui-meta text-muted">
+            {teachingClasses.length
+              ? 'This resource is already shared with all of your teaching classes.'
+              : 'Create a teaching class before sharing resources.'}
+          </p>
+          {!teachingClasses.length ? (
+            <Link to="/classes/new" className="focus-ring mt-2 inline-flex rounded-[6px] ui-label text-brand hover:underline">
+              Create class
+            </Link>
+          ) : null}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare }) {
+  return (
+    <div className="border-b border-line px-4 py-4 last:border-b-0">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_150px_minmax(170px,.75fr)_auto] sm:items-center">
+        <div className="flex min-w-0 items-center gap-3">
+          <ResourceIcon type={item.type} />
+          <div className="min-w-0">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</h3>
+              <TypeBadge item={item} />
+            </div>
+            <p className="mt-0.5 truncate ui-meta text-muted">
+              {item.subject} · {item.size}
+            </p>
+          </div>
+        </div>
+
+        <div className="ml-[56px] min-w-0 sm:ml-0">
+          <p className="truncate ui-label text-[#42516A]">{item.lastUsed}</p>
+          <p className="mt-0.5 ui-meta text-muted">Last used</p>
+        </div>
+
+        <div className="ml-[56px] min-w-0 sm:ml-0">
+          <p className="flex items-center gap-1.5 ui-label text-[#42516A]">
+            <UsersRound size={14} strokeWidth={1.8} className="shrink-0 text-muted" />
+            {item.classes.length
+              ? item.classes.length + (item.classes.length === 1 ? ' class' : ' classes')
+              : 'Not shared yet'}
+          </p>
+          {item.classes.length ? (
+            <p className="mt-0.5 truncate ui-meta text-muted">{item.classes.join(', ')}</p>
+          ) : (
+            <p className="mt-0.5 ui-meta text-muted">Available only in your Library</p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleShare}
+          aria-expanded={shareOpen}
+          className={
+            'ui-control ui-control-sm ui-button focus-ring ml-[56px] sm:ml-0 ' +
+            (shareOpen
+              ? 'border-brand bg-brand-soft text-brand'
+              : 'bg-white text-brand hover:bg-brand-soft')
+          }
+        >
+          <Share2 size={14.5} strokeWidth={1.8} />
+          Share
+        </button>
+      </div>
+
+      {shareOpen ? (
+        <ShareMenu
+          item={item}
+          teachingClasses={teachingClasses}
+          onShare={onShare}
+          onClose={onToggleShare}
+        />
+      ) : null}
+    </div>
   )
 }
 
 function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
   if (!open) return null
 
-  const ready = Boolean(title.trim() && url.trim())
-
   return (
-    <div className="live-overlay-enter fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/30 px-4">
+    <div className="live-overlay-enter fixed inset-0 z-[80] grid place-items-center bg-[#0D1730]/25 px-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -194,11 +198,13 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
       >
         <p className="ui-label text-muted">Library resource</p>
         <h2 id="add-link-title" className="mt-1 ui-section-title text-ink">Add a link</h2>
-        <p className="mt-1 ui-body-sm text-muted">Save a web resource for reuse across teaching classes.</p>
+        <p className="mt-1 ui-body-sm text-muted">Save a web resource so you can reuse it across classes.</p>
 
         <label className="mt-4 block">
           <span className="ui-field-label">Resource name</span>
           <input
+            id="link-title"
+            type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="e.g. SQL Practice Playground"
@@ -210,6 +216,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         <label className="mt-3 block">
           <span className="ui-field-label">URL</span>
           <input
+            id="link-url"
             type="url"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
@@ -219,14 +226,18 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         </label>
 
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
+          <button
+            type="button"
+            onClick={onClose}
+            className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
+          >
             Cancel
           </button>
           <button
             type="button"
             onClick={onAdd}
-            disabled={!ready}
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+            disabled={!title.trim() || !url.trim()}
+            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-40"
           >
             Add to Library
           </button>
@@ -242,7 +253,7 @@ function LibraryPage() {
   const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
-  const [selectedId, setSelectedId] = useState(() => getLibraryResources(libraryData.resources, session?.userId)[0]?.id || '')
+  const [shareId, setShareId] = useState('')
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -250,14 +261,9 @@ function LibraryPage() {
   const teachingClasses = useMemo(
     () =>
       getTeachingClassIds(session?.userId)
-        .map((classId) => resolveTeachingClass(classId))
-        .filter(Boolean),
+        .map(resolveTeachingClass)
+        .filter((item) => item && !item.archived),
     [session?.userId],
-  )
-
-  const shareTargets = useMemo(
-    () => [...new Set(teachingClasses.map((item) => item.title))],
-    [teachingClasses],
   )
 
   const filtered = useMemo(() => {
@@ -268,6 +274,7 @@ function LibraryPage() {
         const typeMatch =
           filter === 'all' ||
           (filter === 'recent' && recentUseRank(item) < 999) ||
+          (filter === 'live' && item.usedInLive) ||
           item.type === filter
 
         const textMatch =
@@ -281,12 +288,6 @@ function LibraryPage() {
       })
       .sort((a, b) => recentUseRank(a) - recentUseRank(b))
   }, [resources, query, filter])
-
-  const selected =
-    filtered.find((item) => item.id === selectedId) ||
-    filtered[0] ||
-    resources.find((item) => item.id === selectedId) ||
-    resources[0]
 
   function handleUpload(event) {
     const file = event.target.files?.[0]
@@ -314,12 +315,12 @@ function LibraryPage() {
       detail: 'New upload',
     }
 
-    setResources((currentItems) => {
-      const next = [uploaded, ...currentItems]
+    setResources((current) => {
+      const next = [uploaded, ...current]
       saveLibraryResources(next, session?.userId)
       return next
     })
-    setSelectedId(uploaded.id)
+    setShareId(uploaded.id)
     setFilter('all')
     event.target.value = ''
   }
@@ -343,24 +344,22 @@ function LibraryPage() {
       detail: url,
     }
 
-    setResources((currentItems) => {
-      const next = [linked, ...currentItems]
+    setResources((current) => {
+      const next = [linked, ...current]
       saveLibraryResources(next, session?.userId)
       return next
     })
-    setSelectedId(linked.id)
+    setShareId(linked.id)
     setFilter('all')
     setLinkTitle('')
     setLinkUrl('')
     setLinkOpen(false)
   }
 
-  function shareSelectedToClass(className) {
-    if (!selected) return
-
-    setResources((currentItems) => {
-      const next = currentItems.map((resource) =>
-        resource.id === selected.id && !resource.classes.includes(className)
+  function shareResourceToClass(resourceId, className) {
+    setResources((current) => {
+      const next = current.map((resource) =>
+        resource.id === resourceId && !resource.classes.includes(className)
           ? { ...resource, classes: [...resource.classes, className] }
           : resource,
       )
@@ -374,10 +373,10 @@ function LibraryPage() {
       <main className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="ui-label text-muted">Teaching resources</p>
+            <p className="ui-label text-muted">Teaching</p>
             <h1 className="mt-1 ui-page-title text-ink">My Library</h1>
             <p className="mt-1 ui-body text-muted">
-              Keep reusable teaching material in one place.
+              Keep reusable teaching resources here, then share them into any class you teach.
             </p>
           </div>
 
@@ -387,7 +386,7 @@ function LibraryPage() {
               onClick={() => setLinkOpen(true)}
               className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
             >
-              <Link2 size={15.5} strokeWidth={1.9} />
+              <Link2 size={15.5} strokeWidth={1.8} />
               Add link
             </button>
             <button
@@ -421,7 +420,7 @@ function LibraryPage() {
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search resources"
+                placeholder="Search resources, subjects, or classes"
                 className="ui-control ui-control-md focus-ring w-full pl-9 placeholder:text-muted"
               />
             </label>
@@ -447,55 +446,59 @@ function LibraryPage() {
           </div>
         </section>
 
-        <div className="mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1fr)_330px] xl:items-start">
-          <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-            <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
-              <div>
-                <h2 className="ui-panel-title text-ink">Resources</h2>
-                <p className="mt-0.5 ui-meta text-muted">
-                  {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
-                </p>
-              </div>
-              <span className="hidden items-center gap-1.5 ui-meta text-muted sm:inline-flex">
-                <Clock3 size={13.5} strokeWidth={1.8} />
-                Recent first
-              </span>
+        <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+          <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
+            <div>
+              <h2 className="ui-panel-title text-ink">Your resources</h2>
+              <p className="mt-0.5 ui-meta text-muted">
+                {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
+              </p>
             </div>
+            <span className="hidden items-center gap-1.5 ui-meta text-muted sm:inline-flex">
+              <Clock3 size={14} strokeWidth={1.8} />
+              Recently used first
+            </span>
+          </div>
 
-            {filtered.length ? (
-              <div>
-                {filtered.map((item) => (
-                  <ResourceRow
-                    key={item.id}
-                    item={item}
-                    selected={selected?.id === item.id}
-                    onSelect={setSelectedId}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="px-5 py-11 text-center">
-                <span className="mx-auto grid h-12 w-12 place-items-center rounded-[12px] bg-brand-soft text-brand">
-                  <FileText size={22} strokeWidth={1.8} />
-                </span>
-                <h2 className="mt-3 ui-panel-title text-ink">
-                  {resources.length ? 'No resources match this view' : 'Your Library is empty'}
-                </h2>
-                <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
-                  {resources.length
-                    ? 'Try another search or filter.'
-                    : 'Upload a file or add a link to start building your reusable teaching library.'}
-                </p>
-              </div>
-            )}
-          </section>
-
-          <SelectedResource
-            item={selected}
-            shareTargets={shareTargets}
-            onShareClass={shareSelectedToClass}
-          />
-        </div>
+          {filtered.length ? (
+            <div>
+              {filtered.map((item) => (
+                <ResourceRow
+                  key={item.id}
+                  item={item}
+                  shareOpen={shareId === item.id}
+                  teachingClasses={teachingClasses}
+                  onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
+                  onShare={(className) => shareResourceToClass(item.id, className)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="px-5 py-11 text-center">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-[12px] bg-brand-soft text-brand">
+                <FileText size={22} strokeWidth={1.8} />
+              </span>
+              <h2 className="mt-3 ui-panel-title text-ink">
+                {resources.length ? 'No resources match this view' : 'Your Library is empty'}
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
+                {resources.length
+                  ? 'Try another search or filter.'
+                  : 'Upload a teaching resource or add a link to start building reusable class material.'}
+              </p>
+              {!resources.length ? (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
+                >
+                  <Plus size={16} strokeWidth={2} />
+                  Upload first resource
+                </button>
+              ) : null}
+            </div>
+          )}
+        </section>
       </main>
 
       <AddLinkModal
