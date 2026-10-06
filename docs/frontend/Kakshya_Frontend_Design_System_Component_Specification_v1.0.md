@@ -230,10 +230,12 @@ status colors do not become ambiguous.
  All status colors have text/icon equivalents and meet contrast requirements for the element on which 
 they are used.
 5. Typography and multilingual type
-Typography should feel modern and professional, not heavy. The default interface uses Geist Variable 
-when available, with Inter/system fallback acceptable in code until the font pipeline is finalized. Nepali 
-uses Noto Sans Devanagari as the preferred fallback. A serif is not required for the authenticated product; 
-if editorial serif is used in marketing or long learning content, it remains outside dense UI controls.
+Typography should feel modern and professional, not heavy. Manrope is the deterministic Latin interface 
+family across marketing, authentication and the authenticated product. Nepali uses bundled Noto Sans 
+Devanagari. IBM Plex Mono is reserved for genuinely technical values such as class codes, temporary 
+credentials or code-like identifiers; it is not a personality font for ordinary headings or controls. A serif is 
+not required for the authenticated product; if editorial serif is used in marketing or long learning content, 
+it remains outside dense UI controls.
 Token Desktop size / line Weight Use
 type.display 40 / 48 600 Rare marketing/onboarding 
 or major empty states; not 
@@ -254,9 +256,9 @@ type.label 13 / 18 500–600 Buttons, input labels, tabs
 and compact row names.
 type.small 12 / 16 400–500 Metadata, secondary 
 timestamps.
-type.micro 10–11 / 14 500–600 Rare badges/eyebrows; 
-avoid for important 
-information.
+type.micro 11–12 / 16 500–600 Rare live/status badges only; 
+default application metadata 
+stays at 12px or above.
 Type hierarchy is created by a combination of size, weight and color. Do not use `font-bold` everywhere. 
 Class titles and page titles may use 600; ordinary row labels typically use 500–600; metadata uses regular 
 weight. Tabular numerals are used for time, duration and counts when alignment matters.
@@ -294,6 +296,14 @@ column.
 gutters.
 Student/mobile-first patterns; teacher 
 actions simplified.
+Implementation container tier Max width Typical use
+container.reading 900px Notifications, summaries, focused forms.
+container.standard 1180px Classes, learning materials, onboarding.
+container.wide 1360px Class management and operational workspaces.
+container.workspace 1500px Home, Library and broad teacher preparation surfaces.
+All tiers share responsive side gutters: 16px mobile, 20px small screens, 24px desktop and 28px wide desktop.
+Feature pages should choose one tier rather than inventing a one-off max width.
+
 Spacing token Value Typical use
 space.1 4px Icon/text micro-gap, compact internal 
 alignment.
@@ -318,6 +328,7 @@ used in live teaching where stage size is prioritized and controls remain large 
 Density Row/control rhythm Used by
 Comfortable 40–48px controls; 56–80px content 
 rows; 20–24px panel padding.
+Implementation control tiers are 36px compact, 40px standard and 44px high-value/touch-oriented.
 Teacher Home, class overview, library, 
 settings.
 Compact 36–40px controls; 44–60px rows; 12–
@@ -392,8 +403,16 @@ Interaction Duration Behavior
 Live room entry 280–320ms Stage establishes first; rails/dock settle 
 second.
 Toast 160–200ms Slide/fade; non-blocking.
+Implementation motion tokens:
+- motion.instant = 100ms for press/acknowledgement feedback.
+- motion.fast = 120ms for hover, focus, border and background changes.
+- motion.base = 180ms for state changes and resource/stage transitions.
+- motion.slow = 240ms for page/panel arrival, drawers and larger spatial transitions.
+- motion.room = 300ms for live-room establishment.
+
+Ordinary working cards do not translate upward on hover; use border/background/elevation changes instead. 
 Reduced-motion mode removes spatial translations and reduces transitions to immediate or brief fades. 
-The design system exposes motion tokens so features do not invent timings.
+Shared application and live-room classes consume the motion tokens so feature pages do not invent timings.
 10. Responsive strategy and device behavior
 Responsive design changes the workflow, not only dimensions. Teachers primarily use laptop/desktop for 
 preparation and live teaching; students are mobile-first. The teacher Home can stack the supporting 
