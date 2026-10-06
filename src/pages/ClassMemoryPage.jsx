@@ -12,6 +12,7 @@ import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import { getStudentClass } from '../data/studentExperience'
 import {
   getAdjacentClassMemories,
@@ -265,6 +266,8 @@ function ClassMemoryPage() {
                     (!item.momentId && item.resourceId === entry.resourceId && item.page === entry.page),
                 )
                 const marks = artifact?.strokes?.length || 0
+                const contextSnapshot = artifact ? resolveTeachingContextSnapshot(artifact) : null
+                const placeholderPreview = contextSnapshot?.format === 'resource-placeholder'
 
                 return (
                   <section
@@ -321,7 +324,7 @@ function ClassMemoryPage() {
                       )}
                     </div>
 
-                    {marks ? (
+                    {marks && !placeholderPreview ? (
                       <p className="mt-2 px-1 ui-meta leading-5 text-muted">
                         {marks} teacher mark{marks === 1 ? '' : 's'} preserved at this captured position.
                       </p>
