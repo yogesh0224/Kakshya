@@ -22,7 +22,13 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { classOverviewData } from '../data/classOverview'
 import { libraryData } from '../data/libraryData'
 import { getLibraryResources } from '../lib/localLibrary'
-import { getLatestClassSession, saveClassSession } from '../lib/localSessions'
+import {
+  clearClassMemoryDraft,
+  getClassMemoryDraft,
+  getLatestClassSession,
+  saveClassMemoryDraft,
+  saveClassSession,
+} from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { endTeachingSession } from '../lib/localTeachingAccess'
@@ -816,6 +822,12 @@ function LiveTeachingPage() {
   const item = resolveClassWorkspace(classId)
   const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
+  const storedDraft = useMemo(() => getClassMemoryDraft(classId), [classId])
+  const memoryDraft = useMemo(() => {
+    if (!storedDraft?.savedAt) return null
+    const age = Date.now() - new Date(storedDraft.savedAt).getTime()
+    return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000 ? storedDraft : null
+  }, [storedDraft])
   const baseResources = useMemo(() => buildResources(item), [item])
   const libraryResources = useMemo(
     () => getLibraryResources(libraryData.resources, session?.userId),
@@ -824,14 +836,22 @@ function LiveTeachingPage() {
 
   const preparedIds = location.state?.resources?.length ? location.state.resources : baseResources.map((resource) => resource.id)
   const preparedResources = baseResources.filter((resource) => preparedIds.includes(resource.id))
+  const recoveredResources =
+    Array.isArray(memoryDraft?.resources) && memoryDraft.resources.length
+      ? memoryDraft.resources
+      : null
   const initialResource =
+    recoveredResources?.find((resource) => resource.id === memoryDraft?.activeId) ||
     preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) ||
     preparedResources[0] ||
     baseResources[0]
 
-  const [resources, setResources] = useState(preparedResources.length ? preparedResources : baseResources)
-  const [activeId, setActiveId] = useState(initialResource?.id || '')
+  const [resources, setResources] = useState(
+    recoveredResources || (preparedResources.length ? preparedResources : baseResources),
+  )
+  const [activeId, setActiveId] = useState(memoryDraft?.activeId || initialResource?.id || '')
   const [positions, setPositions] = useState(() =>
+    memoryDraft?.positions ||
     Object.fromEntries(
       baseResources.map((resource) => [
         resource.id,
@@ -839,19 +859,25 @@ function LiveTeachingPage() {
       ]),
     ),
   )
-  const [mode, setMode] = useState('resource')
+  const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
   const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
   const [camOn, setCamOn] = useState(location.state?.camera ?? true)
   const [railTab, setRailTab] = useState('participants')
-  const [elapsed, setElapsed] = useState(0)
+  const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
   const [endOpen, setEndOpen] = useState(false)
-  const [usedIds, setUsedIds] = useState(() => new Set(initialResource ? [initialResource.id] : []))
+  const [usedIds, setUsedIds] = useState(
+    () => new Set(memoryDraft?.usedIds || (initialResource ? [initialResource.id] : [])),
+  )
   const [activeTool, setActiveTool] = useState('pointer')
-  const [boards, setBoards] = useState([{ id: 'board-1', name: 'Whiteboard 1' }])
-  const [activeBoardId, setActiveBoardId] = useState('board-1')
-  const [annotations, setAnnotations] = useState({})
+  const [boards, setBoards] = useState(
+    Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
+      ? memoryDraft.boards
+      : [{ id: 'board-1', name: 'Whiteboard 1' }],
+  )
+  const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
+  const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
   const [redoAnnotations, setRedoAnnotations] = useState({})
-  const [teachingTrace, setTeachingTrace] = useState([])
+  const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState(participantSeed)
   const [questions, setQuestions] = useState(questionSeed)
@@ -862,6 +888,37 @@ function LiveTeachingPage() {
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      saveClassMemoryDraft(item.id, {
+        resources,
+        activeId,
+        positions,
+        mode,
+        elapsed,
+        usedIds: [...usedIds],
+        boards,
+        activeBoardId,
+        annotations,
+        teachingTrace,
+      })
+    }, 500)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    item.id,
+    resources,
+    activeId,
+    positions,
+    mode,
+    elapsed,
+    usedIds,
+    boards,
+    activeBoardId,
+    annotations,
+    teachingTrace,
+  ])
 
   useEffect(() => {
     function handleOffline() {
@@ -1218,6 +1275,7 @@ function LiveTeachingPage() {
     }
 
     saveClassSession(completedSession)
+    clearClassMemoryDraft(item.id)
     endLiveRoom(item.id)
     endTeachingSession(getAuthSession()?.userId, item.id)
 
