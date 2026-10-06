@@ -174,17 +174,17 @@ export function loginAccount({ identifier, email, password }) {
   saveProfile('account', {
     name: account.name,
     email: account.email || '',
-    emailVerified: Boolean(account.email),
+    emailVerified: Boolean(account.email) && account.emailVerified !== false,
   })
   saveProfile('teacher', {
     name: account.name,
     email: account.email || '',
-    emailVerified: Boolean(account.email),
+    emailVerified: Boolean(account.email) && account.emailVerified !== false,
   })
   saveProfile('student', {
     name: account.name,
     email: account.email || '',
-    emailVerified: Boolean(account.email),
+    emailVerified: Boolean(account.email) && account.emailVerified !== false,
   })
   publishSession(session)
   return { ok: true, session, account }
@@ -344,17 +344,22 @@ export function updateCurrentAccountProfile({ name, email }) {
 
   const emailChanged = normalizeEmail(accounts[index].email) !== cleanEmail
   const next = [...accounts]
+  const emailVerified = cleanEmail
+    ? !emailChanged && getUserEmailVerification(accounts[index])
+    : false
+
   next[index] = {
     ...next[index],
     name: cleanName,
     email: cleanEmail,
+    emailVerified,
   }
   persistAccounts(next)
 
   const profilePatch = {
     name: cleanName,
     email: cleanEmail,
-    emailVerified: cleanEmail ? !emailChanged && Boolean(getUserEmailVerification(next[index])) : false,
+    emailVerified,
   }
 
   saveProfile('account', profilePatch)
