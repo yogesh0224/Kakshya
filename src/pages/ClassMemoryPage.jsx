@@ -183,43 +183,45 @@ function ClassMemoryPage() {
 
         {trace.length ? (
           <>
-            <div className="sticky top-[64px] z-30 border-b border-line bg-[#F8FAFD]/95 py-2.5 backdrop-blur-md xl:top-[76px]">
-              <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
-                <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
-                  Lesson path
-                </span>
-                {trace.map((entry, index) => {
-                  const active = activeMoment === index
-                  return (
-                    <a
-                      key={entry.id}
-                      href={'#memory-moment-' + index}
-                      aria-current={active ? 'step' : undefined}
-                      className={
-                        'focus-ring flex min-w-fit items-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors ' +
-                        (active
-                          ? 'bg-brand-soft text-brand'
-                          : 'text-[#526077] hover:bg-white hover:text-brand')
-                      }
-                    >
-                      <span
+            {trace.length > 1 ? (
+              <div className="sticky top-[64px] z-30 border-b border-line bg-[#F8FAFD]/95 py-2.5 backdrop-blur-md xl:top-[76px]">
+                <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+                  <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
+                    Lesson path
+                  </span>
+                  {trace.map((entry, index) => {
+                    const active = activeMoment === index
+                    return (
+                      <a
+                        key={entry.id}
+                        href={'#memory-moment-' + index}
+                        aria-current={active ? 'step' : undefined}
                         className={
-                          'grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ' +
-                          (active ? 'bg-brand text-white' : 'bg-[#E9EEF5] text-muted')
+                          'focus-ring flex min-w-fit items-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors ' +
+                          (active
+                            ? 'bg-brand-soft text-brand'
+                            : 'text-[#526077] hover:bg-white hover:text-brand')
                         }
                       >
-                        {index + 1}
-                      </span>
-                      <span className="ui-label font-semibold">
-                        {lessonPathLabel(entry, index, trace)}
-                      </span>
-                    </a>
-                  )
-                })}
+                        <span
+                          className={
+                            'grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ' +
+                            (active ? 'bg-brand text-white' : 'bg-[#E9EEF5] text-muted')
+                          }
+                        >
+                          {index + 1}
+                        </span>
+                        <span className="ui-label font-semibold">
+                          {lessonPathLabel(entry, index, trace)}
+                        </span>
+                      </a>
+                    )
+                  })}
+                </div>
               </div>
-            </div>
+            ) : null}
 
-            <div className="mt-5">
+            <div className={trace.length > 1 ? 'mt-5' : 'mt-4'}>
               {trace.map((entry, index) => {
                 const previous = trace[index - 1]
 
@@ -233,20 +235,22 @@ function ClassMemoryPage() {
                       key={entry.id}
                       className={(index ? 'mt-8 border-t border-line pt-7 ' : '') + 'scroll-mt-[138px]'}
                     >
-                      <div className="mb-3">
-                        <div className="min-w-0">
-                          <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                            {contextualBoardLabel(entry, previous)}
-                          </h2>
-                          <p className="mt-0.5 ui-meta leading-5 text-muted">
-                            {previous?.kind === 'resource'
-                              ? resourcePositionLabel(previous) + ' → board work from ' + momentTitle(previous)
-                              : previous
-                                ? 'Continued from ' + momentTitle(previous)
-                                : 'Board work from this point in the lesson'}
-                          </p>
+                      {trace.length > 1 ? (
+                        <div className="mb-3">
+                          <div className="min-w-0">
+                            <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
+                              {contextualBoardLabel(entry, previous)}
+                            </h2>
+                            <p className="mt-0.5 ui-meta leading-5 text-muted">
+                              {previous?.kind === 'resource'
+                                ? resourcePositionLabel(previous) + ' → board work from ' + momentTitle(previous)
+                                : previous
+                                  ? 'Continued from ' + momentTitle(previous)
+                                  : 'Board work from this point in the lesson'}
+                            </p>
+                          </div>
                         </div>
-                      </div>
+                      ) : null}
 
                       <MemoryWhiteboard
                         board={{
