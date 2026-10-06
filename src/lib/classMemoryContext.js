@@ -2,6 +2,11 @@ function normalizedKind(resource) {
   return resource?.kind || resource?.type || 'pdf'
 }
 
+export function isResourceEligibleForClassMemory(resource) {
+  const visibility = resource?.visibility || resource?.access || 'class-visible'
+  return !['present-only', 'teacher-private'].includes(visibility)
+}
+
 export function buildTeachingContextSnapshot(resource, page = 1) {
   const kind = normalizedKind(resource)
   const sourceVersion = resource?.version || null
