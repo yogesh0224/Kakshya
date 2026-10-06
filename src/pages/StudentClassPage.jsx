@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Bell,
-  BookOpen,
   Clock3,
   Download,
   FileText,
@@ -19,26 +18,26 @@ function StudentClassPage() {
 
   return (
     <WorkspaceShell>
-      <div className="app-page-enter ui-container-standard ui-page">
+      <main className="app-page-enter ui-container-standard ui-page">
         <Link
           to="/student/classes"
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-muted hover:text-brand"
+          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
         >
           <span aria-hidden="true">←</span>
           Your classes
         </Link>
 
-        <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[12.5px] font-medium text-muted">{item.subject}</p>
-            <h1 className="mt-0.5 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[28px]">{item.title}</h1>
-            <p className="mt-1 text-[12px] text-muted">Teacher · {item.teacher}</p>
+            <p className="ui-label text-muted">{item.subject}</p>
+            <h1 className="mt-1 ui-page-title text-ink">{item.title}</h1>
+            <p className="mt-1 ui-body-sm text-muted">With {item.teacher}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
             <Link
               to={'/student/classes/' + item.id + '/resources'}
-              className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control border border-line bg-white px-4 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
+              className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
             >
               <FileText size={15.5} strokeWidth={1.8} />
               Materials
@@ -47,7 +46,7 @@ function StudentClassPage() {
             {isLive ? (
               <Link
                 to={'/student/classes/' + item.id + '/join'}
-                className="focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-4 text-[12px] font-semibold text-white hover:bg-success-strong"
+                className="ui-control ui-control-md ui-button ui-priority-action ui-priority-action--live focus-ring"
               >
                 <Radio size={15.5} strokeWidth={1.9} />
                 Join live class
@@ -56,85 +55,111 @@ function StudentClassPage() {
           </div>
         </div>
 
-        <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex items-center justify-between gap-3 border-b border-line bg-[#FBFCFE] px-4 py-3">
+        <section className={
+          'app-panel-interactive mt-5 overflow-hidden rounded-panel border shadow-panel ' +
+          (isLive ? 'border-success/30 bg-success-soft/30' : 'border-line bg-surface')
+        }>
+          <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
             <div className="flex items-center gap-2">
               {isLive
                 ? <Radio size={16} strokeWidth={1.9} className="text-success" />
                 : <Clock3 size={16} strokeWidth={1.8} className="text-brand" />}
-              <p className="text-[12px] font-semibold text-ink">{isLive ? 'Live now' : 'Next session'}</p>
+              <p className="ui-label text-ink">{isLive ? 'Live now' : 'Next session'}</p>
             </div>
+            {isLive ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
+                <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
+                In progress
+              </span>
+            ) : null}
           </div>
-          <div className="p-4">
-            <p className="text-[14px] font-semibold text-ink">
-              {isLive ? item.liveTopic : item.nextTopic || item.nextLabel}
-            </p>
-            <p className="mt-1 text-[12px] text-muted">
-              {isLive ? item.liveStarted : item.nextLabel}
-            </p>
+
+          <div className="p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
+            <div>
+              <p className="text-[16px] font-semibold tracking-[-0.015em] text-ink">
+                {isLive ? item.liveTopic : item.nextTopic || item.nextLabel}
+              </p>
+              <p className="mt-1 ui-body-sm text-muted">
+                {isLive ? item.liveStarted : item.nextLabel}
+              </p>
+            </div>
+
+            {isLive ? (
+              <Link
+                to={'/student/classes/' + item.id + '/join'}
+                className="ui-control ui-control-md ui-button ui-priority-action ui-priority-action--live focus-ring mt-3 sm:mt-0"
+              >
+                <Radio size={15.5} strokeWidth={1.9} />
+                Join now
+              </Link>
+            ) : null}
           </div>
         </section>
 
-        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,.7fr)] lg:items-start">
-          <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-            <div className="flex items-center justify-between gap-3">
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
+          <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+            <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
               <div>
-                <h2 className="text-[14px] font-semibold text-ink">Materials</h2>
-                <p className="mt-0.5 text-[12px] text-muted">Recently shared in this class.</p>
+                <h2 className="ui-panel-title text-ink">Recent materials</h2>
+                <p className="mt-0.5 ui-meta text-muted">Shared for this class</p>
               </div>
               <Link
                 to={'/student/classes/' + item.id + '/resources'}
-                className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+                className="focus-ring rounded-[7px] ui-label text-brand hover:underline"
               >
                 View all
               </Link>
             </div>
 
-            <div className="mt-2 divide-y divide-line">
-              {resources.slice(0, 4).map((resource) => (
-                <Link
-                  key={resource.id}
-                  to={'/student/resources/' + resource.id}
-                  className="focus-ring group flex w-full items-center gap-3 py-3 text-left"
-                >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
-                    <FileText size={16} strokeWidth={1.8} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
-                    <span className="mt-0.5 block text-[12px] text-muted">{resource.meta} · {resource.status}</span>
-                  </span>
-                  {resource.access === 'downloadable'
-                    ? <Download size={15} strokeWidth={1.8} className="shrink-0 text-muted" />
-                    : <ArrowRight size={15} strokeWidth={1.8} className="shrink-0 text-muted" />}
-                </Link>
-              ))}
-            </div>
+            {resources.length ? (
+              <div className="divide-y divide-line">
+                {resources.slice(0, 4).map((resource) => (
+                  <Link
+                    key={resource.id}
+                    to={'/student/resources/' + resource.id}
+                    className="app-row-interactive focus-ring group flex items-center gap-3 px-4 py-3.5 hover:bg-subtle/60"
+                  >
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
+                      <FileText size={17} strokeWidth={1.8} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-semibold text-ink group-hover:text-brand">
+                        {resource.name}
+                      </span>
+                      <span className="mt-0.5 block truncate ui-meta text-muted">
+                        {resource.meta} · {resource.status}
+                      </span>
+                    </span>
+                    {resource.access === 'downloadable'
+                      ? <Download size={15} strokeWidth={1.8} className="shrink-0 text-muted" />
+                      : <ArrowRight size={15} strokeWidth={1.8} className="shrink-0 text-muted" />}
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className="px-4 py-8 text-center">
+                <p className="ui-label text-ink">No shared materials yet</p>
+                <p className="mt-1 ui-meta text-muted">They’ll appear here when your teacher shares them.</p>
+              </div>
+            )}
           </section>
 
-          <div className="space-y-4">
-            {item.announcement ? (
-              <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-                <div className="flex items-center gap-2">
-                  <Bell size={16} strokeWidth={1.8} className="text-attention" />
-                  <h2 className="text-[14px] font-semibold text-ink">Latest announcement</h2>
-                </div>
-                <p className="mt-3 text-[12px] leading-[17px] text-[#42516A]">{item.announcement}</p>
-              </section>
-            ) : null}
-
-            <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
+          {item.announcement ? (
+            <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
               <div className="flex items-center gap-2">
-                <BookOpen size={16} strokeWidth={1.8} className="text-success" />
-                <h2 className="text-[14px] font-semibold text-ink">You’re caught up</h2>
+                <span className="grid h-9 w-9 place-items-center rounded-[9px] bg-attention-soft text-attention">
+                  <Bell size={16} strokeWidth={1.8} />
+                </span>
+                <div>
+                  <h2 className="ui-panel-title text-ink">Announcement</h2>
+                  <p className="mt-0.5 ui-meta text-muted">Latest from your teacher</p>
+                </div>
               </div>
-              <p className="mt-2 text-[12.5px] leading-[18px] text-muted">
-                Everything your teacher has shared is available from this class.
-              </p>
+              <p className="mt-3 ui-body-sm text-[#42516A]">{item.announcement}</p>
             </section>
-          </div>
+          ) : null}
         </div>
-      </div>
+      </main>
     </WorkspaceShell>
   )
 }
