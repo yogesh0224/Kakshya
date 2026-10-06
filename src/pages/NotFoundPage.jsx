@@ -10,12 +10,16 @@ function NotFoundContent({ authenticated }) {
       <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand">
         <SearchX size={22} strokeWidth={1.8} aria-hidden="true" />
       </span>
-      <h1 className="mt-3 ui-section-title text-ink">Page not found</h1>
-      <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
-        This link may be outdated, incomplete, or no longer available.
-      </p>
+      {authenticated ? (
+        <>
+          <h1 className="mt-3 ui-section-title text-ink">Page not found</h1>
+          <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
+            This link may be outdated, incomplete, or no longer available.
+          </p>
+        </>
+      ) : null}
 
-      <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+      <div className={authenticated ? 'mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center' : 'mt-4 flex flex-col gap-2'}>
         <Link
           to={authenticated ? '/app' : '/'}
           className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
