@@ -112,15 +112,22 @@ export function TeachingContextSurface({
   page = 1,
   artifact = null,
   strokes = null,
+  overlay = null,
   className = '',
 }) {
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
+  const widthClass =
+    snapshot.format === 'teaching-slide'
+      ? 'max-w-[820px]'
+      : snapshot.format === 'teaching-note'
+        ? 'max-w-[720px]'
+        : 'max-w-[760px]'
 
   return (
-    <div className={'relative w-full ' + className}>
+    <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
       {snapshot.format === 'teaching-slide' ? (
         <TeachingSlide snapshot={snapshot} />
       ) : snapshot.format === 'er-diagram' ? (
@@ -131,6 +138,7 @@ export function TeachingContextSurface({
         <TeachingNote snapshot={snapshot} />
       )}
       <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
+      {overlay}
     </div>
   )
 }
