@@ -209,6 +209,25 @@ export function getClassMemory(classId, sessionId) {
   return getClassMemories(classId).find((session) => session.id === sessionId) || null
 }
 
+export function findClassMemory(sessionId) {
+  if (!sessionId) return null
+
+  const store = readStore()
+  for (const sessions of Object.values(store)) {
+    const match = Array.isArray(sessions)
+      ? sessions.find((session) => session?.memoryVersion && session.id === sessionId)
+      : null
+    if (match) return match
+  }
+
+  for (const sessions of Object.values(demoMemory)) {
+    const match = sessions.find((session) => session.id === sessionId)
+    if (match) return match
+  }
+
+  return null
+}
+
 export function getResourceMemoryVersions(classId, resourceId) {
   return getClassMemories(classId)
     .map((session) => {
