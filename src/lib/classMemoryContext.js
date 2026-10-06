@@ -19,6 +19,22 @@ function isKnownDemoSnapshot(artifact, snapshot) {
   return Boolean(expectedFormat && snapshot?.format === expectedFormat)
 }
 
+export function resolveTeachingMomentStrokes(entry, annotations = {}) {
+  if (!entry) return []
+
+  if (entry.kind === 'resource') {
+    const key = (entry.resourceId || '') + ':' + Number(entry.page || 1)
+    return annotations[key] || entry.strokes || []
+  }
+
+  if (entry.kind === 'whiteboard') {
+    const key = 'whiteboard:' + (entry.boardId || '')
+    return annotations[key] || entry.strokes || []
+  }
+
+  return entry.strokes || []
+}
+
 export function isResourceEligibleForClassMemory(resource) {
   const visibility = resource?.visibility || resource?.access || 'class-visible'
   return !['present-only', 'teacher-private'].includes(visibility)
