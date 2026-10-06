@@ -250,6 +250,7 @@ function LivePreflightPage() {
           microphone,
           camera,
           resources: selectedResources,
+          liveSessionId: teachingSession.access.activeSession?.id || '',
         },
       })
     }, 300)
