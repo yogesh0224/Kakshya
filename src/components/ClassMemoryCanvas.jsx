@@ -27,21 +27,25 @@ export function TeachingTraceOverlay({ strokes = [], className = '' }) {
 
 export function MemoryWhiteboard({ board, compact = false }) {
   return (
-    <div
-      className={
-        'relative w-full overflow-hidden rounded-[10px] border border-line bg-white ' +
-        (compact ? 'min-h-[220px]' : 'min-h-[420px]')
-      }
-      style={{
-        backgroundImage:
-          'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
-        backgroundSize: compact ? '18px 18px' : '24px 24px',
-      }}
-    >
-      <span className="absolute left-3 top-3 z-10 rounded-full bg-white/90 px-2.5 py-1 ui-meta font-semibold text-muted shadow-sm">
-        {board?.name || 'Whiteboard'}
-      </span>
-      <TeachingTraceOverlay strokes={board?.strokes || []} />
+    <div className="rounded-[12px] border border-[#DFE5EC] bg-[#F7F9FC] p-2.5 shadow-[0_8px_24px_rgba(16,24,40,0.06)] sm:p-3">
+      <div
+        className={
+          'relative w-full overflow-hidden rounded-[9px] border border-[#E5E9EF] bg-white ' +
+          (compact ? 'min-h-[240px]' : 'min-h-[430px]')
+        }
+        style={{
+          backgroundImage:
+            'linear-gradient(#EEF2F7 1px, transparent 1px), linear-gradient(90deg, #EEF2F7 1px, transparent 1px)',
+          backgroundSize: compact ? '20px 20px' : '24px 24px',
+        }}
+      >
+        <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between border-b border-[#EDF0F4] bg-white/92 px-3 py-2 backdrop-blur-sm">
+          <span className="ui-meta font-semibold text-[#475467]">{board?.name || 'Whiteboard'}</span>
+          <span className="ui-meta text-muted">Preserved from class</span>
+        </div>
+
+        <TeachingTraceOverlay strokes={board?.strokes || []} />
+      </div>
     </div>
   )
 }
