@@ -118,6 +118,7 @@ function CreateClassPage() {
       nextTopic: subject || 'Class ready',
       createdLocally: true,
       ownerUserId: session?.userId || '',
+      ownerName: session?.name || 'Teacher',
     }
 
     saveCreatedClass(newClass)
