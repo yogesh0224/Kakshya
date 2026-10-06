@@ -1,5 +1,22 @@
+const LEGACY_SYNTHETIC_FORMATS = new Set(['teaching-slide', 'teaching-note', 'er-diagram'])
+
 function normalizedKind(resource) {
   return resource?.kind || resource?.type || 'pdf'
+}
+
+export function isLegacySyntheticTeachingSnapshot(snapshot) {
+  return Boolean(snapshot?.format && LEGACY_SYNTHETIC_FORMATS.has(snapshot.format))
+}
+
+function isKnownLegacyFixtureSnapshot(artifact, snapshot) {
+  const resourceId = artifact?.resourceId || snapshot?.resourceId || ''
+  const allowedFormats = {
+    'normalization-slides': 'teaching-slide',
+    'dbms-notes': 'teaching-note',
+    'er-diagram': 'er-diagram',
+  }
+
+  return allowedFormats[resourceId] === snapshot?.format
 }
 
 export function isResourceEligibleForClassMemory(resource) {
@@ -44,15 +61,25 @@ export function buildTeachingContextSnapshot(resource, page = 1) {
 }
 
 export function resolveTeachingContextSnapshot(artifact) {
-  if (artifact?.contextSnapshot) return artifact.contextSnapshot
+  const snapshot = artifact?.contextSnapshot
+  if (
+    snapshot &&
+    (!isLegacySyntheticTeachingSnapshot(snapshot) ||
+      isKnownLegacyFixtureSnapshot(artifact, snapshot))
+  ) {
+    return snapshot
+  }
 
   return buildTeachingContextSnapshot(
     {
-      id: artifact?.resourceId,
-      name: artifact?.resourceName,
-      kind: artifact?.resourceKind,
-      type: artifact?.resourceKind,
+      id: artifact?.resourceId || snapshot?.resourceId,
+      name: artifact?.resourceName || snapshot?.resourceName,
+      kind: artifact?.resourceKind || snapshot?.resourceKind,
+      type: artifact?.resourceKind || snapshot?.resourceKind,
+      version: snapshot?.sourceVersion || null,
+      updatedAt: snapshot?.sourceUpdatedAt || null,
+      downloadUrl: snapshot?.sourceUrl || null,
     },
-    artifact?.page || 1,
+    artifact?.page || snapshot?.page || 1,
   )
 }

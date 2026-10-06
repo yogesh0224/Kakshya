@@ -44,49 +44,71 @@ function TeachingNote({ snapshot }) {
 
 function TeachingSlide({ snapshot }) {
   return (
-    <div className="aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.09)]">
+    <div className="aspect-[16/9] w-[840px] overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.09)]">
       <div className="flex h-full">
         <div className="w-[8px] shrink-0 bg-[#E85D2A]" />
-        <div className="grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] p-7 sm:p-9">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start">
-            <div>
-              <p className="ui-meta font-semibold uppercase tracking-[0.09em] text-[#C94F21]">{snapshot.eyebrow}</p>
-              <h2 className="mt-2 text-[26px] font-semibold tracking-[-0.04em] text-ink">{snapshot.title}</h2>
-              <p className="mt-2 max-w-[610px] ui-body-sm leading-6 text-[#475467]">{snapshot.body}</p>
+
+        <div className="grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] p-9">
+          <div className="grid grid-cols-[minmax(0,1fr)_240px] items-start gap-4">
+            <div className="min-w-0">
+              <p className="text-[12px] font-semibold uppercase leading-4 tracking-[0.09em] text-[#C94F21]">
+                {snapshot.eyebrow}
+              </p>
+              <h2 className="mt-2 text-[26px] font-semibold leading-[1.08] tracking-[-0.04em] text-ink">
+                {snapshot.title}
+              </h2>
+              <p className="mt-2 max-w-[610px] text-[13px] leading-6 text-[#475467]">
+                {snapshot.body}
+              </p>
             </div>
 
             <div className="rounded-[10px] border border-[#E4E9F0] bg-[#F8FAFC] px-3.5 py-3">
-              <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">Key idea</p>
-              <p className="mt-1.5 ui-label leading-5 text-[#34415B]">
+              <p className="text-[12px] font-semibold uppercase leading-4 tracking-[0.05em] text-muted">
+                Key idea
+              </p>
+              <p className="mt-1.5 text-[13px] font-semibold leading-5 text-[#34415B]">
                 Remove partial dependency by separating attributes into the relation they fully depend on.
               </p>
             </div>
           </div>
 
           <div className="mt-5 grid min-h-0 grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] items-stretch gap-3">
-            <div className="flex min-h-0 flex-col justify-center rounded-[11px] border border-[#F0D4CE] bg-[#FFF8F6] p-4 sm:p-5">
-              <p className="ui-meta font-semibold uppercase tracking-[0.06em] text-danger">Before</p>
-              <p className="mt-3 text-[15px] font-medium leading-6 text-[#34415B]">{snapshot.before}</p>
-              <p className="mt-auto pt-4 ui-meta leading-5 text-[#7A514A]">
+            <div className="flex min-h-0 min-w-0 flex-col justify-center overflow-hidden rounded-[11px] border border-[#F0D4CE] bg-[#FFF8F6] p-5">
+              <p className="text-[12px] font-semibold uppercase leading-4 tracking-[0.06em] text-danger">
+                Before
+              </p>
+              <p className="mt-3 break-words text-[15px] font-medium leading-6 text-[#34415B]">
+                {snapshot.before}
+              </p>
+              <p className="mt-auto pt-4 text-[12px] leading-5 text-[#7A514A]">
                 Student and course details repeat inside one combined relation.
               </p>
             </div>
 
             <div className="grid place-items-center">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#F2F4F7] text-[16px] text-[#667085]" aria-hidden="true">→</span>
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#F2F4F7] text-[16px] text-[#667085]" aria-hidden="true">
+                →
+              </span>
             </div>
 
-            <div className="flex min-h-0 flex-col justify-center rounded-[11px] border border-[#CAE6D8] bg-[#F5FBF8] p-4 sm:p-5">
-              <p className="ui-meta font-semibold uppercase tracking-[0.06em] text-success-strong">After</p>
-              <p className="mt-3 text-[15px] font-medium leading-6 text-[#34415B]">{snapshot.after}</p>
-              <p className="mt-auto pt-4 ui-meta leading-5 text-[#426A55]">
+            <div className="flex min-h-0 min-w-0 flex-col justify-center overflow-hidden rounded-[11px] border border-[#CAE6D8] bg-[#F5FBF8] p-5">
+              <p className="text-[12px] font-semibold uppercase leading-4 tracking-[0.06em] text-success-strong">
+                After
+              </p>
+              <p className="mt-3 break-words text-[15px] font-medium leading-6 text-[#34415B]">
+                {snapshot.after}
+              </p>
+              <p className="mt-auto pt-4 text-[12px] leading-5 text-[#426A55]">
                 Each relation now keeps attributes with the key they depend on.
               </p>
             </div>
           </div>
 
           <div className="pt-4">
-            <SurfaceFooter snapshot={snapshot} label={'Slide ' + snapshot.page} />
+            <div className="flex items-center justify-between gap-4 border-t border-[#E8ECF2] pt-3 text-[12px] text-muted">
+              <span className="truncate">{snapshot.resourceName}</span>
+              <span className="shrink-0 font-medium text-[#667085]">Slide {snapshot.page}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -171,6 +193,24 @@ function TeachingReference({ snapshot }) {
   )
 }
 
+function teachingSurfaceWidth(snapshot, { compact, reading }) {
+  if (reading) {
+    if (snapshot.format === 'teaching-slide') return 'max-w-[920px]'
+    if (snapshot.format === 'teaching-note') return 'max-w-[880px]'
+    return 'max-w-[900px]'
+  }
+
+  if (compact) {
+    if (snapshot.format === 'teaching-slide') return 'max-w-[760px]'
+    if (snapshot.format === 'teaching-note') return 'max-w-[680px]'
+    return 'max-w-[720px]'
+  }
+
+  if (snapshot.format === 'teaching-slide') return 'max-w-[840px]'
+  if (snapshot.format === 'teaching-note') return 'max-w-[740px]'
+  return 'max-w-[780px]'
+}
+
 export function TeachingContextSurface({
   resource,
   page = 1,
@@ -178,30 +218,41 @@ export function TeachingContextSurface({
   strokes = null,
   overlay = null,
   compact = false,
+  reading = false,
   className = '',
 }) {
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
-  const widthClass = compact
-    ? snapshot.format === 'teaching-slide'
-      ? 'max-w-[760px]'
-      : snapshot.format === 'teaching-note'
-        ? 'max-w-[680px]'
-        : 'max-w-[720px]'
-    : snapshot.format === 'teaching-slide'
-      ? 'max-w-[840px]'
-      : snapshot.format === 'teaching-note'
-        ? 'max-w-[740px]'
-        : 'max-w-[780px]'
+  const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
+
+  if (snapshot.format === 'teaching-slide') {
+    return (
+      <div className={className}>
+        <div
+          role="region"
+          aria-label={'Slide ' + snapshot.page + '. Scroll horizontally to view the full teaching slide.'}
+          tabIndex={0}
+          className="focus-ring w-full touch-pan-x overflow-x-auto overscroll-x-contain rounded-[10px] pb-1"
+        >
+          <div className="relative w-[840px]">
+            <TeachingSlide snapshot={snapshot} />
+            <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
+            {overlay}
+          </div>
+        </div>
+        <p className="mt-1.5 px-1 text-[11px] leading-4 text-muted md:hidden">
+          Swipe horizontally to view the full slide.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
       {snapshot.format === 'resource-placeholder' ? (
         <GenericResourceSurface snapshot={snapshot} />
-      ) : snapshot.format === 'teaching-slide' ? (
-        <TeachingSlide snapshot={snapshot} />
       ) : snapshot.format === 'er-diagram' ? (
         <TeachingDiagram snapshot={snapshot} />
       ) : snapshot.format === 'external-reference' ? (
