@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { TeachingTraceOverlay } from '../components/ClassMemoryCanvas'
+import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getStudentClass, getStudentResource } from '../data/studentExperience'
 import {
   downloadResource,
@@ -461,10 +461,16 @@ function StudentResourcePage() {
                 )}
               </div>
 
-              <div className="relative mx-auto w-full max-w-[620px]">
-                <ResourcePreview resource={resource} />
-                <TeachingTraceOverlay strokes={activeArtifact?.strokes || []} className="z-20" />
-              </div>
+              {activeArtifact ? (
+                <TeachingContextSurface artifact={activeArtifact} />
+              ) : (
+                <div className="rounded-row border border-dashed border-line bg-white px-4 py-8 text-center">
+                  <p className="ui-label text-ink">Class context unavailable</p>
+                  <p className="mt-1 ui-meta text-muted">
+                    This session was saved before contextual classroom copies were available.
+                  </p>
+                </div>
+              )}
             </>
           ) : cleanAllowed && canOpenClean ? (
             <>
