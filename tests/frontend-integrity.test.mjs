@@ -1,0 +1,170 @@
+import test, { beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+
+class MemoryStorage {
+  constructor() {
+    this.values = new Map()
+  }
+
+  getItem(key) {
+    return this.values.has(key) ? this.values.get(key) : null
+  }
+
+  setItem(key, value) {
+    this.values.set(key, String(value))
+  }
+
+  removeItem(key) {
+    this.values.delete(key)
+  }
+
+  clear() {
+    this.values.clear()
+  }
+}
+
+const localStorage = new MemoryStorage()
+
+globalThis.Event = globalThis.Event || class Event {
+  constructor(type) {
+    this.type = type
+  }
+}
+
+globalThis.CustomEvent = globalThis.CustomEvent || class CustomEvent extends Event {
+  constructor(type, options = {}) {
+    super(type)
+    this.detail = options.detail
+  }
+}
+
+globalThis.window = {
+  localStorage,
+  dispatchEvent() {},
+  addEventListener() {},
+  removeEventListener() {},
+}
+
+globalThis.document = {
+  documentElement: {
+    lang: 'en',
+    dataset: {},
+  },
+}
+
+const settings = await import('../src/lib/localSettings.js')
+const auth = await import('../src/lib/localAuth.js')
+const classResources = await import('../src/lib/localClassResources.js')
+const liveRoom = await import('../src/lib/localLiveRoom.js')
+const sessions = await import('../src/lib/localSessions.js')
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+function setSession(userId, name = 'Test User') {
+  localStorage.setItem(
+    'kakshya:auth-session:v2',
+    JSON.stringify({
+      id: 'session-' + userId,
+      userId,
+      name,
+      email: userId + '@example.com',
+      createdAt: new Date().toISOString(),
+    }),
+  )
+}
+
+test('account settings are isolated per signed-in user', () => {
+  setSession('alice', 'Alice')
+  settings.saveProfile('account', { phone: '111', institution: 'College A' })
+  settings.savePreferences('account', {
+    live: { cameraOn: true },
+  })
+
+  setSession('bob', 'Bob')
+  assert.equal(settings.getUserProfile('account').phone, '')
+  assert.equal(settings.getPreferences('account').live.cameraOn, false)
+  settings.saveProfile('account', { phone: '222' })
+
+  setSession('alice', 'Alice')
+  assert.equal(settings.getUserProfile('account').phone, '111')
+  assert.equal(settings.getUserProfile('account').institution, 'College A')
+  assert.equal(settings.getPreferences('account').live.cameraOn, true)
+})
+
+test('new account email is not marked verified without verification', () => {
+  const result = auth.registerAccount({
+    name: 'New User',
+    email: 'new-user@example.com',
+    password: 'password123',
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.account.emailVerified, false)
+  assert.equal(auth.getAccount(result.account.id).emailVerified, false)
+})
+
+test('Library sharing creates a class-scoped resource association', () => {
+  const resource = {
+    id: 'resource-1',
+    name: 'Lesson.pdf',
+    type: 'pdf',
+    size: '1 MB',
+  }
+
+  const result = classResources.shareResourceWithClass('class-a', resource)
+  assert.equal(result.ok, true)
+  assert.equal(classResources.getClassResources('class-a').length, 1)
+  assert.equal(classResources.getClassResources('class-a')[0].id, 'resource-1')
+  assert.equal(classResources.getClassResources('class-b').length, 0)
+})
+
+test('new live session resets state and rejects stale session mutations', () => {
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-a',
+    status: 'live',
+  })
+  liveRoom.updateLiveParticipantSignal(
+    'class-a',
+    'student-1',
+    { name: 'Student One' },
+    'session-a',
+  )
+  liveRoom.addLiveQuestion(
+    'class-a',
+    { id: 'q1', text: 'Question?', userId: 'student-1' },
+    'session-a',
+  )
+
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-b',
+    status: 'live',
+  })
+
+  let room = liveRoom.getLiveRoomState('class-a')
+  assert.equal(room.liveSessionId, 'session-b')
+  assert.equal(Object.keys(room.participantSignals || {}).length, 0)
+  assert.equal((room.questions || []).length, 0)
+
+  liveRoom.addLiveQuestion(
+    'class-a',
+    { id: 'stale', text: 'Old question' },
+    'session-a',
+  )
+  room = liveRoom.getLiveRoomState('class-a')
+  assert.equal((room.questions || []).length, 0)
+})
+
+test('Class Memory keeps repeated teaching moments in classroom order', () => {
+  const trace = sessions.getMemoryTraceItems({
+    teachingTrace: [
+      { id: 'a', kind: 'resource', resourceId: 'r1', page: 2 },
+      { id: 'b', kind: 'whiteboard', boardId: 'board-1' },
+      { id: 'c', kind: 'resource', resourceId: 'r1', page: 2 },
+      { id: 'd', kind: 'screen' },
+    ],
+  })
+
+  assert.deepEqual(trace.map((entry) => entry.id), ['a', 'b', 'c'])
+})
