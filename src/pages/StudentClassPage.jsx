@@ -5,16 +5,19 @@ import {
   Download,
   FileText,
   Radio,
+  Sparkles,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
+import { getLatestClassMemory, getMemoryArtifactCount } from '../lib/localSessions'
 
 function StudentClassPage() {
   const { classId } = useParams()
   const item = getStudentClass(classId)
   const isLive = item.state === 'live'
   const resources = item.resources.filter((resource) => resource.access !== 'present-only')
+  const latestMemory = getLatestClassMemory(item.id)
 
   return (
     <WorkspaceShell>
@@ -95,6 +98,35 @@ function StudentClassPage() {
             ) : null}
           </div>
         </section>
+
+        {latestMemory ? (
+          <section className="app-panel-interactive mt-4 overflow-hidden rounded-panel border border-brand/20 bg-brand-soft/30 shadow-panel">
+            <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-white text-brand shadow-sm">
+                  <Sparkles size={19} strokeWidth={1.8} />
+                </span>
+                <div className="min-w-0">
+                  <p className="ui-label text-brand">Last class memory</p>
+                  <h2 className="mt-1 truncate text-[16px] font-semibold tracking-[-0.015em] text-ink">
+                    {latestMemory.topic || item.subject}
+                  </h2>
+                  <p className="mt-1 ui-body-sm text-[#42516A]">
+                    {getMemoryArtifactCount(latestMemory)} teaching artifacts · annotations and boards preserved from class
+                  </p>
+                </div>
+              </div>
+
+              <Link
+                to={'/student/classes/' + item.id + '/memory/' + latestMemory.id}
+                className="ui-control ui-control-md ui-button focus-ring shrink-0 border-brand bg-brand text-white hover:bg-brand-strong"
+              >
+                Revisit class
+                <ArrowRight size={15.5} strokeWidth={1.8} />
+              </Link>
+            </div>
+          </section>
+        ) : null}
 
         <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
