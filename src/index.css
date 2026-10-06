@@ -667,6 +667,22 @@ html[data-reduced-motion='true'] *::after {
   padding-inline: var(--ui-control-pad-lg);
 }
 
+.ui-control-leading {
+  padding-left: 40px;
+}
+
+.ui-control-trailing {
+  padding-right: 40px;
+}
+
+.ui-control-leading.ui-control-lg {
+  padding-left: 44px;
+}
+
+.ui-control-trailing.ui-control-lg {
+  padding-right: 44px;
+}
+
 .ui-button {
   display: inline-flex;
   align-items: center;
