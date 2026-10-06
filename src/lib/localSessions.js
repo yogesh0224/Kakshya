@@ -254,8 +254,8 @@ export function saveClassSession(session) {
   const store = readStore()
   const current = Array.isArray(store[session.classId]) ? store[session.classId] : []
   store[session.classId] = [session, ...current.filter((item) => item.id !== session.id)]
-  writeStore(store)
-  return session
+  const persisted = writeStore(store)
+  return persisted ? session : null
 }
 
 export function getClassMemories(classId) {
