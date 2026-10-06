@@ -31,7 +31,7 @@ import {
 } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
-import { endTeachingSession } from '../lib/localTeachingAccess'
+import { endTeachingSession, getTeachingAccess } from '../lib/localTeachingAccess'
 import {
   endLiveRoom,
   getLiveRoomState,
@@ -776,7 +776,7 @@ function ControlDock({
   )
 }
 
-function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCancel, onEnd }) {
+function EndClassModal({ open, elapsed, resourcesUsed, participantCount, error, onCancel, onEnd }) {
   if (!open) return null
 
   return (
@@ -784,7 +784,13 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCance
       <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
         <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
-        <p className="mt-1 text-[12px] leading-4 text-muted">Students will leave the live room. Annotations and whiteboards will be saved to this class memory.</p>
+        <p className="mt-1 text-[12px] leading-4 text-muted">Students will leave the live room only after the class memory has been saved successfully.</p>
+
+        {error ? (
+          <p role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
+            {error}
+          </p>
+        ) : null}
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
@@ -820,14 +826,16 @@ function LiveTeachingPage() {
   const location = useLocation()
   const session = getAuthSession()
   const item = resolveClassWorkspace(classId)
+  const teachingAccess = getTeachingAccess(session?.userId)
+  const liveSessionId = location.state?.liveSessionId || teachingAccess.activeSession?.id || ''
   const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const storedDraft = useMemo(() => getClassMemoryDraft(classId), [classId])
   const memoryDraft = useMemo(() => {
-    if (!storedDraft?.savedAt) return null
+    if (!storedDraft?.savedAt || !liveSessionId || storedDraft.liveSessionId !== liveSessionId) return null
     const age = Date.now() - new Date(storedDraft.savedAt).getTime()
     return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000 ? storedDraft : null
-  }, [storedDraft])
+  }, [storedDraft, liveSessionId])
   const baseResources = useMemo(() => buildResources(item), [item])
   const libraryResources = useMemo(
     () => getLibraryResources(libraryData.resources, session?.userId),
@@ -879,10 +887,11 @@ function LiveTeachingPage() {
   const [redoAnnotations, setRedoAnnotations] = useState({})
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
-  const [participants, setParticipants] = useState(participantSeed)
-  const [questions, setQuestions] = useState(questionSeed)
+  const [participants, setParticipants] = useState([])
+  const [questions, setQuestions] = useState([])
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
+  const [endError, setEndError] = useState('')
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
@@ -890,8 +899,10 @@ function LiveTeachingPage() {
   }, [])
 
   useEffect(() => {
+    if (!liveSessionId) return undefined
     const timer = window.setTimeout(() => {
       saveClassMemoryDraft(item.id, {
+        liveSessionId,
         resources,
         activeId,
         positions,
@@ -908,17 +919,34 @@ function LiveTeachingPage() {
     return () => window.clearTimeout(timer)
   }, [
     item.id,
+    liveSessionId,
     resources,
     activeId,
     positions,
     mode,
-    elapsed,
     usedIds,
     boards,
     activeBoardId,
     annotations,
     teachingTrace,
   ])
+
+  useEffect(() => {
+    if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
+    saveClassMemoryDraft(item.id, {
+      liveSessionId,
+      resources,
+      activeId,
+      positions,
+      mode,
+      elapsed,
+      usedIds: [...usedIds],
+      boards,
+      activeBoardId,
+      annotations,
+      teachingTrace,
+    })
+  }, [elapsed])
 
   useEffect(() => {
     function handleOffline() {
@@ -945,46 +973,55 @@ function LiveTeachingPage() {
   }, [lowBandwidthAuto])
 
   useEffect(() => {
-    return subscribeToLiveRoomState(item.id, (state) => {
+    if (!liveSessionId) return () => undefined
+
+    function syncRoom(state) {
+      if (state?.liveSessionId !== liveSessionId) return
+
+      const now = Date.now()
       const signals = Object.values(state?.participantSignals || {})
-      if (signals.length) {
-        setParticipants((current) => {
-          const byId = new Map(current.map((participant) => [participant.id, participant]))
-
-          signals.forEach((signal) => {
-            const existing = byId.get(signal.id)
-            byId.set(signal.id, {
-              id: signal.id,
-              name: signal.name || existing?.name || 'Student',
-              initials: signal.initials || existing?.initials || 'ST',
-              status: 'online',
-              hand: Boolean(signal.handRaised),
-            })
-          })
-
-          const next = [...byId.values()]
-          return JSON.stringify(next) === JSON.stringify(current) ? current : next
+        .filter((signal) => {
+          const updated = new Date(signal.updatedAt || 0).getTime()
+          return Number.isFinite(updated) && now - updated < 45000
         })
-      }
+        .map((signal) => ({
+          id: signal.id,
+          name: signal.name || 'Student',
+          initials: signal.initials || 'ST',
+          status: 'online',
+          hand: Boolean(signal.handRaised),
+        }))
+
+      setParticipants((current) =>
+        JSON.stringify(signals) === JSON.stringify(current) ? current : signals,
+      )
 
       if (Array.isArray(state?.questions)) {
-        setQuestions((current) => {
-          const seeded = current.filter((question) => !question.userId)
-          const openLive = state.questions
-            .filter((question) => !question.answered)
-            .map((question) => ({
-              id: question.id,
-              name: question.name || 'Student',
-              question: question.text,
-              time: question.time || 'just now',
-              userId: question.userId,
-            }))
-          const next = [...seeded, ...openLive]
-          return JSON.stringify(next) === JSON.stringify(current) ? current : next
-        })
+        const openLive = state.questions
+          .filter((question) => !question.answered)
+          .map((question) => ({
+            id: question.id,
+            name: question.name || 'Student',
+            question: question.text,
+            time: question.time || 'just now',
+            userId: question.userId,
+          }))
+        setQuestions((current) =>
+          JSON.stringify(openLive) === JSON.stringify(current) ? current : openLive,
+        )
+        setAnsweredCount(state.questions.filter((question) => question.answered).length)
       }
-    })
-  }, [item.id])
+    }
+
+    syncRoom(getLiveRoomState(item.id))
+    const unsubscribe = subscribeToLiveRoomState(item.id, syncRoom)
+    const timer = window.setInterval(() => syncRoom(getLiveRoomState(item.id)), 15000)
+
+    return () => {
+      unsubscribe()
+      window.clearInterval(timer)
+    }
+  }, [item.id, liveSessionId])
 
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
@@ -1007,6 +1044,7 @@ function LiveTeachingPage() {
             boardId: activeBoardId,
             boardName: activeBoard?.name || 'Whiteboard',
             atSeconds: elapsed,
+            strokes: currentStrokes,
           }
         : mode === 'resource'
           ? {
@@ -1017,6 +1055,7 @@ function LiveTeachingPage() {
               resourceKind: activeResource.kind,
               page,
               atSeconds: elapsed,
+              strokes: currentStrokes,
             }
           : {
               id: 'trace-' + Date.now(),
@@ -1040,8 +1079,26 @@ function LiveTeachingPage() {
   }, [mode, activeResource?.id, activeResource?.name, activeResource?.kind, page, activeBoardId, activeBoard?.name])
 
   useEffect(() => {
+    setTeachingTrace((current) => {
+      if (!current.length) return current
+      const last = current[current.length - 1]
+      const matches =
+        (mode === 'resource' &&
+          last.kind === 'resource' &&
+          last.resourceId === activeResource?.id &&
+          Number(last.page || 1) === Number(page || 1)) ||
+        (mode === 'whiteboard' && last.kind === 'whiteboard' && last.boardId === activeBoardId)
+
+      if (!matches) return current
+      if (JSON.stringify(last.strokes || []) === JSON.stringify(currentStrokes)) return current
+      return [...current.slice(0, -1), { ...last, strokes: currentStrokes }]
+    })
+  }, [mode, activeResource?.id, page, activeBoardId, currentStrokes])
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       publishLiveRoomState(item.id, {
+        liveSessionId,
         status: 'live',
         mode,
         resource: activeResource
@@ -1061,7 +1118,7 @@ function LiveTeachingPage() {
     }, 45)
 
     return () => window.clearTimeout(timer)
-  }, [item.id, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
+  }, [item.id, liveSessionId, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
 
   function addStroke(stroke) {
     setAnnotations((current) => ({
@@ -1188,6 +1245,7 @@ function LiveTeachingPage() {
     const room = getLiveRoomState?.(item.id)
     if (room?.participantSignals?.[participantId]) {
       publishLiveRoomState(item.id, {
+        liveSessionId,
         participantSignals: {
           ...room.participantSignals,
           [participantId]: {
@@ -1203,37 +1261,45 @@ function LiveTeachingPage() {
     const question = questions.find((item) => item.id === questionId)
     setQuestions((current) => current.filter((item) => item.id !== questionId))
     setAnsweredCount((count) => count + 1)
-    if (question?.userId) resolveLiveQuestion(item.id, questionId)
+    if (question?.userId) resolveLiveQuestion(item.id, questionId, liveSessionId)
   }
 
   function endSession() {
-    const resourceArtifacts = []
-    const seenResourcePages = new Set()
+    setEndError('')
 
-    teachingTrace.forEach((entry) => {
-      if (entry.kind !== 'resource') return
-      const key = entry.resourceId + ':' + (entry.page || 1)
-      if (seenResourcePages.has(key)) return
-      seenResourcePages.add(key)
-      resourceArtifacts.push({
-        resourceId: entry.resourceId,
-        resourceName: entry.resourceName,
-        resourceKind: entry.resourceKind,
-        page: entry.page || 1,
-        contextSnapshot: buildTeachingContextSnapshot(
-          resources.find((resource) => resource.id === entry.resourceId) || {
-            id: entry.resourceId,
-            name: entry.resourceName,
-            kind: entry.resourceKind,
-          },
-          entry.page || 1,
-        ),
-        strokes: annotations[key] || [],
-      })
+    const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
+    const memoryTrace = teachingTrace.filter((entry) => {
+      if (entry.kind === 'whiteboard') return true
+      if (entry.kind !== 'resource') return false
+
+      const resource = resourceById.get(entry.resourceId)
+      const visibility = resource?.visibility || resource?.access || 'class-visible'
+      return !['present-only', 'teacher-private'].includes(visibility)
     })
 
+    const resourceArtifacts = memoryTrace
+      .filter((entry) => entry.kind === 'resource')
+      .map((entry) => {
+        const resource = resourceById.get(entry.resourceId) || {
+          id: entry.resourceId,
+          name: entry.resourceName,
+          kind: entry.resourceKind,
+        }
+
+        return {
+          id: 'artifact-' + entry.id,
+          momentId: entry.id,
+          resourceId: entry.resourceId,
+          resourceName: entry.resourceName,
+          resourceKind: entry.resourceKind,
+          page: entry.page || 1,
+          contextSnapshot: buildTeachingContextSnapshot(resource, entry.page || 1),
+          strokes: entry.strokes || [],
+        }
+      })
+
     const usedBoardIds = new Set(
-      teachingTrace.filter((entry) => entry.kind === 'whiteboard').map((entry) => entry.boardId),
+      memoryTrace.filter((entry) => entry.kind === 'whiteboard').map((entry) => entry.boardId),
     )
     const whiteboards = boards
       .map((board) => ({
@@ -1250,7 +1316,7 @@ function LiveTeachingPage() {
       id: 'session-' + Date.now(),
       classId: item.id,
       memoryVersion: 3,
-      preservation: 'immutable-context',
+      preservation: 'captured-classroom-context',
       topic: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
       teacherName: session?.name || 'Teacher',
       endedAt: new Date().toISOString(),
@@ -1269,14 +1335,19 @@ function LiveTeachingPage() {
       lastPosition: mode === 'resource' && activeResource?.total > 1 ? page : null,
       resourcePositions: positions,
       annotationCount: Object.values(annotations).reduce((total, strokes) => total + strokes.length, 0),
-      teachingTrace,
+      teachingTrace: memoryTrace,
       resourceArtifacts,
       whiteboards,
     }
 
     const savedSession = saveClassSession(completedSession)
-    if (savedSession) clearClassMemoryDraft(item.id)
-    endLiveRoom(item.id)
+    if (!savedSession) {
+      setEndError('Kakshya could not save this class memory on this device. Keep the class open, free some browser storage, and try again.')
+      return
+    }
+
+    clearClassMemoryDraft(item.id)
+    endLiveRoom(item.id, liveSessionId)
     endTeachingSession(getAuthSession()?.userId, item.id)
 
     navigate('/classes/' + item.id + '/live/summary', {
@@ -1412,7 +1483,11 @@ function LiveTeachingPage() {
         elapsed={elapsed}
         resourcesUsed={usedIds.size}
         participantCount={participants.length}
-        onCancel={() => setEndOpen(false)}
+        error={endError}
+        onCancel={() => {
+          setEndError('')
+          setEndOpen(false)
+        }}
         onEnd={endSession}
       />
     </div>
