@@ -197,7 +197,7 @@ export function saveClassSession(session) {
 
   const store = readStore()
   const current = Array.isArray(store[session.classId]) ? store[session.classId] : []
-  store[session.classId] = [session, ...current.filter((item) => item.id !== session.id)].slice(0, 20)
+  store[session.classId] = [session, ...current.filter((item) => item.id !== session.id)]
   writeStore(store)
   return session
 }
@@ -214,6 +214,29 @@ export function getClassMemories(classId) {
 export function getLatestClassMemory(classId) {
   return getClassMemories(classId)[0] || null
 }
+
+export function getMemoryDisplayTitle(session, fallback = 'Class memory') {
+  if (!session) return fallback
+
+  const contextualTitle = (session.resourceArtifacts || [])
+    .map((artifact) => artifact?.contextSnapshot?.title)
+    .find((title) => String(title || '').trim())
+
+  return contextualTitle || String(session.topic || '').trim() || fallback
+}
+
+export function getAdjacentClassMemories(classId, sessionId) {
+  const memories = getClassMemories(classId)
+  const index = memories.findIndex((session) => session.id === sessionId)
+
+  if (index < 0) return { newer: null, older: null }
+
+  return {
+    newer: index > 0 ? memories[index - 1] : null,
+    older: index < memories.length - 1 ? memories[index + 1] : null,
+  }
+}
+
 
 export function getClassMemory(classId, sessionId) {
   return getClassMemories(classId).find((session) => session.id === sessionId) || null
