@@ -213,7 +213,7 @@ function FocusPanel({ focus, creationAvailable }) {
 
           <Link
             to={primaryHref}
-            className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[12px] font-semibold text-white ' + (live ? 'bg-success hover:bg-success-strong' : 'bg-brand hover:bg-brand-strong')}
+            className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[12px] font-semibold text-white ' + (live ? 'ui-priority-action ui-priority-action--live' : 'bg-brand hover:bg-brand-strong')}
           >
             {live ? <Video size={16} strokeWidth={2} /> : <ArrowRight size={15} strokeWidth={2} />}
             {live ? (learning ? 'Join live class' : 'Open live class') : 'Open class'}
