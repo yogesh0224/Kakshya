@@ -35,6 +35,16 @@ function formatSessionDate(value) {
   })
 }
 
+function formatSessionTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 function resourcePositionLabel(entry) {
   if (entry.resourceKind === 'slides') return 'Slide ' + (entry.page || 1)
   if (entry.resourceKind === 'image' || entry.resourceKind === 'link') return 'Presented'
@@ -336,7 +346,7 @@ function ClassMemoryPage() {
                   {getMemoryDisplayTitle(adjacent.older, classItem.subject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
-                  {formatSessionDate(adjacent.older.endedAt)}
+                  {formatSessionDate(adjacent.older.endedAt)} · {formatSessionTime(adjacent.older.endedAt)}
                 </span>
               </Link>
             ) : <span />}
@@ -354,7 +364,7 @@ function ClassMemoryPage() {
                   {getMemoryDisplayTitle(adjacent.newer, classItem.subject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
-                  {formatSessionDate(adjacent.newer.endedAt)}
+                  {formatSessionDate(adjacent.newer.endedAt)} · {formatSessionTime(adjacent.newer.endedAt)}
                 </span>
               </Link>
             ) : <span />}
