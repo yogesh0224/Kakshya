@@ -22,6 +22,7 @@ import StudentResourcePage from './pages/StudentResourcePage'
 import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
 import JoinClassPage from './pages/JoinClassPage'
+import NotFoundPage from './pages/NotFoundPage'
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -176,7 +177,7 @@ function App() {
         <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
         <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
   )
