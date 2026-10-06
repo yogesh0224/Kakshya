@@ -66,7 +66,7 @@ function ReadOnlyAnnotations({ strokes = [] }) {
 function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
   return (
     <div
-      className="relative mx-auto h-full min-h-[500px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
+      className="relative mx-auto aspect-[16/9] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
       style={{
         backgroundImage:
           'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
