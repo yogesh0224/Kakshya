@@ -3,10 +3,7 @@ import {
   BellRing,
   Check,
   Download,
-  Eye,
   Languages,
-  Mic,
-  MonitorSmartphone,
   ShieldCheck,
   Video,
 } from 'lucide-react'
