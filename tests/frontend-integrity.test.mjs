@@ -157,6 +157,38 @@ test('new live session resets state and rejects stale session mutations', () => 
   assert.equal((room.questions || []).length, 0)
 })
 
+test('class-visible slide fixtures remain eligible for Class Memory', () => {
+  const resources = classResources.getClassResources('dbms-tuition', [
+    {
+      id: 'normalization-slides',
+      name: 'Normalization Slides.pptx',
+      type: 'slides',
+    },
+  ])
+
+  assert.equal(resources[0].visibility, 'class-visible')
+  assert.equal(resources[0].access, 'class-visible')
+  assert.equal(classMemory.isResourceEligibleForClassMemory(resources[0]), true)
+})
+
+test('changing class resource visibility also updates access semantics', () => {
+  classResources.shareResourceWithClass(
+    'class-a',
+    { id: 'resource-visibility', name: 'Lesson.pdf', type: 'pdf' },
+    'present-only',
+  )
+
+  let resource = classResources.getClassResources('class-a')[0]
+  assert.equal(resource.visibility, 'present-only')
+  assert.equal(resource.access, 'present-only')
+
+  classResources.setClassResourceVisibility('class-a', resource.id, 'class-visible')
+  resource = classResources.getClassResources('class-a')[0]
+
+  assert.equal(resource.visibility, 'class-visible')
+  assert.equal(resource.access, 'class-visible')
+})
+
 test('present-only and private resources are excluded from Class Memory', () => {
   assert.equal(
     classMemory.isResourceEligibleForClassMemory({ access: 'present-only' }),
