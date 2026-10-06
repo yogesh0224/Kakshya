@@ -13,6 +13,7 @@ import { getStudentClass } from '../data/studentExperience'
 import {
   getClassMemories,
   getMemoryArtifactCount,
+  getMemoryDisplayTitle,
   getMemoryTraceItems,
 } from '../lib/localSessions'
 
@@ -122,7 +123,7 @@ function ClassNotebookPage() {
                 </div>
 
                 <h2 className="mt-3 text-[21px] font-semibold tracking-[-0.025em] text-ink">
-                  {latest.topic || classItem.subject}
+                  {getMemoryDisplayTitle(latest, classItem.subject)}
                 </h2>
                 <p className="mt-1.5 max-w-[620px] ui-body-sm leading-6 text-muted">
                   Return to the most recent classroom copy while the sequence of the explanation is still familiar.
@@ -217,7 +218,7 @@ function ClassNotebookPage() {
                                   </span>
                                   <div className="min-w-0">
                                     <h3 className="truncate text-[15px] font-semibold text-ink group-hover:text-brand">
-                                      {memory.topic || classItem.subject}
+                                      {getMemoryDisplayTitle(memory, classItem.subject)}
                                     </h3>
                                     <p className="mt-0.5 ui-meta text-muted">
                                       {timeLabel(memory.endedAt)} · {durationLabel(memory.durationSeconds)}
