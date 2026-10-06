@@ -46,7 +46,7 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
         id={id}
         value={value}
         onChange={onChange}
-        className={'ui-control ui-control-md focus-ring w-full appearance-none pr-10 ' + (Icon ? 'pl-10' : '')}
+        className={'ui-control ui-control-md ui-control-trailing focus-ring w-full appearance-none ' + (Icon ? 'ui-control-leading' : '')}
       >
         {children}
       </select>
@@ -173,7 +173,6 @@ function CreateClassPage() {
                 placeholder="e.g. DBMS Tuition"
                 aria-invalid={Boolean(error && !name.trim())}
                 className={'ui-control ui-control-lg focus-ring w-full placeholder:text-muted ' + (error && !name.trim() ? 'border-danger' : '')}
-                autoFocus
               />
               <span className="ui-field-help">Use a name learners will recognize immediately.</span>
             </label>
@@ -225,7 +224,7 @@ function CreateClassPage() {
                     value={institution}
                     onChange={(event) => setInstitution(event.target.value)}
                     placeholder="Optional"
-                    className="ui-control ui-control-md focus-ring w-full pl-10 placeholder:text-muted"
+                    className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
                   />
                 </div>
               </label>
