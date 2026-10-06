@@ -57,6 +57,7 @@ const auth = await import('../src/lib/localAuth.js')
 const classResources = await import('../src/lib/localClassResources.js')
 const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
+const classMemory = await import('../src/lib/classMemoryContext.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -154,6 +155,21 @@ test('new live session resets state and rejects stale session mutations', () => 
   )
   room = liveRoom.getLiveRoomState('class-a')
   assert.equal((room.questions || []).length, 0)
+})
+
+test('present-only and private resources are excluded from Class Memory', () => {
+  assert.equal(
+    classMemory.isResourceEligibleForClassMemory({ access: 'present-only' }),
+    false,
+  )
+  assert.equal(
+    classMemory.isResourceEligibleForClassMemory({ visibility: 'teacher-private' }),
+    false,
+  )
+  assert.equal(
+    classMemory.isResourceEligibleForClassMemory({ access: 'class-visible' }),
+    true,
+  )
 })
 
 test('Class Memory keeps repeated teaching moments in classroom order', () => {
