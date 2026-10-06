@@ -1,4 +1,5 @@
 import { classesPage } from './classesPage'
+import { libraryData } from './libraryData'
 import { getLatestClassAnnouncement } from '../lib/localAnnouncements'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getJoinedClassIds, getMembershipsForClass } from '../lib/localMemberships'
@@ -83,7 +84,13 @@ function withLatestAnnouncement(item) {
 
 function withClassResources(item) {
   if (!item) return item
-  return { ...item, resources: getClassResources(item.id, item.resources || []) }
+  const fixtureShared = libraryData.resources.filter((resource) =>
+    resource.classes?.includes(item.title),
+  )
+  return {
+    ...item,
+    resources: getClassResources(item.id, [...fixtureShared, ...(item.resources || [])]),
+  }
 }
 
 function resolveTeacherIdentity(classId, summary) {
