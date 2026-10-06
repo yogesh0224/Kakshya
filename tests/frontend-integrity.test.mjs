@@ -191,6 +191,31 @@ test('legacy synthetic Class Memory snapshots fall back to neutral resource cont
   assert.equal(snapshot.page, 7)
 })
 
+test('known live teaching fixtures render teaching content while arbitrary slides stay neutral', () => {
+  const known = classMemory.buildTeachingContextSnapshot(
+    {
+      id: 'normalization-slides',
+      name: 'Normalization Slides.pptx',
+      type: 'slides',
+    },
+    13,
+  )
+  const unknown = classMemory.buildTeachingContextSnapshot(
+    {
+      id: 'uploaded-slides',
+      name: 'Uploaded Lesson.pptx',
+      type: 'slides',
+    },
+    1,
+  )
+
+  assert.equal(known.format, 'teaching-slide')
+  assert.equal(known.title, 'Second Normal Form (2NF)')
+  assert.equal(known.page, 13)
+  assert.equal(unknown.format, 'resource-placeholder')
+  assert.equal(unknown.title, 'Uploaded Lesson.pptx')
+})
+
 test('known demo classroom materials keep their captured teaching snapshot', () => {
   const snapshot = classMemory.resolveTeachingContextSnapshot({
     resourceId: 'normalization-slides',
