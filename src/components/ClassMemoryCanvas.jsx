@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 export function TeachingTraceOverlay({ strokes = [], className = '' }) {
   if (!strokes.length) return null
@@ -32,7 +33,7 @@ function BoardFrame({ board, compact, zoom, setZoom, focused, setFocused }) {
   const zoomLabel = Math.round(zoom * 100) + '%'
 
   return (
-    <div className={'mx-auto w-full ' + (compact ? 'max-w-[780px]' : 'max-w-[940px]')}>
+    <div className={'mx-auto w-full ' + (compact ? 'max-w-[780px]' : focused ? 'max-w-[1180px]' : 'max-w-[940px]')}>
       <div className="overflow-hidden rounded-[13px] border border-[#DCE3EA] bg-white shadow-[0_12px_34px_rgba(16,24,40,0.08)]">
         <div className="flex min-h-11 items-center justify-between gap-3 border-b border-[#E9EDF2] bg-[#FCFDFE] px-3 sm:px-4">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -129,14 +130,23 @@ export function MemoryWhiteboard({ board, compact = false }) {
       if (event.key === 'Escape') setFocused(false)
     }
 
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
   }, [focused])
 
-  if (focused && !compact) {
-    return (
-      <div className="fixed inset-0 z-[90] overflow-auto bg-[#101828]/92 p-3 sm:p-6">
-        <div className="mx-auto flex min-h-full max-w-[1240px] items-center">
+  if (focused && !compact && typeof document !== 'undefined') {
+    return createPortal(
+      <div
+        className="fixed inset-0 z-[200] overflow-auto p-3 sm:p-6"
+        style={{ backgroundColor: 'rgba(11, 18, 32, 0.96)' }}
+      >
+        <div className="mx-auto flex min-h-full max-w-[1280px] items-center">
           <BoardFrame
             board={board}
             compact={false}
@@ -146,7 +156,8 @@ export function MemoryWhiteboard({ board, compact = false }) {
             setFocused={setFocused}
           />
         </div>
-      </div>
+      </div>,
+      document.body,
     )
   }
 
