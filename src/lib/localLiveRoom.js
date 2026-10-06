@@ -22,23 +22,42 @@ export function publishLiveRoomState(classId, state) {
   if (typeof window === 'undefined' || !classId) return null
 
   const current = getLiveRoomState(classId) || {}
+  const incomingSessionId = state?.liveSessionId || ''
+  const resetSession = Boolean(
+    state?.resetSession ||
+    (incomingSessionId && current.liveSessionId && current.liveSessionId !== incomingSessionId),
+  )
+  const base = resetSession ? {} : current
   const next = {
-    ...current,
+    ...base,
     ...state,
     classId,
-    status: state?.status || current.status || 'live',
+    liveSessionId: incomingSessionId || base.liveSessionId || '',
+    status: state?.status || base.status || 'live',
     updatedAt: new Date().toISOString(),
   }
+  delete next.resetSession
 
   window.localStorage.setItem(storageKey(classId), JSON.stringify(next))
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { classId, state: next } }))
   return next
 }
 
-export function endLiveRoom(classId) {
+function canMutateSession(room, liveSessionId) {
+  return Boolean(
+    room?.status === 'live' &&
+    room?.liveSessionId &&
+    liveSessionId &&
+    room.liveSessionId === liveSessionId
+  )
+}
+
+export function endLiveRoom(classId, liveSessionId = '') {
   const current = getLiveRoomState(classId) || {}
+  if (current.liveSessionId && current.liveSessionId !== liveSessionId) return current
+
   return publishLiveRoomState(classId, {
-    ...current,
+    liveSessionId: liveSessionId || current.liveSessionId || '',
     status: 'ended',
     endedAt: new Date().toISOString(),
   })
@@ -72,13 +91,14 @@ export function subscribeToLiveRoomState(classId, callback) {
   }
 }
 
-
-export function updateLiveParticipantSignal(classId, participantId, patch) {
+export function updateLiveParticipantSignal(classId, participantId, patch, liveSessionId = '') {
   if (!classId || !participantId) return null
   const current = getLiveRoomState(classId) || {}
-  const participantSignals = current.participantSignals || {}
+  if (!canMutateSession(current, liveSessionId)) return current
 
+  const participantSignals = current.participantSignals || {}
   return publishLiveRoomState(classId, {
+    liveSessionId,
     participantSignals: {
       ...participantSignals,
       [participantId]: {
@@ -91,14 +111,26 @@ export function updateLiveParticipantSignal(classId, participantId, patch) {
   })
 }
 
-export function addLiveQuestion(classId, question) {
+export function removeLiveParticipantSignal(classId, participantId, liveSessionId = '') {
+  if (!classId || !participantId) return null
+  const current = getLiveRoomState(classId) || {}
+  if (!canMutateSession(current, liveSessionId)) return current
+
+  const participantSignals = { ...(current.participantSignals || {}) }
+  delete participantSignals[participantId]
+  return publishLiveRoomState(classId, { liveSessionId, participantSignals })
+}
+
+export function addLiveQuestion(classId, question, liveSessionId = '') {
   if (!classId || !question?.id || !question?.text) return null
   const current = getLiveRoomState(classId) || {}
-  const questions = Array.isArray(current.questions) ? current.questions : []
+  if (!canMutateSession(current, liveSessionId)) return current
 
+  const questions = Array.isArray(current.questions) ? current.questions : []
   if (questions.some((item) => item.id === question.id)) return current
 
   return publishLiveRoomState(classId, {
+    liveSessionId,
     questions: [
       ...questions,
       {
@@ -110,12 +142,14 @@ export function addLiveQuestion(classId, question) {
   })
 }
 
-export function resolveLiveQuestion(classId, questionId) {
+export function resolveLiveQuestion(classId, questionId, liveSessionId = '') {
   if (!classId || !questionId) return null
   const current = getLiveRoomState(classId) || {}
-  const questions = Array.isArray(current.questions) ? current.questions : []
+  if (!canMutateSession(current, liveSessionId)) return current
 
+  const questions = Array.isArray(current.questions) ? current.questions : []
   return publishLiveRoomState(classId, {
+    liveSessionId,
     questions: questions.map((question) =>
       question.id === questionId
         ? { ...question, answered: true, answeredAt: new Date().toISOString() }
