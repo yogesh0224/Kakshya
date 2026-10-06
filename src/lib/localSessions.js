@@ -1,6 +1,7 @@
 import { buildTeachingContextSnapshot } from './classMemoryContext'
 
 const STORAGE_KEY = 'kakshya:class-sessions:v1'
+const DRAFT_STORAGE_KEY = 'kakshya:class-memory-drafts:v1'
 
 const demoMemory = {
   'dbms-tuition': [
@@ -169,8 +170,38 @@ function readStore() {
 }
 
 function writeStore(store) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+  if (typeof window === 'undefined') return false
+
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+    return true
+  } catch {
+    return false
+  }
+}
+
+function readDraftStore() {
+  if (typeof window === 'undefined') return {}
+
+  try {
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeDraftStore(store) {
+  if (typeof window === 'undefined') return false
+
+  try {
+    window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(store))
+    return true
+  } catch {
+    return false
+  }
 }
 
 function uniqueById(items) {
@@ -186,6 +217,31 @@ export function getClassSessions(classId) {
   const store = readStore()
   const sessions = store[classId]
   return Array.isArray(sessions) ? sessions : []
+}
+
+export function getClassMemoryDraft(classId) {
+  if (!classId) return null
+  const store = readDraftStore()
+  return store[classId] || null
+}
+
+export function saveClassMemoryDraft(classId, draft) {
+  if (!classId || !draft) return false
+  const store = readDraftStore()
+  store[classId] = {
+    ...draft,
+    classId,
+    savedAt: new Date().toISOString(),
+  }
+  return writeDraftStore(store)
+}
+
+export function clearClassMemoryDraft(classId) {
+  if (!classId) return false
+  const store = readDraftStore()
+  if (!(classId in store)) return true
+  delete store[classId]
+  return writeDraftStore(store)
 }
 
 export function getLatestClassSession(classId) {
