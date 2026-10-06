@@ -229,12 +229,22 @@ export function TeachingContextSurface({
 
   if (snapshot.format === 'teaching-slide') {
     return (
-      <div className={'w-full overflow-x-auto overscroll-x-contain pb-1 ' + className}>
-        <div className="relative mx-auto w-[840px]">
-          <TeachingSlide snapshot={snapshot} />
-          <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
-          {overlay}
+      <div className={className}>
+        <div
+          role="region"
+          aria-label={'Slide ' + snapshot.page + '. Scroll horizontally to view the full teaching slide.'}
+          tabIndex={0}
+          className="focus-ring w-full touch-pan-x overflow-x-auto overscroll-x-contain rounded-[10px] pb-1"
+        >
+          <div className="relative w-[840px]">
+            <TeachingSlide snapshot={snapshot} />
+            <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
+            {overlay}
+          </div>
         </div>
+        <p className="mt-1.5 px-1 text-[11px] leading-4 text-muted md:hidden">
+          Swipe horizontally to view the full slide.
+        </p>
       </div>
     )
   }
