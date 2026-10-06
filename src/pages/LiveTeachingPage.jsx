@@ -1274,8 +1274,8 @@ function LiveTeachingPage() {
       whiteboards,
     }
 
-    saveClassSession(completedSession)
-    clearClassMemoryDraft(item.id)
+    const savedSession = saveClassSession(completedSession)
+    if (savedSession) clearClassMemoryDraft(item.id)
     endLiveRoom(item.id)
     endTeachingSession(getAuthSession()?.userId, item.id)
 
