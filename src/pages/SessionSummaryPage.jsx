@@ -69,9 +69,9 @@ function SessionSummaryPage() {
 
           {source.memoryVersion ? (
             <div className="mt-4 rounded-row border border-success/20 bg-success-soft/45 p-4">
-              <p className="ui-label text-success-strong">Class memory created</p>
+              <p className="ui-label text-success-strong">Added to the class notebook</p>
               <p className="mt-1 ui-body-sm text-[#426A55]">
-                {summary.memoryArtifactCount} teaching artifact{summary.memoryArtifactCount === 1 ? '' : 's'} saved for learners, including annotated material and whiteboards from this session.
+                {summary.memoryArtifactCount} teaching artifact{summary.memoryArtifactCount === 1 ? '' : 's'} saved as today’s classroom copy, keeping the material context, teacher marks, and whiteboards together.
               </p>
             </div>
           ) : null}
