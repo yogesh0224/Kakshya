@@ -171,6 +171,24 @@ function TeachingReference({ snapshot }) {
   )
 }
 
+function teachingSurfaceWidth(snapshot, { compact, reading }) {
+  if (reading) {
+    if (snapshot.format === 'teaching-slide') return 'max-w-[920px]'
+    if (snapshot.format === 'teaching-note') return 'max-w-[880px]'
+    return 'max-w-[900px]'
+  }
+
+  if (compact) {
+    if (snapshot.format === 'teaching-slide') return 'max-w-[760px]'
+    if (snapshot.format === 'teaching-note') return 'max-w-[680px]'
+    return 'max-w-[720px]'
+  }
+
+  if (snapshot.format === 'teaching-slide') return 'max-w-[840px]'
+  if (snapshot.format === 'teaching-note') return 'max-w-[740px]'
+  return 'max-w-[780px]'
+}
+
 export function TeachingContextSurface({
   resource,
   page = 1,
@@ -178,23 +196,14 @@ export function TeachingContextSurface({
   strokes = null,
   overlay = null,
   compact = false,
+  reading = false,
   className = '',
 }) {
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
-  const widthClass = compact
-    ? snapshot.format === 'teaching-slide'
-      ? 'max-w-[760px]'
-      : snapshot.format === 'teaching-note'
-        ? 'max-w-[680px]'
-        : 'max-w-[720px]'
-    : snapshot.format === 'teaching-slide'
-      ? 'max-w-[840px]'
-      : snapshot.format === 'teaching-note'
-        ? 'max-w-[740px]'
-        : 'max-w-[780px]'
+  const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
 
   return (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
