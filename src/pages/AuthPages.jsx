@@ -4,24 +4,18 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  GraduationCap,
   KeyRound,
   Mail,
   QrCode,
   ShieldCheck,
   UserRound,
-  UsersRound,
 } from 'lucide-react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import {
-  demoCredentials,
   getPendingPasswordReset,
-  login,
   loginAccount,
-  loginStudent,
   registerAccount,
-  registerTeacher,
   requestPasswordReset,
   resetPassword,
 } from '../lib/localAuth'
@@ -117,30 +111,6 @@ function Divider({ label = 'or' }) {
       <span className="h-px flex-1 bg-line" />
       <span>{label}</span>
       <span className="h-px flex-1 bg-line" />
-    </div>
-  )
-}
-
-function RememberRow({ forgotTo, role = 'teacher' }) {
-  const [remember, setRemember] = useState(true)
-
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <label className="flex cursor-pointer items-center gap-2.5 text-[13px] text-[#42516A]">
-        <input
-          type="checkbox"
-          checked={remember}
-          onChange={(event) => setRemember(event.target.checked)}
-          className="h-4 w-4 rounded border-line text-brand accent-[#155EEF]"
-        />
-        Remember me
-      </label>
-      <Link
-        to={forgotTo || '/auth/forgot-password?role=' + role}
-        className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand transition-colors hover:bg-brand-soft"
-      >
-        Forgot password?
-      </Link>
     </div>
   )
 }
@@ -330,207 +300,6 @@ export function AccountRegisterPage() {
           Sign in
         </Link>
       </p>
-    </AuthShell>
-  )
-}
-
-export function TeacherLoginPage() {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const [email, setEmail] = useState(demoCredentials.teacher.email)
-  const [password, setPassword] = useState(demoCredentials.teacher.password)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  function submit(event) {
-    event.preventDefault()
-    setError('')
-    setBusy(true)
-
-    window.setTimeout(() => {
-      const result = login({ role: 'teacher', email, password })
-      setBusy(false)
-
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-
-      navigate(location.state?.from || '/app', { replace: true })
-    }, 280)
-  }
-
-  return (
-    <AuthShell
-      role="teacher"
-      title="Teacher sign in"
-      subtitle="Sign in to access your classes, Library and live teaching tools."
-      backLabel="Back"
-    >
-      <form onSubmit={submit} className="auth-form-stagger space-y-5">
-        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="yourname@example.com" />
-        <Field label="Password" icon={KeyRound} type="password" value={password} onChange={setPassword} autoComplete="current-password" placeholder="Enter your password" />
-
-        <RememberRow role="teacher" />
-        <ErrorMessage>{error}</ErrorMessage>
-
-        <PrimaryButton disabled={busy || !email.trim() || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </PrimaryButton>
-      </form>
-
-      <Divider />
-
-      <p className="mb-2.5 text-center text-[13px] text-muted">New to Kakshya?</p>
-      <Link
-        to="/auth/teacher/register"
-        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
-      >
-        <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
-        Create a teacher account
-      </Link>
-    </AuthShell>
-  )
-}
-
-export function TeacherRegisterPage() {
-  const navigate = useNavigate()
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  function submit(event) {
-    event.preventDefault()
-    setError('')
-
-    if (password.length < 8) {
-      setError('Use at least 8 characters for your password.')
-      return
-    }
-
-    setBusy(true)
-    window.setTimeout(() => {
-      const result = registerTeacher({ name, email, password })
-      setBusy(false)
-
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-
-      navigate('/app', { replace: true })
-    }, 280)
-  }
-
-  return (
-    <AuthShell
-      role="teacher"
-      title="Create your teacher account"
-      subtitle="Start teaching with your own classes."
-      backTo="/auth/login"
-      backLabel="Back"
-    >
-      <form onSubmit={submit} className="auth-form-stagger space-y-5">
-        <Field label="Full name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
-        <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="yourname@example.com" />
-        <Field
-          label="Password"
-          icon={KeyRound}
-          type="password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="new-password"
-          placeholder="Create a password"
-          helper="Use at least 8 characters."
-        />
-
-        <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={busy}>
-          {busy ? 'Creating account…' : 'Create account'}
-        </PrimaryButton>
-      </form>
-
-      <p className="mt-6 text-center text-[13px] text-muted">
-        Already have an account?{' '}
-        <Link to="/auth/teacher/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
-          Sign in
-        </Link>
-      </p>
-    </AuthShell>
-  )
-}
-
-export function StudentLoginPage() {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const [identifier, setIdentifier] = useState(demoCredentials.student.username || demoCredentials.student.email)
-  const [password, setPassword] = useState(demoCredentials.student.password)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  function submit(event) {
-    event.preventDefault()
-    setError('')
-    setBusy(true)
-
-    window.setTimeout(() => {
-      const result = loginStudent({ identifier, password })
-      setBusy(false)
-
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-
-      navigate(location.state?.from || '/student', { replace: true })
-    }, 280)
-  }
-
-  return (
-    <AuthShell
-      role="student"
-      title="Student sign in"
-      subtitle="Use the username and password provided by your teacher."
-      backLabel="Back"
-    >
-      <form onSubmit={submit} className="auth-form-stagger space-y-5">
-        <Field
-          label="Username"
-          icon={UserRound}
-          value={identifier}
-          onChange={setIdentifier}
-          autoComplete="username"
-          placeholder="Username from your teacher"
-        />
-        <Field
-          label="Password"
-          icon={KeyRound}
-          type="password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-          placeholder="Password"
-        />
-
-        <RememberRow role="student" />
-        <ErrorMessage>{error}</ErrorMessage>
-
-        <PrimaryButton disabled={busy || !identifier.trim() || !password}>
-          {busy ? 'Signing in…' : 'Sign in'}
-        </PrimaryButton>
-      </form>
-
-      <Divider />
-
-      <Link
-        to="/join"
-        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
-      >
-        <QrCode size={14.5} strokeWidth={1.8} aria-hidden="true" />
-        Join a class with code
-      </Link>
     </AuthShell>
   )
 }
