@@ -5,9 +5,10 @@ import {
   Video,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getStudentClass } from '../data/studentExperience'
 import { getPreferences } from '../lib/localSettings'
+import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 
 function DeviceToggle({ icon: Icon, title, enabled, onToggle, optional = false }) {
   return (
@@ -43,14 +44,21 @@ function StudentLiveJoinPage() {
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
   const [camera, setCamera] = useState(liveDefaults.cameraOn)
   const [joining, setJoining] = useState(false)
-  const isLive = item.state === 'live'
+  const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+
+  useEffect(() => {
+    setRoomState(getLiveRoomState(classId))
+    return subscribeToLiveRoomState(classId, setRoomState)
+  }, [classId])
+
+  const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
 
   function joinClass() {
     if (!isLive || joining) return
     setJoining(true)
     window.setTimeout(() => {
       navigate('/student/classes/' + item.id + '/live', {
-        state: { microphone, camera },
+        state: { microphone, camera, liveSessionId: roomState.liveSessionId },
       })
     }, 300)
   }
