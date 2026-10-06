@@ -30,7 +30,7 @@ function ClassWorkspaceHeader({ item }) {
 
   return (
     <section className="border-b border-line bg-surface">
-      <div className="ui-container-workspace pt-4">
+      <div className="ui-container-wide pt-4">
         <div className="flex items-center gap-2 text-[12px] text-muted">
           <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
             Classes
@@ -76,7 +76,7 @@ function ClassWorkspaceHeader({ item }) {
 
           <Link
             to={basePath + '/start'}
-            className="ui-transition focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control bg-success px-4 text-[13px] font-semibold text-white shadow-start hover:-translate-y-0.5 hover:bg-success-strong"
+            className="ui-control ui-control-md ui-button ui-transition focus-ring border-success bg-success text-white shadow-start hover:-translate-y-0.5 hover:bg-success-strong"
           >
             <Video size={16.5} strokeWidth={2} aria-hidden="true" />
             Start class
