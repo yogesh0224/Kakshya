@@ -102,6 +102,8 @@ function RequireTeachingClassAccess({ children }) {
 }
 
 function PublicAuthRoute({ children }) {
+  const session = getAuthSession()
+  if (session) return <Navigate to="/app" replace />
   return children
 }
 
