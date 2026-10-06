@@ -224,25 +224,22 @@ function PreferencesSettings({ role }) {
   const [preferences, setPreferences] = useState(initial)
 
   function patch(group, key, value) {
-    setPreferences((current) => {
-      const next = {
-        ...current,
-        [group]: {
-          ...current[group],
-          [key]: value,
-        },
-      }
-      savePreferences(role, next)
-      return next
-    })
+    const next = {
+      ...preferences,
+      [group]: {
+        ...preferences[group],
+        [key]: value,
+      },
+    }
+    setPreferences(next)
+    savePreferences(role, next)
   }
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-control border border-success/20 bg-success-soft/55 px-3 py-2.5 ui-meta text-success-strong">
-        Changes save automatically.
-      </div>
+    <div>
+      <p className="mb-3 ui-meta text-muted">Changes save automatically.</p>
 
+      <div className="space-y-4">
       <PreferenceGroup
         icon={BellRing}
         title="Notifications"
@@ -305,6 +302,7 @@ function PreferencesSettings({ role }) {
           onChange={(value) => patch('accessibility', 'reducedMotion', value)}
         />
       </PreferenceGroup>
+      </div>
     </div>
   )
 }
