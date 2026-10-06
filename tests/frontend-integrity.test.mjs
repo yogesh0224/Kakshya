@@ -289,6 +289,52 @@ test('Class Memory display title prefers the saved lesson topic', () => {
   assert.equal(title, 'Normalization')
 })
 
+test('teaching moment marks resolve from the authoritative annotation map', () => {
+  const resourceEntry = {
+    kind: 'resource',
+    resourceId: 'normalization-slides',
+    page: 23,
+    strokes: [{ id: 'stale-resource-mark' }],
+  }
+  const boardEntry = {
+    kind: 'whiteboard',
+    boardId: 'board-2',
+    strokes: [{ id: 'stale-board-mark' }],
+  }
+  const annotations = {
+    'normalization-slides:23': [
+      { id: 'resource-mark-1' },
+      { id: 'resource-mark-2' },
+    ],
+    'whiteboard:board-2': [
+      { id: 'board-mark-1' },
+    ],
+  }
+
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(resourceEntry, annotations).map((stroke) => stroke.id),
+    ['resource-mark-1', 'resource-mark-2'],
+  )
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(boardEntry, annotations).map((stroke) => stroke.id),
+    ['board-mark-1'],
+  )
+})
+
+test('teaching moment marks fall back to the trace snapshot when no annotation map entry exists', () => {
+  const entry = {
+    kind: 'resource',
+    resourceId: 'resource-a',
+    page: 2,
+    strokes: [{ id: 'trace-mark' }],
+  }
+
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(entry, {}).map((stroke) => stroke.id),
+    ['trace-mark'],
+  )
+})
+
 test('Class Memory keeps repeated teaching moments in classroom order', () => {
   const trace = sessions.getMemoryTraceItems({
     teachingTrace: [
