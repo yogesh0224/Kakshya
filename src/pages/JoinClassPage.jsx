@@ -3,28 +3,89 @@ import {
   ArrowRight,
   Hash,
   Info,
-  QrCode,
   ShieldCheck,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
-import { findClassByJoinCode, normalizeJoinCode, requestClassJoin } from '../lib/localMemberships'
+import WorkspaceShell from '../components/WorkspaceShell'
+import {
+  findClassByJoinCode,
+  getClassRole,
+  normalizeJoinCode,
+  requestClassJoin,
+} from '../lib/localMemberships'
 import { getAuthSession } from '../lib/localAuth'
 
 function ClassSummary({ classItem }) {
   return (
-    <div className="auth-sequence rounded-[11px] bg-[#F5F8FC] p-4">
+    <div className="rounded-row border border-line bg-[#F8FAFD] p-4">
       <div className="flex items-center gap-3">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
           <ShieldCheck size={18} strokeWidth={1.8} aria-hidden="true" />
         </span>
         <div className="min-w-0">
           <p className="truncate text-[15px] font-semibold text-ink">{classItem.title}</p>
-          <p className="mt-1 text-[12.5px] text-muted">
+          <p className="mt-1 ui-meta text-muted">
             {classItem.subject || classItem.context || 'Class'} · Code {normalizeJoinCode(classItem.joinCode || classItem.classCode)}
           </p>
         </div>
       </div>
+    </div>
+  )
+}
+
+function JoinShell({ session, title, subtitle, children, backTo = '/classes', backLabel = 'Classes' }) {
+  if (!session?.userId) {
+    return (
+      <AuthShell
+        title={title}
+        subtitle={subtitle}
+        backTo={backTo === '/classes' ? '/auth' : backTo}
+        backLabel={backLabel === 'Classes' ? 'Back' : backLabel}
+      >
+        {children}
+      </AuthShell>
+    )
+  }
+
+  return (
+    <WorkspaceShell>
+      <main className="app-page-enter ui-container-reading ui-page">
+        <Link
+          to={backTo}
+          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
+        >
+          <span aria-hidden="true">←</span>
+          {backLabel}
+        </Link>
+
+        <div className="mt-4">
+          <p className="ui-label text-muted">Learning</p>
+          <h1 className="mt-1 ui-page-title text-ink">{title}</h1>
+          <p className="mt-1 max-w-[620px] ui-body text-muted">{subtitle}</p>
+        </div>
+
+        <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+          {children}
+        </section>
+      </main>
+    </WorkspaceShell>
+  )
+}
+
+function StateMessage({ tone = 'brand', title, detail }) {
+  const palette =
+    tone === 'success'
+      ? 'border-success/25 bg-success-soft/60 text-success'
+      : tone === 'danger'
+        ? 'border-danger/20 bg-danger-soft text-danger'
+        : 'border-brand/20 bg-brand-soft/55 text-brand'
+
+  return (
+    <div className={'rounded-row border p-4 ' + palette}>
+      <ShieldCheck size={20} strokeWidth={1.9} aria-hidden="true" />
+      <p className="mt-2 ui-label text-ink">{title}</p>
+      <p className="mt-1 ui-body-sm text-[#42516A]">{detail}</p>
     </div>
   )
 }
@@ -40,20 +101,23 @@ function JoinClassPage() {
   const [code, setCode] = useState(initialCode)
   const [step, setStep] = useState(() => (initialClass ? 'confirm' : 'code'))
   const [error, setError] = useState(() =>
-    routeCode && !initialClass ? 'We could not find an active class with that code.' : '',
+    routeCode && !initialClass
+      ? 'That invite is no longer active. Check the class code or ask your teacher for a new invite.'
+      : '',
   )
-  const [qrHint, setQrHint] = useState(false)
-  const [requested, setRequested] = useState(false)
+  const [requestState, setRequestState] = useState('')
 
   const classItem = useMemo(() => findClassByJoinCode(code), [code])
   const cameFromInviteLink = Boolean(routeCode)
+  const existingRole = authSession?.userId && classItem
+    ? getClassRole(authSession.userId, classItem.id)
+    : null
 
   function continueWithCode(event) {
     event.preventDefault()
-    setQrHint(false)
 
     if (!classItem) {
-      setError('We could not find an active class with that code.')
+      setError('We could not find an active class with that code. Check the code and try again.')
       return
     }
 
@@ -63,7 +127,6 @@ function JoinClassPage() {
 
   function join(event) {
     event.preventDefault()
-
     if (!authSession?.userId) return
 
     const result = requestClassJoin({
@@ -83,34 +146,33 @@ function JoinClassPage() {
       return
     }
 
-    setRequested(true)
+    setRequestState(result.alreadyRequested ? 'existing' : 'sent')
   }
 
-  if (requested && classItem) {
+  if (requestState && classItem) {
     return (
-      <AuthShell
-        title="Request sent"
-        subtitle="A class owner or teacher will approve your access."
-        backTo="/app"
-        backLabel="Classes"
+      <JoinShell
+        session={authSession}
+        title={requestState === 'existing' ? 'Request already sent' : 'Request sent'}
+        subtitle="Your access will appear automatically after a class teacher approves it."
       >
         <ClassSummary classItem={classItem} />
 
-        <div className="auth-state-enter mt-5 rounded-[12px] border border-success/25 bg-success-soft/60 px-4 py-4 text-center">
-          <ShieldCheck size={22} strokeWidth={1.9} className="mx-auto text-success" aria-hidden="true" />
-          <p className="mt-2 text-[14px] font-semibold text-success-strong">Waiting for approval</p>
-          <p className="mx-auto mt-1 max-w-[320px] text-[12.5px] leading-5 text-[#426A55]">
-            Once approved, the class will appear automatically under Learning in your workspace.
-          </p>
+        <div className="mt-4">
+          <StateMessage
+            tone="success"
+            title={requestState === 'existing' ? 'Still waiting for approval' : 'Waiting for approval'}
+            detail="You can keep using Kakshya while the request is pending. There is no need to submit it again."
+          />
         </div>
 
         <Link
           to="/app"
-          className="auth-secondary focus-ring mt-4 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/30 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
+          className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
         >
-          Back to workspace
+          Return to workspace
         </Link>
-      </AuthShell>
+      </JoinShell>
     )
   }
 
@@ -119,9 +181,10 @@ function JoinClassPage() {
       const returnPath = '/join/' + normalizeJoinCode(classItem.joinCode || classItem.classCode)
 
       return (
-        <AuthShell
-          title="Sign in to continue"
-          subtitle="Use your Kakshya account, then request access to this class."
+        <JoinShell
+          session={authSession}
+          title="Sign in to join"
+          subtitle="Use your Kakshya account so this class can be added to your learning workspace."
           backTo="/join"
           backLabel="Back"
         >
@@ -136,63 +199,102 @@ function JoinClassPage() {
             <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
           </Link>
 
-          <div className="auth-state-enter mt-4 flex items-start gap-2.5 rounded-[10px] bg-[#F4F8FF] px-3.5 py-3.5 text-[12.5px] leading-5 text-[#42516A]">
-            <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-            <p>One account can join this class and still create or teach other classes.</p>
-          </div>
-        </AuthShell>
+          <Link
+            to="/auth/register"
+            state={{ from: returnPath }}
+            className="auth-secondary focus-ring mt-2.5 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/30 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
+          >
+            Create account
+          </Link>
+        </JoinShell>
+      )
+    }
+
+    if (existingRole === 'student') {
+      return (
+        <JoinShell
+          session={authSession}
+          title="You’re already in this class"
+          subtitle="This class is already part of your learning workspace."
+        >
+          <ClassSummary classItem={classItem} />
+          <Link
+            to={'/student/classes/' + classItem.id}
+            className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
+          >
+            Open class
+          </Link>
+        </JoinShell>
+      )
+    }
+
+    if (['owner', 'teacher'].includes(existingRole)) {
+      return (
+        <JoinShell
+          session={authSession}
+          title="You already teach this class"
+          subtitle="Open the teaching workspace instead of joining it as a learner."
+        >
+          <ClassSummary classItem={classItem} />
+          <Link
+            to={'/classes/' + classItem.id}
+            className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
+          >
+            Open teaching workspace
+          </Link>
+        </JoinShell>
       )
     }
 
     return (
-      <AuthShell
+      <JoinShell
+        session={authSession}
         title="Request class access"
-        subtitle="The class owner or teacher must approve access before it appears in your learning list."
-        backTo="/join"
-        backLabel="Back"
+        subtitle="A class teacher will approve your request before the class appears under Learning."
       >
         <ClassSummary classItem={classItem} />
 
-        <div className="mt-4 rounded-[10px] border border-line bg-white px-4 py-3.5">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Joining as</p>
-          <p className="mt-1 text-[14px] font-semibold text-ink">{authSession.name}</p>
-          {authSession.username ? <p className="mt-0.5 text-[12px] text-muted">@{authSession.username}</p> : null}
+        <div className="mt-4 rounded-row border border-line bg-white px-4 py-3.5">
+          <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">Joining as</p>
+          <p className="mt-1 ui-label text-ink">{authSession.name}</p>
+          {authSession.username ? <p className="mt-0.5 ui-meta text-muted">@{authSession.username}</p> : null}
         </div>
 
         {error ? (
-          <p role="alert" className="auth-state-enter mt-4 rounded-[9px] border border-danger/15 bg-danger-soft px-3.5 py-3 text-[13px] font-medium leading-5 text-danger">
+          <p role="alert" className="mt-4 rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 ui-label text-danger">
             {error}
           </p>
         ) : null}
 
-        <form onSubmit={join} className="mt-5">
+        <form onSubmit={join} className="mt-4">
           <button
             type="submit"
-            className="auth-primary focus-ring inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-success px-4 text-[15px] font-semibold text-white hover:bg-success-strong"
+            className="ui-control ui-control-lg ui-button focus-ring w-full border-brand bg-brand text-white hover:bg-brand-strong"
           >
-            Join class
-            <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
+            Request access
+            <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </form>
-      </AuthShell>
+      </JoinShell>
     )
   }
 
   return (
-    <AuthShell
+    <JoinShell
+      session={authSession}
       title="Join a class"
-      subtitle="Enter a class code. Sign in with your Kakshya account if access needs approval."
-      backTo="/auth"
-      backLabel="Back"
+      subtitle={authSession?.userId
+        ? 'Enter the class code your teacher shared with you.'
+        : 'Enter a class code or open an invitation link to find your class.'}
     >
-      <form onSubmit={continueWithCode} className="auth-form-stagger space-y-5">
+      <form onSubmit={continueWithCode}>
         <label className="block">
-          <span className="mb-2 block text-[13px] font-semibold text-ink">Class code</span>
+          <span className="ui-field-label">Class code</span>
           <span className="relative block">
             <Hash
               size={18}
               strokeWidth={1.8}
-              className="auth-leading-icon pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#667085]"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#667085]"
               aria-hidden="true"
             />
             <input
@@ -200,67 +302,59 @@ function JoinClassPage() {
               onChange={(event) => {
                 setCode(normalizeJoinCode(event.target.value))
                 setError('')
-                setQrHint(false)
               }}
               autoCapitalize="characters"
               autoComplete="off"
               inputMode="text"
               placeholder="e.g. 7K4B9D"
-              className="auth-field h-[52px] w-full rounded-[10px] border border-[#D8E1ED] bg-white pl-12 pr-4 text-[15px] font-semibold tracking-[0.06em] text-ink outline-none placeholder:font-normal placeholder:tracking-normal placeholder:text-[#98A2B3]"
+              className={
+                (authSession?.userId
+                  ? 'ui-control ui-control-lg ui-control-leading focus-ring'
+                  : 'auth-field h-[52px] rounded-[10px] border border-[#D8E1ED] bg-white pl-12 pr-4 outline-none') +
+                ' w-full font-mono text-[15px] font-semibold tracking-[0.08em] text-ink placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-[#98A2B3]'
+              }
               required
-              autoFocus
             />
           </span>
         </label>
 
         {error ? (
-          <p role="alert" className="auth-state-enter rounded-[9px] border border-danger/15 bg-danger-soft px-3.5 py-3 text-[13px] font-medium leading-5 text-danger">
-            {error}
-          </p>
+          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft p-3.5">
+            <p className="ui-label text-danger">{error}</p>
+          </div>
         ) : null}
 
         <button
           type="submit"
-          className="auth-primary focus-ring inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand px-4 text-[15px] font-semibold text-white hover:bg-brand-strong"
+          disabled={!code.trim()}
+          className={
+            (authSession?.userId
+              ? 'ui-control ui-control-lg ui-button'
+              : 'auth-primary inline-flex h-[50px] items-center justify-center gap-2.5 rounded-[10px] px-4 text-[15px] font-semibold') +
+            ' focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted'
+          }
         >
           Continue
-          <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
+          <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       </form>
 
-      <div className="auth-divider my-5 flex items-center gap-3 text-[12px] text-muted">
-        <span className="h-px flex-1 bg-line" />
-        <span>or</span>
-        <span className="h-px flex-1 bg-line" />
+      <div className="mt-4 flex items-start gap-2.5 rounded-row bg-brand-soft/45 px-3.5 py-3">
+        <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+        <p className="ui-meta text-[#42516A]">
+          If you already belong to the class, Kakshya will take you straight there.
+        </p>
       </div>
 
-      <button
-        type="button"
-        onClick={() => setQrHint(true)}
-        className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand transition-all hover:border-brand hover:bg-brand-soft"
-      >
-        <QrCode size={16} strokeWidth={1.8} aria-hidden="true" />
-        Scan QR code
-      </button>
-
-      {qrHint ? (
-        <p role="status" className="auth-state-enter mt-3 rounded-[9px] border border-line bg-[#F8FAFD] px-3.5 py-3 text-[12.5px] leading-5 text-muted">
-          QR scanning will use the device camera when the scanner integration is connected.
+      {!authSession?.userId ? (
+        <p className="mt-5 text-center ui-body-sm text-muted">
+          Already have a Kakshya account?{' '}
+          <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
+            Sign in
+          </Link>
         </p>
       ) : null}
-
-      <div className="auth-state-enter mt-4 flex items-start gap-2.5 rounded-[10px] bg-[#F4F8FF] px-3.5 py-3.5 text-[12.5px] leading-5 text-[#42516A]">
-        <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-        <p>If you already have access, signing in will take you straight to the class.</p>
-      </div>
-
-      <p className="mt-6 text-center text-[13px] text-muted">
-        Already have a Kakshya account?{' '}
-        <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
-          Sign in
-        </Link>
-      </p>
-    </AuthShell>
+    </JoinShell>
   )
 }
 
