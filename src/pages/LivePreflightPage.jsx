@@ -157,7 +157,7 @@ function StartSummary({
         className={
           'ui-control ui-control-lg ui-button focus-ring mt-5 w-full ' +
           (canEnter
-            ? 'border-success bg-success text-white shadow-start hover:-translate-y-0.5 hover:bg-success-strong'
+            ? 'ui-priority-action'
             : phase === 'joining'
               ? 'cursor-wait border-success/50 bg-success/70 text-white'
               : 'cursor-not-allowed border-[#E4E7EC] bg-[#E4E7EC] text-muted')
