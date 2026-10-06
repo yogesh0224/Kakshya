@@ -135,7 +135,7 @@ function collectMaterials(learning) {
     })
   })
 
-  return resources.slice(0, 5)
+  return resources.slice(0, 4)
 }
 
 function FocusPanel({ focus, creationAvailable }) {
@@ -174,7 +174,7 @@ function FocusPanel({ focus, creationAvailable }) {
     : classHref
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex h-[42px] items-center justify-between border-b border-line bg-[#FBFCFE] px-4">
         <div className="flex items-center gap-2">
           {live
@@ -234,7 +234,7 @@ function WorkspaceSummary({ teaching, learning }) {
   ]
 
   return (
-    <section className="rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel">
+    <section className="app-panel-interactive rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel">
       <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Workspace</p>
       <div className="mt-3 grid grid-cols-3 divide-x divide-line">
         {metrics.map((metric) => (
@@ -305,7 +305,7 @@ function PrimaryContextPanel({ mode, items }) {
   const Icon = learning ? BookOpen : Layers3
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex items-center gap-2.5">
           <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
@@ -330,7 +330,7 @@ function PrimaryContextPanel({ mode, items }) {
       </div>
 
       <div>
-        {items.map((item) => <ContextRow key={item.id} item={item} mode={mode} />)}
+        {items.slice(0, 4).map((item) => <ContextRow key={item.id} item={item} mode={mode} />)}
       </div>
     </section>
   )
@@ -340,7 +340,7 @@ function MaterialsPanel({ learning }) {
   const materials = collectMaterials(learning)
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex items-center gap-2.5">
           <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
@@ -406,7 +406,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
           : 'Request access'
 
   return (
-    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+    <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-4">
         <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
         <div>
@@ -503,8 +503,14 @@ function WorkspaceHome() {
   const focus = chooseFocus(teaching, learning)
   const creationAvailable = canCreateClass(session?.userId)
 
-  const primaryMode = teaching.length > 0 ? 'teaching' : 'learning'
-  const primaryItems = primaryMode === 'teaching' ? teaching : learning
+  const primaryMode = focus?.mode || (learning.length ? 'learning' : teaching.length ? 'teaching' : 'learning')
+  const primarySource = primaryMode === 'teaching' ? teaching : learning
+  const primaryItems = focus?.item
+    ? [
+        focus.item,
+        ...primarySource.filter((item) => item.id !== focus.item.id),
+      ]
+    : primarySource
   const secondaryMode = primaryMode === 'teaching' ? 'learning' : 'teaching'
   const secondaryItems = secondaryMode === 'teaching' ? teaching : learning
 
