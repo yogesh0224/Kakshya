@@ -25,7 +25,7 @@ export function publishLiveRoomState(classId, state) {
   const incomingSessionId = state?.liveSessionId || ''
   const resetSession = Boolean(
     state?.resetSession ||
-    (incomingSessionId && current.liveSessionId && current.liveSessionId !== incomingSessionId),
+    (incomingSessionId && current.liveSessionId !== incomingSessionId),
   )
   const base = resetSession ? {} : current
   const next = {
