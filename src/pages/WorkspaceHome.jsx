@@ -310,7 +310,7 @@ function PrimaryContextPanel({ mode, items }) {
         <div className="flex items-center gap-2.5">
           <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
           <div>
-            <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
             <p className="text-[12px] text-muted">{subtitle}</p>
           </div>
         </div>
@@ -345,7 +345,7 @@ function MaterialsPanel({ learning }) {
         <div className="flex items-center gap-2.5">
           <FileText size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
           <div>
-            <h2 className="text-[14px] font-semibold text-ink">Materials</h2>
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Materials</h2>
             <p className="text-[12px] text-muted">Shared across your classes</p>
           </div>
         </div>
@@ -366,7 +366,7 @@ function MaterialsPanel({ learning }) {
                 <FileText size={16} strokeWidth={1.8} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
+                <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand">{resource.name}</span>
                 <span className="mt-0.5 block truncate text-[12px] text-muted">{resource.classTitle}</span>
               </span>
               <ChevronRight size={14.5} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
@@ -410,7 +410,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
       <div className="flex min-h-[52px] items-center gap-2.5 border-b border-line px-4">
         <Icon size={17} strokeWidth={1.8} className={learning ? 'text-success' : 'text-[#1C3158]'} aria-hidden="true" />
         <div>
-          <h2 className="text-[14px] font-semibold text-ink">{title}</h2>
+          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
           <p className="text-[12px] text-muted">{subtitle}</p>
         </div>
       </div>
@@ -425,7 +425,7 @@ function SecondaryContextPanel({ mode, items, teachingEnabled, creationAvailable
             >
               <ClassIcon item={item} mode={mode} compact />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[12px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
+                <p className="truncate text-[13px] font-semibold text-ink group-hover:text-brand">{item.title}</p>
                 <p className="mt-0.5 truncate text-[12px] text-muted">{item.subject || item.context || 'Class'}</p>
               </div>
               <ChevronRight size={15} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
