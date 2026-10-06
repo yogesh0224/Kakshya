@@ -4,6 +4,7 @@ import {
   Clock3,
   Download,
   FileText,
+  NotebookTabs,
   Radio,
   Sparkles,
 } from 'lucide-react'
@@ -117,13 +118,22 @@ function StudentClassPage() {
                 </div>
               </div>
 
-              <Link
-                to={'/student/classes/' + item.id + '/memory/' + latestMemory.id}
-                className="ui-control ui-control-md ui-button focus-ring shrink-0 border-brand bg-brand text-white hover:bg-brand-strong"
-              >
-                Revisit class
-                <ArrowRight size={15.5} strokeWidth={1.8} />
-              </Link>
+              <div className="flex flex-wrap gap-2 sm:shrink-0">
+                <Link
+                  to={'/student/classes/' + item.id + '/notebook'}
+                  className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle"
+                >
+                  <NotebookTabs size={15.5} strokeWidth={1.8} />
+                  Class notebook
+                </Link>
+                <Link
+                  to={'/student/classes/' + item.id + '/memory/' + latestMemory.id}
+                  className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+                >
+                  Revisit last class
+                  <ArrowRight size={15.5} strokeWidth={1.8} />
+                </Link>
+              </div>
             </div>
           </section>
         ) : null}
