@@ -151,7 +151,7 @@ function ReadOnlyAnnotations({ strokes = [] }) {
   )
 }
 
-function WhiteboardFollowStage() {
+function WhiteboardFollowStage({ name = 'Whiteboard' }) {
   return (
     <div
       className="relative mx-auto h-full min-h-[500px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
@@ -161,11 +161,9 @@ function WhiteboardFollowStage() {
         backgroundSize: '24px 24px',
       }}
     >
-      <div className="absolute left-[12%] top-[18%] rotate-[-2deg] text-[24px] font-semibold text-[#34415B]">Normalization</div>
-      <div className="absolute left-[13%] top-[28%] h-[3px] w-[180px] rotate-[-2deg] rounded-full bg-brand/60" />
-      <div className="absolute left-[18%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">1NF</div>
-      <div className="absolute left-[43%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">2NF</div>
-      <div className="absolute right-[17%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">3NF</div>
+      <span className="absolute left-4 top-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
+        {name}
+      </span>
     </div>
   )
 }
@@ -380,7 +378,7 @@ function StudentLiveStagePage() {
 
   const stageTitle =
     mode === 'whiteboard'
-      ? 'Whiteboard'
+      ? roomState?.board?.name || 'Whiteboard'
       : mode === 'screen'
         ? 'Screen share'
         : activeResource.name
@@ -444,7 +442,7 @@ function StudentLiveStagePage() {
             >
               <ReadOnlyAnnotations strokes={annotations} />
               {mode === 'whiteboard' ? (
-                <WhiteboardFollowStage />
+                <WhiteboardFollowStage name={roomState?.board?.name || 'Whiteboard'} />
               ) : mode === 'screen' ? (
                 <ScreenFollowStage />
               ) : activeResource.type === 'slides' ? (
@@ -516,7 +514,7 @@ function StudentLiveStagePage() {
             <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#6CE9A6]">Class ended</p>
             <h2 className="mt-2 text-[20px] font-semibold">The live session has finished.</h2>
             <p className="mt-1 text-[12px] leading-5 text-[#98A2B3]">
-              Shared materials remain available from the class page.
+              The annotations and whiteboards from this session are being saved to Class Memory.
             </p>
             <button
               type="button"
