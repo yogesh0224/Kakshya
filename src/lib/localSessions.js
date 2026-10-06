@@ -1,4 +1,4 @@
-import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from './classMemoryContext'
+import { buildTeachingContextSnapshot } from './classMemoryContext'
 
 const STORAGE_KEY = 'kakshya:class-sessions:v1'
 const DRAFT_STORAGE_KEY = 'kakshya:class-memory-drafts:v1'
@@ -274,14 +274,11 @@ export function getLatestClassMemory(classId) {
 export function getMemoryDisplayTitle(session, fallback = 'Class memory') {
   if (!session) return fallback
 
-  const topic = String(session.topic || '').trim()
-  if (topic) return topic
-
   const contextualTitle = (session.resourceArtifacts || [])
-    .map((artifact) => resolveTeachingContextSnapshot(artifact)?.title)
+    .map((artifact) => artifact?.contextSnapshot?.title)
     .find((title) => String(title || '').trim())
 
-  return contextualTitle || fallback
+  return contextualTitle || String(session.topic || '').trim() || fallback
 }
 
 export function getAdjacentClassMemories(classId, sessionId) {

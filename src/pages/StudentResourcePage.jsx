@@ -29,7 +29,6 @@ import { getAuthSession } from '../lib/localAuth'
 import { canStudentAccessClass } from '../lib/localMemberships'
 import {
   findClassMemory,
-  getMemoryDisplayTitle,
   getResourceMemoryVersions,
 } from '../lib/localSessions'
 
@@ -48,7 +47,11 @@ function formatMemoryDate(value) {
 }
 
 function memoryLessonLabel(session) {
-  return getMemoryDisplayTitle(session, 'Class')
+  const contextTitle = session?.resourceArtifacts?.find(
+    (artifact) => artifact?.contextSnapshot?.title,
+  )?.contextSnapshot?.title
+
+  return contextTitle || session?.topic || 'Class'
 }
 
 function resourceFromMemory(resourceId, memory, classItem) {

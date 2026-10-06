@@ -35,6 +35,16 @@ function formatSessionDate(value) {
   })
 }
 
+function formatSessionTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+}
+
 function resourcePositionLabel(entry) {
   if (entry.resourceKind === 'slides') return 'Slide ' + (entry.page || 1)
   if (entry.resourceKind === 'image' || entry.resourceKind === 'link') return 'Presented'
@@ -122,60 +132,56 @@ function ClassMemoryPage() {
 
   return (
     <WorkspaceShell mode="study" label="Class memory">
-      <main className="app-page-enter ui-container-standard ui-page">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 ui-meta text-muted">
-            <Link
-              to={'/student/classes/' + classItem.id}
-              className="focus-ring max-w-[240px] truncate rounded-[6px] font-medium hover:text-brand"
-            >
-              {classItem.title}
-            </Link>
-            <span className="text-[#C2C8D0]">/</span>
-            <Link
-              to={'/student/classes/' + classItem.id + '/notebook'}
-              className="focus-ring rounded-[6px] font-medium hover:text-brand"
-            >
-              Class Notebook
-            </Link>
-            <span className="text-[#C2C8D0]">/</span>
-            <span className="font-medium text-[#42516A]">Class memory</span>
-          </div>
-
-          <Link
-            to={'/student/classes/' + classItem.id + '/notebook'}
-            className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[7px] px-1 py-1 ui-label font-semibold text-brand hover:underline"
-          >
-            <CalendarDays size={14} strokeWidth={1.8} />
-            All class days
+      <main className="app-page-enter ui-container-wide ui-page">
+        <div className="flex flex-wrap items-center gap-2 ui-meta text-muted">
+          <Link to={'/student/classes/' + classItem.id} className="focus-ring rounded-[6px] font-medium hover:text-brand">
+            {classItem.title}
           </Link>
+          <span className="text-[#C2C8D0]">/</span>
+          <Link to={'/student/classes/' + classItem.id + '/notebook'} className="focus-ring rounded-[6px] font-medium hover:text-brand">
+            Class Notebook
+          </Link>
+          <span className="text-[#C2C8D0]">/</span>
+          <span className="font-medium text-[#42516A]">Class memory</span>
         </div>
 
-        <header className="mt-4 border-b border-line pb-5">
-          <h1 className="max-w-[820px] text-[29px] font-semibold leading-[1.2] tracking-[-0.04em] text-ink sm:text-[31px]">
-            {lessonTitle}
-          </h1>
+        <header className="mt-3 pb-4">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-[760px]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex rounded-full bg-brand-soft px-2.5 py-1 ui-meta font-semibold text-brand">
+                  From class
+                </span>
+                <span className="ui-meta text-muted">{formatSessionDate(memory.endedAt)}</span>
+              </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 ui-meta font-medium text-[#526077]">
-            <span className="inline-flex items-center gap-1.5">
-              <CalendarDays size={13.5} strokeWidth={1.8} className="text-muted" />
-              {formatSessionDate(memory.endedAt)}
-            </span>
-            <span className="text-[#C2C8D0]" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5">
-              <Clock3 size={13.5} strokeWidth={1.8} className="text-muted" />
-              {formatDuration(memory.durationSeconds)}
-            </span>
+              <h1 className="mt-2 text-[29px] font-semibold tracking-[-0.04em] text-ink">
+                {lessonTitle}
+              </h1>
+              <p className="mt-1.5 max-w-[700px] ui-body-sm leading-6 text-muted">
+                Retrace the captured classroom sequence, with resource positions, teacher marks, and board work kept together.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex h-9 items-center gap-1.5 rounded-control border border-line bg-white px-3 ui-meta font-medium text-[#526077]">
+                <Clock3 size={14} strokeWidth={1.8} />
+                {formatDuration(memory.durationSeconds)}
+              </span>
+              <Link
+                to={'/student/classes/' + classItem.id + '/notebook'}
+                className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-subtle"
+              >
+                <CalendarDays size={14.5} strokeWidth={1.8} />
+                All class days
+              </Link>
+            </div>
           </div>
-
-          <p className="mt-2 max-w-[680px] ui-body-sm leading-5 text-muted">
-            Teacher marks and board work captured from this class, kept in teaching order.
-          </p>
         </header>
 
         {trace.length ? (
           <>
-            <div className="sticky top-[64px] z-30 border-b border-line bg-[#F8FAFD]/95 py-2.5 backdrop-blur-md xl:top-[76px]">
+            <div className="sticky top-[64px] z-30 -mx-1 border-y border-line bg-[#F8FAFD]/95 px-1 py-2.5 backdrop-blur-md xl:top-[76px]">
               <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
                 <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
                   Lesson path
@@ -188,18 +194,16 @@ function ClassMemoryPage() {
                       href={'#memory-moment-' + index}
                       aria-current={active ? 'step' : undefined}
                       className={
-                        'focus-ring flex min-w-fit items-center gap-1.5 rounded-full px-2.5 py-1.5 transition-colors ' +
+                        'focus-ring flex min-w-fit items-center gap-2 rounded-full border px-2.5 py-1.5 transition-all ' +
                         (active
-                          ? 'bg-brand-soft text-brand'
-                          : 'text-[#526077] hover:bg-white hover:text-brand')
+                          ? 'border-brand/20 bg-brand-soft text-brand shadow-sm'
+                          : 'border-line bg-white text-[#526077] hover:border-brand/20 hover:text-brand')
                       }
                     >
-                      <span
-                        className={
-                          'grid h-5 w-5 place-items-center rounded-full text-[11px] font-bold ' +
-                          (active ? 'bg-brand text-white' : 'bg-[#E9EEF5] text-muted')
-                        }
-                      >
+                      <span className={
+                        'grid h-5 w-5 place-items-center rounded-full ui-meta font-bold ' +
+                        (active ? 'bg-brand text-white' : 'bg-[#F2F4F7] text-muted')
+                      }>
                         {index + 1}
                       </span>
                       <span className="ui-label font-semibold">
@@ -211,7 +215,7 @@ function ClassMemoryPage() {
               </div>
             </div>
 
-            <div className="mt-6">
+            <div className="mx-auto mt-5 max-w-[1080px]">
               {trace.map((entry, index) => {
                 const previous = trace[index - 1]
 
@@ -223,22 +227,27 @@ function ClassMemoryPage() {
                       id={'memory-moment-' + index}
                       data-memory-index={index}
                       key={entry.id}
-                      className={(index ? 'mt-8 border-t border-line pt-7 ' : '') + 'scroll-mt-[138px]'}
+                      className={(index ? 'mt-9 border-t border-line pt-8 ' : '') + 'scroll-mt-[145px]'}
                     >
                       <div className="mb-3 flex items-start gap-3">
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-secondary-soft text-[12px] font-bold text-secondary">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-secondary-soft ui-label font-semibold text-secondary">
                           {index + 1}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                            {contextualBoardLabel(entry, previous)}
-                          </h2>
-                          <p className="mt-0.5 ui-meta leading-5 text-muted">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
+                              {contextualBoardLabel(entry, previous)}
+                            </h2>
+                            <span className="rounded-full bg-[#F1EFFD] px-2 py-0.5 ui-meta font-semibold text-secondary">
+                              Board explanation
+                            </span>
+                          </div>
+                          <p className="mt-0.5 ui-meta text-muted">
                             {previous?.kind === 'resource'
-                              ? resourcePositionLabel(previous) + ' → board work from ' + momentTitle(previous)
+                              ? resourcePositionLabel(previous) + ' → board example · worked through the idea from ' + momentTitle(previous) + '.'
                               : previous
-                                ? 'Continued from ' + momentTitle(previous)
-                                : 'Board work from this point in the lesson'}
+                                ? 'Continued from ' + momentTitle(previous) + ' with a worked example.'
+                                : 'Worked example from this point in the lesson.'}
                           </p>
                         </div>
                       </div>
@@ -267,26 +276,23 @@ function ClassMemoryPage() {
                     id={'memory-moment-' + index}
                     data-memory-index={index}
                     key={entry.id}
-                    className={(index ? 'mt-8 border-t border-line pt-7 ' : '') + 'scroll-mt-[138px]'}
+                    className={(index ? 'mt-9 border-t border-line pt-8 ' : '') + 'scroll-mt-[145px]'}
                   >
-                    <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex min-w-0 items-start gap-3">
-                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-soft text-[12px] font-bold text-brand">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft ui-label font-semibold text-brand">
                           {index + 1}
+                        </span>
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] border border-line bg-white text-brand">
+                          <Icon size={16.5} strokeWidth={1.8} />
                         </span>
                         <div className="min-w-0">
                           <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">
                             {entry.resourceName}
                           </h2>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 ui-meta text-muted">
-                            <Icon size={13.5} strokeWidth={1.8} className="text-brand" />
-                            <span>{resourcePositionLabel(entry)}</span>
-                            <span className="text-[#C2C8D0]" aria-hidden="true">·</span>
-                            <span>
-                              {marks
-                                ? marks + ' teacher mark' + (marks === 1 ? '' : 's')
-                                : 'shown in class'}
-                            </span>
+                          <p className="mt-0.5 ui-meta text-muted">
+                            {resourcePositionLabel(entry)}
+                            {marks ? ' · ' + marks + ' teacher mark' + (marks === 1 ? '' : 's') : ' · shown in class'}
                           </p>
                         </div>
                       </div>
@@ -302,16 +308,16 @@ function ClassMemoryPage() {
                           '&page=' +
                           (entry.page || 1)
                         }
-                        className="focus-ring ml-10 inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline sm:ml-0"
+                        className="focus-ring inline-flex shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline"
                       >
-                        Focus view
+                        Open focused view
                         <ArrowRight size={14} strokeWidth={1.8} />
                       </Link>
                     </div>
 
-                    <div className="rounded-[12px] border border-line bg-[#F1F4F8] p-2.5 sm:p-3.5">
+                    <div className="rounded-[14px] bg-[#EEF2F6] p-3 sm:p-5 lg:p-6">
                       {artifact ? (
-                        <TeachingContextSurface artifact={artifact} reading />
+                        <TeachingContextSurface artifact={artifact} />
                       ) : (
                         <div className="rounded-row border border-dashed border-line bg-white px-4 py-8 text-center">
                           <p className="ui-label text-ink">Class context unavailable</p>
@@ -322,11 +328,14 @@ function ClassMemoryPage() {
                       )}
                     </div>
 
-                    {marks ? (
-                      <p className="mt-2 px-1 ui-meta leading-5 text-muted">
-                        {marks} teacher mark{marks === 1 ? '' : 's'} preserved at this captured position.
+                    <div className="mt-2 flex items-start gap-2 px-1">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
+                      <p className="ui-meta leading-5 text-[#526077]">
+                        {marks
+                          ? 'Teacher marks remain attached to the captured resource position from this teaching moment.'
+                          : 'This content is preserved because it formed part of the teacher’s explanation.'}
                       </p>
-                    ) : null}
+                    </div>
                   </section>
                 )
               })}
@@ -344,7 +353,7 @@ function ClassMemoryPage() {
 
         {(adjacent.newer || adjacent.older) ? (
           <nav
-            className="mt-8 flex items-center justify-between gap-4 border-t border-line pt-4"
+            className="mx-auto mt-8 flex max-w-[1080px] items-center justify-between gap-4 border-t border-line pt-4"
             aria-label="Class days"
           >
             {adjacent.older ? (
