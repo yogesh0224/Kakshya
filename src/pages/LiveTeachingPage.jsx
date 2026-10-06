@@ -66,7 +66,7 @@ function formatDuration(seconds) {
 }
 
 function buildResources(item) {
-  const source = classOverviewData[item.id]?.resources || item.resources || []
+  const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
 
   if (!source.length) {
     return [
@@ -106,6 +106,8 @@ function libraryToLiveResource(resource) {
     position: 1,
     total,
     source: 'library',
+    visibility: resource.visibility || 'present-only',
+    access: resource.access || 'present-only',
     version: resource.version || null,
     updatedAt: resource.updatedAt || null,
     downloadUrl: resource.downloadUrl || null,
