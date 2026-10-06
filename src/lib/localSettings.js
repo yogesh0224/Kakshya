@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'kakshya:user-settings:v1'
 const EVENT_NAME = 'kakshya:settings-changed'
+const AUTH_SESSION_KEY = 'kakshya:auth-session:v2'
 
 const defaults = {
   account: {
@@ -149,17 +150,30 @@ function readStore() {
   }
 }
 
+function settingsScope(role) {
+  if (role !== 'account' || typeof window === 'undefined') return role
+
+  try {
+    const raw = window.localStorage.getItem(AUTH_SESSION_KEY)
+    const session = raw ? JSON.parse(raw) : null
+    return session?.userId ? 'account:' + session.userId : 'account:anonymous'
+  } catch {
+    return 'account:anonymous'
+  }
+}
+
 function writeRole(role, value) {
   if (typeof window === 'undefined') return value
   const store = readStore()
-  const next = { ...store, [role]: value }
+  const scope = settingsScope(role)
+  const next = { ...store, [scope]: value }
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { role } }))
+  window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { role, scope } }))
   return value
 }
 
 export function getUserSettings(role = 'account') {
-  return mergeSettings(role, readStore()[role])
+  return mergeSettings(role, readStore()[settingsScope(role)])
 }
 
 export function getUserProfile(role = 'account') {
