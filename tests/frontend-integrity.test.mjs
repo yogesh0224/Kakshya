@@ -172,6 +172,45 @@ test('present-only and private resources are excluded from Class Memory', () => 
   )
 })
 
+test('legacy synthetic Class Memory snapshots fall back to neutral resource context', () => {
+  const snapshot = classMemory.resolveTeachingContextSnapshot({
+    resourceId: 'slides-1',
+    resourceName: 'Lesson Slides.pptx',
+    resourceKind: 'slides',
+    page: 7,
+    contextSnapshot: {
+      format: 'teaching-slide',
+      title: 'Second Normal Form (2NF)',
+      body: 'Synthetic lesson copy',
+      page: 7,
+    },
+  })
+
+  assert.equal(snapshot.format, 'resource-placeholder')
+  assert.equal(snapshot.title, 'Lesson Slides.pptx')
+  assert.equal(snapshot.page, 7)
+})
+
+test('Class Memory display title prefers the saved lesson topic', () => {
+  const title = sessions.getMemoryDisplayTitle({
+    topic: 'Normalization',
+    resourceArtifacts: [
+      {
+        resourceId: 'slides-1',
+        resourceName: 'Lesson Slides.pptx',
+        resourceKind: 'slides',
+        page: 7,
+        contextSnapshot: {
+          format: 'teaching-slide',
+          title: 'Second Normal Form (2NF)',
+        },
+      },
+    ],
+  })
+
+  assert.equal(title, 'Normalization')
+})
+
 test('Class Memory keeps repeated teaching moments in classroom order', () => {
   const trace = sessions.getMemoryTraceItems({
     teachingTrace: [
