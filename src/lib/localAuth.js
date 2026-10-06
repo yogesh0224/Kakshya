@@ -1,4 +1,4 @@
-import { saveProfile } from './localSettings'
+import { applyDocumentSettings, saveProfile } from './localSettings'
 
 const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
 const LEGACY_ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'
@@ -171,22 +171,13 @@ export function loginAccount({ identifier, email, password }) {
   }
 
   const session = createSession(account)
+  publishSession(session)
   saveProfile('account', {
     name: account.name,
     email: account.email || '',
     emailVerified: Boolean(account.email) && account.emailVerified !== false,
   })
-  saveProfile('teacher', {
-    name: account.name,
-    email: account.email || '',
-    emailVerified: Boolean(account.email) && account.emailVerified !== false,
-  })
-  saveProfile('student', {
-    name: account.name,
-    email: account.email || '',
-    emailVerified: Boolean(account.email) && account.emailVerified !== false,
-  })
-  publishSession(session)
+  applyDocumentSettings('account')
   return { ok: true, session, account }
 }
 
@@ -205,7 +196,7 @@ export function registerAccount({ name, email, password }) {
     id: 'user-' + Date.now(),
     name: name.trim(),
     email: normalizedEmail,
-    emailVerified: true,
+    emailVerified: false,
     username: '',
     password,
     active: true,
@@ -213,12 +204,11 @@ export function registerAccount({ name, email, password }) {
   }
 
   persistAccounts([...accounts, account])
-  saveProfile('account', { name: account.name, email: account.email, emailVerified: true })
-  saveProfile('teacher', { name: account.name, email: account.email, emailVerified: true })
-  saveProfile('student', { name: account.name, email: account.email, emailVerified: true })
 
   const session = createSession(account)
   publishSession(session)
+  saveProfile('account', { name: account.name, email: account.email, emailVerified: false })
+  applyDocumentSettings('account')
   return { ok: true, session, account }
 }
 
@@ -363,8 +353,6 @@ export function updateCurrentAccountProfile({ name, email }) {
   }
 
   saveProfile('account', profilePatch)
-  saveProfile('teacher', profilePatch)
-  saveProfile('student', profilePatch)
 
   const nextSession = {
     ...session,
@@ -372,6 +360,7 @@ export function updateCurrentAccountProfile({ name, email }) {
     email: cleanEmail,
   }
   publishSession(nextSession)
+  applyDocumentSettings('account')
 
   return { ok: true, account: next[index], session: nextSession, emailChanged }
 }
@@ -382,6 +371,7 @@ function getUserEmailVerification(account) {
 
 export function logout() {
   publishSession(null)
+  applyDocumentSettings('account')
 }
 
 export function requestPasswordReset({ email }) {
