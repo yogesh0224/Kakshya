@@ -6,7 +6,6 @@ import {
   Check,
   Copy,
   FileText,
-  History,
   UsersRound,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
@@ -46,7 +45,7 @@ function NextSession({ item }) {
             <CalendarDays size={17} strokeWidth={1.9} />
           </span>
           <div>
-            <h2 className="text-[14px] font-semibold text-ink">Next session</h2>
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Next session</h2>
             <p className="mt-0.5 text-[12px] text-muted">
               {next ? next.label + ' · ' + next.time : 'No session scheduled'}
             </p>
@@ -55,7 +54,7 @@ function NextSession({ item }) {
 
         <Link
           to={'/classes/' + item.id + '/resources'}
-          className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+          className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
         >
           Prepare resources
           <ArrowRight size={14} strokeWidth={2} />
@@ -105,7 +104,7 @@ function AnnouncementCard({ announcement, onPost }) {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <Bell size={17} strokeWidth={1.8} className="text-brand" />
-          <h2 className="text-[14px] font-semibold text-ink">Announcement</h2>
+          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Announcement</h2>
         </div>
         <button
           type="button"
@@ -132,7 +131,7 @@ function AnnouncementCard({ announcement, onPost }) {
             <button
               type="submit"
               disabled={!text.trim()}
-              className="focus-ring h-8 rounded-control bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:opacity-40"
+              className="ui-control ui-control-sm ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-40"
             >
               Post
             </button>
@@ -157,7 +156,7 @@ function ResourcesCard({ item }) {
     <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-[14px] font-semibold text-ink">Recent resources</h2>
+          <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Recent resources</h2>
           <p className="mt-0.5 text-[12px] text-muted">{resources.length} in this class</p>
         </div>
         <Link
@@ -218,7 +217,7 @@ function ClassAccessCard({ item }) {
     <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-center gap-2.5">
         <UsersRound size={17} strokeWidth={1.8} className="text-[#1C3158]" />
-        <h2 className="text-[14px] font-semibold text-ink">Class access</h2>
+        <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Class access</h2>
       </div>
 
       <div className="mt-3 flex items-end justify-between gap-3 rounded-row bg-brand-soft/45 p-3.5">
@@ -229,7 +228,7 @@ function ClassAccessCard({ item }) {
         <button
           type="button"
           onClick={copyInvite}
-          className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-control border border-brand/20 bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+          className="ui-control ui-control-sm ui-button focus-ring border-brand/20 bg-white text-brand hover:bg-brand-soft"
         >
           {copied ? <Check size={13} strokeWidth={2} /> : <Copy size={13} strokeWidth={1.8} />}
           {copied ? 'Copied' : 'Copy invite'}
@@ -243,36 +242,6 @@ function ClassAccessCard({ item }) {
         <span>{item.students} students enrolled</span>
         <ArrowRight size={14} strokeWidth={1.8} />
       </Link>
-    </section>
-  )
-}
-
-function RecentActivityCard({ items = [] }) {
-  return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <div className="flex items-center gap-2.5">
-        <History size={17} strokeWidth={1.8} className="text-[#1C3158]" />
-        <h2 className="text-[14px] font-semibold text-ink">Recent activity</h2>
-      </div>
-
-      {items.length ? (
-        <div className="mt-3 space-y-3">
-          {items.slice(0, 3).map((activity) => (
-            <div key={activity.id} className="flex gap-3">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-              <div className="min-w-0">
-                <p className="truncate text-[12px] font-semibold text-ink">{activity.title}</p>
-                {activity.detail ? (
-                  <p className="mt-0.5 truncate text-[12px] text-muted">{activity.detail}</p>
-                ) : null}
-                <p className="mt-0.5 text-[12px] text-muted">{activity.date}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="mt-3 text-[12px] text-muted">Activity will appear after you start using the class.</p>
-      )}
     </section>
   )
 }
@@ -301,17 +270,12 @@ function ClassOverviewPage() {
       <ClassWorkspaceHeader item={item} />
 
       <div className="app-page-enter ui-container-wide ui-page">
-        <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.55fr)_minmax(300px,.65fr)] xl:items-start">
-          <div className="space-y-3.5">
-            <NextSession item={item} />
-            <AnnouncementCard announcement={announcement} onPost={postAnnouncement} />
-            <ResourcesCard item={item} />
-          </div>
+        <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,.55fr)] xl:items-start">
+          <NextSession item={item} />
+          <ClassAccessCard item={item} />
 
-          <div className="space-y-3.5">
-            <ClassAccessCard item={item} />
-            <RecentActivityCard items={item.recentActivity} />
-          </div>
+          <ResourcesCard item={item} />
+          <AnnouncementCard announcement={announcement} onPost={postAnnouncement} />
         </div>
       </div>
     </WorkspaceShell>
