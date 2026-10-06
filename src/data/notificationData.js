@@ -10,15 +10,6 @@ export const notificationSeed = {
       unread: true,
     },
     {
-      id: 't-assignment-submissions',
-      kind: 'assignment',
-      title: '3 submissions received for Normalization Practice',
-      detail: 'DBMS Tuition · 9 students are still pending.',
-      time: '34 min ago',
-      target: '/classes/dbms-tuition/assignments',
-      unread: true,
-    },
-    {
       id: 't-resource-update',
       kind: 'resource',
       title: 'DBMS Notes was used in today’s live class',
@@ -46,16 +37,6 @@ export const notificationSeed = {
       detail: 'Suresh Adhikari started the class on Normalization.',
       time: '12 min ago',
       target: '/student/classes/dbms-tuition/join',
-      unread: true,
-    },
-    {
-      id: 's-assignment',
-      classId: 'dbms-tuition',
-      kind: 'assignment',
-      title: 'Normalization Practice is due tomorrow',
-      detail: 'DBMS Tuition · Due 8:00 PM.',
-      time: '38 min ago',
-      target: '/student/assignments/normalization-practice',
       unread: true,
     },
     {
