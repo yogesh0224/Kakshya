@@ -46,47 +46,69 @@ function TeachingSlide({ snapshot }) {
   return (
     <div className="aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#E1E6ED] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.09)]">
       <div className="flex h-full">
-        <div className="w-[8px] shrink-0 bg-[#E85D2A]" />
-        <div className="grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] p-7 sm:p-9">
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start">
-            <div>
-              <p className="ui-meta font-semibold uppercase tracking-[0.09em] text-[#C94F21]">{snapshot.eyebrow}</p>
-              <h2 className="mt-2 text-[26px] font-semibold tracking-[-0.04em] text-ink">{snapshot.title}</h2>
-              <p className="mt-2 max-w-[610px] ui-body-sm leading-6 text-[#475467]">{snapshot.body}</p>
+        <div className="w-[5px] shrink-0 bg-[#E85D2A] sm:w-[8px]" />
+
+        <div className="grid min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] p-3 sm:p-5 md:p-7 lg:p-9">
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(92px,34%)] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_190px] sm:gap-3 lg:grid-cols-[minmax(0,1fr)_240px] lg:gap-4">
+            <div className="min-w-0">
+              <p className="text-[8px] font-semibold uppercase leading-3 tracking-[0.08em] text-[#C94F21] sm:text-[10px] sm:leading-4 lg:text-[12px]">
+                {snapshot.eyebrow}
+              </p>
+              <h2 className="mt-1 line-clamp-2 text-[15px] font-semibold leading-[1.08] tracking-[-0.035em] text-ink sm:mt-1.5 sm:text-[20px] md:text-[23px] lg:mt-2 lg:text-[26px]">
+                {snapshot.title}
+              </h2>
+              <p className="mt-1 line-clamp-2 max-w-[610px] text-[8.5px] leading-[12px] text-[#475467] sm:mt-1.5 sm:text-[10.5px] sm:leading-[15px] md:text-[12px] md:leading-[18px] lg:mt-2 lg:text-[13px] lg:leading-6">
+                {snapshot.body}
+              </p>
             </div>
 
-            <div className="rounded-[10px] border border-[#E4E9F0] bg-[#F8FAFC] px-3.5 py-3">
-              <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">Key idea</p>
-              <p className="mt-1.5 ui-label leading-5 text-[#34415B]">
+            <div className="min-w-0 rounded-[6px] border border-[#E4E9F0] bg-[#F8FAFC] px-2 py-1.5 sm:rounded-[8px] sm:px-2.5 sm:py-2 lg:rounded-[10px] lg:px-3.5 lg:py-3">
+              <p className="text-[7.5px] font-semibold uppercase leading-3 tracking-[0.05em] text-muted sm:text-[9px] sm:leading-4 lg:text-[12px]">
+                Key idea
+              </p>
+              <p className="mt-0.5 line-clamp-3 text-[8px] leading-[11px] text-[#34415B] sm:mt-1 sm:text-[10px] sm:leading-[14px] lg:mt-1.5 lg:text-[13px] lg:leading-5">
                 Remove partial dependency by separating attributes into the relation they fully depend on.
               </p>
             </div>
           </div>
 
-          <div className="mt-5 grid min-h-0 grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] items-stretch gap-3">
-            <div className="flex min-h-0 flex-col justify-center rounded-[11px] border border-[#F0D4CE] bg-[#FFF8F6] p-4 sm:p-5">
-              <p className="ui-meta font-semibold uppercase tracking-[0.06em] text-danger">Before</p>
-              <p className="mt-3 text-[15px] font-medium leading-6 text-[#34415B]">{snapshot.before}</p>
-              <p className="mt-auto pt-4 ui-meta leading-5 text-[#7A514A]">
+          <div className="mt-2 grid min-h-0 grid-cols-[minmax(0,1fr)_20px_minmax(0,1fr)] items-stretch gap-1.5 sm:mt-3 sm:grid-cols-[minmax(0,1fr)_28px_minmax(0,1fr)] sm:gap-2 md:mt-4 md:grid-cols-[minmax(0,1fr)_34px_minmax(0,1fr)] lg:mt-5 lg:grid-cols-[minmax(0,1fr)_38px_minmax(0,1fr)] lg:gap-3">
+            <div className="flex min-h-0 min-w-0 flex-col justify-center overflow-hidden rounded-[7px] border border-[#F0D4CE] bg-[#FFF8F6] p-2 sm:rounded-[9px] sm:p-3 lg:rounded-[11px] lg:p-5">
+              <p className="text-[7.5px] font-semibold uppercase leading-3 tracking-[0.05em] text-danger sm:text-[9px] sm:leading-4 lg:text-[12px]">
+                Before
+              </p>
+              <p className="mt-1 break-words text-[8px] font-medium leading-[11px] text-[#34415B] sm:mt-1.5 sm:text-[10px] sm:leading-[14px] md:text-[11px] md:leading-4 lg:mt-3 lg:text-[15px] lg:leading-6">
+                {snapshot.before}
+              </p>
+              <p className="mt-auto hidden pt-2 text-[9px] leading-[13px] text-[#7A514A] md:block lg:pt-4 lg:text-[12px] lg:leading-5">
                 Student and course details repeat inside one combined relation.
               </p>
             </div>
 
             <div className="grid place-items-center">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#F2F4F7] text-[16px] text-[#667085]" aria-hidden="true">→</span>
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-[#F2F4F7] text-[10px] text-[#667085] sm:h-6 sm:w-6 sm:text-[12px] lg:h-8 lg:w-8 lg:text-[16px]" aria-hidden="true">
+                →
+              </span>
             </div>
 
-            <div className="flex min-h-0 flex-col justify-center rounded-[11px] border border-[#CAE6D8] bg-[#F5FBF8] p-4 sm:p-5">
-              <p className="ui-meta font-semibold uppercase tracking-[0.06em] text-success-strong">After</p>
-              <p className="mt-3 text-[15px] font-medium leading-6 text-[#34415B]">{snapshot.after}</p>
-              <p className="mt-auto pt-4 ui-meta leading-5 text-[#426A55]">
+            <div className="flex min-h-0 min-w-0 flex-col justify-center overflow-hidden rounded-[7px] border border-[#CAE6D8] bg-[#F5FBF8] p-2 sm:rounded-[9px] sm:p-3 lg:rounded-[11px] lg:p-5">
+              <p className="text-[7.5px] font-semibold uppercase leading-3 tracking-[0.05em] text-success-strong sm:text-[9px] sm:leading-4 lg:text-[12px]">
+                After
+              </p>
+              <p className="mt-1 break-words text-[8px] font-medium leading-[11px] text-[#34415B] sm:mt-1.5 sm:text-[10px] sm:leading-[14px] md:text-[11px] md:leading-4 lg:mt-3 lg:text-[15px] lg:leading-6">
+                {snapshot.after}
+              </p>
+              <p className="mt-auto hidden pt-2 text-[9px] leading-[13px] text-[#426A55] md:block lg:pt-4 lg:text-[12px] lg:leading-5">
                 Each relation now keeps attributes with the key they depend on.
               </p>
             </div>
           </div>
 
-          <div className="pt-4">
-            <SurfaceFooter snapshot={snapshot} label={'Slide ' + snapshot.page} />
+          <div className="pt-1.5 sm:pt-2 lg:pt-4">
+            <div className="flex items-center justify-between gap-2 border-t border-[#E8ECF2] pt-1.5 text-[7.5px] leading-3 text-muted sm:pt-2 sm:text-[9px] sm:leading-4 lg:pt-3 lg:text-[12px]">
+              <span className="truncate">{snapshot.resourceName}</span>
+              <span className="shrink-0 font-medium text-[#667085]">Slide {snapshot.page}</span>
+            </div>
           </div>
         </div>
       </div>
