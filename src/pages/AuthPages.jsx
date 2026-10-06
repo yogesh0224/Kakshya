@@ -192,8 +192,8 @@ export function AuthEntryPage() {
 export function AccountLoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [identifier, setIdentifier] = useState(demoCredentials.account.email)
-  const [password, setPassword] = useState(demoCredentials.account.password)
+  const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -216,7 +216,7 @@ export function AccountLoginPage() {
   return (
     <AuthShell
       title="Sign in to Kakshya"
-      subtitle="Your account follows you whether you are teaching, learning, or both."
+      subtitle="One account for every class you learn in or teach."
       backLabel="Back"
     >
       <form onSubmit={submit} className="auth-form-stagger space-y-5">
@@ -238,7 +238,14 @@ export function AccountLoginPage() {
           placeholder="Enter your password"
         />
 
-        <RememberRow forgotTo="/auth/forgot-password" />
+        <div className="flex justify-end">
+          <Link
+            to="/auth/forgot-password"
+            className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand hover:bg-brand-soft"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <ErrorMessage>{error}</ErrorMessage>
 
         <PrimaryButton disabled={busy || !identifier.trim() || !password}>
@@ -262,6 +269,7 @@ export function AccountLoginPage() {
 
 export function AccountRegisterPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -285,14 +293,14 @@ export function AccountRegisterPage() {
         setError(result.error)
         return
       }
-      navigate('/app', { replace: true })
+      navigate(location.state?.from || '/app', { replace: true })
     }, 220)
   }
 
   return (
     <AuthShell
       title="Create your Kakshya account"
-      subtitle="Create classes, join classes, or do both from the same account."
+      subtitle="Use one account for learning now and teaching whenever access is enabled."
       backTo="/auth/login"
       backLabel="Back"
     >
@@ -528,85 +536,74 @@ export function StudentLoginPage() {
 }
 
 export function ForgotPasswordPage() {
-  const [params] = useSearchParams()
-  const role = params.get('role') === 'student' ? 'student' : 'teacher'
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
 
   function submit(event) {
     event.preventDefault()
-    requestPasswordReset({ role, email })
+    requestPasswordReset({ email })
     setSent(true)
-  }
-
-  if (role === 'student') {
-    return (
-      <AuthShell
-        role="student"
-        title="Forgot your password?"
-        subtitle="Student access is managed by your teacher."
-        backTo="/auth/student/login"
-        backLabel="Back"
-      >
-        <div className="auth-state-enter rounded-[12px] border border-brand/15 bg-[#F5F8FF] p-4 text-center">
-          <KeyRound size={22} strokeWidth={1.8} className="mx-auto text-brand" aria-hidden="true" />
-          <p className="mt-3 text-[15px] font-semibold text-ink">Ask your teacher to reset it</p>
-          <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-5 text-muted">
-            Your teacher can create a new temporary password from the Students page and share it with you privately.
-          </p>
-        </div>
-
-        <Link
-          to="/auth/student/login"
-          className="auth-secondary focus-ring mt-4 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
-        >
-          Back to student sign in
-        </Link>
-      </AuthShell>
-    )
   }
 
   return (
     <AuthShell
-      role={role}
-      title="Forgot your password?"
-      subtitle="Enter your email and we’ll send you a link to reset your password."
-      backTo="/auth/teacher/login"
-      backLabel="Back"
+      title={sent ? 'Reset request received' : 'Reset your password'}
+      subtitle={
+        sent
+          ? 'If this email matches a Kakshya account, the reset flow is ready.'
+          : 'Enter the email connected to your Kakshya account.'
+      }
+      backTo="/auth/login"
+      backLabel="Back to sign in"
     >
       {sent ? (
         <div className="auth-state-enter">
-          <div className="rounded-[10px] border border-brand/15 bg-[#F5F8FF] p-4">
-            <CheckCircle2 size={19} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-            <p className="mt-2.5 text-[15px] font-semibold text-ink">Check your email</p>
+          <div className="rounded-[11px] border border-brand/20 bg-brand-soft/45 p-4">
+            <CheckCircle2 size={20} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
+            <p className="mt-2.5 text-[15px] font-semibold text-ink">Check your reset request</p>
             <p className="mt-1.5 text-[13px] leading-5 text-muted">
-              If an account exists for that email, reset instructions are ready.
+              For security, Kakshya does not confirm whether an account exists for an email address.
             </p>
           </div>
 
           <Link
             to="/auth/reset-password"
-            className="focus-ring auth-primary mt-4 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand text-[15px] font-semibold text-white hover:bg-brand-strong"
+            className="auth-primary focus-ring mt-4 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand text-[15px] font-semibold text-white hover:bg-brand-strong"
           >
             Continue
             <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSent(false)
+              setEmail('')
+            }}
+            className="auth-secondary focus-ring mt-2.5 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-line bg-white text-[14px] font-semibold text-[#42516A] hover:bg-subtle"
+          >
+            Use a different email
+          </button>
         </div>
       ) : (
         <form onSubmit={submit} className="auth-form-stagger space-y-5">
-          <Field label="Email address" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
-          <PrimaryButton>Send reset link</PrimaryButton>
+          <Field
+            label="Email address"
+            icon={Mail}
+            type="email"
+            value={email}
+            onChange={setEmail}
+            autoComplete="email"
+            placeholder="you@example.com"
+          />
+
+          <div className="rounded-[10px] bg-[#F8FAFD] px-3.5 py-3 text-[12.5px] leading-5 text-muted">
+            If your account was created by a teacher and has no email, ask that teacher to reset your temporary password.
+          </div>
+
+          <PrimaryButton disabled={!email.trim()}>Continue</PrimaryButton>
         </form>
       )}
-
-      <p className="mt-6 text-center">
-        <Link
-          to="/auth/login"
-          className="focus-ring rounded-[6px] px-1 py-1 text-[13px] font-semibold text-brand hover:underline"
-        >
-          Back to sign in
-        </Link>
-      </p>
     </AuthShell>
   )
 }
@@ -644,8 +641,8 @@ export function ResetPasswordPage() {
   if (!pending) {
     return (
       <AuthShell
-        title="Reset link expired"
-        subtitle="Request a new password reset to continue."
+        title="Reset link unavailable"
+        subtitle="Start a new password reset request to continue."
         backTo="/auth/forgot-password"
         backLabel="Back"
       >
