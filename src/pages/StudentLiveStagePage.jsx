@@ -15,14 +15,10 @@ import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
   getLiveRoomState,
+  removeLiveParticipantSignal,
   subscribeToLiveRoomState,
   updateLiveParticipantSignal,
 } from '../lib/localLiveRoom'
-
-const teacherStage = {
-  resourceId: 'dbms-notes',
-  page: 14,
-}
 
 function PdfStage({ resource, page, overlay }) {
   return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
@@ -195,8 +191,12 @@ function StudentLiveStagePage() {
     return subscribeToLiveRoomState(classId, setRoomState)
   }, [classId])
 
+  const liveSessionId =
+    roomState?.status === 'live' ? roomState.liveSessionId || '' : ''
+
   useEffect(() => {
-    if (!session?.userId) return
+    if (!session?.userId || !liveSessionId) return () => undefined
+
     const initials = String(session.name || 'Student')
       .split(/\s+/)
       .filter(Boolean)
@@ -205,12 +205,22 @@ function StudentLiveStagePage() {
       .join('')
       .toUpperCase()
 
-    updateLiveParticipantSignal(classId, session.userId, {
-      name: session.name || 'Student',
-      initials,
-      handRaised,
-    })
-  }, [classId, session?.userId, session?.name, handRaised])
+    function publishPresence() {
+      updateLiveParticipantSignal(classId, session.userId, {
+        name: session.name || 'Student',
+        initials,
+        handRaised,
+      }, liveSessionId)
+    }
+
+    publishPresence()
+    const timer = window.setInterval(publishPresence, 15000)
+
+    return () => {
+      window.clearInterval(timer)
+      removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+    }
+  }, [classId, liveSessionId, session?.userId, session?.name, handRaised])
 
   useEffect(() => {
     if (!session?.userId) return
@@ -237,8 +247,14 @@ function StudentLiveStagePage() {
   }, [roomState?.participantSignals, roomState?.questions, session?.userId, handRaised])
 
   const fallbackResource = useMemo(
-    () => item.resources.find((resource) => resource.id === teacherStage.resourceId) || item.resources[0],
-    [item.resources],
+    () =>
+      item.resources[0] || {
+        id: 'live-resource',
+        name: roomState?.resource?.name || 'Live class material',
+        type: roomState?.resource?.kind || 'pdf',
+        total: roomState?.resource?.total || 1,
+      },
+    [item.resources, roomState?.resource],
   )
 
   const activeResource = useMemo(() => {
@@ -254,7 +270,7 @@ function StudentLiveStagePage() {
   }, [fallbackResource, item.resources, roomState?.resource])
 
   const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
-  const page = roomState?.status === 'live' ? roomState.page || 1 : teacherStage.page
+  const page = roomState?.status === 'live' ? roomState.page || 1 : 1
   const annotations = roomState?.status === 'live' ? roomState.annotations || [] : []
 
   function askQuestion() {
@@ -270,12 +286,43 @@ function StudentLiveStagePage() {
     }
 
     setQuestions((current) => [...current, question])
-    addLiveQuestion(classId, question)
+    addLiveQuestion(classId, question, liveSessionId)
     setQuestionText('')
   }
 
   function toggleHand() {
+    if (!liveSessionId) return
     setHandRaised((value) => !value)
+  }
+
+  function leaveClass() {
+    if (session?.userId && liveSessionId) {
+      removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+    }
+    navigate('/student/classes/' + item.id)
+  }
+
+  if (roomState?.status !== 'live' || !liveSessionId) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#F4F7FB] px-4">
+        <section className="w-full max-w-[460px] rounded-panel border border-line bg-white p-5 text-center shadow-panel">
+          <p className="ui-label text-muted">{roomState?.status === 'ended' ? 'Class finished' : 'Live class'}</p>
+          <h1 className="mt-1 ui-section-title text-ink">
+            {roomState?.status === 'ended' ? 'This live class has ended.' : 'The teacher is not live yet.'}
+          </h1>
+          <p className="mt-2 ui-body-sm text-muted">
+            Return to the class page and join again when an active live room is available.
+          </p>
+          <button
+            type="button"
+            onClick={leaveClass}
+            className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
+          >
+            Back to class
+          </button>
+        </section>
+      </div>
+    )
   }
 
   const stageTitle =
@@ -415,24 +462,6 @@ function StudentLiveStagePage() {
         </div>
       </div>
 
-      {roomState?.status === 'ended' ? (
-        <div className="live-overlay-enter fixed inset-0 z-40 grid place-items-center bg-[#0B1220]/80 px-4 backdrop-blur-sm">
-          <div className="live-sheet-enter w-full max-w-[420px] rounded-[16px] border border-white/10 bg-[#101828] p-5 text-center text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#6CE9A6]">Class ended</p>
-            <h2 className="mt-2 text-[20px] font-semibold">The live session has finished.</h2>
-            <p className="mt-1 text-[12px] leading-5 text-[#98A2B3]">
-              The annotations and whiteboards from this session are being saved to Class Memory.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate('/student/classes/' + item.id)}
-              className="ui-control ui-control-md ui-button focus-ring mt-5 w-full border-brand bg-brand text-white hover:bg-brand-strong"
-            >
-              Return to class
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       <QuestionSheet
         open={questionsOpen}
