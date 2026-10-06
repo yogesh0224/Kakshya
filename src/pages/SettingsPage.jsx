@@ -2,17 +2,16 @@ import { useMemo, useState } from 'react'
 import {
   BellRing,
   Check,
-  CircleAlert,
   Download,
   Eye,
   Languages,
   Mic,
   MonitorSmartphone,
-  Save,
   ShieldCheck,
   Video,
 } from 'lucide-react'
 import SettingsShell from '../components/SettingsShell'
+import { updateCurrentAccountProfile } from '../lib/localAuth'
 import { formatLocalePreview, useLocale } from '../lib/localization'
 import {
   getLocaleSettings,
@@ -30,35 +29,58 @@ function Toggle({ checked, onChange, label }) {
       onClick={() => onChange(!checked)}
       aria-pressed={checked}
       aria-label={label}
-      className={'focus-ring relative h-7 w-12 shrink-0 rounded-full transition-colors ' + (checked ? 'bg-success' : 'bg-[#D0D5DD]')}
+      className={'focus-ring relative h-10 w-14 shrink-0 rounded-full transition-colors ' + (checked ? 'bg-success' : 'bg-[#D0D5DD]')}
     >
-      <span className={'absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ' + (checked ? 'left-6' : 'left-1')} />
+      <span className={'absolute top-2 h-6 w-6 rounded-full bg-white shadow-sm transition-all ' + (checked ? 'left-7' : 'left-1')} />
     </button>
   )
 }
 
-function SettingRow({ icon: Icon, title, detail, control }) {
+function SaveBanner({ message, error = false }) {
+  if (!message) return null
+
   return (
-    <div className="flex min-h-[64px] items-center gap-3 border-b border-line py-3 last:border-b-0">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-        <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-semibold text-ink">{title}</p>
-        <p className="mt-0.5 text-[12px] leading-[14px] text-muted">{detail}</p>
-      </div>
-      {control}
+    <div
+      role="status"
+      className={
+        'mb-3 flex items-center gap-2 rounded-control border px-3 py-2.5 ui-meta font-medium ' +
+        (error
+          ? 'border-danger/20 bg-danger-soft text-danger'
+          : 'border-success/20 bg-success-soft text-success-strong')
+      }
+    >
+      <Check size={14} strokeWidth={2} aria-hidden="true" />
+      {message}
     </div>
   )
 }
 
-function SaveBanner({ message }) {
-  if (!message) return null
+function PreferenceRow({ title, detail, checked, onChange }) {
   return (
-    <div role="status" className="mb-3 flex items-center gap-2 rounded-control border border-success/20 bg-success-soft px-3 py-2.5 text-[12px] font-medium text-success-strong">
-      <Check size={14} strokeWidth={2} aria-hidden="true" />
-      {message}
+    <div className="flex min-h-[70px] items-center gap-4 border-b border-line py-3 last:border-b-0">
+      <div className="min-w-0 flex-1">
+        <p className="ui-label text-ink">{title}</p>
+        <p className="mt-0.5 ui-meta text-muted">{detail}</p>
+      </div>
+      <Toggle checked={checked} onChange={onChange} label={title} />
     </div>
+  )
+}
+
+function PreferenceGroup({ icon: Icon, title, detail, children }) {
+  return (
+    <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+      <div className="flex items-start gap-3 border-b border-line px-4 py-3.5">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
+          <Icon size={16.5} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="ui-panel-title text-ink">{title}</h2>
+          <p className="mt-0.5 ui-meta text-muted">{detail}</p>
+        </div>
+      </div>
+      <div className="px-4">{children}</div>
+    </section>
   )
 }
 
@@ -70,10 +92,36 @@ function ProfileSettings({ role }) {
   const [phone, setPhone] = useState(initial.phone)
   const [institution, setInstitution] = useState(initial.institution)
   const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
 
   function save(event) {
     event.preventDefault()
-    if (!name.trim()) return
+    setMessage('')
+    setError('')
+
+    if (!name.trim()) {
+      setError('Enter your name before saving.')
+      return
+    }
+
+    if (role === 'account') {
+      const result = updateCurrentAccountProfile({
+        name: name.trim(),
+        email: email.trim(),
+      })
+
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+
+      saveProfile('account', {
+        phone: phone.trim(),
+        institution: institution.trim(),
+      })
+      setMessage('Profile saved.')
+      return
+    }
 
     saveProfile(role, {
       name: name.trim(),
@@ -81,108 +129,91 @@ function ProfileSettings({ role }) {
       phone: phone.trim(),
       institution: institution.trim(),
     })
-    setMessage('Profile changes saved on this device.')
+    setMessage('Profile saved.')
   }
 
   return (
     <form onSubmit={save}>
-      <SaveBanner message={message} />
+      <SaveBanner message={error || message} error={Boolean(error)} />
 
-      <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
+      <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
         <div>
-          <h2 className="text-[14px] font-semibold text-ink">{t('settings.profile')}</h2>
-          <p className="mt-1 text-[12px] leading-[15px] text-muted">
-            {role === 'account'
-              ? 'This is the identity attached to your Kakshya account across the classes you join or teach.'
-              : role === 'student'
-                ? 'Your class identity does not depend on having an email address.'
-                : 'Keep the identity students see in classes and live sessions up to date.'}
+          <h2 className="ui-panel-title text-ink">{t('settings.profile')}</h2>
+          <p className="mt-1 ui-body-sm text-muted">
+            The name and contact details connected to your Kakshya account.
           </p>
         </div>
 
-        <div className="mt-4 grid gap-3">
-          <div>
-            <label htmlFor={role + '-profile-name'} className="mb-1.5 block text-[12.5px] font-semibold text-ink">Name</label>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="block sm:col-span-2">
+            <span className="ui-field-label">Name *</span>
             <input
-              id={role + '-profile-name'}
               value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none"
+              onChange={(event) => {
+                setName(event.target.value)
+                if (error) setError('')
+              }}
+              className="ui-control ui-control-md focus-ring w-full"
               required
             />
-          </div>
+          </label>
 
-          <div>
-            <label htmlFor={role + '-profile-email'} className="mb-1.5 block text-[12.5px] font-semibold text-ink">
-              Email <span className="font-normal text-muted">{role === 'student' || role === 'account' ? '(optional for provisioned accounts)' : ''}</span>
-            </label>
+          <label className="block sm:col-span-2">
+            <span className="ui-field-label">Email</span>
             <input
-              id={role + '-profile-email'}
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder={role === 'student' || role === 'account' ? 'Optional contact email' : 'you@example.com'}
-              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
+              onChange={(event) => {
+                setEmail(event.target.value)
+                if (error) setError('')
+              }}
+              placeholder="Optional for managed learner accounts"
+              className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
             />
-          </div>
+            <span className="ui-field-help">If present, this is also a sign-in identifier.</span>
+          </label>
 
-          <div>
-            <label htmlFor={role + '-profile-phone'} className="mb-1.5 block text-[12.5px] font-semibold text-ink">Phone <span className="font-normal text-muted">(optional)</span></label>
+          <label className="block">
+            <span className="ui-field-label">Phone</span>
             <input
-              id={role + '-profile-phone'}
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
-              placeholder="e.g. +977 98XXXXXXXX"
-              className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
+              placeholder="Optional"
+              className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
             />
-          </div>
+          </label>
 
-          {role === 'teacher' ? (
-            <div>
-              <label htmlFor="teacher-profile-institution" className="mb-1.5 block text-[12.5px] font-semibold text-ink">Institution <span className="font-normal text-muted">(optional)</span></label>
-              <input
-                id="teacher-profile-institution"
-                value={institution}
-                onChange={(event) => setInstitution(event.target.value)}
-                placeholder="College, tuition center or leave blank"
-                className="focus-ring h-10 w-full rounded-control border border-line px-3 text-[12px] outline-none placeholder:text-muted"
-              />
-            </div>
-          ) : null}
+          <label className="block">
+            <span className="ui-field-label">Institution</span>
+            <input
+              value={institution}
+              onChange={(event) => setInstitution(event.target.value)}
+              placeholder="Optional"
+              className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
+            />
+          </label>
         </div>
 
-        <button
-          type="submit"
-          disabled={!name.trim()}
-          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-[#E4E7EC] disabled:text-muted"
-        >
-          <Save size={14} strokeWidth={1.9} aria-hidden="true" />
-          {t('settings.saveChanges')}
-        </button>
+        <div className="mt-5 flex justify-end border-t border-line pt-4">
+          <button
+            type="submit"
+            disabled={!name.trim()}
+            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted"
+          >
+            {t('settings.saveChanges')}
+          </button>
+        </div>
       </section>
 
-      <section className="mt-3 rounded-panel border border-line bg-surface p-4 shadow-panel">
+      <section className="mt-4 rounded-panel border border-line bg-surface p-4 shadow-panel">
         <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-attention-soft text-attention">
-            <ShieldCheck size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-success-soft text-success">
+            <ShieldCheck size={16.5} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-[12.5px] font-semibold text-ink">Account & session</h2>
-            <p className="mt-1 text-[12px] leading-[14px] text-muted">You’re signed in on this browser.</p>
-
-            {email ? (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-attention-soft px-2 py-1 text-[12px] font-semibold text-attention-strong">
-                <CircleAlert size={11.5} strokeWidth={1.8} aria-hidden="true" />
-                Email verification required
-              </div>
-            ) : role === 'student' ? (
-              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2 py-1 text-[12px] font-semibold text-brand">
-                Email not required for class access
-              </div>
-            ) : null}
-
-            <p className="mt-3 text-[12px] leading-[14px] text-muted">
-              Password changes, session revocation and account deletion are not available during the current pilot.
+            <h2 className="ui-panel-title text-ink">Sign-in & security</h2>
+            <p className="mt-1 ui-body-sm text-muted">
+              You’re signed in on this browser. Use the account menu to sign out when you’re finished on a shared device.
             </p>
           </div>
         </div>
@@ -192,109 +223,91 @@ function ProfileSettings({ role }) {
 }
 
 function PreferencesSettings({ role }) {
-  const { t } = useLocale(role)
   const initial = useMemo(() => getPreferences(role), [role])
   const [preferences, setPreferences] = useState(initial)
-  const [message, setMessage] = useState('')
 
   function patch(group, key, value) {
-    setPreferences((current) => ({
-      ...current,
-      [group]: {
-        ...current[group],
-        [key]: value,
-      },
-    }))
-  }
-
-  function save() {
-    savePreferences(role, preferences)
-    setMessage('Preferences saved and applied.')
+    setPreferences((current) => {
+      const next = {
+        ...current,
+        [group]: {
+          ...current[group],
+          [key]: value,
+        },
+      }
+      savePreferences(role, next)
+      return next
+    })
   }
 
   return (
-    <div>
-      <SaveBanner message={message} />
+    <div className="space-y-4">
+      <div className="rounded-control border border-success/20 bg-success-soft/55 px-3 py-2.5 ui-meta text-success-strong">
+        Changes save automatically.
+      </div>
 
-      <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-        <h2 className="text-[14px] font-semibold text-ink">{t('settings.preferences')}</h2>
-        <p className="mt-1 text-[12px] leading-[15px] text-muted">Defaults are grouped by what they change in your teaching or learning flow.</p>
+      <PreferenceGroup
+        icon={BellRing}
+        title="Notifications"
+        detail="Choose which class updates should reach your account."
+      >
+        <PreferenceRow
+          title="Class reminders"
+          detail="Upcoming classes and live-session reminders."
+          checked={preferences.notifications.classReminders}
+          onChange={(value) => patch('notifications', 'classReminders', value)}
+        />
+        <PreferenceRow
+          title="Resource updates"
+          detail="New or updated material shared by your classes."
+          checked={preferences.notifications.resourceUpdates}
+          onChange={(value) => patch('notifications', 'resourceUpdates', value)}
+        />
+      </PreferenceGroup>
 
-        <div className="mt-4">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Stay informed</p>
-          <div className="mt-1">
-            <SettingRow
-              icon={BellRing}
-              title="Class reminders"
-              detail="Show reminders for upcoming and live classes."
-              control={<Toggle checked={preferences.notifications.classReminders} onChange={(value) => patch('notifications', 'classReminders', value)} label="Class reminders" />}
-            />
-            <SettingRow
-              icon={BellRing}
-              title="Assignment updates"
-              detail={role === 'teacher' ? 'Notify when submissions arrive or due dates need attention.' : 'Notify when assignments are created, changed or nearly due.'}
-              control={<Toggle checked={preferences.notifications.assignmentUpdates} onChange={(value) => patch('notifications', 'assignmentUpdates', value)} label="Assignment updates" />}
-            />
-            <SettingRow
-              icon={BellRing}
-              title="Resource updates"
-              detail="Notify when shared teaching material changes."
-              control={<Toggle checked={preferences.notifications.resourceUpdates} onChange={(value) => patch('notifications', 'resourceUpdates', value)} label="Resource updates" />}
-            />
-          </div>
-        </div>
+      <PreferenceGroup
+        icon={Video}
+        title="Live class defaults"
+        detail="Starting choices for preflight. You can still change them before joining."
+      >
+        <PreferenceRow
+          title="Microphone on"
+          detail="Begin preflight with your microphone enabled."
+          checked={preferences.live.microphoneOn}
+          onChange={(value) => patch('live', 'microphoneOn', value)}
+        />
+        <PreferenceRow
+          title="Camera on"
+          detail="Begin preflight with camera enabled. Camera remains optional."
+          checked={preferences.live.cameraOn}
+          onChange={(value) => patch('live', 'cameraOn', value)}
+        />
+        <PreferenceRow
+          title="Automatic low-bandwidth mode"
+          detail="Reduce video quality before audio or teaching material."
+          checked={preferences.live.lowBandwidthAuto}
+          onChange={(value) => patch('live', 'lowBandwidthAuto', value)}
+        />
+      </PreferenceGroup>
 
-        <div className="mt-5">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">{role === 'teacher' ? 'Start teaching' : 'Join live class'}</p>
-          <div className="mt-1">
-            <SettingRow
-              icon={Mic}
-              title="Microphone on by default"
-              detail="You can always change this in preflight before joining."
-              control={<Toggle checked={preferences.live.microphoneOn} onChange={(value) => patch('live', 'microphoneOn', value)} label="Microphone on by default" />}
-            />
-            <SettingRow
-              icon={Video}
-              title="Camera on by default"
-              detail={role === 'student' ? 'Camera remains optional in live classes.' : 'Video stays secondary to teaching material.'}
-              control={<Toggle checked={preferences.live.cameraOn} onChange={(value) => patch('live', 'cameraOn', value)} label="Camera on by default" />}
-            />
-            <SettingRow
-              icon={MonitorSmartphone}
-              title="Automatic low-bandwidth mode"
-              detail="Reduce video quality first while keeping audio and teaching material usable."
-              control={<Toggle checked={preferences.live.lowBandwidthAuto} onChange={(value) => patch('live', 'lowBandwidthAuto', value)} label="Automatic low-bandwidth mode" />}
-            />
-          </div>
-        </div>
-
-        <div className="mt-5">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Downloads & accessibility</p>
-          <div className="mt-1">
-            <SettingRow
-              icon={Download}
-              title="Ask before updating offline files"
-              detail="Avoid unexpected data use when a newer resource version is available."
-              control={<Toggle checked={preferences.downloads.askBeforeUpdates} onChange={(value) => patch('downloads', 'askBeforeUpdates', value)} label="Ask before updating offline files" />}
-            />
-            <SettingRow
-              icon={Eye}
-              title="Reduce motion"
-              detail="Remove most movement and keep state changes immediate."
-              control={<Toggle checked={preferences.accessibility.reducedMotion} onChange={(value) => patch('accessibility', 'reducedMotion', value)} label="Reduce motion" />}
-            />
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={save}
-          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
-        >
-          <Save size={14} strokeWidth={1.9} aria-hidden="true" />
-          {t('settings.savePreferences')}
-        </button>
-      </section>
+      <PreferenceGroup
+        icon={Download}
+        title="Data & accessibility"
+        detail="Control offline updates and interface movement."
+      >
+        <PreferenceRow
+          title="Ask before updating offline files"
+          detail="Avoid unexpected data use when a newer resource is available."
+          checked={preferences.downloads.askBeforeUpdates}
+          onChange={(value) => patch('downloads', 'askBeforeUpdates', value)}
+        />
+        <PreferenceRow
+          title="Reduce motion"
+          detail="Keep state changes immediate and remove most interface movement."
+          checked={preferences.accessibility.reducedMotion}
+          onChange={(value) => patch('accessibility', 'reducedMotion', value)}
+        />
+      </PreferenceGroup>
     </div>
   )
 }
@@ -308,31 +321,34 @@ function LanguageSettings({ role }) {
 
   function patch(key, value) {
     setLocale((current) => ({ ...current, [key]: value }))
+    setMessage('')
   }
 
   function apply() {
     saveLocaleSettings(role, locale)
-    setMessage(locale.language === 'ne' ? 'भाषा र क्षेत्रीय ढाँचा लागू गरियो।' : 'Language and locale preferences applied.')
+    setMessage(locale.language === 'ne' ? 'भाषा र क्षेत्रीय ढाँचा लागू गरियो।' : 'Language preferences applied.')
   }
 
   return (
     <div className={locale.language === 'ne' ? 'font-devanagari' : ''}>
       <SaveBanner message={message} />
 
-      <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
+      <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
         <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-            <Languages size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
+            <Languages size={16.5} strokeWidth={1.8} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-[14px] font-semibold text-ink">{t('settings.language')}</h2>
-            <p className="mt-1 text-[12px] leading-[15px] text-muted">Choose interface language and how dates, times and numerals should appear.</p>
+            <h2 className="ui-panel-title text-ink">{t('settings.language')}</h2>
+            <p className="mt-1 ui-body-sm text-muted">
+              Choose the interface language and how times and numerals appear.
+            </p>
           </div>
         </div>
 
-        <fieldset className="mt-4">
-          <legend className="text-[12.5px] font-semibold text-ink">Interface language</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+        <fieldset className="mt-5">
+          <legend className="ui-field-label">Interface language</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
             {[
               ['en', 'English', 'English interface'],
               ['ne', 'नेपाली', 'नेपाली इन्टरफेस'],
@@ -343,75 +359,75 @@ function LanguageSettings({ role }) {
                 onClick={() => patch('language', id)}
                 aria-pressed={locale.language === id}
                 className={
-                  'focus-ring rounded-row border p-3 text-left ' +
-                  (locale.language === id ? 'border-brand bg-brand-soft' : 'border-line hover:bg-subtle')
+                  'focus-ring rounded-row border p-3.5 text-left transition-colors ' +
+                  (locale.language === id
+                    ? 'border-brand bg-brand-soft'
+                    : 'border-line bg-white hover:bg-subtle')
                 }
               >
-                <span className="block text-[12.5px] font-semibold text-ink">{title}</span>
-                <span className="mt-0.5 block text-[12px] text-muted">{detail}</span>
+                <span className="block ui-label text-ink">{title}</span>
+                <span className="mt-0.5 block ui-meta text-muted">{detail}</span>
               </button>
             ))}
           </div>
         </fieldset>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor={role + '-time-format'} className="mb-1.5 block text-[12.5px] font-semibold text-ink">Time format</label>
+          <label className="block">
+            <span className="ui-field-label">Time format</span>
             <select
-              id={role + '-time-format'}
               value={locale.timeFormat}
               onChange={(event) => patch('timeFormat', event.target.value)}
-              className="focus-ring h-10 w-full rounded-control border border-line bg-surface px-3 text-[12.5px] text-ink outline-none"
+              className="ui-control ui-control-md focus-ring w-full"
             >
               <option value="12">12-hour · 6:00 PM</option>
               <option value="24">24-hour · 18:00</option>
             </select>
-          </div>
+          </label>
 
-          <div>
-            <label htmlFor={role + '-numerals'} className="mb-1.5 block text-[12.5px] font-semibold text-ink">Numerals</label>
+          <label className="block">
+            <span className="ui-field-label">Numerals</span>
             <select
-              id={role + '-numerals'}
               value={locale.numerals}
               onChange={(event) => patch('numerals', event.target.value)}
-              className="focus-ring h-10 w-full rounded-control border border-line bg-surface px-3 text-[12.5px] text-ink outline-none"
+              className="ui-control ui-control-md focus-ring w-full"
             >
               <option value="latin">Latin · 123</option>
               <option value="deva">Devanagari · १२३</option>
             </select>
-          </div>
+          </label>
         </div>
 
-        <div className="mt-4 rounded-row border border-line bg-[#F8FAFD] p-3">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">Preview</p>
+        <div className="mt-5 rounded-row border border-line bg-[#F8FAFD] p-3.5">
+          <p className="ui-label text-muted">Preview</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            <div className="rounded-control bg-surface p-2.5">
-              <p className="text-[12px] text-muted">Date</p>
-              <p className="mt-1 text-[12.5px] font-semibold text-ink">{preview.date}</p>
-            </div>
-            <div className="rounded-control bg-surface p-2.5">
-              <p className="text-[12px] text-muted">Class time</p>
-              <p className="mt-1 text-[12.5px] font-semibold text-ink">{preview.time}</p>
-            </div>
-            <div className="rounded-control bg-surface p-2.5">
-              <p className="text-[12px] text-muted">Students</p>
-              <p className="mt-1 text-[12.5px] font-semibold text-ink">{preview.students}</p>
-            </div>
+            {[
+              ['Date', preview.date],
+              ['Class time', preview.time],
+              ['Students', preview.students],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-control bg-surface p-3">
+                <p className="ui-meta text-muted">{label}</p>
+                <p className="mt-1 ui-label text-ink">{value}</p>
+              </div>
+            ))}
           </div>
         </div>
 
-        <p className="mt-3 text-[12px] leading-[14px] text-muted">
-          Class codes and verification codes keep unambiguous Latin characters. Bikram Sambat display is not enabled until the product calendar requirement is validated.
+        <p className="mt-3 ui-meta text-muted">
+          Class codes and verification codes remain in Latin characters for clarity.
         </p>
 
-        <button
-          type="button"
-          onClick={apply}
-          className="focus-ring mt-4 inline-flex h-10 items-center gap-2 rounded-control bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong"
-        >
-          <Check size={14} strokeWidth={2} aria-hidden="true" />
-          {t('settings.applyLanguage')}
-        </button>
+        <div className="mt-5 flex justify-end border-t border-line pt-4">
+          <button
+            type="button"
+            onClick={apply}
+            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+          >
+            <Check size={14} strokeWidth={2} aria-hidden="true" />
+            {t('settings.applyLanguage')}
+          </button>
+        </div>
       </section>
     </div>
   )
