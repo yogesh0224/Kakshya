@@ -35,14 +35,21 @@
   --ui-surface: #ffffff;
   --ui-subtle: #f8fafd;
 
+  --ui-text-micro: 11.5px;
   --ui-text-caption: 12px;
   --ui-text-meta: 12px;
+  --ui-text-label: 13px;
   --ui-text-sm: 13px;
   --ui-text-body: 14px;
   --ui-text-body-lg: 16px;
   --ui-text-panel: 17px;
   --ui-text-section: 20px;
   --ui-text-page: 30px;
+  --ui-line-micro: 16px;
+  --ui-line-caption: 16px;
+  --ui-line-label: 18px;
+  --ui-line-body: 20px;
+  --ui-line-body-lg: 24px;
 
   --ui-control-sm: 36px;
   --ui-control-md: 40px;
@@ -533,10 +540,22 @@ html[data-reduced-motion='true'] *::after {
   padding-bottom: var(--ui-page-bottom);
 }
 
+.ui-micro {
+  font-size: var(--ui-text-micro);
+  line-height: var(--ui-line-micro);
+  font-weight: 500;
+}
+
 .ui-caption,
 .ui-meta {
   font-size: var(--ui-text-meta);
-  line-height: 1.5;
+  line-height: var(--ui-line-caption);
+}
+
+.ui-label {
+  font-size: var(--ui-text-label);
+  line-height: var(--ui-line-label);
+  font-weight: 600;
 }
 
 .ui-body-sm {
@@ -546,12 +565,12 @@ html[data-reduced-motion='true'] *::after {
 
 .ui-body {
   font-size: var(--ui-text-body);
-  line-height: 1.55;
+  line-height: var(--ui-line-body);
 }
 
 .ui-body-lg {
   font-size: var(--ui-text-body-lg);
-  line-height: 1.5;
+  line-height: var(--ui-line-body-lg);
 }
 
 .ui-panel-title {
@@ -608,6 +627,31 @@ html[data-reduced-motion='true'] *::after {
   opacity: 0.52;
 }
 
+.ui-field-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--ui-ink);
+  font-size: var(--ui-text-label);
+  line-height: var(--ui-line-label);
+  font-weight: 600;
+}
+
+.ui-field-help,
+.ui-field-error {
+  margin-top: 6px;
+  font-size: var(--ui-text-meta);
+  line-height: var(--ui-line-caption);
+}
+
+.ui-field-help {
+  color: var(--ui-muted);
+}
+
+.ui-field-error {
+  color: #d92d20;
+  font-weight: 500;
+}
+
 .ui-control-sm {
   min-height: var(--ui-control-sm);
   padding-inline: var(--ui-control-pad-sm);
@@ -641,6 +685,11 @@ html[data-reduced-motion='true'] *::after {
   padding: 0;
 }
 
+.ui-button:active:not(:disabled),
+.ui-icon-button:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
 textarea.ui-control {
   padding-block: 10px;
   line-height: 1.5;
@@ -654,6 +703,21 @@ textarea.ui-control {
     box-shadow var(--ui-motion-fast) ease,
     opacity var(--ui-motion-fast) ease,
     transform var(--ui-motion-fast) var(--ui-ease-out);
+}
+
+@media (pointer: coarse) {
+  .ui-control,
+  .ui-control-sm,
+  .ui-control-md,
+  .ui-button,
+  .ui-icon-button {
+    min-height: 44px;
+  }
+
+  .ui-icon-button {
+    width: 44px;
+    min-width: 44px;
+  }
 }
 
 @media (min-width: 640px) {
