@@ -57,6 +57,23 @@ function momentTitle(entry) {
     : entry.resourceName || 'Class material'
 }
 
+function isDefaultBoardName(value) {
+  return /^whiteboard(?:\s*\d+)?$/i.test(String(value || '').trim())
+}
+
+function contextualBoardLabel(entry, previous) {
+  const explicit = String(entry?.boardName || '').trim()
+
+  if (explicit && !isDefaultBoardName(explicit)) return explicit
+  if (previous?.kind === 'resource') return 'Board after ' + resourcePositionLabel(previous)
+  return explicit || 'Whiteboard'
+}
+
+function lessonPathLabel(entry) {
+  if (entry.kind === 'whiteboard') return 'Whiteboard'
+  return resourcePositionLabel(entry)
+}
+
 function ClassMemoryPage() {
   const { classId, sessionId } = useParams()
   const classItem = getStudentClass(classId)
@@ -189,11 +206,8 @@ function ClassMemoryPage() {
                       }>
                         {index + 1}
                       </span>
-                      <span className="max-w-[210px] truncate ui-label font-semibold">
-                        {momentTitle(entry)}
-                      </span>
-                      <span className="ui-meta text-muted">
-                        {entry.kind === 'whiteboard' ? 'Board' : resourcePositionLabel(entry)}
+                      <span className="ui-label font-semibold">
+                        {lessonPathLabel(entry)}
                       </span>
                     </a>
                   )
@@ -222,7 +236,7 @@ function ClassMemoryPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-ink">
-                              {entry.boardName || board?.name || 'Whiteboard'}
+                              {contextualBoardLabel(entry, previous)}
                             </h2>
                             <span className="rounded-full bg-[#F1EFFD] px-2 py-0.5 ui-meta font-semibold text-secondary">
                               Board explanation
@@ -332,21 +346,24 @@ function ClassMemoryPage() {
         )}
 
         {(adjacent.newer || adjacent.older) ? (
-          <nav className="mx-auto mt-8 flex max-w-[1080px] items-stretch justify-between gap-3 border-t border-line pt-5" aria-label="Class days">
+          <nav
+            className="mx-auto mt-8 flex max-w-[1080px] items-center justify-between gap-4 border-t border-line pt-4"
+            aria-label="Class days"
+          >
             {adjacent.older ? (
               <Link
                 to={'/student/classes/' + classItem.id + '/memory/' + adjacent.older.id}
-                className="focus-ring group min-w-0 flex-1 rounded-[10px] border border-line bg-white px-3.5 py-3 hover:border-brand/20 hover:bg-subtle sm:max-w-[360px]"
+                className="focus-ring group min-w-0 rounded-[7px] py-1 text-left"
               >
-                <span className="flex items-center gap-1.5 ui-meta font-semibold text-muted">
+                <span className="flex items-center gap-1.5 ui-meta font-semibold text-muted group-hover:text-brand">
                   <ArrowLeft size={13.5} strokeWidth={1.8} />
                   Previous class
                 </span>
-                <span className="mt-1 block truncate ui-label font-semibold text-ink group-hover:text-brand">
+                <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
                   {getMemoryDisplayTitle(adjacent.older, classItem.subject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
-                  {formatSessionDate(adjacent.older.endedAt)} · {formatSessionTime(adjacent.older.endedAt)}
+                  {formatSessionDate(adjacent.older.endedAt)}
                 </span>
               </Link>
             ) : <span />}
@@ -354,17 +371,17 @@ function ClassMemoryPage() {
             {adjacent.newer ? (
               <Link
                 to={'/student/classes/' + classItem.id + '/memory/' + adjacent.newer.id}
-                className="focus-ring group min-w-0 flex-1 rounded-[10px] border border-line bg-white px-3.5 py-3 text-right hover:border-brand/20 hover:bg-subtle sm:max-w-[360px]"
+                className="focus-ring group min-w-0 rounded-[7px] py-1 text-right"
               >
-                <span className="flex items-center justify-end gap-1.5 ui-meta font-semibold text-muted">
+                <span className="flex items-center justify-end gap-1.5 ui-meta font-semibold text-muted group-hover:text-brand">
                   Next class
                   <ArrowRight size={13.5} strokeWidth={1.8} />
                 </span>
-                <span className="mt-1 block truncate ui-label font-semibold text-ink group-hover:text-brand">
+                <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
                   {getMemoryDisplayTitle(adjacent.newer, classItem.subject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
-                  {formatSessionDate(adjacent.newer.endedAt)} · {formatSessionTime(adjacent.newer.endedAt)}
+                  {formatSessionDate(adjacent.newer.endedAt)}
                 </span>
               </Link>
             ) : <span />}
