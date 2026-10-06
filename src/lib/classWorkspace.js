@@ -1,5 +1,6 @@
 import { classOverviewData } from '../data/classOverview'
 import { classesPage } from '../data/classesPage'
+import { libraryData } from '../data/libraryData'
 import { getCreatedClasses } from './localClasses'
 import { getLatestClassSession } from './localSessions'
 import { getClassResources } from './localClassResources'
@@ -67,7 +68,10 @@ export function resolveClassWorkspace(classId) {
         }
       : null,
     announcement: null,
-    resources: getClassResources(summary.id, []),
+    resources: getClassResources(
+      summary.id,
+      libraryData.resources.filter((resource) => resource.classes?.includes(summary.title)),
+    ),
     studentsPreview: [],
     recentActivity: [],
   })
