@@ -336,5 +336,19 @@ export function getMemoryArtifactCount(session) {
 
 export function getMemoryTraceItems(session) {
   if (!session?.teachingTrace?.length) return []
-  return session.teachingTrace.filter((entry) => entry.kind !== 'screen')
+
+  const seen = new Set()
+
+  return session.teachingTrace.filter((entry) => {
+    if (entry.kind === 'screen') return false
+
+    const key =
+      entry.kind === 'whiteboard'
+        ? 'whiteboard:' + (entry.boardId || entry.id)
+        : 'resource:' + (entry.resourceId || '') + ':' + Number(entry.page || 1)
+
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
