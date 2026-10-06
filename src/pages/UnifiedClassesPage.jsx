@@ -231,7 +231,7 @@ function UnifiedClassesPage() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search classes"
-                className="ui-control ui-control-md focus-ring w-full pl-9 placeholder:text-muted"
+                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
               />
             </label>
           </div>
