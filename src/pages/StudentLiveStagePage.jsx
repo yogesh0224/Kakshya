@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
+import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
@@ -23,105 +24,16 @@ const teacherStage = {
   page: 14,
 }
 
-function PdfStage({ resource, page }) {
-  return (
-    <div className="mx-auto w-full max-w-[760px] rounded-[7px] bg-white px-6 py-7 shadow-[0_18px_55px_rgba(16,24,40,0.18)] sm:px-10 sm:py-9">
-      <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Database Management Systems</p>
-      <h2 className="mt-2 text-[21px] font-semibold tracking-[-0.03em] text-ink">2.3 Normalization</h2>
-      <p className="mt-2 text-[12px] leading-[18px] text-[#475467]">
-        Normalization organizes attributes and relationships so a database avoids unnecessary duplication while preserving meaningful dependencies.
-      </p>
-
-      <div className="mt-5 rounded-[9px] border border-brand/20 bg-brand-soft p-3.5">
-        <p className="text-[12px] font-semibold text-brand">Functional dependency</p>
-        <p className="mt-1 text-[12px] leading-[17px] text-[#34415B]">
-          If attribute A determines attribute B, we write A → B. Candidate keys and partial dependencies help determine the correct normal form.
-        </p>
-      </div>
-
-      <div className="mt-5 grid gap-2.5 sm:grid-cols-3">
-        {[
-          ['1NF', 'Atomic values'],
-          ['2NF', 'No partial dependency'],
-          ['3NF', 'No transitive dependency'],
-        ].map(([title, detail]) => (
-          <div key={title} className="rounded-[8px] border border-line bg-[#FCFDFE] p-3">
-            <p className="text-[13px] font-semibold text-ink">{title}</p>
-            <p className="mt-1 text-[12px] leading-[15px] text-muted">{detail}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-7 flex items-center justify-between border-t border-line pt-3 text-[12px] text-muted">
-        <span>{resource.name}</span>
-        <span>Page {page} of 42</span>
-      </div>
-    </div>
-  )
+function PdfStage({ resource, page, overlay }) {
+  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
 }
 
-function SlidesStage({ resource }) {
-  return (
-    <div className="mx-auto aspect-[16/9] w-full max-w-[820px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
-      <div className="flex h-full">
-        <div className="w-[10px] bg-[#F05B2B]" />
-        <div className="flex flex-1 flex-col p-8 sm:p-10">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#E0561B]">Normalization</p>
-          <h2 className="mt-3 text-[24px] font-semibold tracking-[-0.03em] text-ink">Second Normal Form (2NF)</h2>
-          <p className="mt-2 max-w-[620px] text-[12px] leading-[18px] text-[#475467]">
-            A relation is in 2NF when it is already in 1NF and every non-key attribute depends on the whole candidate key.
-          </p>
-
-          <div className="mt-6 grid flex-1 grid-cols-[1fr_40px_1fr] items-center gap-3">
-            <div className="rounded-[10px] border border-danger/20 bg-danger-soft p-4">
-              <p className="text-[12px] font-semibold text-danger">Before</p>
-              <p className="mt-2 text-[12px] leading-[16px] text-[#475467]">StudentCourse(StudentID, CourseID, StudentName, CourseName)</p>
-            </div>
-            <div className="text-center text-[18px] text-muted">→</div>
-            <div className="rounded-[10px] border border-success/20 bg-success-soft p-4">
-              <p className="text-[12px] font-semibold text-success-strong">After</p>
-              <p className="mt-2 text-[12px] leading-[16px] text-[#475467]">Student(StudentID, StudentName)<br/>Course(CourseID, CourseName)</p>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-between text-[12px] text-muted">
-            <span>{resource.name}</span>
-            <span>Presentation</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+function SlidesStage({ resource, page, overlay }) {
+  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
 }
 
-function ImageStage({ resource }) {
-  return (
-    <div className="mx-auto w-full max-w-[760px] rounded-[8px] bg-white p-7 shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
-      <div>
-        <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Entity relationship model</p>
-        <h2 className="mt-1 text-[20px] font-semibold tracking-[-0.03em] text-ink">ER Diagram</h2>
-      </div>
-
-      <div className="relative mx-auto mt-7 h-[330px] max-w-[620px]">
-        <div className="absolute left-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[12px] font-semibold text-ink">STUDENT</p>
-          <p className="mt-1 text-[12px] text-muted">StudentID · Name · Email</p>
-        </div>
-        <div className="absolute right-[4%] top-[8%] w-[29%] rounded-[8px] border-2 border-brand/30 bg-brand-soft p-3 text-center">
-          <p className="text-[12px] font-semibold text-ink">COURSE</p>
-          <p className="mt-1 text-[12px] text-muted">CourseID · Title · Credit</p>
-        </div>
-        <div className="absolute bottom-[8%] left-1/2 w-[32%] -translate-x-1/2 rounded-[8px] border-2 border-secondary/30 bg-secondary-soft p-3 text-center">
-          <p className="text-[12px] font-semibold text-ink">ENROLLMENT</p>
-          <p className="mt-1 text-[12px] text-muted">StudentID · CourseID · Grade</p>
-        </div>
-        <div className="absolute left-[33%] top-[22%] h-px w-[34%] bg-brand/30" />
-        <div className="absolute left-1/2 top-[22%] h-[54%] w-px -translate-x-1/2 bg-brand/30" />
-      </div>
-
-      <p className="mt-3 truncate text-[12px] text-muted">{resource.name}</p>
-    </div>
-  )
+function ImageStage({ resource, overlay }) {
+  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
 }
 
 function ReadOnlyAnnotations({ strokes = [] }) {
@@ -151,7 +63,7 @@ function ReadOnlyAnnotations({ strokes = [] }) {
   )
 }
 
-function WhiteboardFollowStage({ name = 'Whiteboard' }) {
+function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
   return (
     <div
       className="relative mx-auto h-full min-h-[500px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
@@ -164,6 +76,7 @@ function WhiteboardFollowStage({ name = 'Whiteboard' }) {
       <span className="absolute left-4 top-3 z-10 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
         {name}
       </span>
+      {overlay}
     </div>
   )
 }
@@ -180,19 +93,8 @@ function ScreenFollowStage() {
   )
 }
 
-function LinkFollowStage({ resource }) {
-  return (
-    <div className="mx-auto flex min-h-[440px] w-full max-w-[760px] items-center justify-center rounded-[8px] bg-white p-8 shadow-[0_18px_55px_rgba(16,24,40,0.18)]">
-      <div className="max-w-[460px] text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-soft text-[24px] text-brand" aria-hidden="true">↗</span>
-        <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Teacher reference</p>
-        <h2 className="mt-2 text-[22px] font-semibold tracking-[-0.03em] text-ink">{resource.name}</h2>
-        <p className="mt-2 text-[12px] leading-[17px] text-[#475467]">
-          Your teacher is presenting an external reference. The live stage remains locked to the teacher.
-        </p>
-      </div>
-    </div>
-  )
+function LinkFollowStage({ resource, overlay }) {
+  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
 }
 
 function TeacherPresence({ teacher, initials = 'SA' }) {
@@ -396,6 +298,9 @@ function StudentLiveStagePage() {
               ? 'External reference'
               : 'Image'
 
+  const stageAnnotationLayer =
+    mode !== 'screen' ? <ReadOnlyAnnotations strokes={annotations} /> : null
+
   return (
     <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
       <header className="flex h-[60px] shrink-0 items-center border-b border-white/10 px-3 text-white sm:px-4">
@@ -440,19 +345,21 @@ function StudentLiveStagePage() {
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
               className="live-stage-swap relative flex min-h-full items-start justify-center p-2 sm:p-3"
             >
-              <ReadOnlyAnnotations strokes={annotations} />
               {mode === 'whiteboard' ? (
-                <WhiteboardFollowStage name={roomState?.board?.name || 'Whiteboard'} />
+                <WhiteboardFollowStage
+                  name={roomState?.board?.name || 'Whiteboard'}
+                  overlay={stageAnnotationLayer}
+                />
               ) : mode === 'screen' ? (
                 <ScreenFollowStage />
               ) : activeResource.type === 'slides' ? (
-                <SlidesStage resource={activeResource} />
+                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
               ) : activeResource.type === 'image' ? (
-                <ImageStage resource={activeResource} />
+                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : activeResource.type === 'link' ? (
-                <LinkFollowStage resource={activeResource} />
+                <LinkFollowStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : (
-                <PdfStage resource={activeResource} page={page} />
+                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
               )}
             </div>
           </div>
