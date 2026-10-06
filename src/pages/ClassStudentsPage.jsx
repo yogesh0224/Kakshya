@@ -77,7 +77,7 @@ function InvitePanel({ item, onAddStudent }) {
         <div>
           <div className="flex items-center gap-2.5">
             <UsersRound size={17} strokeWidth={1.8} className="text-[#1C3158]" />
-            <h2 className="text-[14px] font-semibold text-ink">Invite students</h2>
+            <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Invite students</h2>
           </div>
           <p className="mt-1 text-[12px] text-muted">Share the code or link, or add a student directly.</p>
         </div>
@@ -85,7 +85,7 @@ function InvitePanel({ item, onAddStudent }) {
         <button
           type="button"
           onClick={onAddStudent}
-          className="focus-ring inline-flex h-9 items-center justify-center gap-2 rounded-control bg-brand px-3.5 text-[12px] font-semibold text-white hover:bg-brand-strong"
+          className="ui-control ui-control-sm ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
         >
           <Plus size={15} strokeWidth={2} />
           Add student
@@ -96,7 +96,7 @@ function InvitePanel({ item, onAddStudent }) {
         <button
           type="button"
           onClick={() => copyValue(item.classCode, 'code')}
-          className="focus-ring flex min-h-[72px] items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
+          className="focus-ring flex min-h-[64px] items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
             <span className="text-[14px] font-semibold">#</span>
@@ -114,7 +114,7 @@ function InvitePanel({ item, onAddStudent }) {
         <button
           type="button"
           onClick={() => copyValue(joinLink, 'link')}
-          className="focus-ring flex min-h-[72px] items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
+          className="focus-ring flex min-h-[64px] items-center gap-3 rounded-row border border-line bg-[#FBFCFE] px-3.5 text-left hover:bg-subtle"
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
             <Link2 size={16} strokeWidth={1.8} />
@@ -140,7 +140,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
     <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
-          <h3 className="text-[14px] font-semibold text-ink">Join requests</h3>
+          <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Join requests</h3>
           <p className="mt-0.5 text-[12px] text-muted">
             {requests.length ? requests.length + ' waiting' : 'Nothing waiting'}
           </p>
@@ -168,7 +168,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onApprove(request)}
-                  className="focus-ring inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control bg-brand text-[12px] font-semibold text-white hover:bg-brand-strong"
+                  className="ui-control ui-control-sm ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong"
                 >
                   <Check size={13} strokeWidth={2} />
                   Approve
@@ -176,7 +176,7 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onDecline(request.id)}
-                  className="focus-ring inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-line text-[12px] font-semibold text-[#526077] hover:bg-subtle"
+                  className="ui-control ui-control-sm ui-button focus-ring flex-1 bg-white text-[#526077] hover:bg-subtle"
                 >
                   <X size={13} strokeWidth={2} />
                   Decline
@@ -203,7 +203,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
       <div className="flex min-w-0 items-center gap-3">
         <Avatar initials={student.initials} index={index} />
         <div className="min-w-0">
-          <p className="truncate text-[12.5px] font-semibold text-ink">{student.name}</p>
+          <p className="truncate text-[13.5px] font-semibold text-ink">{student.name}</p>
           <p className="mt-0.5 truncate text-[12px] text-muted">
             {student.username ? '@' + student.username + ' · ' : ''}{student.method}
           </p>
@@ -230,7 +230,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
         aria-label={'More options for ' + student.name}
         aria-expanded={open}
         onClick={() => setMenuId(open ? '' : student.id)}
-        className="focus-ring grid h-8 w-8 place-items-center rounded-[8px] text-muted hover:bg-subtle"
+        className="ui-icon-button focus-ring rounded-[8px] text-muted hover:bg-subtle"
       >
         <EllipsisVertical size={15.5} strokeWidth={1.8} />
       </button>
@@ -389,29 +389,31 @@ function ClassStudentsPage() {
 
       <div className="app-page-enter ui-container-wide ui-page">
         <div>
-          <h2 className="text-[21px] font-semibold tracking-[-0.025em] text-ink">Students</h2>
-          <p className="mt-0.5 text-[12.5px] text-muted">Invite learners and manage class access.</p>
+          <p className="ui-label text-muted">Class workspace</p>
+          <h2 className="mt-1 ui-section-title text-ink">Students</h2>
+          <p className="mt-1 ui-body text-muted">Invite learners and manage class access.</p>
         </div>
 
         <div className="mt-4">
           <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
         </div>
 
-        <div className="mt-3.5 grid gap-3.5 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start">
+        <div className={'mt-3.5 grid gap-3.5 ' + (requests.length ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h3 className="text-[14px] font-semibold text-ink">Roster</h3>
+                <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Roster</h3>
                 <p className="mt-0.5 text-[12px] text-muted">{roster.length} enrolled</p>
               </div>
 
-              <label className="relative w-full sm:w-[280px]">
+              <label className="relative w-full sm:w-[300px]">
+                <span className="sr-only">Search students</span>
                 <Search size={15.5} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder="Search students"
-                  className="focus-ring h-9 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink placeholder:text-muted"
+                  className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
                 />
               </label>
             </div>
@@ -439,13 +441,15 @@ function ClassStudentsPage() {
             )}
           </section>
 
-          <div className="xl:sticky xl:top-[84px]">
-            <PendingRequests
-              requests={requests}
-              onApprove={approveRequest}
-              onDecline={declineRequest}
-            />
-          </div>
+          {requests.length ? (
+            <div className="xl:sticky xl:top-[84px]">
+              <PendingRequests
+                requests={requests}
+                onApprove={approveRequest}
+                onDecline={declineRequest}
+              />
+            </div>
+          ) : null}
         </div>
       </div>
 
