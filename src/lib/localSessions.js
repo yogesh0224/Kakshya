@@ -1,5 +1,150 @@
 const STORAGE_KEY = 'kakshya:class-sessions:v1'
 
+const demoMemory = {
+  'dbms-tuition': [
+    {
+      id: 'memory-demo-dbms-2026-10-03',
+      classId: 'dbms-tuition',
+      memoryVersion: 1,
+      topic: 'Normalization',
+      teacherName: 'Suresh Adhikari',
+      endedAt: '2026-10-03T13:05:00.000Z',
+      durationSeconds: 3300,
+      participantCount: 18,
+      resourcesUsed: 2,
+      usedResourceIds: ['dbms-notes', 'normalization-slides'],
+      lastResourceId: 'normalization-slides',
+      lastResourceName: 'Normalization Slides.pptx',
+      lastPosition: 14,
+      resourcePositions: {
+        'dbms-notes': 14,
+        'normalization-slides': 14,
+      },
+      annotationCount: 7,
+      teachingTrace: [
+        {
+          id: 'trace-demo-notes',
+          kind: 'resource',
+          resourceId: 'dbms-notes',
+          resourceName: 'DBMS Notes (Units 1–3).pdf',
+          resourceKind: 'pdf',
+          page: 14,
+          atSeconds: 420,
+        },
+        {
+          id: 'trace-demo-board',
+          kind: 'whiteboard',
+          boardId: 'board-1',
+          boardName: 'Whiteboard 1',
+          atSeconds: 1120,
+        },
+        {
+          id: 'trace-demo-slides',
+          kind: 'resource',
+          resourceId: 'normalization-slides',
+          resourceName: 'Normalization Slides.pptx',
+          resourceKind: 'slides',
+          page: 14,
+          atSeconds: 2060,
+        },
+      ],
+      resourceArtifacts: [
+        {
+          resourceId: 'dbms-notes',
+          resourceName: 'DBMS Notes (Units 1–3).pdf',
+          resourceKind: 'pdf',
+          page: 14,
+          strokes: [
+            {
+              id: 'demo-highlight-1',
+              tool: 'highlight',
+              points: [
+                { x: 190, y: 315 },
+                { x: 310, y: 318 },
+                { x: 470, y: 320 },
+                { x: 650, y: 322 },
+              ],
+            },
+            {
+              id: 'demo-pen-1',
+              tool: 'pen',
+              points: [
+                { x: 235, y: 500 },
+                { x: 295, y: 455 },
+                { x: 360, y: 500 },
+              ],
+            },
+          ],
+        },
+        {
+          resourceId: 'normalization-slides',
+          resourceName: 'Normalization Slides.pptx',
+          resourceKind: 'slides',
+          page: 14,
+          strokes: [
+            {
+              id: 'demo-highlight-2',
+              tool: 'highlight',
+              points: [
+                { x: 555, y: 520 },
+                { x: 650, y: 520 },
+                { x: 760, y: 520 },
+              ],
+            },
+          ],
+        },
+      ],
+      whiteboards: [
+        {
+          id: 'board-1',
+          name: 'Whiteboard 1',
+          strokes: [
+            {
+              id: 'demo-board-1',
+              tool: 'pen',
+              points: [
+                { x: 160, y: 260 },
+                { x: 260, y: 260 },
+                { x: 260, y: 360 },
+                { x: 160, y: 360 },
+                { x: 160, y: 260 },
+              ],
+            },
+            {
+              id: 'demo-board-2',
+              tool: 'pen',
+              points: [
+                { x: 360, y: 310 },
+                { x: 520, y: 310 },
+              ],
+            },
+            {
+              id: 'demo-board-3',
+              tool: 'pen',
+              points: [
+                { x: 500, y: 285 },
+                { x: 535, y: 310 },
+                { x: 500, y: 335 },
+              ],
+            },
+            {
+              id: 'demo-board-4',
+              tool: 'pen',
+              points: [
+                { x: 610, y: 260 },
+                { x: 760, y: 260 },
+                { x: 760, y: 360 },
+                { x: 610, y: 360 },
+                { x: 610, y: 260 },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
 function readStore() {
   if (typeof window === 'undefined') return {}
 
@@ -16,6 +161,15 @@ function readStore() {
 function writeStore(store) {
   if (typeof window === 'undefined') return
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store))
+}
+
+function uniqueById(items) {
+  const seen = new Set()
+  return items.filter((item) => {
+    if (!item?.id || seen.has(item.id)) return false
+    seen.add(item.id)
+    return true
+  })
 }
 
 export function getClassSessions(classId) {
@@ -36,4 +190,54 @@ export function saveClassSession(session) {
   store[session.classId] = [session, ...current.filter((item) => item.id !== session.id)].slice(0, 20)
   writeStore(store)
   return session
+}
+
+export function getClassMemories(classId) {
+  const saved = getClassSessions(classId).filter((session) => session?.memoryVersion)
+  const seeded = demoMemory[classId] || []
+
+  return uniqueById([...saved, ...seeded]).sort(
+    (a, b) => new Date(b.endedAt || 0).getTime() - new Date(a.endedAt || 0).getTime(),
+  )
+}
+
+export function getLatestClassMemory(classId) {
+  return getClassMemories(classId)[0] || null
+}
+
+export function getClassMemory(classId, sessionId) {
+  return getClassMemories(classId).find((session) => session.id === sessionId) || null
+}
+
+export function getResourceMemoryVersions(classId, resourceId) {
+  return getClassMemories(classId)
+    .map((session) => {
+      const artifacts = (session.resourceArtifacts || []).filter(
+        (artifact) => artifact.resourceId === resourceId,
+      )
+      if (!artifacts.length) return null
+      return { session, artifacts }
+    })
+    .filter(Boolean)
+}
+
+export function getMemoryArtifactCount(session) {
+  if (!session) return 0
+  return (session.resourceArtifacts?.length || 0) + (session.whiteboards?.length || 0)
+}
+
+export function getMemoryTraceItems(session) {
+  if (!session?.teachingTrace?.length) return []
+
+  const seen = new Set()
+  return session.teachingTrace.filter((entry) => {
+    if (entry.kind === 'screen') return false
+    const key =
+      entry.kind === 'whiteboard'
+        ? 'board:' + entry.boardId
+        : 'resource:' + entry.resourceId + ':' + (entry.page || 1)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
