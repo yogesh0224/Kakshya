@@ -1,3 +1,5 @@
+import { buildTeachingContextSnapshot } from './classMemoryContext'
+
 const STORAGE_KEY = 'kakshya:class-sessions:v1'
 
 const demoMemory = {
@@ -5,7 +7,7 @@ const demoMemory = {
     {
       id: 'memory-demo-dbms-2026-10-03',
       classId: 'dbms-tuition',
-      memoryVersion: 1,
+      memoryVersion: 2,
       topic: 'Normalization',
       teacherName: 'Suresh Adhikari',
       endedAt: '2026-10-03T13:05:00.000Z',
@@ -54,6 +56,10 @@ const demoMemory = {
           resourceName: 'DBMS Notes (Units 1–3).pdf',
           resourceKind: 'pdf',
           page: 14,
+          contextSnapshot: buildTeachingContextSnapshot(
+            { id: 'dbms-notes', name: 'DBMS Notes (Units 1–3).pdf', kind: 'pdf' },
+            14,
+          ),
           strokes: [
             {
               id: 'demo-highlight-1',
@@ -81,6 +87,10 @@ const demoMemory = {
           resourceName: 'Normalization Slides.pptx',
           resourceKind: 'slides',
           page: 14,
+          contextSnapshot: buildTeachingContextSnapshot(
+            { id: 'normalization-slides', name: 'Normalization Slides.pptx', kind: 'slides' },
+            14,
+          ),
           strokes: [
             {
               id: 'demo-highlight-2',
