@@ -34,6 +34,7 @@ import {
   subscribeToLiveRoomState,
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { buildTeachingContextSnapshot } from '../lib/classMemoryContext'
 
 const participantSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
@@ -1265,6 +1266,14 @@ function LiveTeachingPage() {
         resourceName: entry.resourceName,
         resourceKind: entry.resourceKind,
         page: entry.page || 1,
+        contextSnapshot: buildTeachingContextSnapshot(
+          resources.find((resource) => resource.id === entry.resourceId) || {
+            id: entry.resourceId,
+            name: entry.resourceName,
+            kind: entry.resourceKind,
+          },
+          entry.page || 1,
+        ),
         strokes: annotations[key] || [],
       })
     })
