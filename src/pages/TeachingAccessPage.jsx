@@ -22,10 +22,9 @@ import {
 } from '../lib/localTeachingAccess'
 
 const steps = [
-  ['1', 'Request access', 'Tell us what you teach.'],
-  ['2', 'Meet the team', 'We confirm your setup.'],
-  ['3', 'Teach 2 classes free', 'Try Kakshya with real learners.'],
-  ['4', 'Continue with a plan', 'Keep teaching after the trial.'],
+  ['1', 'Request', 'Tell us what you teach.'],
+  ['2', 'Try', 'Teach 2 live classes free.'],
+  ['3', 'Continue', 'Choose a plan when the trial ends.'],
 ]
 
 function ProcessTimeline() {
@@ -36,8 +35,8 @@ function ProcessTimeline() {
           <GraduationCap size={17} strokeWidth={1.8} />
         </span>
         <div>
-          <h2 className="ui-panel-title text-ink">How teaching access works</h2>
-          <p className="mt-0.5 ui-meta text-muted">Personal onboarding during the pilot.</p>
+          <h2 className="ui-panel-title text-ink">What happens next</h2>
+          <p className="mt-0.5 ui-meta text-muted">A short pilot onboarding.</p>
         </div>
       </div>
 
@@ -58,12 +57,9 @@ function ProcessTimeline() {
         ))}
       </div>
 
-      <div className="mt-4 rounded-row bg-success-soft/50 px-3.5 py-3">
-        <p className="ui-label text-ink">Your learning access never changes.</p>
-        <p className="mt-0.5 ui-meta text-muted">
-          Keep joining classes and opening materials while teaching access is reviewed.
-        </p>
-      </div>
+      <p className="mt-4 border-t border-line pt-3 ui-meta text-muted">
+        Your learning classes stay available throughout onboarding.
+      </p>
     </section>
   )
 }
@@ -104,7 +100,7 @@ function RequestForm({ session, onRequested }) {
         <p className="ui-label text-brand">Teacher onboarding</p>
         <h2 className="mt-1 ui-section-title text-ink">Tell us about your teaching.</h2>
         <p className="mt-1 ui-body-sm text-muted">
-          Two required answers. We’ll coordinate the rest with you.
+          Two required answers. We’ll handle the rest with you.
         </p>
       </div>
 
@@ -288,18 +284,18 @@ function TeachingAccessPage() {
     <WorkspaceShell>
       <main className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="ui-label text-muted">Teaching on Kakshya</p>
+          <p className="ui-label text-muted">Teaching</p>
           <span className="inline-flex rounded-full border border-line bg-white px-2.5 py-1 ui-meta font-semibold text-[#42516A]">
             {getTeachingAccessStatusLabel(access)}
           </span>
         </div>
-        <h1 className="mt-1 ui-page-title text-ink">Teach with Kakshya.</h1>
-        <p className="mt-1 max-w-[640px] ui-body text-muted">
-          Start with a short onboarding, then teach two live classes before choosing a plan.
+        <h1 className="mt-1 ui-page-title text-ink">Teach on Kakshya.</h1>
+        <p className="mt-1 max-w-[620px] ui-body text-muted">
+          Apply once, try two real live classes, then continue only if Kakshya fits your teaching.
         </p>
 
         {status === 'none' ? (
-          <div className="app-stagger mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(300px,.75fr)] lg:items-start">
+          <div className="app-stagger mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
             <RequestForm session={session} onRequested={setAccess} />
             <ProcessTimeline />
           </div>
