@@ -76,7 +76,7 @@ function ClassWorkspaceHeader({ item }) {
 
           <Link
             to={basePath + '/start'}
-            className="ui-control ui-control-md ui-button ui-transition focus-ring border-success bg-success text-white shadow-start hover:-translate-y-0.5 hover:bg-success-strong"
+            className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
           >
             <Video size={16.5} strokeWidth={2} aria-hidden="true" />
             Start class
