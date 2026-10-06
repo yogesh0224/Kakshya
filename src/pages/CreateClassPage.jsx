@@ -2,13 +2,10 @@ import { useMemo, useState } from 'react'
 import {
   Building2,
   CalendarDays,
-  Check,
   ChevronDown,
   Clock3,
   Database,
-  Link2,
   Plus,
-  UsersRound,
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -60,76 +57,6 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
         aria-hidden="true"
       />
     </div>
-  )
-}
-
-function ClassPreview({ name, subject, institution, days, time }) {
-  const hasSchedule = Boolean(days && time)
-
-  return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <p className="ui-label text-muted">Preview</p>
-
-      <div className="mt-3 flex items-start gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
-          <Database size={21} strokeWidth={1.8} />
-        </span>
-
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">
-            {name.trim() || 'Untitled class'}
-          </h2>
-          <p className="mt-0.5 truncate ui-meta text-muted">
-            {subject || 'Subject can be added later'}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 ui-meta text-[#42516A]">
-            <span className="inline-flex items-center gap-1.5">
-              <UsersRound size={13.5} strokeWidth={1.8} />
-              0 students
-            </span>
-            {institution.trim() ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Building2 size={13.5} strokeWidth={1.8} />
-                {institution.trim()}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-3 rounded-row bg-[#F8FAFD] px-3.5 py-3">
-        <p className="ui-meta text-muted">Schedule</p>
-        <p className="mt-0.5 ui-label text-[#34415B]">
-          {hasSchedule ? days + ' · ' + time : 'Start whenever you’re ready'}
-        </p>
-      </div>
-    </section>
-  )
-}
-
-function AfterCreation() {
-  const items = [
-    [Link2, 'Invite learners', 'A class code and invite link are created automatically.'],
-    [Check, 'Prepare later', 'Add resources and live-class setup after the class exists.'],
-  ]
-
-  return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-      <h2 className="ui-panel-title text-ink">After creation</h2>
-      <div className="mt-3 space-y-3">
-        {items.map(([Icon, title, detail]) => (
-          <div key={title} className="flex gap-3">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] bg-brand-soft text-brand">
-              <Icon size={15.5} strokeWidth={1.9} />
-            </span>
-            <div>
-              <p className="ui-label text-ink">{title}</p>
-              <p className="mt-0.5 ui-meta text-muted">{detail}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
   )
 }
 
@@ -206,12 +133,12 @@ function CreateClassPage() {
       })
     }
 
-    navigate('/classes', { state: { createdClass: trimmedName } })
+    navigate('/classes/' + newClass.id)
   }
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <main className="app-page-enter ui-container-reading ui-page">
         <Link
           to="/classes"
           className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
@@ -220,19 +147,20 @@ function CreateClassPage() {
           Classes
         </Link>
 
-        <div className="mt-3">
-          <h1 className="ui-page-title text-ink">Create a class.</h1>
-          <p className="mt-1 ui-body text-muted">
-            Name it now. Everything else can be added later.
+        <div className="mt-4">
+          <p className="ui-label text-muted">Teaching</p>
+          <h1 className="mt-1 ui-page-title text-ink">Create a class.</h1>
+          <p className="mt-1 max-w-[620px] ui-body text-muted">
+            Give the class a name. You can invite learners, add materials, and prepare live sessions afterward.
           </p>
         </div>
 
-        <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_320px] xl:items-start">
-          <form
-            onSubmit={handleSubmit}
-            className="app-panel-interactive rounded-panel border border-line bg-surface p-5 shadow-panel"
-            noValidate
-          >
+        <form
+          onSubmit={handleSubmit}
+          className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6"
+          noValidate
+        >
+          <div className="grid gap-4">
             <label className="block">
               <span className="ui-field-label">Class name *</span>
               <input
@@ -244,13 +172,13 @@ function CreateClassPage() {
                 }}
                 placeholder="e.g. DBMS Tuition"
                 aria-invalid={Boolean(error && !name.trim())}
-                className={'ui-control ui-control-md focus-ring w-full placeholder:text-muted ' + (error && !name.trim() ? 'border-danger' : '')}
+                className={'ui-control ui-control-lg focus-ring w-full placeholder:text-muted ' + (error && !name.trim() ? 'border-danger' : '')}
                 autoFocus
               />
-              <span className="ui-field-help">Use a name learners will recognize.</span>
+              <span className="ui-field-help">Use a name learners will recognize immediately.</span>
             </label>
 
-            <label className="mt-4 block">
+            <label className="block">
               <span className="ui-field-label">Subject</span>
               <SelectField
                 id="subject"
@@ -264,109 +192,104 @@ function CreateClassPage() {
                 ))}
               </SelectField>
             </label>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => setMoreOpen((value) => !value)}
-              aria-expanded={moreOpen}
-              className="focus-ring mt-4 flex w-full items-center justify-between rounded-row border border-line bg-[#FBFCFE] px-3.5 py-3 text-left hover:bg-subtle"
-            >
-              <span>
-                <span className="block ui-label text-ink">More setup</span>
-                <span className="mt-0.5 block ui-meta text-muted">Institution and regular schedule</span>
-              </span>
-              <ChevronDown
-                size={17}
-                strokeWidth={1.8}
-                className={'text-muted transition-transform ' + (moreOpen ? 'rotate-180' : '')}
-              />
-            </button>
+          <button
+            type="button"
+            onClick={() => setMoreOpen((value) => !value)}
+            aria-expanded={moreOpen}
+            className="focus-ring mt-5 flex w-full items-center justify-between rounded-row border border-line bg-[#FBFCFE] px-4 py-3.5 text-left hover:bg-subtle"
+          >
+            <span>
+              <span className="block ui-label text-ink">Optional setup</span>
+              <span className="mt-0.5 block ui-meta text-muted">Institution and a regular schedule</span>
+            </span>
+            <ChevronDown
+              size={18}
+              strokeWidth={1.8}
+              className={'text-muted transition-transform ' + (moreOpen ? 'rotate-180' : '')}
+            />
+          </button>
 
-            {moreOpen ? (
-              <div className="app-panel-enter mt-4 border-t border-line pt-4">
-                <label className="block">
-                  <span className="ui-field-label">Institution</span>
-                  <div className="relative">
-                    <Building2
-                      size={17}
-                      strokeWidth={1.8}
-                      className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-brand"
-                    />
-                    <input
-                      value={institution}
-                      onChange={(event) => setInstitution(event.target.value)}
-                      placeholder="Optional"
-                      className="ui-control ui-control-md focus-ring w-full pl-10 placeholder:text-muted"
-                    />
-                  </div>
-                </label>
-
-                <div className="mt-4">
-                  <span className="ui-field-label">Regular schedule</span>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <SelectField
-                      id="schedule-days"
-                      value={days}
-                      onChange={(event) => {
-                        setDays(event.target.value)
-                        if (error) setError('')
-                      }}
-                      icon={CalendarDays}
-                    >
-                      {scheduleDays.map((item) => (
-                        <option key={item.label} value={item.value}>{item.label}</option>
-                      ))}
-                    </SelectField>
-
-                    <SelectField
-                      id="schedule-time"
-                      value={time}
-                      onChange={(event) => {
-                        setTime(event.target.value)
-                        if (error) setError('')
-                      }}
-                      icon={Clock3}
-                    >
-                      {scheduleTimes.map((item) => (
-                        <option key={item.label} value={item.value}>{item.label}</option>
-                      ))}
-                    </SelectField>
-                  </div>
+          {moreOpen ? (
+            <div className="app-panel-enter mt-4 border-t border-line pt-4">
+              <label className="block">
+                <span className="ui-field-label">Institution</span>
+                <div className="relative">
+                  <Building2
+                    size={17}
+                    strokeWidth={1.8}
+                    className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-brand"
+                  />
+                  <input
+                    value={institution}
+                    onChange={(event) => setInstitution(event.target.value)}
+                    placeholder="Optional"
+                    className="ui-control ui-control-md focus-ring w-full pl-10 placeholder:text-muted"
+                  />
                 </div>
+              </label>
+
+              <div className="mt-4">
+                <span className="ui-field-label">Regular schedule</span>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <SelectField
+                    id="schedule-days"
+                    value={days}
+                    onChange={(event) => {
+                      setDays(event.target.value)
+                      if (error) setError('')
+                    }}
+                    icon={CalendarDays}
+                  >
+                    {scheduleDays.map((item) => (
+                      <option key={item.label} value={item.value}>{item.label}</option>
+                    ))}
+                  </SelectField>
+
+                  <SelectField
+                    id="schedule-time"
+                    value={time}
+                    onChange={(event) => {
+                      setTime(event.target.value)
+                      if (error) setError('')
+                    }}
+                    icon={Clock3}
+                  >
+                    {scheduleTimes.map((item) => (
+                      <option key={item.label} value={item.value}>{item.label}</option>
+                    ))}
+                  </SelectField>
+                </div>
+                <p className="ui-field-help">Leave both empty if the class does not follow a fixed schedule.</p>
               </div>
-            ) : null}
+            </div>
+          ) : null}
 
-            {error ? <p role="alert" className="ui-field-error mt-3">{error}</p> : null}
+          {error ? <p role="alert" className="ui-field-error mt-4">{error}</p> : null}
 
-            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="ui-meta text-muted">
+              A class code and invite link are created automatically.
+            </p>
+            <div className="flex gap-2 sm:shrink-0">
               <button
                 type="button"
                 onClick={() => navigate('/classes')}
-                className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
+                className="ui-control ui-control-md ui-button focus-ring flex-1 bg-white text-[#42516A] hover:bg-subtle sm:flex-none"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+                className="ui-control ui-control-md ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong sm:flex-none"
               >
                 <Plus size={16} strokeWidth={2} />
                 Create class
               </button>
             </div>
-          </form>
-
-          <div className="app-stagger space-y-3.5 xl:sticky xl:top-[84px]">
-            <ClassPreview
-              name={name}
-              subject={subject}
-              institution={institution}
-              days={days}
-              time={time}
-            />
-            <AfterCreation />
           </div>
-        </div>
+        </form>
       </main>
     </WorkspaceShell>
   )
