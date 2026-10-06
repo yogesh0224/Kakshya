@@ -61,7 +61,9 @@ function contextualBoardLabel(entry, previous) {
 }
 
 function lessonPathLabel(entry, index, trace) {
-  if (entry.kind === 'whiteboard') return 'Whiteboard'
+  if (entry.kind === 'whiteboard') {
+    return entry.boardName || 'Whiteboard ' + (index + 1)
+  }
 
   const label = resourcePositionLabel(entry)
   const revisited = trace.slice(0, index).some(
