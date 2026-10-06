@@ -253,7 +253,10 @@ function ClassMemoryPage() {
                       </div>
 
                       <MemoryWhiteboard
-                        board={board || { id: entry.boardId, name: entry.boardName, strokes: [] }}
+                        board={{
+                          ...(board || { id: entry.boardId, strokes: [] }),
+                          name: contextualBoardLabel(entry, previous),
+                        }}
                       />
                     </section>
                   )
