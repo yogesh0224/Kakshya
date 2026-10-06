@@ -101,8 +101,8 @@ function libraryToLiveResource(resource) {
   }
 }
 
-function annotationKey(mode, resourceId, page) {
-  if (mode === 'whiteboard') return 'whiteboard'
+function annotationKey(mode, resourceId, page, boardId = 'board-1') {
+  if (mode === 'whiteboard') return 'whiteboard:' + boardId
   if (mode === 'screen') return 'screen'
   return resourceId + ':' + page
 }
@@ -159,7 +159,18 @@ function LiveTopBar({
   )
 }
 
-function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAddResource, mode }) {
+function DeskRail({
+  resources,
+  positions,
+  activeId,
+  onSelect,
+  boards,
+  activeBoardId,
+  onWhiteboard,
+  onAddWhiteboard,
+  onAddResource,
+  mode,
+}) {
   return (
     <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
       <div className="shrink-0 pb-3">
@@ -204,26 +215,47 @@ function DeskRail({ resources, positions, activeId, onSelect, onWhiteboard, onAd
           )
         })}
 
-        <button
-          type="button"
-          onClick={onWhiteboard}
-          className={
-            'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
-            (mode === 'whiteboard'
-              ? 'border-brand/50 bg-brand/20'
-              : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
-          }
-        >
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
-              <span className="text-[16px]" aria-hidden="true">✎</span>
-            </span>
-            <span>
-              <span className="block text-[12px] font-semibold text-white">Whiteboard</span>
-              <span className="mt-0.5 block text-[12px] text-[#98A2B3]">Blank canvas</span>
-            </span>
+        <div className="pt-1">
+          <div className="mb-1.5 flex items-center justify-between px-1">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#667085]">Boards</p>
+            <button
+              type="button"
+              onClick={onAddWhiteboard}
+              className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
+            >
+              + New
+            </button>
           </div>
-        </button>
+
+          <div className="space-y-2">
+            {boards.map((board) => {
+              const active = mode === 'whiteboard' && activeBoardId === board.id
+              return (
+                <button
+                  key={board.id}
+                  type="button"
+                  onClick={() => onWhiteboard(board.id)}
+                  className={
+                    'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
+                    (active
+                      ? 'border-brand/50 bg-brand/20'
+                      : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
+                  }
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+                      <span className="text-[16px]" aria-hidden="true">✎</span>
+                    </span>
+                    <span>
+                      <span className="block text-[12px] font-semibold text-white">{board.name}</span>
+                      <span className="mt-0.5 block text-[12px] text-[#98A2B3]">Saved to class memory</span>
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       </div>
 
       <button
@@ -341,7 +373,7 @@ function ImageStage({ resource }) {
   )
 }
 
-function WhiteboardStage() {
+function WhiteboardStage({ name }) {
   return (
     <div
       className="relative mx-auto h-full min-h-[520px] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)]"
@@ -351,11 +383,9 @@ function WhiteboardStage() {
         backgroundSize: '24px 24px',
       }}
     >
-      <div className="absolute left-[12%] top-[18%] rotate-[-2deg] text-[24px] font-semibold text-[#34415B]">Normalization</div>
-      <div className="absolute left-[13%] top-[28%] h-[3px] w-[180px] rotate-[-2deg] rounded-full bg-brand/60" />
-      <div className="absolute left-[18%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">1NF</div>
-      <div className="absolute left-[43%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">2NF</div>
-      <div className="absolute right-[17%] top-[42%] rounded-[12px] border-2 border-brand/40 bg-brand-soft/50 px-8 py-5 text-[13px] font-semibold text-ink">3NF</div>
+      <span className="absolute left-4 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
+        {name}
+      </span>
     </div>
   )
 }
@@ -850,7 +880,7 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, onCance
       <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
         <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
-        <p className="mt-1 text-[12px] leading-4 text-muted">Students will leave the live room. You’ll review the session summary before returning to the class.</p>
+        <p className="mt-1 text-[12px] leading-4 text-muted">Students will leave the live room. Annotations and whiteboards will be saved to this class memory.</p>
 
         <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
@@ -919,8 +949,11 @@ function LiveTeachingPage() {
   const [endOpen, setEndOpen] = useState(false)
   const [usedIds, setUsedIds] = useState(() => new Set(initialResource ? [initialResource.id] : []))
   const [activeTool, setActiveTool] = useState('pointer')
+  const [boards, setBoards] = useState([{ id: 'board-1', name: 'Whiteboard 1' }])
+  const [activeBoardId, setActiveBoardId] = useState('board-1')
   const [annotations, setAnnotations] = useState({})
   const [redoAnnotations, setRedoAnnotations] = useState({})
+  const [teachingTrace, setTeachingTrace] = useState([])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState(participantSeed)
   const [questions, setQuestions] = useState(questionSeed)
@@ -1001,11 +1034,55 @@ function LiveTeachingPage() {
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
 
-  const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page)
+  const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
+  const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
   const currentStrokes = annotations[currentAnnotationKey] || []
   const availableLibraryResources = libraryResources.filter(
     (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
   )
+
+  useEffect(() => {
+    if (mode === 'resource' && !activeResource) return
+
+    const entry =
+      mode === 'whiteboard'
+        ? {
+            id: 'trace-' + Date.now(),
+            kind: 'whiteboard',
+            boardId: activeBoardId,
+            boardName: activeBoard?.name || 'Whiteboard',
+            atSeconds: elapsed,
+          }
+        : mode === 'resource'
+          ? {
+              id: 'trace-' + Date.now(),
+              kind: 'resource',
+              resourceId: activeResource.id,
+              resourceName: activeResource.name,
+              resourceKind: activeResource.kind,
+              page,
+              atSeconds: elapsed,
+            }
+          : {
+              id: 'trace-' + Date.now(),
+              kind: 'screen',
+              atSeconds: elapsed,
+            }
+
+    setTeachingTrace((current) => {
+      const previous = current[current.length - 1]
+      const same =
+        previous &&
+        previous.kind === entry.kind &&
+        (entry.kind === 'whiteboard'
+          ? previous.boardId === entry.boardId
+          : entry.kind === 'resource'
+            ? previous.resourceId === entry.resourceId && previous.page === entry.page
+            : true)
+
+      return same ? current : [...current, entry]
+    })
+  }, [mode, activeResource?.id, activeResource?.name, activeResource?.kind, page, activeBoardId, activeBoard?.name])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1021,12 +1098,15 @@ function LiveTeachingPage() {
             }
           : null,
         page,
+        board: mode === 'whiteboard'
+          ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+          : null,
         annotations: currentStrokes,
       })
     }, 45)
 
     return () => window.clearTimeout(timer)
-  }, [item.id, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, currentStrokes])
+  }, [item.id, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
 
   function addStroke(stroke) {
     setAnnotations((current) => ({
@@ -1120,6 +1200,22 @@ function LiveTeachingPage() {
     setUsedIds((current) => new Set([...current, resourceId]))
   }
 
+  function openWhiteboard(boardId = activeBoardId) {
+    setActiveBoardId(boardId)
+    setMode('whiteboard')
+  }
+
+  function addWhiteboard() {
+    const number = boards.length + 1
+    const board = {
+      id: 'board-' + Date.now(),
+      name: 'Whiteboard ' + number,
+    }
+    setBoards((current) => [...current, board])
+    setActiveBoardId(board.id)
+    setMode('whiteboard')
+  }
+
   function changePage(delta) {
     if (!activeResource) return
     setPositions((current) => {
@@ -1156,9 +1252,39 @@ function LiveTeachingPage() {
   }
 
   function endSession() {
+    const resourceArtifacts = []
+    const seenResourcePages = new Set()
+
+    teachingTrace.forEach((entry) => {
+      if (entry.kind !== 'resource') return
+      const key = entry.resourceId + ':' + (entry.page || 1)
+      if (seenResourcePages.has(key)) return
+      seenResourcePages.add(key)
+      resourceArtifacts.push({
+        resourceId: entry.resourceId,
+        resourceName: entry.resourceName,
+        resourceKind: entry.resourceKind,
+        page: entry.page || 1,
+        strokes: annotations[key] || [],
+      })
+    })
+
+    const usedBoardIds = new Set(
+      teachingTrace.filter((entry) => entry.kind === 'whiteboard').map((entry) => entry.boardId),
+    )
+    const whiteboards = boards
+      .map((board) => ({
+        ...board,
+        strokes: annotations['whiteboard:' + board.id] || [],
+      }))
+      .filter((board) => usedBoardIds.has(board.id) || board.strokes.length)
+
     const session = {
       id: 'session-' + Date.now(),
       classId: item.id,
+      memoryVersion: 1,
+      topic: item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
+      teacherName: session?.name || 'Teacher',
       endedAt: new Date().toISOString(),
       durationSeconds: elapsed,
       participantCount: participants.length,
@@ -1168,13 +1294,16 @@ function LiveTeachingPage() {
       lastResourceId: mode === 'resource' ? activeResource?.id || null : mode,
       lastResourceName:
         mode === 'whiteboard'
-          ? 'Whiteboard'
+          ? activeBoard?.name || 'Whiteboard'
           : mode === 'screen'
             ? 'Screen Share'
             : activeResource?.name || 'Class resource',
       lastPosition: mode === 'resource' && activeResource?.total > 1 ? page : null,
       resourcePositions: positions,
       annotationCount: Object.values(annotations).reduce((total, strokes) => total + strokes.length, 0),
+      teachingTrace,
+      resourceArtifacts,
+      whiteboards,
     }
 
     saveClassSession(session)
@@ -1205,7 +1334,10 @@ function LiveTeachingPage() {
           positions={positions}
           activeId={activeId}
           onSelect={selectResource}
-          onWhiteboard={() => setMode('whiteboard')}
+          boards={boards}
+          activeBoardId={activeBoardId}
+          onWhiteboard={openWhiteboard}
+          onAddWhiteboard={addWhiteboard}
           onAddResource={() => setResourceModalOpen(true)}
           mode={mode}
         />
@@ -1256,7 +1388,7 @@ function LiveTeachingPage() {
               className="live-stage-swap flex min-h-full w-full items-center justify-center"
             >
               {mode === 'whiteboard' ? (
-                <WhiteboardStage />
+                <WhiteboardStage name={activeBoard?.name || 'Whiteboard'} />
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
@@ -1291,7 +1423,7 @@ function LiveTeachingPage() {
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
-        onWhiteboard={() => setMode('whiteboard')}
+        onWhiteboard={() => openWhiteboard()}
         onScreen={() => setMode('screen')}
       />
 
