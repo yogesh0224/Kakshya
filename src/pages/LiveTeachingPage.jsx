@@ -40,7 +40,7 @@ import {
   subscribeToLiveRoomState,
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
+import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 
 const participantSeed = [
@@ -231,18 +231,18 @@ function DeskRail({
 
         <div className="pt-1">
           <div className="mb-1.5 flex items-center justify-between px-1">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#667085]">Boards</p>
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#667085]">Whiteboard sheets</p>
             <button
               type="button"
               onClick={onAddWhiteboard}
               className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
             >
-              + New
+              + New sheet
             </button>
           </div>
 
           <div className="space-y-2">
-            {boards.map((board) => {
+            {boards.map((board, boardIndex) => {
               const active = mode === 'whiteboard' && activeBoardId === board.id
               return (
                 <button
@@ -262,7 +262,7 @@ function DeskRail({
                     </span>
                     <span>
                       <span className="block text-[12px] font-semibold text-white">{board.name}</span>
-                      <span className="mt-0.5 block text-[12px] text-[#98A2B3]">Saved to class memory</span>
+                      <span className="mt-0.5 block text-[12px] text-[#98A2B3]">Sheet {boardIndex + 1} · Saved to class memory</span>
                     </span>
                   </div>
                 </button>
@@ -494,6 +494,12 @@ function PresenterToolbar({
   page,
   onPrevious,
   onNext,
+  boardName,
+  boardIndex,
+  boardCount,
+  onPreviousBoard,
+  onNextBoard,
+  onNewBoard,
   activeTool,
   onToolChange,
   onUndo,
@@ -503,6 +509,7 @@ function PresenterToolbar({
   canRedo,
 }) {
   const paged = mode === 'resource' && resource && resource.total > 1
+  const boardPaged = mode === 'whiteboard'
   const annotationEnabled = mode !== 'screen'
   const tools = [
     ['pointer', MousePointer2, 'Pointer'],
@@ -513,7 +520,7 @@ function PresenterToolbar({
 
   const stageLabel =
     mode === 'whiteboard'
-      ? 'Whiteboard'
+      ? 'Sheet ' + (boardIndex + 1) + ' of ' + boardCount
       : mode === 'screen'
         ? 'Screen share'
         : resource?.kind === 'slides'
@@ -528,7 +535,7 @@ function PresenterToolbar({
     <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2">
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold text-ink">
-          {mode === 'whiteboard' ? 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
+          {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
         </p>
         <p className="mt-0.5 truncate text-[12px] text-muted">{stageLabel}</p>
       </div>
@@ -608,6 +615,37 @@ function PresenterToolbar({
             aria-label="Next page"
           >
             <ChevronRight size={15} strokeWidth={1.9} />
+          </button>
+        </div>
+      ) : boardPaged ? (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onPreviousBoard}
+            disabled={boardIndex <= 0}
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle disabled:opacity-40"
+            aria-label="Previous whiteboard sheet"
+          >
+            <ChevronLeft size={15} strokeWidth={1.9} />
+          </button>
+          <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-[#42516A]">
+            {boardIndex + 1}/{boardCount}
+          </span>
+          <button
+            type="button"
+            onClick={onNextBoard}
+            disabled={boardIndex >= boardCount - 1}
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle disabled:opacity-40"
+            aria-label="Next whiteboard sheet"
+          >
+            <ChevronRight size={15} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            onClick={onNewBoard}
+            className="focus-ring ml-1 h-9 rounded-[8px] border border-brand/25 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand hover:bg-brand/10"
+          >
+            + New sheet
           </button>
         </div>
       ) : null}
@@ -1230,6 +1268,13 @@ function LiveTeachingPage() {
     setMode('whiteboard')
   }
 
+  function changeBoard(delta) {
+    const index = Math.max(boards.findIndex((board) => board.id === activeBoardId), 0)
+    const nextIndex = Math.min(Math.max(index + delta, 0), boards.length - 1)
+    const nextBoard = boards[nextIndex]
+    if (nextBoard) openWhiteboard(nextBoard.id)
+  }
+
   function changePage(delta) {
     if (!activeResource) return
     setPositions((current) => {
@@ -1270,13 +1315,18 @@ function LiveTeachingPage() {
     setEndError('')
 
     const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
-    const memoryTrace = teachingTrace.filter((entry) => {
-      if (entry.kind === 'whiteboard') return true
-      if (entry.kind !== 'resource') return false
+    const memoryTrace = teachingTrace
+      .map((entry) => ({
+        ...entry,
+        strokes: resolveTeachingMomentStrokes(entry, annotations),
+      }))
+      .filter((entry) => {
+        if (entry.kind === 'whiteboard') return true
+        if (entry.kind !== 'resource') return false
 
-      const resource = resourceById.get(entry.resourceId)
-      return isResourceEligibleForClassMemory(resource)
-    })
+        const resource = resourceById.get(entry.resourceId)
+        return isResourceEligibleForClassMemory(resource)
+      })
 
     const resourceArtifacts = memoryTrace
       .filter((entry) => entry.kind === 'resource')
@@ -1401,6 +1451,12 @@ function LiveTeachingPage() {
             page={page}
             onPrevious={() => changePage(-1)}
             onNext={() => changePage(1)}
+            boardName={activeBoard?.name || 'Whiteboard'}
+            boardIndex={Math.max(boards.findIndex((board) => board.id === activeBoardId), 0)}
+            boardCount={boards.length}
+            onPreviousBoard={() => changeBoard(-1)}
+            onNextBoard={() => changeBoard(1)}
+            onNewBoard={addWhiteboard}
             activeTool={activeTool}
             onToolChange={setActiveTool}
             onUndo={undoCurrentAnnotation}
