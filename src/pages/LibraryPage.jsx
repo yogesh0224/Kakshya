@@ -19,6 +19,7 @@ import { getCreatedClasses } from '../lib/localClasses'
 import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib/localLibrary'
 import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
+import { shareResourceWithClass } from '../lib/localClassResources'
 
 const filters = [
   ['all', 'All'],
@@ -94,7 +95,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose }) {
             <button
               key={classItem.id}
               type="button"
-              onClick={() => onShare(classItem.title)}
+              onClick={() => onShare(classItem)}
               className="focus-ring flex min-h-[44px] items-center justify-between rounded-control border border-line bg-white px-3 text-left ui-label text-[#42516A] hover:border-brand/25 hover:bg-brand-soft"
             >
               <span className="truncate">{classItem.title}</span>
@@ -355,12 +356,18 @@ function LibraryPage() {
     setLinkOpen(false)
   }
 
-  function shareResourceToClass(resourceId, className) {
+  function shareResourceToClass(resourceId, classItem) {
     setResources((current) => {
-      const next = current.map((resource) =>
-        resource.id === resourceId && !resource.classes.includes(className)
-          ? { ...resource, classes: [...resource.classes, className] }
-          : resource,
+      const resource = current.find((item) => item.id === resourceId)
+      if (!resource || !classItem?.id) return current
+
+      const result = shareResourceWithClass(classItem.id, resource, 'class-visible')
+      if (!result.ok) return current
+
+      const next = current.map((item) =>
+        item.id === resourceId && !item.classes.includes(classItem.title)
+          ? { ...item, classes: [...item.classes, classItem.title] }
+          : item,
       )
       saveLibraryResources(next, session?.userId)
       return next
@@ -468,7 +475,7 @@ function LibraryPage() {
                   shareOpen={shareId === item.id}
                   teachingClasses={teachingClasses}
                   onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
-                  onShare={(className) => shareResourceToClass(item.id, className)}
+                  onShare={(classItem) => shareResourceToClass(item.id, classItem)}
                 />
               ))}
             </div>
