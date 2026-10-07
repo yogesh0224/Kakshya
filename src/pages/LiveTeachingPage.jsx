@@ -991,6 +991,7 @@ function LiveTeachingPage() {
   }, [
     item.id,
     liveSessionId,
+    teachingMode,
     resources,
     activeId,
     positions,
@@ -1018,7 +1019,7 @@ function LiveTeachingPage() {
       annotations,
       teachingTrace,
     })
-  }, [elapsed])
+  }, [elapsed, teachingMode])
 
   useEffect(() => {
     if (classroomTeaching) {
