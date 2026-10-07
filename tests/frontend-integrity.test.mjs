@@ -59,6 +59,8 @@ const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
 const classMemory = await import('../src/lib/classMemoryContext.js')
 const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
+const teachingModes = await import('../src/lib/teachingSessionMode.js')
+const teachingAccess = await import('../src/lib/localTeachingAccess.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -120,6 +122,38 @@ test('Library sharing creates a class-scoped resource association', () => {
   assert.equal(classResources.getClassResources('class-a').length, 1)
   assert.equal(classResources.getClassResources('class-a')[0].id, 'resource-1')
   assert.equal(classResources.getClassResources('class-b').length, 0)
+})
+
+test('teaching session mode is normalized and preserved on the active session', () => {
+  assert.equal(teachingModes.normalizeTeachingMode('classroom'), 'classroom')
+  assert.equal(teachingModes.normalizeTeachingMode('hybrid'), 'hybrid')
+  assert.equal(teachingModes.normalizeTeachingMode('unsupported'), 'online')
+
+  const started = teachingAccess.recordTeachingSessionStarted(
+    'teacher-suresh',
+    'dbms-tuition',
+    'classroom',
+  )
+
+  assert.equal(started.ok, true)
+  assert.equal(started.access.activeSession.teachingMode, 'classroom')
+  assert.equal(
+    teachingAccess.canEnterTeachingSession('teacher-suresh', 'dbms-tuition'),
+    true,
+  )
+})
+
+test('live room publishes the teaching mode for student follow behavior', () => {
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-classroom',
+    teachingMode: 'classroom',
+    status: 'live',
+    mode: 'resource',
+  })
+
+  const room = liveRoom.getLiveRoomState('class-a')
+  assert.equal(room.teachingMode, 'classroom')
+  assert.equal(room.status, 'live')
 })
 
 test('new live session resets state and rejects stale session mutations', () => {
