@@ -19,17 +19,17 @@ function AuthShell({
           </Link>
           <Link
             to="/join"
-            className="focus-ring rounded-[7px] px-2 py-1.5 text-[13px] font-semibold text-brand hover:bg-brand-soft"
+            className="focus-ring rounded-[7px] px-2 py-1.5 text-[12.5px] font-semibold text-[#526077] hover:bg-subtle hover:text-brand"
           >
             Join a class
           </Link>
         </header>
 
-        <div className="mx-auto flex w-full max-w-[390px] flex-1 flex-col justify-start pb-8 pt-9 sm:pb-10 sm:pt-10">
+        <div className="mx-auto flex w-full max-w-[390px] flex-1 flex-col justify-start pb-7 pt-7 sm:pb-8 sm:pt-8">
           {backTo ? (
             <Link
               to={backTo}
-              className="focus-ring mb-6 inline-flex w-fit items-center gap-2 rounded-[7px] px-1 py-1 text-[13px] font-medium text-muted transition-colors hover:text-brand"
+              className="focus-ring mb-5 inline-flex w-fit items-center gap-2 rounded-[7px] px-1 py-1 text-[13px] font-medium text-muted transition-colors hover:text-brand"
             >
               <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
               {backLabel}
@@ -45,7 +45,7 @@ function AuthShell({
             ) : null}
           </div>
 
-          <div className="auth-content mt-8">{children}</div>
+          <div className="auth-content mt-7">{children}</div>
         </div>
       </section>
     </main>
