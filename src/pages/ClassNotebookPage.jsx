@@ -95,7 +95,9 @@ function FlowPreview({ trace, compact = false }) {
 function ClassNotebookPage() {
   const { classId } = useParams()
   const classItem = getStudentClass(classId)
-  const memories = getClassMemories(classId)
+  const allMemories = getClassMemories(classId)
+  const memories = allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
+  const incompleteMemoryCount = allMemories.length - memories.length
 
   const grouped = memories.reduce((groups, memory) => {
     const key = dateKey(memory.endedAt)
@@ -273,6 +275,12 @@ function ClassNotebookPage() {
             </p>
           </section>
         )}
+
+        {incompleteMemoryCount ? (
+          <p className="mt-5 border-t border-line pt-4 ui-meta leading-5 text-muted">
+            {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no preserved teaching moments and {incompleteMemoryCount === 1 ? 'is' : 'are'} hidden from this learning history.
+          </p>
+        ) : null}
       </main>
     </WorkspaceShell>
   )
