@@ -157,6 +157,16 @@ function GenericResourceSurface({ snapshot, markCount = 0 }) {
               {markCount} teacher mark{markCount === 1 ? '' : 's'} recorded. Marks are not drawn over this placeholder because the original content is unavailable.
             </p>
           ) : null}
+          {snapshot.sourceUrl ? (
+            <a
+              href={snapshot.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="focus-ring mt-3 inline-flex rounded-[6px] ui-label font-semibold text-brand hover:underline"
+            >
+              Open original file ↗
+            </a>
+          ) : null}
         </div>
       </div>
 

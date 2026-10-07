@@ -58,6 +58,7 @@ const classResources = await import('../src/lib/localClassResources.js')
 const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
 const classMemory = await import('../src/lib/classMemoryContext.js')
+const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -333,6 +334,39 @@ test('teaching moment marks fall back to the trace snapshot when no annotation m
     classMemory.resolveTeachingMomentStrokes(entry, {}).map((stroke) => stroke.id),
     ['trace-mark'],
   )
+})
+
+test('Class Memory presentation describes lesson flow and revisits', () => {
+  const trace = [
+    { id: 'a', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'b', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+    { id: 'c', kind: 'whiteboard', boardId: 'board-2', boardName: 'Whiteboard 2' },
+    { id: 'd', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'e', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 24 },
+  ]
+
+  assert.equal(memoryPresentation.memoryFlowLabel(trace[3], 3, trace), 'Slide 23 again')
+  const repeatedBoard = [
+    { id: 'w1', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+    { id: 'w2', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'w3', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+  ]
+  assert.equal(
+    memoryPresentation.memoryFlowLabel(repeatedBoard[2], 2, repeatedBoard),
+    'Whiteboard 1 again',
+  )
+  assert.equal(
+    memoryPresentation.memoryTransitionLabel(trace[1], trace[0], 1, trace),
+    'Teacher moved from Slide 23 to the board',
+  )
+  assert.equal(
+    memoryPresentation.memoryTransitionLabel(trace[3], trace[2], 3, trace),
+    'Teacher returned to Slide 23',
+  )
+
+  const preview = memoryPresentation.memoryFlowPreview(trace, 3)
+  assert.deepEqual(preview.items.map((item) => item.label), ['Slide 23', 'Whiteboard 1', 'Whiteboard 2'])
+  assert.equal(preview.remaining, 2)
 })
 
 test('Class Memory keeps repeated teaching moments in classroom order', () => {

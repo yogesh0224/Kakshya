@@ -140,7 +140,11 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-4 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
+    <header className="relative sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-4 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-3 left-0 right-0 hidden h-3 bg-[#EDF2F8] xl:block"
+      />
       <div className="lg:hidden">
         <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
