@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   Check,
+  Copy,
   FileText,
   Mic,
   Monitor,
@@ -67,10 +68,7 @@ function ResourceRow({ item, checked, onToggle }) {
       type="button"
       onClick={onToggle}
       aria-pressed={checked}
-      className={
-        'app-row-interactive focus-ring flex min-h-[68px] w-full items-center gap-3 border-b border-line px-1 py-3 text-left last:border-b-0 ' +
-        (checked ? '' : 'opacity-55')
-      }
+      className="app-row-interactive focus-ring flex min-h-[64px] w-full items-center gap-3 border-b border-line px-1 py-2.5 text-left last:border-b-0"
     >
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
         <FileText size={17} strokeWidth={1.8} aria-hidden="true" />
@@ -81,8 +79,8 @@ function ResourceRow({ item, checked, onToggle }) {
       </span>
       <span className={
         checked
-          ? 'grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand text-white'
-          : 'grid h-5 w-5 shrink-0 place-items-center rounded-full border border-line-strong text-transparent'
+          ? 'grid h-5 w-5 shrink-0 place-items-center rounded-[5px] bg-brand text-white'
+          : 'grid h-5 w-5 shrink-0 place-items-center rounded-[5px] border border-line-strong bg-white text-transparent'
       }>
         <Check size={12} strokeWidth={2.2} aria-hidden="true" />
       </span>
@@ -106,20 +104,20 @@ function TeachingModeCard({ mode, selected, onSelect }) {
       onClick={() => onSelect(mode)}
       aria-pressed={selected}
       className={
-        'focus-ring rounded-[12px] border p-4 text-left transition-colors ' +
+        'focus-ring rounded-[12px] border p-3.5 text-left transition-colors ' +
         (selected
           ? 'border-brand/35 bg-brand-soft/70 shadow-[0_6px_18px_rgba(21,94,239,0.08)]'
           : 'border-line bg-white hover:border-brand/25 hover:bg-[#FBFCFE]')
       }
     >
       <span className={
-        'grid h-10 w-10 place-items-center rounded-[10px] ' +
+        'grid h-9 w-9 place-items-center rounded-[9px] ' +
         (selected ? 'bg-brand text-white' : 'bg-[#F2F4F7] text-[#526077]')
       }>
         <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
       </span>
-      <span className="mt-3 block ui-label text-ink">{meta.label}</span>
-      <span className="mt-1 block ui-meta leading-5 text-muted">{meta.description}</span>
+      <span className="mt-2.5 block ui-label text-ink">{meta.label}</span>
+      <span className="mt-1 block ui-meta leading-[18px] text-muted">{meta.description}</span>
     </button>
   )
 }
@@ -142,7 +140,7 @@ function StartSummary({
   const classroom = teachingMode === 'classroom'
 
   return (
-    <section className="app-panel-enter rounded-panel border border-line bg-surface p-5 shadow-panel xl:sticky xl:top-[84px]">
+    <section className="app-panel-enter rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
       <div className="flex items-start gap-3">
         <span className={
           blockers.length
@@ -161,8 +159,8 @@ function StartSummary({
             {blockers.length
               ? blockers[0]
               : classroom
-                ? 'The teaching desk will record this classroom lesson for every enrolled student.'
-                : 'The teaching desk and live classroom are ready.'}
+                ? 'Kakshya will save this lesson to the Class Notebook.'
+                : 'The teaching desk is ready.'}
           </p>
         </div>
       </div>
@@ -174,11 +172,11 @@ function StartSummary({
         </div>
         <div className="rounded-control bg-[#F8FAFD] px-2.5 py-2.5 text-center">
           <p className="ui-label text-brand">{selectedCount}</p>
-          <p className="mt-0.5 ui-meta text-muted">Materials</p>
+          <p className="mt-0.5 ui-meta text-muted">{selectedCount === 1 ? 'Material' : 'Materials'}</p>
         </div>
         <div className="rounded-control bg-[#F8FAFD] px-2.5 py-2.5 text-center">
-          <p className="ui-label text-success-strong">On</p>
-          <p className="mt-0.5 ui-meta text-muted">Class memory</p>
+          <p className="text-[12px] font-semibold text-success-strong">Will save</p>
+          <p className="mt-0.5 ui-meta text-muted">Memory</p>
         </div>
       </div>
 
@@ -206,9 +204,9 @@ function StartSummary({
         className={
           'ui-control ui-control-lg ui-button focus-ring mt-5 w-full ' +
           (canEnter
-            ? 'ui-priority-action'
+            ? 'border-brand bg-brand text-white hover:bg-brand-strong'
             : phase === 'joining'
-              ? 'cursor-wait border-success/50 bg-success/70 text-white'
+              ? 'cursor-wait border-brand/50 bg-brand/70 text-white'
               : 'cursor-not-allowed border-[#E4E7EC] bg-[#E4E7EC] text-muted')
         }
       >
@@ -274,6 +272,7 @@ function LivePreflightPage() {
     return previous.length ? previous : resources.map((resource) => resource.id)
   })
   const [phase, setPhase] = useState('preflight')
+  const [codeCopied, setCodeCopied] = useState(false)
 
   const mode = getTeachingMode(teachingMode)
   const continueFrom = latestSession
@@ -286,6 +285,16 @@ function LivePreflightPage() {
           latestSession.lastPosition
         : '')
     : item.nextClass?.lastTaught || ''
+
+  async function copyClassCode() {
+    try {
+      await navigator.clipboard.writeText(item.classCode)
+      setCodeCopied(true)
+      window.setTimeout(() => setCodeCopied(false), 1600)
+    } catch {
+      setCodeCopied(false)
+    }
+  }
 
   function toggleResource(resourceId) {
     setSelectedResources((current) =>
@@ -335,7 +344,7 @@ function LivePreflightPage() {
           <p className="ui-label text-muted">Teaching session</p>
           <h1 className="mt-1 ui-page-title text-ink">Start teaching</h1>
           <p className="mt-1 max-w-[760px] ui-body text-muted">
-            Use the same teaching desk in the classroom, online, or both. Kakshya keeps the materials, teacher writing, and whiteboards together for the class notebook.
+            Teach in the room, online, or both. Students get the same Class Notebook afterward.
           </p>
           {continueFrom ? (
             <p className="mt-2 inline-flex rounded-full bg-brand-soft px-3 py-1.5 ui-meta font-semibold text-brand">
@@ -349,10 +358,10 @@ function LivePreflightPage() {
             <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
               <div>
                 <h2 className="ui-panel-title text-ink">How are you teaching today?</h2>
-                <p className="mt-0.5 ui-meta text-muted">This changes communication, not the class notebook students receive afterward.</p>
+                <p className="mt-0.5 ui-meta text-muted">Choose where your students are today.</p>
               </div>
 
-              <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+              <div className="mt-3 grid gap-2 md:grid-cols-3">
                 {Object.keys(TEACHING_MODES).map((modeId) => (
                   <TeachingModeCard
                     key={modeId}
@@ -365,20 +374,29 @@ function LivePreflightPage() {
             </section>
 
             {teachingMode === 'classroom' ? (
-              <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
+              <section className="app-panel-interactive rounded-panel border border-line bg-surface p-3.5 shadow-panel">
                 <div className="flex items-start gap-3">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
-                    <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" />
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
+                    <UsersRound size={17} strokeWidth={1.8} aria-hidden="true" />
                   </span>
-                  <div>
-                    <h2 className="ui-panel-title text-ink">Students can simply learn in the room</h2>
-                    <p className="mt-1 ui-meta leading-5 text-muted">
-                      Enrolled students do not need to scan or join anything to receive the Class Memory. After you end the class, it appears in their Class Notebook automatically.
+                  <div className="min-w-0 flex-1">
+                    <h2 className="ui-panel-title text-ink">Students don’t need to join</h2>
+                    <p className="mt-1 ui-meta leading-[18px] text-muted">
+                      Everyone enrolled receives the Class Memory after the lesson. Students can optionally follow the current material on their own device.
                     </p>
-                    <p className="mt-2 ui-meta leading-5 text-[#42516A]">
-                      If a student wants to follow the current slide on their own device, they can open this class in Kakshya and choose <span className="font-semibold">Follow class</span>.
-                    </p>
-                    <p className="mt-2 ui-meta font-semibold text-brand">Class code {item.classCode}</p>
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                      <span className="rounded-[7px] bg-brand-soft px-2.5 py-1.5 ui-meta font-semibold text-brand">
+                        Class code {item.classCode}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={copyClassCode}
+                        className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] px-2 py-1.5 ui-meta font-semibold text-[#42516A] hover:bg-subtle"
+                      >
+                        {codeCopied ? <Check size={13.5} strokeWidth={2} /> : <Copy size={13.5} strokeWidth={1.8} />}
+                        {codeCopied ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -428,8 +446,8 @@ function LivePreflightPage() {
               </section>
             )}
 
-            <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-              <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+            <section className="app-panel-interactive rounded-panel border border-line bg-surface p-3.5 shadow-panel">
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
                 <div>
                   <h2 className="ui-panel-title text-ink">Teaching materials</h2>
                   <p className="mt-0.5 ui-meta text-muted">
