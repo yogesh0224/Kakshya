@@ -332,9 +332,9 @@ function ClassMemoryPage() {
         ) : (
           <section className="mt-5 rounded-[16px] border border-dashed border-line bg-white px-5 py-11 text-center">
             <NotebookTabs size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-            <h2 className="mt-3 ui-panel-title text-ink">No replayable teaching moments</h2>
+            <h2 className="mt-3 ui-panel-title text-ink">No preserved teaching moments</h2>
             <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
-              This session was saved before contextual Class Memory recording was available.
+              This class memory does not contain material or board work that can be replayed.
             </p>
           </section>
         )}
@@ -351,7 +351,7 @@ function ClassMemoryPage() {
               >
                 <span className="flex items-center gap-1.5 ui-meta font-semibold text-muted group-hover:text-brand">
                   <ArrowLeft size={13.5} strokeWidth={1.8} />
-                  Previous class
+                  Previous memory
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
                   {getMemoryDisplayTitle(adjacent.older, classItem.subject)}
@@ -368,7 +368,7 @@ function ClassMemoryPage() {
                 className="focus-ring group min-w-0 rounded-[7px] py-1 text-right"
               >
                 <span className="flex items-center justify-end gap-1.5 ui-meta font-semibold text-muted group-hover:text-brand">
-                  Next class
+                  Next memory
                   <ArrowRight size={13.5} strokeWidth={1.8} />
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
