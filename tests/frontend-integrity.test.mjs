@@ -346,6 +346,15 @@ test('Class Memory presentation describes lesson flow and revisits', () => {
   ]
 
   assert.equal(memoryPresentation.memoryFlowLabel(trace[3], 3, trace), 'Slide 23 again')
+  const repeatedBoard = [
+    { id: 'w1', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+    { id: 'w2', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'w3', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+  ]
+  assert.equal(
+    memoryPresentation.memoryFlowLabel(repeatedBoard[2], 2, repeatedBoard),
+    'Whiteboard 1 again',
+  )
   assert.equal(
     memoryPresentation.memoryTransitionLabel(trace[1], trace[0], 1, trace),
     'Teacher moved from Slide 23 to the board',
