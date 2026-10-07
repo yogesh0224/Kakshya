@@ -185,11 +185,12 @@ export function AccountLoginPage() {
 
   return (
     <AuthShell
-      title="Sign in to Kakshya"
-      subtitle="One account for every class you learn in or teach."
-      backLabel="Back"
+      title="Welcome back"
+      subtitle="Sign in to your Kakshya account."
+      backTo="/"
+      backLabel="Back to home"
     >
-      <form onSubmit={submit} className="auth-form-stagger space-y-5">
+      <form onSubmit={submit} className="space-y-5">
         <Field
           label="Email or username"
           icon={UserRound}
@@ -269,12 +270,12 @@ export function AccountRegisterPage() {
 
   return (
     <AuthShell
-      title="Create your Kakshya account"
-      subtitle="Use one account for learning now and teaching whenever access is enabled."
+      title="Create your account"
+      subtitle="One account for the classes you learn in and teach."
       backTo="/auth/login"
-      backLabel="Back"
+      backLabel="Back to sign in"
     >
-      <form onSubmit={submit} className="auth-form-stagger space-y-5">
+      <form onSubmit={submit} className="space-y-5">
         <Field label="Full name" icon={UserRound} value={name} onChange={setName} autoComplete="name" placeholder="Your full name" />
         <Field label="Email" icon={Mail} type="email" value={email} onChange={setEmail} autoComplete="email" placeholder="you@example.com" />
         <Field
@@ -316,11 +317,11 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthShell
-      title={sent ? 'Reset request received' : 'Reset your password'}
+      title={sent ? 'Reset request received' : 'Reset password'}
       subtitle={
         sent
-          ? 'If this email matches a Kakshya account, the reset flow is ready.'
-          : 'Enter the email connected to your Kakshya account.'
+          ? 'If this email matches a Kakshya account, you can continue the reset flow.'
+          : 'Enter the email connected to your account.'
       }
       backTo="/auth/login"
       backLabel="Back to sign in"
@@ -355,7 +356,7 @@ export function ForgotPasswordPage() {
           </button>
         </div>
       ) : (
-        <form onSubmit={submit} className="auth-form-stagger space-y-5">
+        <form onSubmit={submit} className="space-y-5">
           <Field
             label="Email address"
             icon={Mail}
@@ -429,12 +430,12 @@ export function ResetPasswordPage() {
   return (
     <AuthShell
       role={pending.role}
-      title="Reset your password"
-      subtitle="Enter a new password for your account."
+      title="Choose a new password"
+      subtitle="Use at least 8 characters."
       backTo="/auth/login"
       backLabel="Back"
     >
-      <form onSubmit={submit} className="auth-form-stagger space-y-5">
+      <form onSubmit={submit} className="space-y-5">
         <Field
           label="New password"
           icon={KeyRound}

@@ -28,7 +28,6 @@ import NotFoundPage from './pages/NotFoundPage'
 import {
   AccountLoginPage,
   AccountRegisterPage,
-  AuthEntryPage,
   ForgotPasswordPage,
   ResetPasswordPage,
 } from './pages/AuthPages'
@@ -130,7 +129,7 @@ function App() {
     <BrowserRouter>
       <ScrollToTop />
       <Routes>
-        <Route path="/auth" element={<PublicAuthRoute><AuthEntryPage /></PublicAuthRoute>} />
+        <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
         <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
         <Route path="/auth/teacher/login" element={<Navigate to="/auth/login" replace />} />
