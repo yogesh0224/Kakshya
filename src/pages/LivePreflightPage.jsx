@@ -3,7 +3,10 @@ import {
   Check,
   FileText,
   Mic,
+  Monitor,
+  School,
   TriangleAlert,
+  UsersRound,
   Video,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -14,6 +17,7 @@ import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
   return (
@@ -86,7 +90,42 @@ function ResourceRow({ item, checked, onToggle }) {
   )
 }
 
+const modeIcons = {
+  classroom: School,
+  online: Monitor,
+  hybrid: UsersRound,
+}
+
+function TeachingModeCard({ mode, selected, onSelect }) {
+  const meta = getTeachingMode(mode)
+  const Icon = modeIcons[mode]
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(mode)}
+      aria-pressed={selected}
+      className={
+        'focus-ring rounded-[12px] border p-4 text-left transition-colors ' +
+        (selected
+          ? 'border-brand/35 bg-brand-soft/70 shadow-[0_6px_18px_rgba(21,94,239,0.08)]'
+          : 'border-line bg-white hover:border-brand/25 hover:bg-[#FBFCFE]')
+      }
+    >
+      <span className={
+        'grid h-10 w-10 place-items-center rounded-[10px] ' +
+        (selected ? 'bg-brand text-white' : 'bg-[#F2F4F7] text-[#526077]')
+      }>
+        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+      </span>
+      <span className="mt-3 block ui-label text-ink">{meta.label}</span>
+      <span className="mt-1 block ui-meta leading-5 text-muted">{meta.description}</span>
+    </button>
+  )
+}
+
 function StartSummary({
+  teachingMode,
   providerReady,
   microphone,
   camera,
@@ -94,11 +133,13 @@ function StartSummary({
   phase,
   onEnter,
 }) {
+  const mode = getTeachingMode(teachingMode)
   const blockers = [
-    !providerReady ? 'Connect the live classroom' : null,
-    !microphone ? 'Turn on your microphone' : null,
+    mode.requiresLiveConnection && !providerReady ? 'Connect the online classroom' : null,
+    mode.requiresMicrophone && !microphone ? 'Turn on your microphone' : null,
   ].filter(Boolean)
   const canEnter = blockers.length === 0 && phase === 'preflight'
+  const classroom = teachingMode === 'classroom'
 
   return (
     <section className="app-panel-enter rounded-panel border border-line bg-surface p-5 shadow-panel xl:sticky xl:top-[84px]">
@@ -117,27 +158,35 @@ function StartSummary({
             {blockers.length ? 'Almost ready' : 'Ready to teach'}
           </h2>
           <p className="mt-1 ui-meta text-muted">
-            {blockers.length ? blockers[0] : 'Everything required is ready.'}
+            {blockers.length
+              ? blockers[0]
+              : classroom
+                ? 'The teaching desk will record this classroom lesson for every enrolled student.'
+                : 'The teaching desk and live classroom are ready.'}
           </p>
         </div>
       </div>
 
       <div className="mt-4 grid grid-cols-3 gap-2">
         <div className="rounded-control bg-[#F8FAFD] px-2.5 py-2.5 text-center">
-          <p className={'ui-label ' + (microphone ? 'text-success-strong' : 'text-attention-strong')}>
-            {microphone ? 'On' : 'Off'}
-          </p>
-          <p className="mt-0.5 ui-meta text-muted">Mic</p>
-        </div>
-        <div className="rounded-control bg-[#F8FAFD] px-2.5 py-2.5 text-center">
-          <p className="ui-label text-[#42516A]">{camera ? 'On' : 'Off'}</p>
-          <p className="mt-0.5 ui-meta text-muted">Camera</p>
+          <p className="ui-label text-[#42516A]">{mode.shortLabel}</p>
+          <p className="mt-0.5 ui-meta text-muted">Mode</p>
         </div>
         <div className="rounded-control bg-[#F8FAFD] px-2.5 py-2.5 text-center">
           <p className="ui-label text-brand">{selectedCount}</p>
           <p className="mt-0.5 ui-meta text-muted">Materials</p>
         </div>
+        <div className="rounded-control bg-[#F8FAFD] px-2.5 py-2.5 text-center">
+          <p className="ui-label text-success-strong">On</p>
+          <p className="mt-0.5 ui-meta text-muted">Class memory</p>
+        </div>
       </div>
+
+      {!classroom ? (
+        <p className="mt-3 ui-meta text-muted">
+          Microphone {microphone ? 'on' : 'off'} · Camera {camera ? 'on' : 'off'}
+        </p>
+      ) : null}
 
       {blockers.length > 1 ? (
         <div className="mt-4 rounded-control bg-attention-soft/45 px-3 py-3">
@@ -163,8 +212,16 @@ function StartSummary({
               : 'cursor-not-allowed border-[#E4E7EC] bg-[#E4E7EC] text-muted')
         }
       >
-        <Video size={17} strokeWidth={2} aria-hidden="true" />
-        {phase === 'joining' ? 'Connecting…' : 'Start live class'}
+        {classroom
+          ? <School size={17} strokeWidth={2} aria-hidden="true" />
+          : <Video size={17} strokeWidth={2} aria-hidden="true" />}
+        {phase === 'joining'
+          ? 'Opening teaching desk…'
+          : classroom
+            ? 'Start teaching'
+            : teachingMode === 'hybrid'
+              ? 'Start hybrid class'
+              : 'Start online class'}
       </button>
     </section>
   )
@@ -205,6 +262,9 @@ function LivePreflightPage() {
     [item.resources, latestSession],
   )
 
+  const [teachingMode, setTeachingMode] = useState(() =>
+    normalizeTeachingMode(latestSession?.teachingMode || 'classroom'),
+  )
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
   const [camera, setCamera] = useState(liveDefaults.cameraOn)
@@ -215,6 +275,7 @@ function LivePreflightPage() {
   })
   const [phase, setPhase] = useState('preflight')
 
+  const mode = getTeachingMode(teachingMode)
   const continueFrom = latestSession
     ? latestSession.lastResourceName +
       (latestSession.lastPosition
@@ -235,9 +296,11 @@ function LivePreflightPage() {
   }
 
   function enterClass() {
-    if (!providerReady || !microphone || phase !== 'preflight') return
+    if (phase !== 'preflight') return
+    if (mode.requiresLiveConnection && !providerReady) return
+    if (mode.requiresMicrophone && !microphone) return
 
-    const teachingSession = recordTeachingSessionStarted(session?.userId, item.id)
+    const teachingSession = recordTeachingSessionStarted(session?.userId, item.id, teachingMode)
     if (!teachingSession.ok) {
       navigate('/teach', { replace: true })
       return
@@ -247,8 +310,9 @@ function LivePreflightPage() {
     window.setTimeout(() => {
       navigate('/classes/' + item.id + '/live', {
         state: {
-          microphone,
-          camera,
+          teachingMode,
+          microphone: teachingMode === 'classroom' ? false : microphone,
+          camera: teachingMode === 'classroom' ? false : camera,
           resources: selectedResources,
           liveSessionId: teachingSession.access.activeSession?.id || '',
         },
@@ -268,10 +332,10 @@ function LivePreflightPage() {
         </Link>
 
         <div className="mt-4">
-          <p className="ui-label text-muted">Live class</p>
-          <h1 className="mt-1 ui-page-title text-ink">Ready to teach?</h1>
-          <p className="mt-1 ui-body text-muted">
-            Check your microphone, camera, and teaching materials before entering {item.name}.
+          <p className="ui-label text-muted">Teaching session</p>
+          <h1 className="mt-1 ui-page-title text-ink">Start teaching</h1>
+          <p className="mt-1 max-w-[760px] ui-body text-muted">
+            Use the same teaching desk in the classroom, online, or both. Kakshya keeps the materials, teacher writing, and whiteboards together for the class notebook.
           </p>
           {continueFrom ? (
             <p className="mt-2 inline-flex rounded-full bg-brand-soft px-3 py-1.5 ui-meta font-semibold text-brand">
@@ -283,55 +347,93 @@ function LivePreflightPage() {
         <div className="app-stagger mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_320px] xl:items-start">
           <div className="space-y-4">
             <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-              <div className="border-b border-line pb-3">
-                <h2 className="ui-panel-title text-ink">Audio & video</h2>
-                <p className="mt-0.5 ui-meta text-muted">Microphone is required. Camera is optional.</p>
+              <div>
+                <h2 className="ui-panel-title text-ink">How are you teaching today?</h2>
+                <p className="mt-0.5 ui-meta text-muted">This changes communication, not the class notebook students receive afterward.</p>
               </div>
 
-              {!providerReady ? (
-                <div className="mt-3 flex flex-col gap-3 rounded-row border border-attention/25 bg-attention-soft/45 p-3 sm:flex-row sm:items-center">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-attention">
-                    <TriangleAlert size={17} strokeWidth={1.9} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="ui-label text-ink">Live classroom connection needed</p>
-                    <p className="mt-0.5 ui-meta text-muted">Connect once before starting this class.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setProviderReady(true)}
-                    className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
-                  >
-                    Connect
-                  </button>
-                </div>
-              ) : null}
-
-              <div className="divide-y divide-line">
-                <ToggleRow
-                  icon={Mic}
-                  title="Microphone"
-                  detail={microphone ? 'Ready for class.' : 'Turn it on before starting.'}
-                  enabled={microphone}
-                  onToggle={() => setMicrophone((value) => !value)}
-                />
-                <ToggleRow
-                  icon={Video}
-                  title="Camera"
-                  detail={camera ? 'Camera is on.' : 'You can teach without camera.'}
-                  enabled={camera}
-                  optional
-                  onToggle={() => setCamera((value) => !value)}
-                />
+              <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+                {Object.keys(TEACHING_MODES).map((modeId) => (
+                  <TeachingModeCard
+                    key={modeId}
+                    mode={modeId}
+                    selected={teachingMode === modeId}
+                    onSelect={setTeachingMode}
+                  />
+                ))}
               </div>
             </section>
+
+            {teachingMode === 'classroom' ? (
+              <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+                    <UsersRound size={18} strokeWidth={1.8} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h2 className="ui-panel-title text-ink">Students can simply learn in the room</h2>
+                    <p className="mt-1 ui-meta leading-5 text-muted">
+                      Enrolled students do not need to scan or join anything to receive the Class Memory. After you end the class, it appears in their Class Notebook automatically.
+                    </p>
+                    <p className="mt-2 ui-meta leading-5 text-[#42516A]">
+                      If a student wants to follow the current slide on their own device, they can open this class in Kakshya and choose <span className="font-semibold">Follow class</span>.
+                    </p>
+                    <p className="mt-2 ui-meta font-semibold text-brand">Class code {item.classCode}</p>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
+                <div className="border-b border-line pb-3">
+                  <h2 className="ui-panel-title text-ink">Audio & video</h2>
+                  <p className="mt-0.5 ui-meta text-muted">Microphone is required for remote students. Camera is optional.</p>
+                </div>
+
+                {!providerReady ? (
+                  <div className="mt-3 flex flex-col gap-3 rounded-row border border-attention/25 bg-attention-soft/45 p-3 sm:flex-row sm:items-center">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-attention">
+                      <TriangleAlert size={17} strokeWidth={1.9} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="ui-label text-ink">Online classroom connection needed</p>
+                      <p className="mt-0.5 ui-meta text-muted">Connect once before starting this session.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setProviderReady(true)}
+                      className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
+                    >
+                      Connect
+                    </button>
+                  </div>
+                ) : null}
+
+                <div className="divide-y divide-line">
+                  <ToggleRow
+                    icon={Mic}
+                    title="Microphone"
+                    detail={microphone ? 'Ready for remote students.' : 'Turn it on before starting.'}
+                    enabled={microphone}
+                    onToggle={() => setMicrophone((value) => !value)}
+                  />
+                  <ToggleRow
+                    icon={Video}
+                    title="Camera"
+                    detail={camera ? 'Camera is on.' : 'You can teach without camera.'}
+                    enabled={camera}
+                    optional
+                    onToggle={() => setCamera((value) => !value)}
+                  />
+                </div>
+              </section>
+            )}
 
             <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
               <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
                 <div>
                   <h2 className="ui-panel-title text-ink">Teaching materials</h2>
                   <p className="mt-0.5 ui-meta text-muted">
-                    Choose what should be ready when the classroom opens.
+                    Choose what should be ready on the teaching desk.
                   </p>
                 </div>
                 <Link
@@ -357,7 +459,7 @@ function LivePreflightPage() {
                 <div className="py-7 text-center">
                   <FileText size={22} strokeWidth={1.8} className="mx-auto text-muted" />
                   <p className="mt-2 ui-label text-ink">No class materials yet</p>
-                  <p className="mt-1 ui-meta text-muted">You can still teach without materials.</p>
+                  <p className="mt-1 ui-meta text-muted">You can still teach with the whiteboard.</p>
                   <Link
                     to={'/classes/' + item.id + '/resources'}
                     className="focus-ring mt-2 inline-flex rounded-[6px] ui-label text-brand hover:underline"
@@ -370,6 +472,7 @@ function LivePreflightPage() {
           </div>
 
           <StartSummary
+            teachingMode={teachingMode}
             providerReady={providerReady}
             microphone={microphone}
             camera={camera}
