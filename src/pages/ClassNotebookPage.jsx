@@ -14,6 +14,7 @@ import {
   getMemoryTraceItems,
 } from '../lib/localSessions'
 import { memoryFlowPreview } from '../lib/classMemoryPresentation'
+import { getTeachingMode } from '../lib/teachingSessionMode'
 
 function dateKey(value) {
   const date = new Date(value || 0)
@@ -168,6 +169,9 @@ function ClassNotebookPage() {
                     {getMemoryTraceItems(latest).length} teaching{' '}
                     {getMemoryTraceItems(latest).length === 1 ? 'moment' : 'moments'}
                   </span>
+                  {latest.teachingMode ? (
+                    <span>{getTeachingMode(latest.teachingMode).shortLabel}</span>
+                  ) : null}
                 </p>
 
                 <div className="mt-3">
@@ -240,6 +244,12 @@ function ClassNotebookPage() {
                                     {durationLabel(memory.durationSeconds)}
                                     <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
                                     {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
+                                    {memory.teachingMode ? (
+                                      <>
+                                        <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                        {getTeachingMode(memory.teachingMode).shortLabel}
+                                      </>
+                                    ) : null}
                                   </p>
                                 </div>
                               </div>
