@@ -8,15 +8,28 @@ import {
   Radio,
   Sparkles,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
 import { getLatestClassMemory, getMemoryArtifactCount } from '../lib/localSessions'
+import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
+import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 
 function StudentClassPage() {
   const { classId } = useParams()
   const item = getStudentClass(classId)
-  const isLive = item.state === 'live'
+  const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+
+  useEffect(() => {
+    setRoomState(getLiveRoomState(classId))
+    return subscribeToLiveRoomState(classId, setRoomState)
+  }, [classId])
+
+  const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
+  const teachingMode = roomState?.teachingMode || 'online'
+  const classroom = isClassroomTeaching(teachingMode)
+  const teachingModeMeta = getTeachingMode(teachingMode)
   const resources = item.resources.filter((resource) => resource.access !== 'present-only')
   const latestMemory = getLatestClassMemory(item.id)
 
@@ -53,7 +66,7 @@ function StudentClassPage() {
                 className="ui-control ui-control-md ui-button ui-priority-action ui-priority-action--live focus-ring"
               >
                 <Radio size={15.5} strokeWidth={1.9} />
-                Join live class
+                {classroom ? 'Follow class' : 'Join class'}
               </Link>
             ) : null}
           </div>
@@ -68,7 +81,7 @@ function StudentClassPage() {
               {isLive
                 ? <Radio size={16} strokeWidth={1.9} className="text-success" />
                 : <Clock3 size={16} strokeWidth={1.8} className="text-brand" />}
-              <p className="ui-label text-ink">{isLive ? 'Live now' : 'Next session'}</p>
+              <p className="ui-label text-ink">{isLive ? teachingModeMeta.label + ' now' : 'Next session'}</p>
             </div>
             {isLive ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
@@ -81,10 +94,14 @@ function StudentClassPage() {
           <div className="p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
             <div>
               <p className="text-[16px] font-semibold tracking-[-0.015em] text-ink">
-                {isLive ? item.liveTopic : item.nextTopic || item.nextLabel}
+                {isLive ? (roomState?.resource?.name || item.liveTopic || item.subject) : item.nextTopic || item.nextLabel}
               </p>
               <p className="mt-1 ui-body-sm text-muted">
-                {isLive ? item.liveStarted : item.nextLabel}
+                {isLive
+                  ? classroom
+                    ? 'Follow the current teaching material if you want. The Class Memory will be saved automatically.'
+                    : item.liveStarted || 'Teaching session in progress'
+                  : item.nextLabel}
               </p>
             </div>
 
@@ -94,7 +111,7 @@ function StudentClassPage() {
                 className="ui-control ui-control-md ui-button ui-priority-action ui-priority-action--live focus-ring mt-3 sm:mt-0"
               >
                 <Radio size={15.5} strokeWidth={1.9} />
-                Join now
+                {classroom ? 'Follow now' : 'Join now'}
               </Link>
             ) : null}
           </div>

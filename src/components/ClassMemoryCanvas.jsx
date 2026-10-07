@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react'
 import { createPortal } from 'react-dom'
+import { annotationStrokeStyle } from '../lib/annotationStyles'
 
 export function TeachingTraceOverlay({ strokes = [], className = '' }) {
   if (!strokes.length) return null
@@ -12,19 +13,22 @@ export function TeachingTraceOverlay({ strokes = [], className = '' }) {
       className={'pointer-events-none absolute inset-0 h-full w-full ' + className}
       aria-hidden="true"
     >
-      {strokes.map((stroke) => (
-        <polyline
-          key={stroke.id}
-          points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
-          fill="none"
-          stroke={stroke.tool === 'highlight' ? '#F79009' : '#155EEF'}
-          strokeWidth={stroke.tool === 'highlight' ? 12 : 3.25}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity={stroke.tool === 'highlight' ? 0.26 : 0.9}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      {strokes.map((stroke) => {
+        const style = annotationStrokeStyle(stroke)
+        return (
+          <polyline
+            key={stroke.id}
+            points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
+            fill="none"
+            stroke={style.color}
+            strokeWidth={style.width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={style.opacity}
+            vectorEffect="non-scaling-stroke"
+          />
+        )
+      })}
     </svg>
   )
 }

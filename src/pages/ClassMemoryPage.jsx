@@ -25,6 +25,7 @@ import {
   getMemoryDisplayTitle,
   getMemoryTraceItems,
 } from '../lib/localSessions'
+import { getTeachingMode } from '../lib/teachingSessionMode'
 
 function formatDuration(seconds) {
   return Math.max(1, Math.round(Number(seconds || 0) / 60)) + ' min'
@@ -49,6 +50,7 @@ function ClassMemoryPage() {
   const [activeMoment, setActiveMoment] = useState(0)
 
   const lessonTitle = getMemoryDisplayTitle(memory, classItem?.subject || 'Class memory')
+  const teachingMode = memory?.teachingMode ? getTeachingMode(memory.teachingMode) : null
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
 
   useEffect(() => {
@@ -145,6 +147,12 @@ function ClassMemoryPage() {
             </span>
             <span className="text-[#C2C8D0]" aria-hidden="true">·</span>
             <span>{trace.length} teaching {trace.length === 1 ? 'moment' : 'moments'}</span>
+            {teachingMode ? (
+              <>
+                <span className="text-[#C2C8D0]" aria-hidden="true">·</span>
+                <span>{teachingMode.shortLabel}</span>
+              </>
+            ) : null}
           </div>
 
           <p className="mt-1.5 max-w-[720px] ui-meta leading-5 text-muted">

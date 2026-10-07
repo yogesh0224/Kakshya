@@ -4,7 +4,7 @@ import {
   Copy,
   Database,
   UsersRound,
-  Video,
+  Presentation,
 } from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 
@@ -78,8 +78,8 @@ function ClassWorkspaceHeader({ item }) {
             to={basePath + '/start'}
             className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
           >
-            <Video size={16.5} strokeWidth={2} aria-hidden="true" />
-            Start class
+            <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
+            Start teaching
           </Link>
         </div>
 

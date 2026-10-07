@@ -59,6 +59,9 @@ const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
 const classMemory = await import('../src/lib/classMemoryContext.js')
 const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
+const teachingModes = await import('../src/lib/teachingSessionMode.js')
+const teachingAccess = await import('../src/lib/localTeachingAccess.js')
+const annotationStyles = await import('../src/lib/annotationStyles.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -120,6 +123,59 @@ test('Library sharing creates a class-scoped resource association', () => {
   assert.equal(classResources.getClassResources('class-a').length, 1)
   assert.equal(classResources.getClassResources('class-a')[0].id, 'resource-1')
   assert.equal(classResources.getClassResources('class-b').length, 0)
+})
+
+test('teaching session mode is normalized and preserved on the active session', () => {
+  assert.equal(teachingModes.normalizeTeachingMode('classroom'), 'classroom')
+  assert.equal(teachingModes.normalizeTeachingMode('hybrid'), 'hybrid')
+  assert.equal(teachingModes.normalizeTeachingMode('unsupported'), 'online')
+
+  const started = teachingAccess.recordTeachingSessionStarted(
+    'teacher-suresh',
+    'dbms-tuition',
+    'classroom',
+  )
+
+  assert.equal(started.ok, true)
+  assert.equal(started.access.activeSession.teachingMode, 'classroom')
+  assert.equal(
+    teachingAccess.canEnterTeachingSession('teacher-suresh', 'dbms-tuition'),
+    true,
+  )
+})
+
+test('live room publishes the teaching mode for student follow behavior', () => {
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-classroom',
+    teachingMode: 'classroom',
+    status: 'live',
+    mode: 'resource',
+  })
+
+  const room = liveRoom.getLiveRoomState('class-a')
+  assert.equal(room.teachingMode, 'classroom')
+  assert.equal(room.status, 'live')
+})
+
+test('annotation style preserves teacher color and thickness with safe legacy fallbacks', () => {
+  const custom = annotationStyles.annotationStrokeStyle({
+    tool: 'pen',
+    color: '#D92D20',
+    width: 8,
+    opacity: 0.8,
+  })
+  assert.equal(custom.color, '#D92D20')
+  assert.equal(custom.width, 8)
+  assert.equal(custom.opacity, 0.8)
+
+  const legacyPen = annotationStyles.annotationStrokeStyle({ tool: 'pen' })
+  assert.equal(legacyPen.color, '#155EEF')
+  assert.equal(legacyPen.width, 4)
+
+  const legacyHighlight = annotationStyles.annotationStrokeStyle({ tool: 'highlight' })
+  assert.equal(legacyHighlight.color, '#F79009')
+  assert.equal(legacyHighlight.width, 18)
+  assert.equal(legacyHighlight.opacity, 0.32)
 })
 
 test('new live session resets state and rejects stale session mutations', () => {
