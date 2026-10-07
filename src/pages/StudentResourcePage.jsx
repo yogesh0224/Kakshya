@@ -494,9 +494,7 @@ function StudentResourcePage() {
                               : 'Page ' + artifact.page}
                         </span>
                         <span className="ui-meta text-muted">
-                          {(artifact.strokes?.length || 0)
-                            ? artifact.strokes.length + ' marks'
-                            : 'Shown'}
+                          {(artifact.strokes?.length || 0) ? 'Annotated' : 'Shown'}
                         </span>
                       </button>
                     )
@@ -523,8 +521,8 @@ function StudentResourcePage() {
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
                 <p className="ui-meta leading-5 text-[#526077]">
                   {marks
-                    ? 'Teacher marks are preserved on the same content used during this class.'
-                    : 'This page was part of the explanation even though no marks were added.'}
+                    ? 'Teacher writing is preserved on the same content used during this class.'
+                    : 'This page was part of the explanation even though no writing was added.'}
                 </p>
               </div>
 
