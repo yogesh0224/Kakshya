@@ -318,6 +318,22 @@ html[data-reduced-motion='true'] *::after {
   background: #fdfefe;
 }
 
+
+.auth-field:-webkit-autofill,
+.auth-field:-webkit-autofill:hover,
+.auth-field:-webkit-autofill:focus,
+.auth-field:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--ui-ink);
+  caret-color: var(--ui-ink);
+  box-shadow: 0 0 0 1000px #ffffff inset;
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+}
+
+.auth-field:autofill {
+  background: #ffffff !important;
+  color: var(--ui-ink) !important;
+}
+
 .auth-field:focus {
   border-color: #155eef;
   background: #ffffff;

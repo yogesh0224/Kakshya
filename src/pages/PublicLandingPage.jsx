@@ -4,12 +4,13 @@ import {
   ArrowRight,
   BookOpen,
   FileText,
-  Gauge,
   Layers3,
+  NotebookTabs,
+  PenLine,
   Menu,
   Plus,
   Repeat2,
-  Send,
+  School,
   Sparkles,
   UsersRound,
   Video,
@@ -19,34 +20,34 @@ import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession } from '../lib/localAuth'
 import { getLearningClassIds } from '../lib/localMemberships'
-import { canCreateClass, hasTeachingAccess } from '../lib/localTeachingAccess'
+import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
 const features = [
-  { label: 'Live teaching', icon: Video, tone: 'blue' },
-  { label: 'Rich resources', icon: FileText, tone: 'green' },
-  { label: 'Student access', icon: UsersRound, tone: 'violet' },
-  { label: 'Built lightweight', icon: Gauge, tone: 'orange' },
+  { label: 'Classroom or online', icon: School, tone: 'blue' },
+  { label: 'Slides & PDFs', icon: FileText, tone: 'green' },
+  { label: 'Teacher writing', icon: PenLine, tone: 'violet' },
+  { label: 'Class Memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
 const steps = [
-  { number: '1', label: 'Create a class', icon: Plus, tone: 'blue' },
-  { number: '2', label: 'Teach live', icon: Video, tone: 'violet' },
-  { number: '3', label: 'Keep learning', icon: BookOpen, tone: 'green' },
+  { number: '1', label: 'Prepare materials', icon: Plus, tone: 'blue' },
+  { number: '2', label: 'Teach your way', icon: Video, tone: 'violet' },
+  { number: '3', label: 'Students continue', icon: BookOpen, tone: 'green' },
 ]
 
 const teacherItems = [
   { label: 'Create classes', icon: Plus, tone: 'blue' },
   { label: 'Reuse resources', icon: Layers3, tone: 'green' },
-  { label: 'Teach live', icon: Video, tone: 'violet' },
-  { label: 'Share simply', icon: Send, tone: 'orange' },
+  { label: 'Teach your way', icon: Video, tone: 'violet' },
+  { label: 'Keep class memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
 const studentItems = [
   { label: 'Join a class', icon: UsersRound, tone: 'blue' },
   { label: 'Access resources', icon: BookOpen, tone: 'green' },
-  { label: 'Follow live', icon: Video, tone: 'violet' },
-  { label: 'Keep learning', icon: Repeat2, tone: 'orange' },
+  { label: 'Follow class', icon: Video, tone: 'violet' },
+  { label: 'Revisit the lesson', icon: Repeat2, tone: 'orange' },
 ]
 
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -87,6 +88,7 @@ function usePremiumLandingMotion(heroRef) {
       const titleLines = Array.from(hero.querySelectorAll('[data-hero-line]'))
       const underline = hero.querySelector('[data-hero-underline]')
       const actions = hero.querySelector('[data-hero-actions]')
+      const note = hero.querySelector('[data-hero-note]')
       const code = hero.querySelector('[data-hero-code]')
       const orbitPaths = Array.from(hero.querySelectorAll('[data-orbit-path]'))
       const orbitCards = Array.from(hero.querySelectorAll('[data-orbit-card]'))
@@ -119,6 +121,15 @@ function usePremiumLandingMotion(heroRef) {
           { transform: 'scaleX(1)', opacity: 1 },
         ],
         { duration: 640, delay: 650, easing: EASE_OUT },
+      )
+
+      animateElement(
+        note,
+        [
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 500, delay: 390, easing: EASE_OUT },
       )
 
       animateElement(
@@ -160,8 +171,8 @@ function usePremiumLandingMotion(heroRef) {
           [
             {
               opacity: 0,
-              transform: `translate3d(${side * 26}px, 18px, 0) scale(.9) rotate(${side * -2.5}deg)`,
-              filter: 'blur(6px)',
+              transform: `translate3d(${side * 18}px, 12px, 0) scale(.94) rotate(${side * -1.4}deg)`,
+              filter: 'blur(4px)',
             },
             {
               opacity: 1,
@@ -201,27 +212,27 @@ function usePremiumLandingMotion(heroRef) {
 
             if (kind === 'heading') {
               frames = [
-                { opacity: 0, transform: 'translateY(26px)', clipPath: 'inset(0 0 28% 0)', filter: 'blur(5px)' },
+                { opacity: 0, transform: 'translateY(18px)', clipPath: 'inset(0 0 20% 0)', filter: 'blur(3px)' },
                 { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 0 0 0)', filter: 'blur(0)' },
               ]
             } else if (kind === 'left') {
               frames = [
-                { opacity: 0, transform: 'translateX(-26px) scale(.99)', filter: 'blur(4px)' },
+                { opacity: 0, transform: 'translateX(-18px) scale(.995)', filter: 'blur(2px)' },
                 { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
               ]
             } else if (kind === 'right') {
               frames = [
-                { opacity: 0, transform: 'translateX(26px) scale(.99)', filter: 'blur(4px)' },
+                { opacity: 0, transform: 'translateX(18px) scale(.995)', filter: 'blur(2px)' },
                 { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
               ]
             } else if (kind === 'scale') {
               frames = [
-                { opacity: 0, transform: 'translateY(12px) scale(.94)' },
+                { opacity: 0, transform: 'translateY(9px) scale(.97)' },
                 { opacity: 1, transform: 'translateY(0) scale(1)' },
               ]
             } else {
               frames = [
-                { opacity: 0, transform: 'translateY(22px)' },
+                { opacity: 0, transform: 'translateY(16px)' },
                 { opacity: 1, transform: 'translateY(0)' },
               ]
             }
@@ -252,8 +263,8 @@ function usePremiumLandingMotion(heroRef) {
         const rect = pointerTarget.getBoundingClientRect()
         const x = (event.clientX - rect.left) / rect.width - .5
         const y = (event.clientY - rect.top) / rect.height - .5
-        pointerTarget.style.setProperty('--hero-x', `${(x * 10).toFixed(2)}px`)
-        pointerTarget.style.setProperty('--hero-y', `${(y * 7).toFixed(2)}px`)
+        pointerTarget.style.setProperty('--hero-x', `${(x * 6).toFixed(2)}px`)
+        pointerTarget.style.setProperty('--hero-y', `${(y * 4).toFixed(2)}px`)
       })
     }
 
@@ -292,9 +303,11 @@ function LandingHeader({ signedIn, workspaceHref }) {
         </nav>
 
         <div className="landing-v6-header-actions">
-          <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
-            Sign in
-          </Link>
+          {!signedIn ? (
+            <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
+              Sign in
+            </Link>
+          ) : null}
           <Link
             to={signedIn ? workspaceHref : '/auth/register'}
             className="landing-v6-btn landing-v6-btn-primary focus-ring"
@@ -321,7 +334,9 @@ function LandingHeader({ signedIn, workspaceHref }) {
           <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
           <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
           <div className="landing-v6-mobile-actions">
-            <Link to="/auth" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
+            {!signedIn ? (
+              <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
+            ) : null}
             <Link
               to={signedIn ? workspaceHref : '/auth/register'}
               className="landing-v6-btn landing-v6-btn-primary focus-ring"
@@ -372,13 +387,13 @@ function HeroOrbit({ side }) {
 
       {isLeft ? (
         <>
-          <OrbitCard side="left" className="landing-v6-card-a" icon={Video} label="Live" tone="blue" />
-          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Resources" tone="green" />
+          <OrbitCard side="left" className="landing-v6-card-a" icon={School} label="Teaching" tone="blue" />
+          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Materials" tone="green" />
         </>
       ) : (
         <>
           <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" />
-          <OrbitCard side="right" className="landing-v6-card-b" icon={Gauge} label="Lightweight" tone="orange" />
+          <OrbitCard side="right" className="landing-v6-card-b" icon={NotebookTabs} label="Class Memory" tone="orange" />
         </>
       )}
     </div>
@@ -454,7 +469,6 @@ function PublicLandingPage() {
   const session = getAuthSession()
   const signedIn = Boolean(session)
   const workspaceHref = '/app'
-  const teachingEnabled = hasTeachingAccess(session?.userId)
   const creationAvailable = canCreateClass(session?.userId)
   const teacherHref = signedIn ? (creationAvailable ? '/classes/new' : '/teach') : '/auth/register'
   const hasLearningClasses = signedIn && getLearningClassIds(session?.userId).length > 0
@@ -471,7 +485,7 @@ function PublicLandingPage() {
             <HeroOrbit side="right" />
 
             <div className="landing-v6-hero-copy">
-              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Teach · Share · Grow</p>
+              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Teach · Connect · Continue</p>
 
               <h1 aria-label="A calmer way to teach.">
                 <span className="landing-v6-title-mask">
@@ -490,6 +504,10 @@ function PublicLandingPage() {
                 className="landing-v6-hero-underline"
                 aria-hidden="true"
               />
+
+              <p data-motion-hidden data-hero-note className="landing-v6-hero-note">
+                Teach in the room, online, or both. Kakshya keeps the lesson connected to the student notebook.
+              </p>
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
                 <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
@@ -556,7 +574,7 @@ function PublicLandingPage() {
               className="landing-v6-role-card landing-v6-role-teacher scroll-mt-20"
             >
               <p className="landing-v6-kicker">For teachers</p>
-              <h2>Create. Teach. Share.</h2>
+              <h2>Prepare. Teach. Preserve.</h2>
               <ActionGrid items={teacherItems} />
               <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
                 {signedIn && creationAvailable ? 'Create a class' : 'Teach on Kakshya'}
@@ -573,7 +591,7 @@ function PublicLandingPage() {
               className="landing-v6-role-card landing-v6-role-student scroll-mt-20"
             >
               <p className="landing-v6-kicker landing-v6-kicker-green">For students</p>
-              <h2>Join. Follow. Continue.</h2>
+              <h2>Join. Follow. Revisit.</h2>
               <ActionGrid items={studentItems} />
               <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
                 {hasLearningClasses ? 'Open your classes' : 'Join a class'}
@@ -622,7 +640,7 @@ function PublicLandingPage() {
         <div className="landing-v6-shell landing-v6-footer-inner">
           <div>
             <BrandMark />
-            <p>A calmer way to teach.</p>
+            <p>Teaching and learning, kept connected.</p>
           </div>
 
           <nav aria-label="Footer navigation">
