@@ -42,6 +42,7 @@ import {
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 
 const participantSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
@@ -127,18 +128,30 @@ function LiveTopBar({
   participantCount,
   totalStudents,
   connectionState,
+  teachingMode,
   onEnd,
 }) {
-  const connection = {
-    degraded: { label: 'Weak network', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
-    reconnecting: { label: 'Reconnecting', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
-  }[connectionState]
+  const classroom = isClassroomTeaching(teachingMode)
+  const modeMeta = getTeachingMode(teachingMode)
+  const connection = classroom
+    ? null
+    : {
+        degraded: { label: 'Weak network', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+        reconnecting: { label: 'Reconnecting', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+      }[connectionState]
 
   return (
     <header className="flex h-[64px] shrink-0 items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-danger px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em]">LIVE</span>
+          <span
+            className={
+              'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
+              (classroom ? 'bg-brand/25 text-[#A9C7FF]' : 'bg-danger text-white')
+            }
+          >
+            {classroom ? 'IN CLASS' : modeMeta.shortLabel.toUpperCase()}
+          </span>
           <h1 className="truncate text-[14px] font-semibold">{item.name}</h1>
         </div>
         <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.subject}</p>
@@ -154,7 +167,9 @@ function LiveTopBar({
 
         <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
           <UsersRound size={13.5} strokeWidth={1.9} aria-hidden="true" />
-          {participantCount} / {Math.max(totalStudents || participantCount, participantCount)}
+          {classroom
+            ? participantCount + ' following'
+            : participantCount + ' / ' + Math.max(totalStudents || participantCount, participantCount)}
         </span>
 
         <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-white">
@@ -760,6 +775,8 @@ function ControlDock({
   micOn,
   camOn,
   mode,
+  communicationEnabled,
+  allowScreen,
   onMic,
   onCam,
   onPresent,
@@ -769,32 +786,37 @@ function ControlDock({
   const modes = [
     { id: 'present', label: 'Present', icon: Presentation, active: mode === 'resource', onClick: onPresent },
     { id: 'whiteboard', label: 'Board', icon: FileText, active: mode === 'whiteboard', onClick: onWhiteboard },
-    { id: 'screen', label: 'Screen', icon: Laptop, active: mode === 'screen', onClick: onScreen },
+    ...(allowScreen
+      ? [{ id: 'screen', label: 'Screen', icon: Laptop, active: mode === 'screen', onClick: onScreen }]
+      : []),
   ]
 
   return (
     <div className="live-dock-enter pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
       <div className="pointer-events-auto flex items-center gap-1 rounded-[14px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.34)] backdrop-blur">
-        <button
-          type="button"
-          onClick={onMic}
-          aria-pressed={micOn}
-          aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
-          className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-        >
-          <Mic size={17} strokeWidth={1.9} />
-        </button>
-        <button
-          type="button"
-          onClick={onCam}
-          aria-pressed={camOn}
-          aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-          className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-        >
-          <Video size={17} strokeWidth={1.9} />
-        </button>
-
-        <span className="mx-1 h-7 w-px bg-white/10" />
+        {communicationEnabled ? (
+          <>
+            <button
+              type="button"
+              onClick={onMic}
+              aria-pressed={micOn}
+              aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+            >
+              <Mic size={17} strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              onClick={onCam}
+              aria-pressed={camOn}
+              aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
+              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+            >
+              <Video size={17} strokeWidth={1.9} />
+            </button>
+            <span className="mx-1 h-7 w-px bg-white/10" />
+          </>
+        ) : null}
 
         {modes.map(({ id, label, icon: Icon, active, onClick }) => (
           <button
@@ -822,9 +844,9 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, error, 
   return (
     <div className="live-overlay-enter fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4">
       <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End live class</p>
+        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End teaching session</p>
         <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
-        <p className="mt-1 text-[12px] leading-4 text-muted">Students will leave the live room only after the class memory has been saved successfully.</p>
+        <p className="mt-1 text-[12px] leading-4 text-muted">Kakshya saves the Class Memory before closing this teaching session.</p>
 
         {error ? (
           <p role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
@@ -839,7 +861,7 @@ function EndClassModal({ open, elapsed, resourcesUsed, participantCount, error, 
           </div>
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
             <p className="text-[13px] font-semibold text-ink">{participantCount}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Students</p>
+            <p className="mt-0.5 text-[12px] text-muted">Following</p>
           </div>
           <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
             <p className="text-[13px] font-semibold text-ink">{resourcesUsed}</p>
@@ -876,6 +898,14 @@ function LiveTeachingPage() {
     const age = Date.now() - new Date(storedDraft.savedAt).getTime()
     return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000 ? storedDraft : null
   }, [storedDraft, liveSessionId])
+  const teachingMode = normalizeTeachingMode(
+    memoryDraft?.teachingMode ||
+    location.state?.teachingMode ||
+    teachingAccess.activeSession?.teachingMode ||
+    latestSession?.teachingMode ||
+    'online',
+  )
+  const classroomTeaching = isClassroomTeaching(teachingMode)
   const baseResources = useMemo(() => buildResources(item), [item])
   const libraryResources = useMemo(
     () => getLibraryResources(libraryData.resources, session?.userId),
@@ -908,8 +938,8 @@ function LiveTeachingPage() {
     ),
   )
   const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
-  const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
-  const [camOn, setCamOn] = useState(location.state?.camera ?? true)
+  const [micOn, setMicOn] = useState(classroomTeaching ? false : (location.state?.microphone ?? true))
+  const [camOn, setCamOn] = useState(classroomTeaching ? false : (location.state?.camera ?? true))
   const [railTab, setRailTab] = useState('participants')
   const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
   const [endOpen, setEndOpen] = useState(false)
@@ -943,6 +973,7 @@ function LiveTeachingPage() {
     const timer = window.setTimeout(() => {
       saveClassMemoryDraft(item.id, {
         liveSessionId,
+        teachingMode,
         resources,
         activeId,
         positions,
@@ -975,6 +1006,7 @@ function LiveTeachingPage() {
     if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
     saveClassMemoryDraft(item.id, {
       liveSessionId,
+      teachingMode,
       resources,
       activeId,
       positions,
@@ -989,6 +1021,11 @@ function LiveTeachingPage() {
   }, [elapsed])
 
   useEffect(() => {
+    if (classroomTeaching) {
+      setConnectionState('stable')
+      return undefined
+    }
+
     function handleOffline() {
       setConnectionState('reconnecting')
     }
@@ -1010,7 +1047,7 @@ function LiveTeachingPage() {
       window.removeEventListener('offline', handleOffline)
       window.removeEventListener('online', handleOnline)
     }
-  }, [lowBandwidthAuto])
+  }, [lowBandwidthAuto, classroomTeaching])
 
   useEffect(() => {
     if (!liveSessionId) return () => undefined
@@ -1139,6 +1176,7 @@ function LiveTeachingPage() {
     const timer = window.setTimeout(() => {
       publishLiveRoomState(item.id, {
         liveSessionId,
+        teachingMode,
         status: 'live',
         mode,
         resource: activeResource
@@ -1158,7 +1196,7 @@ function LiveTeachingPage() {
     }, 45)
 
     return () => window.clearTimeout(timer)
-  }, [item.id, liveSessionId, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
+  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
 
   function addStroke(stroke) {
     setAnnotations((current) => ({
@@ -1370,9 +1408,11 @@ function LiveTeachingPage() {
       preservation: 'captured-classroom-context',
       topic: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
       teacherName: session?.name || 'Teacher',
+      teachingMode,
       endedAt: new Date().toISOString(),
       durationSeconds: elapsed,
       participantCount: participants.length,
+      liveFollowerCount: participants.length,
       totalStudents: item.students,
       resourcesUsed: usedIds.size,
       usedResourceIds: [...usedIds],
@@ -1427,10 +1467,18 @@ function LiveTeachingPage() {
           participantCount={participants.length}
           totalStudents={item.students}
           connectionState={connectionState}
+          teachingMode={teachingMode}
           onEnd={() => setEndOpen(true)}
         />
 
-        <div className="grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]">
+        <div
+          className={
+            'grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] ' +
+            (classroomTeaching
+              ? 'xl:grid-cols-[220px_minmax(0,1fr)]'
+              : 'xl:grid-cols-[220px_minmax(0,1fr)_276px]')
+          }
+        >
         <DeskRail
           resources={resources}
           positions={positions}
@@ -1505,15 +1553,17 @@ function LiveTeachingPage() {
           </div>
         </main>
 
-        <ParticipantRail
-          tab={railTab}
-          setTab={setRailTab}
-          participants={participants}
-          questions={questions}
-          answeredCount={answeredCount}
-          onLowerHand={lowerHand}
-          onAnswerQuestion={answerQuestion}
-        />
+        {!classroomTeaching ? (
+          <ParticipantRail
+            tab={railTab}
+            setTab={setRailTab}
+            participants={participants}
+            questions={questions}
+            answeredCount={answeredCount}
+            onLowerHand={lowerHand}
+            onAnswerQuestion={answerQuestion}
+          />
+        ) : null}
         </div>
       </div>
 
@@ -1521,6 +1571,8 @@ function LiveTeachingPage() {
         micOn={micOn}
         camOn={camOn}
         mode={mode}
+        communicationEnabled={!classroomTeaching}
+        allowScreen={!classroomTeaching}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
