@@ -2,12 +2,13 @@ import {
   Check,
   Clock3,
   FileText,
-  UsersRound,
+  Monitor,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { getTeachingMode } from '../lib/teachingSessionMode'
 
 function formatDuration(seconds) {
   const total = Number(seconds || 0)
@@ -23,20 +24,20 @@ function SessionSummaryPage() {
   const item = resolveClassWorkspace(classId)
   const latestSession = getLatestClassSession(classId)
   const source = location.state?.classId ? location.state : latestSession || {}
+  const teachingMode = getTeachingMode(source.teachingMode || 'online')
 
   const summary = {
     elapsed: source.durationSeconds || source.elapsed || 0,
-    participantCount: source.participantCount || item.students || 0,
     resourcesUsed: source.resourcesUsed || 0,
+    liveFollowerCount: Number(source.liveFollowerCount ?? source.participantCount ?? 0),
     lastResource: source.lastResourceName || source.lastResource || 'Class resource',
     lastPosition: source.lastPosition || null,
-    annotationCount: source.annotationCount || 0,
     memoryArtifactCount: getMemoryArtifactCount(source),
   }
 
   const metrics = [
     { label: 'Duration', value: formatDuration(summary.elapsed), icon: Clock3 },
-    { label: 'Students', value: summary.participantCount, icon: UsersRound },
+    { label: 'Mode', value: teachingMode.shortLabel, icon: Monitor },
     { label: 'Resources', value: summary.resourcesUsed, icon: FileText },
   ]
 
@@ -49,10 +50,10 @@ function SessionSummaryPage() {
               <Check size={21} strokeWidth={2.1} aria-hidden="true" />
             </span>
             <div>
-              <p className="ui-label text-success-strong">Session finished</p>
+              <p className="ui-label text-success-strong">Teaching session finished</p>
               <h1 className="mt-1 ui-page-title text-ink">{item.name}</h1>
               <p className="mt-1 ui-body text-muted">
-                Your teaching position is ready for the next class, and this session’s teaching trace is preserved.
+                The class memory is preserved for enrolled students, and your teaching position is ready for next time.
               </p>
             </div>
           </div>
@@ -61,17 +62,23 @@ function SessionSummaryPage() {
             {metrics.map(({ label, value, icon: Icon }) => (
               <div key={label} className="px-3 py-4 text-center sm:px-4">
                 <Icon size={16} strokeWidth={1.8} className="mx-auto text-brand" aria-hidden="true" />
-                <p className="mt-2 text-[19px] font-semibold tracking-[-0.02em] text-ink tabular-nums">{value}</p>
+                <p className="mt-2 text-[17px] font-semibold tracking-[-0.02em] text-ink tabular-nums sm:text-[19px]">{value}</p>
                 <p className="mt-0.5 ui-meta text-muted">{label}</p>
               </div>
             ))}
           </div>
 
+          {summary.liveFollowerCount ? (
+            <p className="mt-3 ui-meta text-muted">
+              {summary.liveFollowerCount} student{summary.liveFollowerCount === 1 ? '' : 's'} followed this session live in Kakshya. This is not used as physical attendance.
+            </p>
+          ) : null}
+
           {source.memoryVersion ? (
             <div className="mt-4 rounded-row border border-success/20 bg-success-soft/45 p-4">
               <p className="ui-label text-success-strong">Added to the class notebook</p>
               <p className="mt-1 ui-body-sm text-[#426A55]">
-                {summary.memoryArtifactCount} teaching artifact{summary.memoryArtifactCount === 1 ? '' : 's'} saved as today’s classroom copy, keeping the material context, teacher marks, and whiteboards together.
+                {summary.memoryArtifactCount} teaching artifact{summary.memoryArtifactCount === 1 ? '' : 's'} saved as today’s classroom copy, keeping the material context, teacher writing, and whiteboards together.
               </p>
             </div>
           ) : null}
@@ -83,9 +90,6 @@ function SessionSummaryPage() {
               {summary.lastPosition
                 ? 'Resume from page / slide ' + summary.lastPosition + '.'
                 : 'Resume from the last teaching stage.'}
-              {summary.annotationCount
-                ? ' ' + summary.annotationCount + ' annotation' + (summary.annotationCount === 1 ? '' : 's') + ' used.'
-                : ''}
             </p>
           </div>
 

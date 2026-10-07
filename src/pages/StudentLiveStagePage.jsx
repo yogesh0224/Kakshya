@@ -19,6 +19,8 @@ import {
   subscribeToLiveRoomState,
   updateLiveParticipantSignal,
 } from '../lib/localLiveRoom'
+import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
+import { annotationStrokeStyle } from '../lib/annotationStyles'
 
 function PdfStage({ resource, page, overlay }) {
   return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
@@ -42,19 +44,22 @@ function ReadOnlyAnnotations({ strokes = [] }) {
       className="pointer-events-none absolute inset-0 z-20 h-full w-full"
       aria-hidden="true"
     >
-      {strokes.map((stroke) => (
-        <polyline
-          key={stroke.id}
-          points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
-          fill="none"
-          stroke={stroke.tool === 'highlight' ? '#F79009' : '#155EEF'}
-          strokeWidth={stroke.tool === 'highlight' ? 18 : 4}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          opacity={stroke.tool === 'highlight' ? 0.32 : 0.95}
-          vectorEffect="non-scaling-stroke"
-        />
-      ))}
+      {strokes.map((stroke) => {
+        const style = annotationStrokeStyle(stroke)
+        return (
+          <polyline
+            key={stroke.id}
+            points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
+            fill="none"
+            stroke={style.color}
+            strokeWidth={style.width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={style.opacity}
+            vectorEffect="non-scaling-stroke"
+          />
+        )
+      })}
     </svg>
   )
 }
@@ -182,8 +187,8 @@ function StudentLiveStagePage() {
   const [questionsOpen, setQuestionsOpen] = useState(false)
   const [questions, setQuestions] = useState([])
   const [questionText, setQuestionText] = useState('')
-  const [micOn, setMicOn] = useState(location.state?.microphone ?? true)
-  const [camOn, setCamOn] = useState(location.state?.camera ?? false)
+  const [micOn, setMicOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.microphone ?? true))
+  const [camOn, setCamOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.camera ?? false))
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
 
   useEffect(() => {
@@ -193,6 +198,9 @@ function StudentLiveStagePage() {
 
   const liveSessionId =
     roomState?.status === 'live' ? roomState.liveSessionId || '' : ''
+  const teachingMode = roomState?.teachingMode || location.state?.teachingMode || 'online'
+  const classroom = isClassroomTeaching(teachingMode)
+  const teachingModeMeta = getTeachingMode(teachingMode)
 
   useEffect(() => {
     if (!session?.userId || !liveSessionId) return () => undefined
@@ -306,12 +314,12 @@ function StudentLiveStagePage() {
     return (
       <div className="grid min-h-screen place-items-center bg-[#F4F7FB] px-4">
         <section className="w-full max-w-[460px] rounded-panel border border-line bg-white p-5 text-center shadow-panel">
-          <p className="ui-label text-muted">{roomState?.status === 'ended' ? 'Class finished' : 'Live class'}</p>
+          <p className="ui-label text-muted">{roomState?.status === 'ended' ? 'Class finished' : 'Teaching session'}</p>
           <h1 className="mt-1 ui-section-title text-ink">
             {roomState?.status === 'ended' ? 'This live class has ended.' : 'The teacher is not live yet.'}
           </h1>
           <p className="mt-2 ui-body-sm text-muted">
-            Return to the class page and join again when an active live room is available.
+            Return to the class page and follow again when an active teaching session is available.
           </p>
           <button
             type="button"
@@ -353,7 +361,14 @@ function StudentLiveStagePage() {
       <header className="flex h-[60px] shrink-0 items-center border-b border-white/10 px-3 text-white sm:px-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-danger px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em]">LIVE</span>
+            <span
+              className={
+                'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
+                (classroom ? 'bg-brand/25 text-[#A9C7FF]' : 'bg-danger text-white')
+              }
+            >
+              {classroom ? 'IN CLASS' : teachingModeMeta.shortLabel.toUpperCase()}
+            </span>
             <h1 className="truncate text-[13px] font-semibold">{item.title}</h1>
           </div>
           <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.teacher}</p>
@@ -370,7 +385,7 @@ function StudentLiveStagePage() {
         </div>
       </header>
 
-      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] pb-[78px]">
+      <main className={'relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] ' + (classroom ? 'pb-0' : 'pb-[78px]')}>
         <div className="flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold text-ink">{stageTitle}</p>
@@ -413,58 +428,61 @@ function StudentLiveStagePage() {
         </div>
       </main>
 
-      <div className="live-dock-enter fixed inset-x-0 bottom-3 z-30 flex justify-center px-3">
-        <div className="flex items-center gap-1 rounded-[13px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_14px_42px_rgba(0,0,0,0.32)] backdrop-blur">
-          <button
-            type="button"
-            onClick={toggleHand}
-            aria-pressed={handRaised}
-            className={
-              'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium transition-all ' +
-              (handRaised
-                ? 'bg-attention/20 text-[#FEC84B]'
-                : 'text-[#98A2B3] hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white')
-            }
-          >
-            <Hand size={16} strokeWidth={1.9} aria-hidden="true" />
-            <span className="mt-0.5">{handRaised ? 'Hand raised' : 'Raise hand'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setQuestionsOpen(true)}
-            className="focus-ring flex h-11 min-w-[62px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium text-[#98A2B3] transition-all hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white"
-          >
-            <MessageCircleQuestion size={16} strokeWidth={1.9} aria-hidden="true" />
-            <span className="mt-0.5">Ask</span>
-          </button>
-
-          <span className="mx-0.5 h-7 w-px bg-white/10" />
-
-          <button
-            type="button"
-            onClick={() => setMicOn((value) => !value)}
-            aria-pressed={micOn}
-            className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-            aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
-          >
-            <Mic size={16} strokeWidth={1.9} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCamOn((value) => !value)}
-            aria-pressed={camOn}
-            className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-            aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-          >
-            <Video size={16} strokeWidth={1.9} />
-          </button>
-        </div>
-      </div>
+      {!classroom ? (
+              <div className="live-dock-enter fixed inset-x-0 bottom-3 z-30 flex justify-center px-3">
+                <div className="flex items-center gap-1 rounded-[13px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_14px_42px_rgba(0,0,0,0.32)] backdrop-blur">
+                  <button
+                    type="button"
+                    onClick={toggleHand}
+                    aria-pressed={handRaised}
+                    className={
+                      'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium transition-all ' +
+                      (handRaised
+                        ? 'bg-attention/20 text-[#FEC84B]'
+                        : 'text-[#98A2B3] hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white')
+                    }
+                  >
+                    <Hand size={16} strokeWidth={1.9} aria-hidden="true" />
+                    <span className="mt-0.5">{handRaised ? 'Hand raised' : 'Raise hand'}</span>
+                  </button>
+        
+                  <button
+                    type="button"
+                    onClick={() => setQuestionsOpen(true)}
+                    className="focus-ring flex h-11 min-w-[62px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium text-[#98A2B3] transition-all hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white"
+                  >
+                    <MessageCircleQuestion size={16} strokeWidth={1.9} aria-hidden="true" />
+                    <span className="mt-0.5">Ask</span>
+                  </button>
+        
+                  <span className="mx-0.5 h-7 w-px bg-white/10" />
+        
+                  <button
+                    type="button"
+                    onClick={() => setMicOn((value) => !value)}
+                    aria-pressed={micOn}
+                    className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+                    aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+                  >
+                    <Mic size={16} strokeWidth={1.9} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCamOn((value) => !value)}
+                    aria-pressed={camOn}
+                    className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+                    aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
+                  >
+                    <Video size={16} strokeWidth={1.9} />
+                  </button>
+                </div>
+              </div>
+        
+      ) : null}
 
 
       <QuestionSheet
-        open={questionsOpen}
+        open={!classroom && questionsOpen}
         questions={questions}
         questionText={questionText}
         setQuestionText={setQuestionText}
