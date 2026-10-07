@@ -229,7 +229,7 @@
     calc(var(--hero-y) * .18),
     0
   );
-  transition: transform 220ms linear;
+  transition: transform 280ms cubic-bezier(.22, 1, .36, 1);
   background:
     radial-gradient(circle at 66% 42%, rgba(135, 192, 255, .48), transparent 46%),
     rgba(228, 240, 255, .78);
@@ -307,6 +307,18 @@
   will-change: transform, opacity;
 }
 
+
+.landing-v6-hero-note {
+  max-width: 600px;
+  margin: 17px auto 0;
+  color: #66758d;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.65;
+  text-wrap: balance;
+  will-change: opacity, transform;
+}
+
 .landing-v6-hero-actions {
   display: flex;
   justify-content: center;
@@ -349,7 +361,7 @@
   width: 330px;
   height: 360px;
   pointer-events: none;
-  transition: transform 180ms linear;
+  transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .landing-v6-orbit-left {
