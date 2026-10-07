@@ -157,6 +157,38 @@ test('new live session resets state and rejects stale session mutations', () => 
   assert.equal((room.questions || []).length, 0)
 })
 
+test('class-visible slide fixtures remain eligible for Class Memory', () => {
+  const resources = classResources.getClassResources('dbms-tuition', [
+    {
+      id: 'normalization-slides',
+      name: 'Normalization Slides.pptx',
+      type: 'slides',
+    },
+  ])
+
+  assert.equal(resources[0].visibility, 'class-visible')
+  assert.equal(resources[0].access, 'class-visible')
+  assert.equal(classMemory.isResourceEligibleForClassMemory(resources[0]), true)
+})
+
+test('changing class resource visibility also updates access semantics', () => {
+  classResources.shareResourceWithClass(
+    'class-a',
+    { id: 'resource-visibility', name: 'Lesson.pdf', type: 'pdf' },
+    'present-only',
+  )
+
+  let resource = classResources.getClassResources('class-a')[0]
+  assert.equal(resource.visibility, 'present-only')
+  assert.equal(resource.access, 'present-only')
+
+  classResources.setClassResourceVisibility('class-a', resource.id, 'class-visible')
+  resource = classResources.getClassResources('class-a')[0]
+
+  assert.equal(resource.visibility, 'class-visible')
+  assert.equal(resource.access, 'class-visible')
+})
+
 test('present-only and private resources are excluded from Class Memory', () => {
   assert.equal(
     classMemory.isResourceEligibleForClassMemory({ access: 'present-only' }),
@@ -191,6 +223,52 @@ test('legacy synthetic Class Memory snapshots fall back to neutral resource cont
   assert.equal(snapshot.page, 7)
 })
 
+test('known live teaching fixtures render teaching content while arbitrary slides stay neutral', () => {
+  const known = classMemory.buildTeachingContextSnapshot(
+    {
+      id: 'normalization-slides',
+      name: 'Normalization Slides.pptx',
+      type: 'slides',
+    },
+    13,
+  )
+  const unknown = classMemory.buildTeachingContextSnapshot(
+    {
+      id: 'uploaded-slides',
+      name: 'Uploaded Lesson.pptx',
+      type: 'slides',
+    },
+    1,
+  )
+
+  assert.equal(known.format, 'teaching-slide')
+  assert.equal(known.title, 'Second Normal Form (2NF)')
+  assert.equal(known.page, 13)
+  assert.equal(unknown.format, 'resource-placeholder')
+  assert.equal(unknown.title, 'Uploaded Lesson.pptx')
+})
+
+test('known demo classroom materials keep their captured teaching snapshot', () => {
+  const snapshot = classMemory.resolveTeachingContextSnapshot({
+    resourceId: 'normalization-slides',
+    resourceName: 'Normalization Slides.pptx',
+    resourceKind: 'slides',
+    page: 22,
+    contextSnapshot: {
+      resourceId: 'normalization-slides',
+      resourceName: 'Normalization Slides.pptx',
+      resourceKind: 'slides',
+      format: 'teaching-slide',
+      title: 'Second Normal Form (2NF)',
+      page: 22,
+    },
+  })
+
+  assert.equal(snapshot.format, 'teaching-slide')
+  assert.equal(snapshot.title, 'Second Normal Form (2NF)')
+  assert.equal(snapshot.page, 22)
+})
+
 test('Class Memory display title prefers the saved lesson topic', () => {
   const title = sessions.getMemoryDisplayTitle({
     topic: 'Normalization',
@@ -209,6 +287,52 @@ test('Class Memory display title prefers the saved lesson topic', () => {
   })
 
   assert.equal(title, 'Normalization')
+})
+
+test('teaching moment marks resolve from the authoritative annotation map', () => {
+  const resourceEntry = {
+    kind: 'resource',
+    resourceId: 'normalization-slides',
+    page: 23,
+    strokes: [{ id: 'stale-resource-mark' }],
+  }
+  const boardEntry = {
+    kind: 'whiteboard',
+    boardId: 'board-2',
+    strokes: [{ id: 'stale-board-mark' }],
+  }
+  const annotations = {
+    'normalization-slides:23': [
+      { id: 'resource-mark-1' },
+      { id: 'resource-mark-2' },
+    ],
+    'whiteboard:board-2': [
+      { id: 'board-mark-1' },
+    ],
+  }
+
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(resourceEntry, annotations).map((stroke) => stroke.id),
+    ['resource-mark-1', 'resource-mark-2'],
+  )
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(boardEntry, annotations).map((stroke) => stroke.id),
+    ['board-mark-1'],
+  )
+})
+
+test('teaching moment marks fall back to the trace snapshot when no annotation map entry exists', () => {
+  const entry = {
+    kind: 'resource',
+    resourceId: 'resource-a',
+    page: 2,
+    strokes: [{ id: 'trace-mark' }],
+  }
+
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(entry, {}).map((stroke) => stroke.id),
+    ['trace-mark'],
+  )
 })
 
 test('Class Memory keeps repeated teaching moments in classroom order', () => {

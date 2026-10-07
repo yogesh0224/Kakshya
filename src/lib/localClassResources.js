@@ -30,7 +30,6 @@ function defaultVisibility(resource) {
   if (resource?.visibility) return resource.visibility
   if (resource?.access === 'present-only') return 'present-only'
   if (resource?.access === 'teacher-private') return 'teacher-private'
-  if (resource?.id === 'normalization-slides') return 'present-only'
   return 'class-visible'
 }
 
@@ -38,12 +37,11 @@ function normalizeResource(resource, visibilityOverride = '') {
   if (!resource?.id) return null
   const visibility = visibilityOverride || defaultVisibility(resource)
   const access =
-    resource.access ||
-    (visibility === 'present-only'
+    visibility === 'present-only'
       ? 'present-only'
       : visibility === 'teacher-private'
         ? 'teacher-private'
-        : 'class-visible')
+        : 'class-visible'
 
   return {
     ...resource,

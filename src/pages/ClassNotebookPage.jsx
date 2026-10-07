@@ -90,88 +90,63 @@ function ClassNotebookPage() {
           {classItem.title}
         </Link>
 
-        <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-[760px]">
-            <p className="ui-label text-brand">Learning history</p>
-            <h1 className="mt-1 ui-page-title text-ink">Class Notebook</h1>
-            <p className="mt-1 ui-body text-muted">
-              The class as it was actually taught, organized day by day—material context, teacher marks, examples, and whiteboards together.
-            </p>
-          </div>
-
+        <div className="mt-4 max-w-[820px]">
+          <p className="ui-label text-brand">Learning history</p>
+          <h1 className="mt-1 ui-page-title text-ink">Class Notebook</h1>
+          <p className="mt-1 ui-body text-muted">
+            A day-by-day record of class memories, materials, teacher marks, and whiteboards.
+          </p>
           {memories.length ? (
-            <div className="flex flex-wrap gap-2 ui-meta text-muted">
-              <span className="inline-flex h-9 items-center rounded-control border border-line bg-white px-3">
-                {grouped.length} class {grouped.length === 1 ? 'day' : 'days'}
-              </span>
-              <span className="inline-flex h-9 items-center rounded-control border border-line bg-white px-3">
-                {totalMoments} teaching moments
-              </span>
-            </div>
+            <p className="mt-2 ui-meta font-medium text-[#526077]">
+              {grouped.length} class {grouped.length === 1 ? 'day' : 'days'}
+              <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
+              {memories.length} {memories.length === 1 ? 'memory' : 'memories'}
+              <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
+              {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
+            </p>
           ) : null}
         </div>
 
         {latest ? (
-          <section className="app-panel-interactive mt-5 overflow-hidden rounded-panel border border-brand/20 bg-surface shadow-panel">
-            <div className="grid lg:grid-cols-[minmax(0,1fr)_260px]">
-              <div className="p-5 sm:p-6">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex rounded-full bg-brand-soft px-2.5 py-1 ui-meta font-semibold text-brand">
-                    Continue studying
-                  </span>
-                  <span className="ui-meta text-muted">{shortDate(latest.endedAt)}</span>
-                </div>
-
-                <h2 className="mt-3 text-[21px] font-semibold tracking-[-0.025em] text-ink">
-                  {getMemoryDisplayTitle(latest, classItem.subject)}
-                </h2>
-                <p className="mt-1.5 max-w-[620px] ui-body-sm leading-6 text-muted">
-                  Return to the most recent classroom copy while the sequence of the explanation is still familiar.
-                </p>
-
-                <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 ui-meta text-[#526077]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock3 size={13.5} strokeWidth={1.8} />
-                    {durationLabel(latest.durationSeconds)}
-                  </span>
-                  <span>{getMemoryArtifactCount(latest)} preserved artifacts</span>
-                  <span>{getMemoryTraceItems(latest).length} teaching moments</span>
-                </div>
-
-                <Link
-                  to={'/student/classes/' + classItem.id + '/memory/' + latest.id}
-                  className="ui-control ui-control-md ui-button focus-ring mt-5 border-brand bg-brand text-white hover:bg-brand-strong"
-                >
-                  Continue latest class
-                  <ArrowRight size={15.5} strokeWidth={1.8} />
-                </Link>
-              </div>
-
-              <div className="hidden border-l border-line bg-[#F7F9FC] p-5 lg:flex lg:flex-col lg:justify-between">
-                <span className="grid h-11 w-11 place-items-center rounded-[11px] border border-brand/15 bg-white text-brand shadow-sm">
-                  <NotebookTabs size={20} strokeWidth={1.8} />
+          <section className="app-panel-interactive mt-4 rounded-panel border border-brand/20 bg-surface px-4 py-4 shadow-panel sm:flex sm:items-center sm:justify-between sm:gap-5 sm:px-5">
+            <div className="min-w-0">
+              <p className="ui-meta font-semibold text-brand">
+                Latest memory
+                <span className="mx-2 font-normal text-[#C2C8D0]" aria-hidden="true">·</span>
+                <span className="font-normal text-muted">{shortDate(latest.endedAt)}</span>
+              </p>
+              <h2 className="mt-1 truncate text-[17px] font-semibold tracking-[-0.02em] text-ink">
+                {getMemoryDisplayTitle(latest, classItem.subject)}
+              </h2>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 ui-meta text-[#526077]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Clock3 size={13} strokeWidth={1.8} />
+                  {durationLabel(latest.durationSeconds)}
                 </span>
-                <div>
-                  <p className="ui-label text-ink">Your cumulative notebook</p>
-                  <p className="mt-1 ui-meta leading-5 text-muted">
-                    Each class day stays separate, so later lessons never overwrite earlier explanations.
-                  </p>
-                </div>
-              </div>
+                <span>{getMemoryTraceItems(latest).length} teaching {getMemoryTraceItems(latest).length === 1 ? 'moment' : 'moments'}</span>
+                <span>{getMemoryArtifactCount(latest)} preserved {getMemoryArtifactCount(latest) === 1 ? 'artifact' : 'artifacts'}</span>
+              </p>
             </div>
+
+            <Link
+              to={'/student/classes/' + classItem.id + '/memory/' + latest.id}
+              className="ui-control ui-control-md ui-button focus-ring mt-3 shrink-0 border-brand bg-brand text-white hover:bg-brand-strong sm:mt-0"
+            >
+              Resume
+              <ArrowRight size={15.5} strokeWidth={1.8} />
+            </Link>
           </section>
         ) : null}
 
         {grouped.length ? (
-          <div className="mt-6 grid gap-5 xl:grid-cols-[180px_minmax(0,1fr)] xl:items-start">
-            <aside className="hidden xl:block xl:sticky xl:top-[84px]">
-              <div className="px-1">
-                <p className="ui-label text-ink">Notebook timeline</p>
-                <p className="mt-1 ui-meta leading-5 text-muted">
-                  Newest classes appear first. Open any day to retrace that lesson.
-                </p>
+          <div className="mt-5">
+            <div className="mb-4 flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="ui-panel-title text-ink">Notebook timeline</h2>
+                <p className="mt-0.5 ui-meta text-muted">Newest class memories appear first.</p>
               </div>
-            </aside>
+              <p className="ui-meta text-muted">Open any memory to retrace that lesson.</p>
+            </div>
 
             <div className="relative min-w-0">
               <div className="absolute bottom-0 left-[17px] top-0 hidden w-px bg-[#DDE3EA] sm:block" />
@@ -189,7 +164,7 @@ function ClassNotebookPage() {
                           {dateLabel(group.date)}
                         </h2>
                         <p className="mt-0.5 ui-meta text-muted">
-                          {group.memories.length} {group.memories.length === 1 ? 'class' : 'classes'} preserved
+                          {group.memories.length} class {group.memories.length === 1 ? 'memory' : 'memories'}
                         </p>
                       </div>
                     </div>
@@ -249,7 +224,7 @@ function ClassNotebookPage() {
                               </div>
 
                               <span className="inline-flex shrink-0 items-center gap-1.5 ui-label font-semibold text-brand">
-                                Open class day
+                                Open memory
                                 <ArrowRight size={14.5} strokeWidth={1.8} className="transition-transform group-hover:translate-x-0.5" />
                               </span>
                             </div>
