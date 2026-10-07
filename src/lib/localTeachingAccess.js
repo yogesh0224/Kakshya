@@ -1,4 +1,5 @@
 import { getOwnedClassIds } from './localMemberships'
+import { normalizeTeachingMode } from './teachingSessionMode'
 
 const STORAGE_KEY = 'kakshya:teaching-access:v2'
 const LEGACY_STORAGE_KEY = 'kakshya:teaching-access:v1'
@@ -312,7 +313,7 @@ export function setTeachingSubscriptionStatus(userId, status) {
   return { ok: true, access }
 }
 
-export function recordTeachingSessionStarted(userId, classId) {
+export function recordTeachingSessionStarted(userId, classId, teachingMode = 'online') {
   const current = readStore()
   const existing = current.find((item) => item.userId === userId)
   if (!existing || !classId || !canStartTeachingSession(userId)) {
@@ -323,6 +324,7 @@ export function recordTeachingSessionStarted(userId, classId) {
   const activeSession = {
     id: 'live-' + classId + '-' + now.getTime(),
     classId,
+    teachingMode: normalizeTeachingMode(teachingMode),
     startedAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
   }
