@@ -9,7 +9,15 @@ export function memoryPositionLabel(entry) {
 
 export function isMemoryRevisit(trace = [], index = 0) {
   const entry = trace[index]
-  if (!entry || entry.kind !== 'resource') return false
+  if (!entry) return false
+
+  if (entry.kind === 'whiteboard') {
+    return trace.slice(0, index).some(
+      (item) => item.kind === 'whiteboard' && item.boardId === entry.boardId,
+    )
+  }
+
+  if (entry.kind !== 'resource') return false
 
   return trace.slice(0, index).some(
     (item) =>
