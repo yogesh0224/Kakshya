@@ -277,9 +277,7 @@ function ClassMemoryPage() {
                                   <span>{memoryPositionLabel(entry)}</span>
                                   <span className="text-[#C2C8D0]" aria-hidden="true">·</span>
                                   <span>
-                                    {marks
-                                      ? marks + ' teacher mark' + (marks === 1 ? '' : 's')
-                                      : 'shown in class'}
+                                    {marks ? 'teacher writing' : 'shown in class'}
                                   </span>
                                 </p>
                               </div>
@@ -317,7 +315,7 @@ function ClassMemoryPage() {
 
                             {marks && !placeholderPreview ? (
                               <p className="mt-2 px-1 ui-meta leading-5 text-muted">
-                                {marks} teacher mark{marks === 1 ? '' : 's'} preserved on this captured position.
+                                Teacher writing is preserved on this captured position.
                               </p>
                             ) : null}
                           </>
