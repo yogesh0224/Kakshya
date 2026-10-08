@@ -16,6 +16,7 @@ import {
 } from '../lib/localMemberships'
 import { getAuthSession } from '../lib/localAuth'
 import {
+  hydrateClassrooms,
   lookupClassByCode,
   requestServerClassJoin,
 } from '../lib/classroomsApi'
@@ -117,6 +118,36 @@ function JoinClassPage() {
     ? getClassRole(authSession.userId, classItem.id)
     : null
   const existingRole = cachedRole || classItem?.membershipRole || null
+
+  useEffect(() => {
+    if (!requestState || !classItem?.serverBacked || !authSession?.userId) return undefined
+
+    let active = true
+    async function checkApproval() {
+      const result = await hydrateClassrooms()
+      if (!active || !result.ok) return
+
+      const role = getClassRole(authSession.userId, classItem.id)
+      if (role === 'student') {
+        navigate('/student/classes/' + classItem.id, { replace: true })
+      } else if (['owner', 'teacher'].includes(role)) {
+        navigate('/classes/' + classItem.id, { replace: true })
+      }
+    }
+
+    void checkApproval()
+    const timer = window.setInterval(checkApproval, 8000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [
+    requestState,
+    classItem?.id,
+    classItem?.serverBacked,
+    authSession?.userId,
+    navigate,
+  ])
 
   useEffect(() => {
     if (!routeCode || initialLocalClass) return undefined
@@ -238,7 +269,7 @@ function JoinClassPage() {
       <JoinShell
         session={authSession}
         title={requestState === 'existing' ? 'Request already sent' : 'Request sent'}
-        subtitle="Your access will appear automatically after a class teacher approves it."
+        subtitle="Kakshya will keep checking while you wait and open the class after a teacher approves it."
       >
         <ClassSummary classItem={classItem} />
 
