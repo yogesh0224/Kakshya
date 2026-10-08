@@ -12,6 +12,9 @@ class Classroom(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180)
     subject = models.CharField(max_length=180, blank=True)
+    institution = models.CharField(max_length=180, blank=True)
+    schedule_days = models.CharField(max_length=120, blank=True)
+    schedule_time = models.CharField(max_length=120, blank=True)
     class_code = models.CharField(max_length=12, unique=True, default=generate_class_code, db_index=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -60,6 +63,45 @@ class ClassMembership(models.Model):
             ),
         ]
         ordering = ["joined_at"]
+
+
+class ClassJoinRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        DECLINED = "declined", "Declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        Classroom,
+        on_delete=models.CASCADE,
+        related_name="join_requests",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="class_join_requests",
+    )
+    method = models.CharField(max_length=40, default="Class code")
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="class_join_requests_resolved",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["classroom", "user"],
+                name="uniq_classroom_user_join_request",
+            ),
+        ]
+        ordering = ["requested_at"]
 
 
 class Resource(models.Model):
