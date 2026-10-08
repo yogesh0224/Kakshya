@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   Database,
   Eraser,
   FileText,
   Highlighter,
   Laptop,
+  Loader2,
   Mic,
   MousePointer2,
   Pencil,
@@ -130,6 +133,7 @@ function LiveTopBar({
   totalStudents,
   connectionState,
   teachingMode,
+  memorySaveState,
   onEnd,
 }) {
   const classroom = isClassroomTeaching(teachingMode)
@@ -165,6 +169,38 @@ function LiveTopBar({
             {connection.label}
           </span>
         ) : null}
+
+        <span
+          role="status"
+          title={
+            memorySaveState === 'error'
+              ? 'Kakshya could not save the current teaching progress on this device.'
+              : memorySaveState === 'saving'
+                ? 'Saving the current teaching progress.'
+                : 'Current teaching progress is saved on this device.'
+          }
+          className={
+            'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
+            (memorySaveState === 'error'
+              ? 'bg-danger/15 text-[#FDA29B]'
+              : memorySaveState === 'saving'
+                ? 'bg-white/5 text-[#D0D5DD]'
+                : 'bg-success/15 text-[#A6F4C5]')
+          }
+        >
+          {memorySaveState === 'error' ? (
+            <CircleAlert size={13} strokeWidth={1.9} aria-hidden="true" />
+          ) : memorySaveState === 'saving' ? (
+            <Loader2 size={13} strokeWidth={1.9} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={13} strokeWidth={1.9} aria-hidden="true" />
+          )}
+          {memorySaveState === 'error'
+            ? 'Memory save issue'
+            : memorySaveState === 'saving'
+              ? 'Saving memory…'
+              : 'Memory capture saved'}
+        </span>
 
         <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
           <UsersRound size={13.5} strokeWidth={1.9} aria-hidden="true" />
@@ -239,6 +275,11 @@ function DeskRail({
                     {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : resource.kind === 'link' ? 'Link' : 'PDF'}
                     {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
                   </span>
+                  {!isResourceEligibleForClassMemory(resource) ? (
+                    <span className="mt-1 block text-[11px] font-semibold text-[#FEC84B]">
+                      Not saved to Class Memory
+                    </span>
+                  ) : null}
                 </span>
               </div>
             </button>
@@ -559,6 +600,7 @@ function PresenterToolbar({
   const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
   const sizes = drawingTool ? STROKE_SIZES[activeTool] : []
   const selectedSize = activeTool === 'highlight' ? highlightSize : penSize
+  const memoryEligible = mode !== 'resource' || isResourceEligibleForClassMemory(resource)
 
   const stageLabel =
     mode === 'whiteboard'
@@ -589,7 +631,9 @@ function PresenterToolbar({
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
         </p>
-        <p className="mt-0.5 truncate text-[12px] text-muted">{stageLabel}</p>
+        <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
+          {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
+        </p>
       </div>
 
       <div className="ml-auto hidden items-center gap-1.5 md:flex">
@@ -870,19 +914,14 @@ function ControlDock({
   camOn,
   mode,
   communicationEnabled,
-  allowScreen,
   onMic,
   onCam,
   onPresent,
   onWhiteboard,
-  onScreen,
 }) {
   const modes = [
     { id: 'present', label: 'Present', icon: Presentation, active: mode === 'resource', onClick: onPresent },
     { id: 'whiteboard', label: 'Board', icon: FileText, active: mode === 'whiteboard', onClick: onWhiteboard },
-    ...(allowScreen
-      ? [{ id: 'screen', label: 'Screen', icon: Laptop, active: mode === 'screen', onClick: onScreen }]
-      : []),
   ]
 
   return (
@@ -1059,6 +1098,7 @@ function LiveTeachingPage() {
   const [questions, setQuestions] = useState([])
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
+  const [memorySaveState, setMemorySaveState] = useState('saving')
   const [endError, setEndError] = useState('')
 
   useEffect(() => {
@@ -1068,8 +1108,9 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!liveSessionId) return undefined
+    setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
-      saveClassMemoryDraft(item.id, {
+      const saved = saveClassMemoryDraft(item.id, {
         liveSessionId,
         teachingMode,
         resources,
@@ -1084,6 +1125,7 @@ function LiveTeachingPage() {
         annotationTools: { penColor, highlightColor, penSize, highlightSize },
         teachingTrace,
       })
+      setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
 
     return () => window.clearTimeout(timer)
@@ -1108,7 +1150,7 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
-    saveClassMemoryDraft(item.id, {
+    const saved = saveClassMemoryDraft(item.id, {
       liveSessionId,
       teachingMode,
       resources,
@@ -1123,6 +1165,7 @@ function LiveTeachingPage() {
       annotationTools: { penColor, highlightColor, penSize, highlightSize },
       teachingTrace,
     })
+    setMemorySaveState(saved ? 'saved' : 'error')
   }, [elapsed, teachingMode])
 
   useEffect(() => {
@@ -1576,6 +1619,7 @@ function LiveTeachingPage() {
           totalStudents={item.students}
           connectionState={connectionState}
           teachingMode={teachingMode}
+          memorySaveState={memorySaveState}
           onEnd={() => setEndOpen(true)}
         />
 
@@ -1688,12 +1732,10 @@ function LiveTeachingPage() {
         camOn={camOn}
         mode={mode}
         communicationEnabled={!classroomTeaching}
-        allowScreen={!classroomTeaching}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
         onWhiteboard={() => openWhiteboard()}
-        onScreen={() => setMode('screen')}
       />
 
       <AddResourceModal

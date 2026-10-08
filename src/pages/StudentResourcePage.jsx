@@ -585,7 +585,7 @@ function StudentResourcePage() {
                 <div>
                   <WifiOff size={24} strokeWidth={1.7} className="mx-auto text-muted" />
                   <p className="mt-2 ui-label text-ink">
-                    {cleanAllowed ? 'Reconnect to open this resource' : 'Clean version is not shared'}
+                    {cleanAllowed ? 'Reconnect to open this resource' : 'Original not shared'}
                   </p>
                   <p className="mt-1 ui-meta text-muted">
                     {cleanAllowed
