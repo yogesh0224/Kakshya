@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   Hash,
@@ -12,9 +12,13 @@ import {
   findClassByJoinCode,
   getClassRole,
   normalizeJoinCode,
-  requestClassJoin,
+  requestClassJoin as requestLocalClassJoin,
 } from '../lib/localMemberships'
 import { getAuthSession } from '../lib/localAuth'
+import {
+  lookupClassByCode,
+  requestServerClassJoin,
+} from '../lib/classroomsApi'
 
 function ClassSummary({ classItem }) {
   return (
@@ -96,45 +100,125 @@ function JoinClassPage() {
   const authSession = getAuthSession()
 
   const initialCode = normalizeJoinCode(routeCode)
-  const initialClass = findClassByJoinCode(initialCode)
+  const initialLocalClass = useMemo(
+    () => findClassByJoinCode(initialCode),
+    [initialCode],
+  )
 
   const [code, setCode] = useState(initialCode)
-  const [step, setStep] = useState(() => (initialClass ? 'confirm' : 'code'))
-  const [error, setError] = useState(() =>
-    routeCode && !initialClass
-      ? 'That invite is no longer active. Check the class code or ask your teacher for a new invite.'
-      : '',
-  )
+  const [step, setStep] = useState(() => (initialLocalClass ? 'confirm' : 'code'))
+  const [classItem, setClassItem] = useState(initialLocalClass)
+  const [error, setError] = useState('')
   const [requestState, setRequestState] = useState('')
+  const [busy, setBusy] = useState(() => Boolean(routeCode && !initialLocalClass))
 
-  const classItem = useMemo(() => findClassByJoinCode(code), [code])
   const cameFromInviteLink = Boolean(routeCode)
-  const existingRole = authSession?.userId && classItem
+  const cachedRole = authSession?.userId && classItem
     ? getClassRole(authSession.userId, classItem.id)
     : null
+  const existingRole = cachedRole || classItem?.membershipRole || null
 
-  function continueWithCode(event) {
+  useEffect(() => {
+    if (!routeCode || initialLocalClass) return undefined
+
+    let active = true
+    setBusy(true)
+    setError('')
+
+    lookupClassByCode(initialCode)
+      .then((result) => {
+        if (!active) return
+        if (!result.ok || !result.classItem) {
+          setClassItem(null)
+          setStep('code')
+          setError(
+            result.error ||
+            'That invite is no longer active. Check the class code or ask your teacher for a new invite.',
+          )
+          return
+        }
+
+        setClassItem(result.classItem)
+        setStep('confirm')
+      })
+      .finally(() => {
+        if (active) setBusy(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [routeCode, initialCode, initialLocalClass])
+
+  async function resolveCode(nextCode) {
+    const localClass = findClassByJoinCode(nextCode)
+    if (localClass) return { ok: true, classItem: localClass }
+
+    return lookupClassByCode(nextCode)
+  }
+
+  async function continueWithCode(event) {
     event.preventDefault()
+    if (!code.trim()) return
 
-    if (!classItem) {
-      setError('We could not find an active class with that code. Check the code and try again.')
+    setBusy(true)
+    setError('')
+    const result = await resolveCode(code)
+    setBusy(false)
+
+    if (!result.ok || !result.classItem) {
+      setClassItem(null)
+      setError(
+        result.error ||
+        'We could not find an active class with that code. Check the code and try again.',
+      )
       return
     }
 
-    setError('')
+    setClassItem(result.classItem)
     setStep('confirm')
   }
 
-  function join(event) {
+  async function join(event) {
     event.preventDefault()
-    if (!authSession?.userId) return
+    if (!authSession?.userId || !classItem) return
 
-    const result = requestClassJoin({
+    setBusy(true)
+    setError('')
+
+    if (classItem.serverBacked) {
+      const result = await requestServerClassJoin({
+        classId: classItem.id,
+        method: cameFromInviteLink ? 'Invite link' : 'Class code',
+      })
+      setBusy(false)
+
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+
+      if (result.alreadyEnrolled) {
+        navigate(
+          result.membershipRole === 'teacher'
+            ? '/classes/' + classItem.id
+            : '/student/classes/' + classItem.id,
+          { replace: true },
+        )
+        return
+      }
+
+      setRequestState(result.alreadyRequested ? 'existing' : 'sent')
+      return
+    }
+
+    const result = requestLocalClassJoin({
       code,
       userName: authSession.name,
       userId: authSession.userId,
       method: cameFromInviteLink ? 'Invite link' : 'Class code',
     })
+    setBusy(false)
 
     if (!result.ok) {
       setError(result.error)
@@ -269,9 +353,10 @@ function JoinClassPage() {
         <form onSubmit={join} className="mt-4">
           <button
             type="submit"
-            className="ui-control ui-control-lg ui-button focus-ring w-full border-brand bg-brand text-white hover:bg-brand-strong"
+            disabled={busy}
+            className="ui-control ui-control-lg ui-button focus-ring w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Request access
+            {busy ? 'Sending…' : 'Request access'}
             <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </form>
@@ -301,6 +386,8 @@ function JoinClassPage() {
               value={code}
               onChange={(event) => {
                 setCode(normalizeJoinCode(event.target.value))
+                setClassItem(null)
+                setStep('code')
                 setError('')
               }}
               autoCapitalize="characters"
@@ -326,7 +413,7 @@ function JoinClassPage() {
 
         <button
           type="submit"
-          disabled={!code.trim()}
+          disabled={!code.trim() || busy}
           className={
             (authSession?.userId
               ? 'ui-control ui-control-lg ui-button'
@@ -334,7 +421,7 @@ function JoinClassPage() {
             ' focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted'
           }
         >
-          Continue
+          {busy ? 'Checking…' : 'Continue'}
           <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       </form>
