@@ -2,7 +2,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from authenticate.models import TeachingEntitlement, User
-from .models import ClassMembership, Classroom, Resource
+from .models import ClassJoinRequest, ClassMembership, Classroom, Resource
 
 
 class ClassroomApiTests(APITestCase):
@@ -21,11 +21,33 @@ class ClassroomApiTests(APITestCase):
             password="Correct-Horse-71!",
         )
 
+    def create_classroom(self):
+        classroom = Classroom.objects.create(
+            name="DBMS",
+            subject="Database Management Systems",
+            institution="Kakshya College",
+            schedule_days="Sun, Tue, Thu",
+            schedule_time="6:00 PM – 7:00 PM",
+            created_by=self.teacher,
+        )
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.teacher,
+            role=ClassMembership.Role.TEACHER,
+        )
+        return classroom
+
     def test_create_class_creates_teacher_membership(self):
         self.client.force_login(self.teacher)
         response = self.client.post(
             "/api/classes/",
-            {"name": "DBMS", "subject": "Database Management Systems"},
+            {
+                "name": "DBMS",
+                "subject": "Database Management Systems",
+                "institution": "Kakshya College",
+                "schedule_days": "Sun, Tue, Thu",
+                "schedule_time": "6:00 PM – 7:00 PM",
+            },
             format="json",
         )
 
@@ -37,6 +59,9 @@ class ClassroomApiTests(APITestCase):
         )
         self.assertEqual(membership.role, ClassMembership.Role.TEACHER)
         self.assertEqual(membership.status, ClassMembership.Status.ACTIVE)
+        self.assertEqual(response.data["membership_role"], "teacher")
+        self.assertTrue(response.data["is_creator"])
+        self.assertEqual(response.data["institution"], "Kakshya College")
 
     def test_account_without_teaching_access_cannot_create_class(self):
         self.client.force_login(self.student)
@@ -49,16 +74,7 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(Classroom.objects.count(), 0)
 
     def test_students_only_receive_class_visible_resources(self):
-        classroom = Classroom.objects.create(
-            name="DBMS",
-            subject="Database Management Systems",
-            created_by=self.teacher,
-        )
-        ClassMembership.objects.create(
-            classroom=classroom,
-            user=self.teacher,
-            role=ClassMembership.Role.TEACHER,
-        )
+        classroom = self.create_classroom()
         ClassMembership.objects.create(
             classroom=classroom,
             user=self.student,
@@ -84,3 +100,88 @@ class ClassroomApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual([item["name"] for item in response.data], ["Shared.pdf"])
+
+    def test_class_list_returns_current_membership_role_and_student_count(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+
+        self.client.force_login(self.teacher)
+        teacher_response = self.client.get("/api/classes/")
+        self.assertEqual(teacher_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(teacher_response.data[0]["membership_role"], "teacher")
+        self.assertTrue(teacher_response.data[0]["is_creator"])
+        self.assertEqual(teacher_response.data[0]["student_count"], 1)
+
+        self.client.force_login(self.student)
+        student_response = self.client.get("/api/classes/")
+        self.assertEqual(student_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(student_response.data[0]["membership_role"], "student")
+        self.assertFalse(student_response.data[0]["is_creator"])
+        self.assertEqual(student_response.data[0]["teacher_name"], "Teacher")
+
+    def test_lookup_join_request_and_approval_flow(self):
+        classroom = self.create_classroom()
+
+        self.client.logout()
+        lookup = self.client.get(
+            "/api/classes/lookup/",
+            {"code": classroom.class_code.lower()},
+        )
+        self.assertEqual(lookup.status_code, status.HTTP_200_OK)
+        self.assertEqual(lookup.data["id"], str(classroom.id))
+        self.assertIsNone(lookup.data["membership_role"])
+
+        self.client.force_login(self.student)
+        join_request = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/",
+            {"method": "Invite link"},
+            format="json",
+        )
+        self.assertEqual(join_request.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(join_request.data["status"], ClassJoinRequest.Status.PENDING)
+
+        self.client.force_login(self.teacher)
+        queue = self.client.get(f"/api/classes/{classroom.id}/join-requests/")
+        self.assertEqual(queue.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(queue.data), 1)
+        self.assertEqual(queue.data[0]["email"], self.student.email)
+
+        approval = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/{join_request.data['id']}/approve/",
+            {},
+            format="json",
+        )
+        self.assertEqual(approval.status_code, status.HTTP_200_OK)
+        self.assertEqual(approval.data["role"], ClassMembership.Role.STUDENT)
+
+        self.client.force_login(self.student)
+        classes = self.client.get("/api/classes/")
+        self.assertEqual(classes.status_code, status.HTTP_200_OK)
+        self.assertEqual(classes.data[0]["id"], str(classroom.id))
+        self.assertEqual(classes.data[0]["membership_role"], ClassMembership.Role.STUDENT)
+
+    def test_teacher_can_add_and_remove_existing_account_membership(self):
+        classroom = self.create_classroom()
+        self.client.force_login(self.teacher)
+
+        added = self.client.post(
+            f"/api/classes/{classroom.id}/memberships/",
+            {"email": self.student.email, "role": "student"},
+            format="json",
+        )
+        self.assertEqual(added.status_code, status.HTTP_201_CREATED)
+
+        removed = self.client.delete(
+            f"/api/classes/{classroom.id}/memberships/{added.data['id']}/"
+        )
+        self.assertEqual(removed.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(
+            ClassMembership.objects.filter(
+                classroom=classroom,
+                user=self.student,
+            ).exists()
+        )
