@@ -1,0 +1,100 @@
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+
+def generate_class_code():
+    return uuid.uuid4().hex[:8].upper()
+
+
+class Classroom(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=180)
+    subject = models.CharField(max_length=180, blank=True)
+    class_code = models.CharField(max_length=12, unique=True, default=generate_class_code, db_index=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_classrooms",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.name
+
+
+class ClassMembership(models.Model):
+    class Role(models.TextChoices):
+        TEACHER = "teacher", "Teacher"
+        STUDENT = "student", "Student"
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        PENDING = "pending", "Pending"
+        PAUSED = "paused", "Paused"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        Classroom,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="class_memberships",
+    )
+    role = models.CharField(max_length=16, choices=Role.choices)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["classroom", "user"],
+                name="uniq_classroom_user_membership",
+            ),
+        ]
+        ordering = ["joined_at"]
+
+
+class Resource(models.Model):
+    class Kind(models.TextChoices):
+        PDF = "pdf", "PDF"
+        PPTX = "pptx", "PowerPoint"
+        IMAGE = "image", "Image"
+        LINK = "link", "Link"
+
+    class Visibility(models.TextChoices):
+        CLASS_VISIBLE = "class-visible", "Class visible"
+        PRESENT_ONLY = "present-only", "Present only"
+        TEACHER_PRIVATE = "teacher-private", "Teacher private"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        Classroom,
+        on_delete=models.CASCADE,
+        related_name="resources",
+    )
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="uploaded_resources",
+    )
+    name = models.CharField(max_length=255)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    visibility = models.CharField(
+        max_length=24,
+        choices=Visibility.choices,
+        default=Visibility.CLASS_VISIBLE,
+    )
+    storage_key = models.CharField(max_length=500, blank=True)
+    source_url = models.URLField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
