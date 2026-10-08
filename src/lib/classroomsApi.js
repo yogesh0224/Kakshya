@@ -79,6 +79,12 @@ export async function hydrateClassrooms() {
   try {
     const { response, payload } = await requestKakshya('/api/classes/')
     if (!response.ok || !Array.isArray(payload)) {
+      replaceServerClasses([])
+      replaceServerMembershipsForUser({
+        userId: session.userId,
+        userName: session.name,
+        classrooms: [],
+      })
       return {
         ok: false,
         error: apiError(payload, 'Kakshya could not load your classes.'),
@@ -94,6 +100,12 @@ export async function hydrateClassrooms() {
     })
     return { ok: true, classes }
   } catch {
+    replaceServerClasses([])
+    replaceServerMembershipsForUser({
+      userId: session.userId,
+      userName: session.name,
+      classrooms: [],
+    })
     return {
       ok: false,
       error: 'Kakshya could not reach the classroom service.',
