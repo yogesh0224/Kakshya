@@ -36,7 +36,7 @@ async function ensureCsrfToken() {
   return csrfToken
 }
 
-async function request(path, { method = 'GET', body, csrf = false } = {}) {
+export async function requestKakshya(path, { method = 'GET', body, csrf = false } = {}) {
   const headers = { Accept: 'application/json' }
 
   if (body !== undefined) {
@@ -59,7 +59,7 @@ async function request(path, { method = 'GET', body, csrf = false } = {}) {
 
 export async function hydrateAuthentication() {
   try {
-    const { response, payload } = await request('/api/auth/me/')
+    const { response, payload } = await requestKakshya('/api/auth/me/')
     if (!response.ok || !payload?.id) {
       clearAuthenticatedSession()
       return { ok: false, authenticated: false }
@@ -75,7 +75,7 @@ export async function hydrateAuthentication() {
 
 export async function loginWithKakshya({ identifier, password }) {
   try {
-    const { response, payload } = await request('/api/auth/login/', {
+    const { response, payload } = await requestKakshya('/api/auth/login/', {
       method: 'POST',
       csrf: true,
       body: { identifier, password },
@@ -99,7 +99,7 @@ export async function loginWithKakshya({ identifier, password }) {
 
 export async function registerWithKakshya({ name, email, password }) {
   try {
-    const { response, payload } = await request('/api/auth/register/', {
+    const { response, payload } = await requestKakshya('/api/auth/register/', {
       method: 'POST',
       csrf: true,
       body: { name, email, password },
@@ -123,7 +123,7 @@ export async function registerWithKakshya({ name, email, password }) {
 
 export async function logoutFromKakshya() {
   try {
-    await request('/api/auth/logout/', { method: 'POST', csrf: true })
+    await requestKakshya('/api/auth/logout/', { method: 'POST', csrf: true })
   } finally {
     clearAuthenticatedSession()
     csrfToken = ''
