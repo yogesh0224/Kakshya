@@ -6,6 +6,11 @@ const SESSION_KEY = 'kakshya:auth-session:v2'
 const LEGACY_SESSION_KEY = 'kakshya:auth-session:v1'
 const RESET_KEY = 'kakshya:auth-reset:v2'
 const EVENT_NAME = 'kakshya:auth-changed'
+const SERVER_SESSION_CACHE_KEYS = [
+  'kakshya:server-classes:v1',
+  'kakshya:server-class-memberships:v1',
+  'kakshya:server-class-join-requests:v1',
+]
 
 const seedAccounts = [
   {
@@ -119,6 +124,11 @@ function createSession(account, mode = 'account') {
   }
 }
 
+function clearServerSessionCaches() {
+  if (typeof window === 'undefined') return
+  SERVER_SESSION_CACHE_KEYS.forEach((key) => window.localStorage.removeItem(key))
+}
+
 function publishSession(session) {
   if (typeof window === 'undefined') return session
 
@@ -173,6 +183,7 @@ export function acceptServerIdentity(user) {
 }
 
 export function clearAuthenticatedSession() {
+  clearServerSessionCaches()
   publishSession(null)
   applyDocumentSettings('account')
 }
@@ -399,6 +410,7 @@ function getUserEmailVerification(account) {
 }
 
 export function logout() {
+  clearServerSessionCaches()
   publishSession(null)
   applyDocumentSettings('account')
 }
