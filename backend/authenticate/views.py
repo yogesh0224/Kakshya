@@ -16,11 +16,16 @@ from .models import TeachingEntitlement, User
 
 
 def serialize_user(user):
+    teaching_enabled = TeachingEntitlement.objects.filter(
+        user=user,
+        enabled=True,
+    ).exists()
     return {
         "id": str(user.id),
         "email": user.email,
         "username": user.username,
         "name": user.display_name,
+        "teaching_enabled": teaching_enabled,
     }
 
 
