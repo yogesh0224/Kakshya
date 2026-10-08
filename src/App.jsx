@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 import WorkspaceHome from './pages/WorkspaceHome'
@@ -32,6 +32,7 @@ import {
   ResetPasswordPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
+import { refreshDjangoSession } from './lib/serverAuth'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -43,6 +44,55 @@ function ScrollToTop() {
   }, [pathname])
 
   return null
+}
+
+function DjangoSessionBootstrap({ children }) {
+  const [state, setState] = useState({ status: 'checking', error: '' })
+
+  async function verifySession() {
+    setState({ status: 'checking', error: '' })
+    const result = await refreshDjangoSession()
+    if (!result.ok) {
+      setState({ status: 'error', error: result.error })
+      return
+    }
+    setState({ status: 'ready', error: '' })
+  }
+
+  useEffect(() => {
+    verifySession()
+  }, [])
+
+  if (state.status === 'checking') {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#F8FAFD] px-6">
+        <div className="text-center">
+          <p className="text-[15px] font-semibold text-ink">Opening Kakshya…</p>
+          <p className="mt-1 text-[13px] text-muted">Checking your secure session.</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (state.status === 'error') {
+    return (
+      <div className="grid min-h-screen place-items-center bg-[#F8FAFD] px-6">
+        <div className="w-full max-w-[420px] rounded-panel border border-line bg-white p-6 text-center shadow-panel">
+          <h1 className="ui-section-title text-ink">Kakshya server is unavailable</h1>
+          <p className="mt-2 ui-body-sm text-muted">{state.error}</p>
+          <button
+            type="button"
+            onClick={verifySession}
+            className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return children
 }
 
 function RequireAuth({ children }) {
@@ -127,8 +177,9 @@ function RequireStudentClassAccess({ children }) {
 function App() {
   return (
     <BrowserRouter>
-      <ScrollToTop />
-      <Routes>
+      <DjangoSessionBootstrap>
+        <ScrollToTop />
+        <Routes>
         <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
         <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
@@ -181,8 +232,9 @@ function App() {
         <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
         <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
 
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </DjangoSessionBootstrap>
     </BrowserRouter>
   )
 }

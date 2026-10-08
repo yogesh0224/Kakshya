@@ -28,6 +28,7 @@ Export the values from `backend/.env.example` or set equivalent environment vari
 
 ```bash
 python backend/manage.py migrate
+python backend/manage.py seed_demo
 python backend/manage.py runserver 8000
 ```
 
@@ -56,6 +57,8 @@ POST /api/auth/register/
 POST /api/auth/login/
 POST /api/auth/logout/
 GET  /api/auth/me/
+POST /api/auth/password-reset/
+POST /api/auth/password-reset/confirm/
 ```
 
 ## First teaching-session API
@@ -102,3 +105,13 @@ That separation is intentional: account identity, teaching capability, and class
 ## Current boundary
 
 The Django project package is `kakshya`; authentication lives in the `authenticate` app. No generic `core` app is used.\n\nThis foundation uses REST for active-session state. The next backend slice should add Django Channels + Redis as transient WebSocket transport. PostgreSQL remains the durable source of truth; Redis should not store Class Memory or authoritative lesson history.
+
+## React authentication integration
+
+The React application uses the Django session as the authentication authority. During local development Vite proxies `/api` to Django on `127.0.0.1:8000`.
+
+On application startup React calls `GET /api/auth/me/` before protected routes render. The browser keeps a small identity cache only so the existing UI can render synchronously while class and teaching data are migrated to the server in later slices.
+
+Login, registration, logout, and password reset now use the `authenticate` API. Password reset uses Django's signed reset tokens. The development email backend prints reset emails to the Django console.
+
+The `seed_demo` command creates the existing Suresh and Aarav demo identities in PostgreSQL so the current prototype screens can be exercised while server-backed classes and memberships are integrated next.

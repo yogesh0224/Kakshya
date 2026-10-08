@@ -148,6 +148,44 @@ export function getAuthSession() {
   return session && typeof session === 'object' ? session : null
 }
 
+export function cacheServerAuthSession(user) {
+  if (!user?.id) return null
+
+  const email = normalizeEmail(user.email)
+  const username = normalizeUsername(user.username)
+  const compatibilityAccount = getAccounts().find((item) => {
+    const itemEmail = normalizeEmail(item.email)
+    const itemUsername = normalizeUsername(item.username)
+    return (email && itemEmail === email) || (username && itemUsername === username)
+  })
+
+  const session = {
+    id: 'django-session',
+    userId: compatibilityAccount?.id || String(user.id),
+    serverUserId: String(user.id),
+    name: user.name || compatibilityAccount?.name || '',
+    email: user.email || '',
+    username: user.username || '',
+    teachingEnabled: Boolean(user.teaching_enabled),
+    authSource: 'django',
+    createdAt: new Date().toISOString(),
+  }
+
+  publishSession(session)
+  saveProfile('account', {
+    name: session.name,
+    email: session.email,
+    emailVerified: Boolean(session.email),
+  })
+  applyDocumentSettings('account')
+  return session
+}
+
+export function clearAuthSessionCache() {
+  publishSession(null)
+  applyDocumentSettings('account')
+}
+
 export function getAccount(accountId) {
   return getAccounts().find((item) => item.id === accountId) || null
 }

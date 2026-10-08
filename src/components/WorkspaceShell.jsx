@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
-import { getAuthSession, logout, subscribeToAuthChanges } from '../lib/localAuth'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+import { logoutFromDjango } from '../lib/serverAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
@@ -83,6 +84,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())
   const [accountOpen, setAccountOpen] = useState(false)
+  const [accountError, setAccountError] = useState('')
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('account'))
   const accountRef = useRef(null)
   const initials = initialsFromName(session?.name)
@@ -133,8 +135,14 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
     }
   }, [accountOpen])
 
-  function signOut() {
-    logout()
+  async function signOut() {
+    setAccountError('')
+    const result = await logoutFromDjango()
+    if (!result.ok) {
+      setAccountError(result.error)
+      return
+    }
+
     setAccountOpen(false)
     navigate('/auth/login', { replace: true })
   }
@@ -270,6 +278,11 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
                   <LogOut size={15.5} strokeWidth={1.8} aria-hidden="true" />
                   Sign out
                 </button>
+                {accountError ? (
+                  <p role="alert" className="px-3 pb-2 pt-1 ui-meta leading-4 text-danger">
+                    {accountError}
+                  </p>
+                ) : null}
               </div>
             </div>
           ) : null}

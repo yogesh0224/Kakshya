@@ -437,3 +437,23 @@ test('Class Memory keeps repeated teaching moments in classroom order', () => {
 
   assert.deepEqual(trace.map((entry) => entry.id), ['a', 'b', 'c'])
 })
+
+
+test('server identity cache keeps Django user id without storing a password', () => {
+  const session = auth.cacheServerAuthSession({
+    id: '6b21dbba-94de-4d23-bce8-68df6bc3d8b7',
+    name: 'Suresh Adhikari',
+    email: 'suresh@example.com',
+    username: 'suresh',
+    teaching_enabled: true,
+  })
+
+  assert.equal(session.userId, 'teacher-suresh')
+  assert.equal(session.serverUserId, '6b21dbba-94de-4d23-bce8-68df6bc3d8b7')
+  assert.equal(session.authSource, 'django')
+  assert.equal(session.teachingEnabled, true)
+  assert.equal('password' in session, false)
+
+  auth.clearAuthSessionCache()
+  assert.equal(auth.getAuthSession(), null)
+})
