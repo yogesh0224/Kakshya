@@ -156,6 +156,7 @@ function App() {
         <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
         <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
         <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassMemoryPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />

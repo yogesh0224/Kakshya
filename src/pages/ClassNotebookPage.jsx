@@ -183,7 +183,7 @@ function ClassNotebookPage() {
                 to={'/student/classes/' + classItem.id + '/memory/' + latest.id}
                 className="ui-control ui-control-md ui-button focus-ring w-fit shrink-0 border-brand bg-brand text-white hover:bg-brand-strong"
               >
-                Continue memory
+                Open latest memory
                 <ArrowRight size={15.5} strokeWidth={1.8} />
               </Link>
             </div>
@@ -281,7 +281,7 @@ function ClassNotebookPage() {
             <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
             <h2 className="mt-3 ui-panel-title text-ink">Your class notebook will grow here</h2>
             <p className="mx-auto mt-1.5 max-w-[470px] ui-body-sm text-muted">
-              After a live class, its materials, teacher marks, and board sheets will appear here in teaching order.
+              After class, its materials, teacher marks, and board sheets will appear here in teaching order.
             </p>
           </section>
         )}

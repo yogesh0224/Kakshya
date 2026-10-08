@@ -3,6 +3,7 @@ import {
   Clock3,
   FileText,
   Monitor,
+  NotebookTabs,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -25,6 +26,7 @@ function SessionSummaryPage() {
   const latestSession = getLatestClassSession(classId)
   const source = location.state?.classId ? location.state : latestSession || {}
   const teachingMode = getTeachingMode(source.teachingMode || 'online')
+  const memoryId = source.memoryVersion ? source.id : latestSession?.memoryVersion ? latestSession.id : null
 
   const summary = {
     elapsed: source.durationSeconds || source.elapsed || 0,
@@ -96,18 +98,21 @@ function SessionSummaryPage() {
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <button
               type="button"
-              onClick={() => navigate('/classes/' + item.id + '/resources')}
-              className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle"
-            >
-              Review resources
-            </button>
-            <button
-              type="button"
               onClick={() => navigate('/classes/' + item.id)}
-              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
             >
               Return to class
             </button>
+            {memoryId ? (
+              <button
+                type="button"
+                onClick={() => navigate('/classes/' + item.id + '/memory/' + memoryId)}
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              >
+                <NotebookTabs size={15} strokeWidth={1.8} />
+                View Class Memory
+              </button>
+            ) : null}
           </div>
         </section>
       </main>

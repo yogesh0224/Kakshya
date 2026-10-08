@@ -18,6 +18,7 @@ import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
@@ -76,6 +77,9 @@ function ResourceRow({ item, checked, onToggle }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate ui-label text-ink">{item.name}</span>
         <span className="mt-0.5 block truncate ui-meta text-muted">{item.type} · {item.context}</span>
+        {!item.memoryEligible ? (
+          <span className="mt-1 block ui-meta font-semibold text-attention">Not saved to Class Memory</span>
+        ) : null}
       </span>
       <span className={
         checked
@@ -128,6 +132,7 @@ function StartSummary({
   microphone,
   camera,
   selectedCount,
+  excludedCount,
   phase,
   onEnter,
 }) {
@@ -164,6 +169,11 @@ function StartSummary({
           <Check size={12.5} strokeWidth={2.1} />
           Class Memory will save
         </span>
+        {excludedCount ? (
+          <span className="rounded-full bg-attention-soft px-2.5 py-1.5 font-semibold text-[#7A4A05]">
+            {excludedCount} selected {excludedCount === 1 ? 'material is' : 'materials are'} presentation-only
+          </span>
+        ) : null}
         {!classroom ? (
           <>
             <span className="rounded-full bg-[#F2F4F7] px-2.5 py-1.5 font-medium text-[#526077]">
@@ -228,6 +238,7 @@ function LivePreflightPage() {
           id: resource.id,
           name: resource.name,
           type,
+          memoryEligible: isResourceEligibleForClassMemory(resource),
           context:
             savedPosition && resource.type !== 'image'
               ? 'Resume at ' + (resource.type === 'slides' ? 'slide ' : 'page ') + savedPosition
@@ -252,6 +263,10 @@ function LivePreflightPage() {
   })
   const [phase, setPhase] = useState('preflight')
   const [codeCopied, setCodeCopied] = useState(false)
+
+  const selectedMemoryExcludedCount = resources.filter(
+    (resource) => selectedResources.includes(resource.id) && !resource.memoryEligible,
+  ).length
 
   const mode = getTeachingMode(teachingMode)
   const continueFrom = latestSession
@@ -469,6 +484,7 @@ function LivePreflightPage() {
             microphone={microphone}
             camera={camera}
             selectedCount={selectedResources.length}
+            excludedCount={selectedMemoryExcludedCount}
             phase={phase}
             onEnter={enterClass}
           />

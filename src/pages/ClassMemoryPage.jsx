@@ -19,6 +19,7 @@ import {
   memoryTransitionLabel,
 } from '../lib/classMemoryPresentation'
 import { getStudentClass } from '../data/studentExperience'
+import { resolveClassWorkspace } from '../lib/classWorkspace'
 import {
   getAdjacentClassMemories,
   getClassMemory,
@@ -42,14 +43,28 @@ function formatSessionDate(value) {
   })
 }
 
-function ClassMemoryPage() {
+function ClassMemoryPage({ audience = 'student' }) {
   const { classId, sessionId } = useParams()
-  const classItem = getStudentClass(classId)
+  const teacherView = audience === 'teacher'
+  const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
   const memory = getClassMemory(classId, sessionId)
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
 
-  const lessonTitle = getMemoryDisplayTitle(memory, classItem?.subject || 'Class memory')
+  const classTitle = classItem?.title || classItem?.name || 'Class'
+  const classSubject = classItem?.subject || 'Class memory'
+  const classHomePath = teacherView
+    ? '/classes/' + classId
+    : '/student/classes/' + classId
+  const memoryIndexPath = teacherView
+    ? classHomePath
+    : '/student/classes/' + classId + '/notebook'
+  const memoryPath = (memoryId) =>
+    teacherView
+      ? '/classes/' + classId + '/memory/' + memoryId
+      : '/student/classes/' + classId + '/memory/' + memoryId
+
+  const lessonTitle = getMemoryDisplayTitle(memory, classSubject)
   const teachingMode = memory?.teachingMode ? getTeachingMode(memory.teachingMode) : null
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
 
@@ -86,10 +101,12 @@ function ClassMemoryPage() {
           <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
           <h1 className="mt-3 ui-section-title text-ink">Class memory not available</h1>
           <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
-            This classroom copy may have been removed or may not belong to one of your learning classes.
+            {teacherView
+              ? 'This Class Memory may have been removed or is no longer available for this class.'
+              : 'This classroom copy may have been removed or may not belong to one of your learning classes.'}
           </p>
           <Link
-            to={classItem ? '/student/classes/' + classItem.id : '/app'}
+            to={classItem ? classHomePath : '/app'}
             className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
           >
             Return to class
@@ -105,28 +122,32 @@ function ClassMemoryPage() {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-2 ui-meta text-muted">
             <Link
-              to={'/student/classes/' + classItem.id}
+              to={classHomePath}
               className="focus-ring max-w-[240px] truncate rounded-[6px] font-medium hover:text-brand"
             >
-              {classItem.title}
+              {classTitle}
             </Link>
             <span className="text-[#C2C8D0]">/</span>
-            <Link
-              to={'/student/classes/' + classItem.id + '/notebook'}
-              className="focus-ring rounded-[6px] font-medium hover:text-brand"
-            >
-              Class Notebook
-            </Link>
-            <span className="text-[#C2C8D0]">/</span>
+            {!teacherView ? (
+              <>
+                <Link
+                  to={memoryIndexPath}
+                  className="focus-ring rounded-[6px] font-medium hover:text-brand"
+                >
+                  Class Notebook
+                </Link>
+                <span className="text-[#C2C8D0]">/</span>
+              </>
+            ) : null}
             <span className="font-medium text-[#42516A]">Class memory</span>
           </div>
 
           <Link
-            to={'/student/classes/' + classItem.id + '/notebook'}
+            to={memoryIndexPath}
             className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[7px] px-1 py-1 ui-label font-semibold text-brand hover:underline"
           >
-            <CalendarDays size={14} strokeWidth={1.8} />
-            All class days
+            {teacherView ? <ArrowLeft size={14} strokeWidth={1.8} /> : <CalendarDays size={14} strokeWidth={1.8} />}
+            {teacherView ? 'Back to class' : 'All class days'}
           </Link>
         </div>
 
@@ -156,7 +177,9 @@ function ClassMemoryPage() {
           </div>
 
           <p className="mt-1.5 max-w-[720px] ui-meta leading-5 text-muted">
-            Materials, teacher marks, and board work preserved in the order they were taught.
+            {teacherView
+              ? 'This is the Class Memory students receive: materials, teacher writing, and board work in teaching order.'
+              : 'Materials, teacher marks, and board work preserved in the order they were taught.'}
           </p>
         </header>
 
@@ -290,22 +313,24 @@ function ClassMemoryPage() {
                                 </p>
                               </div>
 
-                              <Link
-                                to={
-                                  '/student/resources/' +
-                                  entry.resourceId +
-                                  '?session=' +
-                                  memory.id +
-                                  '&class=' +
-                                  classItem.id +
-                                  '&page=' +
-                                  (entry.page || 1)
-                                }
-                                className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline"
-                              >
-                                Focus view
-                                <ArrowRight size={14} strokeWidth={1.8} />
-                              </Link>
+                              {!teacherView ? (
+                                <Link
+                                  to={
+                                    '/student/resources/' +
+                                    entry.resourceId +
+                                    '?session=' +
+                                    memory.id +
+                                    '&class=' +
+                                    classId +
+                                    '&page=' +
+                                    (entry.page || 1)
+                                  }
+                                  className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[6px] ui-label font-semibold text-brand hover:underline"
+                                >
+                                  Focus view
+                                  <ArrowRight size={14} strokeWidth={1.8} />
+                                </Link>
+                              ) : null}
                             </div>
 
                             <div className="rounded-[13px] border border-line bg-[#F1F4F8] p-2.5 sm:p-3.5">
@@ -352,7 +377,7 @@ function ClassMemoryPage() {
           >
             {adjacent.older ? (
               <Link
-                to={'/student/classes/' + classItem.id + '/memory/' + adjacent.older.id}
+                to={memoryPath(adjacent.older.id)}
                 className="focus-ring group min-w-0 rounded-[7px] py-1 text-left"
               >
                 <span className="flex items-center gap-1.5 ui-meta font-semibold text-muted group-hover:text-brand">
@@ -360,7 +385,7 @@ function ClassMemoryPage() {
                   Previous memory
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
-                  {getMemoryDisplayTitle(adjacent.older, classItem.subject)}
+                  {getMemoryDisplayTitle(adjacent.older, classSubject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
                   {formatSessionDate(adjacent.older.endedAt)}
@@ -370,7 +395,7 @@ function ClassMemoryPage() {
 
             {adjacent.newer ? (
               <Link
-                to={'/student/classes/' + classItem.id + '/memory/' + adjacent.newer.id}
+                to={memoryPath(adjacent.newer.id)}
                 className="focus-ring group min-w-0 rounded-[7px] py-1 text-right"
               >
                 <span className="flex items-center justify-end gap-1.5 ui-meta font-semibold text-muted group-hover:text-brand">
@@ -378,7 +403,7 @@ function ClassMemoryPage() {
                   <ArrowRight size={13.5} strokeWidth={1.8} />
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
-                  {getMemoryDisplayTitle(adjacent.newer, classItem.subject)}
+                  {getMemoryDisplayTitle(adjacent.newer, classSubject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
                   {formatSessionDate(adjacent.newer.endedAt)}
