@@ -15,6 +15,7 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import StudentCredentialDialog from '../components/StudentCredentialDialog'
 import StudentAccessManagerDialog from '../components/StudentAccessManagerDialog'
+import ServerStudentEnrollmentDialog from '../components/ServerStudentEnrollmentDialog'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import {
   enrollStudentAccount,
@@ -25,6 +26,12 @@ import {
   subscribeToMembershipChanges,
 } from '../lib/localMemberships'
 import { getAccount, getStudentAccount } from '../lib/localAuth'
+import {
+  approveClassJoinRequest,
+  declineClassJoinRequest,
+  hydrateClassAccess,
+  removeClassMembership,
+} from '../lib/classroomsApi'
 
 const rosterSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', joined: '28 Sep 2026', method: 'Class code', status: 'Active' },
@@ -276,10 +283,17 @@ function membershipToRoster(item) {
     name: item.studentName,
     username: account?.username || item.username || '',
     initials: item.initials,
-    joined: 'Today',
+    joined: item.joinedAt
+      ? new Date(item.joinedAt).toLocaleDateString('en-GB', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
+      : 'Today',
     method: item.method || 'Class code',
     status: account?.active === false ? 'Paused' : 'Active',
-    managedAccess: Boolean(account?.provisionedByTeacher),
+    managedAccess: item.source !== 'server' && Boolean(account?.provisionedByTeacher),
+    serverBacked: item.source === 'server',
   }
 }
 
@@ -307,12 +321,16 @@ function ClassStudentsPage() {
       .map(membershipToRoster)
 
   const initialMembershipCount = useMemo(
-    () => getMembershipsForClass(item.id).filter((membership) => membership.role === 'student').length,
-    [item.id],
+    () => item.serverBacked
+      ? 0
+      : getMembershipsForClass(item.id).filter((membership) => membership.role === 'student').length,
+    [item.id, item.serverBacked],
   )
   const seededRoster = useMemo(
-    () => rosterSeed.slice(0, Math.max(item.students - initialMembershipCount, 0)),
-    [item.id, item.students, initialMembershipCount],
+    () => item.serverBacked
+      ? []
+      : rosterSeed.slice(0, Math.max(item.students - initialMembershipCount, 0)),
+    [item.id, item.serverBacked, item.students, initialMembershipCount],
   )
 
   const [query, setQuery] = useState('')
@@ -323,16 +341,36 @@ function ClassStudentsPage() {
   const [menuId, setMenuId] = useState('')
   const [addStudentOpen, setAddStudentOpen] = useState(false)
   const [manageStudent, setManageStudent] = useState(null)
+  const [serverError, setServerError] = useState('')
 
   useEffect(() => {
+    let active = true
+
     function syncMemberships() {
+      if (!active) return
       setRoster(() => mergeRoster(seededRoster, memberships()))
       setRequests(getJoinRequestsForClass(item.id))
     }
 
-    syncMemberships()
-    return subscribeToMembershipChanges(syncMemberships)
-  }, [item.id, seededRoster])
+    if (item.serverBacked) {
+      setServerError('')
+      hydrateClassAccess(item.id)
+        .then((result) => {
+          if (active && !result.ok) {
+            setServerError('Kakshya could not refresh this class roster. Try again.')
+          }
+        })
+        .finally(syncMemberships)
+    } else {
+      syncMemberships()
+    }
+
+    const unsubscribe = subscribeToMembershipChanges(syncMemberships)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [item.id, item.serverBacked, seededRoster])
 
   const filteredRoster = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -345,7 +383,14 @@ function ClassStudentsPage() {
     )
   }, [query, roster])
 
-  function approveRequest(request) {
+  async function approveRequest(request) {
+    if (request.source === 'server') {
+      setServerError('')
+      const result = await approveClassJoinRequest(item.id, request.id)
+      if (!result.ok) setServerError(result.error)
+      return
+    }
+
     const account = getAccount(request.studentId)
     if (!account) return
 
@@ -358,7 +403,14 @@ function ClassStudentsPage() {
     removeJoinRequest(request.id)
   }
 
-  function declineRequest(requestId) {
+  async function declineRequest(requestId) {
+    const request = requests.find((entry) => entry.id === requestId)
+    if (request?.source === 'server') {
+      setServerError('')
+      const result = await declineClassJoinRequest(item.id, requestId)
+      if (!result.ok) setServerError(result.error)
+      return
+    }
     removeJoinRequest(requestId)
   }
 
@@ -377,9 +429,21 @@ function ClassStudentsPage() {
     )
   }
 
-  function removeStudent(studentId) {
+  async function removeStudent(studentId) {
     const student = roster.find((entry) => entry.id === studentId)
-    if (student?.membershipId) removeMembership(student.membershipId)
+    if (!student?.membershipId) return
+
+    if (student.serverBacked) {
+      setServerError('')
+      const result = await removeClassMembership(item.id, student.membershipId)
+      if (!result.ok) {
+        setServerError(result.error)
+        return
+      }
+    } else {
+      removeMembership(student.membershipId)
+    }
+
     setRoster((current) => current.filter((entry) => entry.id !== studentId))
   }
 
@@ -397,6 +461,12 @@ function ClassStudentsPage() {
         <div className="mt-4">
           <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
         </div>
+
+        {serverError ? (
+          <p role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 ui-label text-danger">
+            {serverError}
+          </p>
+        ) : null}
 
         <div className={'mt-3.5 grid gap-3.5 ' + (requests.length ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
@@ -453,13 +523,22 @@ function ClassStudentsPage() {
         </div>
       </div>
 
-      <StudentCredentialDialog
-        open={addStudentOpen}
-        classItem={item}
-        existingNames={[...roster, ...requests].map((student) => student.name || student.studentName)}
-        onClose={() => setAddStudentOpen(false)}
-        onCreated={() => undefined}
-      />
+      {item.serverBacked ? (
+        <ServerStudentEnrollmentDialog
+          open={addStudentOpen}
+          classItem={item}
+          onClose={() => setAddStudentOpen(false)}
+          onCreated={() => setServerError('')}
+        />
+      ) : (
+        <StudentCredentialDialog
+          open={addStudentOpen}
+          classItem={item}
+          existingNames={[...roster, ...requests].map((student) => student.name || student.studentName)}
+          onClose={() => setAddStudentOpen(false)}
+          onCreated={() => undefined}
+        />
+      )}
 
       <StudentAccessManagerDialog
         open={Boolean(manageStudent?.studentId)}
