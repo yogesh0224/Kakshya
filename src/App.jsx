@@ -33,6 +33,7 @@ import {
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
 import { hydrateAuthentication } from './lib/authenticateApi'
+import { hydrateClassrooms } from './lib/classroomsApi'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -193,9 +194,11 @@ function App() {
 
   useEffect(() => {
     let active = true
-    hydrateAuthentication().finally(() => {
-      if (active) setAuthReady(true)
-    })
+    hydrateAuthentication()
+      .then((result) => (result.authenticated ? hydrateClassrooms() : null))
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
     return () => {
       active = false
     }
