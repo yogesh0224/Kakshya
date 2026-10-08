@@ -62,6 +62,7 @@ const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
 const teachingModes = await import('../src/lib/teachingSessionMode.js')
 const teachingAccess = await import('../src/lib/localTeachingAccess.js')
 const annotationStyles = await import('../src/lib/annotationStyles.js')
+const memberships = await import('../src/lib/localMemberships.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -79,6 +80,48 @@ function setSession(userId, name = 'Test User') {
     }),
   )
 }
+
+test('server classroom roles hydrate into synchronous route access', () => {
+  setSession('server-user', 'Server User')
+  memberships.replaceServerMembershipsForUser({
+    userId: 'server-user',
+    userName: 'Server User',
+    classrooms: [
+      {
+        id: 'server-class-1',
+        class_code: 'AB12CD',
+        membership_role: 'student',
+        is_creator: false,
+        created_at: '2026-10-08T00:00:00.000Z',
+      },
+      {
+        id: 'server-class-2',
+        class_code: 'EF34GH',
+        membership_role: 'teacher',
+        is_creator: true,
+        created_at: '2026-10-08T00:00:00.000Z',
+      },
+    ],
+  })
+
+  assert.equal(memberships.getClassRole('server-user', 'server-class-1'), 'student')
+  assert.equal(memberships.canStudentAccessClass('server-user', 'server-class-1'), true)
+  assert.equal(memberships.getClassRole('server-user', 'server-class-2'), 'owner')
+  assert.equal(memberships.canManageClass('server-user', 'server-class-2'), true)
+})
+
+test('signing out clears server classroom compatibility caches', () => {
+  setSession('server-user', 'Server User')
+  localStorage.setItem('kakshya:server-classes:v1', JSON.stringify([{ id: 'class-a' }]))
+  localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{ id: 'membership-a' }]))
+  localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{ id: 'request-a' }]))
+
+  auth.clearAuthenticatedSession()
+
+  assert.equal(localStorage.getItem('kakshya:server-classes:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
+})
 
 test('account settings are isolated per signed-in user', () => {
   setSession('alice', 'Alice')
