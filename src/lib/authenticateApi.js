@@ -1,0 +1,131 @@
+import { acceptServerIdentity, clearAuthenticatedSession } from './localAuth'
+
+let csrfToken = ''
+
+function errorMessage(payload, fallback) {
+  const detail = payload?.detail
+  if (Array.isArray(detail)) return detail.join(' ')
+  if (typeof detail === 'string' && detail.trim()) return detail
+  return fallback
+}
+
+async function readPayload(response) {
+  if (response.status === 204) return null
+  try {
+    return await response.json()
+  } catch {
+    return null
+  }
+}
+
+async function ensureCsrfToken() {
+  if (csrfToken) return csrfToken
+
+  const response = await fetch('/api/auth/csrf/', {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+  const payload = await readPayload(response)
+
+  if (!response.ok || !payload?.csrfToken) {
+    throw new Error(errorMessage(payload, 'Kakshya could not establish a secure session.'))
+  }
+
+  csrfToken = payload.csrfToken
+  return csrfToken
+}
+
+async function request(path, { method = 'GET', body, csrf = false } = {}) {
+  const headers = { Accept: 'application/json' }
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  if (csrf) {
+    headers['X-CSRFToken'] = await ensureCsrfToken()
+  }
+
+  const response = await fetch(path, {
+    method,
+    credentials: 'include',
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const payload = await readPayload(response)
+  return { response, payload }
+}
+
+export async function hydrateAuthentication() {
+  try {
+    const { response, payload } = await request('/api/auth/me/')
+    if (!response.ok || !payload?.id) {
+      clearAuthenticatedSession()
+      return { ok: false, authenticated: false }
+    }
+
+    const session = acceptServerIdentity(payload)
+    return { ok: true, authenticated: true, session }
+  } catch {
+    clearAuthenticatedSession()
+    return { ok: false, authenticated: false, unavailable: true }
+  }
+}
+
+export async function loginWithKakshya({ identifier, password }) {
+  try {
+    const { response, payload } = await request('/api/auth/login/', {
+      method: 'POST',
+      csrf: true,
+      body: { identifier, password },
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(payload, 'Email, username or password is incorrect.'),
+      }
+    }
+
+    return { ok: true, session: acceptServerIdentity(payload) }
+  } catch {
+    return {
+      ok: false,
+      error: 'Kakshya could not reach the authentication service. Check that the backend is running and try again.',
+    }
+  }
+}
+
+export async function registerWithKakshya({ name, email, password }) {
+  try {
+    const { response, payload } = await request('/api/auth/register/', {
+      method: 'POST',
+      csrf: true,
+      body: { name, email, password },
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(payload, 'Kakshya could not create this account.'),
+      }
+    }
+
+    return { ok: true, session: acceptServerIdentity(payload) }
+  } catch {
+    return {
+      ok: false,
+      error: 'Kakshya could not reach the authentication service. Check that the backend is running and try again.',
+    }
+  }
+}
+
+export async function logoutFromKakshya() {
+  try {
+    await request('/api/auth/logout/', { method: 'POST', csrf: true })
+  } finally {
+    clearAuthenticatedSession()
+    csrfToken = ''
+  }
+}

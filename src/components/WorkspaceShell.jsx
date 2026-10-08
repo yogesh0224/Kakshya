@@ -13,7 +13,8 @@ import {
 } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
-import { getAuthSession, logout, subscribeToAuthChanges } from '../lib/localAuth'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+import { logoutFromKakshya } from '../lib/authenticateApi'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
@@ -133,9 +134,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
     }
   }, [accountOpen])
 
-  function signOut() {
-    logout()
+  async function signOut() {
     setAccountOpen(false)
+    await logoutFromKakshya()
     navigate('/auth/login', { replace: true })
   }
 

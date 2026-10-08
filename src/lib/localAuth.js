@@ -148,6 +148,35 @@ export function getAuthSession() {
   return session && typeof session === 'object' ? session : null
 }
 
+export function acceptServerIdentity(user) {
+  if (!user?.id) return null
+
+  const session = {
+    id: 'django-session:' + user.id,
+    userId: String(user.id),
+    name: String(user.name || '').trim() || user.email || user.username || 'Kakshya user',
+    email: String(user.email || ''),
+    username: String(user.username || ''),
+    teachingEnabled: Boolean(user.teaching_enabled),
+    authSource: 'django',
+    createdAt: new Date().toISOString(),
+  }
+
+  publishSession(session)
+  saveProfile('account', {
+    name: session.name,
+    email: session.email,
+    emailVerified: Boolean(session.email),
+  })
+  applyDocumentSettings('account')
+  return session
+}
+
+export function clearAuthenticatedSession() {
+  publishSession(null)
+  applyDocumentSettings('account')
+}
+
 export function getAccount(accountId) {
   return getAccounts().find((item) => item.id === accountId) || null
 }

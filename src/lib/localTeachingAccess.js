@@ -1,4 +1,5 @@
 import { getOwnedClassIds } from './localMemberships'
+import { getAuthSession } from './localAuth'
 import { normalizeTeachingMode } from './teachingSessionMode'
 
 const STORAGE_KEY = 'kakshya:teaching-access:v2'
@@ -95,6 +96,37 @@ function isSubscriptionActive(access) {
   return access?.subscription?.status === 'active'
 }
 
+function serverTeachingAccess(userId, storedAccess = null) {
+  const session = getAuthSession()
+  if (
+    !userId ||
+    session?.authSource !== 'django' ||
+    session.userId !== userId ||
+    !session.teachingEnabled
+  ) {
+    return null
+  }
+
+  return {
+    ...(storedAccess || {}),
+    userId,
+    status: 'approved',
+    teacherProfile: {
+      ...(storedAccess?.teacherProfile || {}),
+      id: storedAccess?.teacherProfile?.id || 'server-teacher-' + userId,
+      status: 'verified',
+      createdBy: 'kakshya-server',
+    },
+    issuedBy: 'kakshya-server',
+    plan: storedAccess?.plan || 'server',
+    subscription: {
+      ...(storedAccess?.subscription || {}),
+      status: 'active',
+      plan: storedAccess?.subscription?.plan || 'server',
+    },
+  }
+}
+
 export function getTeachingAccess(userId) {
   if (!userId) {
     return {
@@ -105,7 +137,11 @@ export function getTeachingAccess(userId) {
     }
   }
 
-  return readStore().find((item) => item.userId === userId) || {
+  const storedAccess = readStore().find((item) => item.userId === userId) || null
+  const serverAccess = serverTeachingAccess(userId, storedAccess)
+  if (serverAccess) return serverAccess
+
+  return storedAccess || {
     userId,
     status: 'none',
     teacherProfile: { status: 'none', createdBy: null },
@@ -315,7 +351,8 @@ export function setTeachingSubscriptionStatus(userId, status) {
 
 export function recordTeachingSessionStarted(userId, classId, teachingMode = 'online') {
   const current = readStore()
-  const existing = current.find((item) => item.userId === userId)
+  const stored = current.find((item) => item.userId === userId)
+  const existing = serverTeachingAccess(userId, stored) || stored
   if (!existing || !classId || !canStartTeachingSession(userId)) {
     return { ok: false, error: 'Teaching session is not available for this account.' }
   }
@@ -347,7 +384,8 @@ export function recordTeachingSessionStarted(userId, classId, teachingMode = 'on
 
 export function endTeachingSession(userId, classId) {
   const current = readStore()
-  const existing = current.find((item) => item.userId === userId)
+  const stored = current.find((item) => item.userId === userId)
+  const existing = serverTeachingAccess(userId, stored) || stored
   if (!existing) return { ok: false, error: 'Teacher profile not found.' }
 
   if (classId && existing.activeSession?.classId !== classId) {

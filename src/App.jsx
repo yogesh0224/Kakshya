@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 import WorkspaceHome from './pages/WorkspaceHome'
@@ -32,6 +32,7 @@ import {
   ResetPasswordPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
+import { hydrateAuthentication } from './lib/authenticateApi'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -124,7 +125,7 @@ function RequireStudentClassAccess({ children }) {
   return children
 }
 
-function App() {
+function AppRoutes() {
   return (
     <BrowserRouter>
       <ScrollToTop />
@@ -185,6 +186,26 @@ function App() {
       </Routes>
     </BrowserRouter>
   )
+}
+
+function App() {
+  const [authReady, setAuthReady] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    hydrateAuthentication().finally(() => {
+      if (active) setAuthReady(true)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  if (!authReady) {
+    return <div className="min-h-screen bg-[#F8FAFD]" aria-label="Loading Kakshya" />
+  }
+
+  return <AppRoutes />
 }
 
 export default App

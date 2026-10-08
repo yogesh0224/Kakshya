@@ -19,6 +19,7 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["email"], "aarav@example.com")
         self.assertEqual(response.data["name"], "Aarav Shrestha")
+        self.assertEqual(response.data["teaching_enabled"], False)
         self.assertEqual(User.objects.count(), 1)
 
         me = self.client.get("/api/auth/me/")
@@ -44,3 +45,4 @@ class AuthApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], str(user.id))
+        self.assertEqual(response.data["teaching_enabled"], False)

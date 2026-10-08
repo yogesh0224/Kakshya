@@ -14,11 +14,10 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import {
   getPendingPasswordReset,
-  loginAccount,
-  registerAccount,
   requestPasswordReset,
   resetPassword,
 } from '../lib/localAuth'
+import { loginWithKakshya, registerWithKakshya } from '../lib/authenticateApi'
 
 function Field({
   label,
@@ -167,20 +166,18 @@ export function AccountLoginPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
     setBusy(true)
 
-    window.setTimeout(() => {
-      const result = loginAccount({ identifier, password })
-      setBusy(false)
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-      navigate(location.state?.from || '/app', { replace: true })
-    }, 220)
+    const result = await loginWithKakshya({ identifier, password })
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    navigate(location.state?.from || '/app', { replace: true })
   }
 
   return (
@@ -247,7 +244,7 @@ export function AccountRegisterPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
 
@@ -257,15 +254,13 @@ export function AccountRegisterPage() {
     }
 
     setBusy(true)
-    window.setTimeout(() => {
-      const result = registerAccount({ name, email, password })
-      setBusy(false)
-      if (!result.ok) {
-        setError(result.error)
-        return
-      }
-      navigate(location.state?.from || '/app', { replace: true })
-    }, 220)
+    const result = await registerWithKakshya({ name, email, password })
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    navigate(location.state?.from || '/app', { replace: true })
   }
 
   return (
