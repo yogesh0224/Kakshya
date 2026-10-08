@@ -99,7 +99,7 @@ function readMemberships() {
 
   const legacy = readRaw(LEGACY_STORAGE_KEY) || []
   const migrated = legacy.map(normalizeMembership).filter(Boolean)
-  const createdOwners = getCreatedClasses().map((item) => ({
+  const createdOwners = getCreatedClasses().filter((item) => !item.serverBacked).map((item) => ({
     id: 'membership-' + item.id + '-' + (item.ownerUserId || 'teacher-suresh'),
     classId: item.id,
     classCode: normalizeJoinCode(item.joinCode),
