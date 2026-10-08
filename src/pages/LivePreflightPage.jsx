@@ -171,7 +171,7 @@ function StartSummary({
         </span>
         {excludedCount ? (
           <span className="rounded-full bg-attention-soft px-2.5 py-1.5 font-semibold text-[#7A4A05]">
-            {excludedCount} selected {excludedCount === 1 ? 'material is' : 'materials are'} presentation-only
+            {excludedCount} selected {excludedCount === 1 ? 'material won’t' : 'materials won’t'} be saved to Class Memory
           </span>
         ) : null}
         {!classroom ? (
