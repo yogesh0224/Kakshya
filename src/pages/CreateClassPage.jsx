@@ -10,9 +10,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
-import { generateJoinCode, saveCreatedClass } from '../lib/localClasses'
-import { getAuthSession } from '../lib/localAuth'
-import { upsertClassMembership } from '../lib/localMemberships'
+import { createClass } from '../lib/classroomsApi'
 
 const scheduleDays = [
   { value: '', label: 'No regular schedule' },
@@ -60,15 +58,6 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
   )
 }
 
-function inferIcon(subject) {
-  const value = subject.toLowerCase()
-  if (value.includes('web')) return 'code'
-  if (value.includes('c programming')) return 'terminal'
-  if (value.includes('data structures')) return 'nodes'
-  if (value.includes('database')) return 'database'
-  return 'laptop'
-}
-
 function CreateClassPage() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
@@ -78,6 +67,7 @@ function CreateClassPage() {
   const [time, setTime] = useState('')
   const [moreOpen, setMoreOpen] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   const scheduleComplete = Boolean(days && time)
   const schedulePartial = Boolean(days || time) && !scheduleComplete
@@ -87,7 +77,7 @@ function CreateClassPage() {
     [],
   )
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const trimmedName = name.trim()
 
@@ -102,39 +92,23 @@ function CreateClassPage() {
       return
     }
 
-    const session = getAuthSession()
-    const joinCode = generateJoinCode()
-    const newClass = {
-      id: 'local-' + Date.now(),
-      title: trimmedName,
-      context: institution.trim() || 'Teacher class',
-      subject: subject || 'No subject selected',
-      students: 0,
-      joinCode,
-      icon: inferIcon(subject),
-      state: scheduleComplete ? 'upcoming' : 'noSchedule',
-      archived: false,
-      nextLabel: scheduleComplete ? days + ' · ' + time : undefined,
-      nextTopic: subject || 'Class ready',
-      createdLocally: true,
-      ownerUserId: session?.userId || '',
-      ownerName: session?.name || 'Teacher',
+    setBusy(true)
+    setError('')
+    const result = await createClass({
+      name: trimmedName,
+      subject,
+      institution: institution.trim(),
+      scheduleDays: days,
+      scheduleTime: time,
+    })
+    setBusy(false)
+
+    if (!result.ok) {
+      setError(result.error)
+      return
     }
 
-    saveCreatedClass(newClass)
-
-    if (session?.userId) {
-      upsertClassMembership({
-        classId: newClass.id,
-        classCode: joinCode,
-        userId: session.userId,
-        userName: session.name,
-        role: 'owner',
-        method: 'Class creator',
-      })
-    }
-
-    navigate('/classes/' + newClass.id)
+    navigate('/classes/' + result.classItem.id)
   }
 
   return (
@@ -282,10 +256,11 @@ function CreateClassPage() {
               </button>
               <button
                 type="submit"
-                className="ui-control ui-control-md ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong sm:flex-none"
+                disabled={busy}
+                className="ui-control ui-control-md ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
               >
                 <Plus size={16} strokeWidth={2} />
-                Create class
+                {busy ? 'Creating…' : 'Create class'}
               </button>
             </div>
           </div>
