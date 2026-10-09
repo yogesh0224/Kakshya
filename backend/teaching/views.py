@@ -157,16 +157,17 @@ class WhiteboardListCreateView(APIView):
             return denied
 
         try:
-            board = create_whiteboard(
+            board, created = create_whiteboard(
                 session=session,
                 name=str(request.data.get("name", "")).strip(),
+                client_key=str(request.data.get("client_key", "")).strip(),
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)
 
         return Response(
             WhiteboardSerializer(board).data,
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
 
@@ -227,19 +228,20 @@ class TeachingMomentCreateView(APIView):
             resource_position = None
 
         try:
-            moment = append_moment(
+            moment, created = append_moment(
                 session=session,
                 kind=kind,
                 resource=resource,
                 resource_position=resource_position,
                 whiteboard=whiteboard,
+                client_key=str(request.data.get("client_key", "")).strip(),
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)
 
         return Response(
             TeachingMomentSerializer(moment).data,
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
 
