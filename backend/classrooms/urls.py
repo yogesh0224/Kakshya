@@ -9,7 +9,9 @@ from .views import (
     DeclineClassJoinRequestView,
     MembershipDetailView,
     MembershipListCreateView,
+    ResourceAssetListCreateView,
     ResourceDetailView,
+    ResourceFileView,
     ResourceListCreateView,
 )
 
@@ -39,6 +41,8 @@ urlpatterns = [
         DeclineClassJoinRequestView.as_view(),
         name="class-join-request-decline",
     ),
+    path("library/assets/", ResourceAssetListCreateView.as_view(), name="resource-assets"),
     path("classes/<uuid:class_id>/resources/", ResourceListCreateView.as_view(), name="class-resources"),
     path("resources/<uuid:resource_id>/", ResourceDetailView.as_view(), name="resource-detail"),
+    path("resources/<uuid:resource_id>/file/", ResourceFileView.as_view(), name="resource-file"),
 ]
