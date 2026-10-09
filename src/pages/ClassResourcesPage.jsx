@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Eye,
   FileImage,
@@ -13,6 +13,8 @@ import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 
 const filters = [
   ['all', 'All'],
@@ -145,7 +147,27 @@ function ResourceRow({ item, classId }) {
 
 function ClassResourcesPage() {
   const { classId } = useParams()
+  const [resourceError, setResourceError] = useState('')
+  const [, setResourceRevision] = useState(0)
   const item = resolveClassWorkspace(classId)
+
+  useEffect(() => {
+    let active = true
+    const unsubscribe = subscribeToClassResourceChanges(() => {
+      setResourceRevision((current) => current + 1)
+    })
+
+    if (item.serverBacked) {
+      hydrateClassResources(classId).then((result) => {
+        if (active) setResourceError(result.ok ? '' : result.error)
+      })
+    }
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [classId, item.serverBacked])
   const resources = item.resources?.length
     ? item.resources.map((source) => {
         const preset = fallbackResources.find((resource) => resource.id === source.id)
@@ -207,6 +229,12 @@ function ClassResourcesPage() {
             Open My Library
           </Link>
         </div>
+
+        {resourceError ? (
+          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
+            {resourceError}
+          </div>
+        ) : null}
 
         <div className="mt-4 flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-full bg-success-soft px-3 py-1.5 ui-meta font-semibold text-success-strong">
