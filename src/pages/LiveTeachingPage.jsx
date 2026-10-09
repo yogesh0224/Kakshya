@@ -51,6 +51,9 @@ import {
   appendServerTeachingMoment,
   createServerWhiteboard,
   endServerTeachingSession,
+  fetchActiveTeachingSession,
+  fetchServerAnnotations,
+  fetchServerTeachingMoments,
   fetchSessionWhiteboards,
   patchTeachingStage,
   saveServerAnnotations,
@@ -1114,6 +1117,7 @@ function LiveTeachingPage() {
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
   const [memorySaveState, setMemorySaveState] = useState('saving')
+  const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
 
   useEffect(() => {
@@ -1125,34 +1129,121 @@ function LiveTeachingPage() {
     if (!serverBacked || !liveSessionId) return undefined
 
     let active = true
+    setServerHydrated(false)
 
-    async function hydrateWhiteboards() {
-      const existing = await fetchSessionWhiteboards(liveSessionId)
-      if (!active || !existing.ok) return
+    async function hydrateServerSession() {
+      const [activeSession, existingBoards, serverAnnotations, serverMoments] = await Promise.all([
+        fetchActiveTeachingSession(item.id),
+        fetchSessionWhiteboards(liveSessionId),
+        fetchServerAnnotations(liveSessionId),
+        fetchServerTeachingMoments(liveSessionId),
+      ])
+      if (!active) return
+      if (!activeSession.ok || !activeSession.session) {
+        setMemorySaveState('error')
+        return
+      }
 
-      let nextBoards = existing.whiteboards
+      let nextBoards = existingBoards.ok ? existingBoards.whiteboards : []
       if (!nextBoards.length) {
         const created = await createServerWhiteboard(liveSessionId, {
           name: 'Whiteboard 1',
           clientKey: 'board-1',
         })
-        if (!active || !created.ok || !created.whiteboard) return
+        if (!active || !created.ok || !created.whiteboard) {
+          setMemorySaveState('error')
+          return
+        }
         nextBoards = [created.whiteboard]
       }
 
+      const stage = activeSession.session.currentStage || {}
       setBoards(nextBoards)
-      setActiveBoardId((current) =>
-        nextBoards.some((board) => board.id === current)
-          ? current
-          : nextBoards[0]?.id || current,
+      setActiveBoardId(
+        stage.board?.id && nextBoards.some((board) => board.id === stage.board.id)
+          ? stage.board.id
+          : nextBoards[0]?.id || 'board-1',
       )
+
+      if (stage.resource?.id) {
+        setActiveId(String(stage.resource.id))
+        setPositions((current) => ({
+          ...current,
+          [String(stage.resource.id)]: Number(stage.page || stage.position || 1),
+        }))
+        setUsedIds((current) => new Set([...current, String(stage.resource.id)]))
+      }
+      if (stage.mode) setMode(stage.mode)
+
+      if (serverAnnotations.ok) {
+        const nextAnnotations = {}
+        serverAnnotations.annotations.forEach((document) => {
+          const key = String(document.target_key || '')
+          if (key.startsWith('resource:')) {
+            nextAnnotations[key.slice('resource:'.length)] = document.strokes || []
+          } else if (key.startsWith('whiteboard:')) {
+            nextAnnotations[key] = document.strokes || []
+          }
+        })
+        setAnnotations(nextAnnotations)
+      }
+
+      if (serverMoments.ok) {
+        const resourceById = new Map(resources.map((resource) => [String(resource.id), resource]))
+        const boardById = new Map(nextBoards.map((board) => [String(board.id), board]))
+        const trace = serverMoments.moments
+          .map((moment) => {
+            if (moment.kind === 'resource' && moment.resource_id) {
+              const resource = resourceById.get(String(moment.resource_id))
+              return {
+                id: moment.client_key || 'moment-' + moment.sequence,
+                kind: 'resource',
+                resourceId: String(moment.resource_id),
+                resourceName: resource?.name || 'Class resource',
+                resourceKind: resource?.kind || resource?.type || 'pdf',
+                page: Number(moment.resource_position || 1),
+                atSeconds: 0,
+                strokes: [],
+              }
+            }
+            if (moment.kind === 'whiteboard' && moment.whiteboard_id) {
+              const board = boardById.get(String(moment.whiteboard_id))
+              return {
+                id: moment.client_key || 'moment-' + moment.sequence,
+                kind: 'whiteboard',
+                boardId: String(moment.whiteboard_id),
+                boardName: board?.name || 'Whiteboard',
+                atSeconds: 0,
+                strokes: [],
+              }
+            }
+            return null
+          })
+          .filter(Boolean)
+        setTeachingTrace(trace)
+        setUsedIds(
+          new Set(
+            trace
+              .filter((entry) => entry.kind === 'resource')
+              .map((entry) => entry.resourceId),
+          ),
+        )
+      }
+
+      const startedAt = new Date(activeSession.session.startedAt || 0).getTime()
+      if (Number.isFinite(startedAt) && startedAt > 0) {
+        setElapsed(Math.max(Math.floor((Date.now() - startedAt) / 1000), 0))
+      }
+
+      setMemorySaveState('saved')
+      setServerHydrated(true)
     }
 
-    hydrateWhiteboards()
+    hydrateServerSession()
     return () => {
       active = false
     }
-  }, [serverBacked, liveSessionId])
+  }, [serverBacked, liveSessionId, item.id])
 
   useEffect(() => {
     if (!liveSessionId) return undefined
