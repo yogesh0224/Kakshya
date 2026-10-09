@@ -222,6 +222,11 @@ class AdminInstitutionTeacherView(APIView):
         institution = Institution.objects.filter(id=institution_id).first()
         if not institution:
             return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not institution.active:
+            return Response(
+                {"detail": "Activate the institution before adding teachers."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         identifier = str(request.data.get("identifier", "")).strip()
         if not identifier:
