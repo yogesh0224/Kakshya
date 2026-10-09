@@ -58,7 +58,8 @@ export function normalizeServerClass(payload) {
     classCode: payload.class_code || '',
     icon: inferIcon(payload.subject),
     state: scheduleComplete ? 'upcoming' : 'noSchedule',
-    archived: false,
+    operationalStatus: payload.operational_status || 'active',
+    archived: payload.operational_status === 'archived',
     nextLabel: scheduleComplete
       ? payload.schedule_days + ' · ' + payload.schedule_time
       : undefined,
