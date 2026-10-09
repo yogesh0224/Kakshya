@@ -66,10 +66,45 @@ const memberships = await import('../src/lib/localMemberships.js')
 const serverResources = await import('../src/lib/classResourcesApi.js')
 const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
 const teachingApi = await import('../src/lib/teachingApi.js')
+const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
 const adminApi = await import('../src/lib/adminApi.js')
 
 beforeEach(() => {
   localStorage.clear()
+})
+
+test('active Django teaching entitlement satisfies teaching route guards', () => {
+  auth.acceptServerIdentity({
+    id: 'teacher-server',
+    name: 'Server Teacher',
+    email: 'teacher@example.com',
+    username: 'teacher',
+    teaching_enabled: true,
+    is_staff: false,
+    is_superuser: false,
+    is_active: true,
+  })
+
+  assert.equal(teachingAccess.hasTeachingAccess('teacher-server'), true)
+  assert.equal(teachingAccess.canCreateClass('teacher-server'), true)
+})
+
+test('server teaching request normalization preserves admin decision state', () => {
+  const access = teachingAccessApi.normalizeServerTeachingAccess({
+    status: 'requested',
+    teaching_enabled: false,
+    request_id: 'request-1',
+    requested_at: '2026-10-09T00:00:00Z',
+    application: {
+      teaching_context: 'School / college',
+      subjects: 'Mathematics',
+    },
+  })
+
+  assert.equal(access.status, 'requested')
+  assert.equal(access.teachingEnabled, false)
+  assert.equal(access.requestId, 'request-1')
+  assert.equal(access.application.subjects, 'Mathematics')
 })
 
 test('server identity retains staff authorization flags for admin routing', () => {
