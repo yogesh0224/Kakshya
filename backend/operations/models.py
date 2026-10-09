@@ -74,3 +74,120 @@ class AdminAuditEvent(models.Model):
 
     def __str__(self):
         return f"{self.actor} · {self.action} · {self.target_type}"
+
+class Institution(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=180)
+    code = models.CharField(max_length=40, unique=True, db_index=True)
+    contact_email = models.EmailField(blank=True)
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="institutions_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class InstitutionMembership(models.Model):
+    class Role(models.TextChoices):
+        TEACHER = "teacher", "Teacher"
+        MANAGER = "manager", "Manager"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="institution_memberships",
+    )
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.TEACHER)
+    active = models.BooleanField(default=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "user"],
+                name="uniq_institution_user_membership",
+            ),
+        ]
+        ordering = ["joined_at"]
+
+    def __str__(self):
+        return f"{self.user} @ {self.institution}"
+
+
+class Subscription(models.Model):
+    class Plan(models.TextChoices):
+        PILOT = "pilot", "Pilot"
+        TEACHER_MONTHLY = "teacher_monthly", "Teacher monthly"
+        TEACHER_ANNUAL = "teacher_annual", "Teacher annual"
+        INSTITUTION = "institution", "Institution"
+
+    class Status(models.TextChoices):
+        TRIALING = "trialing", "Trialing"
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        CANCELED = "canceled", "Canceled"
+        EXPIRED = "expired", "Expired"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="managed_subscriptions",
+    )
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="subscriptions",
+    )
+    plan = models.CharField(max_length=32, choices=Plan.choices)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    teacher_seats = models.PositiveIntegerField(default=1)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    managed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="subscriptions_managed",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(user__isnull=False, institution__isnull=True)
+                    | models.Q(user__isnull=True, institution__isnull=False)
+                ),
+                name="subscription_exactly_one_scope",
+            ),
+        ]
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        target = self.institution or self.user
+        return f"{target} · {self.plan} · {self.status}"
+
