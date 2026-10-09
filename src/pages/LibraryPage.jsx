@@ -20,6 +20,7 @@ import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib
 import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
+import { createClassResource } from '../lib/classResourcesApi'
 
 const filters = [
   ['all', 'All'],
@@ -67,7 +68,7 @@ function TypeBadge({ item }) {
   )
 }
 
-function ShareMenu({ item, teachingClasses, onShare, onClose }) {
+function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '' }) {
   const available = teachingClasses.filter((classItem) => !item.classes.includes(classItem.title))
 
   return (
@@ -96,7 +97,8 @@ function ShareMenu({ item, teachingClasses, onShare, onClose }) {
               key={classItem.id}
               type="button"
               onClick={() => onShare(classItem)}
-              className="focus-ring flex min-h-[44px] items-center justify-between rounded-control border border-line bg-white px-3 text-left ui-label text-[#42516A] hover:border-brand/25 hover:bg-brand-soft"
+              disabled={Boolean(sharingClassId)}
+              className="focus-ring flex min-h-[44px] items-center justify-between rounded-control border border-line bg-white px-3 text-left ui-label text-[#42516A] hover:border-brand/25 hover:bg-brand-soft disabled:cursor-wait disabled:opacity-50"
             >
               <span className="truncate">{classItem.title}</span>
               <Plus size={14} strokeWidth={2} className="shrink-0 text-brand" />
@@ -121,7 +123,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose }) {
   )
 }
 
-function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare }) {
+function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare, sharingClassId }) {
   return (
     <div className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_minmax(210px,.85fr)_auto] sm:items-center">
@@ -179,6 +181,7 @@ function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare 
           teachingClasses={teachingClasses}
           onShare={onShare}
           onClose={onToggleShare}
+          sharingClassId={sharingClassId}
         />
       ) : null}
     </div>
@@ -257,6 +260,8 @@ function LibraryPage() {
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
+  const [shareError, setShareError] = useState('')
+  const [sharingKey, setSharingKey] = useState('')
 
   const teachingClasses = useMemo(
     () =>
@@ -356,14 +361,25 @@ function LibraryPage() {
     setLinkOpen(false)
   }
 
-  function shareResourceToClass(resourceId, classItem) {
+  async function shareResourceToClass(resourceId, classItem) {
+    const resource = resources.find((item) => item.id === resourceId)
+    if (!resource || !classItem?.id) return
+
+    setShareError('')
+    const key = resourceId + ':' + classItem.id
+    setSharingKey(key)
+
+    const result = classItem.serverBacked
+      ? await createClassResource(classItem.id, resource, 'class-visible')
+      : shareResourceWithClass(classItem.id, resource, 'class-visible')
+
+    setSharingKey('')
+    if (!result.ok) {
+      setShareError(result.error || 'Could not share this resource.')
+      return
+    }
+
     setResources((current) => {
-      const resource = current.find((item) => item.id === resourceId)
-      if (!resource || !classItem?.id) return current
-
-      const result = shareResourceWithClass(classItem.id, resource, 'class-visible')
-      if (!result.ok) return current
-
       const next = current.map((item) =>
         item.id === resourceId && !item.classes.includes(classItem.title)
           ? { ...item, classes: [...item.classes, classItem.title] }
@@ -372,6 +388,7 @@ function LibraryPage() {
       saveLibraryResources(next, session?.userId)
       return next
     })
+    setShareId('')
   }
 
   return (
@@ -412,6 +429,12 @@ function LibraryPage() {
             />
           </div>
         </div>
+
+        {shareError ? (
+          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
+            {shareError}
+          </div>
+        ) : null}
 
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
           <div className="grid gap-3 xl:grid-cols-[minmax(280px,1fr)_auto] xl:items-center">
@@ -476,6 +499,7 @@ function LibraryPage() {
                   teachingClasses={teachingClasses}
                   onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
                   onShare={(classItem) => shareResourceToClass(item.id, classItem)}
+                  sharingClassId={sharingKey.startsWith(item.id + ':') ? sharingKey.slice(item.id.length + 1) : ''}
                 />
               ))}
             </div>
