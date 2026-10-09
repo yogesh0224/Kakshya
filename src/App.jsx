@@ -25,6 +25,9 @@ import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
 import JoinClassPage from './pages/JoinClassPage'
 import NotFoundPage from './pages/NotFoundPage'
+import AdminOverviewPage from './pages/AdminOverviewPage'
+import AdminUsersPage from './pages/AdminUsersPage'
+import AdminClassesPage from './pages/AdminClassesPage'
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -54,6 +57,15 @@ function RequireAuth({ children }) {
   if (!session) {
     return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search }} />
   }
+
+  return children
+}
+
+function RequireAdmin({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!session.isStaff) return <Navigate to="/app" replace />
 
   return children
 }
@@ -144,6 +156,10 @@ function AppRoutes() {
         <Route path="/join/:code" element={<JoinClassPage />} />
 
         <Route path="/" element={<PublicLandingPage />} />
+        <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
+
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
