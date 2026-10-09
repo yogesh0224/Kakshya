@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from authenticate.access import has_teaching_entitlement
 from classrooms.models import Resource
-from classrooms.access import active_teacher_membership
+from classrooms.access import active_teacher_membership, classroom_accepts_changes
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -21,6 +21,11 @@ def start_teaching_session(*, classroom, user, mode):
 
     if not active_teacher_membership(user, classroom):
         raise ValidationError("Only an active teacher can start a teaching session.")
+
+    if not classroom_accepts_changes(classroom):
+        raise ValidationError(
+            f"This class is {classroom.operational_status}; teaching sessions are locked."
+        )
 
     if TeachingSession.objects.filter(
         classroom=classroom,
