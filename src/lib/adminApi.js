@@ -68,3 +68,28 @@ export function formatAdminBytes(value) {
   if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
   return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB'
 }
+
+
+export function fetchAdminTeachingRequests({ status = 'pending' } = {}) {
+  const params = new URLSearchParams()
+  if (status !== 'all') params.set('status', status)
+  const suffix = params.toString() ? '?' + params.toString() : ''
+
+  return adminRequest(
+    '/api/admin/teaching-requests/' + suffix,
+    undefined,
+    'Kakshya could not load teaching requests.',
+  )
+}
+
+export function resolveAdminTeachingRequest(requestId, status) {
+  return adminRequest(
+    '/api/admin/teaching-requests/' + encodeURIComponent(requestId) + '/',
+    {
+      method: 'PATCH',
+      csrf: true,
+      body: { status },
+    },
+    'Kakshya could not resolve this teaching request.',
+  )
+}
