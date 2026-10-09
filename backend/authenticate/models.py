@@ -8,8 +8,9 @@ from django.utils import timezone
 
 class User(AbstractUser):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField(unique=True)
+    email = models.EmailField(unique=True, null=True, blank=True)
     display_name = models.CharField(max_length=150)
+    must_change_password = models.BooleanField(default=False)
 
     def __str__(self):
         return self.display_name or self.email or self.username
