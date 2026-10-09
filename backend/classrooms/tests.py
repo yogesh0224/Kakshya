@@ -185,3 +185,69 @@ class ClassroomApiTests(APITestCase):
                 user=self.student,
             ).exists()
         )
+
+
+    def test_teacher_can_create_update_and_delete_link_resource(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+        self.client.force_login(self.teacher)
+
+        created = self.client.post(
+            f"/api/classes/{classroom.id}/resources/",
+            {
+                "name": "SQL reference",
+                "kind": Resource.Kind.LINK,
+                "visibility": Resource.Visibility.CLASS_VISIBLE,
+                "source_url": "https://example.com/sql",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(created.data["classroom_id"], str(classroom.id))
+
+        self.client.force_login(self.student)
+        visible = self.client.get(f"/api/resources/{created.data['id']}/")
+        self.assertEqual(visible.status_code, status.HTTP_200_OK)
+        self.assertEqual(visible.data["source_url"], "https://example.com/sql")
+
+        self.client.force_login(self.teacher)
+        updated = self.client.patch(
+            f"/api/resources/{created.data['id']}/",
+            {"visibility": Resource.Visibility.TEACHER_PRIVATE},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            updated.data["visibility"],
+            Resource.Visibility.TEACHER_PRIVATE,
+        )
+
+        self.client.force_login(self.student)
+        hidden = self.client.get(f"/api/resources/{created.data['id']}/")
+        self.assertEqual(hidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_login(self.teacher)
+        deleted = self.client.delete(f"/api/resources/{created.data['id']}/")
+        self.assertEqual(deleted.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Resource.objects.filter(id=created.data["id"]).exists())
+
+    def test_link_resource_requires_source_url(self):
+        classroom = self.create_classroom()
+        self.client.force_login(self.teacher)
+
+        response = self.client.post(
+            f"/api/classes/{classroom.id}/resources/",
+            {
+                "name": "Broken link",
+                "kind": Resource.Kind.LINK,
+                "visibility": Resource.Visibility.CLASS_VISIBLE,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("source_url", response.data)
