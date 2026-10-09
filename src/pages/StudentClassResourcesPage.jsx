@@ -15,6 +15,8 @@ import {
   getStudentVisibleResources,
 } from '../data/studentExperience'
 import { getDownloadState } from '../lib/localDownloads'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 
 function iconFor(resource) {
   if (resource.type === 'slides') return Presentation
@@ -24,10 +26,33 @@ function iconFor(resource) {
 
 function StudentClassResourcesPage() {
   const { classId } = useParams()
+  const [resourceRevision, setResourceRevision] = useState(0)
+  const [resourceError, setResourceError] = useState('')
   const item = getStudentClass(classId)
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   const [query, setQuery] = useState('')
-  const resources = useMemo(() => getStudentVisibleResources(classId), [classId])
+  const resources = useMemo(
+    () => getStudentVisibleResources(classId),
+    [classId, resourceRevision],
+  )
+
+  useEffect(() => {
+    let active = true
+    const unsubscribe = subscribeToClassResourceChanges(() => {
+      setResourceRevision((current) => current + 1)
+    })
+
+    if (item?.serverBacked) {
+      hydrateClassResources(classId).then((result) => {
+        if (active) setResourceError(result.ok ? '' : result.error)
+      })
+    }
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [classId, item?.serverBacked])
 
   useEffect(() => {
     function sync() {
@@ -75,6 +100,12 @@ function StudentClassResourcesPage() {
             Open what your teacher shared and keep approved files available offline.
           </p>
         </div>
+
+        {resourceError ? (
+          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
+            {resourceError}
+          </div>
+        ) : null}
 
         {!online ? (
           <div role="status" className="mt-4 flex items-start gap-2.5 rounded-row border border-attention/25 bg-attention-soft p-3">
