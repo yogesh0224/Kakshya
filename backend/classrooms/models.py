@@ -1,4 +1,5 @@
 import uuid
+from pathlib import Path
 
 from django.conf import settings
 from django.db import models
@@ -6,6 +7,11 @@ from django.db import models
 
 def generate_class_code():
     return uuid.uuid4().hex[:8].upper()
+
+
+def resource_asset_upload_to(instance, filename):
+    suffix = Path(filename or "").suffix.lower()[:16]
+    return f"resource-assets/{instance.uploaded_by_id}/{uuid.uuid4().hex}{suffix}"
 
 
 class Classroom(models.Model):
@@ -104,6 +110,28 @@ class ClassJoinRequest(models.Model):
         ordering = ["requested_at"]
 
 
+class ResourceAsset(models.Model):
+    class Kind(models.TextChoices):
+        PDF = "pdf", "PDF"
+        PPTX = "pptx", "PowerPoint"
+        IMAGE = "image", "Image"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="resource_assets",
+    )
+    original_name = models.CharField(max_length=255)
+    kind = models.CharField(max_length=16, choices=Kind.choices)
+    file = models.FileField(upload_to=resource_asset_upload_to, max_length=500)
+    size_bytes = models.BigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
 class Resource(models.Model):
     class Kind(models.TextChoices):
         PDF = "pdf", "PDF"
@@ -135,6 +163,13 @@ class Resource(models.Model):
         default=Visibility.CLASS_VISIBLE,
     )
     storage_key = models.CharField(max_length=500, blank=True)
+    asset = models.ForeignKey(
+        ResourceAsset,
+        on_delete=models.PROTECT,
+        related_name="class_resources",
+        null=True,
+        blank=True,
+    )
     source_url = models.URLField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
