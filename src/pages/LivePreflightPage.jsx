@@ -20,6 +20,7 @@ import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
+import { startServerTeachingSession } from '../lib/teachingApi'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
   return (
@@ -262,6 +263,7 @@ function LivePreflightPage() {
     return previous.length ? previous : resources.map((resource) => resource.id)
   })
   const [phase, setPhase] = useState('preflight')
+  const [startError, setStartError] = useState('')
   const [codeCopied, setCodeCopied] = useState(false)
 
   const selectedMemoryExcludedCount = resources.filter(
@@ -298,29 +300,47 @@ function LivePreflightPage() {
     )
   }
 
-  function enterClass() {
+  async function enterClass() {
     if (phase !== 'preflight') return
     if (mode.requiresLiveConnection && !providerReady) return
     if (mode.requiresMicrophone && !microphone) return
 
-    const teachingSession = recordTeachingSessionStarted(session?.userId, item.id, teachingMode)
+    setStartError('')
+    setPhase('joining')
+
+    let serverSession = null
+    if (item.serverBacked) {
+      const started = await startServerTeachingSession(item.id, teachingMode)
+      if (!started.ok || !started.session) {
+        setStartError(started.error || 'Kakshya could not start this teaching session.')
+        setPhase('preflight')
+        return
+      }
+      serverSession = started.session
+    }
+
+    const teachingSession = recordTeachingSessionStarted(
+      session?.userId,
+      item.id,
+      teachingMode,
+      serverSession,
+    )
     if (!teachingSession.ok) {
-      navigate('/teach', { replace: true })
+      setStartError(teachingSession.error || 'Teaching session is not available for this account.')
+      setPhase('preflight')
       return
     }
 
-    setPhase('joining')
-    window.setTimeout(() => {
-      navigate('/classes/' + item.id + '/live', {
-        state: {
-          teachingMode,
-          microphone: teachingMode === 'classroom' ? false : microphone,
-          camera: teachingMode === 'classroom' ? false : camera,
-          resources: selectedResources,
-          liveSessionId: teachingSession.access.activeSession?.id || '',
-        },
-      })
-    }, 300)
+    navigate('/classes/' + item.id + '/live', {
+      state: {
+        teachingMode,
+        microphone: teachingMode === 'classroom' ? false : microphone,
+        camera: teachingMode === 'classroom' ? false : camera,
+        resources: selectedResources,
+        liveSessionId: teachingSession.access.activeSession?.id || '',
+        serverBacked: Boolean(serverSession),
+      },
+    })
   }
 
   return (
@@ -346,6 +366,12 @@ function LivePreflightPage() {
             </p>
           ) : null}
         </div>
+
+        {startError ? (
+          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
+            {startError}
+          </div>
+        ) : null}
 
         <div className="app-stagger mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_320px] xl:items-start">
           <div className="space-y-4">
