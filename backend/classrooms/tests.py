@@ -1,12 +1,22 @@
+import tempfile
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from authenticate.models import TeachingEntitlement, User
-from .models import ClassJoinRequest, ClassMembership, Classroom, Resource
+from .models import ClassJoinRequest, ClassMembership, Classroom, Resource, ResourceAsset
 
 
 class ClassroomApiTests(APITestCase):
     def setUp(self):
+        self.media_dir = tempfile.TemporaryDirectory()
+        self.media_override = override_settings(MEDIA_ROOT=self.media_dir.name)
+        self.media_override.enable()
+        self.addCleanup(self.media_override.disable)
+        self.addCleanup(self.media_dir.cleanup)
+
         self.teacher = User.objects.create_user(
             username="teacher",
             email="teacher@example.com",
@@ -267,4 +277,133 @@ class ClassroomApiTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("storage_key", response.data)
+        self.assertIn("asset_id", response.data)
+    def test_teacher_uploads_asset_shares_it_and_student_downloads_file(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+        self.client.force_login(self.teacher)
+
+        upload = self.client.post(
+            "/api/library/assets/",
+            {
+                "file": SimpleUploadedFile(
+                    "lesson.pdf",
+                    b"%PDF-1.4 Kakshya lesson",
+                    content_type="application/pdf",
+                )
+            },
+            format="multipart",
+        )
+        self.assertEqual(upload.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(upload.data["original_name"], "lesson.pdf")
+        self.assertEqual(upload.data["kind"], ResourceAsset.Kind.PDF)
+        self.assertGreater(upload.data["size_bytes"], 0)
+
+        shared = self.client.post(
+            f"/api/classes/{classroom.id}/resources/",
+            {
+                "name": "Lesson.pdf",
+                "kind": Resource.Kind.PDF,
+                "visibility": Resource.Visibility.CLASS_VISIBLE,
+                "asset_id": upload.data["id"],
+            },
+            format="json",
+        )
+        self.assertEqual(shared.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(shared.data["asset_id"], upload.data["id"])
+        self.assertEqual(
+            shared.data["download_url"],
+            f"/api/resources/{shared.data['id']}/file/",
+        )
+
+        library = self.client.get("/api/library/assets/")
+        self.assertEqual(library.status_code, status.HTTP_200_OK)
+        self.assertEqual(library.data[0]["classes"], ["DBMS"])
+        self.assertEqual(library.data[0]["class_ids"], [str(classroom.id)])
+
+        self.client.force_login(self.student)
+        file_response = self.client.get(shared.data["download_url"])
+        self.assertEqual(file_response.status_code, status.HTTP_200_OK)
+        body = b"".join(file_response.streaming_content)
+        self.assertEqual(body, b"%PDF-1.4 Kakshya lesson")
+        self.assertEqual(file_response["Cache-Control"], "private, no-store")
+
+    def test_student_cannot_download_hidden_file_resource(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="private.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile("private.pdf", b"private"),
+            size_bytes=7,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Private.pdf",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+            asset=asset,
+        )
+
+        self.client.force_login(self.student)
+        response = self.client.get(f"/api/resources/{resource.id}/file/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_teacher_cannot_share_another_teachers_asset(self):
+        classroom = self.create_classroom()
+        other_teacher = User.objects.create_user(
+            username="other-teacher",
+            email="other@example.com",
+            display_name="Other Teacher",
+            password="Correct-Horse-71!",
+        )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=other_teacher,
+            original_name="other.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile("other.pdf", b"other"),
+            size_bytes=5,
+        )
+
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            f"/api/classes/{classroom.id}/resources/",
+            {
+                "name": "Other.pdf",
+                "kind": Resource.Kind.PDF,
+                "visibility": Resource.Visibility.CLASS_VISIBLE,
+                "asset_id": str(asset.id),
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("asset_id", response.data)
+
+    def test_library_rejects_unsupported_upload_type(self):
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            "/api/library/assets/",
+            {
+                "file": SimpleUploadedFile(
+                    "malware.exe",
+                    b"not allowed",
+                    content_type="application/octet-stream",
+                )
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("file", response.data)
+
