@@ -12,15 +12,16 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
-import { getLatestClassMemory, getMemoryArtifactCount } from '../lib/localSessions'
+import { getLatestClassMemory, getMemoryArtifactCount, subscribeToClassMemories } from '../lib/localSessions'
 import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
-import { hydrateActiveLiveRoom } from '../lib/teachingApi'
+import { hydrateActiveLiveRoom, hydrateClassMemories } from '../lib/teachingApi'
 
 function StudentClassPage() {
   const { classId } = useParams()
   const item = getStudentClass(classId)
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+  const [, setMemoryRevision] = useState(0)
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -33,6 +34,21 @@ function StudentClassPage() {
     hydrateActiveLiveRoom(classId)
     const timer = window.setInterval(() => hydrateActiveLiveRoom(classId), 3000)
     return () => window.clearInterval(timer)
+  }, [classId, item?.serverBacked])
+
+  useEffect(() => {
+    if (!item?.serverBacked) return undefined
+    let active = true
+    const unsubscribe = subscribeToClassMemories(() => {
+      if (active) setMemoryRevision((value) => value + 1)
+    })
+    hydrateClassMemories(classId)
+    const timer = window.setInterval(() => hydrateClassMemories(classId), 8000)
+    return () => {
+      active = false
+      unsubscribe()
+      window.clearInterval(timer)
+    }
   }, [classId, item?.serverBacked])
 
   const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
