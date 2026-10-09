@@ -127,6 +127,33 @@ export async function registerWithKakshya({ name, email, password }) {
   }
 }
 
+export async function changeKakshyaPassword({ currentPassword, newPassword }) {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/change-password/', {
+      method: 'POST',
+      csrf: true,
+      body: {
+        current_password: currentPassword,
+        new_password: newPassword,
+      },
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(payload, 'Kakshya could not change this password.'),
+      }
+    }
+
+    return { ok: true, session: acceptServerIdentity(payload) }
+  } catch {
+    return {
+      ok: false,
+      error: 'Kakshya could not reach the authentication service. Try again.',
+    }
+  }
+}
+
 export async function logoutFromKakshya() {
   try {
     await requestKakshya('/api/auth/logout/', { method: 'POST', csrf: true })
