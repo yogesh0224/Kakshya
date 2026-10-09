@@ -28,6 +28,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
             "schedule_days",
             "schedule_time",
             "class_code",
+            "operational_status",
             "membership_role",
             "is_creator",
             "teacher_name",
@@ -37,6 +38,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "class_code",
+            "operational_status",
             "membership_role",
             "is_creator",
             "teacher_name",
