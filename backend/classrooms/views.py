@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from authenticate.access import has_teaching_entitlement
 from authenticate.models import User
-from .access import active_membership, active_teacher_membership
+from .access import active_membership, active_teacher_membership, classroom_accepts_changes
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .serializers import (
     AddMembershipSerializer,
@@ -24,6 +24,15 @@ from .serializers import (
 )
 
 
+def class_write_blocked(classroom):
+    if classroom_accepts_changes(classroom):
+        return None
+    return Response(
+        {"detail": f"This class is {classroom.operational_status} and cannot be changed."},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
 def normalize_class_code(value):
     return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())[:12]
 
@@ -33,6 +42,8 @@ class ClassListCreateView(APIView):
         classrooms = Classroom.objects.filter(
             memberships__user=request.user,
             memberships__status=ClassMembership.Status.ACTIVE,
+        ).exclude(
+            operational_status=Classroom.OperationalStatus.ARCHIVED,
         ).select_related("created_by").distinct()
         return Response(
             ClassroomSerializer(
@@ -85,6 +96,7 @@ class ClassLookupView(APIView):
         classroom = get_object_or_404(
             Classroom.objects.select_related("created_by"),
             class_code=code,
+            operational_status=Classroom.OperationalStatus.ACTIVE,
         )
         return Response(
             ClassroomSerializer(
@@ -123,6 +135,9 @@ class MembershipListCreateView(APIView):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
 
         serializer = AddMembershipSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -162,6 +177,9 @@ class MembershipDetailView(APIView):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
 
         membership = get_object_or_404(
             ClassMembership,
@@ -192,6 +210,9 @@ class ClassJoinRequestListCreateView(APIView):
     @transaction.atomic
     def post(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
         membership = active_membership(request.user, classroom)
         if membership:
             return Response(
@@ -248,6 +269,9 @@ class ApproveClassJoinRequestView(APIView):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
 
         join_request = get_object_or_404(
             ClassJoinRequest.objects.select_related("user"),
@@ -311,6 +335,9 @@ class ResourceListCreateView(APIView):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
 
         serializer = ResourceSerializer(
             data=request.data,
@@ -371,6 +398,9 @@ class ResourceDetailView(APIView):
         )
         if not active_teacher_membership(request.user, resource.classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(resource.classroom)
+        if blocked:
+            return blocked
 
         serializer = ResourceSerializer(
             resource,
@@ -389,6 +419,9 @@ class ResourceDetailView(APIView):
         )
         if not active_teacher_membership(request.user, resource.classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(resource.classroom)
+        if blocked:
+            return blocked
 
         resource.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
