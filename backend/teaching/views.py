@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authenticate.access import has_teaching_entitlement
-from classrooms.access import active_membership, active_teacher_membership
+from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, Resource
 from .models import (
     AnnotationDocument,
@@ -43,6 +43,11 @@ def teacher_session_or_403(request, session_id):
     )
     if not active_teacher_membership(request.user, session.classroom):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
+    if not classroom_accepts_changes(session.classroom):
+        return session, Response(
+            {"detail": f"This class is {session.classroom.operational_status}; live teaching changes are locked."},
+            status=status.HTTP_409_CONFLICT,
+        )
     return session, None
 
 
@@ -66,6 +71,11 @@ class StartTeachingSessionView(APIView):
             )
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        if not classroom_accepts_changes(classroom):
+            return Response(
+                {"detail": f"This class is {classroom.operational_status}; live teaching cannot start."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         mode = str(request.data.get("mode", "classroom"))
         if mode not in TeachingSession.Mode.values:
