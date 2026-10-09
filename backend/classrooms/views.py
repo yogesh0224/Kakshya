@@ -313,3 +313,49 @@ class ResourceListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         resource = serializer.save(classroom=classroom, uploaded_by=request.user)
         return Response(ResourceSerializer(resource).data, status=status.HTTP_201_CREATED)
+
+
+class ResourceDetailView(APIView):
+    def get(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom"),
+            id=resource_id,
+        )
+        membership = active_membership(request.user, resource.classroom)
+        if not membership:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if (
+            membership.role != ClassMembership.Role.TEACHER
+            and resource.visibility != Resource.Visibility.CLASS_VISIBLE
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        return Response(ResourceSerializer(resource).data)
+
+    def patch(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom"),
+            id=resource_id,
+        )
+        if not active_teacher_membership(request.user, resource.classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        serializer = ResourceSerializer(
+            resource,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom"),
+            id=resource_id,
+        )
+        if not active_teacher_membership(request.user, resource.classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        resource.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
