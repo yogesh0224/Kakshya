@@ -270,6 +270,17 @@ function ClassOverviewPage() {
       <ClassWorkspaceHeader item={item} />
 
       <div className="app-page-enter ui-container-wide ui-page">
+        {item.operationalStatus && item.operationalStatus !== 'active' ? (
+          <div className="mb-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3">
+            <p className="text-[12px] font-semibold text-attention-strong">
+              This class is {item.operationalStatus}.
+            </p>
+            <p className="mt-1 text-[12px] leading-5 text-[#6B5B2A]">
+              Kakshya has temporarily locked teaching changes for this class. Existing learning context remains available while an administrator reviews it.
+            </p>
+          </div>
+        ) : null}
+
         <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,.55fr)] xl:items-start">
           <NextSession item={item} />
           <ClassAccessCard item={item} />
