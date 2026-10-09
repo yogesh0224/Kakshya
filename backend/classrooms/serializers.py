@@ -104,10 +104,13 @@ class JoinRequestSerializer(serializers.ModelSerializer):
 
 
 class ResourceSerializer(serializers.ModelSerializer):
+    classroom_id = serializers.UUIDField(source="classroom.id", read_only=True)
+
     class Meta:
         model = Resource
         fields = [
             "id",
+            "classroom_id",
             "name",
             "kind",
             "visibility",
@@ -115,4 +118,15 @@ class ResourceSerializer(serializers.ModelSerializer):
             "source_url",
             "created_at",
         ]
-        read_only_fields = ["id", "created_at"]
+        read_only_fields = ["id", "classroom_id", "created_at"]
+
+    def validate(self, attrs):
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+        source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
+
+        if kind == Resource.Kind.LINK and not source_url:
+            raise serializers.ValidationError(
+                {"source_url": "A link resource requires a URL."}
+            )
+
+        return attrs
