@@ -302,6 +302,9 @@ class DeclineClassJoinRequestView(APIView):
         classroom = get_object_or_404(Classroom, id=class_id)
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
 
         join_request = get_object_or_404(
             ClassJoinRequest,
