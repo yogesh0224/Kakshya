@@ -21,6 +21,7 @@ import {
 } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
+import { hydrateActiveLiveRoom } from '../lib/teachingApi'
 
 function PdfStage({ resource, page, overlay }) {
   return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
@@ -195,6 +196,14 @@ function StudentLiveStagePage() {
     setRoomState(getLiveRoomState(classId))
     return subscribeToLiveRoomState(classId, setRoomState)
   }, [classId])
+
+  useEffect(() => {
+    if (!item?.serverBacked) return undefined
+
+    hydrateActiveLiveRoom(classId)
+    const timer = window.setInterval(() => hydrateActiveLiveRoom(classId), 1000)
+    return () => window.clearInterval(timer)
+  }, [classId, item?.serverBacked])
 
   const liveSessionId =
     roomState?.status === 'live' ? roomState.liveSessionId || '' : ''
