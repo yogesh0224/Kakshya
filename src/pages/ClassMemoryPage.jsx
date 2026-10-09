@@ -25,7 +25,9 @@ import {
   getClassMemory,
   getMemoryDisplayTitle,
   getMemoryTraceItems,
+  subscribeToClassMemories,
 } from '../lib/localSessions'
+import { fetchServerMemory, hydrateClassMemories } from '../lib/teachingApi'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 
 function formatDuration(seconds) {
@@ -47,6 +49,22 @@ function ClassMemoryPage({ audience = 'student' }) {
   const { classId, sessionId } = useParams()
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
+  const [, setMemoryRevision] = useState(0)
+
+  useEffect(() => {
+    if (!classItem?.serverBacked) return undefined
+    let active = true
+    const unsubscribe = subscribeToClassMemories(() => {
+      if (active) setMemoryRevision((value) => value + 1)
+    })
+    hydrateClassMemories(classId)
+    if (!getClassMemory(classId, sessionId)) fetchServerMemory(sessionId)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [classId, sessionId, classItem?.serverBacked])
+
   const memory = getClassMemory(classId, sessionId)
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
