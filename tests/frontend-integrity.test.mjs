@@ -68,6 +68,7 @@ const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
 const teachingApi = await import('../src/lib/teachingApi.js')
 const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
 const adminApi = await import('../src/lib/adminApi.js')
+const classroomsApi = await import('../src/lib/classroomsApi.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -105,6 +106,46 @@ test('server teaching request normalization preserves admin decision state', () 
   assert.equal(access.teachingEnabled, false)
   assert.equal(access.requestId, 'request-1')
   assert.equal(access.application.subjects, 'Mathematics')
+})
+
+test('managed server identity retains forced-password state', () => {
+  const session = auth.acceptServerIdentity({
+    id: 'managed-student',
+    name: 'Managed Student',
+    email: null,
+    username: 'managed.student',
+    teaching_enabled: false,
+    is_staff: false,
+    is_superuser: false,
+    is_active: true,
+    must_change_password: true,
+  })
+
+  assert.equal(session.email, '')
+  assert.equal(session.mustChangePassword, true)
+  assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('server classroom normalization retains moderation state', () => {
+  const suspended = classroomsApi.normalizeServerClass({
+    id: 'class-suspended',
+    name: 'Suspended class',
+    operational_status: 'suspended',
+    membership_role: 'teacher',
+    is_creator: true,
+  })
+  const archived = classroomsApi.normalizeServerClass({
+    id: 'class-archived',
+    name: 'Archived class',
+    operational_status: 'archived',
+    membership_role: 'teacher',
+    is_creator: true,
+  })
+
+  assert.equal(suspended.operationalStatus, 'suspended')
+  assert.equal(suspended.archived, false)
+  assert.equal(archived.operationalStatus, 'archived')
+  assert.equal(archived.archived, true)
 })
 
 test('server identity retains staff authorization flags for admin routing', () => {
