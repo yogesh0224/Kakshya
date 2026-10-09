@@ -1,7 +1,10 @@
+from pathlib import Path
+
+from django.conf import settings
 from rest_framework import serializers
 
 from authenticate.models import User
-from .models import Classroom, ClassJoinRequest, ClassMembership, Resource
+from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
 class ClassroomSerializer(serializers.ModelSerializer):
@@ -103,8 +106,90 @@ class JoinRequestSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "user_id", "name", "email", "status", "requested_at"]
 
 
+class ResourceAssetSerializer(serializers.ModelSerializer):
+    classes = serializers.SerializerMethodField()
+    class_ids = serializers.SerializerMethodField()
+    file = serializers.FileField(write_only=True)
+
+    class Meta:
+        model = ResourceAsset
+        fields = [
+            "id",
+            "original_name",
+            "kind",
+            "size_bytes",
+            "classes",
+            "class_ids",
+            "file",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "original_name",
+            "kind",
+            "size_bytes",
+            "classes",
+            "class_ids",
+            "created_at",
+        ]
+
+    def validate_file(self, value):
+        suffix = Path(value.name or "").suffix.lower()
+        kind_by_suffix = {
+            ".pdf": ResourceAsset.Kind.PDF,
+            ".ppt": ResourceAsset.Kind.PPTX,
+            ".pptx": ResourceAsset.Kind.PPTX,
+            ".png": ResourceAsset.Kind.IMAGE,
+            ".jpg": ResourceAsset.Kind.IMAGE,
+            ".jpeg": ResourceAsset.Kind.IMAGE,
+            ".webp": ResourceAsset.Kind.IMAGE,
+        }
+        if suffix not in kind_by_suffix:
+            raise serializers.ValidationError(
+                "Upload a PDF, PowerPoint, PNG, JPG, or WebP file."
+            )
+        if value.size <= 0:
+            raise serializers.ValidationError("The uploaded file is empty.")
+        if value.size > settings.KAKSHYA_MAX_UPLOAD_BYTES:
+            limit_mb = max(settings.KAKSHYA_MAX_UPLOAD_BYTES // (1024 * 1024), 1)
+            raise serializers.ValidationError(
+                f"Files must be {limit_mb} MB or smaller."
+            )
+
+        value.kakshya_kind = kind_by_suffix[suffix]
+        return value
+
+    def create(self, validated_data):
+        upload = validated_data["file"]
+        validated_data["original_name"] = Path(upload.name).name[:255]
+        validated_data["kind"] = upload.kakshya_kind
+        validated_data["size_bytes"] = upload.size
+        return super().create(validated_data)
+
+    def _classrooms(self, obj):
+        return [
+            item.classroom
+            for item in obj.class_resources.select_related("classroom").all()
+        ]
+
+    def get_classes(self, obj):
+        return list(dict.fromkeys(classroom.name for classroom in self._classrooms(obj)))
+
+    def get_class_ids(self, obj):
+        return list(dict.fromkeys(str(classroom.id) for classroom in self._classrooms(obj)))
+
+
 class ResourceSerializer(serializers.ModelSerializer):
     classroom_id = serializers.UUIDField(source="classroom.id", read_only=True)
+    asset_id = serializers.PrimaryKeyRelatedField(
+        source="asset",
+        queryset=ResourceAsset.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    storage_key = serializers.SerializerMethodField()
+    size_bytes = serializers.IntegerField(source="asset.size_bytes", read_only=True)
+    download_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Resource
@@ -114,28 +199,59 @@ class ResourceSerializer(serializers.ModelSerializer):
             "name",
             "kind",
             "visibility",
+            "asset_id",
             "storage_key",
             "source_url",
+            "size_bytes",
+            "download_url",
             "created_at",
         ]
-        read_only_fields = ["id", "classroom_id", "created_at"]
+        read_only_fields = [
+            "id",
+            "classroom_id",
+            "storage_key",
+            "size_bytes",
+            "download_url",
+            "created_at",
+        ]
+
+    def get_storage_key(self, obj):
+        if obj.asset_id and obj.asset.file:
+            return obj.asset.file.name
+        return obj.storage_key
+
+    def get_download_url(self, obj):
+        if not obj.asset_id:
+            return ""
+        return f"/api/resources/{obj.id}/file/"
 
     def validate(self, attrs):
+        request = self.context.get("request")
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
-        storage_key = attrs.get("storage_key", getattr(self.instance, "storage_key", ""))
+        asset = attrs.get("asset", getattr(self.instance, "asset", None))
 
-        if kind == Resource.Kind.LINK and not source_url:
+        if asset and request and asset.uploaded_by_id != request.user.id:
             raise serializers.ValidationError(
-                {"source_url": "A link resource requires a URL."}
+                {"asset_id": "You can only share files from your own library."}
             )
 
-        storage_is_being_defined = (
-            self.instance is None or "kind" in attrs or "storage_key" in attrs
-        )
-        if kind != Resource.Kind.LINK and storage_is_being_defined and not storage_key:
+        if asset:
+            attrs["kind"] = asset.kind
+            kind = asset.kind
+
+        if kind == Resource.Kind.LINK:
+            if not source_url:
+                raise serializers.ValidationError(
+                    {"source_url": "A link resource requires a URL."}
+                )
+            if asset:
+                raise serializers.ValidationError(
+                    {"asset_id": "Link resources cannot attach a file asset."}
+                )
+        elif self.instance is None and not asset:
             raise serializers.ValidationError(
-                {"storage_key": "A file resource requires persisted storage."}
+                {"asset_id": "Choose a persisted file from My Library."}
             )
 
         return attrs
