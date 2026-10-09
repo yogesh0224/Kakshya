@@ -26,6 +26,9 @@ def serialize_user(user):
         "username": user.username,
         "name": user.display_name,
         "teaching_enabled": teaching_enabled,
+        "is_staff": user.is_staff,
+        "is_superuser": user.is_superuser,
+        "is_active": user.is_active,
     }
 
 
