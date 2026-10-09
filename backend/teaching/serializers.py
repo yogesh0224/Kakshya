@@ -38,7 +38,7 @@ class TeachingSessionSerializer(serializers.ModelSerializer):
 class WhiteboardSerializer(serializers.ModelSerializer):
     class Meta:
         model = WhiteboardSheet
-        fields = ["id", "name", "position", "created_at"]
+        fields = ["id", "client_key", "name", "position", "created_at"]
         read_only_fields = ["id", "position", "created_at"]
 
 
@@ -51,6 +51,7 @@ class TeachingMomentSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "sequence",
+            "client_key",
             "kind",
             "resource_id",
             "resource_position",
