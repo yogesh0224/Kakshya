@@ -15,6 +15,11 @@ def resource_asset_upload_to(instance, filename):
 
 
 class Classroom(models.Model):
+    class OperationalStatus(models.TextChoices):
+        ACTIVE = "active", "Active"
+        SUSPENDED = "suspended", "Suspended"
+        ARCHIVED = "archived", "Archived"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=180)
     subject = models.CharField(max_length=180, blank=True)
@@ -27,6 +32,21 @@ class Classroom(models.Model):
         on_delete=models.PROTECT,
         related_name="created_classrooms",
     )
+    operational_status = models.CharField(
+        max_length=16,
+        choices=OperationalStatus.choices,
+        default=OperationalStatus.ACTIVE,
+        db_index=True,
+    )
+    moderation_reason = models.TextField(blank=True)
+    moderated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="moderated_classrooms",
+    )
+    moderated_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
