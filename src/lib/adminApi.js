@@ -93,3 +93,42 @@ export function resolveAdminTeachingRequest(requestId, status) {
     'Kakshya could not resolve this teaching request.',
   )
 }
+
+export function fetchAdminSupportCases({ status = 'active', query = '' } = {}) {
+  const params = new URLSearchParams()
+  if (status !== 'all') params.set('status', status)
+  if (query.trim()) params.set('q', query.trim())
+  const suffix = params.toString() ? '?' + params.toString() : ''
+
+  return adminRequest(
+    '/api/admin/support-cases/' + suffix,
+    undefined,
+    'Kakshya could not load support cases.',
+  )
+}
+
+export function updateAdminSupportCase(caseId, patch) {
+  return adminRequest(
+    '/api/admin/support-cases/' + encodeURIComponent(caseId) + '/',
+    {
+      method: 'PATCH',
+      csrf: true,
+      body: patch,
+    },
+    'Kakshya could not update this support case.',
+  )
+}
+
+export function fetchAdminAudit({ query = '', action = '' } = {}) {
+  const params = new URLSearchParams()
+  if (query.trim()) params.set('q', query.trim())
+  if (action.trim()) params.set('action', action.trim())
+  const suffix = params.toString() ? '?' + params.toString() : ''
+
+  return adminRequest(
+    '/api/admin/audit/' + suffix,
+    undefined,
+    'Kakshya could not load the audit log.',
+  )
+}
+
