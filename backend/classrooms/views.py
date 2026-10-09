@@ -1,6 +1,8 @@
+import mimetypes
 import re
 
 from django.db import transaction
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -11,12 +13,13 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from authenticate.models import User
 from .access import active_membership, active_teacher_membership
-from .models import Classroom, ClassJoinRequest, ClassMembership, Resource
+from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .serializers import (
     AddMembershipSerializer,
     ClassroomSerializer,
     JoinRequestSerializer,
     MembershipSerializer,
+    ResourceAssetSerializer,
     ResourceSerializer,
 )
 
@@ -298,7 +301,7 @@ class ResourceListCreateView(APIView):
         if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        resources = classroom.resources.all()
+        resources = classroom.resources.select_related("asset").all()
         if membership.role != ClassMembership.Role.TEACHER:
             resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
 
@@ -309,16 +312,25 @@ class ResourceListCreateView(APIView):
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        serializer = ResourceSerializer(data=request.data)
+        serializer = ResourceSerializer(
+            data=request.data,
+            context={"request": request},
+        )
         serializer.is_valid(raise_exception=True)
         resource = serializer.save(classroom=classroom, uploaded_by=request.user)
-        return Response(ResourceSerializer(resource).data, status=status.HTTP_201_CREATED)
+        return Response(
+            ResourceSerializer(
+                resource,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class ResourceDetailView(APIView):
     def get(self, request, resource_id):
         resource = get_object_or_404(
-            Resource.objects.select_related("classroom"),
+            Resource.objects.select_related("classroom", "asset"),
             id=resource_id,
         )
         membership = active_membership(request.user, resource.classroom)
@@ -344,6 +356,7 @@ class ResourceDetailView(APIView):
             resource,
             data=request.data,
             partial=True,
+            context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
@@ -359,3 +372,66 @@ class ResourceDetailView(APIView):
 
         resource.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ResourceAssetListCreateView(APIView):
+    def get(self, request):
+        assets = (
+            ResourceAsset.objects.filter(uploaded_by=request.user)
+            .prefetch_related("class_resources__classroom")
+        )
+        return Response(
+            ResourceAssetSerializer(
+                assets,
+                many=True,
+                context={"request": request},
+            ).data
+        )
+
+    def post(self, request):
+        serializer = ResourceAssetSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        asset = serializer.save(uploaded_by=request.user)
+        return Response(
+            ResourceAssetSerializer(
+                asset,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ResourceFileView(APIView):
+    def get(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom", "asset"),
+            id=resource_id,
+        )
+        membership = active_membership(request.user, resource.classroom)
+        if not membership:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if (
+            membership.role != ClassMembership.Role.TEACHER
+            and resource.visibility != Resource.Visibility.CLASS_VISIBLE
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if not resource.asset_id or not resource.asset.file:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            handle = resource.asset.file.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        content_type, _ = mimetypes.guess_type(resource.asset.original_name)
+        response = FileResponse(
+            handle,
+            as_attachment=request.query_params.get("download") == "1",
+            filename=resource.asset.original_name,
+            content_type=content_type or "application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
