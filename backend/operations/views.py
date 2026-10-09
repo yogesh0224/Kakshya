@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from authenticate.models import TeachingEntitlement, User
+from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import ClassMemory, TeachingSession
 
@@ -13,6 +13,27 @@ from teaching.models import ClassMemory, TeachingSession
 def teaching_enabled(user):
     entitlement = getattr(user, "teaching_entitlement", None)
     return bool(entitlement and entitlement.enabled)
+
+
+def serialize_teaching_request(record):
+    return {
+        "id": str(record.id),
+        "status": record.status,
+        "teaching_context": record.teaching_context,
+        "subjects": record.subjects,
+        "student_count": record.student_count,
+        "phone": record.phone,
+        "note": record.note,
+        "requested_at": record.requested_at,
+        "resolved_at": record.resolved_at,
+        "user": {
+            "id": str(record.user_id),
+            "name": record.user.display_name,
+            "email": record.user.email,
+            "username": record.user.username,
+            "is_active": record.user.is_active,
+        },
+    }
 
 
 def serialize_admin_user(user):
@@ -146,6 +167,9 @@ class AdminOverviewView(APIView):
                     "active_users": User.objects.filter(is_active=True).count(),
                     "staff_users": User.objects.filter(is_staff=True).count(),
                     "teaching_enabled": TeachingEntitlement.objects.filter(enabled=True).count(),
+                    "pending_teaching_requests": TeachingAccessRequest.objects.filter(
+                        status=TeachingAccessRequest.Status.PENDING
+                    ).count(),
                     "classrooms": Classroom.objects.count(),
                     "active_studentships": ClassMembership.objects.filter(
                         role=ClassMembership.Role.STUDENT,
@@ -240,6 +264,15 @@ class AdminUserDetailView(APIView):
                 entitlement.enabled = True
                 entitlement.granted_by = request.user
                 entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
+                pending_request = TeachingAccessRequest.objects.filter(
+                    user=user,
+                    status=TeachingAccessRequest.Status.PENDING,
+                ).first()
+                if pending_request:
+                    pending_request.status = TeachingAccessRequest.Status.APPROVED
+                    pending_request.resolved_at = timezone.now()
+                    pending_request.resolved_by = request.user
+                    pending_request.save(update_fields=["status", "resolved_at", "resolved_by"])
             else:
                 entitlement = TeachingEntitlement.objects.filter(user=user).first()
                 if entitlement:
@@ -271,6 +304,76 @@ class AdminUserDetailView(APIView):
 
         refreshed = admin_user_queryset().get(id=user.id)
         return Response(serialize_admin_user(refreshed))
+
+
+class AdminTeachingRequestListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        request_status = str(request.query_params.get("status", "pending")).strip().lower()
+        queryset = TeachingAccessRequest.objects.select_related("user").order_by("-requested_at")
+
+        valid_statuses = {
+            TeachingAccessRequest.Status.PENDING,
+            TeachingAccessRequest.Status.APPROVED,
+            TeachingAccessRequest.Status.DECLINED,
+        }
+        if request_status in valid_statuses:
+            queryset = queryset.filter(status=request_status)
+        elif request_status != "all":
+            return Response(
+                {"detail": "Unknown teaching request status."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [serialize_teaching_request(item) for item in queryset[:200]],
+            }
+        )
+
+
+class AdminTeachingRequestDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, request_id):
+        record = TeachingAccessRequest.objects.select_related("user").filter(id=request_id).first()
+        if not record:
+            return Response(
+                {"detail": "Teaching request not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if record.status != TeachingAccessRequest.Status.PENDING:
+            return Response(
+                {"detail": "Only pending teaching requests can be resolved."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        decision = str(request.data.get("status", "")).strip().lower()
+        if decision not in {
+            TeachingAccessRequest.Status.APPROVED,
+            TeachingAccessRequest.Status.DECLINED,
+        }:
+            return Response(
+                {"detail": "Choose approved or declined."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        record.status = decision
+        record.resolved_at = timezone.now()
+        record.resolved_by = request.user
+        record.save(update_fields=["status", "resolved_at", "resolved_by"])
+
+        if decision == TeachingAccessRequest.Status.APPROVED:
+            entitlement, created = TeachingEntitlement.objects.get_or_create(user=record.user)
+            if created or not entitlement.enabled:
+                entitlement.enabled_at = timezone.now()
+            entitlement.enabled = True
+            entitlement.granted_by = request.user
+            entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
+
+        return Response(serialize_teaching_request(record))
 
 
 class AdminClassListView(APIView):
