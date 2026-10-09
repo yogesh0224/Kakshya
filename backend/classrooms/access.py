@@ -20,3 +20,10 @@ def active_teacher_membership(user, classroom):
     if not membership or membership.role != ClassMembership.Role.TEACHER:
         return None
     return membership
+
+def classroom_accepts_changes(classroom):
+    return bool(
+        classroom
+        and classroom.operational_status == classroom.OperationalStatus.ACTIVE
+    )
+
