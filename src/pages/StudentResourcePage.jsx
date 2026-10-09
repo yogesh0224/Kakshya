@@ -27,6 +27,7 @@ import {
 } from '../lib/localDownloads'
 import { getAuthSession } from '../lib/localAuth'
 import { fetchServerResource } from '../lib/classResourcesApi'
+import { hydrateClassMemories } from '../lib/teachingApi'
 import { canStudentAccessClass } from '../lib/localMemberships'
 import {
   findClassMemory,
@@ -183,6 +184,11 @@ function StudentResourcePage() {
       active = false
     }
   }, [resourceId, serverResourceId, Boolean(cleanResource)])
+
+  useEffect(() => {
+    if (!resource?.serverBacked || !resource?.classId) return
+    hydrateClassMemories(resource.classId)
+  }, [resource?.serverBacked, resource?.classId])
 
   useEffect(() => {
     if (!selectedVersion) return
