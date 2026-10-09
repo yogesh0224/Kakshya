@@ -9,6 +9,10 @@ from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import ClassMemory, TeachingSession
 
+from .models import AdminAuditEvent, SupportCase
+from .services import record_admin_action
+from .support_views import serialize_support_case
+
 
 def teaching_enabled(user):
     entitlement = getattr(user, "teaching_entitlement", None)
@@ -32,6 +36,23 @@ def serialize_teaching_request(record):
             "email": record.user.email,
             "username": record.user.username,
             "is_active": record.user.is_active,
+        },
+    }
+
+
+def serialize_audit_event(event):
+    return {
+        "id": str(event.id),
+        "action": event.action,
+        "target_type": event.target_type,
+        "target_id": event.target_id,
+        "summary": event.summary,
+        "metadata": event.metadata,
+        "created_at": event.created_at,
+        "actor": {
+            "id": str(event.actor_id),
+            "name": event.actor.display_name,
+            "email": event.actor.email,
         },
     }
 
@@ -170,6 +191,10 @@ class AdminOverviewView(APIView):
                     "pending_teaching_requests": TeachingAccessRequest.objects.filter(
                         status=TeachingAccessRequest.Status.PENDING
                     ).count(),
+                    "open_support_cases": SupportCase.objects.exclude(
+                        status=SupportCase.Status.RESOLVED
+                    ).count(),
+                    "audit_events": AdminAuditEvent.objects.count(),
                     "classrooms": Classroom.objects.count(),
                     "active_studentships": ClassMembership.objects.filter(
                         role=ClassMembership.Role.STUDENT,
@@ -249,6 +274,8 @@ class AdminUserDetailView(APIView):
         if not user:
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        changes = {}
+
         if "teaching_enabled" in request.data:
             enabled = request.data.get("teaching_enabled")
             if not isinstance(enabled, bool):
@@ -257,6 +284,7 @@ class AdminUserDetailView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            before_teaching = teaching_enabled(user)
             if enabled:
                 entitlement, created = TeachingEntitlement.objects.get_or_create(user=user)
                 if created or not entitlement.enabled:
@@ -281,6 +309,9 @@ class AdminUserDetailView(APIView):
                     entitlement.granted_by = None
                     entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
 
+            if before_teaching != enabled:
+                changes["teaching_enabled"] = {"from": before_teaching, "to": enabled}
+
         if "is_active" in request.data:
             is_active = request.data.get("is_active")
             if not isinstance(is_active, bool):
@@ -299,8 +330,20 @@ class AdminUserDetailView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if user.is_active != is_active:
+                before_active = user.is_active
                 user.is_active = is_active
                 user.save(update_fields=["is_active"])
+                changes["is_active"] = {"from": before_active, "to": is_active}
+
+        if changes:
+            record_admin_action(
+                actor=request.user,
+                action="user.access.updated",
+                target_type="user",
+                target_id=user.id,
+                summary=f"Updated access for {user.display_name or user.email}.",
+                metadata={"changes": changes},
+            )
 
         refreshed = admin_user_queryset().get(id=user.id)
         return Response(serialize_admin_user(refreshed))
@@ -373,7 +416,165 @@ class AdminTeachingRequestDetailView(APIView):
             entitlement.granted_by = request.user
             entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
 
+        record_admin_action(
+            actor=request.user,
+            action=f"teaching_request.{decision}",
+            target_type="teaching_access_request",
+            target_id=record.id,
+            summary=f"{decision.title()} teaching access for {record.user.display_name or record.user.email}.",
+            metadata={"user_id": str(record.user_id)},
+        )
+
         return Response(serialize_teaching_request(record))
+
+
+class AdminSupportCaseListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        case_status = str(request.query_params.get("status", "open")).strip().lower()
+        query = str(request.query_params.get("q", "")).strip()
+        queryset = SupportCase.objects.select_related(
+            "created_by",
+            "classroom",
+            "assigned_to",
+        ).order_by("-created_at")
+
+        valid_statuses = {choice for choice, _ in SupportCase.Status.choices}
+        if case_status in valid_statuses:
+            queryset = queryset.filter(status=case_status)
+        elif case_status == "active":
+            queryset = queryset.exclude(status=SupportCase.Status.RESOLVED)
+        elif case_status != "all":
+            return Response({"detail": "Unknown support case status."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if query:
+            queryset = queryset.filter(
+                Q(subject__icontains=query)
+                | Q(message__icontains=query)
+                | Q(created_by__display_name__icontains=query)
+                | Q(created_by__email__icontains=query)
+                | Q(classroom__name__icontains=query)
+            )
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [
+                    {
+                        **serialize_support_case(case),
+                        "created_by": {
+                            "id": str(case.created_by_id),
+                            "name": case.created_by.display_name,
+                            "email": case.created_by.email,
+                        },
+                    }
+                    for case in queryset[:200]
+                ],
+            }
+        )
+
+
+class AdminSupportCaseDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, case_id):
+        case = SupportCase.objects.select_related("created_by", "classroom", "assigned_to").filter(id=case_id).first()
+        if not case:
+            return Response({"detail": "Support case not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        next_status = str(request.data.get("status", case.status)).strip().lower()
+        resolution_note = str(request.data.get("resolution_note", case.resolution_note or "")).strip()
+
+        if next_status not in {choice for choice, _ in SupportCase.Status.choices}:
+            return Response({"detail": "Choose a valid support status."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(resolution_note) > 5000:
+            return Response({"detail": "Resolution note must be 5000 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
+        if next_status == SupportCase.Status.RESOLVED and not resolution_note:
+            return Response(
+                {"detail": "Add a resolution note before resolving the support case."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        before = {
+            "status": case.status,
+            "assigned_to": str(case.assigned_to_id) if case.assigned_to_id else None,
+        }
+        case.status = next_status
+        case.resolution_note = resolution_note
+
+        if next_status == SupportCase.Status.OPEN:
+            case.assigned_to = None
+            case.resolved_at = None
+        elif next_status == SupportCase.Status.IN_PROGRESS:
+            case.assigned_to = request.user
+            case.resolved_at = None
+        else:
+            case.assigned_to = request.user
+            case.resolved_at = timezone.now()
+
+        case.save(
+            update_fields=[
+                "status",
+                "resolution_note",
+                "assigned_to",
+                "resolved_at",
+                "updated_at",
+            ]
+        )
+
+        record_admin_action(
+            actor=request.user,
+            action="support_case.updated",
+            target_type="support_case",
+            target_id=case.id,
+            summary=f"Updated support case: {case.subject}.",
+            metadata={
+                "before": before,
+                "after": {
+                    "status": case.status,
+                    "assigned_to": str(case.assigned_to_id) if case.assigned_to_id else None,
+                },
+            },
+        )
+
+        return Response(
+            {
+                **serialize_support_case(case),
+                "created_by": {
+                    "id": str(case.created_by_id),
+                    "name": case.created_by.display_name,
+                    "email": case.created_by.email,
+                },
+            }
+        )
+
+
+class AdminAuditListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        query = str(request.query_params.get("q", "")).strip()
+        action = str(request.query_params.get("action", "")).strip()
+        queryset = AdminAuditEvent.objects.select_related("actor").order_by("-created_at")
+
+        if query:
+            queryset = queryset.filter(
+                Q(summary__icontains=query)
+                | Q(actor__display_name__icontains=query)
+                | Q(actor__email__icontains=query)
+                | Q(target_id__icontains=query)
+                | Q(target_type__icontains=query)
+            )
+        if action:
+            queryset = queryset.filter(action=action)
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [serialize_audit_event(event) for event in queryset[:300]],
+            }
+        )
 
 
 class AdminClassListView(APIView):
