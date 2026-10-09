@@ -231,7 +231,13 @@ class ResourceSerializer(serializers.ModelSerializer):
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
         asset = attrs.get("asset", getattr(self.instance, "asset", None))
 
-        if asset and request and asset.uploaded_by_id != request.user.id:
+        asset_was_supplied = "asset" in attrs
+        if (
+            asset
+            and request
+            and (self.instance is None or asset_was_supplied)
+            and asset.uploaded_by_id != request.user.id
+        ):
             raise serializers.ValidationError(
                 {"asset_id": "You can only share files from your own library."}
             )
