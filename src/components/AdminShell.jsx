@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ChevronDown,
+  ClipboardList,
   GraduationCap,
+  History,
   LayoutDashboard,
   LogOut,
   School,
@@ -17,8 +19,10 @@ import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 const navItems = [
   { label: 'Overview', to: '/admin', end: true, icon: LayoutDashboard },
   { label: 'Teaching requests', to: '/admin/teaching', icon: GraduationCap },
+  { label: 'Support cases', to: '/admin/support', icon: ClipboardList },
   { label: 'Accounts', to: '/admin/users', icon: UsersRound },
   { label: 'Classes', to: '/admin/classes', icon: School },
+  { label: 'Audit log', to: '/admin/audit', icon: History },
 ]
 
 function initials(name) {
