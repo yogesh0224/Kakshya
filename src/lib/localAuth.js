@@ -170,6 +170,9 @@ export function acceptServerIdentity(user) {
     email: String(user.email || ''),
     username: String(user.username || ''),
     teachingEnabled: Boolean(user.teaching_enabled),
+    isStaff: Boolean(user.is_staff),
+    isSuperuser: Boolean(user.is_superuser),
+    isActive: user.is_active !== false,
     authSource: 'django',
     createdAt: new Date().toISOString(),
   }
