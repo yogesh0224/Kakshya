@@ -320,6 +320,26 @@ class ClassroomApiTests(APITestCase):
             f"/api/resources/{shared.data['id']}/file/",
         )
 
+        shared_again = self.client.post(
+            f"/api/classes/{classroom.id}/resources/",
+            {
+                "name": "Lesson renamed.pdf",
+                "kind": Resource.Kind.PDF,
+                "visibility": Resource.Visibility.CLASS_VISIBLE,
+                "asset_id": upload.data["id"],
+            },
+            format="json",
+        )
+        self.assertEqual(shared_again.status_code, status.HTTP_200_OK)
+        self.assertEqual(shared_again.data["id"], shared.data["id"])
+        self.assertEqual(
+            Resource.objects.filter(
+                classroom=classroom,
+                asset_id=upload.data["id"],
+            ).count(),
+            1,
+        )
+
         library = self.client.get("/api/library/assets/")
         self.assertEqual(library.status_code, status.HTTP_200_OK)
         self.assertEqual(library.data[0]["classes"], ["DBMS"])
