@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "authenticate.apps.AuthenticateConfig",
     "classrooms.apps.ClassroomsConfig",
     "teaching.apps.TeachingConfig",
+    "operations.apps.OperationsConfig",
 ]
 
 MIDDLEWARE = [
