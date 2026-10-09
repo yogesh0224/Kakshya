@@ -40,17 +40,25 @@ def ensure_session_active(session):
 
 
 @transaction.atomic
-def create_whiteboard(*, session, name):
+def create_whiteboard(*, session, name, client_key=""):
     session = TeachingSession.objects.select_for_update().get(id=session.id)
     ensure_session_active(session)
+    normalized_client_key = str(client_key or "").strip()[:120]
+    if normalized_client_key:
+        existing = session.whiteboards.filter(client_key=normalized_client_key).first()
+        if existing:
+            return existing, False
+
     next_position = (
         session.whiteboards.aggregate(max_position=Max("position"))["max_position"] or 0
     ) + 1
-    return WhiteboardSheet.objects.create(
+    board = WhiteboardSheet.objects.create(
         session=session,
         name=name or f"Whiteboard {next_position}",
+        client_key=normalized_client_key,
         position=next_position,
     )
+    return board, True
 
 
 @transaction.atomic
@@ -61,20 +69,29 @@ def append_moment(
     resource=None,
     resource_position=None,
     whiteboard=None,
+    client_key="",
 ):
     session = TeachingSession.objects.select_for_update().get(id=session.id)
     ensure_session_active(session)
+    normalized_client_key = str(client_key or "").strip()[:160]
+    if normalized_client_key:
+        existing = session.moments.filter(client_key=normalized_client_key).first()
+        if existing:
+            return existing, False
+
     next_sequence = (
         session.moments.aggregate(max_sequence=Max("sequence"))["max_sequence"] or 0
     ) + 1
-    return TeachingMoment.objects.create(
+    moment = TeachingMoment.objects.create(
         session=session,
         sequence=next_sequence,
+        client_key=normalized_client_key,
         kind=kind,
         resource=resource,
         resource_position=resource_position,
         whiteboard=whiteboard,
     )
+    return moment, True
 
 
 @transaction.atomic
@@ -125,6 +142,7 @@ def moment_snapshot(moment):
     return {
         "id": str(moment.id),
         "sequence": moment.sequence,
+        "client_key": moment.client_key,
         "kind": moment.kind,
         "resource": resource,
         "whiteboard": whiteboard,
@@ -178,6 +196,7 @@ def end_teaching_session(*, session, user, title=""):
             {
                 "id": str(board.id),
                 "name": board.name,
+                "client_key": board.client_key,
                 "position": board.position,
             }
             for board in whiteboards
