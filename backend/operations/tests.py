@@ -1,7 +1,7 @@
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from authenticate.models import TeachingEntitlement, User
+from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership
 from teaching.models import TeachingSession
 
@@ -110,3 +110,33 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(item["student_count"], 1)
         self.assertEqual(item["teacher_count"], 1)
         self.assertEqual(item["active_session_count"], 1)
+
+    def test_staff_can_review_teaching_request(self):
+        teaching_request = TeachingAccessRequest.objects.create(
+            user=self.teacher,
+            teaching_context="School / college",
+            subjects="Database Systems",
+            student_count="45",
+        )
+        self.client.force_authenticate(self.admin)
+
+        queue = self.client.get("/api/admin/teaching-requests/")
+        self.assertEqual(queue.status_code, status.HTTP_200_OK)
+        self.assertEqual(queue.data["count"], 1)
+        self.assertEqual(queue.data["results"][0]["user"]["email"], self.teacher.email)
+
+        approved = self.client.patch(
+            f"/api/admin/teaching-requests/{teaching_request.id}/",
+            {"status": "approved"},
+            format="json",
+        )
+        self.assertEqual(approved.status_code, status.HTTP_200_OK)
+        self.assertEqual(approved.data["status"], "approved")
+        self.assertTrue(
+            TeachingEntitlement.objects.filter(user=self.teacher, enabled=True).exists()
+        )
+
+        teaching_request.refresh_from_db()
+        self.assertEqual(teaching_request.status, TeachingAccessRequest.Status.APPROVED)
+        self.assertEqual(teaching_request.resolved_by_id, self.admin.id)
+
