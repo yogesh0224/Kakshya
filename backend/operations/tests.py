@@ -5,7 +5,7 @@ from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership
 from teaching.models import TeachingSession
 
-from .models import AdminAuditEvent, SupportCase
+from .models import AdminAuditEvent, Institution, InstitutionMembership, Subscription, SupportCase
 
 
 class AdminOperationsApiTests(APITestCase):
@@ -259,4 +259,184 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(audit.status_code, status.HTTP_200_OK)
         self.assertEqual(audit.data["count"], 1)
         self.assertEqual(audit.data["results"][0]["actor"]["email"], self.admin.email)
+
+    def test_staff_can_create_username_only_student_and_reset_password(self):
+        self.client.force_authenticate(self.admin)
+
+        created = self.client.post(
+            "/api/admin/accounts/",
+            {
+                "name": "No Email Student",
+                "username": "noemail.student",
+                "account_mode": "student",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(created.data["temporary_password"])
+        self.assertEqual(created.data["account"]["username"], "noemail.student")
+        self.assertIsNone(created.data["account"]["email"])
+        self.assertTrue(created.data["account"]["must_change_password"])
+
+        managed = User.objects.get(id=created.data["account"]["id"])
+        self.assertTrue(managed.check_password(created.data["temporary_password"]))
+        self.assertFalse(
+            TeachingEntitlement.objects.filter(user=managed, enabled=True).exists()
+        )
+
+        reset = self.client.post(
+            f"/api/admin/accounts/{managed.id}/password/",
+            {},
+            format="json",
+        )
+        self.assertEqual(reset.status_code, status.HTTP_200_OK)
+        managed.refresh_from_db()
+        self.assertTrue(managed.must_change_password)
+        self.assertTrue(managed.check_password(reset.data["temporary_password"]))
+
+        actions = list(
+            AdminAuditEvent.objects.filter(target_id=str(managed.id))
+            .values_list("action", flat=True)
+        )
+        self.assertIn("user.created", actions)
+        self.assertIn("user.password_reset", actions)
+
+    def test_staff_can_create_teacher_attached_to_institution(self):
+        self.client.force_authenticate(self.admin)
+        institution = Institution.objects.create(
+            name="Kakshya College",
+            code="KC",
+            created_by=self.admin,
+        )
+
+        created = self.client.post(
+            "/api/admin/accounts/",
+            {
+                "name": "Institution Teacher",
+                "email": "institution.teacher@example.com",
+                "account_mode": "teacher",
+                "institution_id": str(institution.id),
+            },
+            format="json",
+        )
+
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        teacher = User.objects.get(id=created.data["account"]["id"])
+        self.assertTrue(TeachingEntitlement.objects.filter(user=teacher, enabled=True).exists())
+        self.assertTrue(
+            InstitutionMembership.objects.filter(
+                institution=institution,
+                user=teacher,
+                role=InstitutionMembership.Role.TEACHER,
+                active=True,
+            ).exists()
+        )
+
+    def test_institution_subscription_tracks_seats_and_blocks_over_allocation(self):
+        self.client.force_authenticate(self.admin)
+
+        institution_response = self.client.post(
+            "/api/admin/institutions/",
+            {
+                "name": "Everest School",
+                "code": "EVEREST",
+                "contact_email": "admin@everest.example",
+            },
+            format="json",
+        )
+        self.assertEqual(institution_response.status_code, status.HTTP_201_CREATED)
+        institution_id = institution_response.data["id"]
+
+        subscription = self.client.post(
+            "/api/admin/subscriptions/",
+            {
+                "target_type": "institution",
+                "target_id": institution_id,
+                "plan": "institution",
+                "status": "active",
+                "teacher_seats": 1,
+            },
+            format="json",
+        )
+        self.assertEqual(subscription.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(subscription.data["teacher_seats"], 1)
+
+        first = self.client.post(
+            f"/api/admin/institutions/{institution_id}/teachers/",
+            {"identifier": self.teacher.email},
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+
+        second_teacher = User.objects.create_user(
+            username="teacher-two",
+            email="teacher-two@example.com",
+            display_name="Teacher Two",
+            password="Correct-Horse-71!",
+        )
+        second = self.client.post(
+            f"/api/admin/institutions/{institution_id}/teachers/",
+            {"identifier": second_teacher.email},
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_409_CONFLICT)
+
+        expanded = self.client.patch(
+            f"/api/admin/subscriptions/{subscription.data['id']}/",
+            {"teacher_seats": 2},
+            format="json",
+        )
+        self.assertEqual(expanded.status_code, status.HTTP_200_OK)
+
+        second_retry = self.client.post(
+            f"/api/admin/institutions/{institution_id}/teachers/",
+            {"identifier": second_teacher.email},
+            format="json",
+        )
+        self.assertEqual(second_retry.status_code, status.HTTP_200_OK)
+
+    def test_class_suspension_ends_live_session_and_locks_teacher_changes(self):
+        self.client.force_authenticate(self.admin)
+
+        moderated = self.client.patch(
+            f"/api/admin/classes/{self.classroom.id}/moderation/",
+            {
+                "operational_status": "suspended",
+                "reason": "Safety review while support investigates the class.",
+            },
+            format="json",
+        )
+        self.assertEqual(moderated.status_code, status.HTTP_200_OK)
+        self.assertEqual(moderated.data["operational_status"], "suspended")
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.status, TeachingSession.Status.ENDED)
+        self.assertIsNotNone(self.session.ended_at)
+
+        teacher_client = self.client_class()
+        teacher_client.force_login(self.teacher)
+        blocked = teacher_client.post(
+            f"/api/classes/{self.classroom.id}/memberships/",
+            {"email": "newstudent@example.com", "role": "student"},
+            format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_409_CONFLICT)
+
+        audit = AdminAuditEvent.objects.get(
+            action="classroom.moderated",
+            target_id=str(self.classroom.id),
+        )
+        self.assertEqual(audit.metadata["to"], "suspended")
+        self.assertEqual(audit.metadata["terminated_live_sessions"], 1)
+
+    def test_archived_class_is_hidden_from_normal_class_list(self):
+        self.classroom.operational_status = Classroom.OperationalStatus.ARCHIVED
+        self.classroom.save(update_fields=["operational_status"])
+
+        teacher_client = self.client_class()
+        teacher_client.force_login(self.teacher)
+        response = teacher_client.get("/api/classes/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, [])
 
