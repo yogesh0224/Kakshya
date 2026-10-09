@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import TeachingEntitlement, User
+from .models import TeachingAccessRequest, TeachingEntitlement, User
 
 
 @admin.register(User)
@@ -21,3 +21,10 @@ class TeachingEntitlementAdmin(admin.ModelAdmin):
     list_display = ("user", "enabled", "enabled_at", "granted_by")
     list_filter = ("enabled",)
     search_fields = ("user__display_name", "user__email", "user__username")
+
+@admin.register(TeachingAccessRequest)
+class TeachingAccessRequestAdmin(admin.ModelAdmin):
+    list_display = ("user", "status", "teaching_context", "subjects", "requested_at", "resolved_at")
+    list_filter = ("status", "teaching_context")
+    search_fields = ("user__display_name", "user__email", "subjects", "phone")
+
