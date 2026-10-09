@@ -63,6 +63,8 @@ const teachingModes = await import('../src/lib/teachingSessionMode.js')
 const teachingAccess = await import('../src/lib/localTeachingAccess.js')
 const annotationStyles = await import('../src/lib/annotationStyles.js')
 const memberships = await import('../src/lib/localMemberships.js')
+const serverResources = await import('../src/lib/classResourcesApi.js')
+const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -170,6 +172,45 @@ test('Library sharing creates a class-scoped resource association', () => {
   assert.equal(classResources.getClassResources('class-b').length, 0)
 })
 
+
+test('server file resource normalization keeps protected download metadata', () => {
+  const resource = serverResources.normalizeServerResource({
+    id: 'resource-server-1',
+    classroom_id: 'class-server-1',
+    name: 'Lesson.pdf',
+    kind: 'pdf',
+    visibility: 'class-visible',
+    asset_id: 'asset-server-1',
+    size_bytes: 2097152,
+    download_url: '/api/resources/resource-server-1/file/',
+    created_at: '2026-10-09T00:00:00Z',
+  })
+
+  assert.equal(resource.assetId, 'asset-server-1')
+  assert.equal(resource.downloadUrl, '/api/resources/resource-server-1/file/')
+  assert.equal(resource.access, 'downloadable')
+  assert.equal(resource.size, '2.0 MB')
+  assert.equal(resource.visibility, 'class-visible')
+})
+
+test('server library asset normalization preserves reuse information', () => {
+  const asset = libraryAssets.normalizeLibraryAsset({
+    id: 'asset-1',
+    original_name: 'Deck.pptx',
+    kind: 'pptx',
+    size_bytes: 1048576,
+    classes: ['DBMS'],
+    class_ids: ['class-1'],
+    created_at: '2026-10-09T00:00:00Z',
+  })
+
+  assert.equal(asset.serverAsset, true)
+  assert.equal(asset.assetId, 'asset-1')
+  assert.equal(asset.type, 'slides')
+  assert.equal(asset.size, '1.0 MB')
+  assert.deepEqual(asset.classes, ['DBMS'])
+  assert.deepEqual(asset.classIds, ['class-1'])
+})
 
 test('server class resource cache suppresses local fixtures after hydration', () => {
   const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
