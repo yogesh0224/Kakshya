@@ -10,3 +10,4 @@ backend/**/*.py[cod]
 backend/.coverage
 backend/htmlcov/
 .DS_Store
+backend/media/
