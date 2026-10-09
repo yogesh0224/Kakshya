@@ -82,14 +82,23 @@ class TeachingSessionApiTests(APITestCase):
 
         board = self.client.post(
             f"/api/teaching-sessions/{session_id}/whiteboards/",
-            {"name": "Whiteboard 1"},
+            {"name": "Whiteboard 1", "client_key": "board-1"},
             format="json",
         )
         self.assertEqual(board.status_code, status.HTTP_201_CREATED)
 
+        board_retry = self.client.post(
+            f"/api/teaching-sessions/{session_id}/whiteboards/",
+            {"name": "Whiteboard 1", "client_key": "board-1"},
+            format="json",
+        )
+        self.assertEqual(board_retry.status_code, status.HTTP_200_OK)
+        self.assertEqual(board_retry.data["id"], board.data["id"])
+
         first_slide = self.client.post(
             f"/api/teaching-sessions/{session_id}/moments/",
             {
+                "client_key": "trace-slide-19",
                 "kind": "resource",
                 "resource_id": str(self.resource.id),
                 "resource_position": 19,
@@ -107,6 +116,7 @@ class TeachingSessionApiTests(APITestCase):
         revisit = self.client.post(
             f"/api/teaching-sessions/{session_id}/moments/",
             {
+                "client_key": "trace-slide-19-revisit",
                 "kind": "resource",
                 "resource_id": str(self.resource.id),
                 "resource_position": 19,
@@ -116,6 +126,23 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(first_slide.status_code, status.HTTP_201_CREATED)
         self.assertEqual(board_moment.status_code, status.HTTP_201_CREATED)
         self.assertEqual(revisit.status_code, status.HTTP_201_CREATED)
+
+        first_slide_retry = self.client.post(
+            f"/api/teaching-sessions/{session_id}/moments/",
+            {
+                "client_key": "trace-slide-19",
+                "kind": "resource",
+                "resource_id": str(self.resource.id),
+                "resource_position": 19,
+            },
+            format="json",
+        )
+        self.assertEqual(first_slide_retry.status_code, status.HTTP_200_OK)
+        self.assertEqual(first_slide_retry.data["id"], first_slide.data["id"])
+        self.assertEqual(
+            TeachingSession.objects.get(id=session_id).moments.count(),
+            3,
+        )
 
         strokes = [
             {
