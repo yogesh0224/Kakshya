@@ -126,6 +126,18 @@ def serialize_admin_class(classroom):
         "institution": classroom.institution,
         "class_code": classroom.class_code,
         "created_at": classroom.created_at,
+        "operational_status": classroom.operational_status,
+        "moderation_reason": classroom.moderation_reason,
+        "moderated_at": classroom.moderated_at,
+        "moderated_by": (
+            {
+                "id": str(classroom.moderated_by_id),
+                "name": classroom.moderated_by.display_name,
+                "email": classroom.moderated_by.email,
+            }
+            if classroom.moderated_by_id
+            else None
+        ),
         "created_by": {
             "id": str(classroom.created_by_id),
             "name": classroom.created_by.display_name,
@@ -142,7 +154,7 @@ def serialize_admin_class(classroom):
 
 
 def admin_class_queryset():
-    return Classroom.objects.select_related("created_by").annotate(
+    return Classroom.objects.select_related("created_by", "moderated_by").annotate(
         student_count=Count(
             "memberships",
             filter=Q(
