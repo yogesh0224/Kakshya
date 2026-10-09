@@ -46,6 +46,7 @@ class WhiteboardSheet(models.Model):
         related_name="whiteboards",
     )
     name = models.CharField(max_length=120)
+    client_key = models.CharField(max_length=120, blank=True)
     position = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -55,6 +56,11 @@ class WhiteboardSheet(models.Model):
             models.UniqueConstraint(
                 fields=["session", "position"],
                 name="uniq_whiteboard_position_per_session",
+            ),
+            models.UniqueConstraint(
+                fields=["session", "client_key"],
+                condition=~models.Q(client_key=""),
+                name="uniq_whiteboard_client_key_per_session",
             ),
         ]
 
@@ -71,6 +77,7 @@ class TeachingMoment(models.Model):
         related_name="moments",
     )
     sequence = models.PositiveIntegerField()
+    client_key = models.CharField(max_length=160, blank=True)
     kind = models.CharField(max_length=16, choices=Kind.choices)
     resource = models.ForeignKey(
         Resource,
@@ -95,6 +102,11 @@ class TeachingMoment(models.Model):
             models.UniqueConstraint(
                 fields=["session", "sequence"],
                 name="uniq_teaching_moment_sequence",
+            ),
+            models.UniqueConstraint(
+                fields=["session", "client_key"],
+                condition=~models.Q(client_key=""),
+                name="uniq_teaching_moment_client_key_per_session",
             ),
         ]
 
