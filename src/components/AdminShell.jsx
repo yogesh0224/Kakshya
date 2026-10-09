@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ChevronDown,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   School,
@@ -15,6 +16,7 @@ import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 
 const navItems = [
   { label: 'Overview', to: '/admin', end: true, icon: LayoutDashboard },
+  { label: 'Teaching requests', to: '/admin/teaching', icon: GraduationCap },
   { label: 'Accounts', to: '/admin/users', icon: UsersRound },
   { label: 'Classes', to: '/admin/classes', icon: School },
 ]
@@ -155,6 +157,25 @@ function AdminShell({ title, description, children }) {
               ) : null}
             </div>
           </header>
+
+          <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 lg:hidden" aria-label="Admin mobile navigation">
+            {navItems.map(({ label, to, end, icon: Icon }) => (
+              <NavLink
+                key={label}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  [
+                    'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[11px] font-semibold',
+                    isActive ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle',
+                  ].join(' ')
+                }
+              >
+                <Icon size={14} strokeWidth={1.8} />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
 
           <div className="ui-container-workspace ui-page">
             <section className="mb-5">
