@@ -132,3 +132,145 @@ export function fetchAdminAudit({ query = '', action = '' } = {}) {
   )
 }
 
+export function fetchAdminUser(userId) {
+  return adminRequest(
+    '/api/admin/users/' + encodeURIComponent(userId) + '/',
+    undefined,
+    'Kakshya could not load this account.',
+  )
+}
+
+export function createManagedAccount(payload) {
+  return adminRequest(
+    '/api/admin/accounts/',
+    {
+      method: 'POST',
+      csrf: true,
+      body: payload,
+    },
+    'Kakshya could not create this account.',
+  )
+}
+
+export function resetManagedPassword(userId, temporaryPassword = '') {
+  return adminRequest(
+    '/api/admin/accounts/' + encodeURIComponent(userId) + '/password/',
+    {
+      method: 'POST',
+      csrf: true,
+      body: temporaryPassword ? { temporary_password: temporaryPassword } : {},
+    },
+    'Kakshya could not reset this password.',
+  )
+}
+
+export function fetchAdminInstitutions({ query = '' } = {}) {
+  const params = new URLSearchParams()
+  if (query.trim()) params.set('q', query.trim())
+  const suffix = params.toString() ? '?' + params.toString() : ''
+
+  return adminRequest(
+    '/api/admin/institutions/' + suffix,
+    undefined,
+    'Kakshya could not load institutions.',
+  )
+}
+
+export function createAdminInstitution(payload) {
+  return adminRequest(
+    '/api/admin/institutions/',
+    {
+      method: 'POST',
+      csrf: true,
+      body: payload,
+    },
+    'Kakshya could not create this institution.',
+  )
+}
+
+export function updateAdminInstitution(institutionId, patch) {
+  return adminRequest(
+    '/api/admin/institutions/' + encodeURIComponent(institutionId) + '/',
+    {
+      method: 'PATCH',
+      csrf: true,
+      body: patch,
+    },
+    'Kakshya could not update this institution.',
+  )
+}
+
+export function addInstitutionTeacher(institutionId, identifier) {
+  return adminRequest(
+    '/api/admin/institutions/' + encodeURIComponent(institutionId) + '/teachers/',
+    {
+      method: 'POST',
+      csrf: true,
+      body: { identifier },
+    },
+    'Kakshya could not add this teacher to the institution.',
+  )
+}
+
+export function removeInstitutionTeacher(institutionId, membershipId) {
+  return adminRequest(
+    '/api/admin/institutions/' + encodeURIComponent(institutionId) + '/teachers/' + encodeURIComponent(membershipId) + '/',
+    {
+      method: 'DELETE',
+      csrf: true,
+    },
+    'Kakshya could not remove this teacher from the institution.',
+  )
+}
+
+export function fetchAdminSubscriptions({ targetType = '' } = {}) {
+  const params = new URLSearchParams()
+  if (targetType) params.set('target_type', targetType)
+  const suffix = params.toString() ? '?' + params.toString() : ''
+
+  return adminRequest(
+    '/api/admin/subscriptions/' + suffix,
+    undefined,
+    'Kakshya could not load subscriptions.',
+  )
+}
+
+export function createAdminSubscription(payload) {
+  return adminRequest(
+    '/api/admin/subscriptions/',
+    {
+      method: 'POST',
+      csrf: true,
+      body: payload,
+    },
+    'Kakshya could not create this subscription.',
+  )
+}
+
+export function updateAdminSubscription(subscriptionId, patch) {
+  return adminRequest(
+    '/api/admin/subscriptions/' + encodeURIComponent(subscriptionId) + '/',
+    {
+      method: 'PATCH',
+      csrf: true,
+      body: patch,
+    },
+    'Kakshya could not update this subscription.',
+  )
+}
+
+export function moderateAdminClass(classId, operationalStatus, reason) {
+  return adminRequest(
+    '/api/admin/classes/' + encodeURIComponent(classId) + '/moderation/',
+    {
+      method: 'PATCH',
+      csrf: true,
+      body: {
+        operational_status: operationalStatus,
+        reason,
+      },
+    },
+    'Kakshya could not update this class status.',
+  )
+}
+
