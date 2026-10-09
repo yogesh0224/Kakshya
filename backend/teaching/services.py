@@ -4,6 +4,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from authenticate.access import has_teaching_entitlement
+from classrooms.models import Resource
 from classrooms.access import active_teacher_membership
 from .models import (
     AnnotationDocument,
@@ -168,9 +169,32 @@ def end_teaching_session(*, session, user, title=""):
     moments = list(
         session.moments.select_related("resource", "whiteboard").order_by("sequence")
     )
+    moments = [
+        moment
+        for moment in moments
+        if (
+            moment.kind == TeachingMoment.Kind.WHITEBOARD
+            or (
+                moment.resource_id
+                and moment.resource.visibility == Resource.Visibility.CLASS_VISIBLE
+            )
+        )
+    ]
+
     annotations = list(
         session.annotation_documents.select_related("resource", "whiteboard").order_by("updated_at")
     )
+    annotations = [
+        item
+        for item in annotations
+        if (
+            item.target_kind == AnnotationDocument.TargetKind.WHITEBOARD
+            or (
+                item.resource_id
+                and item.resource.visibility == Resource.Visibility.CLASS_VISIBLE
+            )
+        )
+    ]
     whiteboards = list(session.whiteboards.order_by("position"))
 
     snapshot = {
