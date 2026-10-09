@@ -66,9 +66,35 @@ const memberships = await import('../src/lib/localMemberships.js')
 const serverResources = await import('../src/lib/classResourcesApi.js')
 const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
 const teachingApi = await import('../src/lib/teachingApi.js')
+const adminApi = await import('../src/lib/adminApi.js')
 
 beforeEach(() => {
   localStorage.clear()
+})
+
+test('server identity retains staff authorization flags for admin routing', () => {
+  const session = auth.acceptServerIdentity({
+    id: 'operator-1',
+    name: 'Platform Operator',
+    email: 'operator@example.com',
+    username: 'operator',
+    teaching_enabled: false,
+    is_staff: true,
+    is_superuser: false,
+    is_active: true,
+  })
+
+  assert.equal(session.isStaff, true)
+  assert.equal(session.isSuperuser, false)
+  assert.equal(session.isActive, true)
+  assert.equal(auth.getAuthSession().isStaff, true)
+})
+
+test('admin storage metric formatting stays readable', () => {
+  assert.equal(adminApi.formatAdminBytes(0), '0 B')
+  assert.equal(adminApi.formatAdminBytes(1024), '1.0 KB')
+  assert.equal(adminApi.formatAdminBytes(1048576), '1.0 MB')
+  assert.equal(adminApi.formatAdminBytes(1073741824), '1.0 GB')
 })
 
 function setSession(userId, name = 'Test User') {
