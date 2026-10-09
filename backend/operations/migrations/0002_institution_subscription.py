@@ -62,6 +62,6 @@ class Migration(migrations.Migration):
         ),
         migrations.AddConstraint(
             model_name="subscription",
-            constraint=models.CheckConstraint(condition=models.Q(models.Q(("institution__isnull", True), ("user__isnull", False)), models.Q(("institution__isnull", False), ("user__isnull", True)), _connector="OR"), name="subscription_exactly_one_scope"),
+            constraint=models.CheckConstraint(condition=(models.Q(user__isnull=False, institution__isnull=True) | models.Q(user__isnull=True, institution__isnull=False)), name="subscription_exactly_one_scope"),
         ),
     ]
