@@ -65,6 +65,7 @@ const annotationStyles = await import('../src/lib/annotationStyles.js')
 const memberships = await import('../src/lib/localMemberships.js')
 const serverResources = await import('../src/lib/classResourcesApi.js')
 const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
+const teachingApi = await import('../src/lib/teachingApi.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -118,6 +119,7 @@ test('signing out clears server classroom compatibility caches', () => {
   localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{ id: 'membership-a' }]))
   localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{ id: 'request-a' }]))
   localStorage.setItem('kakshya:server-class-resources:v1', JSON.stringify({ 'class-a': [{ id: 'resource-a' }] }))
+  localStorage.setItem('kakshya:server-class-memories:v1', JSON.stringify({ 'class-a': [{ id: 'memory-a' }] }))
 
   auth.clearAuthenticatedSession()
 
@@ -125,6 +127,7 @@ test('signing out clears server classroom compatibility caches', () => {
   assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
   assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
   assert.equal(localStorage.getItem('kakshya:server-class-resources:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-memories:v1'), null)
 })
 
 test('account settings are isolated per signed-in user', () => {
@@ -210,6 +213,109 @@ test('server library asset normalization preserves reuse information', () => {
   assert.equal(asset.size, '1.0 MB')
   assert.deepEqual(asset.classes, ['DBMS'])
   assert.deepEqual(asset.classIds, ['class-1'])
+})
+
+test('server Class Memory normalization preserves teaching order and marks', () => {
+  const memory = teachingApi.normalizeServerMemory({
+    id: 'memory-server-1',
+    session_id: 'session-server-1',
+    classroom_id: 'class-server-1',
+    title: 'Normalization',
+    created_at: '2026-10-09T01:01:00Z',
+    snapshot: {
+      teaching_mode: 'classroom',
+      started_at: '2026-10-09T01:00:00Z',
+      ended_at: '2026-10-09T01:01:00Z',
+      trace: [
+        {
+          id: 'moment-resource',
+          client_key: 'moment-1',
+          kind: 'resource',
+          resource: {
+            id: 'resource-1',
+            name: 'Normalization.pptx',
+            kind: 'pptx',
+            position: 7,
+          },
+          whiteboard: null,
+        },
+        {
+          id: 'moment-board',
+          client_key: 'moment-2',
+          kind: 'whiteboard',
+          resource: null,
+          whiteboard: {
+            id: 'board-1',
+            name: 'Whiteboard 1',
+            position: 1,
+          },
+        },
+      ],
+      annotations: [
+        {
+          target_key: 'resource:resource-1:7',
+          strokes: [{ id: 'resource-mark', points: [] }],
+        },
+        {
+          target_key: 'whiteboard:board-1',
+          strokes: [{ id: 'board-mark', points: [] }],
+        },
+      ],
+      whiteboards: [
+        {
+          id: 'board-1',
+          client_key: 'board-client-1',
+          name: 'Whiteboard 1',
+          position: 1,
+        },
+      ],
+    },
+  })
+
+  assert.equal(memory.memoryVersion, 4)
+  assert.equal(memory.durationSeconds, 60)
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.kind), ['resource', 'whiteboard'])
+  assert.equal(memory.teachingTrace[0].resourceKind, 'slides')
+  assert.equal(memory.teachingTrace[0].strokes[0].id, 'resource-mark')
+  assert.equal(memory.whiteboards[0].strokes[0].id, 'board-mark')
+  assert.equal(memory.resourceArtifacts.length, 1)
+})
+
+test('server Class Memory cache becomes authoritative after hydration', () => {
+  sessions.replaceServerClassMemories('server-class', [
+    {
+      id: 'memory-1',
+      classId: 'server-class',
+      memoryVersion: 4,
+      endedAt: '2026-10-09T01:00:00Z',
+      teachingTrace: [],
+    },
+  ])
+
+  const memories = sessions.getClassMemories('server-class')
+  assert.equal(memories.length, 1)
+  assert.equal(memories[0].id, 'memory-1')
+})
+
+test('server teaching session maps to the live-room compatibility shape', () => {
+  const state = teachingApi.liveRoomStateFromServerSession({
+    id: 'session-1',
+    teachingMode: 'hybrid',
+    status: 'active',
+    revision: 5,
+    currentStage: {
+      mode: 'resource',
+      resource: { id: 'resource-1', name: 'Lesson.pdf', kind: 'pdf', total: 12 },
+      page: 4,
+      annotations: [{ id: 'stroke-1', points: [] }],
+    },
+  })
+
+  assert.equal(state.liveSessionId, 'session-1')
+  assert.equal(state.status, 'live')
+  assert.equal(state.teachingMode, 'hybrid')
+  assert.equal(state.page, 4)
+  assert.equal(state.annotations[0].id, 'stroke-1')
 })
 
 test('server class resource cache suppresses local fixtures after hydration', () => {
