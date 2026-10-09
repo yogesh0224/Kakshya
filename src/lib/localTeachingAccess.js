@@ -115,9 +115,9 @@ function serverTeachingAccess(userId, storedAccess = null) {
       ...(storedAccess?.teacherProfile || {}),
       id: storedAccess?.teacherProfile?.id || 'server-teacher-' + userId,
       status: 'verified',
-      createdBy: 'kakshya-server',
+      createdBy: TEAM_ISSUER,
     },
-    issuedBy: 'kakshya-server',
+    issuedBy: TEAM_ISSUER,
     plan: storedAccess?.plan || 'server',
     subscription: {
       ...(storedAccess?.subscription || {}),
