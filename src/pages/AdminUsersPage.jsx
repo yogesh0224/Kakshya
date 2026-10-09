@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Search, ShieldCheck } from 'lucide-react'
+import { Search, ShieldCheck, UserPlus } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import AdminShell from '../components/AdminShell'
 import { fetchAdminUsers, updateAdminUser } from '../lib/adminApi'
 import { getAuthSession } from '../lib/localAuth'
@@ -62,6 +63,16 @@ function AdminUsersPage() {
       title="Accounts"
       description="Manage account availability and teaching entitlement. Staff privileges remain intentionally controlled through Django administration."
     >
+      <div className="mb-4 flex justify-end">
+        <Link
+          to="/admin/users/new"
+          className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong"
+        >
+          <UserPlus size={14.5} />
+          Create account
+        </Link>
+      </div>
+
       <section className="rounded-[14px] border border-line bg-white shadow-panel">
         <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
           <label className="relative min-w-0 flex-1">
@@ -146,6 +157,12 @@ function AdminUsersPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
+                        <Link
+                          to={'/admin/users/' + user.id}
+                          className="focus-ring inline-flex h-8 items-center rounded-control border border-line bg-white px-2.5 text-[11px] font-semibold text-brand hover:bg-brand-soft"
+                        >
+                          Manage
+                        </Link>
                         <button
                           type="button"
                           disabled={busy}
