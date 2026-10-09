@@ -123,10 +123,19 @@ class ResourceSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
+        storage_key = attrs.get("storage_key", getattr(self.instance, "storage_key", ""))
 
         if kind == Resource.Kind.LINK and not source_url:
             raise serializers.ValidationError(
                 {"source_url": "A link resource requires a URL."}
+            )
+
+        storage_is_being_defined = (
+            self.instance is None or "kind" in attrs or "storage_key" in attrs
+        )
+        if kind != Resource.Kind.LINK and storage_is_being_defined and not storage_key:
+            raise serializers.ValidationError(
+                {"storage_key": "A file resource requires persisted storage."}
             )
 
         return attrs
