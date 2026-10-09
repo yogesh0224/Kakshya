@@ -7,12 +7,12 @@ from .models import TeachingAccessRequest, TeachingEntitlement, User
 @admin.register(User)
 class UserAdmin(DjangoUserAdmin):
     fieldsets = DjangoUserAdmin.fieldsets + (
-        ("Kakshya profile", {"fields": ("display_name",)}),
+        ("Kakshya profile", {"fields": ("display_name", "must_change_password")}),
     )
     add_fieldsets = DjangoUserAdmin.add_fieldsets + (
         ("Kakshya profile", {"fields": ("display_name", "email")}),
     )
-    list_display = ("username", "display_name", "email", "is_staff", "is_active")
+    list_display = ("username", "display_name", "email", "must_change_password", "is_staff", "is_active")
     search_fields = ("username", "display_name", "email")
 
 
