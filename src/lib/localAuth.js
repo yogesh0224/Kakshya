@@ -10,6 +10,7 @@ const SERVER_SESSION_CACHE_KEYS = [
   'kakshya:server-classes:v1',
   'kakshya:server-class-memberships:v1',
   'kakshya:server-class-join-requests:v1',
+  'kakshya:server-class-resources:v1',
 ]
 
 const seedAccounts = [
