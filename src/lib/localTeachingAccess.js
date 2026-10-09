@@ -127,6 +127,46 @@ function serverTeachingAccess(userId, storedAccess = null) {
   }
 }
 
+export function cacheServerTeachingAccess(payload) {
+  const session = getAuthSession()
+  if (!session?.userId || session.authSource !== 'django') return null
+
+  const status = payload?.status || 'none'
+  const application = payload?.application
+    ? {
+        teachingContext: payload.application.teaching_context || '',
+        subjects: payload.application.subjects || '',
+        studentCount: payload.application.student_count || '',
+        phone: payload.application.phone || '',
+        note: payload.application.note || '',
+      }
+    : null
+
+  const access = {
+    userId: session.userId,
+    status,
+    teacherProfile: {
+      status: status === 'approved' ? 'verified' : status === 'requested' ? 'pending' : 'none',
+      createdBy: status === 'approved' ? 'kakshya-server' : null,
+    },
+    issuedBy: status === 'approved' ? 'kakshya-server' : null,
+    plan: status === 'approved' ? 'server' : null,
+    subscription: {
+      status: status === 'approved' && payload?.teachingEnabled ? 'active' : 'none',
+      plan: status === 'approved' ? 'server' : null,
+    },
+    requestedAt: payload?.requestedAt || null,
+    resolvedAt: payload?.resolvedAt || null,
+    application,
+    serverBacked: true,
+  }
+
+  const current = readStore()
+  writeStore([access, ...current.filter((item) => item.userId !== session.userId)])
+  return access
+}
+
+
 export function getTeachingAccess(userId) {
   if (!userId) {
     return {
