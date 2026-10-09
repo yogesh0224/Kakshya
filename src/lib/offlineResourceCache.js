@@ -14,7 +14,7 @@ export async function cacheResourceFile(url) {
   if (!supportsOfflineFileCache()) return { ok: false, reason: 'cache-unavailable' }
 
   try {
-    const response = await fetch(url, { cache: 'no-store' })
+    const response = await fetch(url, { cache: 'no-store', credentials: 'include' })
     if (!response.ok) return { ok: false, reason: 'fetch-failed' }
 
     const cache = await caches.open(RESOURCE_CACHE_NAME)
@@ -46,7 +46,7 @@ export async function ensureSeedOfflineFiles() {
       if (await cache.match(url)) return
 
       try {
-        const response = await fetch(url, { cache: 'no-store' })
+        const response = await fetch(url, { cache: 'no-store', credentials: 'include' })
         if (response.ok) await cache.put(url, response)
       } catch {
         // Seed hydration is best-effort. The UI will explain unavailable offline files.
