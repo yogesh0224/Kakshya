@@ -85,6 +85,7 @@ function buildResources(item) {
   const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
 
   if (!source.length) {
+    if (item.serverBacked) return []
     return [
       { id: 'notes', name: 'Class Notes.pdf', kind: 'pdf', position: 1, total: 24 },
       { id: 'slides', name: 'Teaching Slides.pptx', kind: 'slides', position: 1, total: 18 },
@@ -1173,7 +1174,11 @@ function LiveTeachingPage() {
         }))
         setUsedIds((current) => new Set([...current, String(stage.resource.id)]))
       }
-      if (stage.mode) setMode(stage.mode)
+      if (stage.mode) {
+        setMode(stage.mode)
+      } else if (!resources.length) {
+        setMode('whiteboard')
+      }
 
       if (serverAnnotations.ok) {
         const nextAnnotations = {}
