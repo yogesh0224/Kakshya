@@ -1667,7 +1667,7 @@ function LiveTeachingPage() {
     if (question?.userId) resolveLiveQuestion(item.id, questionId, liveSessionId)
   }
 
-  function endSession() {
+  async function endSession() {
     setEndError('')
 
     const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
@@ -1749,9 +1749,119 @@ function LiveTeachingPage() {
       whiteboards,
     }
 
+    if (serverBacked && liveSessionId) {
+      setMemorySaveState('saving')
+
+      const persistableMoments = teachingTrace.filter((entry) => {
+        if (entry.kind === 'resource') return isServerUuid(entry.resourceId)
+        if (entry.kind === 'whiteboard') return isServerUuid(entry.boardId)
+        return false
+      })
+
+      const momentResults = await Promise.all(
+        persistableMoments.map((entry) =>
+          appendServerTeachingMoment(liveSessionId, {
+            ...entry,
+            clientKey: entry.id,
+          }),
+        ),
+      )
+      if (momentResults.some((result) => !result.ok)) {
+        setMemorySaveState('error')
+        setEndError('Kakshya could not finish saving the teaching sequence. Keep the class open and try again.')
+        return
+      }
+
+      const annotationTargets = Object.entries(annotations)
+        .map(([key, strokes]) => {
+          if (key.startsWith('whiteboard:')) {
+            const boardId = key.slice('whiteboard:'.length)
+            return isServerUuid(boardId)
+              ? { kind: 'whiteboard', boardId, strokes }
+              : null
+          }
+
+          const separator = key.lastIndexOf(':')
+          if (separator < 1) return null
+          const resourceId = key.slice(0, separator)
+          const resourcePage = Number(key.slice(separator + 1) || 1)
+          return isServerUuid(resourceId)
+            ? { kind: 'resource', resourceId, page: resourcePage, strokes }
+            : null
+        })
+        .filter(Boolean)
+
+      const annotationResults = await Promise.all(
+        annotationTargets.map((target) => saveServerAnnotations(liveSessionId, target)),
+      )
+      if (annotationResults.some((result) => !result.ok)) {
+        setMemorySaveState('error')
+        setEndError('Kakshya could not finish saving the annotations. Keep the class open and try again.')
+        return
+      }
+
+      const finalStage = await patchTeachingStage(liveSessionId, {
+        mode,
+        teaching_mode: teachingMode,
+        resource: activeResource
+          ? {
+              id: activeResource.id,
+              name: activeResource.name,
+              kind: activeResource.kind,
+              total: activeResource.total,
+            }
+          : null,
+        page,
+        board:
+          mode === 'whiteboard'
+            ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+            : null,
+        annotations: currentStrokes,
+      })
+      if (!finalStage.ok && !finalStage.ended) {
+        setMemorySaveState('error')
+        setEndError('Kakshya could not save the final teaching position. Keep the class open and try again.')
+        return
+      }
+
+      const ended = await endServerTeachingSession(liveSessionId, {
+        title: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
+      })
+      if (!ended.ok || !ended.memory) {
+        setMemorySaveState('error')
+        setEndError(ended.error || 'Kakshya could not commit this Class Memory. Keep the class open and try again.')
+        return
+      }
+
+      const serverSummary = {
+        ...ended.memory,
+        teacherName: session?.name || 'Teacher',
+        participantCount: participants.length,
+        liveFollowerCount: participants.length,
+        totalStudents: item.students,
+        resourcesUsed: usedIds.size,
+        usedResourceIds: [...usedIds],
+        lastResourceId: completedSession.lastResourceId,
+        lastResourceName: completedSession.lastResourceName,
+        lastPosition: completedSession.lastPosition,
+        resourcePositions: positions,
+      }
+
+      setMemorySaveState('saved')
+      clearClassMemoryDraft(item.id)
+      endLiveRoom(item.id, liveSessionId)
+      endTeachingSession(getAuthSession()?.userId, item.id)
+
+      navigate('/classes/' + item.id + '/live/summary', {
+        replace: true,
+        state: serverSummary,
+      })
+      return
+    }
+
     const savedSession = saveClassSession(completedSession)
     if (!savedSession) {
-      setEndError('Kakshya could not save this class memory on this device. Keep the class open, free some browser storage, and try again.')
+      setEndError('Kakshya could not save this class memory. Keep the class open and try again.')
       return
     }
 
