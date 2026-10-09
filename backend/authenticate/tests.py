@@ -1,7 +1,7 @@
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import User
+from .models import TeachingAccessRequest, User
 
 
 class AuthApiTests(APITestCase):
@@ -49,3 +49,32 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], str(user.id))
         self.assertEqual(response.data["teaching_enabled"], False)
+
+    def test_teaching_access_request_is_server_backed(self):
+        user = User.objects.create_user(
+            username="maya",
+            email="maya@example.com",
+            display_name="Maya Rai",
+            password="Correct-Horse-71!",
+        )
+        self.client.force_authenticate(user)
+
+        response = self.client.post(
+            "/api/auth/teaching-access/",
+            {
+                "teaching_context": "School / college",
+                "subjects": "Mathematics, Physics",
+                "student_count": "35",
+                "phone": "9800000000",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["status"], "requested")
+        self.assertEqual(TeachingAccessRequest.objects.count(), 1)
+
+        current = self.client.get("/api/auth/teaching-access/")
+        self.assertEqual(current.status_code, status.HTTP_200_OK)
+        self.assertEqual(current.data["application"]["subjects"], "Mathematics, Physics")
+
