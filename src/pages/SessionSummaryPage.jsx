@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
+import { getLatestClassMemory, getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 
@@ -24,7 +24,8 @@ function SessionSummaryPage() {
   const navigate = useNavigate()
   const item = resolveClassWorkspace(classId)
   const latestSession = getLatestClassSession(classId)
-  const source = location.state?.classId ? location.state : latestSession || {}
+  const latestMemory = getLatestClassMemory(classId)
+  const source = location.state?.classId ? location.state : latestMemory || latestSession || {}
   const teachingMode = getTeachingMode(source.teachingMode || 'online')
   const memoryId = source.memoryVersion ? source.id : latestSession?.memoryVersion ? latestSession.id : null
 
