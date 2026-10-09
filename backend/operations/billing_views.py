@@ -1,5 +1,6 @@
 import re
 
+from django.db import models
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
