@@ -1,3 +1,5 @@
+import re
+
 from django.db.models import Count, Max, Q, Sum
 from django.utils import timezone
 from rest_framework import status
@@ -84,6 +86,7 @@ def serialize_admin_user(user):
         "is_active": user.is_active,
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
+        "must_change_password": user.must_change_password,
         "teaching_enabled": teaching_enabled(user),
         "date_joined": user.date_joined,
         "last_login": user.last_login,
@@ -275,6 +278,64 @@ class AdminUserDetailView(APIView):
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
 
         changes = {}
+
+        identity_fields_requested = any(
+            field in request.data for field in ("name", "email", "username")
+        )
+        if identity_fields_requested and user.is_staff:
+            return Response(
+                {"detail": "Staff identity fields must be changed through Django administration."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if "name" in request.data:
+            name = str(request.data.get("name", "")).strip()
+            if not name:
+                return Response({"detail": "Name cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            if len(name) > 150:
+                return Response({"detail": "Name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+            if user.display_name != name:
+                changes["name"] = {"from": user.display_name, "to": name}
+                user.display_name = name
+
+        if "email" in request.data:
+            email = str(request.data.get("email", "") or "").strip().lower()
+            if email and User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+                return Response(
+                    {"detail": "Another account already uses this email."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            next_email = email or None
+            if user.email != next_email:
+                changes["email"] = {"from": user.email, "to": next_email}
+                user.email = next_email
+
+        if "username" in request.data:
+            username = re.sub(
+                r"[^a-zA-Z0-9_.-]+",
+                "-",
+                str(request.data.get("username", "")).strip(),
+            ).strip("-_.")[:150]
+            if not username:
+                return Response({"detail": "Username cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            if User.objects.filter(username__iexact=username).exclude(id=user.id).exists():
+                return Response(
+                    {"detail": "Another account already uses this username."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if user.username != username:
+                changes["username"] = {"from": user.username, "to": username}
+                user.username = username
+
+        identity_update_fields = []
+        if "name" in changes:
+            identity_update_fields.append("display_name")
+        if "email" in changes:
+            identity_update_fields.append("email")
+        if "username" in changes:
+            identity_update_fields.append("username")
+        if identity_update_fields:
+            user.save(update_fields=identity_update_fields)
 
         if "teaching_enabled" in request.data:
             enabled = request.data.get("teaching_enabled")
