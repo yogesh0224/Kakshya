@@ -23,6 +23,7 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.data["is_staff"], False)
         self.assertEqual(response.data["is_superuser"], False)
         self.assertEqual(response.data["is_active"], True)
+        self.assertEqual(response.data["must_change_password"], False)
         self.assertEqual(User.objects.count(), 1)
 
         me = self.client.get("/api/auth/me/")
@@ -77,4 +78,36 @@ class AuthApiTests(APITestCase):
         current = self.client.get("/api/auth/teaching-access/")
         self.assertEqual(current.status_code, status.HTTP_200_OK)
         self.assertEqual(current.data["application"]["subjects"], "Mathematics, Physics")
+
+    def test_temporary_password_blocks_product_api_until_changed(self):
+        user = User.objects.create_user(
+            username="managed-student",
+            email=None,
+            display_name="Managed Student",
+            password="Temporary-71!",
+            must_change_password=True,
+        )
+        self.client.force_login(user)
+
+        me = self.client.get("/api/auth/me/")
+        self.assertEqual(me.status_code, status.HTTP_200_OK)
+        self.assertTrue(me.data["must_change_password"])
+
+        blocked = self.client.get("/api/classes/")
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(blocked.json()["code"], "password_change_required")
+
+        changed = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "Temporary-71!",
+                "new_password": "Replacement-Horse-82!",
+            },
+            format="json",
+        )
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        self.assertFalse(changed.data["must_change_password"])
+
+        allowed = self.client.get("/api/classes/")
+        self.assertEqual(allowed.status_code, status.HTTP_200_OK)
 
