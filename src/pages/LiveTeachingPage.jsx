@@ -128,6 +128,12 @@ function libraryToLiveResource(resource) {
   }
 }
 
+function isServerUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
+
 function annotationKey(mode, resourceId, page, boardId = 'board-1') {
   if (mode === 'whiteboard') return 'whiteboard:' + boardId
   if (mode === 'screen') return 'screen'
@@ -1341,7 +1347,12 @@ function LiveTeachingPage() {
             ? previous.resourceId === entry.resourceId && previous.page === entry.page
             : true)
 
-      return same ? current : [...current, entry]
+      if (same) return current
+      const nextEntry = {
+        ...entry,
+        id: 'moment-' + (current.length + 1),
+      }
+      return [...current, nextEntry]
     })
   }, [mode, activeResource?.id, activeResource?.name, activeResource?.kind, page, activeBoardId, activeBoard?.name])
 
@@ -1361,6 +1372,58 @@ function LiveTeachingPage() {
       return [...current.slice(0, -1), { ...last, strokes: currentStrokes }]
     })
   }, [mode, activeResource?.id, page, activeBoardId, currentStrokes])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || !teachingTrace.length) return
+
+    const entry = teachingTrace[teachingTrace.length - 1]
+    if (entry.kind === 'screen') return
+    if (entry.kind === 'resource' && !isServerUuid(entry.resourceId)) return
+    if (entry.kind === 'whiteboard' && !isServerUuid(entry.boardId)) return
+
+    appendServerTeachingMoment(liveSessionId, {
+      ...entry,
+      clientKey: entry.id,
+    }).then((result) => {
+      if (!result.ok) setMemorySaveState('error')
+    })
+  }, [serverBacked, liveSessionId, teachingTrace.length])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || mode === 'screen') return undefined
+    if (mode === 'resource' && !isServerUuid(activeResource?.id)) return undefined
+    if (mode === 'whiteboard' && !isServerUuid(activeBoardId)) return undefined
+
+    const timer = window.setTimeout(() => {
+      saveServerAnnotations(
+        liveSessionId,
+        mode === 'whiteboard'
+          ? {
+              kind: 'whiteboard',
+              boardId: activeBoardId,
+              strokes: currentStrokes,
+            }
+          : {
+              kind: 'resource',
+              resourceId: activeResource.id,
+              page,
+              strokes: currentStrokes,
+            },
+      ).then((result) => {
+        if (!result.ok) setMemorySaveState('error')
+      })
+    }, 320)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    serverBacked,
+    liveSessionId,
+    mode,
+    activeResource?.id,
+    page,
+    activeBoardId,
+    currentStrokes,
+  ])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
