@@ -182,10 +182,10 @@ function LiveTopBar({
           role="status"
           title={
             memorySaveState === 'error'
-              ? 'Kakshya could not save the current teaching progress on this device.'
+              ? 'Kakshya could not save the current teaching progress.'
               : memorySaveState === 'saving'
                 ? 'Saving the current teaching progress.'
-                : 'Current teaching progress is saved on this device.'
+                : 'Current teaching progress is saved.'
           }
           className={
             'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
@@ -1150,7 +1150,7 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!liveSessionId) return undefined
-    setMemorySaveState('saving')
+    if (!serverBacked) setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
       const saved = saveClassMemoryDraft(item.id, {
         liveSessionId,
@@ -1167,7 +1167,7 @@ function LiveTeachingPage() {
         annotationTools: { penColor, highlightColor, penSize, highlightSize },
         teachingTrace,
       })
-      setMemorySaveState(saved ? 'saved' : 'error')
+      if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
 
     return () => window.clearTimeout(timer)
@@ -1207,8 +1207,8 @@ function LiveTeachingPage() {
       annotationTools: { penColor, highlightColor, penSize, highlightSize },
       teachingTrace,
     })
-    setMemorySaveState(saved ? 'saved' : 'error')
-  }, [elapsed, teachingMode])
+    if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
+  }, [elapsed, teachingMode, serverBacked])
 
   useEffect(() => {
     if (classroomTeaching) {
@@ -1387,6 +1387,48 @@ function LiveTeachingPage() {
 
     return () => window.clearTimeout(timer)
   }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId) return undefined
+
+    setMemorySaveState('saving')
+    const timer = window.setTimeout(async () => {
+      const result = await patchTeachingStage(liveSessionId, {
+        mode,
+        teaching_mode: teachingMode,
+        resource: activeResource
+          ? {
+              id: activeResource.id,
+              name: activeResource.name,
+              kind: activeResource.kind,
+              total: activeResource.total,
+            }
+          : null,
+        page,
+        board:
+          mode === 'whiteboard'
+            ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+            : null,
+        annotations: currentStrokes,
+      })
+      setMemorySaveState(result.ok ? 'saved' : 'error')
+    }, 220)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    serverBacked,
+    liveSessionId,
+    teachingMode,
+    mode,
+    activeResource?.id,
+    activeResource?.name,
+    activeResource?.kind,
+    activeResource?.total,
+    page,
+    activeBoardId,
+    activeBoard?.name,
+    currentStrokes,
+  ])
 
   function addStroke(stroke) {
     setAnnotations((current) => ({
