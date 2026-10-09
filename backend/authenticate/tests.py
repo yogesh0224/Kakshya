@@ -20,6 +20,9 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.data["email"], "aarav@example.com")
         self.assertEqual(response.data["name"], "Aarav Shrestha")
         self.assertEqual(response.data["teaching_enabled"], False)
+        self.assertEqual(response.data["is_staff"], False)
+        self.assertEqual(response.data["is_superuser"], False)
+        self.assertEqual(response.data["is_active"], True)
         self.assertEqual(User.objects.count(), 1)
 
         me = self.client.get("/api/auth/me/")
