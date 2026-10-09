@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 
 from authenticate.models import TeachingEntitlement, User
 
-from .models import Institution, InstitutionMembership
+from .models import Institution, InstitutionMembership, Subscription
 from .services import record_admin_action
 from .views import admin_user_queryset, serialize_admin_user
 
@@ -95,6 +95,37 @@ class AdminManagedAccountCreateView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        institution = None
+        if institution_id:
+            if account_mode != "teacher":
+                return Response(
+                    {"detail": "Only teacher accounts can be attached to an institution."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            institution = Institution.objects.filter(id=institution_id, active=True).first()
+            if not institution:
+                return Response(
+                    {"detail": "Choose an active institution."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            active_subscription = (
+                institution.subscriptions.filter(
+                    status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
+                )
+                .order_by("-updated_at")
+                .first()
+            )
+            if active_subscription:
+                active_teachers = institution.memberships.filter(
+                    role=InstitutionMembership.Role.TEACHER,
+                    active=True,
+                ).count()
+                if active_teachers >= active_subscription.teacher_seats:
+                    return Response(
+                        {"detail": "This institution has reached its active teacher seat limit."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
         username = unique_username(requested_username, name=name, email=email)
         if requested_username and username.lower() != normalize_username(requested_username).lower():
             if User.objects.filter(username__iexact=normalize_username(requested_username)).exists():
@@ -137,15 +168,7 @@ class AdminManagedAccountCreateView(APIView):
                 },
             )
 
-        institution = None
-        if institution_id:
-            institution = Institution.objects.filter(id=institution_id, active=True).first()
-            if not institution:
-                transaction.set_rollback(True)
-                return Response(
-                    {"detail": "Choose an active institution."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+        if institution:
             InstitutionMembership.objects.create(
                 institution=institution,
                 user=user,
