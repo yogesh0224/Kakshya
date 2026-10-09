@@ -5,6 +5,7 @@ from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.middleware.csrf import get_token
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import status
@@ -12,7 +13,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import TeachingEntitlement, User
+from .models import TeachingAccessRequest, TeachingEntitlement, User
 
 
 def serialize_user(user):
@@ -29,6 +30,41 @@ def serialize_user(user):
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
         "is_active": user.is_active,
+    }
+
+
+def serialize_teaching_access(user):
+    request_record = TeachingAccessRequest.objects.filter(user=user).first()
+    entitlement_enabled = TeachingEntitlement.objects.filter(user=user, enabled=True).exists()
+
+    if entitlement_enabled:
+        status_value = "approved"
+    elif request_record and request_record.status == TeachingAccessRequest.Status.APPROVED:
+        status_value = "suspended"
+    elif request_record and request_record.status == TeachingAccessRequest.Status.PENDING:
+        status_value = "requested"
+    elif request_record and request_record.status == TeachingAccessRequest.Status.DECLINED:
+        status_value = "declined"
+    else:
+        status_value = "none"
+
+    return {
+        "status": status_value,
+        "teaching_enabled": entitlement_enabled,
+        "request_id": str(request_record.id) if request_record else None,
+        "requested_at": request_record.requested_at if request_record else None,
+        "resolved_at": request_record.resolved_at if request_record else None,
+        "application": (
+            {
+                "teaching_context": request_record.teaching_context,
+                "subjects": request_record.subjects,
+                "student_count": request_record.student_count,
+                "phone": request_record.phone,
+                "note": request_record.note,
+            }
+            if request_record
+            else None
+        ),
     }
 
 
@@ -125,6 +161,63 @@ class LoginView(APIView):
 
         login(request, user)
         return Response(serialize_user(user))
+
+
+class TeachingAccessView(APIView):
+    def get(self, request):
+        return Response(serialize_teaching_access(request.user))
+
+    def post(self, request):
+        if TeachingEntitlement.objects.filter(user=request.user, enabled=True).exists():
+            return Response(serialize_teaching_access(request.user))
+
+        current = TeachingAccessRequest.objects.filter(user=request.user).first()
+        if current and current.status == TeachingAccessRequest.Status.APPROVED:
+            return Response(
+                {"detail": "Teaching access is currently paused. Contact Kakshya support to reactivate it."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        teaching_context = str(request.data.get("teaching_context", "")).strip()
+        subjects = str(request.data.get("subjects", "")).strip()
+        student_count = str(request.data.get("student_count", "")).strip()
+        phone = str(request.data.get("phone", "")).strip()
+        note = str(request.data.get("note", "")).strip()
+
+        if not teaching_context or not subjects:
+            return Response(
+                {"detail": "Teaching context and subjects are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        limits = {
+            "teaching_context": (teaching_context, 120),
+            "subjects": (subjects, 500),
+            "student_count": (student_count, 120),
+            "phone": (phone, 80),
+        }
+        for field_name, (value, max_length) in limits.items():
+            if len(value) > max_length:
+                return Response(
+                    {"detail": f"{field_name.replace('_', ' ').title()} is too long."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+        record, _ = TeachingAccessRequest.objects.update_or_create(
+            user=request.user,
+            defaults={
+                "teaching_context": teaching_context,
+                "subjects": subjects,
+                "student_count": student_count,
+                "phone": phone,
+                "note": note,
+                "status": TeachingAccessRequest.Status.PENDING,
+                "requested_at": timezone.now(),
+                "resolved_at": None,
+                "resolved_by": None,
+            },
+        )
+        return Response(serialize_teaching_access(request.user), status=status.HTTP_201_CREATED)
 
 
 class LogoutView(APIView):
