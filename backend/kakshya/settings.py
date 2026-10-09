@@ -59,17 +59,27 @@ TEMPLATES = [
 WSGI_APPLICATION = "kakshya.wsgi.application"
 ASGI_APPLICATION = "kakshya.asgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.environ.get("POSTGRES_DB", "kakshya"),
-        "USER": os.environ.get("POSTGRES_USER", "kakshya"),
-        "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "kakshya"),
-        "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
-        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        "CONN_MAX_AGE": 60,
+DATABASE_BACKEND = os.environ.get("KAKSHYA_DATABASE_BACKEND", "postgresql").lower()
+
+if DATABASE_BACKEND == "sqlite":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / os.environ.get("KAKSHYA_SQLITE_NAME", "db.sqlite3"),
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("POSTGRES_DB", "kakshya"),
+            "USER": os.environ.get("POSTGRES_USER", "kakshya"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "kakshya"),
+            "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            "CONN_MAX_AGE": 60,
+        }
+    }
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
