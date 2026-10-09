@@ -41,6 +41,9 @@ export function normalizeServerResource(payload) {
   const type = typeFromKind(payload.kind)
   const visibility = payload.visibility || 'class-visible'
   const sourceUrl = payload.source_url || ''
+  const assetId = payload.asset_id ? String(payload.asset_id) : ''
+  const downloadUrl = payload.download_url || ''
+  const sizeBytes = Number(payload.size_bytes || 0)
   const typeLabel =
     type === 'slides'
       ? 'PPTX'
@@ -57,8 +60,19 @@ export function normalizeServerResource(payload) {
     kind: payload.kind || kindFromResource({ type }),
     type,
     typeLabel,
-    size: type === 'link' ? 'External' : 'Server resource',
-    meta: type === 'link' ? 'Reference link' : typeLabel,
+    size:
+      type === 'link'
+        ? 'External'
+        : sizeBytes >= 1024 * 1024
+          ? (sizeBytes / (1024 * 1024)).toFixed(1) + ' MB'
+          : Math.max(Math.round(sizeBytes / 1024), 1) + ' KB',
+    sizeBytes,
+    meta:
+      type === 'link'
+        ? 'Reference link'
+        : (sizeBytes >= 1024 * 1024
+            ? (sizeBytes / (1024 * 1024)).toFixed(1) + ' MB'
+            : Math.max(Math.round(sizeBytes / 1024), 1) + ' KB') + ' · ' + typeLabel,
     subject: 'Class resource',
     lastUsed: 'Not presented yet',
     usedInLive: false,
@@ -74,9 +88,14 @@ export function normalizeServerResource(payload) {
         ? 'present-only'
         : visibility === 'teacher-private'
           ? 'teacher-private'
-          : 'class-visible',
+          : downloadUrl && type !== 'link'
+            ? 'downloadable'
+            : 'class-visible',
     sourceUrl,
     source_url: sourceUrl,
+    assetId,
+    asset_id: assetId,
+    downloadUrl,
     detail: sourceUrl || '',
     storageKey: payload.storage_key || '',
     storage_key: payload.storage_key || '',
@@ -139,17 +158,17 @@ export async function createClassResource(classId, resource, visibility = 'class
 
   const kind = kindFromResource(resource)
   const sourceUrl = linkUrl(resource)
-  const storageKey = resource.storageKey || resource.storage_key || ''
+  const assetId = resource.assetId || resource.asset_id || ''
 
   if (kind === 'link' && !sourceUrl) {
     return { ok: false, error: 'This link does not have a valid URL.' }
   }
 
-  if (kind !== 'link' && !storageKey) {
+  if (kind !== 'link' && !assetId) {
     return {
       ok: false,
       storageRequired: true,
-      error: 'File sharing is not server-backed yet. Add object storage before sharing uploaded files across browsers.',
+      error: 'Upload this file to My Library before sharing it with a server-backed class.',
     }
   }
 
@@ -163,7 +182,7 @@ export async function createClassResource(classId, resource, visibility = 'class
           name: resource.name || 'Untitled resource',
           kind,
           visibility,
-          storage_key: storageKey,
+          asset_id: assetId || null,
           source_url: sourceUrl,
         },
       },
