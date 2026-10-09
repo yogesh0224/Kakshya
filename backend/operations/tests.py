@@ -5,6 +5,8 @@ from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership
 from teaching.models import TeachingSession
 
+from .models import AdminAuditEvent, SupportCase
+
 
 class AdminOperationsApiTests(APITestCase):
     def setUp(self):
@@ -139,4 +141,122 @@ class AdminOperationsApiTests(APITestCase):
         teaching_request.refresh_from_db()
         self.assertEqual(teaching_request.status, TeachingAccessRequest.Status.APPROVED)
         self.assertEqual(teaching_request.resolved_by_id, self.admin.id)
+
+    def test_user_can_open_support_case_and_only_read_own_cases(self):
+        self.client.force_authenticate(self.student)
+
+        created = self.client.post(
+            "/api/support/cases/",
+            {
+                "category": "classroom",
+                "subject": "Cannot open class material",
+                "message": "The resource page returns an error.",
+                "classroom_id": str(self.classroom.id),
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(created.data["status"], SupportCase.Status.OPEN)
+        self.assertEqual(created.data["classroom"]["id"], str(self.classroom.id))
+
+        SupportCase.objects.create(
+            created_by=self.teacher,
+            category=SupportCase.Category.TEACHING,
+            subject="Teacher-only case",
+            message="Private teacher support request.",
+        )
+
+        own = self.client.get("/api/support/cases/")
+        self.assertEqual(own.status_code, status.HTTP_200_OK)
+        self.assertEqual(own.data["count"], 1)
+        self.assertEqual(own.data["results"][0]["subject"], "Cannot open class material")
+
+    def test_user_cannot_attach_unrelated_classroom_to_support_case(self):
+        outsider = User.objects.create_user(
+            username="outsider",
+            email="outsider@example.com",
+            display_name="Outside User",
+            password="Correct-Horse-71!",
+        )
+        self.client.force_authenticate(outsider)
+
+        response = self.client.post(
+            "/api/support/cases/",
+            {
+                "category": "classroom",
+                "subject": "Unrelated class",
+                "message": "Trying to attach a class I do not belong to.",
+                "classroom_id": str(self.classroom.id),
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(SupportCase.objects.filter(created_by=outsider).count(), 0)
+
+    def test_staff_support_resolution_requires_note_and_writes_audit_event(self):
+        support_case = SupportCase.objects.create(
+            created_by=self.student,
+            classroom=self.classroom,
+            category=SupportCase.Category.CLASSROOM,
+            subject="Cannot open class material",
+            message="The resource page returns an error.",
+        )
+        self.client.force_authenticate(self.admin)
+
+        missing_note = self.client.patch(
+            f"/api/admin/support-cases/{support_case.id}/",
+            {"status": "resolved"},
+            format="json",
+        )
+        self.assertEqual(missing_note.status_code, status.HTTP_400_BAD_REQUEST)
+
+        in_progress = self.client.patch(
+            f"/api/admin/support-cases/{support_case.id}/",
+            {"status": "in_progress"},
+            format="json",
+        )
+        self.assertEqual(in_progress.status_code, status.HTTP_200_OK)
+        self.assertEqual(in_progress.data["assigned_to"]["id"], str(self.admin.id))
+
+        resolved = self.client.patch(
+            f"/api/admin/support-cases/{support_case.id}/",
+            {
+                "status": "resolved",
+                "resolution_note": "Resource access was restored.",
+            },
+            format="json",
+        )
+        self.assertEqual(resolved.status_code, status.HTTP_200_OK)
+        self.assertEqual(resolved.data["status"], SupportCase.Status.RESOLVED)
+        self.assertEqual(resolved.data["resolution_note"], "Resource access was restored.")
+
+        support_case.refresh_from_db()
+        self.assertIsNotNone(support_case.resolved_at)
+        self.assertEqual(
+            AdminAuditEvent.objects.filter(
+                action="support_case.updated",
+                target_id=str(support_case.id),
+            ).count(),
+            2,
+        )
+
+    def test_sensitive_admin_access_changes_are_audited(self):
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.patch(
+            f"/api/admin/users/{self.teacher.id}/",
+            {"teaching_enabled": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        event = AdminAuditEvent.objects.get(action="user.access.updated")
+        self.assertEqual(event.actor_id, self.admin.id)
+        self.assertEqual(event.target_id, str(self.teacher.id))
+        self.assertEqual(event.metadata["changes"]["teaching_enabled"]["to"], True)
+
+        audit = self.client.get("/api/admin/audit/?q=Teacher")
+        self.assertEqual(audit.status_code, status.HTTP_200_OK)
+        self.assertEqual(audit.data["count"], 1)
+        self.assertEqual(audit.data["results"][0]["actor"]["email"], self.admin.email)
 
