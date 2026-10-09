@@ -17,7 +17,7 @@ import {
   requestPasswordReset,
   resetPassword,
 } from '../lib/localAuth'
-import { loginWithKakshya, registerWithKakshya } from '../lib/authenticateApi'
+import { changeKakshyaPassword, loginWithKakshya, registerWithKakshya } from '../lib/authenticateApi'
 
 function Field({
   label,
@@ -299,6 +299,96 @@ export function AccountRegisterPage() {
     </AuthShell>
   )
 }
+
+export function ManagedPasswordChangePage() {
+  const navigate = useNavigate()
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+
+    if (password.length < 8) {
+      setError('Use at least 8 characters for your new password.')
+      return
+    }
+    if (password !== confirm) {
+      setError('Passwords do not match.')
+      return
+    }
+    if (currentPassword === password) {
+      setError('Choose a new password instead of reusing the temporary password.')
+      return
+    }
+
+    setBusy(true)
+    const result = await changeKakshyaPassword({
+      currentPassword,
+      newPassword: password,
+    })
+    setBusy(false)
+
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+
+    navigate('/app', { replace: true })
+  }
+
+  return (
+    <AuthShell
+      title="Replace your temporary password"
+      subtitle="An administrator created or reset this account. Choose your own password before continuing."
+      backTo={null}
+    >
+      <div className="mb-5 rounded-[10px] border border-brand/20 bg-brand-soft/45 px-3.5 py-3 text-[12.5px] leading-5 text-[#42516A]">
+        For security, the temporary password only unlocks this password-change step. Other Kakshya actions remain blocked until you replace it.
+      </div>
+
+      <form onSubmit={submit} className="space-y-5">
+        <Field
+          label="Temporary password"
+          icon={KeyRound}
+          type="password"
+          value={currentPassword}
+          onChange={setCurrentPassword}
+          autoComplete="current-password"
+          placeholder="Enter the temporary password"
+        />
+        <Field
+          label="New password"
+          icon={KeyRound}
+          type="password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="new-password"
+          placeholder="Create your password"
+          helper="Use at least 8 characters."
+        />
+        <Field
+          label="Confirm new password"
+          icon={ShieldCheck}
+          type="password"
+          value={confirm}
+          onChange={setConfirm}
+          autoComplete="new-password"
+          placeholder="Confirm your password"
+        />
+
+        <ErrorMessage>{error}</ErrorMessage>
+        <PrimaryButton disabled={busy || !currentPassword || !password || !confirm}>
+          {busy ? 'Updating password…' : 'Set my password'}
+        </PrimaryButton>
+      </form>
+    </AuthShell>
+  )
+}
+
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
