@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
+import { getLiveRoomState, publishLiveRoomState } from './localLiveRoom'
 import {
   replaceServerClassMemories,
   upsertServerClassMemory,
@@ -210,6 +211,29 @@ export async function fetchActiveTeachingSession(classId) {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
 }
+export async function hydrateActiveLiveRoom(classId) {
+  const result = await fetchActiveTeachingSession(classId)
+  if (result.ok && result.session) {
+    const state = liveRoomStateFromServerSession(result.session)
+    publishLiveRoomState(classId, state)
+    return { ...result, state }
+  }
+
+  if (result.notFound) {
+    const current = getLiveRoomState(classId)
+    if (current?.serverBacked && current.status === 'live') {
+      const ended = publishLiveRoomState(classId, {
+        liveSessionId: current.liveSessionId || '',
+        status: 'ended',
+        serverBacked: true,
+      })
+      return { ...result, state: ended }
+    }
+  }
+
+  return result
+}
+
 
 export async function patchTeachingStage(sessionId, currentStage) {
   try {
