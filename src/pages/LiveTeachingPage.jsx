@@ -1247,6 +1247,7 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!liveSessionId) return undefined
+    if (serverBacked && !serverHydrated) return undefined
     if (!serverBacked) setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
       const saved = saveClassMemoryDraft(item.id, {
@@ -1289,6 +1290,7 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
+    if (serverBacked && !serverHydrated) return
     const saved = saveClassMemoryDraft(item.id, {
       liveSessionId,
       teachingMode,
@@ -1400,6 +1402,7 @@ function LiveTeachingPage() {
       )
 
   useEffect(() => {
+    if (serverBacked && !serverHydrated) return
     if (mode === 'resource' && !activeResource) return
 
     const entry =
@@ -1467,7 +1470,7 @@ function LiveTeachingPage() {
   }, [mode, activeResource?.id, page, activeBoardId, currentStrokes])
 
   useEffect(() => {
-    if (!serverBacked || !liveSessionId || !teachingTrace.length) return
+    if (!serverBacked || !liveSessionId || !serverHydrated || !teachingTrace.length) return
 
     const entry = teachingTrace[teachingTrace.length - 1]
     if (entry.kind === 'screen') return
@@ -1483,7 +1486,7 @@ function LiveTeachingPage() {
   }, [serverBacked, liveSessionId, teachingTrace.length])
 
   useEffect(() => {
-    if (!serverBacked || !liveSessionId || mode === 'screen') return undefined
+    if (!serverBacked || !liveSessionId || !serverHydrated || mode === 'screen') return undefined
     if (mode === 'resource' && !isServerUuid(activeResource?.id)) return undefined
     if (mode === 'whiteboard' && !isServerUuid(activeBoardId)) return undefined
 
@@ -1519,6 +1522,7 @@ function LiveTeachingPage() {
   ])
 
   useEffect(() => {
+    if (serverBacked && !serverHydrated) return undefined
     const timer = window.setTimeout(() => {
       publishLiveRoomState(item.id, {
         liveSessionId,
@@ -1545,7 +1549,7 @@ function LiveTeachingPage() {
   }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
 
   useEffect(() => {
-    if (!serverBacked || !liveSessionId) return undefined
+    if (!serverBacked || !liveSessionId || !serverHydrated) return undefined
 
     setMemorySaveState('saving')
     const timer = window.setTimeout(async () => {
