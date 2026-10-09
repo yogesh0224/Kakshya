@@ -317,13 +317,33 @@ class ResourceListCreateView(APIView):
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
-        resource = serializer.save(classroom=classroom, uploaded_by=request.user)
+
+        asset = serializer.validated_data.get("asset")
+        existing = (
+            classroom.resources.filter(asset=asset).select_related("asset").first()
+            if asset
+            else None
+        )
+        if existing:
+            serializer = ResourceSerializer(
+                existing,
+                data=request.data,
+                partial=True,
+                context={"request": request},
+            )
+            serializer.is_valid(raise_exception=True)
+            resource = serializer.save()
+            response_status = status.HTTP_200_OK
+        else:
+            resource = serializer.save(classroom=classroom, uploaded_by=request.user)
+            response_status = status.HTTP_201_CREATED
+
         return Response(
             ResourceSerializer(
                 resource,
                 context={"request": request},
             ).data,
-            status=status.HTTP_201_CREATED,
+            status=response_status,
         )
 
 
