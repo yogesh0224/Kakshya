@@ -6,6 +6,7 @@ import {
   FileText,
   FolderOpen,
   GraduationCap,
+  HelpCircle,
   Home,
   LogOut,
   Plus,
@@ -261,6 +262,14 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
                 >
                   <GraduationCap size={15.5} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setAccountOpen(false)}
+                  className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                >
+                  <HelpCircle size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                  Help & support
                 </Link>
                 {session?.isStaff ? (
                   <Link
