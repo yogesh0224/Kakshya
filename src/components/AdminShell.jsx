@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ClipboardList,
+  CreditCard,
   GraduationCap,
   History,
   LayoutDashboard,
@@ -21,6 +22,7 @@ const navItems = [
   { label: 'Teaching requests', to: '/admin/teaching', icon: GraduationCap },
   { label: 'Support cases', to: '/admin/support', icon: ClipboardList },
   { label: 'Accounts', to: '/admin/users', icon: UsersRound },
+  { label: 'Plans & institutions', to: '/admin/subscriptions', icon: CreditCard },
   { label: 'Classes', to: '/admin/classes', icon: School },
   { label: 'Audit log', to: '/admin/audit', icon: History },
 ]
