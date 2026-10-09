@@ -74,7 +74,7 @@ jobs:
         run: python backend/manage.py migrate --noinput
 
       - name: Run backend tests
-        run: python backend/manage.py test authenticate classrooms teaching
+        run: python backend/manage.py test authenticate classrooms teaching operations
 
       - name: SQLite local-development smoke check
         run: |
