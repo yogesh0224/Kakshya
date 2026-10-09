@@ -36,6 +36,7 @@ import {
   AccountLoginPage,
   AccountRegisterPage,
   ForgotPasswordPage,
+  ManagedPasswordChangePage,
   ResetPasswordPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
@@ -60,6 +61,10 @@ function RequireAuth({ children }) {
 
   if (!session) {
     return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search }} />
+  }
+
+  if (session.mustChangePassword && location.pathname !== '/auth/change-password') {
+    return <Navigate to="/auth/change-password" replace />
   }
 
   return children
@@ -155,6 +160,7 @@ function AppRoutes() {
         <Route path="/auth/student/login" element={<Navigate to="/auth/login" replace />} />
         <Route path="/auth/forgot-password" element={<PublicAuthRoute><ForgotPasswordPage /></PublicAuthRoute>} />
         <Route path="/auth/reset-password" element={<PublicAuthRoute><ResetPasswordPage /></PublicAuthRoute>} />
+        <Route path="/auth/change-password" element={<RequireAuth><ManagedPasswordChangePage /></RequireAuth>} />
 
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
