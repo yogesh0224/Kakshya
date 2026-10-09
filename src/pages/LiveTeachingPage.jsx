@@ -1302,9 +1302,11 @@ function LiveTeachingPage() {
   const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
   const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
   const currentStrokes = annotations[currentAnnotationKey] || []
-  const availableLibraryResources = libraryResources.filter(
-    (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
-  )
+  const availableLibraryResources = serverBacked
+    ? []
+    : libraryResources.filter(
+        (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
+      )
 
   useEffect(() => {
     if (mode === 'resource' && !activeResource) return
@@ -1590,11 +1592,32 @@ function LiveTeachingPage() {
     setMode('whiteboard')
   }
 
-  function addWhiteboard() {
+  async function addWhiteboard() {
     const number = boards.length + 1
+    const name = 'Whiteboard ' + number
+
+    if (serverBacked && liveSessionId) {
+      const result = await createServerWhiteboard(liveSessionId, {
+        name,
+        clientKey: 'board-' + number,
+      })
+      if (!result.ok || !result.whiteboard) {
+        setMemorySaveState('error')
+        return
+      }
+
+      const board = result.whiteboard
+      setBoards((current) =>
+        current.some((item) => item.id === board.id) ? current : [...current, board],
+      )
+      setActiveBoardId(board.id)
+      setMode('whiteboard')
+      return
+    }
+
     const board = {
       id: 'board-' + Date.now(),
-      name: 'Whiteboard ' + number,
+      name,
     }
     setBoards((current) => [...current, board])
     setActiveBoardId(board.id)
