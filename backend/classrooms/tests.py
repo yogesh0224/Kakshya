@@ -251,3 +251,20 @@ class ClassroomApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("source_url", response.data)
+
+    def test_file_resource_requires_persisted_storage(self):
+        classroom = self.create_classroom()
+        self.client.force_login(self.teacher)
+
+        response = self.client.post(
+            f"/api/classes/{classroom.id}/resources/",
+            {
+                "name": "Local only.pdf",
+                "kind": Resource.Kind.PDF,
+                "visibility": Resource.Visibility.CLASS_VISIBLE,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("storage_key", response.data)
