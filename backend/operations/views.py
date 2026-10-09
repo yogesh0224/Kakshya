@@ -11,7 +11,7 @@ from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import ClassMemory, TeachingSession
 
-from .models import AdminAuditEvent, SupportCase
+from .models import AdminAuditEvent, Institution, Subscription, SupportCase
 from .services import record_admin_action
 from .support_views import serialize_support_case
 
@@ -210,6 +210,10 @@ class AdminOverviewView(APIView):
                         status=SupportCase.Status.RESOLVED
                     ).count(),
                     "audit_events": AdminAuditEvent.objects.count(),
+                    "institutions": Institution.objects.count(),
+                    "active_subscriptions": Subscription.objects.filter(
+                        status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
+                    ).count(),
                     "classrooms": Classroom.objects.count(),
                     "active_studentships": ClassMembership.objects.filter(
                         role=ClassMembership.Role.STUDENT,
