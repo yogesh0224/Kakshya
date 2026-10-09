@@ -1,4 +1,5 @@
-import { requestKakshya } from './authenticateApi'
+import { hydrateAuthentication, requestKakshya } from './authenticateApi'
+import { getAuthSession } from './localAuth'
 import { cacheServerTeachingAccess } from './localTeachingAccess'
 
 function accessError(payload, fallback) {
@@ -22,6 +23,12 @@ function normalizeServerTeachingAccess(payload) {
 async function persistAccessPayload(payload) {
   const access = normalizeServerTeachingAccess(payload)
   cacheServerTeachingAccess(access)
+
+  const session = getAuthSession()
+  if (session?.authSource === 'django' && session.teachingEnabled !== access.teachingEnabled) {
+    await hydrateAuthentication()
+  }
+
   return access
 }
 
