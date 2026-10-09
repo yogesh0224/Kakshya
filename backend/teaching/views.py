@@ -172,6 +172,13 @@ class WhiteboardListCreateView(APIView):
 
 
 class TeachingMomentCreateView(APIView):
+    def get(self, request, session_id):
+        session, denied = member_session_or_403(request, session_id)
+        if denied:
+            return denied
+        moments = session.moments.order_by("sequence")
+        return Response(TeachingMomentSerializer(moments, many=True).data)
+
     def post(self, request, session_id):
         session, denied = teacher_session_or_403(request, session_id)
         if denied:
