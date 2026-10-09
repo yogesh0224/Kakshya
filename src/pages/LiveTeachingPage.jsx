@@ -47,6 +47,14 @@ import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolve
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
+import {
+  appendServerTeachingMoment,
+  createServerWhiteboard,
+  endServerTeachingSession,
+  fetchSessionWhiteboards,
+  patchTeachingStage,
+  saveServerAnnotations,
+} from '../lib/teachingApi'
 
 const participantSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
@@ -1021,6 +1029,7 @@ function LiveTeachingPage() {
   const location = useLocation()
   const session = getAuthSession()
   const item = resolveClassWorkspace(classId)
+  const serverBacked = Boolean(item.serverBacked)
   const teachingAccess = getTeachingAccess(session?.userId)
   const liveSessionId = location.state?.liveSessionId || teachingAccess.activeSession?.id || ''
   const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
