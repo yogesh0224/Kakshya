@@ -11,3 +11,5 @@ backend/.coverage
 backend/htmlcov/
 .DS_Store
 backend/media/
+backend/db.sqlite3
+backend/*.sqlite3
