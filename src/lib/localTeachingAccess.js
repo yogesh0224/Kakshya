@@ -349,7 +349,12 @@ export function setTeachingSubscriptionStatus(userId, status) {
   return { ok: true, access }
 }
 
-export function recordTeachingSessionStarted(userId, classId, teachingMode = 'online') {
+export function recordTeachingSessionStarted(
+  userId,
+  classId,
+  teachingMode = 'online',
+  serverSession = null,
+) {
   const current = readStore()
   const stored = current.find((item) => item.userId === userId)
   const existing = serverTeachingAccess(userId, stored) || stored
@@ -358,13 +363,22 @@ export function recordTeachingSessionStarted(userId, classId, teachingMode = 'on
   }
 
   const now = new Date()
-  const activeSession = {
-    id: 'live-' + classId + '-' + now.getTime(),
-    classId,
-    teachingMode: normalizeTeachingMode(teachingMode),
-    startedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
-  }
+  const activeSession = serverSession?.id
+    ? {
+        id: String(serverSession.id),
+        classId,
+        teachingMode: normalizeTeachingMode(serverSession.teachingMode || teachingMode),
+        startedAt: serverSession.startedAt || now.toISOString(),
+        expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
+        serverBacked: true,
+      }
+    : {
+        id: 'live-' + classId + '-' + now.getTime(),
+        classId,
+        teachingMode: normalizeTeachingMode(teachingMode),
+        startedAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
+      }
 
   const access = {
     ...existing,
