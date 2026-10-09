@@ -419,12 +419,25 @@ class AdminUserDetailView(APIView):
                 changes["is_active"] = {"from": before_active, "to": is_active}
 
         if changes:
+            changed_keys = set(changes)
+            identity_keys = {"name", "email", "username"}
+            access_keys = {"teaching_enabled", "is_active"}
+            if changed_keys <= identity_keys:
+                action = "user.identity.updated"
+                summary = f"Updated identity for {user.display_name or user.email or user.username}."
+            elif changed_keys <= access_keys:
+                action = "user.access.updated"
+                summary = f"Updated access for {user.display_name or user.email or user.username}."
+            else:
+                action = "user.updated"
+                summary = f"Updated account {user.display_name or user.email or user.username}."
+
             record_admin_action(
                 actor=request.user,
-                action="user.access.updated",
+                action=action,
                 target_type="user",
                 target_id=user.id,
-                summary=f"Updated access for {user.display_name or user.email}.",
+                summary=summary,
                 metadata={"changes": changes},
             )
 
