@@ -284,6 +284,12 @@ class AdminUserListView(APIView):
 class AdminUserDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    def get(self, request, user_id):
+        user = admin_user_queryset().filter(id=user_id).first()
+        if not user:
+            return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(serialize_admin_user(user))
+
     def patch(self, request, user_id):
         user = admin_user_queryset().filter(id=user_id).first()
         if not user:
