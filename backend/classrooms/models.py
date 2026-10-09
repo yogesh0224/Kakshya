@@ -174,4 +174,11 @@ class Resource(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["classroom", "asset"],
+                condition=models.Q(asset__isnull=False),
+                name="uniq_classroom_resource_asset",
+            ),
+        ]
         ordering = ["created_at"]
