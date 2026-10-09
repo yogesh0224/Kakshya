@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import AdminAuditEvent, SupportCase
+from .models import AdminAuditEvent, Institution, InstitutionMembership, Subscription, SupportCase
 
 
 @admin.register(SupportCase)
@@ -25,3 +25,24 @@ class AdminAuditEventAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+@admin.register(Institution)
+class InstitutionAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "contact_email", "active", "created_at")
+    list_filter = ("active",)
+    search_fields = ("name", "code", "contact_email")
+
+
+@admin.register(InstitutionMembership)
+class InstitutionMembershipAdmin(admin.ModelAdmin):
+    list_display = ("institution", "user", "role", "active", "joined_at")
+    list_filter = ("role", "active")
+    search_fields = ("institution__name", "user__display_name", "user__email", "user__username")
+
+
+@admin.register(Subscription)
+class SubscriptionAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "plan", "status", "teacher_seats", "starts_at", "ends_at", "managed_by")
+    list_filter = ("plan", "status")
+    search_fields = ("user__display_name", "user__email", "institution__name", "institution__code")
+
