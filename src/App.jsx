@@ -28,6 +28,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import AdminOverviewPage from './pages/AdminOverviewPage'
 import AdminUsersPage from './pages/AdminUsersPage'
 import AdminClassesPage from './pages/AdminClassesPage'
+import AdminTeachingRequestsPage from './pages/AdminTeachingRequestsPage'
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -158,6 +159,7 @@ function AppRoutes() {
         <Route path="/" element={<PublicLandingPage />} />
         <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
         <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
         <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
 
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
