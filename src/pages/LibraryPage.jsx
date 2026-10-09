@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Clock3,
   FileImage,
@@ -21,6 +21,7 @@ import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource } from '../lib/classResourcesApi'
+import { fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
 
 const filters = [
   ['all', 'All'],
@@ -261,7 +262,32 @@ function LibraryPage() {
   const [linkTitle, setLinkTitle] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
   const [shareError, setShareError] = useState('')
+  const [libraryError, setLibraryError] = useState('')
+  const [uploading, setUploading] = useState(false)
   const [sharingKey, setSharingKey] = useState('')
+
+  useEffect(() => {
+    if (session?.authSource !== 'django') return undefined
+
+    let active = true
+    fetchLibraryAssets().then((result) => {
+      if (!active) return
+      if (!result.ok) {
+        setLibraryError(result.error)
+        return
+      }
+
+      setLibraryError('')
+      setResources((current) => {
+        const localLinks = current.filter((item) => !item.serverAsset && item.type === 'link')
+        return [...result.assets, ...localLinks]
+      })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [session?.authSource, session?.userId])
 
   const teachingClasses = useMemo(
     () =>
@@ -294,9 +320,30 @@ function LibraryPage() {
       .sort((a, b) => recentUseRank(a) - recentUseRank(b))
   }, [resources, query, filter])
 
-  function handleUpload(event) {
+  async function handleUpload(event) {
     const file = event.target.files?.[0]
     if (!file) return
+
+    if (session?.authSource === 'django') {
+      setLibraryError('')
+      setUploading(true)
+      const result = await uploadLibraryAsset(file)
+      setUploading(false)
+      event.target.value = ''
+
+      if (!result.ok) {
+        setLibraryError(result.error || 'Could not upload this resource.')
+        return
+      }
+
+      setResources((current) => [
+        result.asset,
+        ...current.filter((item) => item.id !== result.asset.id),
+      ])
+      setShareId(result.asset.id)
+      setFilter('all')
+      return
+    }
 
     const extension = file.name.split('.').pop()?.toLowerCase()
     const type = ['ppt', 'pptx'].includes(extension)
@@ -385,7 +432,12 @@ function LibraryPage() {
           ? { ...item, classes: [...item.classes, classItem.title] }
           : item,
       )
-      saveLibraryResources(next, session?.userId)
+      if (!resource.serverAsset) {
+        saveLibraryResources(
+          next.filter((item) => !item.serverAsset),
+          session?.userId,
+        )
+      }
       return next
     })
     setShareId('')
@@ -415,10 +467,11 @@ function LibraryPage() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              disabled={uploading}
+              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-55"
             >
               <Plus size={16} strokeWidth={2} />
-              Upload resource
+              {uploading ? 'Uploading…' : 'Upload resource'}
             </button>
             <input
               ref={fileInputRef}
@@ -430,9 +483,9 @@ function LibraryPage() {
           </div>
         </div>
 
-        {shareError ? (
+        {shareError || libraryError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
-            {shareError}
+            {shareError || libraryError}
           </div>
         ) : null}
 
