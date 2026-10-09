@@ -173,6 +173,7 @@ export function acceptServerIdentity(user) {
     isStaff: Boolean(user.is_staff),
     isSuperuser: Boolean(user.is_superuser),
     isActive: user.is_active !== false,
+    mustChangePassword: Boolean(user.must_change_password),
     authSource: 'django',
     createdAt: new Date().toISOString(),
   }
