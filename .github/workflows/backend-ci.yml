@@ -75,3 +75,10 @@ jobs:
 
       - name: Run backend tests
         run: python backend/manage.py test authenticate classrooms teaching
+
+      - name: SQLite local-development smoke check
+        run: |
+          rm -f backend/db.sqlite3
+          KAKSHYA_DATABASE_BACKEND=sqlite python backend/manage.py migrate --noinput
+          KAKSHYA_DATABASE_BACKEND=sqlite python backend/manage.py check
+          rm -f backend/db.sqlite3
