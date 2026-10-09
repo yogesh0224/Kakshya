@@ -1116,6 +1116,39 @@ function LiveTeachingPage() {
   }, [])
 
   useEffect(() => {
+    if (!serverBacked || !liveSessionId) return undefined
+
+    let active = true
+
+    async function hydrateWhiteboards() {
+      const existing = await fetchSessionWhiteboards(liveSessionId)
+      if (!active || !existing.ok) return
+
+      let nextBoards = existing.whiteboards
+      if (!nextBoards.length) {
+        const created = await createServerWhiteboard(liveSessionId, {
+          name: 'Whiteboard 1',
+          clientKey: 'board-1',
+        })
+        if (!active || !created.ok || !created.whiteboard) return
+        nextBoards = [created.whiteboard]
+      }
+
+      setBoards(nextBoards)
+      setActiveBoardId((current) =>
+        nextBoards.some((board) => board.id === current)
+          ? current
+          : nextBoards[0]?.id || current,
+      )
+    }
+
+    hydrateWhiteboards()
+    return () => {
+      active = false
+    }
+  }, [serverBacked, liveSessionId])
+
+  useEffect(() => {
     if (!liveSessionId) return undefined
     setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
