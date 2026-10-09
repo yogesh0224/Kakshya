@@ -5,6 +5,7 @@ import {
   Clock3,
   NotebookTabs,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
@@ -12,7 +13,9 @@ import {
   getClassMemories,
   getMemoryDisplayTitle,
   getMemoryTraceItems,
+  subscribeToClassMemories,
 } from '../lib/localSessions'
+import { hydrateClassMemories } from '../lib/teachingApi'
 import { memoryFlowPreview } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 
@@ -96,6 +99,21 @@ function FlowPreview({ trace, compact = false }) {
 function ClassNotebookPage() {
   const { classId } = useParams()
   const classItem = getStudentClass(classId)
+  const [, setMemoryRevision] = useState(0)
+
+  useEffect(() => {
+    if (!classItem?.serverBacked) return undefined
+    let active = true
+    const unsubscribe = subscribeToClassMemories(() => {
+      if (active) setMemoryRevision((value) => value + 1)
+    })
+    hydrateClassMemories(classId)
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [classId, classItem?.serverBacked])
+
   const allMemories = getClassMemories(classId)
   const memories = allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
   const incompleteMemoryCount = allMemories.length - memories.length
