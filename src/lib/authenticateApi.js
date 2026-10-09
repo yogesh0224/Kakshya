@@ -38,8 +38,9 @@ async function ensureCsrfToken() {
 
 export async function requestKakshya(path, { method = 'GET', body, csrf = false } = {}) {
   const headers = { Accept: 'application/json' }
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
 
-  if (body !== undefined) {
+  if (body !== undefined && !isFormData) {
     headers['Content-Type'] = 'application/json'
   }
 
@@ -51,7 +52,12 @@ export async function requestKakshya(path, { method = 'GET', body, csrf = false 
     method,
     credentials: 'include',
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body:
+      body === undefined
+        ? undefined
+        : isFormData
+          ? body
+          : JSON.stringify(body),
   })
   const payload = await readPayload(response)
   return { response, payload }
