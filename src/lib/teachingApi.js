@@ -344,6 +344,51 @@ export async function saveServerAnnotations(sessionId, target) {
   }
 }
 
+export function liveRoomStateFromServerSession(session) {
+  if (!session?.id) return null
+  const stage = session.currentStage || {}
+  return {
+    liveSessionId: session.id,
+    teachingMode: session.teachingMode || 'classroom',
+    status: session.status === 'ended' ? 'ended' : 'live',
+    mode: stage.mode || 'resource',
+    resource: stage.resource || null,
+    page: Number(stage.page || stage.position || 1),
+    board: stage.board || null,
+    annotations: Array.isArray(stage.annotations) ? stage.annotations : [],
+    revision: session.revision || 0,
+    serverBacked: true,
+  }
+}
+
+export async function fetchServerTeachingMoments(sessionId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/moments/',
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      return { ok: false, error: apiError(payload, 'Could not load teaching history.') }
+    }
+    return { ok: true, moments: payload }
+  } catch {
+    return { ok: false, error: 'Could not reach the teaching service.' }
+  }
+}
+
+export async function fetchServerAnnotations(sessionId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/annotations/',
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      return { ok: false, error: apiError(payload, 'Could not load annotations.') }
+    }
+    return { ok: true, annotations: payload }
+  } catch {
+    return { ok: false, error: 'Could not reach the teaching service.' }
+  }
+}
+
 export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
   try {
     const { response, payload } = await requestKakshya(
