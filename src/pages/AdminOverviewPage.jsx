@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   BookOpen,
+  Building2,
   Database,
   FileText,
   ClipboardList,
@@ -80,6 +81,7 @@ function AdminOverviewPage() {
             <MetricCard label="Teaching access" value={totals.teaching_enabled ?? 0} detail={(totals.staff_users ?? 0) + ' platform operators'} icon={GraduationCap} />
             <MetricCard label="Pending teacher requests" value={totals.pending_teaching_requests ?? 0} detail="Waiting for admin review" icon={GraduationCap} />
             <MetricCard label="Open support cases" value={totals.open_support_cases ?? 0} detail={(totals.audit_events ?? 0) + ' audited admin actions'} icon={ClipboardList} />
+            <MetricCard label="Institutions" value={totals.institutions ?? 0} detail={(totals.active_subscriptions ?? 0) + ' active or trialing subscriptions'} icon={Building2} />
             <MetricCard label="Classes" value={totals.classrooms ?? 0} detail={(totals.active_studentships ?? 0) + ' active student memberships'} icon={School} />
             <MetricCard label="Live now" value={totals.active_sessions ?? 0} detail="Active teaching sessions" icon={Radio} />
             <MetricCard label="Resources" value={totals.resources ?? 0} detail={(totals.library_assets ?? 0) + ' reusable library assets'} icon={FileText} />
