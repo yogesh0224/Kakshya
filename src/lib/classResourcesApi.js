@@ -1,0 +1,233 @@
+import { requestKakshya } from './authenticateApi'
+import {
+  removeServerClassResource,
+  replaceServerClassResources,
+  upsertServerClassResource,
+} from './localClassResources'
+
+function apiError(payload, fallback) {
+  if (typeof payload?.detail === 'string' && payload.detail.trim()) return payload.detail
+  if (Array.isArray(payload?.detail)) return payload.detail.join(' ')
+  if (payload && typeof payload === 'object') {
+    const first = Object.values(payload).flat().find((value) => typeof value === 'string')
+    if (first) return first
+  }
+  return fallback
+}
+
+function typeFromKind(kind) {
+  if (kind === 'pptx') return 'slides'
+  return kind || 'pdf'
+}
+
+function kindFromResource(resource) {
+  if (resource?.kind) return resource.kind
+  if (resource?.type === 'slides') return 'pptx'
+  if (resource?.type === 'image') return 'image'
+  if (resource?.type === 'link') return 'link'
+  return 'pdf'
+}
+
+function linkUrl(resource) {
+  if (resource?.sourceUrl) return String(resource.sourceUrl)
+  if (resource?.source_url) return String(resource.source_url)
+  if (resource?.type === 'link' && resource?.detail) return String(resource.detail)
+  return ''
+}
+
+export function normalizeServerResource(payload) {
+  if (!payload?.id) return null
+
+  const type = typeFromKind(payload.kind)
+  const visibility = payload.visibility || 'class-visible'
+  const sourceUrl = payload.source_url || ''
+  const typeLabel =
+    type === 'slides'
+      ? 'PPTX'
+      : type === 'image'
+        ? 'Image'
+        : type === 'link'
+          ? 'Link'
+          : 'PDF'
+
+  return {
+    id: String(payload.id),
+    classId: payload.classroom_id ? String(payload.classroom_id) : '',
+    name: payload.name || 'Untitled resource',
+    kind: payload.kind || kindFromResource({ type }),
+    type,
+    typeLabel,
+    size: type === 'link' ? 'External' : 'Server resource',
+    meta: type === 'link' ? 'Reference link' : typeLabel,
+    subject: 'Class resource',
+    lastUsed: 'Not presented yet',
+    usedInLive: false,
+    visibility,
+    visibilityLabel:
+      visibility === 'present-only'
+        ? 'Present only'
+        : visibility === 'teacher-private'
+          ? 'Private'
+          : 'Shared with class',
+    access:
+      visibility === 'present-only'
+        ? 'present-only'
+        : visibility === 'teacher-private'
+          ? 'teacher-private'
+          : 'class-visible',
+    sourceUrl,
+    source_url: sourceUrl,
+    detail: sourceUrl || '',
+    storageKey: payload.storage_key || '',
+    storage_key: payload.storage_key || '',
+    serverBacked: true,
+    createdAt: payload.created_at || '',
+  }
+}
+
+export async function hydrateClassResources(classId) {
+  if (!classId) return { ok: false, error: 'Class is required.' }
+
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/classes/' + classId + '/resources/',
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      if ([403, 404].includes(response.status)) {
+        replaceServerClassResources(classId, [])
+      }
+      return {
+        ok: false,
+        error: apiError(payload, 'Could not load class resources.'),
+      }
+    }
+
+    const resources = payload.map(normalizeServerResource).filter(Boolean)
+    replaceServerClassResources(classId, resources)
+    return { ok: true, resources }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service.' }
+  }
+}
+
+export async function fetchServerResource(resourceId) {
+  if (!resourceId) return { ok: false, error: 'Resource is required.' }
+
+  try {
+    const { response, payload } = await requestKakshya('/api/resources/' + resourceId + '/')
+    if (!response.ok) {
+      return {
+        ok: false,
+        notFound: response.status === 404,
+        forbidden: response.status === 403,
+        error: apiError(payload, 'Could not load this resource.'),
+      }
+    }
+
+    const resource = normalizeServerResource(payload)
+    if (resource?.classId) upsertServerClassResource(resource.classId, resource)
+    return { ok: Boolean(resource), resource }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service.' }
+  }
+}
+
+export async function createClassResource(classId, resource, visibility = 'class-visible') {
+  if (!classId || !resource) {
+    return { ok: false, error: 'Class and resource are required.' }
+  }
+
+  const kind = kindFromResource(resource)
+  const sourceUrl = linkUrl(resource)
+  const storageKey = resource.storageKey || resource.storage_key || ''
+
+  if (kind === 'link' && !sourceUrl) {
+    return { ok: false, error: 'This link does not have a valid URL.' }
+  }
+
+  if (kind !== 'link' && !storageKey) {
+    return {
+      ok: false,
+      storageRequired: true,
+      error: 'File sharing is not server-backed yet. Add object storage before sharing uploaded files across browsers.',
+    }
+  }
+
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/classes/' + classId + '/resources/',
+      {
+        method: 'POST',
+        csrf: true,
+        body: {
+          name: resource.name || 'Untitled resource',
+          kind,
+          visibility,
+          storage_key: storageKey,
+          source_url: sourceUrl,
+        },
+      },
+    )
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: apiError(payload, 'Could not share this resource with the class.'),
+      }
+    }
+
+    const created = normalizeServerResource(payload)
+    if (created) upsertServerClassResource(classId, created)
+    return { ok: Boolean(created), resource: created }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service.' }
+  }
+}
+
+export async function updateServerResourceVisibility(classId, resourceId, visibility) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/resources/' + resourceId + '/',
+      {
+        method: 'PATCH',
+        csrf: true,
+        body: { visibility },
+      },
+    )
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: apiError(payload, 'Could not update resource visibility.'),
+      }
+    }
+
+    const resource = normalizeServerResource(payload)
+    if (resource) upsertServerClassResource(classId || resource.classId, resource)
+    return { ok: Boolean(resource), resource }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service.' }
+  }
+}
+
+export async function deleteServerResource(classId, resourceId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/resources/' + resourceId + '/',
+      {
+        method: 'DELETE',
+        csrf: true,
+      },
+    )
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: apiError(payload, 'Could not remove this resource.'),
+      }
+    }
+
+    removeServerClassResource(classId, resourceId)
+    return { ok: true }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service.' }
+  }
+}
