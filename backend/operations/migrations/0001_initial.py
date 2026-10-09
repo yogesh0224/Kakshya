@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("classrooms", "0003_resourceasset_resource_asset_and_more"),
+        ("classrooms", "0004_resource_asset_unique_per_class"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
