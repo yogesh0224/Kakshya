@@ -31,6 +31,9 @@ import AdminClassesPage from './pages/AdminClassesPage'
 import AdminTeachingRequestsPage from './pages/AdminTeachingRequestsPage'
 import AdminSupportCasesPage from './pages/AdminSupportCasesPage'
 import AdminAuditPage from './pages/AdminAuditPage'
+import AdminAccountCreatePage from './pages/AdminAccountCreatePage'
+import AdminUserManagePage from './pages/AdminUserManagePage'
+import AdminSubscriptionsPage from './pages/AdminSubscriptionsPage'
 import SupportPage from './pages/SupportPage'
 import {
   AccountLoginPage,
@@ -168,6 +171,9 @@ function AppRoutes() {
         <Route path="/" element={<PublicLandingPage />} />
         <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
         <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
         <Route path="/admin/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
         <Route path="/admin/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
         <Route path="/admin/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
