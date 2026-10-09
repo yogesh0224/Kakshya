@@ -383,7 +383,19 @@ function AdminSubscriptionsPage() {
                     <p className="text-[12px] font-semibold text-ink">{item.target.name || item.target.username}</p>
                     <p className="mt-0.5 text-[10px] text-muted">{item.target_type}</p>
                   </td>
-                  <td className="px-4 py-3 text-[11px] text-[#42516A]">{readable(item.plan)}</td>
+                  <td className="px-4 py-3">
+                    <select
+                      value={item.plan}
+                      disabled={busy}
+                      onChange={(event) => changeSubscription(item, { plan: event.target.value })}
+                      className="focus-ring h-8 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
+                    >
+                      <option value="pilot">Pilot</option>
+                      <option value="teacher_monthly">Teacher monthly</option>
+                      <option value="teacher_annual">Teacher annual</option>
+                      <option value="institution">Institution</option>
+                    </select>
+                  </td>
                   <td className="px-4 py-3">
                     <select
                       value={item.status}
@@ -412,7 +424,17 @@ function AdminSubscriptionsPage() {
                   </td>
                   <td className="px-4 py-3 text-[10px] text-muted">
                     <p>Started {formatDate(item.starts_at)}</p>
-                    <p className="mt-0.5">{item.ends_at ? 'Ends ' + formatDate(item.ends_at) : 'No end date'}</p>
+                    <input
+                      type="date"
+                      defaultValue={item.ends_at ? new Date(item.ends_at).toISOString().slice(0, 10) : ''}
+                      onBlur={(event) => {
+                        const value = event.target.value
+                        const nextValue = value ? new Date(value + 'T23:59:59').toISOString() : ''
+                        const currentValue = item.ends_at ? new Date(item.ends_at).toISOString().slice(0, 10) : ''
+                        if (value !== currentValue) changeSubscription(item, { ends_at: nextValue })
+                      }}
+                      className="focus-ring mt-1 h-8 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
+                    />
                   </td>
                 </tr>
               ))}
