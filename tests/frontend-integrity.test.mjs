@@ -115,12 +115,14 @@ test('signing out clears server classroom compatibility caches', () => {
   localStorage.setItem('kakshya:server-classes:v1', JSON.stringify([{ id: 'class-a' }]))
   localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{ id: 'membership-a' }]))
   localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{ id: 'request-a' }]))
+  localStorage.setItem('kakshya:server-class-resources:v1', JSON.stringify({ 'class-a': [{ id: 'resource-a' }] }))
 
   auth.clearAuthenticatedSession()
 
   assert.equal(localStorage.getItem('kakshya:server-classes:v1'), null)
   assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
   assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-resources:v1'), null)
 })
 
 test('account settings are isolated per signed-in user', () => {
@@ -166,6 +168,30 @@ test('Library sharing creates a class-scoped resource association', () => {
   assert.equal(classResources.getClassResources('class-a').length, 1)
   assert.equal(classResources.getClassResources('class-a')[0].id, 'resource-1')
   assert.equal(classResources.getClassResources('class-b').length, 0)
+})
+
+
+test('server class resource cache suppresses local fixtures after hydration', () => {
+  const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
+
+  classResources.replaceServerClassResources('server-class', [])
+  assert.deepEqual(classResources.getClassResources('server-class', fallback), [])
+
+  classResources.replaceServerClassResources('server-class', [
+    {
+      id: 'server-resource',
+      name: 'Server link',
+      type: 'link',
+      visibility: 'class-visible',
+      sourceUrl: 'https://example.com/resource',
+      serverBacked: true,
+    },
+  ])
+
+  const resources = classResources.getClassResources('server-class', fallback)
+  assert.equal(resources.length, 1)
+  assert.equal(resources[0].id, 'server-resource')
+  assert.equal(resources[0].visibility, 'class-visible')
 })
 
 test('teaching session mode is normalized and preserved on the active session', () => {
