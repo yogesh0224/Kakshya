@@ -215,6 +215,49 @@ class TeachingSessionApiTests(APITestCase):
             TeachingSession.Status.ENDED,
         )
 
+    def test_class_memory_excludes_restricted_resource_moments(self):
+        restricted = Resource.objects.create(
+            classroom=self.classroom,
+            uploaded_by=self.teacher,
+            name="Teacher Only.pdf",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        session_id = self.start_session()
+
+        moment = self.client.post(
+            f"/api/teaching-sessions/{session_id}/moments/",
+            {
+                "client_key": "teacher-private-page",
+                "kind": "resource",
+                "resource_id": str(restricted.id),
+                "resource_position": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(moment.status_code, status.HTTP_201_CREATED)
+
+        annotation = self.client.put(
+            f"/api/teaching-sessions/{session_id}/annotations/",
+            {
+                "target_kind": "resource",
+                "resource_id": str(restricted.id),
+                "resource_position": 2,
+                "strokes": [{"id": "private-stroke", "points": []}],
+            },
+            format="json",
+        )
+        self.assertEqual(annotation.status_code, status.HTTP_200_OK)
+
+        ended = self.client.post(
+            f"/api/teaching-sessions/{session_id}/end/",
+            {"title": "Private teaching notes"},
+            format="json",
+        )
+        self.assertEqual(ended.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(ended.data["snapshot"]["trace"], [])
+        self.assertEqual(ended.data["snapshot"]["annotations"], [])
+
     def test_student_cannot_start_or_mutate_teaching_session(self):
         student_client = APIClient()
         student_client.force_login(self.student)
