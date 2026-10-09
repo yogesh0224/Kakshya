@@ -7,6 +7,11 @@ from authenticate.models import User
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
+class UUIDPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    def to_representation(self, value):
+        return str(value.pk)
+
+
 class ClassroomSerializer(serializers.ModelSerializer):
     membership_role = serializers.SerializerMethodField()
     is_creator = serializers.SerializerMethodField()
@@ -181,7 +186,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
 
 class ResourceSerializer(serializers.ModelSerializer):
     classroom_id = serializers.UUIDField(source="classroom.id", read_only=True)
-    asset_id = serializers.PrimaryKeyRelatedField(
+    asset_id = UUIDPrimaryKeyRelatedField(
         source="asset",
         queryset=ResourceAsset.objects.all(),
         required=False,
