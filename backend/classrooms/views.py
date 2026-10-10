@@ -2,7 +2,7 @@ import mimetypes
 import re
 
 from django.db import transaction
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -14,6 +14,7 @@ from authenticate.access import has_teaching_entitlement
 from authenticate.models import User
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+from .previews import pptx_media_bytes, resource_preview_manifest
 from .serializers import (
     AddMembershipSerializer,
     ClassroomSerializer,
@@ -491,3 +492,79 @@ class ResourceFileView(APIView):
         )
         response["Cache-Control"] = "private, no-store"
         return response
+
+def resource_for_member_or_403(request, resource_id):
+    resource = get_object_or_404(
+        Resource.objects.select_related("classroom", "asset"),
+        id=resource_id,
+    )
+    membership = active_membership(request.user, resource.classroom)
+    if not membership:
+        return resource, Response(status=status.HTTP_403_FORBIDDEN)
+    if (
+        membership.role != ClassMembership.Role.TEACHER
+        and resource.visibility != Resource.Visibility.CLASS_VISIBLE
+    ):
+        return resource, Response(status=status.HTTP_403_FORBIDDEN)
+    return resource, None
+
+
+class ResourcePreviewView(APIView):
+    def get(self, request, resource_id):
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        if resource.kind == Resource.Kind.LINK:
+            return Response(
+                {
+                    "resource_id": str(resource.id),
+                    "name": resource.name,
+                    "kind": "link",
+                    "page_count": 1,
+                    "source_url": resource.source_url,
+                }
+            )
+
+        try:
+            payload = resource_preview_manifest(resource)
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "The original resource file is unavailable."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except (ValueError, zipfile.BadZipFile):
+            detail = (
+                "This presentation cannot be previewed. Re-upload it as a .pptx file."
+                if resource.kind == Resource.Kind.PPTX
+                else "This document cannot be previewed."
+            )
+            return Response({"detail": detail}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        except Exception:
+            return Response(
+                {"detail": "Kakshya could not prepare this document preview."},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        return Response(payload)
+
+
+class ResourcePptxMediaView(APIView):
+    def get(self, request, resource_id):
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        if resource.kind != Resource.Kind.PPTX:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            payload, content_type = pptx_media_bytes(
+                resource,
+                request.query_params.get("path", ""),
+            )
+        except (FileNotFoundError, KeyError, OSError, zipfile.BadZipFile):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        response = HttpResponse(payload, content_type=content_type)
+        response["Cache-Control"] = "private, max-age=300"
+        return response
+
