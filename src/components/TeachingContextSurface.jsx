@@ -263,6 +263,13 @@ export function TeachingContextSurface({
 
   if (!workspaceStrokes.length) return surface
 
+  const workspaceContentClassName =
+    snapshot.resourceKind === 'pdf'
+      ? '[&>div]:w-[58%] [&>div]:max-w-[720px]'
+      : snapshot.resourceKind === 'slides'
+        ? '[&>div]:w-[86%] [&>div]:max-w-[980px]'
+        : '[&>div]:w-[74%] [&>div]:max-w-[880px]'
+
   return (
     <PresentationWorkspace
       overlay={
@@ -272,6 +279,7 @@ export function TeachingContextSurface({
         </>
       }
       className={reading ? 'max-w-[1120px]' : ''}
+      contentClassName={workspaceContentClassName}
       ariaLabel="Saved presentation workspace"
     >
       {surface}
