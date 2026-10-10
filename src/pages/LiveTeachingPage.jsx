@@ -2154,6 +2154,16 @@ function LiveTeachingPage() {
           : participant,
       ),
     )
+
+    if (!result.providerSynced) {
+      setMediaError(
+        allowed
+          ? 'Speaking permission is saved, but the live media service did not update this connected student yet. Ask them to reconnect before speaking.'
+          : 'Microphone permission is revoked in Kakshya, but the live media service did not confirm the change. End their speaking turn and ask them to reconnect if audio continues.',
+      )
+    } else {
+      setMediaError('')
+    }
   }
 
   async function answerQuestion(questionId) {
