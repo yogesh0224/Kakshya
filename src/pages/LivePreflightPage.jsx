@@ -13,7 +13,6 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getLatestClassSession } from '../lib/localSessions'
-import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
@@ -237,7 +236,6 @@ function LivePreflightPage() {
       unsubscribe()
     }
   }, [classId, item.serverBacked])
-  const liveDefaults = useMemo(() => getPreferences('account').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const resources = useMemo(
     () =>
