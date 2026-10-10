@@ -191,10 +191,9 @@ export function useLiveClassMedia({
     }
 
     try {
-      await room.localParticipant.setScreenShareEnabled(Boolean(enabledValue), {
+      const publication = await room.localParticipant.setScreenShareEnabled(Boolean(enabledValue), {
         audio: false,
       })
-      const publication = room.localParticipant.getTrackPublication(Track.Source.ScreenShare)
       setLocalScreenTrack(enabledValue ? publication?.track || null : null)
       return { ok: true, enabled: Boolean(enabledValue) }
     } catch (mediaError) {
