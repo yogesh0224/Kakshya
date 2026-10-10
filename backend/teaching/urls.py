@@ -1,5 +1,13 @@
 from django.urls import path
 
+from .realtime_views import (
+    LiveCommentListCreateView,
+    LiveCommentResolveView,
+    LiveParticipantListView,
+    LiveParticipantSelfView,
+    LiveParticipantSpeakingView,
+    MediaAccessView,
+)
 from .views import (
     ActiveTeachingSessionView,
     AnnotationDocumentView,
@@ -28,6 +36,36 @@ urlpatterns = [
         "teaching-sessions/<uuid:session_id>/state/",
         TeachingSessionStateView.as_view(),
         name="teaching-session-state",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/media-access/",
+        MediaAccessView.as_view(),
+        name="teaching-session-media-access",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/participants/",
+        LiveParticipantListView.as_view(),
+        name="teaching-session-participants",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/participants/me/",
+        LiveParticipantSelfView.as_view(),
+        name="teaching-session-participant-self",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/participants/<uuid:user_id>/speaking/",
+        LiveParticipantSpeakingView.as_view(),
+        name="teaching-session-participant-speaking",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/comments/",
+        LiveCommentListCreateView.as_view(),
+        name="teaching-session-comments",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/comments/<uuid:comment_id>/",
+        LiveCommentResolveView.as_view(),
+        name="teaching-session-comment-detail",
     ),
     path(
         "teaching-sessions/<uuid:session_id>/whiteboards/",
