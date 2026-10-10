@@ -3,6 +3,7 @@ import posixpath
 import re
 import zipfile
 from pathlib import PurePosixPath
+from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader
@@ -173,7 +174,7 @@ def _picture_element(picture, box, relationships, resource_id):
         "type": "image",
         **box,
         "mediaPath": media_path,
-        "src": f"/api/resources/{resource_id}/pptx-media/?path={media_path}",
+        "src": f"/api/resources/{resource_id}/pptx-media/?path={quote(media_path, safe='/')}",
     }
 
 
@@ -247,10 +248,40 @@ def pptx_manifest(file_handle, resource_id):
             )
 
             elements = []
+            text_fallback_index = 0
             for shape in slide.findall(".//p:sp", NS):
                 box = _shape_box(shape)
                 if not box:
-                    continue
+                    raw_text = "\n".join(
+                        filter(
+                            None,
+                            (
+                                _paragraph_text(item)
+                                for item in shape.findall(".//a:p", NS)
+                            ),
+                        )
+                    ).strip()
+                    if not raw_text:
+                        continue
+                    if text_fallback_index == 0:
+                        box = {
+                            "x": int(width * 0.07),
+                            "y": int(height * 0.07),
+                            "width": int(width * 0.86),
+                            "height": int(height * 0.16),
+                            "rotation": 0,
+                        }
+                    else:
+                        row = min(text_fallback_index - 1, 4)
+                        box = {
+                            "x": int(width * 0.08),
+                            "y": int(height * (0.25 + row * 0.13)),
+                            "width": int(width * 0.84),
+                            "height": int(height * 0.12),
+                            "rotation": 0,
+                        }
+                    text_fallback_index += 1
+
                 shape_element = _shape_element(shape, box)
                 if shape_element:
                     elements.append(shape_element)
