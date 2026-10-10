@@ -1,5 +1,6 @@
 import re
 
+from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
 from django.utils import timezone
 from rest_framework import status
@@ -294,6 +295,7 @@ class AdminUserDetailView(APIView):
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
         return Response(serialize_admin_user(user))
 
+    @transaction.atomic
     def patch(self, request, user_id):
         user = admin_user_queryset().filter(id=user_id).first()
         if not user:
@@ -476,8 +478,14 @@ class AdminTeachingRequestListView(APIView):
 class AdminTeachingRequestDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def patch(self, request, request_id):
-        record = TeachingAccessRequest.objects.select_related("user").filter(id=request_id).first()
+        record = (
+            TeachingAccessRequest.objects.select_for_update()
+            .select_related("user")
+            .filter(id=request_id)
+            .first()
+        )
         if not record:
             return Response(
                 {"detail": "Teaching request not found."},
@@ -497,6 +505,12 @@ class AdminTeachingRequestDetailView(APIView):
             return Response(
                 {"detail": "Choose approved or declined."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if decision == TeachingAccessRequest.Status.APPROVED and not record.user.is_active:
+            return Response(
+                {"detail": "Reactivate this account before approving teaching access."},
+                status=status.HTTP_409_CONFLICT,
             )
 
         record.status = decision
