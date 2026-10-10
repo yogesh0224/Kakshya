@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -130,9 +132,13 @@ class LiveParticipantListView(APIView):
         if denied:
             return denied
 
+        active_since = timezone.now() - timedelta(seconds=45)
         states = (
             session.live_participants.select_related("user")
-            .filter(left_at__isnull=True)
+            .filter(
+                left_at__isnull=True,
+                last_seen_at__gte=active_since,
+            )
             .order_by("role", "joined_at")
         )
         return Response(LiveParticipantStateSerializer(states, many=True).data)
@@ -254,8 +260,12 @@ class LiveCommentListCreateView(APIView):
         if denied:
             return denied
 
-        comments = session.live_comments.select_related("author", "resolved_by").all()[:300]
-        return Response(LiveCommentSerializer(comments, many=True).data)
+        latest = list(
+            session.live_comments.select_related("author", "resolved_by")
+            .order_by("-created_at")[:300]
+        )
+        latest.reverse()
+        return Response(LiveCommentSerializer(latest, many=True).data)
 
     def post(self, request, session_id):
         session, _membership, denied = live_session_member(request, session_id)
