@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import {
   ArrowRight,
   CheckCircle2,
@@ -10,14 +10,15 @@ import {
   ShieldCheck,
   UserRound,
 } from 'lucide-react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import {
-  getPendingPasswordReset,
-  requestPasswordReset,
-  resetPassword,
-} from '../lib/localAuth'
-import { changeKakshyaPassword, loginWithKakshya, registerWithKakshya } from '../lib/authenticateApi'
+  changeKakshyaPassword,
+  confirmKakshyaPasswordReset,
+  loginWithKakshya,
+  registerWithKakshya,
+  requestKakshyaPasswordReset,
+} from '../lib/authenticateApi'
 
 function Field({
   label,
@@ -393,19 +394,30 @@ export function ManagedPasswordChangePage() {
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
-    requestPasswordReset({ email })
+    setError('')
+    setBusy(true)
+
+    const result = await requestKakshyaPasswordReset({ email })
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+
     setSent(true)
   }
 
   return (
     <AuthShell
-      title={sent ? 'Reset request received' : 'Reset password'}
+      title={sent ? 'Check your email' : 'Reset password'}
       subtitle={
         sent
-          ? 'If this email matches a Kakshya account, you can continue the reset flow.'
+          ? 'If this email matches a Kakshya account, we sent a password reset link.'
           : 'Enter the email connected to your account.'
       }
       backTo="/auth/login"
@@ -415,17 +427,17 @@ export function ForgotPasswordPage() {
         <div className="auth-state-enter">
           <div className="rounded-[11px] border border-brand/20 bg-brand-soft/45 p-4">
             <CheckCircle2 size={20} strokeWidth={1.9} className="text-brand" aria-hidden="true" />
-            <p className="mt-2.5 text-[15px] font-semibold text-ink">Check your reset request</p>
+            <p className="mt-2.5 text-[15px] font-semibold text-ink">Reset link requested</p>
             <p className="mt-1.5 text-[13px] leading-5 text-muted">
               For security, Kakshya does not confirm whether an account exists for an email address.
             </p>
           </div>
 
           <Link
-            to="/auth/reset-password"
+            to="/auth/login"
             className="auth-primary focus-ring mt-4 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand text-[15px] font-semibold text-white hover:bg-brand-strong"
           >
-            Continue
+            Back to sign in
             <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
           </Link>
 
@@ -434,6 +446,7 @@ export function ForgotPasswordPage() {
             onClick={() => {
               setSent(false)
               setEmail('')
+              setError('')
             }}
             className="auth-secondary focus-ring mt-2.5 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-line bg-white text-[14px] font-semibold text-[#42516A] hover:bg-subtle"
           >
@@ -453,10 +466,13 @@ export function ForgotPasswordPage() {
           />
 
           <div className="rounded-[10px] bg-[#F8FAFD] px-3.5 py-3 text-[12.5px] leading-5 text-muted">
-            If your account was created by a teacher and has no email, ask that teacher to reset your temporary password.
+            If your account was created by an administrator and has no email, ask an administrator to reset your temporary password.
           </div>
 
-          <PrimaryButton disabled={!email.trim()}>Continue</PrimaryButton>
+          <ErrorMessage>{error}</ErrorMessage>
+          <PrimaryButton disabled={busy || !email.trim()}>
+            {busy ? 'Sending reset link…' : 'Send reset link'}
+          </PrimaryButton>
         </form>
       )}
     </AuthShell>
@@ -465,12 +481,15 @@ export function ForgotPasswordPage() {
 
 export function ResetPasswordPage() {
   const navigate = useNavigate()
-  const pending = useMemo(() => getPendingPasswordReset(), [])
+  const [searchParams] = useSearchParams()
+  const uid = searchParams.get('uid') || ''
+  const token = searchParams.get('token') || ''
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
 
@@ -484,7 +503,9 @@ export function ResetPasswordPage() {
       return
     }
 
-    const result = resetPassword({ password })
+    setBusy(true)
+    const result = await confirmKakshyaPasswordReset({ uid, token, password })
+    setBusy(false)
     if (!result.ok) {
       setError(result.error)
       return
@@ -493,7 +514,7 @@ export function ResetPasswordPage() {
     navigate('/auth/login', { replace: true })
   }
 
-  if (!pending) {
+  if (!uid || !token) {
     return (
       <AuthShell
         title="Reset link unavailable"
@@ -514,7 +535,6 @@ export function ResetPasswordPage() {
 
   return (
     <AuthShell
-      role={pending.role}
       title="Choose a new password"
       subtitle="Use at least 8 characters."
       backTo="/auth/login"
@@ -542,8 +562,11 @@ export function ResetPasswordPage() {
         />
 
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={!password || !confirm}>Reset password</PrimaryButton>
+        <PrimaryButton disabled={busy || !password || !confirm}>
+          {busy ? 'Resetting password…' : 'Reset password'}
+        </PrimaryButton>
       </form>
     </AuthShell>
   )
 }
+
