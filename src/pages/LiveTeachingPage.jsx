@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   ChevronLeft,
@@ -44,6 +44,7 @@ import {
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
+import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
@@ -1162,6 +1163,8 @@ function LiveTeachingPage() {
   const [memorySaveState, setMemorySaveState] = useState('saving')
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
+  const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
+  const endingRef = useRef(false)
 
   useEffect(() => {
     if (!serverBacked) return undefined
@@ -1575,10 +1578,12 @@ function LiveTeachingPage() {
     if (entry.kind === 'resource' && !isServerUuid(entry.resourceId)) return
     if (entry.kind === 'whiteboard' && !isServerUuid(entry.boardId)) return
 
-    appendServerTeachingMoment(liveSessionId, {
-      ...entry,
-      clientKey: entry.id,
-    }).then((result) => {
+    liveWriteQueue.enqueue(() =>
+      appendServerTeachingMoment(liveSessionId, {
+        ...entry,
+        clientKey: entry.id,
+      }),
+    ).then((result) => {
       if (!result.ok) setMemorySaveState('error')
     })
   }, [serverBacked, liveSessionId, teachingTrace.length])
@@ -1589,20 +1594,23 @@ function LiveTeachingPage() {
     if (mode === 'whiteboard' && !isServerUuid(activeBoardId)) return undefined
 
     const timer = window.setTimeout(() => {
-      saveServerAnnotations(
-        liveSessionId,
-        mode === 'whiteboard'
-          ? {
-              kind: 'whiteboard',
-              boardId: activeBoardId,
-              strokes: currentStrokes,
-            }
-          : {
-              kind: 'resource',
-              resourceId: activeResource.id,
-              page,
-              strokes: currentStrokes,
-            },
+      if (endingRef.current) return
+      liveWriteQueue.enqueue(() =>
+        saveServerAnnotations(
+          liveSessionId,
+          mode === 'whiteboard'
+            ? {
+                kind: 'whiteboard',
+                boardId: activeBoardId,
+                strokes: currentStrokes,
+              }
+            : {
+                kind: 'resource',
+                resourceId: activeResource.id,
+                page,
+                strokes: currentStrokes,
+              },
+        ),
       ).then((result) => {
         if (!result.ok) setMemorySaveState('error')
       })
@@ -1651,24 +1659,27 @@ function LiveTeachingPage() {
 
     setMemorySaveState('saving')
     const timer = window.setTimeout(async () => {
-      const result = await patchTeachingStage(liveSessionId, {
-        mode,
-        teaching_mode: teachingMode,
-        resource: activeResource
-          ? {
-              id: activeResource.id,
-              name: activeResource.name,
-              kind: activeResource.kind,
-              total: activeResource.total,
-            }
-          : null,
-        page,
-        board:
-          mode === 'whiteboard'
-            ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+      if (endingRef.current) return
+      const result = await liveWriteQueue.enqueue(() =>
+        patchTeachingStage(liveSessionId, {
+          mode,
+          teaching_mode: teachingMode,
+          resource: activeResource
+            ? {
+                id: activeResource.id,
+                name: activeResource.name,
+                kind: activeResource.kind,
+                total: activeResource.total,
+              }
             : null,
-        annotations: currentStrokes,
-      })
+          page,
+          board:
+            mode === 'whiteboard'
+              ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+              : null,
+          annotations: currentStrokes,
+        }),
+      )
       setMemorySaveState(result.ok ? 'saved' : 'error')
     }, 220)
 
@@ -1790,10 +1801,12 @@ function LiveTeachingPage() {
     const name = 'Whiteboard ' + number
 
     if (serverBacked && liveSessionId) {
-      const result = await createServerWhiteboard(liveSessionId, {
-        name,
-        clientKey: 'board-' + number,
-      })
+      const result = await liveWriteQueue.enqueue(() =>
+        createServerWhiteboard(liveSessionId, {
+          name,
+          clientKey: 'board-' + number,
+        }),
+      )
       if (!result.ok || !result.whiteboard) {
         setMemorySaveState('error')
         return
@@ -1886,6 +1899,8 @@ function LiveTeachingPage() {
   }
 
   async function endSession() {
+    if (endingRef.current) return
+    endingRef.current = true
     setEndError('')
 
     const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
@@ -1969,6 +1984,7 @@ function LiveTeachingPage() {
 
     if (serverBacked && liveSessionId) {
       setMemorySaveState('saving')
+      await liveWriteQueue.drain()
 
       const persistableMoments = teachingTrace.filter((entry) => {
         if (entry.kind === 'resource') return isServerUuid(entry.resourceId)
@@ -1976,17 +1992,25 @@ function LiveTeachingPage() {
         return false
       })
 
-      const momentResults = await Promise.all(
-        persistableMoments.map((entry) =>
+      const momentResults = []
+      for (const entry of persistableMoments) {
+        const result = await liveWriteQueue.enqueue(() =>
           appendServerTeachingMoment(liveSessionId, {
             ...entry,
             clientKey: entry.id,
           }),
-        ),
-      )
+        )
+        momentResults.push(result)
+        if (!result.ok) break
+      }
       if (momentResults.some((result) => !result.ok)) {
+        const failed = momentResults.find((result) => !result.ok)
         setMemorySaveState('error')
-        setEndError('Kakshya could not finish saving the teaching sequence. Keep the class open and try again.')
+        setEndError(
+          (failed?.error ? failed.error + ' ' : '') +
+          'Kakshya could not finish saving the teaching sequence. Keep the class open and try again.',
+        )
+        endingRef.current = false
         return
       }
 
@@ -2009,36 +2033,49 @@ function LiveTeachingPage() {
         })
         .filter(Boolean)
 
-      const annotationResults = await Promise.all(
-        annotationTargets.map((target) => saveServerAnnotations(liveSessionId, target)),
-      )
+      const annotationResults = []
+      for (const target of annotationTargets) {
+        const result = await liveWriteQueue.enqueue(() =>
+          saveServerAnnotations(liveSessionId, target),
+        )
+        annotationResults.push(result)
+        if (!result.ok) break
+      }
       if (annotationResults.some((result) => !result.ok)) {
+        const failed = annotationResults.find((result) => !result.ok)
         setMemorySaveState('error')
-        setEndError('Kakshya could not finish saving the annotations. Keep the class open and try again.')
+        setEndError(
+          (failed?.error ? failed.error + ' ' : '') +
+          'Kakshya could not finish saving the annotations. Keep the class open and try again.',
+        )
+        endingRef.current = false
         return
       }
 
-      const finalStage = await patchTeachingStage(liveSessionId, {
-        mode,
-        teaching_mode: teachingMode,
-        resource: activeResource
-          ? {
-              id: activeResource.id,
-              name: activeResource.name,
-              kind: activeResource.kind,
-              total: activeResource.total,
-            }
-          : null,
-        page,
-        board:
-          mode === 'whiteboard'
-            ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+      const finalStage = await liveWriteQueue.enqueue(() =>
+        patchTeachingStage(liveSessionId, {
+          mode,
+          teaching_mode: teachingMode,
+          resource: activeResource
+            ? {
+                id: activeResource.id,
+                name: activeResource.name,
+                kind: activeResource.kind,
+                total: activeResource.total,
+              }
             : null,
-        annotations: currentStrokes,
-      })
+          page,
+          board:
+            mode === 'whiteboard'
+              ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+              : null,
+          annotations: currentStrokes,
+        }),
+      )
       if (!finalStage.ok && !finalStage.ended) {
         setMemorySaveState('error')
-        setEndError('Kakshya could not save the final teaching position. Keep the class open and try again.')
+        setEndError((finalStage.error ? finalStage.error + ' ' : '') + 'Kakshya could not save the final teaching position. Keep the class open and try again.')
+        endingRef.current = false
         return
       }
 
@@ -2048,6 +2085,7 @@ function LiveTeachingPage() {
       if (!ended.ok || !ended.memory) {
         setMemorySaveState('error')
         setEndError(ended.error || 'Kakshya could not commit this Class Memory. Keep the class open and try again.')
+        endingRef.current = false
         return
       }
 
@@ -2080,6 +2118,7 @@ function LiveTeachingPage() {
     const savedSession = saveClassSession(completedSession)
     if (!savedSession) {
       setEndError('Kakshya could not save this class memory. Keep the class open and try again.')
+      endingRef.current = false
       return
     }
 
