@@ -174,3 +174,68 @@ class ClassMemory(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+class LiveParticipantState(models.Model):
+    class Role(models.TextChoices):
+        TEACHER = "teacher", "Teacher"
+        STUDENT = "student", "Student"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(
+        TeachingSession,
+        on_delete=models.CASCADE,
+        related_name="live_participants",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="live_teaching_states",
+    )
+    role = models.CharField(max_length=16, choices=Role.choices)
+    speaking_allowed = models.BooleanField(default=False)
+    hand_raised = models.BooleanField(default=False)
+    joined_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["role", "joined_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["session", "user"],
+                name="uniq_live_participant_per_session",
+            )
+        ]
+
+
+class LiveComment(models.Model):
+    class Kind(models.TextChoices):
+        COMMENT = "comment", "Comment"
+        QUESTION = "question", "Question"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    session = models.ForeignKey(
+        TeachingSession,
+        on_delete=models.CASCADE,
+        related_name="live_comments",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="live_comments",
+    )
+    kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.COMMENT)
+    body = models.CharField(max_length=1500)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="resolved_live_comments",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
