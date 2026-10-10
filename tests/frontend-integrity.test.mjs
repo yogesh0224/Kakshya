@@ -108,6 +108,64 @@ test('server teaching request normalization preserves admin decision state', () 
   assert.equal(access.application.subjects, 'Mathematics')
 })
 
+test('login clears the pre-login CSRF token before the next protected mutation', async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  const responses = [
+    { status: 200, body: { csrfToken: 'csrf-before-login' } },
+    {
+      status: 200,
+      body: {
+        id: 'operator-login',
+        name: 'Operator Login',
+        email: 'operator@example.com',
+        username: 'operator',
+        teaching_enabled: false,
+        is_staff: true,
+        is_superuser: false,
+        is_active: true,
+        must_change_password: false,
+      },
+    },
+    { status: 200, body: { csrfToken: 'csrf-after-login' } },
+    { status: 201, body: { account: { id: 'managed-1' } } },
+  ]
+
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, headers: { ...(options.headers || {}) } })
+    const next = responses.shift()
+    return {
+      ok: next.status >= 200 && next.status < 300,
+      status: next.status,
+      async json() {
+        return next.body
+      },
+    }
+  }
+
+  try {
+    const login = await (await import('../src/lib/authenticateApi.js')).loginWithKakshya({
+      identifier: 'operator@example.com',
+      password: 'Correct-Horse-71!',
+    })
+    assert.equal(login.ok, true)
+
+    const result = await (await import('../src/lib/authenticateApi.js')).requestKakshya(
+      '/api/admin/accounts/',
+      {
+        method: 'POST',
+        csrf: true,
+        body: { name: 'Managed Learner' },
+      },
+    )
+    assert.equal(result.response.status, 201)
+    assert.equal(calls[1].headers['X-CSRFToken'], 'csrf-before-login')
+    assert.equal(calls[3].headers['X-CSRFToken'], 'csrf-after-login')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 test('managed server identity retains forced-password state', () => {
   const session = auth.acceptServerIdentity({
     id: 'managed-student',
