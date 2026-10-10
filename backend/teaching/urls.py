@@ -7,6 +7,7 @@ from .realtime_views import (
     LiveParticipantSelfView,
     LiveParticipantSpeakingView,
     MediaAccessView,
+    MediaProviderStatusView,
 )
 from .views import (
     ActiveTeachingSessionView,
@@ -22,6 +23,11 @@ from .views import (
 
 
 urlpatterns = [
+    path(
+        "teaching/media-status/",
+        MediaProviderStatusView.as_view(),
+        name="teaching-media-status",
+    ),
     path(
         "classes/<uuid:class_id>/teaching-sessions/",
         StartTeachingSessionView.as_view(),
