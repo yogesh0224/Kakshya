@@ -70,6 +70,7 @@ const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
 const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
+const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -241,6 +242,41 @@ test('server identity retains staff authorization flags for admin routing', () =
   assert.equal(session.isSuperuser, false)
   assert.equal(session.isActive, true)
   assert.equal(auth.getAuthSession().isStaff, true)
+})
+
+test('async write queue serializes live teaching persistence', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let concurrent = 0
+  let maxConcurrent = 0
+
+  const makeWrite = (id, delay) => queue.enqueue(async () => {
+    concurrent += 1
+    maxConcurrent = Math.max(maxConcurrent, concurrent)
+    order.push('start-' + id)
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    order.push('end-' + id)
+    concurrent -= 1
+    return id
+  })
+
+  const results = await Promise.all([
+    makeWrite('annotation', 15),
+    makeWrite('stage', 1),
+    makeWrite('moment', 1),
+  ])
+  await queue.drain()
+
+  assert.deepEqual(results, ['annotation', 'stage', 'moment'])
+  assert.equal(maxConcurrent, 1)
+  assert.deepEqual(order, [
+    'start-annotation',
+    'end-annotation',
+    'start-stage',
+    'end-stage',
+    'start-moment',
+    'end-moment',
+  ])
 })
 
 test('resource preview normalization keeps real document page counts', () => {
