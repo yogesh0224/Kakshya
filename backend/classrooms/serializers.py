@@ -234,6 +234,20 @@ class ResourceSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         request = self.context.get("request")
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
+
+        if self.instance and self.instance.teaching_moments.filter(
+            session__class_memory__isnull=False,
+        ).exists():
+            next_asset = attrs.get("asset", self.instance.asset)
+            next_source_url = attrs.get("source_url", self.instance.source_url)
+            if next_asset != self.instance.asset:
+                raise serializers.ValidationError(
+                    {"asset_id": "This file is part of Class Memory and cannot be replaced. Create a new resource instead."}
+                )
+            if next_source_url != self.instance.source_url:
+                raise serializers.ValidationError(
+                    {"source_url": "This reference is part of Class Memory and cannot be replaced. Create a new resource instead."}
+                )
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
         asset = attrs.get("asset", getattr(self.instance, "asset", None))
 
