@@ -7,12 +7,15 @@ import {
   Database,
   Eraser,
   FileText,
+  Hand,
   Highlighter,
   Laptop,
   Loader2,
   Mic,
+  Minus,
   MousePointer2,
   Pencil,
+  Plus,
   Presentation,
   Redo2,
   Trash2,
@@ -47,6 +50,7 @@ import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { PresentationWorkspace, normalizePresentationViewport } from '../components/PresentationWorkspace'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import {
@@ -380,37 +384,54 @@ function DeskRail({
   )
 }
 
-function PdfStage({ resource, page, overlay, onDocumentInfo }) {
+function ResourceStage({
+  resource,
+  page,
+  workspaceOverlay,
+  legacyStrokes,
+  onDocumentInfo,
+  viewport,
+  panEnabled,
+  onViewportChange,
+  onZoomChange,
+}) {
+  const contentClassName =
+    resource?.kind === 'pdf'
+      ? '[&>div]:w-[58%] [&>div]:max-w-[720px]'
+      : resource?.kind === 'slides'
+        ? '[&>div]:w-[86%] [&>div]:max-w-[980px]'
+        : '[&>div]:w-[74%] [&>div]:max-w-[880px]'
+
   return (
-    <TeachingContextSurface
-      resource={resource}
-      page={page}
-      overlay={overlay}
-      onDocumentInfo={onDocumentInfo}
-    />
+    <PresentationWorkspace
+      viewport={viewport}
+      panEnabled={panEnabled}
+      onViewportChange={onViewportChange}
+      onZoomChange={onZoomChange}
+      overlay={workspaceOverlay}
+      contentClassName={contentClassName}
+      ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
+    >
+      <TeachingContextSurface
+        resource={resource}
+        page={page}
+        strokes={legacyStrokes}
+        onDocumentInfo={onDocumentInfo}
+      />
+    </PresentationWorkspace>
   )
 }
 
-function SlidesStage({ resource, page, overlay, onDocumentInfo }) {
-  return (
-    <TeachingContextSurface
-      resource={resource}
-      page={page}
-      overlay={overlay}
-      onDocumentInfo={onDocumentInfo}
-    />
-  )
+function PdfStage(props) {
+  return <ResourceStage {...props} />
 }
 
-function ImageStage({ resource, overlay, onDocumentInfo }) {
-  return (
-    <TeachingContextSurface
-      resource={resource}
-      page={1}
-      overlay={overlay}
-      onDocumentInfo={onDocumentInfo}
-    />
-  )
+function SlidesStage(props) {
+  return <ResourceStage {...props} />
+}
+
+function ImageStage(props) {
+  return <ResourceStage {...props} page={1} />
 }
 
 function WhiteboardStage({ name, overlay }) {
@@ -431,8 +452,8 @@ function WhiteboardStage({ name, overlay }) {
   )
 }
 
-function LinkStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function LinkStage(props) {
+  return <ResourceStage {...props} page={1} />
 }
 
 function ScreenShareStage() {
@@ -453,6 +474,7 @@ function AnnotationLayer({
   width,
   opacity,
   strokes,
+  space = null,
   onAddStroke,
   onUpdateStroke,
   onEraseAt,
@@ -487,6 +509,7 @@ function AnnotationLayer({
       color,
       width,
       opacity,
+      ...(space ? { space } : {}),
       points: [point],
     })
   }
