@@ -1,4 +1,5 @@
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
+import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 
 function SurfaceFooter({ snapshot, label }) {
@@ -215,6 +216,7 @@ export function TeachingContextSurface({
   compact = false,
   reading = false,
   className = '',
+  onDocumentInfo = null,
 }) {
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
@@ -224,7 +226,15 @@ export function TeachingContextSurface({
 
   return (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
-      {snapshot.format === 'resource-placeholder' ? (
+      {snapshot.format === 'resource-placeholder' && snapshot.resourceId ? (
+        <ResourceDocumentSurface
+          resourceId={snapshot.resourceId}
+          resourceName={snapshot.resourceName}
+          resourceKind={snapshot.resourceKind}
+          page={snapshot.page}
+          onDocumentInfo={onDocumentInfo}
+        />
+      ) : snapshot.format === 'resource-placeholder' ? (
         <GenericResourceSurface snapshot={snapshot} markCount={annotationStrokes.length} />
       ) : snapshot.format === 'teaching-slide' ? (
         <TeachingSlide snapshot={snapshot} />
@@ -235,7 +245,7 @@ export function TeachingContextSurface({
       ) : (
         <TeachingNote snapshot={snapshot} />
       )}
-      {snapshot.format !== 'resource-placeholder' ? (
+      {annotationStrokes.length ? (
         <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
       ) : null}
       {overlay}
