@@ -3,6 +3,7 @@ import re
 import zipfile
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -453,7 +454,18 @@ class ResourceDetailView(APIView):
         if blocked:
             return blocked
 
-        resource.delete()
+        try:
+            resource.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": (
+                        "This resource is part of saved teaching history and cannot be deleted. "
+                        "Change its visibility instead so existing Class Memory remains replayable."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
