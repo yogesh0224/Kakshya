@@ -243,6 +243,25 @@ test('server identity retains staff authorization flags for admin routing', () =
   assert.equal(auth.getAuthSession().isStaff, true)
 })
 
+test('resource preview normalization keeps real document page counts', () => {
+  const preview = resourcePreviewApi.normalizeResourcePreview({
+    resource_id: 'resource-preview-1',
+    name: 'Lesson deck',
+    kind: 'pptx',
+    page_count: 12,
+    width: 12192000,
+    height: 6858000,
+    slides: Array.from({ length: 12 }, (_, index) => ({
+      index: index + 1,
+      elements: [],
+    })),
+  })
+
+  assert.equal(preview.kind, 'pptx')
+  assert.equal(preview.pageCount, 12)
+  assert.equal(preview.slides.length, 12)
+})
+
 test('admin storage metric formatting stays readable', () => {
   assert.equal(adminApi.formatAdminBytes(0), '0 B')
   assert.equal(adminApi.formatAdminBytes(1024), '1.0 KB')
