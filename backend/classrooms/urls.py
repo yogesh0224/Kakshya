@@ -13,6 +13,8 @@ from .views import (
     ResourceDetailView,
     ResourceFileView,
     ResourceListCreateView,
+    ResourcePreviewView,
+    ResourcePptxMediaView,
 )
 
 
@@ -45,4 +47,6 @@ urlpatterns = [
     path("classes/<uuid:class_id>/resources/", ResourceListCreateView.as_view(), name="class-resources"),
     path("resources/<uuid:resource_id>/", ResourceDetailView.as_view(), name="resource-detail"),
     path("resources/<uuid:resource_id>/file/", ResourceFileView.as_view(), name="resource-file"),
+    path("resources/<uuid:resource_id>/preview/", ResourcePreviewView.as_view(), name="resource-preview"),
+    path("resources/<uuid:resource_id>/pptx-media/", ResourcePptxMediaView.as_view(), name="resource-pptx-media"),
 ]
