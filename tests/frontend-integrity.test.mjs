@@ -488,7 +488,7 @@ test('server Class Memory normalization preserves teaching order and marks', () 
       annotations: [
         {
           target_key: 'resource:resource-1:7',
-          strokes: [{ id: 'resource-mark', points: [] }],
+          strokes: [{ id: 'resource-mark', space: 'workspace-v1', points: [] }],
         },
         {
           target_key: 'whiteboard:board-1',
@@ -511,6 +511,7 @@ test('server Class Memory normalization preserves teaching order and marks', () 
   assert.deepEqual(memory.teachingTrace.map((entry) => entry.kind), ['resource', 'whiteboard'])
   assert.equal(memory.teachingTrace[0].resourceKind, 'slides')
   assert.equal(memory.teachingTrace[0].strokes[0].id, 'resource-mark')
+  assert.equal(memory.teachingTrace[0].strokes[0].space, 'workspace-v1')
   assert.equal(memory.whiteboards[0].strokes[0].id, 'board-mark')
   assert.equal(memory.resourceArtifacts.length, 1)
 })
@@ -541,7 +542,8 @@ test('server teaching session maps to the live-room compatibility shape', () => 
       mode: 'resource',
       resource: { id: 'resource-1', name: 'Lesson.pdf', kind: 'pdf', total: 12 },
       page: 4,
-      annotations: [{ id: 'stroke-1', points: [] }],
+      annotations: [{ id: 'stroke-1', space: 'workspace-v1', points: [] }],
+      viewport: { zoom: 1.75, panX: 120, panY: -80 },
     },
   })
 
@@ -550,6 +552,8 @@ test('server teaching session maps to the live-room compatibility shape', () => 
   assert.equal(state.teachingMode, 'hybrid')
   assert.equal(state.page, 4)
   assert.equal(state.annotations[0].id, 'stroke-1')
+  assert.equal(state.annotations[0].space, 'workspace-v1')
+  assert.deepEqual(state.viewport, { zoom: 1.75, panX: 120, panY: -80 })
 })
 
 test('server class resource cache suppresses local fixtures after hydration', () => {
