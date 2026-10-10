@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
-import { PresentationWorkspace } from './PresentationWorkspace'
+import { PresentationWorkspace, presentationContentWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 
 function isServerResourceId(value) {
@@ -229,6 +230,7 @@ export function TeachingContextSurface({
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
+  const [workspaceAspectRatio, setWorkspaceAspectRatio] = useState(null)
   const workspaceStrokes = annotationStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
   const contentStrokes = annotationStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
@@ -241,7 +243,10 @@ export function TeachingContextSurface({
           resourceName={snapshot.resourceName}
           resourceKind={snapshot.resourceKind}
           page={snapshot.page}
-          onDocumentInfo={onDocumentInfo}
+          onDocumentInfo={(info) => {
+            if (Number(info?.aspectRatio) > 0) setWorkspaceAspectRatio(Number(info.aspectRatio))
+            onDocumentInfo?.(info)
+          }}
         />
       ) : snapshot.format === 'resource-placeholder' ? (
         <GenericResourceSurface snapshot={snapshot} markCount={annotationStrokes.length} />
@@ -263,12 +268,10 @@ export function TeachingContextSurface({
 
   if (!workspaceStrokes.length) return surface
 
-  const workspaceContentClassName =
-    snapshot.resourceKind === 'pdf'
-      ? '[&>div]:w-[58%] [&>div]:max-w-[720px]'
-      : snapshot.resourceKind === 'slides'
-        ? '[&>div]:w-[86%] [&>div]:max-w-[980px]'
-        : '[&>div]:w-[74%] [&>div]:max-w-[880px]'
+  const workspaceContentWidth = presentationContentWidth(
+    workspaceAspectRatio,
+    snapshot.resourceKind,
+  )
 
   return (
     <PresentationWorkspace
@@ -279,7 +282,7 @@ export function TeachingContextSurface({
         </>
       }
       className={reading ? 'max-w-[1120px]' : ''}
-      contentClassName={workspaceContentClassName}
+      contentWidth={workspaceContentWidth}
       ariaLabel="Saved presentation workspace"
     >
       {surface}
