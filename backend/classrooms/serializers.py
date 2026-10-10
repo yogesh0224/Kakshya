@@ -144,7 +144,6 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         suffix = Path(value.name or "").suffix.lower()
         kind_by_suffix = {
             ".pdf": ResourceAsset.Kind.PDF,
-            ".ppt": ResourceAsset.Kind.PPTX,
             ".pptx": ResourceAsset.Kind.PPTX,
             ".png": ResourceAsset.Kind.IMAGE,
             ".jpg": ResourceAsset.Kind.IMAGE,
@@ -153,7 +152,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         }
         if suffix not in kind_by_suffix:
             raise serializers.ValidationError(
-                "Upload a PDF, PowerPoint, PNG, JPG, or WebP file."
+                "Upload a PDF, .pptx PowerPoint, PNG, JPG, or WebP file. Legacy .ppt files are not supported for in-app preview."
             )
         if value.size <= 0:
             raise serializers.ValidationError("The uploaded file is empty.")
