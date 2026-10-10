@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { getAuthSession } from './localAuth'
 
 const previewCache = new Map()
 
@@ -31,8 +32,11 @@ export async function fetchResourcePreview(resourceId, { refresh = false } = {})
   const id = String(resourceId || '')
   if (!id) return { ok: false, error: 'Resource is required.' }
 
-  if (!refresh && previewCache.has(id)) {
-    return previewCache.get(id)
+  const session = getAuthSession()
+  const cacheKey = String(session?.userId || 'anonymous') + ':' + id
+
+  if (!refresh && previewCache.has(cacheKey)) {
+    return previewCache.get(cacheKey)
   }
 
   const request = (async () => {
@@ -58,13 +62,20 @@ export async function fetchResourcePreview(resourceId, { refresh = false } = {})
     }
   })()
 
-  previewCache.set(id, request)
+  previewCache.set(cacheKey, request)
   const result = await request
-  if (!result.ok) previewCache.delete(id)
+  if (!result.ok) previewCache.delete(cacheKey)
   return result
 }
 
 export function clearResourcePreviewCache(resourceId = '') {
-  if (resourceId) previewCache.delete(String(resourceId))
-  else previewCache.clear()
+  if (!resourceId) {
+    previewCache.clear()
+    return
+  }
+
+  const suffix = ':' + String(resourceId)
+  for (const key of previewCache.keys()) {
+    if (key.endsWith(suffix)) previewCache.delete(key)
+  }
 }
