@@ -9,7 +9,6 @@ import {
   FileText,
   Hand,
   Highlighter,
-  Laptop,
   Loader2,
   Mic,
   Minus,
@@ -71,22 +70,6 @@ import {
   saveServerAnnotations,
   setLiveParticipantSpeaking,
 } from '../lib/teachingApi'
-
-const participantSeed = [
-  { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
-  { id: 'pratiksha', name: 'Pratiksha Karki', initials: 'PK', status: 'online' },
-  { id: 'roshan', name: 'Roshan Maharjan', initials: 'RM', status: 'online', hand: true },
-  { id: 'nisha', name: 'Nisha Shrestha', initials: 'NS', status: 'online' },
-  { id: 'kriti', name: 'Kriti Verma', initials: 'KV', status: 'online' },
-  { id: 'sabin', name: 'Sabin Thapa', initials: 'ST', status: 'online' },
-  { id: 'aayush', name: 'Aayush K.C.', initials: 'AK', status: 'online' },
-  { id: 'manisha', name: 'Manisha Gurung', initials: 'MG', status: 'online' },
-]
-
-const questionSeed = [
-  { id: 'q1', name: 'Roshan Maharjan', question: 'Can you explain why 2NF still allows transitive dependency?', time: '1 min ago' },
-  { id: 'q2', name: 'Pratiksha Karki', question: 'Will this example be available in the notes after class?', time: '3 min ago' },
-]
 
 function formatDuration(seconds) {
   const minutes = Math.floor(seconds / 60)
@@ -461,18 +444,6 @@ function WhiteboardStage({ name, overlay }) {
 
 function LinkStage(props) {
   return <ResourceStage {...props} page={1} />
-}
-
-function ScreenShareStage() {
-  return (
-    <div className="mx-auto flex h-full min-h-[520px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_20px_60px_rgba(16,24,40,0.22)]">
-      <div className="text-center">
-        <Laptop size={46} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
-        <p className="mt-4 text-[16px] font-semibold text-white">Screen share preview</p>
-        <p className="mt-1 text-[12px] text-[#98A2B3]">The selected application or screen appears here for students.</p>
-      </div>
-    </div>
-  )
 }
 
 function AnnotationLayer({
@@ -2061,13 +2032,21 @@ function LiveTeachingPage() {
     selectResource(liveResource.id)
   }
 
+  function stopScreenShareForStageSwitch() {
+    if (!screenSharing) return
+    setScreenSharing(false)
+    if (serverBacked) media.setScreenShareEnabled(false)
+  }
+
   function selectResource(resourceId) {
+    stopScreenShareForStageSwitch()
     setActiveId(resourceId)
     setMode('resource')
     setUsedIds((current) => new Set([...current, resourceId]))
   }
 
   function openWhiteboard(boardId = activeBoardId) {
+    stopScreenShareForStageSwitch()
     setActiveBoardId(boardId)
     setMode('whiteboard')
   }
@@ -2661,7 +2640,7 @@ function LiveTeachingPage() {
         mediaReady={!serverBacked || media.connectionState === 'connected'}
         onMic={toggleTeacherMicrophone}
         onScreen={toggleScreenShare}
-        onPresent={() => setMode('resource')}
+        onPresent={() => selectResource(activeResource?.id || activeId)}
         onWhiteboard={() => openWhiteboard()}
       />
 
