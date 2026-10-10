@@ -1,8 +1,10 @@
 import base64
+from datetime import timedelta
 import json
 from unittest.mock import patch
 
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -465,4 +467,56 @@ class TeachingSessionApiTests(APITestCase):
             f"/api/teaching-sessions/{session_id}/media-access/"
         )
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+
+    def test_participant_list_excludes_stale_heartbeats(self):
+        session_id = self.start_session("online")
+        student_client = APIClient()
+        student_client.force_login(self.student)
+
+        present = student_client.patch(
+            f"/api/teaching-sessions/{session_id}/participants/me/",
+            {"present": True},
+            format="json",
+        )
+        self.assertEqual(present.status_code, status.HTTP_200_OK)
+
+        state = LiveParticipantState.objects.get(
+            session_id=session_id,
+            user=self.student,
+        )
+        LiveParticipantState.objects.filter(id=state.id).update(
+            last_seen_at=timezone.now() - timedelta(seconds=46),
+        )
+
+        participants = self.client.get(
+            f"/api/teaching-sessions/{session_id}/participants/"
+        )
+        self.assertEqual(participants.status_code, status.HTTP_200_OK)
+        self.assertFalse(
+            any(item["user_id"] == str(self.student.id) for item in participants.data)
+        )
+
+    def test_live_comments_keep_latest_three_hundred_in_chronological_order(self):
+        session_id = self.start_session("online")
+        session = TeachingSession.objects.get(id=session_id)
+
+        LiveComment.objects.bulk_create(
+            [
+                LiveComment(
+                    session=session,
+                    author=self.student,
+                    kind=LiveComment.Kind.COMMENT,
+                    body=f"Message {index:03d}",
+                )
+                for index in range(305)
+            ]
+        )
+
+        response = self.client.get(
+            f"/api/teaching-sessions/{session_id}/comments/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 300)
+        self.assertEqual(response.data[0]["body"], "Message 005")
+        self.assertEqual(response.data[-1]["body"], "Message 304")
 
