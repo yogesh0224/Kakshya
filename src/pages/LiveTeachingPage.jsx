@@ -669,12 +669,17 @@ function PresenterToolbar({
   onClear,
   canUndo,
   canRedo,
+  viewZoom = 1,
+  onZoomIn,
+  onZoomOut,
+  onFitView,
 }) {
   const paged = mode === 'resource' && resource && resource.total > 1
   const boardPaged = mode === 'whiteboard'
   const annotationEnabled = mode !== 'screen'
   const tools = [
     ['pointer', MousePointer2, 'Pointer'],
+    ...(mode === 'resource' ? [['pan', Hand, 'Move canvas']] : []),
     ['pen', Pencil, 'Pen'],
     ['highlight', Highlighter, 'Highlighter'],
     ['eraser', Eraser, 'Eraser'],
@@ -793,6 +798,40 @@ function PresenterToolbar({
                 />
               </button>
             ))}
+          </div>
+        ) : null}
+
+        {mode === 'resource' ? (
+          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+            <button
+              type="button"
+              onClick={onZoomOut}
+              disabled={viewZoom <= 0.75}
+              aria-label="Zoom out"
+              title="Zoom out"
+              className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
+            >
+              <Minus size={15} strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              onClick={onFitView}
+              aria-label="Fit presentation"
+              title="Fit presentation"
+              className="focus-ring min-w-[58px] rounded-[8px] px-2 py-2 text-[11px] font-semibold tabular-nums text-[#42516A] hover:bg-white"
+            >
+              {Math.round(viewZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              disabled={viewZoom >= 2.5}
+              aria-label="Zoom in"
+              title="Zoom in"
+              className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
+            >
+              <Plus size={15} strokeWidth={1.9} />
+            </button>
           </div>
         ) : null}
 
