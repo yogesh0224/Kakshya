@@ -191,12 +191,29 @@ export function ResourceDocumentSurface({
 
   const info = useMemo(() => {
     if (!state.preview) return null
+    const resolvedPage = Math.max(
+      Math.min(Number(page || 1), state.preview.pageCount || 1),
+      1,
+    )
+    const pageMeta = state.preview.pages?.[resolvedPage - 1]
+    const width = Number(
+      pageMeta?.width ||
+      state.preview.width ||
+      (state.preview.kind === 'pptx' ? 12192000 : 0),
+    )
+    const height = Number(
+      pageMeta?.height ||
+      state.preview.height ||
+      (state.preview.kind === 'pptx' ? 6858000 : 0),
+    )
+
     return {
       resourceId,
       kind: state.preview.kind || resourceKind,
       pageCount: state.preview.pageCount || 1,
+      aspectRatio: width > 0 && height > 0 ? width / height : null,
     }
-  }, [resourceId, resourceKind, state.preview])
+  }, [page, resourceId, resourceKind, state.preview])
 
   useEffect(() => {
     if (info) onDocumentInfo?.(info)
