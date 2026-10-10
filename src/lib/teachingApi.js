@@ -380,6 +380,7 @@ export function liveRoomStateFromServerSession(session) {
     page: Number(stage.page || stage.position || 1),
     board: stage.board || null,
     annotations: Array.isArray(stage.annotations) ? stage.annotations : [],
+    viewport: stage.viewport || null,
     revision: session.revision || 0,
     serverBacked: true,
   }
