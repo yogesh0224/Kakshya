@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from pypdf import PdfWriter
 
-from teaching.models import TeachingSession
+from teaching.models import ClassMemory, TeachingMoment, TeachingSession
 
 from authenticate.models import TeachingEntitlement, User
 from .models import ClassJoinRequest, ClassMembership, Classroom, Resource, ResourceAsset
@@ -687,4 +687,99 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.assertTrue(Resource.objects.filter(id=resource.id).exists())
         self.assertIn("Class Memory", response.data["detail"])
+
+    def test_library_rejects_legacy_ppt_upload(self):
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            "/api/library/assets/",
+            {
+                "file": SimpleUploadedFile(
+                    "legacy.ppt",
+                    b"legacy-binary-presentation",
+                    content_type="application/vnd.ms-powerpoint",
+                )
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("file", response.data)
+        self.assertIn(".pptx", str(response.data["file"]))
+
+    def test_class_memory_resource_remains_previewable_after_visibility_changes(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+
+        pdf_buffer = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.write(pdf_buffer)
+        payload = pdf_buffer.getvalue()
+
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="memory.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile(
+                "memory.pdf",
+                payload,
+                content_type="application/pdf",
+            ),
+            size_bytes=len(payload),
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Memory material",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            asset=asset,
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom,
+            started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        TeachingMoment.objects.create(
+            session=session,
+            sequence=1,
+            kind=TeachingMoment.Kind.RESOURCE,
+            resource=resource,
+            resource_position=1,
+        )
+        ClassMemory.objects.create(
+            session=session,
+            classroom=classroom,
+            committed_by=self.teacher,
+            title="Saved lesson",
+            snapshot={
+                "trace": [
+                    {
+                        "kind": "resource",
+                        "resource": {
+                            "id": str(resource.id),
+                            "name": resource.name,
+                            "kind": resource.kind,
+                            "position": 1,
+                        },
+                    }
+                ]
+            },
+        )
+
+        resource.visibility = Resource.Visibility.TEACHER_PRIVATE
+        resource.save(update_fields=["visibility"])
+
+        self.client.force_login(self.student)
+        preview = self.client.get(f"/api/resources/{resource.id}/preview/")
+        file_response = self.client.get(f"/api/resources/{resource.id}/file/")
+
+        self.assertEqual(preview.status_code, status.HTTP_200_OK)
+        self.assertEqual(preview.data["page_count"], 1)
+        self.assertEqual(file_response.status_code, status.HTTP_200_OK)
 
