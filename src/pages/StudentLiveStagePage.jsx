@@ -11,7 +11,7 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
-import { PresentationWorkspace } from '../components/PresentationWorkspace'
+import { PresentationWorkspace, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
@@ -31,24 +31,22 @@ function ResourceFollowStage({
   legacyStrokes,
   viewport,
 }) {
-  const contentClassName =
-    resource?.type === 'pdf'
-      ? '[&>div]:w-[58%] [&>div]:max-w-[720px]'
-      : resource?.type === 'slides'
-        ? '[&>div]:w-[86%] [&>div]:max-w-[980px]'
-        : '[&>div]:w-[74%] [&>div]:max-w-[880px]'
+  const [aspectRatio, setAspectRatio] = useState(null)
 
   return (
     <PresentationWorkspace
       viewport={viewport}
       overlay={workspaceOverlay}
-      contentClassName={contentClassName}
+      contentWidth={presentationContentWidth(aspectRatio, resource?.type)}
       ariaLabel={(resource?.name || 'Live class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
         resource={resource}
         page={page}
         strokes={legacyStrokes}
+        onDocumentInfo={(info) => {
+          if (Number(info?.aspectRatio) > 0) setAspectRatio(Number(info.aspectRatio))
+        }}
       />
     </PresentationWorkspace>
   )
