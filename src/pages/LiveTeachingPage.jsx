@@ -50,7 +50,7 @@ import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
-import { PresentationWorkspace, normalizePresentationViewport } from '../components/PresentationWorkspace'
+import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import {
@@ -395,12 +395,12 @@ function ResourceStage({
   onViewportChange,
   onZoomChange,
 }) {
-  const contentClassName =
-    resource?.kind === 'pdf'
-      ? '[&>div]:w-[58%] [&>div]:max-w-[720px]'
-      : resource?.kind === 'slides'
-        ? '[&>div]:w-[86%] [&>div]:max-w-[980px]'
-        : '[&>div]:w-[74%] [&>div]:max-w-[880px]'
+  const [aspectRatio, setAspectRatio] = useState(null)
+
+  function handleInfo(info) {
+    if (Number(info?.aspectRatio) > 0) setAspectRatio(Number(info.aspectRatio))
+    onDocumentInfo?.(info)
+  }
 
   return (
     <PresentationWorkspace
@@ -409,14 +409,14 @@ function ResourceStage({
       onViewportChange={onViewportChange}
       onZoomChange={onZoomChange}
       overlay={workspaceOverlay}
-      contentClassName={contentClassName}
+      contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
       ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
         resource={resource}
         page={page}
         strokes={legacyStrokes}
-        onDocumentInfo={onDocumentInfo}
+        onDocumentInfo={handleInfo}
       />
     </PresentationWorkspace>
   )
