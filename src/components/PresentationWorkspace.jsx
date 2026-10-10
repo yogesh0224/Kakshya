@@ -4,6 +4,18 @@ function clamp(value, min, max) {
   return Math.min(Math.max(Number(value || 0), min), max)
 }
 
+export function presentationContentWidth(aspectRatio, kind = 'pdf') {
+  const fallback =
+    kind === 'slides' || kind === 'pptx'
+      ? 16 / 9
+      : kind === 'image'
+        ? 4 / 3
+        : 0.7727
+  const ratio = Number(aspectRatio) > 0 ? Number(aspectRatio) : fallback
+  const percent = clamp((86 * ratio) / (16 / 9), 36, 86)
+  return percent.toFixed(2) + '%'
+}
+
 export function normalizePresentationViewport(viewport = {}) {
   return {
     zoom: clamp(viewport.zoom || 1, 0.75, 2.5),
