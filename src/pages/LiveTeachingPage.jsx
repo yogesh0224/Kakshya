@@ -1215,6 +1215,7 @@ function LiveTeachingPage() {
   )
   const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
   const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
+  const [presentationViewports, setPresentationViewports] = useState(memoryDraft?.presentationViewports || {})
   const [redoAnnotations, setRedoAnnotations] = useState({})
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
@@ -1325,12 +1326,20 @@ function LiveTeachingPage() {
       )
 
       if (stage.resource?.id) {
-        setActiveId(String(stage.resource.id))
+        const stageResourceId = String(stage.resource.id)
+        const stagePage = Number(stage.page || stage.position || 1)
+        setActiveId(stageResourceId)
         setPositions((current) => ({
           ...current,
-          [String(stage.resource.id)]: Number(stage.page || stage.position || 1),
+          [stageResourceId]: stagePage,
         }))
-        setUsedIds((current) => new Set([...current, String(stage.resource.id)]))
+        setUsedIds((current) => new Set([...current, stageResourceId]))
+        if (stage.viewport) {
+          setPresentationViewports((current) => ({
+            ...current,
+            [stageResourceId + ':' + stagePage]: normalizePresentationViewport(stage.viewport),
+          }))
+        }
       }
       if (stage.mode) {
         setMode(stage.mode)
@@ -1425,6 +1434,7 @@ function LiveTeachingPage() {
         boards,
         activeBoardId,
         annotations,
+        presentationViewports,
         annotationTools: { penColor, highlightColor, penSize, highlightSize },
         teachingTrace,
       })
@@ -1444,6 +1454,7 @@ function LiveTeachingPage() {
     boards,
     activeBoardId,
     annotations,
+    presentationViewports,
     penColor,
     highlightColor,
     penSize,
@@ -1558,6 +1569,38 @@ function LiveTeachingPage() {
   const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
   const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
   const currentStrokes = annotations[currentAnnotationKey] || []
+  const currentViewportKey =
+    mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
+  const currentViewport = normalizePresentationViewport(
+    currentViewportKey ? presentationViewports[currentViewportKey] : null,
+  )
+  const workspaceStrokes =
+    mode === 'resource'
+      ? currentStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : currentStrokes
+  const legacyContentStrokes =
+    mode === 'resource'
+      ? currentStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
+      : []
+  function updateCurrentViewport(nextViewport) {
+    if (!currentViewportKey) return
+    setPresentationViewports((current) => ({
+      ...current,
+      [currentViewportKey]: normalizePresentationViewport(nextViewport),
+    }))
+  }
+
+  function changePresentationZoom(delta) {
+    updateCurrentViewport({
+      ...currentViewport,
+      zoom: Number((currentViewport.zoom + delta).toFixed(2)),
+    })
+  }
+
+  function fitPresentationView() {
+    updateCurrentViewport({ zoom: 1, panX: 0, panY: 0 })
+  }
+
   const availableLibraryResources = serverBacked
     ? []
     : libraryResources.filter(
