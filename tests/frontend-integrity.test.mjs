@@ -69,6 +69,7 @@ const teachingApi = await import('../src/lib/teachingApi.js')
 const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
 const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
+const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -182,6 +183,24 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(session.email, '')
   assert.equal(session.mustChangePassword, true)
   assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('resource preview normalization preserves real document length', () => {
+  const pptx = resourcePreviewApi.normalizeResourcePreview({
+    resource_id: '11111111-1111-4111-8111-111111111111',
+    name: 'Lecture.pptx',
+    kind: 'pptx',
+    page_count: 17,
+    width: 12192000,
+    height: 6858000,
+    slides: [{ index: 1, elements: [] }],
+    file_url: '/api/resources/11111111-1111-4111-8111-111111111111/file/',
+  })
+
+  assert.equal(pptx.kind, 'pptx')
+  assert.equal(pptx.pageCount, 17)
+  assert.equal(pptx.width, 12192000)
+  assert.equal(pptx.fileUrl, '/api/resources/11111111-1111-4111-8111-111111111111/file/')
 })
 
 test('server classroom normalization retains moderation state', () => {
