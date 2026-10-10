@@ -1572,6 +1572,7 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated || !teachingTrace.length) return
+    if (endingRef.current) return
 
     const entry = teachingTrace[teachingTrace.length - 1]
     if (entry.kind === 'screen') return
