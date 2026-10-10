@@ -1,5 +1,6 @@
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
+import { PresentationWorkspace } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 
 function isServerResourceId(value) {
@@ -228,9 +229,11 @@ export function TeachingContextSurface({
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
+  const workspaceStrokes = annotationStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
+  const contentStrokes = annotationStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
 
-  return (
+  const surface = (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
       {snapshot.format === 'resource-placeholder' && isServerResourceId(snapshot.resourceId) ? (
         <ResourceDocumentSurface
@@ -251,10 +254,27 @@ export function TeachingContextSurface({
       ) : (
         <TeachingNote snapshot={snapshot} />
       )}
-      {annotationStrokes.length ? (
-        <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
+      {contentStrokes.length ? (
+        <TeachingTraceOverlay strokes={contentStrokes} className="z-20" />
       ) : null}
-      {overlay}
+      {!workspaceStrokes.length ? overlay : null}
     </div>
+  )
+
+  if (!workspaceStrokes.length) return surface
+
+  return (
+    <PresentationWorkspace
+      overlay={
+        <>
+          <TeachingTraceOverlay strokes={workspaceStrokes} className="z-20" />
+          {overlay}
+        </>
+      }
+      className={reading ? 'max-w-[1120px]' : ''}
+      ariaLabel="Saved presentation workspace"
+    >
+      {surface}
+    </PresentationWorkspace>
   )
 }
