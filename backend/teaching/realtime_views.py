@@ -72,6 +72,17 @@ def get_or_create_participant_state(session, user, membership):
     return state
 
 
+class MediaProviderStatusView(APIView):
+    def get(self, request):
+        return Response(
+            {
+                "provider": "livekit",
+                "configured": media_provider_configured(),
+                "camera_enabled": False,
+            }
+        )
+
+
 class MediaAccessView(APIView):
     def get(self, request, session_id):
         session, membership, denied = live_session_member(request, session_id)
