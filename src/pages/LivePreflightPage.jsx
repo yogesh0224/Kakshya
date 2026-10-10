@@ -281,6 +281,22 @@ function LivePreflightPage() {
     const previous = (latestSession?.usedResourceIds || []).filter((resourceId) => availableIds.has(resourceId))
     return previous.length ? previous : resources.map((resource) => resource.id)
   })
+
+  useEffect(() => {
+    if (!resources.length) return
+
+    setSelectedResources((current) => {
+      const availableIds = new Set(resources.map((resource) => resource.id))
+      const retained = current.filter((resourceId) => availableIds.has(resourceId))
+      if (retained.length) return retained
+
+      const previous = (latestSession?.usedResourceIds || []).filter((resourceId) =>
+        availableIds.has(resourceId),
+      )
+      return previous.length ? previous : resources.map((resource) => resource.id)
+    })
+  }, [resources, latestSession])
+
   const [phase, setPhase] = useState('preflight')
   const [startError, setStartError] = useState('')
   const [codeCopied, setCodeCopied] = useState(false)
