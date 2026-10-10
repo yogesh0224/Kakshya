@@ -147,6 +147,14 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "Kakshya <no-reply@kakshya.local>",
 )
 
+KAKSHYA_MEDIA_PROVIDER = os.environ.get("KAKSHYA_MEDIA_PROVIDER", "livekit").lower()
+LIVEKIT_URL = os.environ.get("LIVEKIT_URL", "")
+LIVEKIT_API_KEY = os.environ.get("LIVEKIT_API_KEY", "")
+LIVEKIT_API_SECRET = os.environ.get("LIVEKIT_API_SECRET", "")
+KAKSHYA_MEDIA_TOKEN_TTL_MINUTES = int(
+    os.environ.get("KAKSHYA_MEDIA_TOKEN_TTL_MINUTES", "120")
+)
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
