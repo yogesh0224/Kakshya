@@ -148,6 +148,56 @@ export async function registerWithKakshya({ name, email, password }) {
   }
 }
 
+export async function requestKakshyaPasswordReset({ email }) {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/password-reset/', {
+      method: 'POST',
+      csrf: true,
+      body: { email },
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(payload, 'Kakshya could not request a password reset.'),
+      }
+    }
+
+    return { ok: true }
+  } catch {
+    return {
+      ok: false,
+      error: 'Kakshya could not reach the authentication service. Try again.',
+    }
+  }
+}
+
+export async function confirmKakshyaPasswordReset({ uid, token, password }) {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/password-reset/confirm/', {
+      method: 'POST',
+      csrf: true,
+      body: { uid, token, password },
+    })
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(payload, 'Kakshya could not reset this password.'),
+      }
+    }
+
+    csrfToken = ''
+    clearAuthenticatedSession()
+    return { ok: true }
+  } catch {
+    return {
+      ok: false,
+      error: 'Kakshya could not reach the authentication service. Try again.',
+    }
+  }
+}
+
 export async function changeKakshyaPassword({ currentPassword, newPassword }) {
   try {
     const { response, payload } = await requestKakshya('/api/auth/change-password/', {
