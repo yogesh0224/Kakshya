@@ -93,13 +93,30 @@ function buildResources(item) {
   }
 
   return source.map((resource) => {
-    if (resource.type === 'slides') {
-      return { ...resource, kind: 'slides', position: resource.id === 'normalization-slides' ? 14 : 1, total: 28 }
+    const kind =
+      resource.type === 'slides'
+        ? 'slides'
+        : resource.type === 'image'
+          ? 'image'
+          : resource.type === 'link'
+            ? 'link'
+            : 'pdf'
+    const demoPosition =
+      resource.id === 'normalization-slides' || resource.id === 'dbms-notes' ? 14 : 1
+    const demoTotal =
+      resource.id === 'normalization-slides'
+        ? 28
+        : resource.id === 'dbms-notes'
+          ? 42
+          : 1
+    const knownTotal = Math.max(Number(resource.total || resource.pageCount || 0), 0)
+
+    return {
+      ...resource,
+      kind,
+      position: Number(resource.position || (resource.serverBacked ? 1 : demoPosition)),
+      total: knownTotal || (resource.serverBacked ? 1 : demoTotal),
     }
-    if (resource.type === 'image') {
-      return { ...resource, kind: 'image', position: 1, total: 1 }
-    }
-    return { ...resource, kind: 'pdf', position: resource.id === 'dbms-notes' ? 14 : 1, total: 42 }
   })
 }
 
@@ -358,16 +375,37 @@ function DeskRail({
   )
 }
 
-function PdfStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function PdfStage({ resource, page, overlay, onDocumentInfo }) {
+  return (
+    <TeachingContextSurface
+      resource={resource}
+      page={page}
+      overlay={overlay}
+      onDocumentInfo={onDocumentInfo}
+    />
+  )
 }
 
-function SlidesStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function SlidesStage({ resource, page, overlay, onDocumentInfo }) {
+  return (
+    <TeachingContextSurface
+      resource={resource}
+      page={page}
+      overlay={overlay}
+      onDocumentInfo={onDocumentInfo}
+    />
+  )
 }
 
-function ImageStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function ImageStage({ resource, overlay, onDocumentInfo }) {
+  return (
+    <TeachingContextSurface
+      resource={resource}
+      page={1}
+      overlay={overlay}
+      onDocumentInfo={onDocumentInfo}
+    />
+  )
 }
 
 function WhiteboardStage({ name, overlay }) {
@@ -1739,6 +1777,31 @@ function LiveTeachingPage() {
     })
   }
 
+  function handleDocumentInfo(info) {
+    const resourceId = String(info?.resourceId || '')
+    const pageCount = Math.max(Number(info?.pageCount || 1), 1)
+    if (!resourceId) return
+
+    setResources((current) => {
+      let changed = false
+      const next = current.map((resource) => {
+        if (String(resource.id) !== resourceId || Number(resource.total || 1) === pageCount) {
+          return resource
+        }
+        changed = true
+        return { ...resource, total: pageCount, pageCount }
+      })
+      return changed ? next : current
+    })
+
+    setPositions((current) => {
+      const currentPage = Number(current[resourceId] || 1)
+      const clamped = Math.min(Math.max(currentPage, 1), pageCount)
+      if (currentPage === clamped) return current
+      return { ...current, [resourceId]: clamped }
+    })
+  }
+
   function lowerHand(participantId) {
     setParticipants((current) =>
       current.map((participant) =>
@@ -2081,13 +2144,13 @@ function LiveTeachingPage() {
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
-                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} onDocumentInfo={handleDocumentInfo} />
               ) : activeResource?.kind === 'image' ? (
-                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} onDocumentInfo={handleDocumentInfo} />
               ) : activeResource?.kind === 'link' ? (
                 <LinkStage resource={activeResource} overlay={stageAnnotationLayer} />
               ) : (
-                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} onDocumentInfo={handleDocumentInfo} />
               )}
             </div>
           </div>
