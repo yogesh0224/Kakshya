@@ -21,7 +21,7 @@ import {
   Trash2,
   Undo2,
   UsersRound,
-  Video,
+  MonitorUp,
   Wifi,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -48,8 +48,10 @@ import {
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
+import { useLiveClassMedia } from '../lib/liveMedia'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import LiveScreenShare from '../components/LiveScreenShare'
 import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
@@ -58,11 +60,16 @@ import {
   createServerWhiteboard,
   endServerTeachingSession,
   fetchActiveTeachingSession,
+  fetchLiveComments,
+  fetchLiveParticipants,
+  fetchMediaAccess,
   fetchServerAnnotations,
   fetchServerTeachingMoments,
   fetchSessionWhiteboards,
   patchTeachingStage,
+  resolveLiveComment,
   saveServerAnnotations,
+  setLiveParticipantSpeaking,
 } from '../lib/teachingApi'
 
 const participantSeed = [
@@ -939,11 +946,13 @@ function ParticipantRail({
   tab,
   setTab,
   participants,
-  questions,
+  comments,
   answeredCount,
-  onLowerHand,
+  onSpeaking,
   onAnswerQuestion,
 }) {
+  const openQuestions = comments.filter((item) => item.kind === 'question' && !item.resolved)
+
   return (
     <aside className="hidden h-full min-h-0 flex-col overflow-hidden border-l border-white/10 bg-[#101828] text-white xl:flex">
       <div className="shrink-0 border-b border-white/10 p-3">
@@ -956,7 +965,7 @@ function ParticipantRail({
               (tab === 'participants' ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
             }
           >
-            Students · {participants.length}
+            Students · {participants.filter((item) => item.role === 'student').length}
           </button>
           <button
             type="button"
@@ -966,10 +975,10 @@ function ParticipantRail({
               (tab === 'qa' ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
             }
           >
-            Q&A
-            {questions.length ? (
+            Discussion
+            {openQuestions.length ? (
               <span className="ml-1.5 rounded-full bg-brand/25 px-1.5 py-0.5 text-[12px] text-[#84ADFF]">
-                {questions.length}
+                {openQuestions.length}
               </span>
             ) : null}
           </button>
@@ -979,55 +988,79 @@ function ParticipantRail({
       <div className="min-h-0 flex-1 overflow-y-auto p-3">
         {tab === 'participants' ? (
           <div className="space-y-1">
-            {participants.map((person, index) => (
-              <div key={person.id} className="flex min-h-[48px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
+            {participants.filter((person) => person.role === 'student').map((person, index) => (
+              <div key={person.id} className="flex min-h-[52px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
                 <span className={
                   'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold ' +
                   (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/20 text-[#6CE9A6]' : 'bg-secondary/20 text-[#BDB4FE]')
                 }>
                   {person.initials}
                 </span>
-                <p className="min-w-0 flex-1 truncate text-[12px] font-medium text-white">{person.name}</p>
-                {person.hand ? (
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-medium text-white">{person.name}</p>
+                  <p className="mt-0.5 text-[11px] text-[#98A2B3]">
+                    {person.speakingAllowed ? 'Microphone allowed' : person.hand ? 'Hand raised' : 'Listening'}
+                  </p>
+                </div>
+                {person.speakingAllowed ? (
                   <button
                     type="button"
-                    onClick={() => onLowerHand(person.id)}
-                    className="focus-ring rounded-full bg-attention/20 px-2.5 py-1.5 text-[12px] font-semibold text-[#FEC84B] hover:bg-attention/30"
+                    onClick={() => onSpeaking(person.id, false)}
+                    className="focus-ring rounded-full bg-danger/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#FDA29B] hover:bg-danger/25"
                   >
-                    Hand raised
+                    Mute
+                  </button>
+                ) : person.hand ? (
+                  <button
+                    type="button"
+                    onClick={() => onSpeaking(person.id, true)}
+                    className="focus-ring rounded-full bg-attention/20 px-2.5 py-1.5 text-[11px] font-semibold text-[#FEC84B] hover:bg-attention/30"
+                  >
+                    Allow mic
                   </button>
                 ) : (
                   <span className="h-2 w-2 rounded-full bg-success" aria-label="Online" />
                 )}
               </div>
             ))}
+            {!participants.some((person) => person.role === 'student') ? (
+              <div className="rounded-[9px] border border-dashed border-white/10 px-3 py-7 text-center">
+                <p className="text-[12px] font-medium text-[#D0D5DD]">No remote students yet</p>
+              </div>
+            ) : null}
           </div>
         ) : (
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Open questions</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Live discussion</p>
               <span className="text-[12px] text-[#98A2B3]">{answeredCount} answered</span>
             </div>
 
             <div className="space-y-2">
-              {questions.length ? questions.map((question) => (
-                <div key={question.id} className="rounded-[9px] border border-white/10 bg-white/[0.03] p-3">
+              {comments.length ? comments.map((comment) => (
+                <div key={comment.id} className="rounded-[9px] border border-white/10 bg-white/[0.03] p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate text-[12px] font-semibold text-white">{question.name}</p>
-                    <span className="shrink-0 text-[12px] text-[#667085]">{question.time}</span>
+                    <p className="truncate text-[12px] font-semibold text-white">{comment.authorName}</p>
+                    <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold text-[#98A2B3]">
+                      {comment.kind === 'question' ? 'Question' : 'Comment'}
+                    </span>
                   </div>
-                  <p className="mt-1.5 text-[12px] leading-4 text-[#D0D5DD]">{question.question}</p>
-                  <button
-                    type="button"
-                    onClick={() => onAnswerQuestion(question.id)}
-                    className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
-                  >
-                    Mark answered
-                  </button>
+                  <p className="mt-1.5 text-[12px] leading-4 text-[#D0D5DD]">{comment.body}</p>
+                  {comment.kind === 'question' && !comment.resolved ? (
+                    <button
+                      type="button"
+                      onClick={() => onAnswerQuestion(comment.id)}
+                      className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
+                    >
+                      Mark answered
+                    </button>
+                  ) : comment.kind === 'question' ? (
+                    <span className="mt-2 inline-block text-[11px] font-semibold text-[#6CE9A6]">Answered</span>
+                  ) : null}
                 </div>
               )) : (
                 <div className="rounded-[9px] border border-dashed border-white/10 px-3 py-7 text-center">
-                  <p className="text-[12px] font-medium text-[#D0D5DD]">No open questions</p>
+                  <p className="text-[12px] font-medium text-[#D0D5DD]">No comments yet</p>
                 </div>
               )}
             </div>
@@ -1040,11 +1073,12 @@ function ParticipantRail({
 
 function ControlDock({
   micOn,
-  camOn,
+  screenSharing,
   mode,
   communicationEnabled,
+  mediaReady,
   onMic,
-  onCam,
+  onScreen,
   onPresent,
   onWhiteboard,
 }) {
@@ -1061,20 +1095,25 @@ function ControlDock({
             <button
               type="button"
               onClick={onMic}
+              disabled={!mediaReady}
               aria-pressed={micOn}
               aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
-              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+              title={micOn ? 'Mute microphone' : 'Unmute microphone'}
+              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors disabled:opacity-35 ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
             >
               <Mic size={17} strokeWidth={1.9} />
             </button>
             <button
               type="button"
-              onClick={onCam}
-              aria-pressed={camOn}
-              aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+              onClick={onScreen}
+              disabled={!mediaReady}
+              aria-pressed={screenSharing}
+              aria-label={screenSharing ? 'Stop sharing screen' : 'Share screen'}
+              title={screenSharing ? 'Stop sharing screen' : 'Share screen'}
+              className={'focus-ring flex h-11 min-w-[58px] flex-col items-center justify-center rounded-[9px] px-2 transition-colors disabled:opacity-35 ' + (screenSharing ? 'bg-brand/25 text-[#A9C7FF]' : 'text-[#98A2B3] hover:bg-white/[0.05] hover:text-white')}
             >
-              <Video size={17} strokeWidth={1.9} />
+              <MonitorUp size={16.5} strokeWidth={1.9} />
+              <span className="mt-0.5 hidden text-[11px] sm:block">{screenSharing ? 'Stop share' : 'Share'}</span>
             </button>
             <span className="mx-1 h-7 w-px bg-white/10" />
           </>
