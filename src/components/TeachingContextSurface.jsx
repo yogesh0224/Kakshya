@@ -2,6 +2,12 @@ import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 
+function isServerResourceId(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
+
 function SurfaceFooter({ snapshot, label }) {
   return (
     <div className="mt-auto flex items-center justify-between gap-4 border-t border-[#E8ECF2] pt-3 ui-meta text-muted">
@@ -226,7 +232,7 @@ export function TeachingContextSurface({
 
   return (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
-      {snapshot.format === 'resource-placeholder' && snapshot.resourceId ? (
+      {snapshot.format === 'resource-placeholder' && isServerResourceId(snapshot.resourceId) ? (
         <ResourceDocumentSurface
           resourceId={snapshot.resourceId}
           resourceName={snapshot.resourceName}
