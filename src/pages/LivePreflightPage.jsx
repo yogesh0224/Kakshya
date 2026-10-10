@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Check,
   Copy,
@@ -18,6 +18,8 @@ import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
 import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
 import { startServerTeachingSession } from '../lib/teachingApi'
@@ -219,7 +221,24 @@ function LivePreflightPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
   const session = getAuthSession()
+  const [, setResourceRevision] = useState(0)
   const item = resolveClassWorkspace(classId)
+
+  useEffect(() => {
+    let active = true
+    const unsubscribe = subscribeToClassResourceChanges(() => {
+      if (active) setResourceRevision((value) => value + 1)
+    })
+
+    if (item.serverBacked) {
+      hydrateClassResources(classId)
+    }
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [classId, item.serverBacked])
   const liveDefaults = useMemo(() => getPreferences('account').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const classSummary = useMemo(
