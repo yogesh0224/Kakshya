@@ -26,6 +26,31 @@ from .serializers import (
 )
 
 
+def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
+    if not membership:
+        return False
+    if membership.role == ClassMembership.Role.TEACHER:
+        return True
+    if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
+        return True
+    if (
+        allow_live_present_only
+        and resource.visibility == Resource.Visibility.PRESENT_ONLY
+    ):
+        from teaching.models import TeachingSession
+
+        sessions = TeachingSession.objects.filter(
+            classroom=resource.classroom,
+            status=TeachingSession.Status.ACTIVE,
+        ).only("current_stage")
+        return any(
+            str(((session.current_stage or {}).get("resource") or {}).get("id", ""))
+            == str(resource.id)
+            for session in sessions
+        )
+    return False
+
+
 def class_write_blocked(classroom):
     if classroom_accepts_changes(classroom):
         return None
@@ -469,11 +494,10 @@ class ResourceFileView(APIView):
             id=resource_id,
         )
         membership = active_membership(request.user, resource.classroom)
-        if not membership:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-        if (
-            membership.role != ClassMembership.Role.TEACHER
-            and resource.visibility != Resource.Visibility.CLASS_VISIBLE
+        if not resource_read_allowed(
+            membership,
+            resource,
+            allow_live_present_only=True,
         ):
             return Response(status=status.HTTP_403_FORBIDDEN)
         if not resource.asset_id or not resource.asset.file:
@@ -500,11 +524,10 @@ def resource_for_member_or_403(request, resource_id):
         id=resource_id,
     )
     membership = active_membership(request.user, resource.classroom)
-    if not membership:
-        return resource, Response(status=status.HTTP_403_FORBIDDEN)
-    if (
-        membership.role != ClassMembership.Role.TEACHER
-        and resource.visibility != Resource.Visibility.CLASS_VISIBLE
+    if not resource_read_allowed(
+        membership,
+        resource,
+        allow_live_present_only=True,
     ):
         return resource, Response(status=status.HTTP_403_FORBIDDEN)
     return resource, None
