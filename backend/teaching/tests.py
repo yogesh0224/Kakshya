@@ -1,9 +1,12 @@
+from unittest.mock import patch
+
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import ClassMembership, Classroom, Resource
-from .models import ClassMemory, TeachingSession
+from .models import ClassMemory, LiveComment, LiveParticipantState, TeachingSession
 
 
 class TeachingSessionApiTests(APITestCase):
@@ -45,10 +48,10 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.client.force_login(self.teacher)
 
-    def start_session(self):
+    def start_session(self, mode="classroom"):
         response = self.client.post(
             f"/api/classes/{self.classroom.id}/teaching-sessions/",
-            {"mode": "classroom"},
+            {"mode": mode},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -276,3 +279,156 @@ class TeachingSessionApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(denied_state.status_code, status.HTTP_403_FORBIDDEN)
+
+    @override_settings(
+        KAKSHYA_MEDIA_PROVIDER="livekit",
+        LIVEKIT_URL="wss://media.example.test",
+        LIVEKIT_API_KEY="test-api-key",
+        LIVEKIT_API_SECRET="test-api-secret",
+        KAKSHYA_MEDIA_TOKEN_TTL_MINUTES=60,
+    )
+    def test_online_media_access_never_grants_camera(self):
+        session_id = self.start_session("online")
+
+        teacher_access = self.client.get(
+            f"/api/teaching-sessions/{session_id}/media-access/"
+        )
+        self.assertEqual(teacher_access.status_code, status.HTTP_200_OK)
+        self.assertEqual(teacher_access.data["provider"], "livekit")
+        self.assertTrue(teacher_access.data["can_publish_microphone"])
+        self.assertTrue(teacher_access.data["can_share_screen"])
+        self.assertFalse(teacher_access.data["camera_enabled"])
+        self.assertTrue(teacher_access.data["token"])
+
+        student_client = APIClient()
+        student_client.force_login(self.student)
+        student_access = student_client.get(
+            f"/api/teaching-sessions/{session_id}/media-access/"
+        )
+        self.assertEqual(student_access.status_code, status.HTTP_200_OK)
+        self.assertFalse(student_access.data["can_publish_microphone"])
+        self.assertFalse(student_access.data["can_share_screen"])
+        self.assertFalse(student_access.data["camera_enabled"])
+
+    @override_settings(
+        KAKSHYA_MEDIA_PROVIDER="livekit",
+        LIVEKIT_URL="wss://media.example.test",
+        LIVEKIT_API_KEY="test-api-key",
+        LIVEKIT_API_SECRET="test-api-secret",
+    )
+    @patch("teaching.realtime_views.sync_livekit_student_permission", return_value=True)
+    def test_teacher_controls_student_speaking_permission(self, mocked_sync):
+        session_id = self.start_session("hybrid")
+        student_client = APIClient()
+        student_client.force_login(self.student)
+
+        student_client.get(f"/api/teaching-sessions/{session_id}/media-access/")
+        state = LiveParticipantState.objects.get(
+            session_id=session_id,
+            user=self.student,
+        )
+        self.assertFalse(state.speaking_allowed)
+
+        granted = self.client.patch(
+            f"/api/teaching-sessions/{session_id}/participants/{self.student.id}/speaking/",
+            {"allowed": True},
+            format="json",
+        )
+        self.assertEqual(granted.status_code, status.HTTP_200_OK)
+        self.assertTrue(granted.data["participant"]["speaking_allowed"])
+        self.assertTrue(granted.data["provider_synced"])
+        mocked_sync.assert_called_once()
+
+        access = student_client.get(
+            f"/api/teaching-sessions/{session_id}/media-access/"
+        )
+        self.assertEqual(access.status_code, status.HTTP_200_OK)
+        self.assertTrue(access.data["can_publish_microphone"])
+        self.assertFalse(access.data["can_share_screen"])
+        self.assertFalse(access.data["camera_enabled"])
+
+        student_denied = student_client.patch(
+            f"/api/teaching-sessions/{session_id}/participants/{self.teacher.id}/speaking/",
+            {"allowed": True},
+            format="json",
+        )
+        self.assertEqual(student_denied.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_hand_raise_and_live_comments_are_server_backed(self):
+        session_id = self.start_session("online")
+        student_client = APIClient()
+        student_client.force_login(self.student)
+
+        raised = student_client.patch(
+            f"/api/teaching-sessions/{session_id}/participants/me/",
+            {"hand_raised": True, "present": True},
+            format="json",
+        )
+        self.assertEqual(raised.status_code, status.HTTP_200_OK)
+        self.assertTrue(raised.data["hand_raised"])
+
+        question = student_client.post(
+            f"/api/teaching-sessions/{session_id}/comments/",
+            {"kind": "question", "body": "Can you explain this step again?"},
+            format="json",
+        )
+        self.assertEqual(question.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(question.data["kind"], LiveComment.Kind.QUESTION)
+
+        comment = student_client.post(
+            f"/api/teaching-sessions/{session_id}/comments/",
+            {"kind": "comment", "body": "The example is clear."},
+            format="json",
+        )
+        self.assertEqual(comment.status_code, status.HTTP_201_CREATED)
+
+        participants = self.client.get(
+            f"/api/teaching-sessions/{session_id}/participants/"
+        )
+        self.assertEqual(participants.status_code, status.HTTP_200_OK)
+        student_state = next(
+            item for item in participants.data if item["user_id"] == str(self.student.id)
+        )
+        self.assertTrue(student_state["hand_raised"])
+
+        comments = self.client.get(
+            f"/api/teaching-sessions/{session_id}/comments/"
+        )
+        self.assertEqual(comments.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(comments.data), 2)
+
+        resolved = self.client.patch(
+            f"/api/teaching-sessions/{session_id}/comments/{question.data['id']}/",
+            {"resolved": True},
+            format="json",
+        )
+        self.assertEqual(resolved.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(resolved.data["resolved_at"])
+
+    @override_settings(
+        KAKSHYA_MEDIA_PROVIDER="livekit",
+        LIVEKIT_URL="",
+        LIVEKIT_API_KEY="",
+        LIVEKIT_API_SECRET="",
+    )
+    def test_media_access_requires_provider_configuration(self):
+        session_id = self.start_session("online")
+        response = self.client.get(
+            f"/api/teaching-sessions/{session_id}/media-access/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(response.data["code"], "media_not_configured")
+
+    @override_settings(
+        KAKSHYA_MEDIA_PROVIDER="livekit",
+        LIVEKIT_URL="wss://media.example.test",
+        LIVEKIT_API_KEY="test-api-key",
+        LIVEKIT_API_SECRET="test-api-secret",
+    )
+    def test_classroom_mode_does_not_open_media_room(self):
+        session_id = self.start_session("classroom")
+        response = self.client.get(
+            f"/api/teaching-sessions/{session_id}/media-access/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+
