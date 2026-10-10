@@ -21,6 +21,7 @@ export function PresentationWorkspace({
   onZoomChange = null,
   className = '',
   contentClassName = '',
+  contentWidth = '86%',
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
@@ -102,13 +103,13 @@ export function PresentationWorkspace({
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
       >
-        <div
-          className={
-            'absolute inset-0 flex items-center justify-center p-[3.5%] ' +
-            contentClassName
-          }
-        >
-          {children}
+        <div className="absolute inset-0 flex items-center justify-center p-[3.5%]">
+          <div
+            className={'flex max-h-full items-center justify-center ' + contentClassName}
+            style={{ width: contentWidth }}
+          >
+            {children}
+          </div>
         </div>
         {overlay}
       </div>
