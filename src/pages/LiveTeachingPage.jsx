@@ -543,7 +543,13 @@ function AnnotationLayer({
       preserveAspectRatio="none"
       className={
         'absolute inset-0 z-20 h-full w-full touch-none ' +
-        (tool === 'pointer' ? 'cursor-default' : tool === 'eraser' ? 'cursor-cell' : 'cursor-crosshair')
+        (tool === 'pointer'
+          ? 'cursor-default'
+          : tool === 'pan'
+            ? 'cursor-grab'
+            : tool === 'eraser'
+              ? 'cursor-cell'
+              : 'cursor-crosshair')
       }
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -2251,7 +2257,8 @@ function LiveTeachingPage() {
         color={activeTool === 'highlight' ? highlightColor : penColor}
         width={activeTool === 'highlight' ? highlightSize : penSize}
         opacity={activeTool === 'highlight' ? 0.3 : 0.95}
-        strokes={currentStrokes}
+        strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
+        space={mode === 'resource' ? 'workspace-v1' : null}
         onAddStroke={addStroke}
         onUpdateStroke={updateStroke}
         onEraseAt={eraseAt}
@@ -2321,6 +2328,10 @@ function LiveTeachingPage() {
             onClear={clearCurrentAnnotations}
             canUndo={currentStrokes.length > 0}
             canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
+            viewZoom={currentViewport.zoom}
+            onZoomOut={() => changePresentationZoom(-0.25)}
+            onZoomIn={() => changePresentationZoom(0.25)}
+            onFitView={fitPresentationView}
           />
 
           {connectionState !== 'stable' ? (
@@ -2350,13 +2361,50 @@ function LiveTeachingPage() {
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
-                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} onDocumentInfo={handleDocumentInfo} />
+                <SlidesStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
               ) : activeResource?.kind === 'image' ? (
-                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} onDocumentInfo={handleDocumentInfo} />
+                <ImageStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
               ) : activeResource?.kind === 'link' ? (
-                <LinkStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <LinkStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                />
               ) : (
-                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} onDocumentInfo={handleDocumentInfo} />
+                <PdfStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
               )}
             </div>
           </div>
