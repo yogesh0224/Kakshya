@@ -36,7 +36,15 @@ async function ensureCsrfToken() {
   return csrfToken
 }
 
-export async function requestKakshya(path, { method = 'GET', body, csrf = false } = {}) {
+function isCsrfFailure(response, payload) {
+  return (
+    response.status === 403 &&
+    typeof payload?.detail === 'string' &&
+    payload.detail.toLowerCase().includes('csrf')
+  )
+}
+
+async function performKakshyaRequest(path, { method, body, csrf }) {
   const headers = { Accept: 'application/json' }
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
 
@@ -61,6 +69,17 @@ export async function requestKakshya(path, { method = 'GET', body, csrf = false 
   })
   const payload = await readPayload(response)
   return { response, payload }
+}
+
+export async function requestKakshya(path, { method = 'GET', body, csrf = false } = {}) {
+  let result = await performKakshyaRequest(path, { method, body, csrf })
+
+  if (csrf && isCsrfFailure(result.response, result.payload)) {
+    csrfToken = ''
+    result = await performKakshyaRequest(path, { method, body, csrf })
+  }
+
+  return result
 }
 
 export async function hydrateAuthentication() {
@@ -94,6 +113,7 @@ export async function loginWithKakshya({ identifier, password }) {
       }
     }
 
+    csrfToken = ''
     return { ok: true, session: acceptServerIdentity(payload) }
   } catch {
     return {
@@ -118,6 +138,7 @@ export async function registerWithKakshya({ name, email, password }) {
       }
     }
 
+    csrfToken = ''
     return { ok: true, session: acceptServerIdentity(payload) }
   } catch {
     return {
