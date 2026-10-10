@@ -1,5 +1,6 @@
 import mimetypes
 import re
+import zipfile
 
 from django.db import transaction
 from django.http import FileResponse, HttpResponse
