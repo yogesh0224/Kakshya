@@ -276,6 +276,8 @@ function LivePreflightPage() {
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
   const [camera, setCamera] = useState(liveDefaults.cameraOn)
+  const resourceIdsKey = resources.map((resource) => resource.id).join('|')
+
   const [selectedResources, setSelectedResources] = useState(() => {
     const availableIds = new Set(resources.map((resource) => resource.id))
     const previous = (latestSession?.usedResourceIds || []).filter((resourceId) => availableIds.has(resourceId))
@@ -288,6 +290,12 @@ function LivePreflightPage() {
     setSelectedResources((current) => {
       const availableIds = new Set(resources.map((resource) => resource.id))
       const retained = current.filter((resourceId) => availableIds.has(resourceId))
+      if (
+        retained.length === current.length &&
+        retained.every((resourceId, index) => resourceId === current[index])
+      ) {
+        return current
+      }
       if (retained.length) return retained
 
       const previous = (latestSession?.usedResourceIds || []).filter((resourceId) =>
@@ -295,7 +303,7 @@ function LivePreflightPage() {
       )
       return previous.length ? previous : resources.map((resource) => resource.id)
     })
-  }, [resources, latestSession])
+  }, [resourceIdsKey, latestSession?.id])
 
   const [phase, setPhase] = useState('preflight')
   const [startError, setStartError] = useState('')
