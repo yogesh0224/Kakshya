@@ -142,6 +142,40 @@ class AdminOperationsApiTests(APITestCase):
         self.assertEqual(teaching_request.status, TeachingAccessRequest.Status.APPROVED)
         self.assertEqual(teaching_request.resolved_by_id, self.admin.id)
 
+    def test_staff_cannot_approve_teaching_for_inactive_account(self):
+        self.teacher.is_active = False
+        self.teacher.save(update_fields=["is_active"])
+        teaching_request = TeachingAccessRequest.objects.create(
+            user=self.teacher,
+            teaching_context="School / college",
+            subjects="Database Systems",
+            student_count="45",
+        )
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.patch(
+            f"/api/admin/teaching-requests/{teaching_request.id}/",
+            {"status": "approved"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        teaching_request.refresh_from_db()
+        self.assertEqual(teaching_request.status, TeachingAccessRequest.Status.PENDING)
+        self.assertFalse(
+            TeachingEntitlement.objects.filter(user=self.teacher, enabled=True).exists()
+        )
+        self.assertFalse(
+            AdminAuditEvent.objects.filter(
+                action="teaching_request.approved",
+                target_id=str(teaching_request.id),
+            ).exists()
+        )
+
+    def test_support_api_requires_authentication(self):
+        response = self.client.get("/api/support/cases/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_user_can_open_support_case_and_only_read_own_cases(self):
         self.client.force_authenticate(self.student)
 
