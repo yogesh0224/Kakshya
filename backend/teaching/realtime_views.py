@@ -225,8 +225,7 @@ class LiveParticipantSpeakingView(APIView):
         )
         state.role = LiveParticipantState.Role.STUDENT
         state.speaking_allowed = allowed
-        if not allowed:
-            state.hand_raised = False
+        state.hand_raised = False
         state.save(
             update_fields=[
                 "role",
