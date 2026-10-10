@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -20,6 +20,7 @@ import {
   hasTeachingAccess,
   requestTeachingAccess,
 } from '../lib/localTeachingAccess'
+import { fetchServerTeachingAccess, submitServerTeachingAccess } from '../lib/teachingAccessApi'
 
 const steps = [
   ['1', 'Request', 'Tell us what you teach.'],
@@ -70,28 +71,48 @@ function RequestForm({ session, onRequested }) {
   const [studentCount, setStudentCount] = useState('')
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     setError('')
+    setSubmitting(true)
 
-    const result = requestTeachingAccess({
-      userId: session?.userId,
-      name: session?.name,
-      email: session?.email,
-      teachingContext,
-      subjects,
-      studentCount,
-      phone,
-      note: '',
-    })
+    try {
+      if (session?.authSource === 'django') {
+        const access = await submitServerTeachingAccess({
+          teachingContext,
+          subjects,
+          studentCount,
+          phone,
+          note: '',
+        })
+        onRequested(access)
+        return
+      }
 
-    if (!result.ok) {
-      setError(result.error)
-      return
+      const result = requestTeachingAccess({
+        userId: session?.userId,
+        name: session?.name,
+        email: session?.email,
+        teachingContext,
+        subjects,
+        studentCount,
+        phone,
+        note: '',
+      })
+
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+
+      onRequested(result.access)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSubmitting(false)
     }
-
-    onRequested(result.access)
   }
 
   return (
@@ -156,9 +177,10 @@ function RequestForm({ session, onRequested }) {
         <div className="sm:col-span-2">
           <button
             type="submit"
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+            disabled={submitting}
+            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-60"
           >
-            Send teaching request
+            {submitting ? 'Sending request…' : 'Send teaching request'}
             <ArrowRight size={15.5} strokeWidth={2} />
           </button>
         </div>
@@ -192,6 +214,17 @@ function RequestedState() {
         </div>
       </div>
     </section>
+  )
+}
+
+function DeclinedState() {
+  return (
+    <div className="mb-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3">
+      <p className="text-[12px] font-semibold text-attention-strong">Previous request not approved</p>
+      <p className="mt-1 text-[12px] leading-5 text-[#6B5B2A]">
+        You can update your teaching details and submit a new request for review.
+      </p>
+    </div>
   )
 }
 
@@ -274,6 +307,32 @@ function TeachingAccessPage() {
   const session = getAuthSession()
   const initialAccess = useMemo(() => getTeachingAccess(session?.userId), [session?.userId])
   const [access, setAccess] = useState(initialAccess)
+  const [serverStatusError, setServerStatusError] = useState('')
+
+  useEffect(() => {
+    if (session?.authSource !== 'django') return undefined
+
+    let active = true
+    const refresh = () => {
+      fetchServerTeachingAccess()
+        .then((nextAccess) => {
+          if (!active) return
+          setAccess(nextAccess)
+          setServerStatusError('')
+        })
+        .catch((err) => {
+          if (active) setServerStatusError(err.message)
+        })
+    }
+
+    refresh()
+    const timer = window.setInterval(refresh, 8000)
+
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [session?.authSource, session?.userId])
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const creationAvailable = canCreateClass(session?.userId)
   const liveAvailable = canStartTeachingSession(session?.userId)
@@ -294,10 +353,19 @@ function TeachingAccessPage() {
           Apply once, try two real live classes, then continue only if Kakshya fits your teaching.
         </p>
 
-        {status === 'none' ? (
-          <div className="app-stagger mt-5 grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
-            <RequestForm session={session} onRequested={setAccess} />
-            <ProcessTimeline />
+        {serverStatusError ? (
+          <div className="mt-4 rounded-[12px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">
+            {serverStatusError}
+          </div>
+        ) : null}
+
+        {status === 'none' || status === 'declined' ? (
+          <div className="mt-5">
+            {status === 'declined' ? <DeclinedState /> : null}
+            <div className="app-stagger grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
+              <RequestForm session={session} onRequested={setAccess} />
+              <ProcessTimeline />
+            </div>
           </div>
         ) : null}
 

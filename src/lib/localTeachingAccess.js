@@ -1,4 +1,5 @@
 import { getOwnedClassIds } from './localMemberships'
+import { getAuthSession } from './localAuth'
 import { normalizeTeachingMode } from './teachingSessionMode'
 
 const STORAGE_KEY = 'kakshya:teaching-access:v2'
@@ -95,6 +96,77 @@ function isSubscriptionActive(access) {
   return access?.subscription?.status === 'active'
 }
 
+function serverTeachingAccess(userId, storedAccess = null) {
+  const session = getAuthSession()
+  if (
+    !userId ||
+    session?.authSource !== 'django' ||
+    session.userId !== userId ||
+    !session.teachingEnabled
+  ) {
+    return null
+  }
+
+  return {
+    ...(storedAccess || {}),
+    userId,
+    status: 'approved',
+    teacherProfile: {
+      ...(storedAccess?.teacherProfile || {}),
+      id: storedAccess?.teacherProfile?.id || 'server-teacher-' + userId,
+      status: 'verified',
+      createdBy: TEAM_ISSUER,
+    },
+    issuedBy: TEAM_ISSUER,
+    plan: storedAccess?.plan || 'server',
+    subscription: {
+      ...(storedAccess?.subscription || {}),
+      status: 'active',
+      plan: storedAccess?.subscription?.plan || 'server',
+    },
+  }
+}
+
+export function cacheServerTeachingAccess(payload) {
+  const session = getAuthSession()
+  if (!session?.userId || session.authSource !== 'django') return null
+
+  const status = payload?.status || 'none'
+  const application = payload?.application
+    ? {
+        teachingContext: payload.application.teaching_context || '',
+        subjects: payload.application.subjects || '',
+        studentCount: payload.application.student_count || '',
+        phone: payload.application.phone || '',
+        note: payload.application.note || '',
+      }
+    : null
+
+  const access = {
+    userId: session.userId,
+    status,
+    teacherProfile: {
+      status: status === 'approved' ? 'verified' : status === 'requested' ? 'pending' : 'none',
+      createdBy: status === 'approved' ? 'kakshya-server' : null,
+    },
+    issuedBy: status === 'approved' ? 'kakshya-server' : null,
+    plan: status === 'approved' ? 'server' : null,
+    subscription: {
+      status: status === 'approved' && payload?.teachingEnabled ? 'active' : 'none',
+      plan: status === 'approved' ? 'server' : null,
+    },
+    requestedAt: payload?.requestedAt || null,
+    resolvedAt: payload?.resolvedAt || null,
+    application,
+    serverBacked: true,
+  }
+
+  const current = readStore()
+  writeStore([access, ...current.filter((item) => item.userId !== session.userId)])
+  return access
+}
+
+
 export function getTeachingAccess(userId) {
   if (!userId) {
     return {
@@ -105,7 +177,11 @@ export function getTeachingAccess(userId) {
     }
   }
 
-  return readStore().find((item) => item.userId === userId) || {
+  const storedAccess = readStore().find((item) => item.userId === userId) || null
+  const serverAccess = serverTeachingAccess(userId, storedAccess)
+  if (serverAccess) return serverAccess
+
+  return storedAccess || {
     userId,
     status: 'none',
     teacherProfile: { status: 'none', createdBy: null },
@@ -313,21 +389,36 @@ export function setTeachingSubscriptionStatus(userId, status) {
   return { ok: true, access }
 }
 
-export function recordTeachingSessionStarted(userId, classId, teachingMode = 'online') {
+export function recordTeachingSessionStarted(
+  userId,
+  classId,
+  teachingMode = 'online',
+  serverSession = null,
+) {
   const current = readStore()
-  const existing = current.find((item) => item.userId === userId)
+  const stored = current.find((item) => item.userId === userId)
+  const existing = serverTeachingAccess(userId, stored) || stored
   if (!existing || !classId || !canStartTeachingSession(userId)) {
     return { ok: false, error: 'Teaching session is not available for this account.' }
   }
 
   const now = new Date()
-  const activeSession = {
-    id: 'live-' + classId + '-' + now.getTime(),
-    classId,
-    teachingMode: normalizeTeachingMode(teachingMode),
-    startedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
-  }
+  const activeSession = serverSession?.id
+    ? {
+        id: String(serverSession.id),
+        classId,
+        teachingMode: normalizeTeachingMode(serverSession.teachingMode || teachingMode),
+        startedAt: serverSession.startedAt || now.toISOString(),
+        expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
+        serverBacked: true,
+      }
+    : {
+        id: 'live-' + classId + '-' + now.getTime(),
+        classId,
+        teachingMode: normalizeTeachingMode(teachingMode),
+        startedAt: now.toISOString(),
+        expiresAt: new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString(),
+      }
 
   const access = {
     ...existing,
@@ -347,7 +438,8 @@ export function recordTeachingSessionStarted(userId, classId, teachingMode = 'on
 
 export function endTeachingSession(userId, classId) {
   const current = readStore()
-  const existing = current.find((item) => item.userId === userId)
+  const stored = current.find((item) => item.userId === userId)
+  const existing = serverTeachingAccess(userId, stored) || stored
   if (!existing) return { ok: false, error: 'Teacher profile not found.' }
 
   if (classId && existing.activeSession?.classId !== classId) {

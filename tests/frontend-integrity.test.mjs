@@ -62,9 +62,247 @@ const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
 const teachingModes = await import('../src/lib/teachingSessionMode.js')
 const teachingAccess = await import('../src/lib/localTeachingAccess.js')
 const annotationStyles = await import('../src/lib/annotationStyles.js')
+const memberships = await import('../src/lib/localMemberships.js')
+const serverResources = await import('../src/lib/classResourcesApi.js')
+const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
+const teachingApi = await import('../src/lib/teachingApi.js')
+const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
+const adminApi = await import('../src/lib/adminApi.js')
+const classroomsApi = await import('../src/lib/classroomsApi.js')
+const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
+const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 
 beforeEach(() => {
   localStorage.clear()
+})
+
+test('active Django teaching entitlement satisfies teaching route guards', () => {
+  auth.acceptServerIdentity({
+    id: 'teacher-server',
+    name: 'Server Teacher',
+    email: 'teacher@example.com',
+    username: 'teacher',
+    teaching_enabled: true,
+    is_staff: false,
+    is_superuser: false,
+    is_active: true,
+  })
+
+  assert.equal(teachingAccess.hasTeachingAccess('teacher-server'), true)
+  assert.equal(teachingAccess.canCreateClass('teacher-server'), true)
+})
+
+test('server teaching request normalization preserves admin decision state', () => {
+  const access = teachingAccessApi.normalizeServerTeachingAccess({
+    status: 'requested',
+    teaching_enabled: false,
+    request_id: 'request-1',
+    requested_at: '2026-10-09T00:00:00Z',
+    application: {
+      teaching_context: 'School / college',
+      subjects: 'Mathematics',
+    },
+  })
+
+  assert.equal(access.status, 'requested')
+  assert.equal(access.teachingEnabled, false)
+  assert.equal(access.requestId, 'request-1')
+  assert.equal(access.application.subjects, 'Mathematics')
+})
+
+test('login clears the pre-login CSRF token before the next protected mutation', async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  const responses = [
+    { status: 200, body: { csrfToken: 'csrf-before-login' } },
+    {
+      status: 200,
+      body: {
+        id: 'operator-login',
+        name: 'Operator Login',
+        email: 'operator@example.com',
+        username: 'operator',
+        teaching_enabled: false,
+        is_staff: true,
+        is_superuser: false,
+        is_active: true,
+        must_change_password: false,
+      },
+    },
+    { status: 200, body: { csrfToken: 'csrf-after-login' } },
+    { status: 201, body: { account: { id: 'managed-1' } } },
+  ]
+
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, headers: { ...(options.headers || {}) } })
+    const next = responses.shift()
+    return {
+      ok: next.status >= 200 && next.status < 300,
+      status: next.status,
+      async json() {
+        return next.body
+      },
+    }
+  }
+
+  try {
+    const login = await (await import('../src/lib/authenticateApi.js')).loginWithKakshya({
+      identifier: 'operator@example.com',
+      password: 'Correct-Horse-71!',
+    })
+    assert.equal(login.ok, true)
+
+    const result = await (await import('../src/lib/authenticateApi.js')).requestKakshya(
+      '/api/admin/accounts/',
+      {
+        method: 'POST',
+        csrf: true,
+        body: { name: 'Managed Learner' },
+      },
+    )
+    assert.equal(result.response.status, 201)
+    assert.equal(calls[1].headers['X-CSRFToken'], 'csrf-before-login')
+    assert.equal(calls[3].headers['X-CSRFToken'], 'csrf-after-login')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('managed server identity retains forced-password state', () => {
+  const session = auth.acceptServerIdentity({
+    id: 'managed-student',
+    name: 'Managed Student',
+    email: null,
+    username: 'managed.student',
+    teaching_enabled: false,
+    is_staff: false,
+    is_superuser: false,
+    is_active: true,
+    must_change_password: true,
+  })
+
+  assert.equal(session.email, '')
+  assert.equal(session.mustChangePassword, true)
+  assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('resource preview normalization preserves real document length', () => {
+  const pptx = resourcePreviewApi.normalizeResourcePreview({
+    resource_id: '11111111-1111-4111-8111-111111111111',
+    name: 'Lecture.pptx',
+    kind: 'pptx',
+    page_count: 17,
+    width: 12192000,
+    height: 6858000,
+    slides: [{ index: 1, elements: [] }],
+    file_url: '/api/resources/11111111-1111-4111-8111-111111111111/file/',
+  })
+
+  assert.equal(pptx.kind, 'pptx')
+  assert.equal(pptx.pageCount, 17)
+  assert.equal(pptx.width, 12192000)
+  assert.equal(pptx.fileUrl, '/api/resources/11111111-1111-4111-8111-111111111111/file/')
+})
+
+test('server classroom normalization retains moderation state', () => {
+  const suspended = classroomsApi.normalizeServerClass({
+    id: 'class-suspended',
+    name: 'Suspended class',
+    operational_status: 'suspended',
+    membership_role: 'teacher',
+    is_creator: true,
+  })
+  const archived = classroomsApi.normalizeServerClass({
+    id: 'class-archived',
+    name: 'Archived class',
+    operational_status: 'archived',
+    membership_role: 'teacher',
+    is_creator: true,
+  })
+
+  assert.equal(suspended.operationalStatus, 'suspended')
+  assert.equal(suspended.archived, false)
+  assert.equal(archived.operationalStatus, 'archived')
+  assert.equal(archived.archived, true)
+})
+
+test('server identity retains staff authorization flags for admin routing', () => {
+  const session = auth.acceptServerIdentity({
+    id: 'operator-1',
+    name: 'Platform Operator',
+    email: 'operator@example.com',
+    username: 'operator',
+    teaching_enabled: false,
+    is_staff: true,
+    is_superuser: false,
+    is_active: true,
+  })
+
+  assert.equal(session.isStaff, true)
+  assert.equal(session.isSuperuser, false)
+  assert.equal(session.isActive, true)
+  assert.equal(auth.getAuthSession().isStaff, true)
+})
+
+test('async write queue serializes live teaching persistence', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let concurrent = 0
+  let maxConcurrent = 0
+
+  const makeWrite = (id, delay) => queue.enqueue(async () => {
+    concurrent += 1
+    maxConcurrent = Math.max(maxConcurrent, concurrent)
+    order.push('start-' + id)
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    order.push('end-' + id)
+    concurrent -= 1
+    return id
+  })
+
+  const results = await Promise.all([
+    makeWrite('annotation', 15),
+    makeWrite('stage', 1),
+    makeWrite('moment', 1),
+  ])
+  await queue.drain()
+
+  assert.deepEqual(results, ['annotation', 'stage', 'moment'])
+  assert.equal(maxConcurrent, 1)
+  assert.deepEqual(order, [
+    'start-annotation',
+    'end-annotation',
+    'start-stage',
+    'end-stage',
+    'start-moment',
+    'end-moment',
+  ])
+})
+
+test('resource preview normalization keeps real document page counts', () => {
+  const preview = resourcePreviewApi.normalizeResourcePreview({
+    resource_id: 'resource-preview-1',
+    name: 'Lesson deck',
+    kind: 'pptx',
+    page_count: 12,
+    width: 12192000,
+    height: 6858000,
+    slides: Array.from({ length: 12 }, (_, index) => ({
+      index: index + 1,
+      elements: [],
+    })),
+  })
+
+  assert.equal(preview.kind, 'pptx')
+  assert.equal(preview.pageCount, 12)
+  assert.equal(preview.slides.length, 12)
+})
+
+test('admin storage metric formatting stays readable', () => {
+  assert.equal(adminApi.formatAdminBytes(0), '0 B')
+  assert.equal(adminApi.formatAdminBytes(1024), '1.0 KB')
+  assert.equal(adminApi.formatAdminBytes(1048576), '1.0 MB')
+  assert.equal(adminApi.formatAdminBytes(1073741824), '1.0 GB')
 })
 
 function setSession(userId, name = 'Test User') {
@@ -79,6 +317,52 @@ function setSession(userId, name = 'Test User') {
     }),
   )
 }
+
+test('server classroom roles hydrate into synchronous route access', () => {
+  setSession('server-user', 'Server User')
+  memberships.replaceServerMembershipsForUser({
+    userId: 'server-user',
+    userName: 'Server User',
+    classrooms: [
+      {
+        id: 'server-class-1',
+        class_code: 'AB12CD',
+        membership_role: 'student',
+        is_creator: false,
+        created_at: '2026-10-08T00:00:00.000Z',
+      },
+      {
+        id: 'server-class-2',
+        class_code: 'EF34GH',
+        membership_role: 'teacher',
+        is_creator: true,
+        created_at: '2026-10-08T00:00:00.000Z',
+      },
+    ],
+  })
+
+  assert.equal(memberships.getClassRole('server-user', 'server-class-1'), 'student')
+  assert.equal(memberships.canStudentAccessClass('server-user', 'server-class-1'), true)
+  assert.equal(memberships.getClassRole('server-user', 'server-class-2'), 'owner')
+  assert.equal(memberships.canManageClass('server-user', 'server-class-2'), true)
+})
+
+test('signing out clears server classroom compatibility caches', () => {
+  setSession('server-user', 'Server User')
+  localStorage.setItem('kakshya:server-classes:v1', JSON.stringify([{ id: 'class-a' }]))
+  localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{ id: 'membership-a' }]))
+  localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{ id: 'request-a' }]))
+  localStorage.setItem('kakshya:server-class-resources:v1', JSON.stringify({ 'class-a': [{ id: 'resource-a' }] }))
+  localStorage.setItem('kakshya:server-class-memories:v1', JSON.stringify({ 'class-a': [{ id: 'memory-a' }] }))
+
+  auth.clearAuthenticatedSession()
+
+  assert.equal(localStorage.getItem('kakshya:server-classes:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-resources:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-memories:v1'), null)
+})
 
 test('account settings are isolated per signed-in user', () => {
   setSession('alice', 'Alice')
@@ -123,6 +407,176 @@ test('Library sharing creates a class-scoped resource association', () => {
   assert.equal(classResources.getClassResources('class-a').length, 1)
   assert.equal(classResources.getClassResources('class-a')[0].id, 'resource-1')
   assert.equal(classResources.getClassResources('class-b').length, 0)
+})
+
+
+test('server file resource normalization keeps protected download metadata', () => {
+  const resource = serverResources.normalizeServerResource({
+    id: 'resource-server-1',
+    classroom_id: 'class-server-1',
+    name: 'Lesson.pdf',
+    kind: 'pdf',
+    visibility: 'class-visible',
+    asset_id: 'asset-server-1',
+    size_bytes: 2097152,
+    download_url: '/api/resources/resource-server-1/file/',
+    created_at: '2026-10-09T00:00:00Z',
+  })
+
+  assert.equal(resource.assetId, 'asset-server-1')
+  assert.equal(resource.downloadUrl, '/api/resources/resource-server-1/file/')
+  assert.equal(resource.access, 'downloadable')
+  assert.equal(resource.size, '2.0 MB')
+  assert.equal(resource.visibility, 'class-visible')
+})
+
+test('server library asset normalization preserves reuse information', () => {
+  const asset = libraryAssets.normalizeLibraryAsset({
+    id: 'asset-1',
+    original_name: 'Deck.pptx',
+    kind: 'pptx',
+    size_bytes: 1048576,
+    classes: ['DBMS'],
+    class_ids: ['class-1'],
+    created_at: '2026-10-09T00:00:00Z',
+  })
+
+  assert.equal(asset.serverAsset, true)
+  assert.equal(asset.assetId, 'asset-1')
+  assert.equal(asset.type, 'slides')
+  assert.equal(asset.size, '1.0 MB')
+  assert.deepEqual(asset.classes, ['DBMS'])
+  assert.deepEqual(asset.classIds, ['class-1'])
+})
+
+test('server Class Memory normalization preserves teaching order and marks', () => {
+  const memory = teachingApi.normalizeServerMemory({
+    id: 'memory-server-1',
+    session_id: 'session-server-1',
+    classroom_id: 'class-server-1',
+    title: 'Normalization',
+    created_at: '2026-10-09T01:01:00Z',
+    snapshot: {
+      teaching_mode: 'classroom',
+      started_at: '2026-10-09T01:00:00Z',
+      ended_at: '2026-10-09T01:01:00Z',
+      trace: [
+        {
+          id: 'moment-resource',
+          client_key: 'moment-1',
+          kind: 'resource',
+          resource: {
+            id: 'resource-1',
+            name: 'Normalization.pptx',
+            kind: 'pptx',
+            position: 7,
+          },
+          whiteboard: null,
+        },
+        {
+          id: 'moment-board',
+          client_key: 'moment-2',
+          kind: 'whiteboard',
+          resource: null,
+          whiteboard: {
+            id: 'board-1',
+            name: 'Whiteboard 1',
+            position: 1,
+          },
+        },
+      ],
+      annotations: [
+        {
+          target_key: 'resource:resource-1:7',
+          strokes: [{ id: 'resource-mark', space: 'workspace-v1', points: [] }],
+        },
+        {
+          target_key: 'whiteboard:board-1',
+          strokes: [{ id: 'board-mark', points: [] }],
+        },
+      ],
+      whiteboards: [
+        {
+          id: 'board-1',
+          client_key: 'board-client-1',
+          name: 'Whiteboard 1',
+          position: 1,
+        },
+      ],
+    },
+  })
+
+  assert.equal(memory.memoryVersion, 4)
+  assert.equal(memory.durationSeconds, 60)
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.kind), ['resource', 'whiteboard'])
+  assert.equal(memory.teachingTrace[0].resourceKind, 'slides')
+  assert.equal(memory.teachingTrace[0].strokes[0].id, 'resource-mark')
+  assert.equal(memory.teachingTrace[0].strokes[0].space, 'workspace-v1')
+  assert.equal(memory.whiteboards[0].strokes[0].id, 'board-mark')
+  assert.equal(memory.resourceArtifacts.length, 1)
+})
+
+test('server Class Memory cache becomes authoritative after hydration', () => {
+  sessions.replaceServerClassMemories('server-class', [
+    {
+      id: 'memory-1',
+      classId: 'server-class',
+      memoryVersion: 4,
+      endedAt: '2026-10-09T01:00:00Z',
+      teachingTrace: [],
+    },
+  ])
+
+  const memories = sessions.getClassMemories('server-class')
+  assert.equal(memories.length, 1)
+  assert.equal(memories[0].id, 'memory-1')
+})
+
+test('server teaching session maps to the live-room compatibility shape', () => {
+  const state = teachingApi.liveRoomStateFromServerSession({
+    id: 'session-1',
+    teachingMode: 'hybrid',
+    status: 'active',
+    revision: 5,
+    currentStage: {
+      mode: 'resource',
+      resource: { id: 'resource-1', name: 'Lesson.pdf', kind: 'pdf', total: 12 },
+      page: 4,
+      annotations: [{ id: 'stroke-1', space: 'workspace-v1', points: [] }],
+      viewport: { zoom: 1.75, panX: 120, panY: -80 },
+    },
+  })
+
+  assert.equal(state.liveSessionId, 'session-1')
+  assert.equal(state.status, 'live')
+  assert.equal(state.teachingMode, 'hybrid')
+  assert.equal(state.page, 4)
+  assert.equal(state.annotations[0].id, 'stroke-1')
+  assert.equal(state.annotations[0].space, 'workspace-v1')
+  assert.deepEqual(state.viewport, { zoom: 1.75, panX: 120, panY: -80 })
+})
+
+test('server class resource cache suppresses local fixtures after hydration', () => {
+  const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
+
+  classResources.replaceServerClassResources('server-class', [])
+  assert.deepEqual(classResources.getClassResources('server-class', fallback), [])
+
+  classResources.replaceServerClassResources('server-class', [
+    {
+      id: 'server-resource',
+      name: 'Server link',
+      type: 'link',
+      visibility: 'class-visible',
+      sourceUrl: 'https://example.com/resource',
+      serverBacked: true,
+    },
+  ])
+
+  const resources = classResources.getClassResources('server-class', fallback)
+  assert.equal(resources.length, 1)
+  assert.equal(resources[0].id, 'server-resource')
+  assert.equal(resources[0].visibility, 'class-visible')
 })
 
 test('teaching session mode is normalized and preserved on the active session', () => {

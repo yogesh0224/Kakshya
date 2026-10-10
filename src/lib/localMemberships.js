@@ -2,6 +2,8 @@ import { classesPage } from '../data/classesPage'
 import { getCreatedClasses } from './localClasses'
 
 const STORAGE_KEY = 'kakshya:class-memberships:v2'
+const SERVER_STORAGE_KEY = 'kakshya:server-class-memberships:v1'
+const SERVER_REQUESTS_KEY = 'kakshya:server-class-join-requests:v1'
 const LEGACY_STORAGE_KEY = 'kakshya:class-memberships:v1'
 const REQUESTS_KEY = 'kakshya:class-join-requests:v2'
 const LEGACY_REQUESTS_KEY = 'kakshya:class-join-requests:v1'
@@ -97,7 +99,7 @@ function readMemberships() {
 
   const legacy = readRaw(LEGACY_STORAGE_KEY) || []
   const migrated = legacy.map(normalizeMembership).filter(Boolean)
-  const createdOwners = getCreatedClasses().map((item) => ({
+  const createdOwners = getCreatedClasses().filter((item) => !item.serverBacked).map((item) => ({
     id: 'membership-' + item.id + '-' + (item.ownerUserId || 'teacher-suresh'),
     classId: item.id,
     classCode: normalizeJoinCode(item.joinCode),
@@ -111,6 +113,24 @@ function readMemberships() {
   const initial = [...keyed.values()]
   writeMemberships(initial, false)
   return initial
+}
+
+function readServerMemberships() {
+  const stored = readRaw(SERVER_STORAGE_KEY)
+  return stored ? stored.map(normalizeMembership).filter(Boolean) : []
+}
+
+function writeServerMemberships(items) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(SERVER_STORAGE_KEY, JSON.stringify(items))
+  window.dispatchEvent(new Event(EVENT_NAME))
+}
+
+function readAllMemberships() {
+  const keyed = new Map()
+  readMemberships().forEach((item) => keyed.set(item.classId + ':' + item.userId, item))
+  readServerMemberships().forEach((item) => keyed.set(item.classId + ':' + item.userId, item))
+  return [...keyed.values()]
 }
 
 function writeMemberships(items, publish = true) {
@@ -142,6 +162,17 @@ function readJoinRequests() {
   return initial
 }
 
+function readServerJoinRequests() {
+  const stored = readRaw(SERVER_REQUESTS_KEY)
+  return stored ? stored.map(normalizeRequest).filter(Boolean) : []
+}
+
+function writeServerJoinRequests(items) {
+  if (typeof window === 'undefined') return
+  window.localStorage.setItem(SERVER_REQUESTS_KEY, JSON.stringify(items))
+  window.dispatchEvent(new Event(EVENT_NAME))
+}
+
 function writeJoinRequests(items) {
   if (typeof window === 'undefined') return
   window.localStorage.setItem(REQUESTS_KEY, JSON.stringify(items))
@@ -157,11 +188,11 @@ export function findClassByJoinCode(code) {
 }
 
 export function getMembershipsForClass(classId) {
-  return readMemberships().filter((item) => item.classId === classId)
+  return readAllMemberships().filter((item) => item.classId === classId)
 }
 
 export function getMembershipForUser(classId, userId) {
-  return readMemberships().find((item) => item.classId === classId && item.userId === userId) || null
+  return readAllMemberships().find((item) => item.classId === classId && item.userId === userId) || null
 }
 
 export function getClassRole(userId, classId) {
@@ -178,21 +209,21 @@ export function canLearnInClass(userId, classId) {
 
 export function getTeachingClassIds(userId) {
   if (!userId) return []
-  return readMemberships()
+  return readAllMemberships()
     .filter((item) => item.userId === userId && ['owner', 'teacher'].includes(item.role))
     .map((item) => item.classId)
 }
 
 export function getOwnedClassIds(userId) {
   if (!userId) return []
-  return readMemberships()
+  return readAllMemberships()
     .filter((item) => item.userId === userId && item.role === 'owner')
     .map((item) => item.classId)
 }
 
 export function getLearningClassIds(userId) {
   if (!userId) return []
-  return readMemberships()
+  return readAllMemberships()
     .filter((item) => item.userId === userId && item.role === 'student')
     .map((item) => item.classId)
 }
@@ -206,7 +237,7 @@ export function canStudentAccessClass(userId, classId) {
 }
 
 export function getMembershipForClass(classId) {
-  return readMemberships().find((item) => item.classId === classId) || null
+  return readAllMemberships().find((item) => item.classId === classId) || null
 }
 
 export function upsertClassMembership({
@@ -254,7 +285,14 @@ export function setClassMembershipRole({ classId, userId, role }) {
 }
 
 export function getJoinRequestsForClass(classId) {
-  return readJoinRequests().filter((item) => item.classId === classId)
+  const keyed = new Map()
+  readJoinRequests()
+    .filter((item) => item.classId === classId)
+    .forEach((item) => keyed.set(item.id, item))
+  readServerJoinRequests()
+    .filter((item) => item.classId === classId)
+    .forEach((item) => keyed.set(item.id, item))
+  return [...keyed.values()]
 }
 
 export function removeJoinRequest(requestId) {
@@ -343,10 +381,108 @@ export function removeMembership(membershipId) {
   return true
 }
 
+export function replaceServerMembershipsForUser({ userId, userName = '', classrooms = [] }) {
+  if (!userId) return
+
+  const current = readServerMemberships().filter((item) => item.userId !== userId)
+  const next = classrooms
+    .filter((item) => item?.id && item?.membership_role)
+    .map((item) => normalizeMembership({
+      id: 'server-current-' + item.id + '-' + userId,
+      classId: String(item.id),
+      classCode: normalizeJoinCode(item.class_code),
+      userId,
+      userName,
+      role: item.membership_role === 'teacher' && item.is_creator ? 'owner' : item.membership_role,
+      method: 'Kakshya account',
+      joinedAt: item.created_at || '',
+      source: 'server',
+    }))
+
+  writeServerMemberships([...next, ...current])
+}
+
+export function replaceServerClassMemberships(classId, items = []) {
+  if (!classId) return
+  const current = readServerMemberships().filter((item) => item.classId !== classId)
+  const mapped = items.map((item) => normalizeMembership({
+    id: String(item.id),
+    classId,
+    userId: String(item.user_id || ''),
+    userName: item.name || '',
+    role: item.role || 'student',
+    method: 'Kakshya account',
+    joinedAt: item.joined_at || '',
+    source: 'server',
+    email: item.email || '',
+  })).filter((item) => item.userId)
+
+  writeServerMemberships([...mapped, ...current])
+}
+
+export function upsertServerMembership({ classId, membership, currentUserId = '', isCreator = false }) {
+  if (!classId || !membership) return
+  const userId = String(membership.user_id || membership.userId || currentUserId || '')
+  if (!userId) return
+
+  const normalized = normalizeMembership({
+    id: String(membership.id || ('server-current-' + classId + '-' + userId)),
+    classId,
+    userId,
+    userName: membership.name || membership.userName || '',
+    role:
+      membership.role === 'teacher' && isCreator
+        ? 'owner'
+        : membership.role || 'student',
+    method: 'Kakshya account',
+    joinedAt: membership.joined_at || membership.joinedAt || '',
+    source: 'server',
+    email: membership.email || '',
+  })
+
+  const current = readServerMemberships().filter(
+    (item) => !(item.classId === classId && item.userId === userId),
+  )
+  writeServerMemberships([normalized, ...current])
+}
+
+export function removeServerMembership(classId, membershipId) {
+  const current = readServerMemberships()
+  const next = current.filter(
+    (item) => !(item.classId === classId && item.id === String(membershipId)),
+  )
+  writeServerMemberships(next)
+}
+
+export function replaceServerJoinRequestsForClass(classId, items = []) {
+  if (!classId) return
+  const current = readServerJoinRequests().filter((item) => item.classId !== classId)
+  const mapped = items.map((item) => normalizeRequest({
+    id: String(item.id),
+    classId,
+    userId: String(item.user_id || ''),
+    userName: item.name || '',
+    method: item.method || 'Class code',
+    requestedAt: item.requested_at || '',
+    requestedLabel: 'Waiting for approval',
+    source: 'server',
+    email: item.email || '',
+  })).filter((item) => item.userId)
+
+  writeServerJoinRequests([...mapped, ...current])
+}
+
+export function removeServerJoinRequest(classId, requestId) {
+  const current = readServerJoinRequests()
+  writeServerJoinRequests(
+    current.filter((item) => !(item.classId === classId && item.id === String(requestId))),
+  )
+}
+
 export function subscribeToMembershipChanges(callback) {
   if (typeof window === 'undefined') return () => {}
   const onStorage = (event) => {
-    if ([STORAGE_KEY, REQUESTS_KEY].includes(event.key)) callback()
+    if ([STORAGE_KEY, REQUESTS_KEY, SERVER_STORAGE_KEY, SERVER_REQUESTS_KEY].includes(event.key)) callback()
   }
   window.addEventListener(EVENT_NAME, callback)
   window.addEventListener('storage', onStorage)

@@ -1,0 +1,623 @@
+import mimetypes
+import re
+import zipfile
+
+from django.db import transaction
+from django.db.models.deletion import ProtectedError
+from django.http import FileResponse, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from authenticate.access import has_teaching_entitlement
+from authenticate.models import User
+from .access import active_membership, active_teacher_membership, classroom_accepts_changes
+from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+from .previews import pptx_media_bytes, resource_preview_manifest
+from .serializers import (
+    AddMembershipSerializer,
+    ClassroomSerializer,
+    JoinRequestSerializer,
+    MembershipSerializer,
+    ResourceAssetSerializer,
+    ResourceSerializer,
+)
+
+
+def resource_preserved_in_class_memory(resource):
+    resource_id = str(resource.id)
+    snapshots = resource.classroom.class_memories.values_list("snapshot", flat=True)
+    for snapshot in snapshots.iterator():
+        trace = snapshot.get("trace", []) if isinstance(snapshot, dict) else []
+        if any(
+            item.get("kind") == "resource"
+            and str((item.get("resource") or {}).get("id", "")) == resource_id
+            for item in trace
+            if isinstance(item, dict)
+        ):
+            return True
+    return False
+
+
+def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
+    if not membership:
+        return False
+    if membership.role == ClassMembership.Role.TEACHER:
+        return True
+    if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
+        return True
+    if resource_preserved_in_class_memory(resource):
+        return True
+    if (
+        allow_live_present_only
+        and resource.visibility == Resource.Visibility.PRESENT_ONLY
+    ):
+        from teaching.models import TeachingSession
+
+        sessions = TeachingSession.objects.filter(
+            classroom=resource.classroom,
+            status=TeachingSession.Status.ACTIVE,
+        ).only("current_stage")
+        return any(
+            str(((session.current_stage or {}).get("resource") or {}).get("id", ""))
+            == str(resource.id)
+            for session in sessions
+        )
+    return False
+
+
+def class_write_blocked(classroom):
+    if classroom_accepts_changes(classroom):
+        return None
+    return Response(
+        {"detail": f"This class is {classroom.operational_status} and cannot be changed."},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def normalize_class_code(value):
+    return re.sub(r"[^A-Z0-9]", "", str(value or "").upper())[:12]
+
+
+class ClassListCreateView(APIView):
+    def get(self, request):
+        classrooms = Classroom.objects.filter(
+            memberships__user=request.user,
+            memberships__status=ClassMembership.Status.ACTIVE,
+        ).exclude(
+            operational_status=Classroom.OperationalStatus.ARCHIVED,
+        ).select_related("created_by").distinct()
+        return Response(
+            ClassroomSerializer(
+                classrooms,
+                many=True,
+                context={"request": request},
+            ).data
+        )
+
+    @transaction.atomic
+    def post(self, request):
+        if not has_teaching_entitlement(request.user):
+            return Response(
+                {"detail": "Teaching access is required to create a class."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = ClassroomSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        classroom = serializer.save(created_by=request.user)
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=request.user,
+            role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        )
+        return Response(
+            ClassroomSerializer(
+                classroom,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ClassLookupView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        code = normalize_class_code(request.query_params.get("code"))
+        if not code:
+            return Response(
+                {"detail": "Class code is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        classroom = get_object_or_404(
+            Classroom.objects.select_related("created_by"),
+            class_code=code,
+            operational_status=Classroom.OperationalStatus.ACTIVE,
+        )
+        return Response(
+            ClassroomSerializer(
+                classroom,
+                context={"request": request},
+            ).data
+        )
+
+
+class ClassDetailView(APIView):
+    def get(self, request, class_id):
+        classroom = get_object_or_404(
+            Classroom.objects.select_related("created_by"),
+            id=class_id,
+        )
+        if not active_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        return Response(
+            ClassroomSerializer(
+                classroom,
+                context={"request": request},
+            ).data
+        )
+
+
+class MembershipListCreateView(APIView):
+    def get(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        memberships = classroom.memberships.select_related("user").all()
+        return Response(MembershipSerializer(memberships, many=True).data)
+
+    @transaction.atomic
+    def post(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+
+        serializer = AddMembershipSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = User.objects.get(email__iexact=serializer.validated_data["email"])
+        membership, created = ClassMembership.objects.get_or_create(
+            classroom=classroom,
+            user=user,
+            defaults={
+                "role": serializer.validated_data["role"],
+                "status": ClassMembership.Status.ACTIVE,
+            },
+        )
+        if not created:
+            membership.role = serializer.validated_data["role"]
+            membership.status = ClassMembership.Status.ACTIVE
+            membership.save(update_fields=["role", "status"])
+
+        ClassJoinRequest.objects.filter(
+            classroom=classroom,
+            user=user,
+            status=ClassJoinRequest.Status.PENDING,
+        ).update(
+            status=ClassJoinRequest.Status.APPROVED,
+            resolved_at=timezone.now(),
+            resolved_by=request.user,
+        )
+
+        return Response(
+            MembershipSerializer(membership).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class MembershipDetailView(APIView):
+    @transaction.atomic
+    def delete(self, request, class_id, membership_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+
+        membership = get_object_or_404(
+            ClassMembership,
+            id=membership_id,
+            classroom=classroom,
+        )
+        if membership.user_id == classroom.created_by_id:
+            return Response(
+                {"detail": "The class creator cannot be removed from the class."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        membership.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ClassJoinRequestListCreateView(APIView):
+    def get(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        requests = classroom.join_requests.filter(
+            status=ClassJoinRequest.Status.PENDING,
+        ).select_related("user")
+        return Response(JoinRequestSerializer(requests, many=True).data)
+
+    @transaction.atomic
+    def post(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+        membership = active_membership(request.user, classroom)
+        if membership:
+            return Response(
+                {
+                    "detail": "You already belong to this class.",
+                    "already_enrolled": True,
+                    "membership_role": membership.role,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        method = str(request.data.get("method", "Class code")).strip()[:40] or "Class code"
+        join_request = ClassJoinRequest.objects.filter(
+            classroom=classroom,
+            user=request.user,
+        ).first()
+        already_requested = bool(
+            join_request and join_request.status == ClassJoinRequest.Status.PENDING
+        )
+
+        if join_request:
+            join_request.method = method
+            join_request.status = ClassJoinRequest.Status.PENDING
+            join_request.resolved_at = None
+            join_request.resolved_by = None
+            join_request.save(
+                update_fields=[
+                    "method",
+                    "status",
+                    "resolved_at",
+                    "resolved_by",
+                ]
+            )
+            created = False
+        else:
+            join_request = ClassJoinRequest.objects.create(
+                classroom=classroom,
+                user=request.user,
+                method=method,
+            )
+            created = True
+
+        payload = dict(JoinRequestSerializer(join_request).data)
+        payload["already_requested"] = already_requested
+        return Response(
+            payload,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class ApproveClassJoinRequestView(APIView):
+    @transaction.atomic
+    def post(self, request, class_id, request_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+
+        join_request = get_object_or_404(
+            ClassJoinRequest.objects.select_related("user"),
+            id=request_id,
+            classroom=classroom,
+            status=ClassJoinRequest.Status.PENDING,
+        )
+        membership, _ = ClassMembership.objects.update_or_create(
+            classroom=classroom,
+            user=join_request.user,
+            defaults={
+                "role": ClassMembership.Role.STUDENT,
+                "status": ClassMembership.Status.ACTIVE,
+            },
+        )
+        join_request.status = ClassJoinRequest.Status.APPROVED
+        join_request.resolved_at = timezone.now()
+        join_request.resolved_by = request.user
+        join_request.save(
+            update_fields=["status", "resolved_at", "resolved_by"]
+        )
+        return Response(MembershipSerializer(membership).data)
+
+
+class DeclineClassJoinRequestView(APIView):
+    @transaction.atomic
+    def post(self, request, class_id, request_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+
+        join_request = get_object_or_404(
+            ClassJoinRequest,
+            id=request_id,
+            classroom=classroom,
+            status=ClassJoinRequest.Status.PENDING,
+        )
+        join_request.status = ClassJoinRequest.Status.DECLINED
+        join_request.resolved_at = timezone.now()
+        join_request.resolved_by = request.user
+        join_request.save(
+            update_fields=["status", "resolved_at", "resolved_by"]
+        )
+        return Response(JoinRequestSerializer(join_request).data)
+
+
+class ResourceListCreateView(APIView):
+    def get(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        membership = active_membership(request.user, classroom)
+        if not membership:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        resources = classroom.resources.select_related("asset").all()
+        if membership.role != ClassMembership.Role.TEACHER:
+            resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
+
+        return Response(ResourceSerializer(resources, many=True).data)
+
+    def post(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+
+        serializer = ResourceSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+
+        asset = serializer.validated_data.get("asset")
+        existing = (
+            classroom.resources.filter(asset=asset).select_related("asset").first()
+            if asset
+            else None
+        )
+        if existing:
+            serializer = ResourceSerializer(
+                existing,
+                data=request.data,
+                partial=True,
+                context={"request": request},
+            )
+            serializer.is_valid(raise_exception=True)
+            resource = serializer.save()
+            response_status = status.HTTP_200_OK
+        else:
+            resource = serializer.save(classroom=classroom, uploaded_by=request.user)
+            response_status = status.HTTP_201_CREATED
+
+        return Response(
+            ResourceSerializer(
+                resource,
+                context={"request": request},
+            ).data,
+            status=response_status,
+        )
+
+
+class ResourceDetailView(APIView):
+    def get(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom", "asset"),
+            id=resource_id,
+        )
+        membership = active_membership(request.user, resource.classroom)
+        if not membership:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if (
+            membership.role != ClassMembership.Role.TEACHER
+            and resource.visibility != Resource.Visibility.CLASS_VISIBLE
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        return Response(ResourceSerializer(resource).data)
+
+    def patch(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom"),
+            id=resource_id,
+        )
+        if not active_teacher_membership(request.user, resource.classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(resource.classroom)
+        if blocked:
+            return blocked
+
+        serializer = ResourceSerializer(
+            resource,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(serializer.data)
+
+    def delete(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom"),
+            id=resource_id,
+        )
+        if not active_teacher_membership(request.user, resource.classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(resource.classroom)
+        if blocked:
+            return blocked
+
+        try:
+            resource.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": (
+                        "This resource is part of saved teaching history and cannot be deleted. "
+                        "Change its visibility instead so existing Class Memory remains replayable."
+                    )
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ResourceAssetListCreateView(APIView):
+    def get(self, request):
+        assets = (
+            ResourceAsset.objects.filter(uploaded_by=request.user)
+            .prefetch_related("class_resources__classroom")
+        )
+        return Response(
+            ResourceAssetSerializer(
+                assets,
+                many=True,
+                context={"request": request},
+            ).data
+        )
+
+    def post(self, request):
+        serializer = ResourceAssetSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        asset = serializer.save(uploaded_by=request.user)
+        return Response(
+            ResourceAssetSerializer(
+                asset,
+                context={"request": request},
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ResourceFileView(APIView):
+    def get(self, request, resource_id):
+        resource = get_object_or_404(
+            Resource.objects.select_related("classroom", "asset"),
+            id=resource_id,
+        )
+        membership = active_membership(request.user, resource.classroom)
+        if not resource_read_allowed(
+            membership,
+            resource,
+            allow_live_present_only=True,
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if not resource.asset_id or not resource.asset.file:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            handle = resource.asset.file.open("rb")
+        except (FileNotFoundError, OSError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        content_type, _ = mimetypes.guess_type(resource.asset.original_name)
+        response = FileResponse(
+            handle,
+            as_attachment=request.query_params.get("download") == "1",
+            filename=resource.asset.original_name,
+            content_type=content_type or "application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+def resource_for_member_or_403(request, resource_id):
+    resource = get_object_or_404(
+        Resource.objects.select_related("classroom", "asset"),
+        id=resource_id,
+    )
+    membership = active_membership(request.user, resource.classroom)
+    if not resource_read_allowed(
+        membership,
+        resource,
+        allow_live_present_only=True,
+    ):
+        return resource, Response(status=status.HTTP_403_FORBIDDEN)
+    return resource, None
+
+
+class ResourcePreviewView(APIView):
+    def get(self, request, resource_id):
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        if resource.kind == Resource.Kind.LINK:
+            return Response(
+                {
+                    "resource_id": str(resource.id),
+                    "name": resource.name,
+                    "kind": "link",
+                    "page_count": 1,
+                    "source_url": resource.source_url,
+                }
+            )
+
+        try:
+            payload = resource_preview_manifest(resource)
+        except (FileNotFoundError, OSError):
+            return Response(
+                {"detail": "The original resource file is unavailable."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except (ValueError, zipfile.BadZipFile):
+            detail = (
+                "This presentation cannot be previewed. Re-upload it as a .pptx file."
+                if resource.kind == Resource.Kind.PPTX
+                else "This document cannot be previewed."
+            )
+            return Response({"detail": detail}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+        except Exception:
+            return Response(
+                {"detail": "Kakshya could not prepare this document preview."},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+
+        return Response(payload)
+
+
+class ResourcePptxMediaView(APIView):
+    def get(self, request, resource_id):
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        if resource.kind != Resource.Kind.PPTX:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            payload, content_type = pptx_media_bytes(
+                resource,
+                request.query_params.get("path", ""),
+            )
+        except (FileNotFoundError, KeyError, OSError, zipfile.BadZipFile):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+
+        response = HttpResponse(payload, content_type=content_type)
+        response["Cache-Control"] = "private, max-age=300"
+        return response
+

@@ -1,0 +1,283 @@
+from pathlib import Path
+
+from django.conf import settings
+from rest_framework import serializers
+
+from authenticate.models import User
+from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+
+
+class UUIDPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
+    def to_representation(self, value):
+        return str(value.pk)
+
+
+class ClassroomSerializer(serializers.ModelSerializer):
+    membership_role = serializers.SerializerMethodField()
+    is_creator = serializers.SerializerMethodField()
+    teacher_name = serializers.CharField(source="created_by.display_name", read_only=True)
+    student_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Classroom
+        fields = [
+            "id",
+            "name",
+            "subject",
+            "institution",
+            "schedule_days",
+            "schedule_time",
+            "class_code",
+            "operational_status",
+            "membership_role",
+            "is_creator",
+            "teacher_name",
+            "student_count",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "class_code",
+            "operational_status",
+            "membership_role",
+            "is_creator",
+            "teacher_name",
+            "student_count",
+            "created_at",
+        ]
+
+    def get_membership_role(self, obj):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return None
+        membership = obj.memberships.filter(
+            user=request.user,
+            status=ClassMembership.Status.ACTIVE,
+        ).only("role").first()
+        return membership.role if membership else None
+
+    def get_is_creator(self, obj):
+        request = self.context.get("request")
+        return bool(
+            request
+            and request.user.is_authenticated
+            and obj.created_by_id == request.user.id
+        )
+
+    def get_student_count(self, obj):
+        return obj.memberships.filter(
+            role=ClassMembership.Role.STUDENT,
+            status=ClassMembership.Status.ACTIVE,
+        ).count()
+
+
+class MembershipSerializer(serializers.ModelSerializer):
+    user_id = serializers.UUIDField(source="user.id", read_only=True)
+    name = serializers.CharField(source="user.display_name", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta:
+        model = ClassMembership
+        fields = ["id", "user_id", "name", "email", "role", "status", "joined_at"]
+
+
+class AddMembershipSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    role = serializers.ChoiceField(
+        choices=ClassMembership.Role.choices,
+        default=ClassMembership.Role.STUDENT,
+    )
+
+    def validate_email(self, value):
+        if not User.objects.filter(email__iexact=value).exists():
+            raise serializers.ValidationError("No Kakshya account exists for this email.")
+        return value.lower()
+
+
+class JoinRequestSerializer(serializers.ModelSerializer):
+    user_id = serializers.UUIDField(source="user.id", read_only=True)
+    name = serializers.CharField(source="user.display_name", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta:
+        model = ClassJoinRequest
+        fields = [
+            "id",
+            "user_id",
+            "name",
+            "email",
+            "method",
+            "status",
+            "requested_at",
+        ]
+        read_only_fields = ["id", "user_id", "name", "email", "status", "requested_at"]
+
+
+class ResourceAssetSerializer(serializers.ModelSerializer):
+    classes = serializers.SerializerMethodField()
+    class_ids = serializers.SerializerMethodField()
+    file = serializers.FileField(write_only=True)
+
+    class Meta:
+        model = ResourceAsset
+        fields = [
+            "id",
+            "original_name",
+            "kind",
+            "size_bytes",
+            "classes",
+            "class_ids",
+            "file",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "original_name",
+            "kind",
+            "size_bytes",
+            "classes",
+            "class_ids",
+            "created_at",
+        ]
+
+    def validate_file(self, value):
+        suffix = Path(value.name or "").suffix.lower()
+        kind_by_suffix = {
+            ".pdf": ResourceAsset.Kind.PDF,
+            ".pptx": ResourceAsset.Kind.PPTX,
+            ".png": ResourceAsset.Kind.IMAGE,
+            ".jpg": ResourceAsset.Kind.IMAGE,
+            ".jpeg": ResourceAsset.Kind.IMAGE,
+            ".webp": ResourceAsset.Kind.IMAGE,
+        }
+        if suffix not in kind_by_suffix:
+            raise serializers.ValidationError(
+                "Upload a PDF, .pptx PowerPoint, PNG, JPG, or WebP file. Legacy .ppt files are not supported for in-app preview."
+            )
+        if value.size <= 0:
+            raise serializers.ValidationError("The uploaded file is empty.")
+        if value.size > settings.KAKSHYA_MAX_UPLOAD_BYTES:
+            limit_mb = max(settings.KAKSHYA_MAX_UPLOAD_BYTES // (1024 * 1024), 1)
+            raise serializers.ValidationError(
+                f"Files must be {limit_mb} MB or smaller."
+            )
+
+        value.kakshya_kind = kind_by_suffix[suffix]
+        return value
+
+    def create(self, validated_data):
+        upload = validated_data["file"]
+        validated_data["original_name"] = Path(upload.name).name[:255]
+        validated_data["kind"] = upload.kakshya_kind
+        validated_data["size_bytes"] = upload.size
+        return super().create(validated_data)
+
+    def _classrooms(self, obj):
+        return [
+            item.classroom
+            for item in obj.class_resources.select_related("classroom").all()
+        ]
+
+    def get_classes(self, obj):
+        return list(dict.fromkeys(classroom.name for classroom in self._classrooms(obj)))
+
+    def get_class_ids(self, obj):
+        return list(dict.fromkeys(str(classroom.id) for classroom in self._classrooms(obj)))
+
+
+class ResourceSerializer(serializers.ModelSerializer):
+    classroom_id = serializers.UUIDField(source="classroom.id", read_only=True)
+    asset_id = UUIDPrimaryKeyRelatedField(
+        source="asset",
+        queryset=ResourceAsset.objects.all(),
+        required=False,
+        allow_null=True,
+    )
+    storage_key = serializers.SerializerMethodField()
+    size_bytes = serializers.IntegerField(source="asset.size_bytes", read_only=True)
+    download_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Resource
+        fields = [
+            "id",
+            "classroom_id",
+            "name",
+            "kind",
+            "visibility",
+            "asset_id",
+            "storage_key",
+            "source_url",
+            "size_bytes",
+            "download_url",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "classroom_id",
+            "storage_key",
+            "size_bytes",
+            "download_url",
+            "created_at",
+        ]
+
+    def get_storage_key(self, obj):
+        if obj.asset_id and obj.asset.file:
+            return obj.asset.file.name
+        return obj.storage_key
+
+    def get_download_url(self, obj):
+        if not obj.asset_id:
+            return ""
+        return f"/api/resources/{obj.id}/file/"
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        kind = attrs.get("kind", getattr(self.instance, "kind", None))
+
+        if self.instance and self.instance.teaching_moments.filter(
+            session__class_memory__isnull=False,
+        ).exists():
+            next_asset = attrs.get("asset", self.instance.asset)
+            next_source_url = attrs.get("source_url", self.instance.source_url)
+            if next_asset != self.instance.asset:
+                raise serializers.ValidationError(
+                    {"asset_id": "This file is part of Class Memory and cannot be replaced. Create a new resource instead."}
+                )
+            if next_source_url != self.instance.source_url:
+                raise serializers.ValidationError(
+                    {"source_url": "This reference is part of Class Memory and cannot be replaced. Create a new resource instead."}
+                )
+        source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
+        asset = attrs.get("asset", getattr(self.instance, "asset", None))
+
+        asset_was_supplied = "asset" in attrs
+        if (
+            asset
+            and request
+            and (self.instance is None or asset_was_supplied)
+            and asset.uploaded_by_id != request.user.id
+        ):
+            raise serializers.ValidationError(
+                {"asset_id": "You can only share files from your own library."}
+            )
+
+        if asset:
+            attrs["kind"] = asset.kind
+            kind = asset.kind
+
+        if kind == Resource.Kind.LINK:
+            if not source_url:
+                raise serializers.ValidationError(
+                    {"source_url": "A link resource requires a URL."}
+                )
+            if asset:
+                raise serializers.ValidationError(
+                    {"asset_id": "Link resources cannot attach a file asset."}
+                )
+        elif self.instance is None and not asset:
+            raise serializers.ValidationError(
+                {"asset_id": "Choose a persisted file from My Library."}
+            )
+
+        return attrs

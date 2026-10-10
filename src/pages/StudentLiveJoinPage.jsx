@@ -10,6 +10,7 @@ import { getStudentClass } from '../data/studentExperience'
 import { getPreferences } from '../lib/localSettings'
 import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
+import { hydrateActiveLiveRoom } from '../lib/teachingApi'
 
 function DeviceToggle({ icon: Icon, title, enabled, onToggle, optional = false }) {
   return (
@@ -51,6 +52,14 @@ function StudentLiveJoinPage() {
     setRoomState(getLiveRoomState(classId))
     return subscribeToLiveRoomState(classId, setRoomState)
   }, [classId])
+
+  useEffect(() => {
+    if (!item?.serverBacked) return undefined
+
+    hydrateActiveLiveRoom(classId)
+    const timer = window.setInterval(() => hydrateActiveLiveRoom(classId), 2500)
+    return () => window.clearInterval(timer)
+  }, [classId, item?.serverBacked])
 
   const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
   const teachingMode = roomState?.teachingMode || 'online'

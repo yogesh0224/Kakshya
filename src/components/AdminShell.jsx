@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft,
+  ChevronDown,
+  ClipboardList,
+  CreditCard,
+  GraduationCap,
+  History,
+  LayoutDashboard,
+  LogOut,
+  School,
+  ShieldCheck,
+  UsersRound,
+} from 'lucide-react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import BrandMark from './BrandMark'
+import { logoutFromKakshya } from '../lib/authenticateApi'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+
+const navItems = [
+  { label: 'Overview', to: '/admin', end: true, icon: LayoutDashboard },
+  { label: 'Teaching requests', to: '/admin/teaching', icon: GraduationCap },
+  { label: 'Support cases', to: '/admin/support', icon: ClipboardList },
+  { label: 'Accounts', to: '/admin/users', icon: UsersRound },
+  { label: 'Plans & institutions', to: '/admin/subscriptions', icon: CreditCard },
+  { label: 'Classes', to: '/admin/classes', icon: School },
+  { label: 'Audit log', to: '/admin/audit', icon: History },
+]
+
+function initials(name) {
+  return String(name || 'Admin')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+}
+
+function AdminShell({ title, description, children }) {
+  const navigate = useNavigate()
+  const [session, setSession] = useState(() => getAuthSession())
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef(null)
+
+  useEffect(() => subscribeToAuthChanges((event) => setSession(event.detail?.session || getAuthSession())), [])
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const close = (event) => {
+      if (!menuRef.current?.contains(event.target)) setMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menuOpen])
+
+  async function signOut() {
+    setMenuOpen(false)
+    await logoutFromKakshya()
+    navigate('/auth/login', { replace: true })
+  }
+
+  return (
+    <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
+      <div className="mx-auto flex min-h-screen max-w-[1720px] overflow-hidden bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
+        <aside className="hidden w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
+          <div className="flex h-[68px] items-center border-b border-white/10 px-6">
+            <Link to="/admin" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
+              <BrandMark />
+            </Link>
+          </div>
+
+          <div className="px-4 pb-2 pt-5">
+            <div className="flex items-center gap-2 rounded-[10px] border border-white/10 bg-white/5 px-3 py-2.5">
+              <span className="grid h-8 w-8 place-items-center rounded-[8px] bg-white/10 text-[#AFC8FF]">
+                <ShieldCheck size={17} strokeWidth={1.8} />
+              </span>
+              <div>
+                <p className="text-[12px] font-semibold text-white">Admin Console</p>
+                <p className="mt-0.5 text-[11px] text-[#91A0B8]">Platform operations</p>
+              </div>
+            </div>
+          </div>
+
+          <nav className="space-y-1 px-3 pt-2" aria-label="Admin navigation">
+            {navItems.map(({ label, to, end, icon: Icon }) => (
+              <NavLink
+                key={label}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  [
+                    'focus-ring flex h-[44px] items-center gap-3 rounded-[10px] px-3 text-[13px] font-medium',
+                    isActive
+                      ? 'bg-white/10 text-white'
+                      : 'text-[#AAB7CB] hover:bg-white/5 hover:text-white',
+                  ].join(' ')
+                }
+              >
+                <Icon size={17.5} strokeWidth={1.8} />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="mt-auto border-t border-white/10 p-3">
+            <Link
+              to="/app"
+              className="focus-ring flex h-[42px] items-center gap-3 rounded-[10px] px-3 text-[12px] font-medium text-[#AAB7CB] hover:bg-white/5 hover:text-white"
+            >
+              <ArrowLeft size={16} strokeWidth={1.8} />
+              Back to workspace
+            </Link>
+          </div>
+        </aside>
+
+        <main className="min-w-0 flex-1 bg-[#F8FAFD]">
+          <header className="sticky top-0 z-40 flex min-h-[68px] items-center border-b border-line bg-white px-4 sm:px-6 lg:px-8">
+            <div className="lg:hidden">
+              <Link to="/admin" className="focus-ring rounded-[8px]">
+                <BrandMark />
+              </Link>
+            </div>
+            <div className="hidden lg:block">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-brand">Admin Console</p>
+            </div>
+
+            <div ref={menuRef} className="relative ml-auto">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((value) => !value)}
+                className="focus-ring flex min-h-10 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
+              >
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-[#17243A] text-[11px] font-semibold text-white">
+                  {initials(session?.name)}
+                </span>
+                <div className="hidden text-left sm:block">
+                  <p className="max-w-[150px] truncate text-[12px] font-semibold text-ink">{session?.name}</p>
+                  <p className="text-[11px] text-muted">Platform operator</p>
+                </div>
+                <ChevronDown size={14} className="text-muted" />
+              </button>
+
+              {menuOpen ? (
+                <div className="absolute right-0 top-[48px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+                  <Link
+                    to="/app"
+                    onClick={() => setMenuOpen(false)}
+                    className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 text-[12px] font-medium text-[#42516A] hover:bg-subtle"
+                  >
+                    <ArrowLeft size={15.5} strokeWidth={1.8} />
+                    Workspace
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={signOut}
+                    className="focus-ring flex min-h-10 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[12px] font-medium text-danger hover:bg-danger-soft"
+                  >
+                    <LogOut size={15.5} strokeWidth={1.8} />
+                    Sign out
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </header>
+
+          <nav className="flex gap-1 overflow-x-auto border-b border-line bg-white px-3 py-2 lg:hidden" aria-label="Admin mobile navigation">
+            {navItems.map(({ label, to, end, icon: Icon }) => (
+              <NavLink
+                key={label}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  [
+                    'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[9px] px-3 text-[11px] font-semibold',
+                    isActive ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle',
+                  ].join(' ')
+                }
+              >
+                <Icon size={14} strokeWidth={1.8} />
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <div className="ui-container-workspace ui-page">
+            <section className="mb-5">
+              <h1 className="text-[28px] font-semibold tracking-[-0.035em] text-ink">{title}</h1>
+              <p className="mt-1 max-w-[760px] text-[13px] leading-5 text-muted">{description}</p>
+            </section>
+            {children}
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}
+
+export default AdminShell

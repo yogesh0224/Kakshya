@@ -1,0 +1,247 @@
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Max
+from django.utils import timezone
+
+from authenticate.access import has_teaching_entitlement
+from classrooms.models import Resource
+from classrooms.access import active_teacher_membership, classroom_accepts_changes
+from .models import (
+    AnnotationDocument,
+    ClassMemory,
+    TeachingMoment,
+    TeachingSession,
+    WhiteboardSheet,
+)
+
+
+def start_teaching_session(*, classroom, user, mode):
+    if not has_teaching_entitlement(user):
+        raise ValidationError("Teaching access is required to start a teaching session.")
+
+    if not active_teacher_membership(user, classroom):
+        raise ValidationError("Only an active teacher can start a teaching session.")
+
+    if not classroom_accepts_changes(classroom):
+        raise ValidationError(
+            f"This class is {classroom.operational_status}; teaching sessions are locked."
+        )
+
+    if TeachingSession.objects.filter(
+        classroom=classroom,
+        status=TeachingSession.Status.ACTIVE,
+    ).exists():
+        raise ValidationError("This class already has an active teaching session.")
+
+    return TeachingSession.objects.create(
+        classroom=classroom,
+        started_by=user,
+        mode=mode,
+    )
+
+
+def ensure_session_active(session):
+    if session.status != TeachingSession.Status.ACTIVE:
+        raise ValidationError("This teaching session has already ended.")
+
+
+@transaction.atomic
+def create_whiteboard(*, session, name, client_key=""):
+    session = TeachingSession.objects.select_for_update().get(id=session.id)
+    ensure_session_active(session)
+    normalized_client_key = str(client_key or "").strip()[:120]
+    if normalized_client_key:
+        existing = session.whiteboards.filter(client_key=normalized_client_key).first()
+        if existing:
+            return existing, False
+
+    next_position = (
+        session.whiteboards.aggregate(max_position=Max("position"))["max_position"] or 0
+    ) + 1
+    board = WhiteboardSheet.objects.create(
+        session=session,
+        name=name or f"Whiteboard {next_position}",
+        client_key=normalized_client_key,
+        position=next_position,
+    )
+    return board, True
+
+
+@transaction.atomic
+def append_moment(
+    *,
+    session,
+    kind,
+    resource=None,
+    resource_position=None,
+    whiteboard=None,
+    client_key="",
+):
+    session = TeachingSession.objects.select_for_update().get(id=session.id)
+    ensure_session_active(session)
+    normalized_client_key = str(client_key or "").strip()[:160]
+    if normalized_client_key:
+        existing = session.moments.filter(client_key=normalized_client_key).first()
+        if existing:
+            return existing, False
+
+    next_sequence = (
+        session.moments.aggregate(max_sequence=Max("sequence"))["max_sequence"] or 0
+    ) + 1
+    moment = TeachingMoment.objects.create(
+        session=session,
+        sequence=next_sequence,
+        client_key=normalized_client_key,
+        kind=kind,
+        resource=resource,
+        resource_position=resource_position,
+        whiteboard=whiteboard,
+    )
+    return moment, True
+
+
+@transaction.atomic
+def upsert_annotation_document(
+    *,
+    session,
+    target_kind,
+    target_key,
+    strokes,
+    resource=None,
+    resource_position=None,
+    whiteboard=None,
+):
+    session = TeachingSession.objects.select_for_update().get(id=session.id)
+    ensure_session_active(session)
+    document, _ = AnnotationDocument.objects.update_or_create(
+        session=session,
+        target_key=target_key,
+        defaults={
+            "target_kind": target_kind,
+            "resource": resource,
+            "resource_position": resource_position,
+            "whiteboard": whiteboard,
+            "strokes": strokes,
+        },
+    )
+    return document
+
+
+def moment_snapshot(moment):
+    resource = None
+    if moment.resource_id:
+        resource = {
+            "id": str(moment.resource_id),
+            "name": moment.resource.name,
+            "kind": moment.resource.kind,
+            "position": moment.resource_position,
+        }
+
+    whiteboard = None
+    if moment.whiteboard_id:
+        whiteboard = {
+            "id": str(moment.whiteboard_id),
+            "name": moment.whiteboard.name,
+            "position": moment.whiteboard.position,
+        }
+
+    return {
+        "id": str(moment.id),
+        "sequence": moment.sequence,
+        "client_key": moment.client_key,
+        "kind": moment.kind,
+        "resource": resource,
+        "whiteboard": whiteboard,
+        "created_at": moment.created_at.isoformat(),
+    }
+
+
+@transaction.atomic
+def end_teaching_session(*, session, user, title=""):
+    session = (
+        TeachingSession.objects.select_for_update()
+        .select_related("classroom")
+        .get(id=session.id)
+    )
+
+    existing_memory = ClassMemory.objects.filter(session=session).first()
+    if existing_memory:
+        return existing_memory
+
+    ensure_session_active(session)
+    ended_at = timezone.now()
+
+    moments = list(
+        session.moments.select_related("resource", "whiteboard").order_by("sequence")
+    )
+    moments = [
+        moment
+        for moment in moments
+        if (
+            moment.kind == TeachingMoment.Kind.WHITEBOARD
+            or (
+                moment.resource_id
+                and moment.resource.visibility == Resource.Visibility.CLASS_VISIBLE
+            )
+        )
+    ]
+
+    annotations = list(
+        session.annotation_documents.select_related("resource", "whiteboard").order_by("updated_at")
+    )
+    annotations = [
+        item
+        for item in annotations
+        if (
+            item.target_kind == AnnotationDocument.TargetKind.WHITEBOARD
+            or (
+                item.resource_id
+                and item.resource.visibility == Resource.Visibility.CLASS_VISIBLE
+            )
+        )
+    ]
+    whiteboards = list(session.whiteboards.order_by("position"))
+
+    snapshot = {
+        "schema_version": 1,
+        "session_id": str(session.id),
+        "classroom_id": str(session.classroom_id),
+        "teaching_mode": session.mode,
+        "started_at": session.started_at.isoformat(),
+        "ended_at": ended_at.isoformat(),
+        "trace": [moment_snapshot(moment) for moment in moments],
+        "annotations": [
+            {
+                "target_kind": item.target_kind,
+                "target_key": item.target_key,
+                "resource_id": str(item.resource_id) if item.resource_id else None,
+                "resource_position": item.resource_position,
+                "whiteboard_id": str(item.whiteboard_id) if item.whiteboard_id else None,
+                "strokes": item.strokes,
+            }
+            for item in annotations
+        ],
+        "whiteboards": [
+            {
+                "id": str(board.id),
+                "name": board.name,
+                "client_key": board.client_key,
+                "position": board.position,
+            }
+            for board in whiteboards
+        ],
+    }
+
+    memory = ClassMemory.objects.create(
+        session=session,
+        classroom=session.classroom,
+        committed_by=user,
+        title=(title or session.classroom.name).strip(),
+        snapshot=snapshot,
+    )
+
+    session.status = TeachingSession.Status.ENDED
+    session.ended_at = ended_at
+    session.save(update_fields=["status", "ended_at"])
+
+    return memory

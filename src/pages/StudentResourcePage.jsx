@@ -26,6 +26,8 @@ import {
   removeResourceDownload,
 } from '../lib/localDownloads'
 import { getAuthSession } from '../lib/localAuth'
+import { fetchServerResource } from '../lib/classResourcesApi'
+import { hydrateClassMemories } from '../lib/teachingApi'
 import { canStudentAccessClass } from '../lib/localMemberships'
 import {
   findClassMemory,
@@ -85,6 +87,7 @@ function StudentResourcePage() {
   const requestedPage = Number(searchParams.get('page') || 0)
 
   const cleanResource = getStudentResource(resourceId)
+  const serverResourceId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(resourceId || '')
   const foundMemory = requestedSessionId ? findClassMemory(requestedSessionId) : null
   const requestedMemory =
     foundMemory && canStudentAccessClass(authSession?.userId, foundMemory.classId)
@@ -128,6 +131,11 @@ function StudentResourcePage() {
       : { state: 'not-downloaded' },
   )
   const [message, setMessage] = useState('')
+  const [resourceLookup, setResourceLookup] = useState(() => ({
+    resourceId,
+    loading: serverResourceId && !cleanResource,
+    error: '',
+  }))
 
   const selectedVersion =
     memoryVersions.find(({ session }) => session.id === selectedSessionId) || firstVersion
@@ -156,6 +164,33 @@ function StudentResourcePage() {
   }, [])
 
   useEffect(() => {
+    if (cleanResource || !serverResourceId) {
+      setResourceLookup({ resourceId, loading: false, error: '' })
+      return undefined
+    }
+
+    let active = true
+    setResourceLookup({ resourceId, loading: true, error: '' })
+    fetchServerResource(resourceId).then((result) => {
+      if (!active) return
+      setResourceLookup({
+        resourceId,
+        loading: false,
+        error: result.ok ? '' : result.error,
+      })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [resourceId, serverResourceId, Boolean(cleanResource)])
+
+  useEffect(() => {
+    if (!resource?.serverBacked || !resource?.classId) return
+    hydrateClassMemories(resource.classId)
+  }, [resource?.serverBacked, resource?.classId])
+
+  useEffect(() => {
     if (!selectedVersion) return
     if (!memoryPages.some((artifact) => artifact.page === selectedPage)) {
       setSelectedPage(memoryPages[0]?.page || 1)
@@ -170,14 +205,22 @@ function StudentResourcePage() {
   }, [requestedSessionId, requestedPage])
 
   if (!resource) {
+    const loading = resourceLookup.resourceId === resourceId && resourceLookup.loading
     return (
       <WorkspaceShell>
         <main className="ui-container-reading ui-page text-center">
           <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-          <h1 className="mt-2 ui-section-title text-ink">Resource not found</h1>
-          <Link to="/student/classes" className="focus-ring mt-3 inline-flex rounded-[7px] ui-label text-brand hover:underline">
-            Back to classes
-          </Link>
+          <h1 className="mt-2 ui-section-title text-ink">
+            {loading ? 'Loading resource…' : 'Resource not found'}
+          </h1>
+          {!loading && resourceLookup.error ? (
+            <p className="mx-auto mt-2 max-w-[420px] ui-body-sm text-danger">{resourceLookup.error}</p>
+          ) : null}
+          {!loading ? (
+            <Link to="/student/classes" className="focus-ring mt-3 inline-flex rounded-[7px] ui-label text-brand hover:underline">
+              Back to classes
+            </Link>
+          ) : null}
         </main>
       </WorkspaceShell>
     )
@@ -207,6 +250,7 @@ function StudentResourcePage() {
 
   const cached = downloadState.state === 'downloaded' || downloadState.state === 'update-available'
   const canOpenClean = cleanAllowed && (online || cached)
+  const externalLink = resource.type === 'link' ? (resource.sourceUrl || resource.detail || '') : ''
   const downloadable = resource.access === 'downloadable'
   const Icon = resource.type === 'image' ? FileImage : resource.type === 'slides' ? Presentation : FileText
   const cachedFileUrl = downloadable ? getOfflineFileUrl(resource) : ''
@@ -561,7 +605,28 @@ function StudentResourcePage() {
           <section className="mt-4 rounded-panel border border-line bg-[#EEF2F6] p-3 shadow-panel sm:p-5 lg:p-7">
             {cleanAllowed && canOpenClean ? (
               <>
-                <ResourcePreview resource={resource} />
+                {externalLink ? (
+                  <div className="mx-auto grid min-h-[260px] max-w-[700px] place-items-center rounded-row border border-line bg-white px-5 text-center">
+                    <div>
+                      <ExternalLink size={24} strokeWidth={1.7} className="mx-auto text-brand" aria-hidden="true" />
+                      <h2 className="mt-3 ui-panel-title text-ink">Open shared link</h2>
+                      <p className="mt-1.5 ui-body-sm text-muted">
+                        This resource opens on the external site shared by your teacher.
+                      </p>
+                      <a
+                        href={externalLink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
+                      >
+                        <ExternalLink size={14.5} strokeWidth={1.8} aria-hidden="true" />
+                        Open resource
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <ResourcePreview resource={resource} />
+                )}
 
                 {downloadable && fileUrl ? (
                   <div className="mx-auto mt-4 flex max-w-[700px] flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

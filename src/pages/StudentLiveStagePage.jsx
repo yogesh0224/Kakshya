@@ -11,6 +11,7 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { PresentationWorkspace, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
@@ -21,17 +22,46 @@ import {
 } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
+import { hydrateActiveLiveRoom } from '../lib/teachingApi'
 
-function PdfStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function ResourceFollowStage({
+  resource,
+  page,
+  workspaceOverlay,
+  legacyStrokes,
+  viewport,
+}) {
+  const [aspectRatio, setAspectRatio] = useState(null)
+
+  return (
+    <PresentationWorkspace
+      viewport={viewport}
+      overlay={workspaceOverlay}
+      contentWidth={presentationContentWidth(aspectRatio, resource?.type)}
+      ariaLabel={(resource?.name || 'Live class material') + ' presentation workspace'}
+    >
+      <TeachingContextSurface
+        resource={resource}
+        page={page}
+        strokes={legacyStrokes}
+        onDocumentInfo={(info) => {
+          if (Number(info?.aspectRatio) > 0) setAspectRatio(Number(info.aspectRatio))
+        }}
+      />
+    </PresentationWorkspace>
+  )
 }
 
-function SlidesStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function PdfStage(props) {
+  return <ResourceFollowStage {...props} />
 }
 
-function ImageStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function SlidesStage(props) {
+  return <ResourceFollowStage {...props} />
+}
+
+function ImageStage(props) {
+  return <ResourceFollowStage {...props} page={1} />
 }
 
 function ReadOnlyAnnotations({ strokes = [] }) {
@@ -94,8 +124,8 @@ function ScreenFollowStage() {
   )
 }
 
-function LinkFollowStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function LinkFollowStage(props) {
+  return <ResourceFollowStage {...props} page={1} />
 }
 
 function TeacherPresence({ teacher, initials = 'SA' }) {
@@ -196,6 +226,14 @@ function StudentLiveStagePage() {
     return subscribeToLiveRoomState(classId, setRoomState)
   }, [classId])
 
+  useEffect(() => {
+    if (!item?.serverBacked) return undefined
+
+    hydrateActiveLiveRoom(classId)
+    const timer = window.setInterval(() => hydrateActiveLiveRoom(classId), 1000)
+    return () => window.clearInterval(timer)
+  }, [classId, item?.serverBacked])
+
   const liveSessionId =
     roomState?.status === 'live' ? roomState.liveSessionId || '' : ''
   const teachingMode = roomState?.teachingMode || location.state?.teachingMode || 'online'
@@ -280,6 +318,9 @@ function StudentLiveStagePage() {
   const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
   const page = roomState?.status === 'live' ? roomState.page || 1 : 1
   const annotations = roomState?.status === 'live' ? roomState.annotations || [] : []
+  const workspaceAnnotations = annotations.filter((stroke) => stroke?.space === 'workspace-v1')
+  const legacyAnnotations = annotations.filter((stroke) => stroke?.space !== 'workspace-v1')
+  const presentationViewport = roomState?.viewport || { zoom: 1, panX: 0, panY: 0 }
 
   function askQuestion() {
     const text = questionText.trim()
@@ -354,7 +395,11 @@ function StudentLiveStagePage() {
               : 'Image'
 
   const stageAnnotationLayer =
-    mode !== 'screen' ? <ReadOnlyAnnotations strokes={annotations} /> : null
+    mode !== 'screen' ? (
+      <ReadOnlyAnnotations
+        strokes={mode === 'resource' ? workspaceAnnotations : annotations}
+      />
+    ) : null
 
   return (
     <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
@@ -415,13 +460,35 @@ function StudentLiveStagePage() {
               ) : mode === 'screen' ? (
                 <ScreenFollowStage />
               ) : activeResource.type === 'slides' ? (
-                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <SlidesStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               ) : activeResource.type === 'image' ? (
-                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <ImageStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               ) : activeResource.type === 'link' ? (
-                <LinkFollowStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <LinkFollowStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               ) : (
-                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <PdfStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               )}
             </div>
           </div>

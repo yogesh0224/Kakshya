@@ -6,14 +6,17 @@ import {
   FileText,
   FolderOpen,
   GraduationCap,
+  HelpCircle,
   Home,
   LogOut,
   Plus,
   Settings,
+  ShieldCheck,
 } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
-import { getAuthSession, logout, subscribeToAuthChanges } from '../lib/localAuth'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+import { logoutFromKakshya } from '../lib/authenticateApi'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
@@ -41,6 +44,7 @@ function WorkspaceSidebar() {
     ...(teachingEnabled
       ? [{ label: 'My Library', icon: FolderOpen, to: '/library' }]
       : [{ label: 'Teach on Kakshya', icon: GraduationCap, to: '/teach' }]),
+    ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
 
@@ -133,9 +137,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
     }
   }, [accountOpen])
 
-  function signOut() {
-    logout()
+  async function signOut() {
     setAccountOpen(false)
+    await logoutFromKakshya()
     navigate('/auth/login', { replace: true })
   }
 
@@ -259,6 +263,24 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
                   <GraduationCap size={15.5} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
                 </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setAccountOpen(false)}
+                  className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                >
+                  <HelpCircle size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                  Help & support
+                </Link>
+                {session?.isStaff ? (
+                  <Link
+                    to="/admin"
+                    onClick={() => setAccountOpen(false)}
+                    className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                  >
+                    <ShieldCheck size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                    Admin Console
+                  </Link>
+                ) : null}
               </div>
 
               <div className="mt-1 border-t border-line pt-1.5">

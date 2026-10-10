@@ -129,6 +129,7 @@ function resolveDirectoryClass(classId) {
     announcement: null,
     resources: getClassResources(classId, []),
     assignment: null,
+    serverBacked: Boolean(summary.serverBacked),
   })
 }
 

@@ -1,5 +1,14 @@
+import { useState } from 'react'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
+import { ResourceDocumentSurface } from './ResourceDocumentSurface'
+import { PresentationWorkspace, presentationContentWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
+
+function isServerResourceId(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
 
 function SurfaceFooter({ snapshot, label }) {
   return (
@@ -215,16 +224,31 @@ export function TeachingContextSurface({
   compact = false,
   reading = false,
   className = '',
+  onDocumentInfo = null,
 }) {
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
+  const [workspaceAspectRatio, setWorkspaceAspectRatio] = useState(null)
+  const workspaceStrokes = annotationStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
+  const contentStrokes = annotationStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
 
-  return (
+  const surface = (
     <div className={'relative mx-auto w-full ' + widthClass + ' ' + className}>
-      {snapshot.format === 'resource-placeholder' ? (
+      {snapshot.format === 'resource-placeholder' && isServerResourceId(snapshot.resourceId) ? (
+        <ResourceDocumentSurface
+          resourceId={snapshot.resourceId}
+          resourceName={snapshot.resourceName}
+          resourceKind={snapshot.resourceKind}
+          page={snapshot.page}
+          onDocumentInfo={(info) => {
+            if (Number(info?.aspectRatio) > 0) setWorkspaceAspectRatio(Number(info.aspectRatio))
+            onDocumentInfo?.(info)
+          }}
+        />
+      ) : snapshot.format === 'resource-placeholder' ? (
         <GenericResourceSurface snapshot={snapshot} markCount={annotationStrokes.length} />
       ) : snapshot.format === 'teaching-slide' ? (
         <TeachingSlide snapshot={snapshot} />
@@ -235,10 +259,33 @@ export function TeachingContextSurface({
       ) : (
         <TeachingNote snapshot={snapshot} />
       )}
-      {snapshot.format !== 'resource-placeholder' ? (
-        <TeachingTraceOverlay strokes={annotationStrokes} className="z-20" />
+      {contentStrokes.length ? (
+        <TeachingTraceOverlay strokes={contentStrokes} className="z-20" />
       ) : null}
-      {overlay}
+      {!workspaceStrokes.length ? overlay : null}
     </div>
+  )
+
+  if (!workspaceStrokes.length) return surface
+
+  const workspaceContentWidth = presentationContentWidth(
+    workspaceAspectRatio,
+    snapshot.resourceKind,
+  )
+
+  return (
+    <PresentationWorkspace
+      overlay={
+        <>
+          <TeachingTraceOverlay strokes={workspaceStrokes} className="z-20" />
+          {overlay}
+        </>
+      }
+      className={reading ? 'max-w-[1120px]' : ''}
+      contentWidth={workspaceContentWidth}
+      ariaLabel="Saved presentation workspace"
+    >
+      {surface}
+    </PresentationWorkspace>
   )
 }

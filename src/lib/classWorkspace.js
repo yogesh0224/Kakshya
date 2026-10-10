@@ -74,5 +74,6 @@ export function resolveClassWorkspace(classId) {
     ),
     studentsPreview: [],
     recentActivity: [],
+    serverBacked: Boolean(summary.serverBacked),
   })
 }

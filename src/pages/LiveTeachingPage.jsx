@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   ChevronLeft,
@@ -7,12 +7,15 @@ import {
   Database,
   Eraser,
   FileText,
+  Hand,
   Highlighter,
   Laptop,
   Loader2,
   Mic,
+  Minus,
   MousePointer2,
   Pencil,
+  Plus,
   Presentation,
   Redo2,
   Trash2,
@@ -43,10 +46,24 @@ import {
   subscribeToLiveRoomState,
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
+import {
+  appendServerTeachingMoment,
+  createServerWhiteboard,
+  endServerTeachingSession,
+  fetchActiveTeachingSession,
+  fetchServerAnnotations,
+  fetchServerTeachingMoments,
+  fetchSessionWhiteboards,
+  patchTeachingStage,
+  saveServerAnnotations,
+} from '../lib/teachingApi'
 
 const participantSeed = [
   { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
@@ -70,10 +87,9 @@ function formatDuration(seconds) {
   return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
 }
 
-function buildResources(item) {
-  const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
-
+export function buildResourceList(source, serverBacked = false) {
   if (!source.length) {
+    if (serverBacked) return []
     return [
       { id: 'notes', name: 'Class Notes.pdf', kind: 'pdf', position: 1, total: 24 },
       { id: 'slides', name: 'Teaching Slides.pptx', kind: 'slides', position: 1, total: 18 },
@@ -81,14 +97,36 @@ function buildResources(item) {
   }
 
   return source.map((resource) => {
-    if (resource.type === 'slides') {
-      return { ...resource, kind: 'slides', position: resource.id === 'normalization-slides' ? 14 : 1, total: 28 }
+    const kind =
+      resource.type === 'slides'
+        ? 'slides'
+        : resource.type === 'image'
+          ? 'image'
+          : resource.type === 'link'
+            ? 'link'
+            : 'pdf'
+    const demoPosition =
+      resource.id === 'normalization-slides' || resource.id === 'dbms-notes' ? 14 : 1
+    const demoTotal =
+      resource.id === 'normalization-slides'
+        ? 28
+        : resource.id === 'dbms-notes'
+          ? 42
+          : 1
+    const knownTotal = Math.max(Number(resource.total || resource.pageCount || 0), 0)
+
+    return {
+      ...resource,
+      kind,
+      position: Number(resource.position || (resource.serverBacked || serverBacked ? 1 : demoPosition)),
+      total: knownTotal || (resource.serverBacked || serverBacked ? 1 : demoTotal),
     }
-    if (resource.type === 'image') {
-      return { ...resource, kind: 'image', position: 1, total: 1 }
-    }
-    return { ...resource, kind: 'pdf', position: resource.id === 'dbms-notes' ? 14 : 1, total: 42 }
   })
+}
+
+function buildResources(item) {
+  const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
+  return buildResourceList(source, Boolean(item.serverBacked))
 }
 
 function libraryToLiveResource(resource) {
@@ -118,6 +156,12 @@ function libraryToLiveResource(resource) {
     downloadUrl: resource.downloadUrl || null,
     versionUrls: resource.versionUrls || null,
   }
+}
+
+function isServerUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
 }
 
 function annotationKey(mode, resourceId, page, boardId = 'board-1') {
@@ -174,10 +218,10 @@ function LiveTopBar({
           role="status"
           title={
             memorySaveState === 'error'
-              ? 'Kakshya could not save the current teaching progress on this device.'
+              ? 'Kakshya could not save the current teaching progress.'
               : memorySaveState === 'saving'
                 ? 'Saving the current teaching progress.'
-                : 'Current teaching progress is saved on this device.'
+                : 'Current teaching progress is saved.'
           }
           className={
             'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
@@ -340,16 +384,54 @@ function DeskRail({
   )
 }
 
-function PdfStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function ResourceStage({
+  resource,
+  page,
+  workspaceOverlay,
+  legacyStrokes,
+  onDocumentInfo,
+  viewport,
+  panEnabled,
+  onViewportChange,
+  onZoomChange,
+}) {
+  const [aspectRatio, setAspectRatio] = useState(null)
+
+  function handleInfo(info) {
+    if (Number(info?.aspectRatio) > 0) setAspectRatio(Number(info.aspectRatio))
+    onDocumentInfo?.(info)
+  }
+
+  return (
+    <PresentationWorkspace
+      viewport={viewport}
+      panEnabled={panEnabled}
+      onViewportChange={onViewportChange}
+      onZoomChange={onZoomChange}
+      overlay={workspaceOverlay}
+      contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
+      ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
+    >
+      <TeachingContextSurface
+        resource={resource}
+        page={page}
+        strokes={legacyStrokes}
+        onDocumentInfo={handleInfo}
+      />
+    </PresentationWorkspace>
+  )
 }
 
-function SlidesStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function PdfStage(props) {
+  return <ResourceStage {...props} />
 }
 
-function ImageStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function SlidesStage(props) {
+  return <ResourceStage {...props} />
+}
+
+function ImageStage(props) {
+  return <ResourceStage {...props} page={1} />
 }
 
 function WhiteboardStage({ name, overlay }) {
@@ -370,8 +452,8 @@ function WhiteboardStage({ name, overlay }) {
   )
 }
 
-function LinkStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function LinkStage(props) {
+  return <ResourceStage {...props} page={1} />
 }
 
 function ScreenShareStage() {
@@ -392,6 +474,7 @@ function AnnotationLayer({
   width,
   opacity,
   strokes,
+  space = null,
   onAddStroke,
   onUpdateStroke,
   onEraseAt,
@@ -426,6 +509,7 @@ function AnnotationLayer({
       color,
       width,
       opacity,
+      ...(space ? { space } : {}),
       points: [point],
     })
   }
@@ -459,7 +543,13 @@ function AnnotationLayer({
       preserveAspectRatio="none"
       className={
         'absolute inset-0 z-20 h-full w-full touch-none ' +
-        (tool === 'pointer' ? 'cursor-default' : tool === 'eraser' ? 'cursor-cell' : 'cursor-crosshair')
+        (tool === 'pointer'
+          ? 'cursor-default'
+          : tool === 'pan'
+            ? 'cursor-grab'
+            : tool === 'eraser'
+              ? 'cursor-cell'
+              : 'cursor-crosshair')
       }
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -585,12 +675,17 @@ function PresenterToolbar({
   onClear,
   canUndo,
   canRedo,
+  viewZoom = 1,
+  onZoomIn,
+  onZoomOut,
+  onFitView,
 }) {
   const paged = mode === 'resource' && resource && resource.total > 1
   const boardPaged = mode === 'whiteboard'
   const annotationEnabled = mode !== 'screen'
   const tools = [
     ['pointer', MousePointer2, 'Pointer'],
+    ...(mode === 'resource' ? [['pan', Hand, 'Move canvas']] : []),
     ['pen', Pencil, 'Pen'],
     ['highlight', Highlighter, 'Highlighter'],
     ['eraser', Eraser, 'Eraser'],
@@ -709,6 +804,40 @@ function PresenterToolbar({
                 />
               </button>
             ))}
+          </div>
+        ) : null}
+
+        {mode === 'resource' ? (
+          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+            <button
+              type="button"
+              onClick={onZoomOut}
+              disabled={viewZoom <= 0.75}
+              aria-label="Zoom out"
+              title="Zoom out"
+              className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
+            >
+              <Minus size={15} strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              onClick={onFitView}
+              aria-label="Fit presentation"
+              title="Fit presentation"
+              className="focus-ring min-w-[58px] rounded-[8px] px-2 py-2 text-[11px] font-semibold tabular-nums text-[#42516A] hover:bg-white"
+            >
+              {Math.round(viewZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              disabled={viewZoom >= 2.5}
+              aria-label="Zoom in"
+              title="Zoom in"
+              className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
+            >
+              <Plus size={15} strokeWidth={1.9} />
+            </button>
           </div>
         ) : null}
 
@@ -1021,6 +1150,7 @@ function LiveTeachingPage() {
   const location = useLocation()
   const session = getAuthSession()
   const item = resolveClassWorkspace(classId)
+  const serverBacked = Boolean(item.serverBacked)
   const teachingAccess = getTeachingAccess(session?.userId)
   const liveSessionId = location.state?.liveSessionId || teachingAccess.activeSession?.id || ''
   const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
@@ -1091,6 +1221,7 @@ function LiveTeachingPage() {
   )
   const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
   const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
+  const [presentationViewports, setPresentationViewports] = useState(memoryDraft?.presentationViewports || {})
   const [redoAnnotations, setRedoAnnotations] = useState({})
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
@@ -1099,7 +1230,61 @@ function LiveTeachingPage() {
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
   const [memorySaveState, setMemorySaveState] = useState('saving')
+  const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
+  const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
+  const endingRef = useRef(false)
+
+  useEffect(() => {
+    if (!serverBacked) return undefined
+
+    let active = true
+    hydrateClassResources(classId).then((result) => {
+      if (!active || !result.ok) return
+
+      const hydrated = buildResourceList(result.resources || [], true)
+      const prepared = Array.isArray(location.state?.resources) && location.state.resources.length
+        ? new Set(location.state.resources.map(String))
+        : null
+
+      setResources((current) => {
+        const currentIds = new Set(current.map((resource) => String(resource.id)))
+        const candidates = prepared
+          ? hydrated.filter((resource) => prepared.has(String(resource.id)))
+          : hydrated
+
+        if (!current.length) return candidates.length ? candidates : hydrated
+
+        const byId = new Map(hydrated.map((resource) => [String(resource.id), resource]))
+        const merged = current.map((resource) => ({
+          ...resource,
+          ...(byId.get(String(resource.id)) || {}),
+        }))
+        const extras = candidates.filter((resource) => !currentIds.has(String(resource.id)))
+        return [...merged, ...extras]
+      })
+
+      setPositions((current) => {
+        const next = { ...current }
+        hydrated.forEach((resource) => {
+          if (!next[resource.id]) next[resource.id] = Number(resource.position || 1)
+        })
+        return next
+      })
+
+      setActiveId((current) => {
+        if (hydrated.some((resource) => String(resource.id) === String(current))) return current
+        const candidates = prepared
+          ? hydrated.filter((resource) => prepared.has(String(resource.id)))
+          : hydrated
+        return candidates[0]?.id || hydrated[0]?.id || current
+      })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [serverBacked, classId])
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
@@ -1107,8 +1292,141 @@ function LiveTeachingPage() {
   }, [])
 
   useEffect(() => {
+    if (!serverBacked || !liveSessionId) return undefined
+
+    let active = true
+    setServerHydrated(false)
+
+    async function hydrateServerSession() {
+      const [activeSession, existingBoards, serverAnnotations, serverMoments] = await Promise.all([
+        fetchActiveTeachingSession(item.id),
+        fetchSessionWhiteboards(liveSessionId),
+        fetchServerAnnotations(liveSessionId),
+        fetchServerTeachingMoments(liveSessionId),
+      ])
+      if (!active) return
+      if (!activeSession.ok || !activeSession.session) {
+        setMemorySaveState('error')
+        return
+      }
+
+      let nextBoards = existingBoards.ok ? existingBoards.whiteboards : []
+      if (!nextBoards.length) {
+        const created = await createServerWhiteboard(liveSessionId, {
+          name: 'Whiteboard 1',
+          clientKey: 'board-1',
+        })
+        if (!active || !created.ok || !created.whiteboard) {
+          setMemorySaveState('error')
+          return
+        }
+        nextBoards = [created.whiteboard]
+      }
+
+      const stage = activeSession.session.currentStage || {}
+      setBoards(nextBoards)
+      setActiveBoardId(
+        stage.board?.id && nextBoards.some((board) => board.id === stage.board.id)
+          ? stage.board.id
+          : nextBoards[0]?.id || 'board-1',
+      )
+
+      if (stage.resource?.id) {
+        const stageResourceId = String(stage.resource.id)
+        const stagePage = Number(stage.page || stage.position || 1)
+        setActiveId(stageResourceId)
+        setPositions((current) => ({
+          ...current,
+          [stageResourceId]: stagePage,
+        }))
+        setUsedIds((current) => new Set([...current, stageResourceId]))
+        if (stage.viewport) {
+          setPresentationViewports((current) => ({
+            ...current,
+            [stageResourceId + ':' + stagePage]: normalizePresentationViewport(stage.viewport),
+          }))
+        }
+      }
+      if (stage.mode) {
+        setMode(stage.mode)
+      } else if (!resources.length) {
+        setMode('whiteboard')
+      }
+
+      if (serverAnnotations.ok) {
+        const nextAnnotations = {}
+        serverAnnotations.annotations.forEach((document) => {
+          const key = String(document.target_key || '')
+          if (key.startsWith('resource:')) {
+            nextAnnotations[key.slice('resource:'.length)] = document.strokes || []
+          } else if (key.startsWith('whiteboard:')) {
+            nextAnnotations[key] = document.strokes || []
+          }
+        })
+        setAnnotations(nextAnnotations)
+      }
+
+      if (serverMoments.ok) {
+        const resourceById = new Map(resources.map((resource) => [String(resource.id), resource]))
+        const boardById = new Map(nextBoards.map((board) => [String(board.id), board]))
+        const trace = serverMoments.moments
+          .map((moment) => {
+            if (moment.kind === 'resource' && moment.resource_id) {
+              const resource = resourceById.get(String(moment.resource_id))
+              return {
+                id: moment.client_key || 'moment-' + moment.sequence,
+                kind: 'resource',
+                resourceId: String(moment.resource_id),
+                resourceName: resource?.name || 'Class resource',
+                resourceKind: resource?.kind || resource?.type || 'pdf',
+                page: Number(moment.resource_position || 1),
+                atSeconds: 0,
+                strokes: [],
+              }
+            }
+            if (moment.kind === 'whiteboard' && moment.whiteboard_id) {
+              const board = boardById.get(String(moment.whiteboard_id))
+              return {
+                id: moment.client_key || 'moment-' + moment.sequence,
+                kind: 'whiteboard',
+                boardId: String(moment.whiteboard_id),
+                boardName: board?.name || 'Whiteboard',
+                atSeconds: 0,
+                strokes: [],
+              }
+            }
+            return null
+          })
+          .filter(Boolean)
+        setTeachingTrace(trace)
+        setUsedIds(
+          new Set(
+            trace
+              .filter((entry) => entry.kind === 'resource')
+              .map((entry) => entry.resourceId),
+          ),
+        )
+      }
+
+      const startedAt = new Date(activeSession.session.startedAt || 0).getTime()
+      if (Number.isFinite(startedAt) && startedAt > 0) {
+        setElapsed(Math.max(Math.floor((Date.now() - startedAt) / 1000), 0))
+      }
+
+      setMemorySaveState('saved')
+      setServerHydrated(true)
+    }
+
+    hydrateServerSession()
+    return () => {
+      active = false
+    }
+  }, [serverBacked, liveSessionId, item.id])
+
+  useEffect(() => {
     if (!liveSessionId) return undefined
-    setMemorySaveState('saving')
+    if (serverBacked && !serverHydrated) return undefined
+    if (!serverBacked) setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
       const saved = saveClassMemoryDraft(item.id, {
         liveSessionId,
@@ -1122,10 +1440,11 @@ function LiveTeachingPage() {
         boards,
         activeBoardId,
         annotations,
+        presentationViewports,
         annotationTools: { penColor, highlightColor, penSize, highlightSize },
         teachingTrace,
       })
-      setMemorySaveState(saved ? 'saved' : 'error')
+      if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
 
     return () => window.clearTimeout(timer)
@@ -1141,6 +1460,7 @@ function LiveTeachingPage() {
     boards,
     activeBoardId,
     annotations,
+    presentationViewports,
     penColor,
     highlightColor,
     penSize,
@@ -1150,6 +1470,7 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
+    if (serverBacked && !serverHydrated) return
     const saved = saveClassMemoryDraft(item.id, {
       liveSessionId,
       teachingMode,
@@ -1165,8 +1486,8 @@ function LiveTeachingPage() {
       annotationTools: { penColor, highlightColor, penSize, highlightSize },
       teachingTrace,
     })
-    setMemorySaveState(saved ? 'saved' : 'error')
-  }, [elapsed, teachingMode])
+    if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
+  }, [elapsed, teachingMode, serverBacked])
 
   useEffect(() => {
     if (classroomTeaching) {
@@ -1254,11 +1575,46 @@ function LiveTeachingPage() {
   const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
   const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
   const currentStrokes = annotations[currentAnnotationKey] || []
-  const availableLibraryResources = libraryResources.filter(
-    (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
+  const currentViewportKey =
+    mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
+  const currentViewport = normalizePresentationViewport(
+    currentViewportKey ? presentationViewports[currentViewportKey] : null,
   )
+  const workspaceStrokes =
+    mode === 'resource'
+      ? currentStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : currentStrokes
+  const legacyContentStrokes =
+    mode === 'resource'
+      ? currentStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
+      : []
+  function updateCurrentViewport(nextViewport) {
+    if (!currentViewportKey) return
+    setPresentationViewports((current) => ({
+      ...current,
+      [currentViewportKey]: normalizePresentationViewport(nextViewport),
+    }))
+  }
+
+  function changePresentationZoom(delta) {
+    updateCurrentViewport({
+      ...currentViewport,
+      zoom: Number((currentViewport.zoom + delta).toFixed(2)),
+    })
+  }
+
+  function fitPresentationView() {
+    updateCurrentViewport({ zoom: 1, panX: 0, panY: 0 })
+  }
+
+  const availableLibraryResources = serverBacked
+    ? []
+    : libraryResources.filter(
+        (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
+      )
 
   useEffect(() => {
+    if (serverBacked && !serverHydrated) return
     if (mode === 'resource' && !activeResource) return
 
     const entry =
@@ -1299,7 +1655,12 @@ function LiveTeachingPage() {
             ? previous.resourceId === entry.resourceId && previous.page === entry.page
             : true)
 
-      return same ? current : [...current, entry]
+      if (same) return current
+      const nextEntry = {
+        ...entry,
+        id: 'moment-' + (current.length + 1),
+      }
+      return [...current, nextEntry]
     })
   }, [mode, activeResource?.id, activeResource?.name, activeResource?.kind, page, activeBoardId, activeBoard?.name])
 
@@ -1321,6 +1682,65 @@ function LiveTeachingPage() {
   }, [mode, activeResource?.id, page, activeBoardId, currentStrokes])
 
   useEffect(() => {
+    if (!serverBacked || !liveSessionId || !serverHydrated || !teachingTrace.length) return
+    if (endingRef.current) return
+
+    const entry = teachingTrace[teachingTrace.length - 1]
+    if (entry.kind === 'screen') return
+    if (entry.kind === 'resource' && !isServerUuid(entry.resourceId)) return
+    if (entry.kind === 'whiteboard' && !isServerUuid(entry.boardId)) return
+
+    liveWriteQueue.enqueue(() =>
+      appendServerTeachingMoment(liveSessionId, {
+        ...entry,
+        clientKey: entry.id,
+      }),
+    ).then((result) => {
+      if (!result.ok) setMemorySaveState('error')
+    })
+  }, [serverBacked, liveSessionId, teachingTrace.length])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || !serverHydrated || mode === 'screen') return undefined
+    if (mode === 'resource' && !isServerUuid(activeResource?.id)) return undefined
+    if (mode === 'whiteboard' && !isServerUuid(activeBoardId)) return undefined
+
+    const timer = window.setTimeout(() => {
+      if (endingRef.current) return
+      liveWriteQueue.enqueue(() =>
+        saveServerAnnotations(
+          liveSessionId,
+          mode === 'whiteboard'
+            ? {
+                kind: 'whiteboard',
+                boardId: activeBoardId,
+                strokes: currentStrokes,
+              }
+            : {
+                kind: 'resource',
+                resourceId: activeResource.id,
+                page,
+                strokes: currentStrokes,
+              },
+        ),
+      ).then((result) => {
+        if (!result.ok) setMemorySaveState('error')
+      })
+    }, 320)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    serverBacked,
+    liveSessionId,
+    mode,
+    activeResource?.id,
+    page,
+    activeBoardId,
+    currentStrokes,
+  ])
+
+  useEffect(() => {
+    if (serverBacked && !serverHydrated) return undefined
     const timer = window.setTimeout(() => {
       publishLiveRoomState(item.id, {
         liveSessionId,
@@ -1340,11 +1760,61 @@ function LiveTeachingPage() {
           ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
           : null,
         annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
       })
     }, 45)
 
     return () => window.clearTimeout(timer)
-  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
+  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes, currentViewport.zoom, currentViewport.panX, currentViewport.panY])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || !serverHydrated) return undefined
+
+    setMemorySaveState('saving')
+    const timer = window.setTimeout(async () => {
+      if (endingRef.current) return
+      const result = await liveWriteQueue.enqueue(() =>
+        patchTeachingStage(liveSessionId, {
+          mode,
+          teaching_mode: teachingMode,
+          resource: activeResource
+            ? {
+                id: activeResource.id,
+                name: activeResource.name,
+                kind: activeResource.kind,
+                total: activeResource.total,
+              }
+            : null,
+          page,
+          board:
+            mode === 'whiteboard'
+              ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+              : null,
+          annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
+        }),
+      )
+      setMemorySaveState(result.ok ? 'saved' : 'error')
+    }, 220)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    serverBacked,
+    liveSessionId,
+    teachingMode,
+    mode,
+    activeResource?.id,
+    activeResource?.name,
+    activeResource?.kind,
+    activeResource?.total,
+    page,
+    activeBoardId,
+    activeBoard?.name,
+    currentStrokes,
+    currentViewport.zoom,
+    currentViewport.panX,
+    currentViewport.panY,
+  ])
 
   function addStroke(stroke) {
     setAnnotations((current) => ({
@@ -1367,11 +1837,14 @@ function LiveTeachingPage() {
     const threshold = 42
     setAnnotations((current) => {
       const strokes = current[currentAnnotationKey] || []
+      const editable = mode === 'resource'
+        ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+        : strokes
       let closestId = ''
       let closestDistance = Infinity
 
-      strokes.forEach((stroke) => {
-        stroke.points.forEach((strokePoint) => {
+      editable.forEach((stroke) => {
+        ;(stroke.points || []).forEach((strokePoint) => {
           const distance = Math.hypot(strokePoint.x - point.x, strokePoint.y - point.y)
           if (distance < closestDistance) {
             closestDistance = distance
@@ -1391,11 +1864,16 @@ function LiveTeachingPage() {
 
   function undoCurrentAnnotation() {
     const strokes = annotations[currentAnnotationKey] || []
-    if (!strokes.length) return
-    const removed = strokes[strokes.length - 1]
+    const editable = mode === 'resource'
+      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : strokes
+    if (!editable.length) return
+    const removed = editable[editable.length - 1]
     setAnnotations((current) => ({
       ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).slice(0, -1),
+      [currentAnnotationKey]: (current[currentAnnotationKey] || []).filter(
+        (stroke) => stroke.id !== removed.id,
+      ),
     }))
     setRedoAnnotations((current) => ({
       ...current,
@@ -1419,9 +1897,18 @@ function LiveTeachingPage() {
 
   function clearCurrentAnnotations() {
     const strokes = annotations[currentAnnotationKey] || []
-    if (!strokes.length) return
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...strokes] }))
-    setAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
+    const editable = mode === 'resource'
+      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : strokes
+    if (!editable.length) return
+    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]:
+        mode === 'resource'
+          ? strokes.filter((stroke) => stroke?.space !== 'workspace-v1')
+          : [],
+    }))
   }
 
   function addLibraryResource(resource) {
@@ -1443,11 +1930,34 @@ function LiveTeachingPage() {
     setMode('whiteboard')
   }
 
-  function addWhiteboard() {
+  async function addWhiteboard() {
     const number = boards.length + 1
+    const name = 'Whiteboard ' + number
+
+    if (serverBacked && liveSessionId) {
+      const result = await liveWriteQueue.enqueue(() =>
+        createServerWhiteboard(liveSessionId, {
+          name,
+          clientKey: 'board-' + number,
+        }),
+      )
+      if (!result.ok || !result.whiteboard) {
+        setMemorySaveState('error')
+        return
+      }
+
+      const board = result.whiteboard
+      setBoards((current) =>
+        current.some((item) => item.id === board.id) ? current : [...current, board],
+      )
+      setActiveBoardId(board.id)
+      setMode('whiteboard')
+      return
+    }
+
     const board = {
       id: 'board-' + Date.now(),
-      name: 'Whiteboard ' + number,
+      name,
     }
     setBoards((current) => [...current, board])
     setActiveBoardId(board.id)
@@ -1466,6 +1976,31 @@ function LiveTeachingPage() {
     setPositions((current) => {
       const next = Math.min(Math.max((current[activeResource.id] || 1) + delta, 1), activeResource.total)
       return { ...current, [activeResource.id]: next }
+    })
+  }
+
+  function handleDocumentInfo(info) {
+    const resourceId = String(info?.resourceId || '')
+    const pageCount = Math.max(Number(info?.pageCount || 1), 1)
+    if (!resourceId) return
+
+    setResources((current) => {
+      let changed = false
+      const next = current.map((resource) => {
+        if (String(resource.id) !== resourceId || Number(resource.total || 1) === pageCount) {
+          return resource
+        }
+        changed = true
+        return { ...resource, total: pageCount, pageCount }
+      })
+      return changed ? next : current
+    })
+
+    setPositions((current) => {
+      const currentPage = Number(current[resourceId] || 1)
+      const clamped = Math.min(Math.max(currentPage, 1), pageCount)
+      if (currentPage === clamped) return current
+      return { ...current, [resourceId]: clamped }
     })
   }
 
@@ -1497,7 +2032,9 @@ function LiveTeachingPage() {
     if (question?.userId) resolveLiveQuestion(item.id, questionId, liveSessionId)
   }
 
-  function endSession() {
+  async function endSession() {
+    if (endingRef.current) return
+    endingRef.current = true
     setEndError('')
 
     const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
@@ -1579,9 +2116,144 @@ function LiveTeachingPage() {
       whiteboards,
     }
 
+    if (serverBacked && liveSessionId) {
+      setMemorySaveState('saving')
+      await liveWriteQueue.drain()
+
+      const persistableMoments = teachingTrace.filter((entry) => {
+        if (entry.kind === 'resource') return isServerUuid(entry.resourceId)
+        if (entry.kind === 'whiteboard') return isServerUuid(entry.boardId)
+        return false
+      })
+
+      const momentResults = []
+      for (const entry of persistableMoments) {
+        const result = await liveWriteQueue.enqueue(() =>
+          appendServerTeachingMoment(liveSessionId, {
+            ...entry,
+            clientKey: entry.id,
+          }),
+        )
+        momentResults.push(result)
+        if (!result.ok) break
+      }
+      if (momentResults.some((result) => !result.ok)) {
+        const failed = momentResults.find((result) => !result.ok)
+        setMemorySaveState('error')
+        setEndError(
+          (failed?.error ? failed.error + ' ' : '') +
+          'Kakshya could not finish saving the teaching sequence. Keep the class open and try again.',
+        )
+        endingRef.current = false
+        return
+      }
+
+      const annotationTargets = Object.entries(annotations)
+        .map(([key, strokes]) => {
+          if (key.startsWith('whiteboard:')) {
+            const boardId = key.slice('whiteboard:'.length)
+            return isServerUuid(boardId)
+              ? { kind: 'whiteboard', boardId, strokes }
+              : null
+          }
+
+          const separator = key.lastIndexOf(':')
+          if (separator < 1) return null
+          const resourceId = key.slice(0, separator)
+          const resourcePage = Number(key.slice(separator + 1) || 1)
+          return isServerUuid(resourceId)
+            ? { kind: 'resource', resourceId, page: resourcePage, strokes }
+            : null
+        })
+        .filter(Boolean)
+
+      const annotationResults = []
+      for (const target of annotationTargets) {
+        const result = await liveWriteQueue.enqueue(() =>
+          saveServerAnnotations(liveSessionId, target),
+        )
+        annotationResults.push(result)
+        if (!result.ok) break
+      }
+      if (annotationResults.some((result) => !result.ok)) {
+        const failed = annotationResults.find((result) => !result.ok)
+        setMemorySaveState('error')
+        setEndError(
+          (failed?.error ? failed.error + ' ' : '') +
+          'Kakshya could not finish saving the annotations. Keep the class open and try again.',
+        )
+        endingRef.current = false
+        return
+      }
+
+      const finalStage = await liveWriteQueue.enqueue(() =>
+        patchTeachingStage(liveSessionId, {
+          mode,
+          teaching_mode: teachingMode,
+          resource: activeResource
+            ? {
+                id: activeResource.id,
+                name: activeResource.name,
+                kind: activeResource.kind,
+                total: activeResource.total,
+              }
+            : null,
+          page,
+          board:
+            mode === 'whiteboard'
+              ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+              : null,
+          annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
+        }),
+      )
+      if (!finalStage.ok && !finalStage.ended) {
+        setMemorySaveState('error')
+        setEndError((finalStage.error ? finalStage.error + ' ' : '') + 'Kakshya could not save the final teaching position. Keep the class open and try again.')
+        endingRef.current = false
+        return
+      }
+
+      const ended = await endServerTeachingSession(liveSessionId, {
+        title: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
+      })
+      if (!ended.ok || !ended.memory) {
+        setMemorySaveState('error')
+        setEndError(ended.error || 'Kakshya could not commit this Class Memory. Keep the class open and try again.')
+        endingRef.current = false
+        return
+      }
+
+      const serverSummary = {
+        ...ended.memory,
+        teacherName: session?.name || 'Teacher',
+        participantCount: participants.length,
+        liveFollowerCount: participants.length,
+        totalStudents: item.students,
+        resourcesUsed: usedIds.size,
+        usedResourceIds: [...usedIds],
+        lastResourceId: completedSession.lastResourceId,
+        lastResourceName: completedSession.lastResourceName,
+        lastPosition: completedSession.lastPosition,
+        resourcePositions: positions,
+      }
+
+      setMemorySaveState('saved')
+      clearClassMemoryDraft(item.id)
+      endLiveRoom(item.id, liveSessionId)
+      endTeachingSession(getAuthSession()?.userId, item.id)
+
+      navigate('/classes/' + item.id + '/live/summary', {
+        replace: true,
+        state: serverSummary,
+      })
+      return
+    }
+
     const savedSession = saveClassSession(completedSession)
     if (!savedSession) {
-      setEndError('Kakshya could not save this class memory on this device. Keep the class open, free some browser storage, and try again.')
+      setEndError('Kakshya could not save this class memory. Keep the class open and try again.')
+      endingRef.current = false
       return
     }
 
@@ -1602,7 +2274,8 @@ function LiveTeachingPage() {
         color={activeTool === 'highlight' ? highlightColor : penColor}
         width={activeTool === 'highlight' ? highlightSize : penSize}
         opacity={activeTool === 'highlight' ? 0.3 : 0.95}
-        strokes={currentStrokes}
+        strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
+        space={mode === 'resource' ? 'workspace-v1' : null}
         onAddStroke={addStroke}
         onUpdateStroke={updateStroke}
         onEraseAt={eraseAt}
@@ -1670,8 +2343,12 @@ function LiveTeachingPage() {
             onUndo={undoCurrentAnnotation}
             onRedo={redoCurrentAnnotation}
             onClear={clearCurrentAnnotations}
-            canUndo={currentStrokes.length > 0}
+            canUndo={(mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
             canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
+            viewZoom={currentViewport.zoom}
+            onZoomOut={() => changePresentationZoom(-0.25)}
+            onZoomIn={() => changePresentationZoom(0.25)}
+            onFitView={fitPresentationView}
           />
 
           {connectionState !== 'stable' ? (
@@ -1701,13 +2378,50 @@ function LiveTeachingPage() {
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
-                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <SlidesStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
               ) : activeResource?.kind === 'image' ? (
-                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <ImageStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
               ) : activeResource?.kind === 'link' ? (
-                <LinkStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <LinkStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                />
               ) : (
-                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <PdfStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
               )}
             </div>
           </div>

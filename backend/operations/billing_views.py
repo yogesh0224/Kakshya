@@ -1,0 +1,461 @@
+import re
+
+from django.db import models
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from rest_framework import status
+from rest_framework.permissions import IsAdminUser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from authenticate.models import User
+
+from .models import Institution, InstitutionMembership, Subscription
+from .services import record_admin_action
+
+
+ACTIVE_SUBSCRIPTION_STATUSES = {
+    Subscription.Status.ACTIVE,
+    Subscription.Status.TRIALING,
+}
+
+
+def serialize_subscription(item):
+    return {
+        "id": str(item.id),
+        "plan": item.plan,
+        "status": item.status,
+        "teacher_seats": item.teacher_seats,
+        "starts_at": item.starts_at,
+        "ends_at": item.ends_at,
+        "notes": item.notes,
+        "created_at": item.created_at,
+        "updated_at": item.updated_at,
+        "target_type": "institution" if item.institution_id else "user",
+        "target": (
+            {
+                "id": str(item.institution_id),
+                "name": item.institution.name,
+                "code": item.institution.code,
+            }
+            if item.institution_id
+            else {
+                "id": str(item.user_id),
+                "name": item.user.display_name,
+                "email": item.user.email,
+                "username": item.user.username,
+            }
+        ),
+    }
+
+
+def current_institution_subscription(institution):
+    return (
+        institution.subscriptions.filter(status__in=ACTIVE_SUBSCRIPTION_STATUSES)
+        .order_by("-updated_at")
+        .first()
+    )
+
+
+def serialize_institution(item):
+    teacher_memberships = item.memberships.filter(
+        role=InstitutionMembership.Role.TEACHER,
+        active=True,
+    )
+    subscription = current_institution_subscription(item)
+    return {
+        "id": str(item.id),
+        "name": item.name,
+        "code": item.code,
+        "contact_email": item.contact_email,
+        "active": item.active,
+        "created_at": item.created_at,
+        "teacher_count": teacher_memberships.count(),
+        "current_subscription": serialize_subscription(subscription) if subscription else None,
+        "teachers": [
+            {
+                "membership_id": str(membership.id),
+                "user_id": str(membership.user_id),
+                "name": membership.user.display_name,
+                "email": membership.user.email,
+                "username": membership.user.username,
+                "active": membership.active,
+            }
+            for membership in teacher_memberships.select_related("user").order_by("user__display_name")[:200]
+        ],
+    }
+
+
+def normalized_code(value, fallback):
+    source = str(value or fallback or "").upper()
+    code = re.sub(r"[^A-Z0-9_-]+", "-", source).strip("-_")[:40]
+    return code or "INSTITUTION"
+
+
+def unique_institution_code(value, fallback):
+    base = normalized_code(value, fallback)
+    candidate = base
+    suffix = 2
+    while Institution.objects.filter(code__iexact=candidate).exists():
+        tail = f"-{suffix}"
+        candidate = f"{base[:40-len(tail)]}{tail}"
+        suffix += 1
+    return candidate
+
+
+def parse_timestamp(value, *, default=None):
+    if value in (None, ""):
+        return default
+    parsed = parse_datetime(str(value))
+    if not parsed:
+        raise ValueError("Use an ISO date/time value.")
+    if timezone.is_naive(parsed):
+        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+    return parsed
+
+
+class AdminInstitutionListCreateView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        query = str(request.query_params.get("q", "")).strip()
+        queryset = Institution.objects.prefetch_related(
+            "memberships__user",
+            "subscriptions__user",
+            "subscriptions__institution",
+        ).order_by("name")
+        if query:
+            queryset = queryset.filter(
+                models.Q(name__icontains=query)
+                | models.Q(code__icontains=query)
+                | models.Q(contact_email__icontains=query)
+            )
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [serialize_institution(item) for item in queryset[:200]],
+            }
+        )
+
+    def post(self, request):
+        name = str(request.data.get("name", "")).strip()
+        contact_email = str(request.data.get("contact_email", "")).strip().lower()
+        requested_code = str(request.data.get("code", "")).strip()
+
+        if not name:
+            return Response({"detail": "Institution name is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(name) > 180:
+            return Response({"detail": "Institution name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+
+        code = unique_institution_code(requested_code, name)
+        if requested_code and code.lower() != normalized_code(requested_code, name).lower():
+            return Response({"detail": "This institution code is already in use."}, status=status.HTTP_409_CONFLICT)
+
+        institution = Institution.objects.create(
+            name=name,
+            code=code,
+            contact_email=contact_email,
+            active=True,
+            created_by=request.user,
+        )
+        record_admin_action(
+            actor=request.user,
+            action="institution.created",
+            target_type="institution",
+            target_id=institution.id,
+            summary=f"Created institution {institution.name}.",
+            metadata={"code": institution.code},
+        )
+        return Response(serialize_institution(institution), status=status.HTTP_201_CREATED)
+
+
+class AdminInstitutionDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, institution_id):
+        institution = Institution.objects.filter(id=institution_id).first()
+        if not institution:
+            return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        changes = {}
+        if "name" in request.data:
+            name = str(request.data.get("name", "")).strip()
+            if not name:
+                return Response({"detail": "Institution name cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            if institution.name != name:
+                changes["name"] = {"from": institution.name, "to": name}
+                institution.name = name
+
+        if "contact_email" in request.data:
+            email = str(request.data.get("contact_email", "")).strip().lower()
+            if institution.contact_email != email:
+                changes["contact_email"] = {"from": institution.contact_email, "to": email}
+                institution.contact_email = email
+
+        if "active" in request.data:
+            active = request.data.get("active")
+            if not isinstance(active, bool):
+                return Response({"detail": "active must be true or false."}, status=status.HTTP_400_BAD_REQUEST)
+            if institution.active != active:
+                changes["active"] = {"from": institution.active, "to": active}
+                institution.active = active
+
+        if changes:
+            institution.save(update_fields=list(changes.keys()))
+            record_admin_action(
+                actor=request.user,
+                action="institution.updated",
+                target_type="institution",
+                target_id=institution.id,
+                summary=f"Updated institution {institution.name}.",
+                metadata={"changes": changes},
+            )
+
+        institution = Institution.objects.prefetch_related("memberships__user", "subscriptions").get(id=institution.id)
+        return Response(serialize_institution(institution))
+
+
+class AdminInstitutionTeacherView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def post(self, request, institution_id):
+        institution = Institution.objects.filter(id=institution_id).first()
+        if not institution:
+            return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+        if not institution.active:
+            return Response(
+                {"detail": "Activate the institution before adding teachers."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        identifier = str(request.data.get("identifier", "")).strip()
+        if not identifier:
+            return Response({"detail": "Email or username is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = (
+            User.objects.filter(email__iexact=identifier).first()
+            or User.objects.filter(username__iexact=identifier).first()
+        )
+        if not user:
+            return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
+        if user.is_staff:
+            return Response({"detail": "Staff accounts cannot be assigned as institution teachers here."}, status=status.HTTP_400_BAD_REQUEST)
+
+        active_subscription = current_institution_subscription(institution)
+        current_teachers = institution.memberships.filter(
+            role=InstitutionMembership.Role.TEACHER,
+            active=True,
+        ).exclude(user=user).count()
+        if active_subscription and current_teachers >= active_subscription.teacher_seats:
+            return Response(
+                {"detail": "This institution has reached its active teacher seat limit."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        membership, _ = InstitutionMembership.objects.update_or_create(
+            institution=institution,
+            user=user,
+            defaults={"role": InstitutionMembership.Role.TEACHER, "active": True},
+        )
+        record_admin_action(
+            actor=request.user,
+            action="institution.teacher_added",
+            target_type="institution_membership",
+            target_id=membership.id,
+            summary=f"Added {user.display_name or user.username} to {institution.name}.",
+            metadata={"institution_id": str(institution.id), "user_id": str(user.id)},
+        )
+        return Response(serialize_institution(institution))
+
+
+class AdminInstitutionTeacherDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def delete(self, request, institution_id, membership_id):
+        membership = InstitutionMembership.objects.select_related("institution", "user").filter(
+            id=membership_id,
+            institution_id=institution_id,
+        ).first()
+        if not membership:
+            return Response({"detail": "Institution teacher membership not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        membership.active = False
+        membership.save(update_fields=["active"])
+        record_admin_action(
+            actor=request.user,
+            action="institution.teacher_removed",
+            target_type="institution_membership",
+            target_id=membership.id,
+            summary=f"Removed {membership.user.display_name or membership.user.username} from {membership.institution.name}.",
+            metadata={
+                "institution_id": str(membership.institution_id),
+                "user_id": str(membership.user_id),
+            },
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AdminSubscriptionListCreateView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        target_type = str(request.query_params.get("target_type", "")).strip().lower()
+        queryset = Subscription.objects.select_related("user", "institution").order_by("-updated_at")
+        if target_type == "user":
+            queryset = queryset.filter(user__isnull=False)
+        elif target_type == "institution":
+            queryset = queryset.filter(institution__isnull=False)
+        elif target_type:
+            return Response({"detail": "Unknown subscription target type."}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [serialize_subscription(item) for item in queryset[:300]],
+            }
+        )
+
+    def post(self, request):
+        target_type = str(request.data.get("target_type", "")).strip().lower()
+        target_id = str(request.data.get("target_id", "")).strip()
+        plan = str(request.data.get("plan", "")).strip()
+        subscription_status = str(request.data.get("status", Subscription.Status.ACTIVE)).strip()
+        notes = str(request.data.get("notes", "")).strip()
+
+        if target_type not in {"user", "institution"} or not target_id:
+            return Response(
+                {"detail": "Choose a user or institution subscription target."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if plan not in Subscription.Plan.values:
+            return Response({"detail": "Choose a valid subscription plan."}, status=status.HTTP_400_BAD_REQUEST)
+        if subscription_status not in Subscription.Status.values:
+            return Response({"detail": "Choose a valid subscription status."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            teacher_seats = int(request.data.get("teacher_seats", 1))
+        except (TypeError, ValueError):
+            return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if teacher_seats < 1:
+            return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            starts_at = parse_timestamp(request.data.get("starts_at"), default=timezone.now())
+            ends_at = parse_timestamp(request.data.get("ends_at"), default=None)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if ends_at and ends_at <= starts_at:
+            return Response({"detail": "Subscription end must be after its start."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user = None
+        institution = None
+        if target_type == "user":
+            user = User.objects.filter(id=target_id, is_staff=False).first()
+            if not user:
+                return Response({"detail": "Teacher account not found."}, status=status.HTTP_404_NOT_FOUND)
+        else:
+            institution = Institution.objects.filter(id=target_id).first()
+            if not institution:
+                return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        item = Subscription.objects.create(
+            user=user,
+            institution=institution,
+            plan=plan,
+            status=subscription_status,
+            teacher_seats=teacher_seats,
+            starts_at=starts_at,
+            ends_at=ends_at,
+            notes=notes,
+            managed_by=request.user,
+        )
+        record_admin_action(
+            actor=request.user,
+            action="subscription.created",
+            target_type="subscription",
+            target_id=item.id,
+            summary=f"Created {item.get_plan_display()} subscription for {institution or user}.",
+            metadata={"status": item.status, "teacher_seats": item.teacher_seats},
+        )
+        return Response(serialize_subscription(item), status=status.HTTP_201_CREATED)
+
+
+class AdminSubscriptionDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, subscription_id):
+        item = Subscription.objects.select_related("user", "institution").filter(id=subscription_id).first()
+        if not item:
+            return Response({"detail": "Subscription not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        changes = {}
+        if "status" in request.data:
+            next_status = str(request.data.get("status", "")).strip()
+            if next_status not in Subscription.Status.values:
+                return Response({"detail": "Choose a valid subscription status."}, status=status.HTTP_400_BAD_REQUEST)
+            if item.status != next_status:
+                changes["status"] = {"from": item.status, "to": next_status}
+                item.status = next_status
+
+        if "plan" in request.data:
+            plan = str(request.data.get("plan", "")).strip()
+            if plan not in Subscription.Plan.values:
+                return Response({"detail": "Choose a valid subscription plan."}, status=status.HTTP_400_BAD_REQUEST)
+            if item.plan != plan:
+                changes["plan"] = {"from": item.plan, "to": plan}
+                item.plan = plan
+
+        if "teacher_seats" in request.data:
+            try:
+                seats = int(request.data.get("teacher_seats"))
+            except (TypeError, ValueError):
+                return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+            if seats < 1:
+                return Response({"detail": "Teacher seats must be a positive integer."}, status=status.HTTP_400_BAD_REQUEST)
+            if item.institution_id:
+                current_teachers = item.institution.memberships.filter(
+                    role=InstitutionMembership.Role.TEACHER,
+                    active=True,
+                ).count()
+                if seats < current_teachers:
+                    return Response(
+                        {"detail": f"Teacher seats cannot be lower than the {current_teachers} active institution teachers."},
+                        status=status.HTTP_409_CONFLICT,
+                    )
+            if item.teacher_seats != seats:
+                changes["teacher_seats"] = {"from": item.teacher_seats, "to": seats}
+                item.teacher_seats = seats
+
+        if "ends_at" in request.data:
+            try:
+                ends_at = parse_timestamp(request.data.get("ends_at"), default=None)
+            except ValueError as exc:
+                return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            if ends_at and ends_at <= item.starts_at:
+                return Response({"detail": "Subscription end must be after its start."}, status=status.HTTP_400_BAD_REQUEST)
+            if item.ends_at != ends_at:
+                changes["ends_at"] = {
+                    "from": item.ends_at.isoformat() if item.ends_at else None,
+                    "to": ends_at.isoformat() if ends_at else None,
+                }
+                item.ends_at = ends_at
+
+        if "notes" in request.data:
+            notes = str(request.data.get("notes", "")).strip()
+            if item.notes != notes:
+                changes["notes"] = {"from": item.notes, "to": notes}
+                item.notes = notes
+
+        if changes:
+            item.managed_by = request.user
+            item.save()
+            record_admin_action(
+                actor=request.user,
+                action="subscription.updated",
+                target_type="subscription",
+                target_id=item.id,
+                summary=f"Updated subscription for {item.institution or item.user}.",
+                metadata={"changes": changes},
+            )
+
+        return Response(serialize_subscription(item))

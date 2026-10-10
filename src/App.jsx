@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 import WorkspaceHome from './pages/WorkspaceHome'
@@ -25,13 +25,26 @@ import NotificationsPage from './pages/NotificationsPage'
 import SettingsPage from './pages/SettingsPage'
 import JoinClassPage from './pages/JoinClassPage'
 import NotFoundPage from './pages/NotFoundPage'
+import AdminOverviewPage from './pages/AdminOverviewPage'
+import AdminUsersPage from './pages/AdminUsersPage'
+import AdminClassesPage from './pages/AdminClassesPage'
+import AdminTeachingRequestsPage from './pages/AdminTeachingRequestsPage'
+import AdminSupportCasesPage from './pages/AdminSupportCasesPage'
+import AdminAuditPage from './pages/AdminAuditPage'
+import AdminAccountCreatePage from './pages/AdminAccountCreatePage'
+import AdminUserManagePage from './pages/AdminUserManagePage'
+import AdminSubscriptionsPage from './pages/AdminSubscriptionsPage'
+import SupportPage from './pages/SupportPage'
 import {
   AccountLoginPage,
   AccountRegisterPage,
   ForgotPasswordPage,
+  ManagedPasswordChangePage,
   ResetPasswordPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
+import { hydrateAuthentication } from './lib/authenticateApi'
+import { hydrateClassrooms } from './lib/classroomsApi'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -52,6 +65,19 @@ function RequireAuth({ children }) {
   if (!session) {
     return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search }} />
   }
+
+  if (session.mustChangePassword && location.pathname !== '/auth/change-password') {
+    return <Navigate to="/auth/change-password" replace />
+  }
+
+  return children
+}
+
+function RequireAdmin({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!session.isStaff) return <Navigate to="/app" replace />
 
   return children
 }
@@ -124,7 +150,7 @@ function RequireStudentClassAccess({ children }) {
   return children
 }
 
-function App() {
+function AppRoutes() {
   return (
     <BrowserRouter>
       <ScrollToTop />
@@ -137,11 +163,22 @@ function App() {
         <Route path="/auth/student/login" element={<Navigate to="/auth/login" replace />} />
         <Route path="/auth/forgot-password" element={<PublicAuthRoute><ForgotPasswordPage /></PublicAuthRoute>} />
         <Route path="/auth/reset-password" element={<PublicAuthRoute><ResetPasswordPage /></PublicAuthRoute>} />
+        <Route path="/auth/change-password" element={<RequireAuth><ManagedPasswordChangePage /></RequireAuth>} />
 
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
 
         <Route path="/" element={<PublicLandingPage />} />
+        <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
+
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
@@ -158,6 +195,7 @@ function App() {
         <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassMemoryPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+        <Route path="/support" element={<RequireAuth><SupportPage /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />
         <Route path="/settings/preferences" element={<RequireAuth><SettingsPage section="preferences" /></RequireAuth>} />
@@ -185,6 +223,28 @@ function App() {
       </Routes>
     </BrowserRouter>
   )
+}
+
+function App() {
+  const [authReady, setAuthReady] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    hydrateAuthentication()
+      .then((result) => (result.authenticated ? hydrateClassrooms() : null))
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  if (!authReady) {
+    return <div className="min-h-screen bg-[#F8FAFD]" aria-label="Loading Kakshya" />
+  }
+
+  return <AppRoutes />
 }
 
 export default App

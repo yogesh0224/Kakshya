@@ -2,6 +2,8 @@ import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from './
 
 const STORAGE_KEY = 'kakshya:class-sessions:v1'
 const DRAFT_STORAGE_KEY = 'kakshya:class-memory-drafts:v1'
+const SERVER_MEMORY_STORAGE_KEY = 'kakshya:server-class-memories:v1'
+const MEMORY_EVENT_NAME = 'kakshya:class-memories-changed'
 
 const demoMemory = {
   'dbms-tuition': [
@@ -180,6 +182,31 @@ function writeStore(store) {
   }
 }
 
+function readServerMemoryStore() {
+  if (typeof window === 'undefined') return {}
+
+  try {
+    const raw = window.localStorage.getItem(SERVER_MEMORY_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeServerMemoryStore(store) {
+  if (typeof window === 'undefined') return false
+
+  try {
+    window.localStorage.setItem(SERVER_MEMORY_STORAGE_KEY, JSON.stringify(store))
+    window.dispatchEvent(new Event(MEMORY_EVENT_NAME))
+    return true
+  } catch {
+    return false
+  }
+}
+
 function readDraftStore() {
   if (typeof window === 'undefined') return {}
 
@@ -258,7 +285,34 @@ export function saveClassSession(session) {
   return persisted ? session : null
 }
 
+export function replaceServerClassMemories(classId, memories = []) {
+  if (!classId) return []
+  const store = readServerMemoryStore()
+  const normalized = uniqueById(
+    (Array.isArray(memories) ? memories : []).filter((memory) => memory?.id),
+  )
+  writeServerMemoryStore({ ...store, [classId]: normalized })
+  return normalized
+}
+
+export function upsertServerClassMemory(classId, memory) {
+  if (!classId || !memory?.id) return memory || null
+  const store = readServerMemoryStore()
+  const current = Array.isArray(store[classId]) ? store[classId] : []
+  const next = [memory, ...current.filter((item) => item.id !== memory.id)]
+  writeServerMemoryStore({ ...store, [classId]: uniqueById(next) })
+  return memory
+}
+
 export function getClassMemories(classId) {
+  const serverStore = readServerMemoryStore()
+  if (Object.prototype.hasOwnProperty.call(serverStore, classId)) {
+    const serverMemories = Array.isArray(serverStore[classId]) ? serverStore[classId] : []
+    return uniqueById(serverMemories).sort(
+      (a, b) => new Date(b.endedAt || 0).getTime() - new Date(a.endedAt || 0).getTime(),
+    )
+  }
+
   const saved = getClassSessions(classId).filter((session) => session?.memoryVersion)
   const seeded = demoMemory[classId] || []
 
@@ -304,6 +358,14 @@ export function getClassMemory(classId, sessionId) {
 export function findClassMemory(sessionId) {
   if (!sessionId) return null
 
+  const serverStore = readServerMemoryStore()
+  for (const memories of Object.values(serverStore)) {
+    const match = Array.isArray(memories)
+      ? memories.find((memory) => memory?.id === sessionId)
+      : null
+    if (match) return match
+  }
+
   const store = readStore()
   for (const sessions of Object.values(store)) {
     const match = Array.isArray(sessions)
@@ -340,6 +402,15 @@ export function getMemoryArtifactCount(session) {
   if (!session) return 0
   return (session.resourceArtifacts?.length || 0) + (session.whiteboards?.length || 0)
 }
+
+export function subscribeToClassMemories(callback) {
+  if (typeof window === 'undefined' || typeof callback !== 'function') {
+    return () => undefined
+  }
+  window.addEventListener(MEMORY_EVENT_NAME, callback)
+  return () => window.removeEventListener(MEMORY_EVENT_NAME, callback)
+}
+
 
 export function getMemoryTraceItems(session) {
   if (!session?.teachingTrace?.length) return []
