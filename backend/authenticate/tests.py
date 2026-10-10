@@ -1,7 +1,12 @@
+import re
+
+from django.core import mail
+from django.core.management import call_command
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import TeachingAccessRequest, User
+from .models import TeachingAccessRequest, TeachingEntitlement, User
 
 
 class AuthApiTests(APITestCase):
@@ -110,4 +115,75 @@ class AuthApiTests(APITestCase):
 
         allowed = self.client.get("/api/classes/")
         self.assertEqual(allowed.status_code, status.HTTP_200_OK)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        FRONTEND_ORIGIN="http://localhost:5173",
+    )
+    def test_password_reset_is_server_backed_and_clears_temporary_password_state(self):
+        user = User.objects.create_user(
+            username="reset-user",
+            email="reset@example.com",
+            display_name="Reset User",
+            password="Original-Horse-71!",
+            must_change_password=True,
+        )
+
+        requested = self.client.post(
+            "/api/auth/password-reset/",
+            {"email": user.email},
+            format="json",
+        )
+        self.assertEqual(requested.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+
+        match = re.search(
+            r"/auth/reset-password\?uid=([^&\s]+)&token=([^\s]+)",
+            mail.outbox[0].body,
+        )
+        self.assertIsNotNone(match)
+        uid, token = match.groups()
+
+        confirmed = self.client.post(
+            "/api/auth/password-reset/confirm/",
+            {
+                "uid": uid,
+                "token": token,
+                "password": "Replacement-Horse-82!",
+            },
+            format="json",
+        )
+        self.assertEqual(confirmed.status_code, status.HTTP_204_NO_CONTENT)
+
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Replacement-Horse-82!"))
+        self.assertFalse(user.must_change_password)
+
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    )
+    def test_password_reset_request_does_not_enumerate_unknown_email(self):
+        response = self.client.post(
+            "/api/auth/password-reset/",
+            {"email": "missing@example.com"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_seed_demo_restores_development_accounts_and_entitlement(self):
+        call_command("seed_demo")
+
+        teacher = User.objects.get(email="suresh@example.com")
+        learner = User.objects.get(email="aarav@example.com")
+
+        self.assertTrue(teacher.check_password("Kakshya123!"))
+        self.assertTrue(learner.check_password("Kakshya123!"))
+        self.assertTrue(
+            TeachingEntitlement.objects.filter(user=teacher, enabled=True).exists()
+        )
+        self.assertFalse(
+            TeachingEntitlement.objects.filter(user=learner, enabled=True).exists()
+        )
 
