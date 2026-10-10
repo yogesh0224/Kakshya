@@ -1,5 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 
 class MemoryStorage {
   constructor() {
@@ -891,3 +892,17 @@ test('Class Memory keeps repeated teaching moments in classroom order', () => {
 
   assert.deepEqual(trace.map((entry) => entry.id), ['a', 'b', 'c'])
 })
+
+test('camera controls stay absent from realtime classroom UI', async () => {
+  const [preflight, teacherLive, studentLive] = await Promise.all([
+    readFile(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/StudentLiveStagePage.jsx', import.meta.url), 'utf8'),
+  ])
+
+  assert.equal(preflight.includes('Camera'), false)
+  assert.equal(teacherLive.includes('setCameraEnabled'), false)
+  assert.equal(studentLive.includes('setCameraEnabled'), false)
+  assert.equal(teacherLive.includes('Share screen'), true)
+})
+
