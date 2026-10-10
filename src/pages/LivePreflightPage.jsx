@@ -8,11 +8,10 @@ import {
   School,
   TriangleAlert,
   UsersRound,
-  Video,
+  Radio,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { classesPage } from '../data/classesPage'
 import { getLatestClassSession } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
@@ -22,7 +21,7 @@ import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
-import { startServerTeachingSession } from '../lib/teachingApi'
+import { fetchMediaProviderStatus, startServerTeachingSession } from '../lib/teachingApi'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
   return (
@@ -133,7 +132,6 @@ function StartSummary({
   teachingMode,
   providerReady,
   microphone,
-  camera,
   selectedCount,
   excludedCount,
   phase,
@@ -180,10 +178,10 @@ function StartSummary({
         {!classroom ? (
           <>
             <span className="rounded-full bg-[#F2F4F7] px-2.5 py-1.5 font-medium text-[#526077]">
-              Mic {microphone ? 'on' : 'off'}
+              Mic {microphone ? 'ready' : 'not tested'}
             </span>
             <span className="rounded-full bg-[#F2F4F7] px-2.5 py-1.5 font-medium text-[#526077]">
-              Camera {camera ? 'on' : 'off'}
+              Screen share available in class
             </span>
           </>
         ) : null}
@@ -204,7 +202,7 @@ function StartSummary({
       >
         {classroom
           ? <School size={17} strokeWidth={2} aria-hidden="true" />
-          : <Video size={17} strokeWidth={2} aria-hidden="true" />}
+          : <Radio size={17} strokeWidth={2} aria-hidden="true" />}
         {phase === 'joining'
           ? 'Opening teaching desk…'
           : classroom
@@ -241,12 +239,6 @@ function LivePreflightPage() {
   }, [classId, item.serverBacked])
   const liveDefaults = useMemo(() => getPreferences('account').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
-  const classSummary = useMemo(
-    () => classesPage.classes.find((entry) => entry.id === classId),
-    [classId],
-  )
-
-  const providerInitiallyReady = classSummary?.state !== 'setup'
   const resources = useMemo(
     () =>
       (item.resources || []).map((resource) => {
@@ -273,10 +265,59 @@ function LivePreflightPage() {
   const [teachingMode, setTeachingMode] = useState(() =>
     normalizeTeachingMode(latestSession?.teachingMode || 'classroom'),
   )
-  const [providerReady, setProviderReady] = useState(providerInitiallyReady)
-  const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
-  const [camera, setCamera] = useState(liveDefaults.cameraOn)
+  const [providerReady, setProviderReady] = useState(!item.serverBacked)
+  const [providerError, setProviderError] = useState('')
+  const [microphone, setMicrophone] = useState(false)
+  const [microphoneError, setMicrophoneError] = useState('')
   const resourceIdsKey = resources.map((resource) => resource.id).join('|')
+
+  async function checkMediaProvider() {
+    if (!item.serverBacked) {
+      setProviderReady(true)
+      return
+    }
+    const result = await fetchMediaProviderStatus()
+    setProviderReady(Boolean(result.ok && result.configured))
+    setProviderError(
+      result.ok && result.configured
+        ? ''
+        : result.error || 'Realtime classroom media is not configured yet.',
+    )
+  }
+
+  useEffect(() => {
+    checkMediaProvider()
+  }, [item.serverBacked])
+
+  async function toggleMicrophoneReady() {
+    if (microphone) {
+      setMicrophone(false)
+      setMicrophoneError('')
+      return
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicrophoneError('This browser cannot access a microphone.')
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      })
+      stream.getTracks().forEach((track) => track.stop())
+      setMicrophone(true)
+      setMicrophoneError('')
+    } catch {
+      setMicrophone(false)
+      setMicrophoneError('Allow microphone access in your browser before starting the class.')
+    }
+  }
 
   const [selectedResources, setSelectedResources] = useState(() => {
     const availableIds = new Set(resources.map((resource) => resource.id))
@@ -378,7 +419,6 @@ function LivePreflightPage() {
       state: {
         teachingMode,
         microphone: teachingMode === 'classroom' ? false : microphone,
-        camera: teachingMode === 'classroom' ? false : camera,
         resources: selectedResources,
         liveSessionId: teachingSession.access.activeSession?.id || '',
         serverBacked: Boolean(serverSession),
@@ -465,7 +505,7 @@ function LivePreflightPage() {
             ) : (
               <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
                 <div className="border-b border-line pb-2.5">
-                  <h2 className="ui-panel-title text-ink">Audio & video</h2>
+                  <h2 className="ui-panel-title text-ink">Audio & screen sharing</h2>
                 </div>
 
                 {!providerReady ? (
@@ -475,11 +515,11 @@ function LivePreflightPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="ui-label text-ink">Online classroom connection needed</p>
-                      <p className="mt-0.5 ui-meta text-muted">Connect once before starting this session.</p>
+                      <p className="mt-0.5 ui-meta text-muted">{providerError || 'Realtime classroom media must be configured before starting.'}</p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setProviderReady(true)}
+                      onClick={checkMediaProvider}
                       className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
                     >
                       Connect
@@ -491,19 +531,25 @@ function LivePreflightPage() {
                   <ToggleRow
                     icon={Mic}
                     title="Microphone"
-                    detail={microphone ? 'Required for remote students' : 'Turn on to start'}
+                    detail={microphone ? 'Microphone permission verified' : 'Required for remote students'}
                     enabled={microphone}
-                    onToggle={() => setMicrophone((value) => !value)}
+                    onToggle={toggleMicrophoneReady}
                   />
-                  <ToggleRow
-                    icon={Video}
-                    title="Camera"
-                    detail={camera ? 'On' : 'Optional'}
-                    enabled={camera}
-                    optional
-                    onToggle={() => setCamera((value) => !value)}
-                  />
+                  <div className="flex min-h-[68px] items-center gap-3 py-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-control bg-brand-soft text-brand">
+                      <Monitor size={18} strokeWidth={1.9} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <p className="ui-label text-ink">Screen sharing</p>
+                      <p className="mt-0.5 ui-meta text-muted">Choose a screen, window, or browser tab after the class starts.</p>
+                    </div>
+                  </div>
                 </div>
+                {microphoneError ? (
+                  <p role="alert" className="mt-2 rounded-control border border-danger/20 bg-danger-soft px-3 py-2 text-[12px] font-medium text-danger">
+                    {microphoneError}
+                  </p>
+                ) : null}
               </section>
             )}
 
@@ -551,7 +597,6 @@ function LivePreflightPage() {
             teachingMode={teachingMode}
             providerReady={providerReady}
             microphone={microphone}
-            camera={camera}
             selectedCount={selectedResources.length}
             excludedCount={selectedMemoryExcludedCount}
             phase={phase}
