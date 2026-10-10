@@ -1837,11 +1837,14 @@ function LiveTeachingPage() {
     const threshold = 42
     setAnnotations((current) => {
       const strokes = current[currentAnnotationKey] || []
+      const editable = mode === 'resource'
+        ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+        : strokes
       let closestId = ''
       let closestDistance = Infinity
 
-      strokes.forEach((stroke) => {
-        stroke.points.forEach((strokePoint) => {
+      editable.forEach((stroke) => {
+        ;(stroke.points || []).forEach((strokePoint) => {
           const distance = Math.hypot(strokePoint.x - point.x, strokePoint.y - point.y)
           if (distance < closestDistance) {
             closestDistance = distance
@@ -1861,11 +1864,16 @@ function LiveTeachingPage() {
 
   function undoCurrentAnnotation() {
     const strokes = annotations[currentAnnotationKey] || []
-    if (!strokes.length) return
-    const removed = strokes[strokes.length - 1]
+    const editable = mode === 'resource'
+      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : strokes
+    if (!editable.length) return
+    const removed = editable[editable.length - 1]
     setAnnotations((current) => ({
       ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).slice(0, -1),
+      [currentAnnotationKey]: (current[currentAnnotationKey] || []).filter(
+        (stroke) => stroke.id !== removed.id,
+      ),
     }))
     setRedoAnnotations((current) => ({
       ...current,
@@ -1889,9 +1897,18 @@ function LiveTeachingPage() {
 
   function clearCurrentAnnotations() {
     const strokes = annotations[currentAnnotationKey] || []
-    if (!strokes.length) return
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...strokes] }))
-    setAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
+    const editable = mode === 'resource'
+      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : strokes
+    if (!editable.length) return
+    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]:
+        mode === 'resource'
+          ? strokes.filter((stroke) => stroke?.space !== 'workspace-v1')
+          : [],
+    }))
   }
 
   function addLibraryResource(resource) {
@@ -2326,7 +2343,7 @@ function LiveTeachingPage() {
             onUndo={undoCurrentAnnotation}
             onRedo={redoCurrentAnnotation}
             onClear={clearCurrentAnnotations}
-            canUndo={currentStrokes.length > 0}
+            canUndo={(mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
             canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
             viewZoom={currentViewport.zoom}
             onZoomOut={() => changePresentationZoom(-0.25)}
