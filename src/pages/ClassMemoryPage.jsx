@@ -30,6 +30,12 @@ import {
 import { fetchServerMemory, hydrateClassMemories } from '../lib/teachingApi'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 
+function isServerResourceId(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
+
 function formatDuration(seconds) {
   return Math.max(1, Math.round(Number(seconds || 0) / 60)) + ' min'
 }
@@ -269,7 +275,9 @@ function ClassMemoryPage({ audience = 'student' }) {
 
                 const marks = artifact?.strokes?.length || 0
                 const contextSnapshot = artifact ? resolveTeachingContextSnapshot(artifact) : null
-                const placeholderPreview = contextSnapshot?.format === 'resource-placeholder'
+                const placeholderPreview =
+                  contextSnapshot?.format === 'resource-placeholder' &&
+                  !isServerResourceId(entry.resourceId)
 
                 return (
                   <section
