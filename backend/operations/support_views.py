@@ -1,5 +1,6 @@
 from django.db.models import Q
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -48,6 +49,8 @@ def user_can_reference_classroom(user, classroom):
 
 
 class SupportCaseListCreateView(APIView):
+    permission_classes = [IsAuthenticated]
+
     def get(self, request):
         cases = (
             SupportCase.objects.filter(created_by=request.user)
@@ -99,6 +102,8 @@ class SupportCaseListCreateView(APIView):
 
 
 class SupportCaseDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
     def get(self, request, case_id):
         case = (
             SupportCase.objects.filter(id=case_id, created_by=request.user)
