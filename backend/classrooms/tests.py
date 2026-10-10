@@ -8,6 +8,8 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from pypdf import PdfWriter
 
+from teaching.models import TeachingSession
+
 from authenticate.models import TeachingEntitlement, User
 from .models import ClassJoinRequest, ClassMembership, Classroom, Resource, ResourceAsset
 
@@ -596,4 +598,64 @@ class ClassroomApiTests(APITestCase):
         self.client.force_login(self.student)
         response = self.client.get(f"/api/resources/{resource.id}/preview/")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_present_only_preview_is_available_only_while_presented_live(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+
+        pdf_buffer = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.write(pdf_buffer)
+
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="present-only.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile(
+                "present-only.pdf",
+                pdf_buffer.getvalue(),
+                content_type="application/pdf",
+            ),
+            size_bytes=len(pdf_buffer.getvalue()),
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Presented document",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.PRESENT_ONLY,
+            asset=asset,
+        )
+
+        self.client.force_login(self.student)
+        before_live = self.client.get(f"/api/resources/{resource.id}/preview/")
+        self.assertEqual(before_live.status_code, status.HTTP_403_FORBIDDEN)
+
+        TeachingSession.objects.create(
+            classroom=classroom,
+            started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            current_stage={
+                "mode": "resource",
+                "resource": {
+                    "id": str(resource.id),
+                    "name": resource.name,
+                    "kind": "pdf",
+                    "total": 1,
+                },
+                "page": 1,
+            },
+        )
+
+        during_live = self.client.get(f"/api/resources/{resource.id}/preview/")
+        self.assertEqual(during_live.status_code, status.HTTP_200_OK)
+        self.assertEqual(during_live.data["page_count"], 1)
+
+        file_response = self.client.get(f"/api/resources/{resource.id}/file/")
+        self.assertEqual(file_response.status_code, status.HTTP_200_OK)
 
