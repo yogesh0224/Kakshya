@@ -1,12 +1,62 @@
+import io
 import tempfile
+import zipfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
+from pypdf import PdfWriter
 
 from authenticate.models import TeachingEntitlement, User
 from .models import ClassJoinRequest, ClassMembership, Classroom, Resource, ResourceAsset
+
+
+def make_minimal_pptx_bytes():
+    buffer = io.BytesIO()
+    presentation = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+ xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:sldIdLst>
+    <p:sldId id="256" r:id="rId1"/>
+    <p:sldId id="257" r:id="rId2"/>
+  </p:sldIdLst>
+  <p:sldSz cx="12192000" cy="6858000"/>
+</p:presentation>"""
+    rels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Target="slides/slide1.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"/>
+  <Relationship Id="rId2" Target="slides/slide2.xml" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"/>
+</Relationships>"""
+
+    def slide_xml(text):
+        return f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+ xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:sp>
+        <p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>
+        <p:spPr>
+          <a:xfrm><a:off x="914400" y="914400"/><a:ext cx="7315200" cy="1371600"/></a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr/><a:lstStyle/>
+          <a:p><a:r><a:rPr sz="3200" b="1"/><a:t>{text}</a:t></a:r></a:p>
+        </p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:sld>"""
+
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("ppt/presentation.xml", presentation)
+        archive.writestr("ppt/_rels/presentation.xml.rels", rels)
+        archive.writestr("ppt/slides/slide1.xml", slide_xml("First slide"))
+        archive.writestr("ppt/slides/slide2.xml", slide_xml("Second slide"))
+    return buffer.getvalue()
 
 
 class ClassroomApiTests(APITestCase):
@@ -426,4 +476,124 @@ class ClassroomApiTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("file", response.data)
+
+    def test_pdf_preview_reports_real_page_count(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+
+        pdf_buffer = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.add_blank_page(width=612, height=792)
+        writer.write(pdf_buffer)
+
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="two-pages.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile(
+                "two-pages.pdf",
+                pdf_buffer.getvalue(),
+                content_type="application/pdf",
+            ),
+            size_bytes=len(pdf_buffer.getvalue()),
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Two pages",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            asset=asset,
+        )
+
+        self.client.force_login(self.student)
+        response = self.client.get(f"/api/resources/{resource.id}/preview/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["kind"], "pdf")
+        self.assertEqual(response.data["page_count"], 2)
+        self.assertEqual(len(response.data["pages"]), 2)
+        self.assertEqual(
+            response.data["file_url"],
+            f"/api/resources/{resource.id}/file/",
+        )
+
+    def test_pptx_preview_reports_real_slide_count_and_content(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+        pptx_bytes = make_minimal_pptx_bytes()
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="lesson.pptx",
+            kind=ResourceAsset.Kind.PPTX,
+            file=SimpleUploadedFile(
+                "lesson.pptx",
+                pptx_bytes,
+                content_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            size_bytes=len(pptx_bytes),
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Lesson deck",
+            kind=Resource.Kind.PPTX,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            asset=asset,
+        )
+
+        self.client.force_login(self.student)
+        response = self.client.get(f"/api/resources/{resource.id}/preview/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["kind"], "pptx")
+        self.assertEqual(response.data["page_count"], 2)
+        self.assertEqual(response.data["slides"][0]["elements"][-1]["text"], "First slide")
+        self.assertEqual(response.data["slides"][1]["elements"][-1]["text"], "Second slide")
+
+    def test_private_resource_preview_remains_teacher_only(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+
+        pdf_buffer = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.write(pdf_buffer)
+
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="private.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile(
+                "private.pdf",
+                pdf_buffer.getvalue(),
+                content_type="application/pdf",
+            ),
+            size_bytes=len(pdf_buffer.getvalue()),
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Private document",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+            asset=asset,
+        )
+
+        self.client.force_login(self.student)
+        response = self.client.get(f"/api/resources/{resource.id}/preview/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
