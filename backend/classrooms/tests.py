@@ -783,3 +783,72 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(preview.data["page_count"], 1)
         self.assertEqual(file_response.status_code, status.HTTP_200_OK)
 
+    def test_committed_resource_file_cannot_be_replaced(self):
+        classroom = self.create_classroom()
+
+        first_asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="first.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile("first.pdf", b"%PDF-first"),
+            size_bytes=10,
+        )
+        second_asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher,
+            original_name="second.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file=SimpleUploadedFile("second.pdf", b"%PDF-second"),
+            size_bytes=11,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Committed material",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            asset=first_asset,
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom,
+            started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        TeachingMoment.objects.create(
+            session=session,
+            sequence=1,
+            kind=TeachingMoment.Kind.RESOURCE,
+            resource=resource,
+            resource_position=1,
+        )
+        ClassMemory.objects.create(
+            session=session,
+            classroom=classroom,
+            committed_by=self.teacher,
+            title="Committed lesson",
+            snapshot={
+                "trace": [
+                    {
+                        "kind": "resource",
+                        "resource": {
+                            "id": str(resource.id),
+                            "name": resource.name,
+                            "kind": resource.kind,
+                            "position": 1,
+                        },
+                    }
+                ]
+            },
+        )
+
+        self.client.force_login(self.teacher)
+        response = self.client.patch(
+            f"/api/resources/{resource.id}/",
+            {"asset_id": str(second_asset.id)},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        resource.refresh_from_db()
+        self.assertEqual(resource.asset_id, first_asset.id)
+
