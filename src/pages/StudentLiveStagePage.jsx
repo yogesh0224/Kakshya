@@ -238,11 +238,14 @@ function StudentLiveStagePage() {
   const session = getAuthSession()
 
   const [handRaised, setHandRaised] = useState(false)
-  const [questionsOpen, setQuestionsOpen] = useState(false)
-  const [questions, setQuestions] = useState([])
-  const [questionText, setQuestionText] = useState('')
-  const [micOn, setMicOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.microphone ?? true))
-  const [camOn, setCamOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.camera ?? false))
+  const [discussionOpen, setDiscussionOpen] = useState(false)
+  const [comments, setComments] = useState([])
+  const [messageText, setMessageText] = useState('')
+  const [messageKind, setMessageKind] = useState('comment')
+  const [micOn, setMicOn] = useState(false)
+  const [mediaAccess, setMediaAccess] = useState(null)
+  const [mediaError, setMediaError] = useState('')
+  const [ownParticipant, setOwnParticipant] = useState(null)
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
 
   useEffect(() => {
@@ -264,8 +267,53 @@ function StudentLiveStagePage() {
   const classroom = isClassroomTeaching(teachingMode)
   const teachingModeMeta = getTeachingMode(teachingMode)
 
+  const media = useLiveClassMedia({
+    access: mediaAccess,
+    enabled: !classroom && Boolean(mediaAccess),
+    microphoneInitiallyEnabled: false,
+  })
+
   useEffect(() => {
-    if (!session?.userId || !liveSessionId) return () => undefined
+    if (classroom || !item?.serverBacked || !liveSessionId) {
+      setMediaAccess(null)
+      return undefined
+    }
+
+    let active = true
+    fetchMediaAccess(liveSessionId).then((result) => {
+      if (!active) return
+      if (!result.ok || !result.access) {
+        setMediaError(result.error || 'Could not join classroom audio.')
+        return
+      }
+      setMediaAccess(result.access)
+      setOwnParticipant(result.participant || null)
+      setMediaError('')
+    })
+
+    return () => {
+      active = false
+    }
+  }, [classroom, item?.serverBacked, liveSessionId])
+
+  useEffect(() => {
+    if (media.error) setMediaError(media.error)
+  }, [media.error])
+
+  useEffect(() => {
+    if (!session?.userId || !liveSessionId || classroom) return undefined
+
+    if (item?.serverBacked) {
+      updateLiveParticipantSelf(liveSessionId, { present: true })
+      const heartbeat = window.setInterval(() => {
+        updateLiveParticipantSelf(liveSessionId, { present: true })
+      }, 15000)
+
+      return () => {
+        window.clearInterval(heartbeat)
+        updateLiveParticipantSelf(liveSessionId, { present: false })
+      }
+    }
 
     const initials = String(session.name || 'Student')
       .split(/\s+/)
@@ -290,31 +338,71 @@ function StudentLiveStagePage() {
       window.clearInterval(timer)
       removeLiveParticipantSignal(classId, session.userId, liveSessionId)
     }
-  }, [classId, liveSessionId, session?.userId, session?.name, handRaised])
+  }, [classId, liveSessionId, session?.userId, session?.name, handRaised, item?.serverBacked, classroom])
 
   useEffect(() => {
-    if (!session?.userId) return
+    if (!session?.userId || !liveSessionId || classroom) return undefined
+
+    if (item?.serverBacked) {
+      let active = true
+
+      async function refreshClassroom() {
+        const [participantResult, commentResult] = await Promise.all([
+          fetchLiveParticipants(liveSessionId),
+          fetchLiveComments(liveSessionId),
+        ])
+        if (!active) return
+
+        if (participantResult.ok) {
+          const mine = participantResult.participants.find(
+            (participant) => participant.userId === String(session.userId),
+          )
+          if (mine) {
+            setOwnParticipant(mine)
+            setHandRaised(mine.handRaised)
+          }
+        }
+        if (commentResult.ok) setComments(commentResult.comments)
+      }
+
+      refreshClassroom()
+      const timer = window.setInterval(refreshClassroom, 2000)
+      return () => {
+        active = false
+        window.clearInterval(timer)
+      }
+    }
 
     const signal = roomState?.participantSignals?.[session.userId]
-    if (typeof signal?.handRaised === 'boolean' && signal.handRaised !== handRaised) {
-      setHandRaised(signal.handRaised)
-    }
+    if (typeof signal?.handRaised === 'boolean') setHandRaised(signal.handRaised)
 
     if (Array.isArray(roomState?.questions)) {
-      const mine = roomState.questions
-        .filter((question) => question.userId === session.userId)
-        .map((question) => ({
+      setComments(
+        roomState.questions.map((question) => ({
           id: question.id,
-          text: question.text,
-          time: question.time || 'just now',
-          answered: Boolean(question.answered),
-        }))
-
-      setQuestions((current) =>
-        JSON.stringify(current) === JSON.stringify(mine) ? current : mine,
+          kind: 'question',
+          body: question.text,
+          authorId: question.userId,
+          authorName: question.name || 'Student',
+          resolved: Boolean(question.answered),
+        })),
       )
     }
-  }, [roomState?.participantSignals, roomState?.questions, session?.userId, handRaised])
+    return undefined
+  }, [
+    liveSessionId,
+    classroom,
+    item?.serverBacked,
+    session?.userId,
+    roomState?.participantSignals,
+    roomState?.questions,
+  ])
+
+  useEffect(() => {
+    if (ownParticipant?.speakingAllowed || !micOn) return
+    media.setMicrophoneEnabled(false)
+    setMicOn(false)
+  }, [ownParticipant?.speakingAllowed, micOn, media.setMicrophoneEnabled])
 
   const fallbackResource = useMemo(
     () =>
@@ -346,31 +434,99 @@ function StudentLiveStagePage() {
   const legacyAnnotations = annotations.filter((stroke) => stroke?.space !== 'workspace-v1')
   const presentationViewport = roomState?.viewport || { zoom: 1, panX: 0, panY: 0 }
 
-  function askQuestion() {
-    const text = questionText.trim()
-    if (!text) return
+  async function sendDiscussionMessage() {
+    const body = messageText.trim()
+    if (!body || !liveSessionId) return
 
-    const question = {
-      id: 'q-' + Date.now(),
-      text,
-      time: 'just now',
-      userId: session?.userId || 'student',
-      name: session?.name || 'Student',
+    if (item?.serverBacked) {
+      const result = await postLiveComment(liveSessionId, {
+        kind: messageKind,
+        body,
+      })
+      if (!result.ok) {
+        setMediaError(result.error || 'Could not send this message.')
+        return
+      }
+      if (result.comment) {
+        setComments((current) => [...current, result.comment])
+      }
+    } else if (messageKind === 'question') {
+      const question = {
+        id: 'q-' + Date.now(),
+        text: body,
+        time: 'just now',
+        userId: session?.userId || 'student',
+        name: session?.name || 'Student',
+      }
+      addLiveQuestion(classId, question, liveSessionId)
+      setComments((current) => [
+        ...current,
+        {
+          id: question.id,
+          kind: 'question',
+          body,
+          authorId: question.userId,
+          authorName: question.name,
+          resolved: false,
+        },
+      ])
+    } else {
+      setComments((current) => [
+        ...current,
+        {
+          id: 'comment-' + Date.now(),
+          kind: 'comment',
+          body,
+          authorId: session?.userId || 'student',
+          authorName: session?.name || 'Student',
+          resolved: false,
+        },
+      ])
     }
 
-    setQuestions((current) => [...current, question])
-    addLiveQuestion(classId, question, liveSessionId)
-    setQuestionText('')
+    setMessageText('')
   }
 
-  function toggleHand() {
+  async function toggleHand() {
     if (!liveSessionId) return
-    setHandRaised((value) => !value)
+    const next = !handRaised
+
+    if (item?.serverBacked) {
+      const result = await updateLiveParticipantSelf(liveSessionId, {
+        handRaised: next,
+        present: true,
+      })
+      if (!result.ok) {
+        setMediaError(result.error || 'Could not update hand raise.')
+        return
+      }
+      setOwnParticipant(result.participant)
+      setHandRaised(Boolean(result.participant?.handRaised))
+      return
+    }
+
+    setHandRaised(next)
+  }
+
+  async function toggleStudentMicrophone() {
+    if (!ownParticipant?.speakingAllowed) return
+    const next = !micOn
+    const result = await media.setMicrophoneEnabled(next)
+    if (!result.ok) {
+      setMediaError(result.error || 'Could not change microphone state.')
+      return
+    }
+    setMediaError('')
+    setMicOn(next)
   }
 
   function leaveClass() {
     if (session?.userId && liveSessionId) {
-      removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+      if (item?.serverBacked) {
+        updateLiveParticipantSelf(liveSessionId, { present: false })
+      } else {
+        removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+      }
     }
     navigate('/student/classes/' + item.id)
   }
@@ -470,6 +626,21 @@ function StudentLiveStagePage() {
           </div>
         </div>
 
+        {mediaError ? (
+          <div role="alert" className="mx-3 mt-2 rounded-control border border-danger/20 bg-danger-soft px-3 py-2 text-[12px] font-medium text-danger">
+            {mediaError}
+          </div>
+        ) : null}
+        {media.audioPlaybackBlocked ? (
+          <button
+            type="button"
+            onClick={media.resumeAudio}
+            className="mx-3 mt-2 rounded-control border border-brand/20 bg-brand-soft px-3 py-2 text-left text-[12px] font-semibold text-brand"
+          >
+            Tap to hear the live class
+          </button>
+        ) : null}
+
         <div className="min-h-0 flex-1 p-2 sm:p-3">
           <div className="h-full min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE]">
             <div
@@ -482,7 +653,12 @@ function StudentLiveStagePage() {
                   overlay={stageAnnotationLayer}
                 />
               ) : mode === 'screen' ? (
-                <ScreenFollowStage />
+                <LiveScreenShare
+                  track={media.remoteScreenTrack}
+                  title="Teacher shared screen"
+                  emptyTitle="Waiting for the shared screen"
+                  emptyDetail="The teacher has switched to screen share; the media track is connecting."
+                />
               ) : activeResource.type === 'slides' ? (
                 <SlidesStage
                   resource={activeResource}
@@ -520,65 +696,60 @@ function StudentLiveStagePage() {
       </main>
 
       {!classroom ? (
-              <div className="live-dock-enter fixed inset-x-0 bottom-3 z-30 flex justify-center px-3">
-                <div className="flex items-center gap-1 rounded-[13px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_14px_42px_rgba(0,0,0,0.32)] backdrop-blur">
-                  <button
-                    type="button"
-                    onClick={toggleHand}
-                    aria-pressed={handRaised}
-                    className={
-                      'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium transition-all ' +
-                      (handRaised
-                        ? 'bg-attention/20 text-[#FEC84B]'
-                        : 'text-[#98A2B3] hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white')
-                    }
-                  >
-                    <Hand size={16} strokeWidth={1.9} aria-hidden="true" />
-                    <span className="mt-0.5">{handRaised ? 'Hand raised' : 'Raise hand'}</span>
-                  </button>
-        
-                  <button
-                    type="button"
-                    onClick={() => setQuestionsOpen(true)}
-                    className="focus-ring flex h-11 min-w-[62px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium text-[#98A2B3] transition-all hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white"
-                  >
-                    <MessageCircleQuestion size={16} strokeWidth={1.9} aria-hidden="true" />
-                    <span className="mt-0.5">Ask</span>
-                  </button>
-        
-                  <span className="mx-0.5 h-7 w-px bg-white/10" />
-        
-                  <button
-                    type="button"
-                    onClick={() => setMicOn((value) => !value)}
-                    aria-pressed={micOn}
-                    className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-                    aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
-                  >
-                    <Mic size={16} strokeWidth={1.9} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCamOn((value) => !value)}
-                    aria-pressed={camOn}
-                    className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-                    aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-                  >
-                    <Video size={16} strokeWidth={1.9} />
-                  </button>
-                </div>
-              </div>
-        
+        <div className="live-dock-enter fixed inset-x-0 bottom-3 z-30 flex justify-center px-3">
+          <div className="flex items-center gap-1 rounded-[13px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_14px_42px_rgba(0,0,0,0.32)] backdrop-blur">
+            <button
+              type="button"
+              onClick={toggleHand}
+              aria-pressed={handRaised}
+              className={
+                'focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium transition-all ' +
+                (handRaised
+                  ? 'bg-attention/20 text-[#FEC84B]'
+                  : 'text-[#98A2B3] hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white')
+              }
+            >
+              <Hand size={16} strokeWidth={1.9} aria-hidden="true" />
+              <span className="mt-0.5">{handRaised ? 'Hand raised' : 'Raise hand'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDiscussionOpen(true)}
+              className="focus-ring flex h-11 min-w-[72px] flex-col items-center justify-center rounded-[8px] px-2 text-[12px] font-medium text-[#98A2B3] transition-all hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white"
+            >
+              <MessageCircleQuestion size={16} strokeWidth={1.9} aria-hidden="true" />
+              <span className="mt-0.5">Discuss</span>
+            </button>
+
+            {ownParticipant?.speakingAllowed ? (
+              <>
+                <span className="mx-0.5 h-7 w-px bg-white/10" />
+                <button
+                  type="button"
+                  onClick={toggleStudentMicrophone}
+                  aria-pressed={micOn}
+                  className={'focus-ring flex h-11 min-w-[66px] flex-col items-center justify-center rounded-[8px] px-2 text-[11px] font-semibold transition-colors ' + (micOn ? 'bg-success/20 text-[#6CE9A6]' : 'bg-white/10 text-white')}
+                  aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+                >
+                  <Mic size={16} strokeWidth={1.9} />
+                  <span className="mt-0.5">{micOn ? 'Speaking' : 'Mic allowed'}</span>
+                </button>
+              </>
+            ) : null}
+          </div>
+        </div>
       ) : null}
 
-
-      <QuestionSheet
-        open={!classroom && questionsOpen}
-        questions={questions}
-        questionText={questionText}
-        setQuestionText={setQuestionText}
-        onAsk={askQuestion}
-        onClose={() => setQuestionsOpen(false)}
+      <DiscussionSheet
+        open={!classroom && discussionOpen}
+        comments={comments}
+        messageText={messageText}
+        setMessageText={setMessageText}
+        messageKind={messageKind}
+        setMessageKind={setMessageKind}
+        onSend={sendDiscussionMessage}
+        onClose={() => setDiscussionOpen(false)}
       />
     </div>
   )
