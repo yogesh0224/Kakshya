@@ -1754,11 +1754,12 @@ function LiveTeachingPage() {
           ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
           : null,
         annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
       })
     }, 45)
 
     return () => window.clearTimeout(timer)
-  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes])
+  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes, currentViewport.zoom, currentViewport.panX, currentViewport.panY])
 
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated) return undefined
@@ -1784,6 +1785,7 @@ function LiveTeachingPage() {
               ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
               : null,
           annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
         }),
       )
       setMemorySaveState(result.ok ? 'saved' : 'error')
@@ -1803,6 +1805,9 @@ function LiveTeachingPage() {
     activeBoardId,
     activeBoard?.name,
     currentStrokes,
+    currentViewport.zoom,
+    currentViewport.panX,
+    currentViewport.panY,
   ])
 
   function addStroke(stroke) {
@@ -2176,6 +2181,7 @@ function LiveTeachingPage() {
               ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
               : null,
           annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
         }),
       )
       if (!finalStage.ok && !finalStage.ended) {
