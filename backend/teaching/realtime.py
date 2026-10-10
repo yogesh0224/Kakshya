@@ -73,13 +73,17 @@ def create_media_access_token(*, session, user, is_teacher, speaking_allowed):
     }
 
 
-async def _update_livekit_student_permission(*, session, user, allowed):
-    permission = api.ParticipantPermission(
+def student_participant_permission(allowed):
+    return api.ParticipantPermission(
         can_subscribe=True,
         can_publish=bool(allowed),
         can_publish_data=False,
         can_publish_sources=[TRACK_SOURCE_MICROPHONE] if allowed else [],
     )
+
+
+async def _update_livekit_student_permission(*, session, user, allowed):
+    permission = student_participant_permission(allowed)
     async with api.LiveKitAPI(
         settings.LIVEKIT_URL,
         settings.LIVEKIT_API_KEY,
