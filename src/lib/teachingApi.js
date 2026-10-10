@@ -470,3 +470,185 @@ export async function fetchServerMemory(memoryId) {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
 }
+
+export async function fetchMediaProviderStatus() {
+  try {
+    const { response, payload } = await requestKakshya('/api/teaching/media-status/')
+    if (!response.ok) {
+      return { ok: false, configured: false, error: apiError(payload, 'Could not check classroom media.') }
+    }
+    return {
+      ok: true,
+      configured: Boolean(payload?.configured),
+      provider: payload?.provider || '',
+    }
+  } catch {
+    return { ok: false, configured: false, error: 'Could not reach the classroom media service.' }
+  }
+}
+
+export async function fetchMediaAccess(sessionId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/media-access/',
+    )
+    if (!response.ok) {
+      return {
+        ok: false,
+        mediaNotConfigured: response.status === 503 || payload?.code === 'media_not_configured',
+        error: apiError(payload, 'Could not join classroom audio.'),
+      }
+    }
+    return {
+      ok: true,
+      access: {
+        provider: payload.provider || '',
+        url: payload.url || '',
+        room: payload.room || '',
+        token: payload.token || '',
+        identity: payload.identity || '',
+        role: payload.role || 'student',
+        canPublishMicrophone: Boolean(payload.can_publish_microphone),
+        canShareScreen: Boolean(payload.can_share_screen),
+        cameraEnabled: false,
+      },
+      participant: normalizeLiveParticipant(payload.participant),
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom media service.' }
+  }
+}
+
+export function normalizeLiveParticipant(payload) {
+  if (!payload?.user_id) return null
+  return {
+    id: String(payload.user_id),
+    userId: String(payload.user_id),
+    name: payload.name || payload.username || 'Participant',
+    username: payload.username || '',
+    role: payload.role || 'student',
+    speakingAllowed: Boolean(payload.speaking_allowed),
+    handRaised: Boolean(payload.hand_raised),
+    joinedAt: payload.joined_at || '',
+    lastSeenAt: payload.last_seen_at || '',
+    leftAt: payload.left_at || '',
+  }
+}
+
+export function normalizeLiveComment(payload) {
+  if (!payload?.id) return null
+  return {
+    id: String(payload.id),
+    kind: payload.kind || 'comment',
+    body: payload.body || '',
+    authorId: payload.author_id ? String(payload.author_id) : '',
+    authorName: payload.author_name || payload.author_username || 'Participant',
+    authorUsername: payload.author_username || '',
+    resolved: Boolean(payload.resolved_at),
+    resolvedAt: payload.resolved_at || '',
+    createdAt: payload.created_at || '',
+  }
+}
+
+export async function fetchLiveParticipants(sessionId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/participants/',
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      return { ok: false, error: apiError(payload, 'Could not load live participants.') }
+    }
+    return {
+      ok: true,
+      participants: payload.map(normalizeLiveParticipant).filter(Boolean),
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the live classroom service.' }
+  }
+}
+
+export async function updateLiveParticipantSelf(sessionId, patch) {
+  const body = {}
+  if (typeof patch.handRaised === 'boolean') body.hand_raised = patch.handRaised
+  if (typeof patch.present === 'boolean') body.present = patch.present
+
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/participants/me/',
+      { method: 'PATCH', csrf: true, body },
+    )
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not update live classroom presence.') }
+    }
+    return { ok: true, participant: normalizeLiveParticipant(payload) }
+  } catch {
+    return { ok: false, error: 'Could not reach the live classroom service.' }
+  }
+}
+
+export async function setLiveParticipantSpeaking(sessionId, userId, allowed) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/participants/' + userId + '/speaking/',
+      { method: 'PATCH', csrf: true, body: { allowed: Boolean(allowed) } },
+    )
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not change microphone permission.') }
+    }
+    return {
+      ok: true,
+      participant: normalizeLiveParticipant(payload.participant),
+      providerSynced: Boolean(payload.provider_synced),
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the live classroom service.' }
+  }
+}
+
+export async function fetchLiveComments(sessionId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/comments/',
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      return { ok: false, error: apiError(payload, 'Could not load class comments.') }
+    }
+    return {
+      ok: true,
+      comments: payload.map(normalizeLiveComment).filter(Boolean),
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the live classroom service.' }
+  }
+}
+
+export async function postLiveComment(sessionId, { kind = 'comment', body }) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/comments/',
+      { method: 'POST', csrf: true, body: { kind, body } },
+    )
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not send this message.') }
+    }
+    return { ok: true, comment: normalizeLiveComment(payload) }
+  } catch {
+    return { ok: false, error: 'Could not reach the live classroom service.' }
+  }
+}
+
+export async function resolveLiveComment(sessionId, commentId, resolved = true) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/comments/' + commentId + '/',
+      { method: 'PATCH', csrf: true, body: { resolved: Boolean(resolved) } },
+    )
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not update this question.') }
+    }
+    return { ok: true, comment: normalizeLiveComment(payload) }
+  } catch {
+    return { ok: false, error: 'Could not reach the live classroom service.' }
+  }
+}
+
