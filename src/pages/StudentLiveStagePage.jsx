@@ -11,6 +11,7 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { PresentationWorkspace } from '../components/PresentationWorkspace'
 import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
@@ -23,16 +24,46 @@ import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { hydrateActiveLiveRoom } from '../lib/teachingApi'
 
-function PdfStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function ResourceFollowStage({
+  resource,
+  page,
+  workspaceOverlay,
+  legacyStrokes,
+  viewport,
+}) {
+  const contentClassName =
+    resource?.type === 'pdf'
+      ? '[&>div]:w-[58%] [&>div]:max-w-[720px]'
+      : resource?.type === 'slides'
+        ? '[&>div]:w-[86%] [&>div]:max-w-[980px]'
+        : '[&>div]:w-[74%] [&>div]:max-w-[880px]'
+
+  return (
+    <PresentationWorkspace
+      viewport={viewport}
+      overlay={workspaceOverlay}
+      contentClassName={contentClassName}
+      ariaLabel={(resource?.name || 'Live class material') + ' presentation workspace'}
+    >
+      <TeachingContextSurface
+        resource={resource}
+        page={page}
+        strokes={legacyStrokes}
+      />
+    </PresentationWorkspace>
+  )
 }
 
-function SlidesStage({ resource, page, overlay }) {
-  return <TeachingContextSurface resource={resource} page={page} overlay={overlay} />
+function PdfStage(props) {
+  return <ResourceFollowStage {...props} />
 }
 
-function ImageStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function SlidesStage(props) {
+  return <ResourceFollowStage {...props} />
+}
+
+function ImageStage(props) {
+  return <ResourceFollowStage {...props} page={1} />
 }
 
 function ReadOnlyAnnotations({ strokes = [] }) {
@@ -95,8 +126,8 @@ function ScreenFollowStage() {
   )
 }
 
-function LinkFollowStage({ resource, overlay }) {
-  return <TeachingContextSurface resource={resource} page={1} overlay={overlay} />
+function LinkFollowStage(props) {
+  return <ResourceFollowStage {...props} page={1} />
 }
 
 function TeacherPresence({ teacher, initials = 'SA' }) {
@@ -289,6 +320,9 @@ function StudentLiveStagePage() {
   const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
   const page = roomState?.status === 'live' ? roomState.page || 1 : 1
   const annotations = roomState?.status === 'live' ? roomState.annotations || [] : []
+  const workspaceAnnotations = annotations.filter((stroke) => stroke?.space === 'workspace-v1')
+  const legacyAnnotations = annotations.filter((stroke) => stroke?.space !== 'workspace-v1')
+  const presentationViewport = roomState?.viewport || { zoom: 1, panX: 0, panY: 0 }
 
   function askQuestion() {
     const text = questionText.trim()
@@ -363,7 +397,11 @@ function StudentLiveStagePage() {
               : 'Image'
 
   const stageAnnotationLayer =
-    mode !== 'screen' ? <ReadOnlyAnnotations strokes={annotations} /> : null
+    mode !== 'screen' ? (
+      <ReadOnlyAnnotations
+        strokes={mode === 'resource' ? workspaceAnnotations : annotations}
+      />
+    ) : null
 
   return (
     <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
@@ -424,13 +462,35 @@ function StudentLiveStagePage() {
               ) : mode === 'screen' ? (
                 <ScreenFollowStage />
               ) : activeResource.type === 'slides' ? (
-                <SlidesStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <SlidesStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               ) : activeResource.type === 'image' ? (
-                <ImageStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <ImageStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               ) : activeResource.type === 'link' ? (
-                <LinkFollowStage resource={activeResource} overlay={stageAnnotationLayer} />
+                <LinkFollowStage
+                  resource={activeResource}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               ) : (
-                <PdfStage resource={activeResource} page={page} overlay={stageAnnotationLayer} />
+                <PdfStage
+                  resource={activeResource}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyAnnotations}
+                  viewport={presentationViewport}
+                />
               )}
             </div>
           </div>
