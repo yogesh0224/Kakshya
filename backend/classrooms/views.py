@@ -27,12 +27,29 @@ from .serializers import (
 )
 
 
+def resource_preserved_in_class_memory(resource):
+    resource_id = str(resource.id)
+    snapshots = resource.classroom.class_memories.values_list("snapshot", flat=True)
+    for snapshot in snapshots.iterator():
+        trace = snapshot.get("trace", []) if isinstance(snapshot, dict) else []
+        if any(
+            item.get("kind") == "resource"
+            and str((item.get("resource") or {}).get("id", "")) == resource_id
+            for item in trace
+            if isinstance(item, dict)
+        ):
+            return True
+    return False
+
+
 def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
     if not membership:
         return False
     if membership.role == ClassMembership.Role.TEACHER:
         return True
     if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
+        return True
+    if resource_preserved_in_class_memory(resource):
         return True
     if (
         allow_live_present_only
