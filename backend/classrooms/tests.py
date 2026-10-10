@@ -659,3 +659,32 @@ class ClassroomApiTests(APITestCase):
         file_response = self.client.get(f"/api/resources/{resource.id}/file/")
         self.assertEqual(file_response.status_code, status.HTTP_200_OK)
 
+    def test_resource_used_in_teaching_history_cannot_be_deleted(self):
+        classroom = self.create_classroom()
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Preserved reference",
+            kind=Resource.Kind.LINK,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            source_url="https://example.com/preserved",
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom,
+            started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        session.moments.create(
+            sequence=1,
+            kind="resource",
+            resource=resource,
+            resource_position=1,
+        )
+
+        self.client.force_login(self.teacher)
+        response = self.client.delete(f"/api/resources/{resource.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertTrue(Resource.objects.filter(id=resource.id).exists())
+        self.assertIn("Class Memory", response.data["detail"])
+
