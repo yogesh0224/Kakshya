@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Hand,
-  Laptop,
   MessageCircleQuestion,
   Mic,
   Send,
-  Video,
   X,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import LiveScreenShare from '../components/LiveScreenShare'
 import { PresentationWorkspace, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getAuthSession } from '../lib/localAuth'
 import {
@@ -22,7 +21,15 @@ import {
 } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
-import { hydrateActiveLiveRoom } from '../lib/teachingApi'
+import { useLiveClassMedia } from '../lib/liveMedia'
+import {
+  fetchLiveComments,
+  fetchLiveParticipants,
+  fetchMediaAccess,
+  hydrateActiveLiveRoom,
+  postLiveComment,
+  updateLiveParticipantSelf,
+} from '../lib/teachingApi'
 
 function ResourceFollowStage({
   resource,
@@ -112,18 +119,6 @@ function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
   )
 }
 
-function ScreenFollowStage() {
-  return (
-    <div className="mx-auto flex h-full min-h-[500px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
-      <div className="text-center">
-        <Laptop size={44} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
-        <p className="mt-4 text-[16px] font-semibold text-white">Teacher is sharing their screen</p>
-        <p className="mt-1 text-[12px] text-[#98A2B3]">The shared application stays synchronized here.</p>
-      </div>
-    </div>
-  )
-}
-
 function LinkFollowStage(props) {
   return <ResourceFollowStage {...props} page={1} />
 }
@@ -139,66 +134,95 @@ function TeacherPresence({ teacher, initials = 'SA' }) {
   )
 }
 
-function QuestionSheet({ open, questions, questionText, setQuestionText, onAsk, onClose }) {
+function DiscussionSheet({
+  open,
+  comments,
+  messageText,
+  setMessageText,
+  messageKind,
+  setMessageKind,
+  onSend,
+  onClose,
+}) {
   if (!open) return null
 
   return (
     <div className="live-overlay-enter fixed inset-0 z-50 flex items-end bg-black/40 lg:items-center lg:justify-center lg:px-4">
-      <div className="live-sheet-enter w-full rounded-t-[16px] border border-line bg-white p-4 shadow-[0_-12px_40px_rgba(16,24,40,0.18)] lg:max-w-[540px] lg:rounded-[16px]">
+      <div className="live-sheet-enter w-full rounded-t-[16px] border border-line bg-white p-4 shadow-[0_-12px_40px_rgba(16,24,40,0.18)] lg:max-w-[560px] lg:rounded-[16px]">
         <div className="flex items-center justify-between">
           <div>
-            <p className="text-[13px] font-semibold text-ink">Ask your teacher</p>
-            <p className="mt-0.5 text-[12px] text-muted">Questions appear without interrupting the presentation.</p>
+            <p className="text-[13px] font-semibold text-ink">Class discussion</p>
+            <p className="mt-0.5 text-[12px] text-muted">Comment without interrupting, or mark a message as a question.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close questions"
+            aria-label="Close discussion"
             className="ui-icon-button focus-ring rounded-control text-muted hover:bg-subtle"
           >
             <X size={17} strokeWidth={1.8} />
           </button>
         </div>
 
-        <div className="mt-4 max-h-[230px] space-y-2 overflow-y-auto">
-          {questions.length ? questions.map((question) => (
-            <div key={question.id} className="rounded-row border border-line bg-[#FCFDFE] p-3">
-              <p className="text-[12px] leading-[17px] text-[#42516A]">{question.text}</p>
-              <p className="mt-1 flex items-center gap-2 text-[12px] text-muted">
-                <span>You · {question.time}</span>
-                {question.answered ? (
-                  <span className="rounded-full bg-success-soft px-2 py-0.5 font-semibold text-success-strong">Answered</span>
-                ) : (
-                  <span className="rounded-full bg-brand-soft px-2 py-0.5 font-semibold text-brand">Sent</span>
-                )}
-              </p>
+        <div className="mt-4 max-h-[260px] space-y-2 overflow-y-auto">
+          {comments.length ? comments.map((comment) => (
+            <div key={comment.id} className="rounded-row border border-line bg-[#FCFDFE] p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="truncate text-[11px] font-semibold text-ink">{comment.authorName || 'Student'}</p>
+                <span className="rounded-full bg-subtle px-2 py-0.5 text-[10px] font-semibold text-muted">
+                  {comment.kind === 'question' ? 'Question' : 'Comment'}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-[17px] text-[#42516A]">{comment.body}</p>
+              {comment.kind === 'question' ? (
+                <p className="mt-1 text-[10px] font-semibold text-muted">
+                  {comment.resolved ? 'Answered' : 'Waiting for teacher'}
+                </p>
+              ) : null}
             </div>
           )) : (
             <div className="rounded-row border border-dashed border-line px-3 py-6 text-center">
-              <p className="text-[12px] font-medium text-ink">No questions yet</p>
-              <p className="mt-1 text-[12px] text-muted">Ask when you need clarification.</p>
+              <p className="text-[12px] font-medium text-ink">No messages yet</p>
+              <p className="mt-1 text-[12px] text-muted">You can comment or ask a question while following the class.</p>
             </div>
           )}
         </div>
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setMessageKind('comment')}
+            className={'focus-ring rounded-full px-3 py-1.5 text-[11px] font-semibold ' + (messageKind === 'comment' ? 'bg-brand text-white' : 'bg-subtle text-[#42516A]')}
+          >
+            Comment
+          </button>
+          <button
+            type="button"
+            onClick={() => setMessageKind('question')}
+            className={'focus-ring rounded-full px-3 py-1.5 text-[11px] font-semibold ' + (messageKind === 'question' ? 'bg-brand text-white' : 'bg-subtle text-[#42516A]')}
+          >
+            Question
+          </button>
+        </div>
+
+        <div className="mt-2 flex gap-2">
           <input
-            value={questionText}
-            onChange={(event) => setQuestionText(event.target.value)}
+            value={messageText}
+            onChange={(event) => setMessageText(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') onAsk()
+              if (event.key === 'Enter') onSend()
             }}
-            placeholder="Type a question…"
+            placeholder={messageKind === 'question' ? 'Ask a question…' : 'Write a comment…'}
             className="ui-control ui-control-md focus-ring min-w-0 flex-1 placeholder:text-muted"
           />
           <button
             type="button"
-            onClick={onAsk}
-            disabled={!questionText.trim()}
+            onClick={onSend}
+            disabled={!messageText.trim()}
             className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Send size={14.5} strokeWidth={1.9} />
-            Ask
+            Send
           </button>
         </div>
       </div>
