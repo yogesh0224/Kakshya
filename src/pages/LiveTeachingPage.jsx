@@ -43,6 +43,7 @@ import {
   subscribeToLiveRoomState,
 } from '../lib/localLiveRoom'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { hydrateClassResources } from '../lib/classResourcesApi'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
@@ -81,11 +82,9 @@ function formatDuration(seconds) {
   return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
 }
 
-function buildResources(item) {
-  const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
-
+function buildResourceList(source, serverBacked = false) {
   if (!source.length) {
-    if (item.serverBacked) return []
+    if (serverBacked) return []
     return [
       { id: 'notes', name: 'Class Notes.pdf', kind: 'pdf', position: 1, total: 24 },
       { id: 'slides', name: 'Teaching Slides.pptx', kind: 'slides', position: 1, total: 18 },
@@ -114,10 +113,15 @@ function buildResources(item) {
     return {
       ...resource,
       kind,
-      position: Number(resource.position || (resource.serverBacked ? 1 : demoPosition)),
-      total: knownTotal || (resource.serverBacked ? 1 : demoTotal),
+      position: Number(resource.position || (resource.serverBacked || serverBacked ? 1 : demoPosition)),
+      total: knownTotal || (resource.serverBacked || serverBacked ? 1 : demoTotal),
     }
   })
+}
+
+function buildResources(item) {
+  const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
+  return buildResourceList(source, Boolean(item.serverBacked))
 }
 
 function libraryToLiveResource(resource) {
@@ -1158,6 +1162,57 @@ function LiveTeachingPage() {
   const [memorySaveState, setMemorySaveState] = useState('saving')
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
+
+  useEffect(() => {
+    if (!serverBacked) return undefined
+
+    let active = true
+    hydrateClassResources(classId).then((result) => {
+      if (!active || !result.ok) return
+
+      const hydrated = buildResourceList(result.resources || [], true)
+      const prepared = Array.isArray(location.state?.resources) && location.state.resources.length
+        ? new Set(location.state.resources.map(String))
+        : null
+
+      setResources((current) => {
+        const currentIds = new Set(current.map((resource) => String(resource.id)))
+        const candidates = prepared
+          ? hydrated.filter((resource) => prepared.has(String(resource.id)))
+          : hydrated
+
+        if (!current.length) return candidates.length ? candidates : hydrated
+
+        const byId = new Map(hydrated.map((resource) => [String(resource.id), resource]))
+        const merged = current.map((resource) => ({
+          ...resource,
+          ...(byId.get(String(resource.id)) || {}),
+        }))
+        const extras = candidates.filter((resource) => !currentIds.has(String(resource.id)))
+        return [...merged, ...extras]
+      })
+
+      setPositions((current) => {
+        const next = { ...current }
+        hydrated.forEach((resource) => {
+          if (!next[resource.id]) next[resource.id] = Number(resource.position || 1)
+        })
+        return next
+      })
+
+      setActiveId((current) => {
+        if (hydrated.some((resource) => String(resource.id) === String(current))) return current
+        const candidates = prepared
+          ? hydrated.filter((resource) => prepared.has(String(resource.id)))
+          : hydrated
+        return candidates[0]?.id || hydrated[0]?.id || current
+      })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [serverBacked, classId])
 
   useEffect(() => {
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
