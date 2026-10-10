@@ -1,3 +1,5 @@
+import base64
+import json
 from unittest.mock import patch
 
 from django.test import override_settings
@@ -7,6 +9,7 @@ from rest_framework.test import APIClient, APITestCase
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import ClassMembership, Classroom, Resource
 from .models import ClassMemory, LiveComment, LiveParticipantState, TeachingSession
+from .realtime import student_participant_permission
 
 
 class TeachingSessionApiTests(APITestCase):
@@ -300,6 +303,17 @@ class TeachingSessionApiTests(APITestCase):
         self.assertFalse(teacher_access.data["camera_enabled"])
         self.assertTrue(teacher_access.data["token"])
 
+        payload_segment = teacher_access.data["token"].split(".")[1]
+        payload_segment += "=" * (-len(payload_segment) % 4)
+        teacher_grants = json.loads(
+            base64.urlsafe_b64decode(payload_segment.encode()).decode()
+        )["video"]
+        self.assertEqual(
+            teacher_grants["canPublishSources"],
+            ["microphone", "screen_share"],
+        )
+        self.assertNotIn("camera", teacher_grants["canPublishSources"])
+
         student_client = APIClient()
         student_client.force_login(self.student)
         student_access = student_client.get(
@@ -309,6 +323,14 @@ class TeachingSessionApiTests(APITestCase):
         self.assertFalse(student_access.data["can_publish_microphone"])
         self.assertFalse(student_access.data["can_share_screen"])
         self.assertFalse(student_access.data["camera_enabled"])
+        student_payload = student_access.data["token"].split(".")[1]
+        student_payload += "=" * (-len(student_payload) % 4)
+        student_grants = json.loads(
+            base64.urlsafe_b64decode(student_payload.encode()).decode()
+        )["video"]
+        self.assertFalse(student_grants["canPublish"])
+        self.assertNotIn("canPublishSources", student_grants)
+
 
     @override_settings(
         KAKSHYA_MEDIA_PROVIDER="livekit",
@@ -353,6 +375,18 @@ class TeachingSessionApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(student_denied.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_student_provider_permission_is_microphone_only(self):
+        allowed = student_participant_permission(True)
+        denied = student_participant_permission(False)
+
+        self.assertTrue(allowed.can_publish)
+        self.assertTrue(allowed.can_subscribe)
+        self.assertFalse(allowed.can_publish_data)
+        self.assertEqual(list(allowed.can_publish_sources), [2])
+
+        self.assertFalse(denied.can_publish)
+        self.assertEqual(list(denied.can_publish_sources), [])
 
     def test_hand_raise_and_live_comments_are_server_backed(self):
         session_id = self.start_session("online")
