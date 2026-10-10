@@ -21,6 +21,7 @@ export function useLiveClassMedia({
 }) {
   const roomRef = useRef(null)
   const audioElementsRef = useRef(new Map())
+  const initialMicrophoneRef = useRef(Boolean(microphoneInitiallyEnabled))
   const mountedRef = useRef(true)
   const [connectionState, setConnectionState] = useState('idle')
   const [error, setError] = useState('')
@@ -114,7 +115,7 @@ export function useLiveClassMedia({
         refreshParticipantCount()
         setConnectionState('connected')
 
-        if (microphoneInitiallyEnabled && access.canPublishMicrophone) {
+        if (initialMicrophoneRef.current && access.canPublishMicrophone) {
           await room.localParticipant.setMicrophoneEnabled(true, {
             echoCancellation: true,
             noiseSuppression: true,
@@ -159,7 +160,6 @@ export function useLiveClassMedia({
     access?.token,
     access?.identity,
     enabled,
-    microphoneInitiallyEnabled,
     onScreenShareEnded,
     refreshParticipantCount,
   ])
