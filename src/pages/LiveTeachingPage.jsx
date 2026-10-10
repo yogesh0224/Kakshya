@@ -1241,7 +1241,9 @@ function LiveTeachingPage() {
   )
   const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
   const [micOn, setMicOn] = useState(classroomTeaching ? false : (location.state?.microphone ?? true))
-  const [camOn, setCamOn] = useState(classroomTeaching ? false : (location.state?.camera ?? true))
+  const [screenSharing, setScreenSharing] = useState(false)
+  const [mediaAccess, setMediaAccess] = useState(null)
+  const [mediaError, setMediaError] = useState('')
   const [railTab, setRailTab] = useState('participants')
   const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
   const [endOpen, setEndOpen] = useState(false)
@@ -1266,6 +1268,7 @@ function LiveTeachingPage() {
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState([])
   const [questions, setQuestions] = useState([])
+  const [comments, setComments] = useState([])
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
   const [memorySaveState, setMemorySaveState] = useState('saving')
@@ -1273,6 +1276,47 @@ function LiveTeachingPage() {
   const [endError, setEndError] = useState('')
   const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
   const endingRef = useRef(false)
+  const media = useLiveClassMedia({
+    access: mediaAccess,
+    enabled: !classroomTeaching && Boolean(mediaAccess),
+    microphoneInitiallyEnabled: micOn,
+  })
+
+  useEffect(() => {
+    if (classroomTeaching || !serverBacked || !liveSessionId || !serverHydrated) {
+      setMediaAccess(null)
+      return undefined
+    }
+
+    let active = true
+    fetchMediaAccess(liveSessionId).then((result) => {
+      if (!active) return
+      if (!result.ok || !result.access) {
+        setMediaError(result.error || 'Classroom audio is unavailable.')
+        return
+      }
+      setMediaError('')
+      setMediaAccess(result.access)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [classroomTeaching, serverBacked, liveSessionId, serverHydrated])
+
+  useEffect(() => {
+    if (classroomTeaching) return
+    if (media.error) setMediaError(media.error)
+    if (media.connectionState === 'reconnecting') setConnectionState('reconnecting')
+    else if (media.connectionState === 'connected') setConnectionState('stable')
+    else if (media.connectionState === 'error') setConnectionState('degraded')
+  }, [classroomTeaching, media.connectionState, media.error])
+
+  useEffect(() => {
+    if (!screenSharing || media.localScreenTrack) return
+    setScreenSharing(false)
+    if (mode === 'screen') setMode('resource')
+  }, [screenSharing, media.localScreenTrack, mode])
 
   useEffect(() => {
     if (!serverBacked) return undefined
@@ -1558,7 +1602,59 @@ function LiveTeachingPage() {
   }, [lowBandwidthAuto, classroomTeaching])
 
   useEffect(() => {
-    if (!liveSessionId) return () => undefined
+    if (!liveSessionId || classroomTeaching) return undefined
+
+    if (serverBacked) {
+      let active = true
+
+      async function refreshRealtimeState() {
+        const [participantResult, commentResult] = await Promise.all([
+          fetchLiveParticipants(liveSessionId),
+          fetchLiveComments(liveSessionId),
+        ])
+        if (!active) return
+
+        if (participantResult.ok) {
+          const next = participantResult.participants.map((participant) => ({
+            ...participant,
+            initials: String(participant.name || 'Student')
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0])
+              .join('')
+              .toUpperCase(),
+            hand: participant.handRaised,
+          }))
+          setParticipants(next)
+        }
+
+        if (commentResult.ok) {
+          setComments(commentResult.comments)
+          const openQuestions = commentResult.comments
+            .filter((comment) => comment.kind === 'question' && !comment.resolved)
+            .map((comment) => ({
+              id: comment.id,
+              name: comment.authorName,
+              question: comment.body,
+              userId: comment.authorId,
+            }))
+          setQuestions(openQuestions)
+          setAnsweredCount(
+            commentResult.comments.filter(
+              (comment) => comment.kind === 'question' && comment.resolved,
+            ).length,
+          )
+        }
+      }
+
+      refreshRealtimeState()
+      const timer = window.setInterval(refreshRealtimeState, 2000)
+      return () => {
+        active = false
+        window.clearInterval(timer)
+      }
+    }
 
     function syncRoom(state) {
       if (state?.liveSessionId !== liveSessionId) return
@@ -1573,28 +1669,35 @@ function LiveTeachingPage() {
           id: signal.id,
           name: signal.name || 'Student',
           initials: signal.initials || 'ST',
+          role: 'student',
+          speakingAllowed: false,
           status: 'online',
           hand: Boolean(signal.handRaised),
         }))
 
-      setParticipants((current) =>
-        JSON.stringify(signals) === JSON.stringify(current) ? current : signals,
-      )
+      setParticipants(signals)
 
       if (Array.isArray(state?.questions)) {
-        const openLive = state.questions
-          .filter((question) => !question.answered)
-          .map((question) => ({
-            id: question.id,
-            name: question.name || 'Student',
-            question: question.text,
-            time: question.time || 'just now',
-            userId: question.userId,
-          }))
-        setQuestions((current) =>
-          JSON.stringify(openLive) === JSON.stringify(current) ? current : openLive,
+        const allComments = state.questions.map((question) => ({
+          id: question.id,
+          kind: 'question',
+          body: question.text,
+          authorId: question.userId,
+          authorName: question.name || 'Student',
+          resolved: Boolean(question.answered),
+        }))
+        setComments(allComments)
+        setQuestions(
+          allComments
+            .filter((question) => !question.resolved)
+            .map((question) => ({
+              id: question.id,
+              name: question.authorName,
+              question: question.body,
+              userId: question.authorId,
+            })),
         )
-        setAnsweredCount(state.questions.filter((question) => question.answered).length)
+        setAnsweredCount(allComments.filter((question) => question.resolved).length)
       }
     }
 
@@ -1606,7 +1709,7 @@ function LiveTeachingPage() {
       unsubscribe()
       window.clearInterval(timer)
     }
-  }, [item.id, liveSessionId])
+  }, [item.id, liveSessionId, serverBacked, classroomTeaching])
 
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
@@ -2043,32 +2146,91 @@ function LiveTeachingPage() {
     })
   }
 
-  function lowerHand(participantId) {
+  async function changeStudentSpeaking(participantId, allowed) {
+    if (!serverBacked) {
+      setParticipants((current) =>
+        current.map((participant) =>
+          participant.id === participantId
+            ? { ...participant, speakingAllowed: allowed, hand: false }
+            : participant,
+        ),
+      )
+      return
+    }
+
+    const result = await setLiveParticipantSpeaking(liveSessionId, participantId, allowed)
+    if (!result.ok) {
+      setMediaError(result.error || 'Could not change student microphone permission.')
+      return
+    }
+
     setParticipants((current) =>
       current.map((participant) =>
-        participant.id === participantId ? { ...participant, hand: false } : participant,
+        participant.id === participantId
+          ? {
+              ...participant,
+              ...result.participant,
+              hand: Boolean(result.participant?.handRaised),
+            }
+          : participant,
       ),
     )
-    const room = getLiveRoomState?.(item.id)
-    if (room?.participantSignals?.[participantId]) {
-      publishLiveRoomState(item.id, {
-        liveSessionId,
-        participantSignals: {
-          ...room.participantSignals,
-          [participantId]: {
-            ...room.participantSignals[participantId],
-            handRaised: false,
-          },
-        },
-      })
-    }
   }
 
-  function answerQuestion(questionId) {
+  async function answerQuestion(questionId) {
+    if (serverBacked) {
+      const result = await resolveLiveComment(liveSessionId, questionId, true)
+      if (!result.ok) return
+      setComments((current) =>
+        current.map((comment) =>
+          comment.id === questionId ? { ...comment, resolved: true } : comment,
+        ),
+      )
+      setQuestions((current) => current.filter((item) => item.id !== questionId))
+      setAnsweredCount((count) => count + 1)
+      return
+    }
+
     const question = questions.find((item) => item.id === questionId)
     setQuestions((current) => current.filter((item) => item.id !== questionId))
     setAnsweredCount((count) => count + 1)
     if (question?.userId) resolveLiveQuestion(item.id, questionId, liveSessionId)
+  }
+
+  async function toggleTeacherMicrophone() {
+    if (!serverBacked) {
+      setMicOn((value) => !value)
+      return
+    }
+
+    const next = !micOn
+    const result = await media.setMicrophoneEnabled(next)
+    if (!result.ok) {
+      setMediaError(result.error || 'Could not change microphone state.')
+      return
+    }
+    setMediaError('')
+    setMicOn(next)
+  }
+
+  async function toggleScreenShare() {
+    if (!serverBacked) {
+      const next = !screenSharing
+      setScreenSharing(next)
+      setMode(next ? 'screen' : 'resource')
+      return
+    }
+
+    const next = !screenSharing
+    const result = await media.setScreenShareEnabled(next)
+    if (!result.ok) {
+      setMediaError(result.error || 'Could not change screen sharing.')
+      return
+    }
+
+    setMediaError('')
+    setScreenSharing(next)
+    setMode(next ? 'screen' : 'resource')
   }
 
   async function endSession() {
@@ -2390,6 +2552,12 @@ function LiveTeachingPage() {
             onFitView={fitPresentationView}
           />
 
+          {mediaError ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
+              {mediaError}
+            </div>
+          ) : null}
+
           {connectionState !== 'stable' ? (
             <div
               role="status"
@@ -2415,7 +2583,12 @@ function LiveTeachingPage() {
                   overlay={stageAnnotationLayer}
                 />
               ) : mode === 'screen' ? (
-                <ScreenShareStage />
+                <LiveScreenShare
+                  track={media.localScreenTrack}
+                  title="Your shared screen"
+                  emptyTitle="Starting screen share…"
+                  emptyDetail="Choose a screen, window, or browser tab in the browser picker."
+                />
               ) : activeResource?.kind === 'slides' ? (
                 <SlidesStage
                   resource={activeResource}
@@ -2471,9 +2644,9 @@ function LiveTeachingPage() {
             tab={railTab}
             setTab={setRailTab}
             participants={participants}
-            questions={questions}
+            comments={comments}
             answeredCount={answeredCount}
-            onLowerHand={lowerHand}
+            onSpeaking={changeStudentSpeaking}
             onAnswerQuestion={answerQuestion}
           />
         ) : null}
@@ -2482,11 +2655,12 @@ function LiveTeachingPage() {
 
       <ControlDock
         micOn={micOn}
-        camOn={camOn}
+        screenSharing={screenSharing}
         mode={mode}
         communicationEnabled={!classroomTeaching}
-        onMic={() => setMicOn((value) => !value)}
-        onCam={() => setCamOn((value) => !value)}
+        mediaReady={!serverBacked || media.connectionState === 'connected'}
+        onMic={toggleTeacherMicrophone}
+        onScreen={toggleScreenShare}
         onPresent={() => setMode('resource')}
         onWhiteboard={() => openWhiteboard()}
       />
