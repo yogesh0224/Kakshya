@@ -19,6 +19,7 @@ import { getAuthSession } from '../lib/localAuth'
 import { recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
+import { getMediaStatus } from '../lib/realtimeClassApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
@@ -133,7 +134,6 @@ function StartSummary({
   teachingMode,
   providerReady,
   microphone,
-  camera,
   selectedCount,
   excludedCount,
   phase,
@@ -273,9 +273,44 @@ function LivePreflightPage() {
   const [teachingMode, setTeachingMode] = useState(() =>
     normalizeTeachingMode(latestSession?.teachingMode || 'classroom'),
   )
-  const [providerReady, setProviderReady] = useState(providerInitiallyReady)
+  const [providerReady, setProviderReady] = useState(item.serverBacked ? false : providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
-  const [camera, setCamera] = useState(liveDefaults.cameraOn)
+  const [microphoneTest, setMicrophoneTest] = useState('')
+  const [mediaStatusLoading, setMediaStatusLoading] = useState(false)
+  useEffect(() => {
+    if (!item.serverBacked) return undefined
+    let active = true
+    getMediaStatus()
+      .then((result) => { if (active) setProviderReady(Boolean(result.available)) })
+      .catch(() => { if (active) setProviderReady(false) })
+    return () => { active = false }
+  }, [item.serverBacked])
+
+  async function checkMediaProvider() {
+    setMediaStatusLoading(true)
+    try {
+      const response = await getMediaStatus()
+      setProviderReady(Boolean(response.available))
+      if (!response.available) setStartError('LiveKit is not configured on Django. Add LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET to the backend environment.')
+    } finally {
+      setMediaStatusLoading(false)
+    }
+  }
+
+  async function testMicrophone() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMicrophoneTest('Microphone testing requires localhost or HTTPS.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      stream.getTracks().forEach((track) => track.stop())
+      setMicrophoneTest('Microphone permission granted. Your mic will connect after the class starts.')
+    } catch {
+      setMicrophoneTest('Microphone permission denied or no microphone detected. Check your browser settings.')
+    }
+  }
+
   const resourceIdsKey = resources.map((resource) => resource.id).join('|')
 
   const [selectedResources, setSelectedResources] = useState(() => {
@@ -378,7 +413,6 @@ function LivePreflightPage() {
       state: {
         teachingMode,
         microphone: teachingMode === 'classroom' ? false : microphone,
-        camera: teachingMode === 'classroom' ? false : camera,
         resources: selectedResources,
         liveSessionId: teachingSession.access.activeSession?.id || '',
         serverBacked: Boolean(serverSession),
@@ -465,7 +499,7 @@ function LivePreflightPage() {
             ) : (
               <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
                 <div className="border-b border-line pb-2.5">
-                  <h2 className="ui-panel-title text-ink">Audio & video</h2>
+                  <h2 className="ui-panel-title text-ink">Audio & screen sharing</h2>
                 </div>
 
                 {!providerReady ? (
@@ -479,10 +513,11 @@ function LivePreflightPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setProviderReady(true)}
+                      onClick={checkMediaProvider}
+                      disabled={mediaStatusLoading}
                       className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
                     >
-                      Connect
+                      {mediaStatusLoading ? 'Checking…' : 'Check connection'}
                     </button>
                   </div>
                 ) : null}
@@ -495,14 +530,12 @@ function LivePreflightPage() {
                     enabled={microphone}
                     onToggle={() => setMicrophone((value) => !value)}
                   />
-                  <ToggleRow
-                    icon={Video}
-                    title="Camera"
-                    detail={camera ? 'On' : 'Optional'}
-                    enabled={camera}
-                    optional
-                    onToggle={() => setCamera((value) => !value)}
-                  />
+                  <div className="py-3">
+                    <button type="button" onClick={testMicrophone} className="ui-control ui-control-sm ui-button focus-ring border border-line bg-white text-brand">
+                      Test microphone permission
+                    </button>
+                    {microphoneTest ? <p role="status" className="mt-2 text-[12px] text-muted">{microphoneTest}</p> : null}
+                  </div>
                 </div>
               </section>
             )}
@@ -551,8 +584,7 @@ function LivePreflightPage() {
             teachingMode={teachingMode}
             providerReady={providerReady}
             microphone={microphone}
-            camera={camera}
-            selectedCount={selectedResources.length}
+              selectedCount={selectedResources.length}
             excludedCount={selectedMemoryExcludedCount}
             phase={phase}
             onEnter={enterClass}
