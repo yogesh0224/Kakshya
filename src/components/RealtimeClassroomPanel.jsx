@@ -20,6 +20,7 @@ export default function RealtimeClassroomPanel({
   const audioRef = useRef(null)
   const [retry, setRetry] = useState(0)
   const [connection, setConnection] = useState('connecting')
+  const [quality, setQuality] = useState('unknown')
   const [error, setError] = useState('')
   const [micOn, setMicOn] = useState(false)
   const [screenOn, setScreenOn] = useState(false)
@@ -103,7 +104,7 @@ export default function RealtimeClassroomPanel({
     const audioElements = new Map()
 
     function attachRemote(track) {
-      if (track.kind === Track.Kind.Audio && audioRef.current) {
+      if (track.kind === Track.Kind.Audio && audioRef.current && !audioElements.has(track.sid)) {
         const element = track.attach()
         element.autoplay = true
         element.playsInline = true
@@ -150,6 +151,9 @@ export default function RealtimeClassroomPanel({
         })
         room.on(RoomEvent.Reconnecting, () => setConnection('reconnecting'))
         room.on(RoomEvent.Reconnected, () => setConnection('connected'))
+        room.on(RoomEvent.ConnectionQualityChanged, (nextQuality, participant) => {
+          if (participant?.isLocal) setQuality(nextQuality)
+        })
         room.on(RoomEvent.Disconnected, () => {
           setConnection('disconnected')
           setMicOn(false)
@@ -289,7 +293,7 @@ export default function RealtimeClassroomPanel({
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5 text-[12px] font-semibold">
           {connection === 'connected' ? <Wifi size={15} className="text-[#6CE9A6]" /> : <WifiOff size={15} className="text-[#FDA29B]" />}
-          Live audio · {connection}
+          Live audio · {connection}{connection === 'connected' && quality !== 'unknown' ? ' · ' + quality : ''}
         </span>
         <button type="button" aria-label="Reconnect media" onClick={() => setRetry((v) => v + 1)} className="rounded p-1 hover:bg-white/10">
           <RefreshCw size={15} />
