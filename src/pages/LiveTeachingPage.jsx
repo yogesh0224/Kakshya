@@ -50,6 +50,7 @@ import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import RealtimeClassroomPanel from '../components/RealtimeClassroomPanel'
 import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
@@ -1067,15 +1068,7 @@ function ControlDock({
             >
               <Mic size={17} strokeWidth={1.9} />
             </button>
-            <button
-              type="button"
-              onClick={onCam}
-              aria-pressed={camOn}
-              aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-            >
-              <Video size={17} strokeWidth={1.9} />
-            </button>
+
             <span className="mx-1 h-7 w-px bg-white/10" />
           </>
         ) : null}
@@ -2428,15 +2421,25 @@ function LiveTeachingPage() {
         </main>
 
         {!classroomTeaching ? (
-          <ParticipantRail
-            tab={railTab}
-            setTab={setRailTab}
-            participants={participants}
-            questions={questions}
-            answeredCount={answeredCount}
-            onLowerHand={lowerHand}
-            onAnswerQuestion={answerQuestion}
-          />
+          serverBacked && liveSessionId ? (
+            <aside className="min-h-0 overflow-y-auto border-l border-white/10 bg-[#0B1220] p-2">
+              <RealtimeClassroomPanel
+                sessionId={liveSessionId}
+                isTeacher
+                initialMicrophone={Boolean(location.state?.microphone ?? true)}
+              />
+            </aside>
+          ) : (
+            <ParticipantRail
+              tab={railTab}
+              setTab={setRailTab}
+              participants={participants}
+              questions={questions}
+              answeredCount={answeredCount}
+              onLowerHand={lowerHand}
+              onAnswerQuestion={answerQuestion}
+            />
+          )
         ) : null}
         </div>
       </div>
@@ -2445,7 +2448,7 @@ function LiveTeachingPage() {
         micOn={micOn}
         camOn={camOn}
         mode={mode}
-        communicationEnabled={!classroomTeaching}
+        communicationEnabled={false}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
