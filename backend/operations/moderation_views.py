@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from classrooms.models import Classroom
 from teaching.models import TeachingSession
+from teaching.media_service import close_media_room
 
 from .services import record_admin_action
 from .views import admin_class_queryset, serialize_admin_class
@@ -45,6 +46,12 @@ class AdminClassModerationView(APIView):
 
         if next_status != Classroom.OperationalStatus.ACTIVE:
             now = timezone.now()
+            live_sessions = list(
+                TeachingSession.objects.filter(
+                    classroom=classroom,
+                    status=TeachingSession.Status.ACTIVE,
+                )
+            )
             terminated_sessions = TeachingSession.objects.filter(
                 classroom=classroom,
                 status=TeachingSession.Status.ACTIVE,
@@ -52,6 +59,8 @@ class AdminClassModerationView(APIView):
                 status=TeachingSession.Status.ENDED,
                 ended_at=now,
             )
+            for live_session in live_sessions:
+                transaction.on_commit(lambda session=live_session: close_media_room(session))
 
         classroom.operational_status = next_status
         classroom.moderation_reason = reason or classroom.moderation_reason
