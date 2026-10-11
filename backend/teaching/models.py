@@ -174,3 +174,6 @@ class ClassMemory(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+# Keep realtime models registered in the teaching app for migrations.
+from .realtime_models import LiveComment, LiveParticipant  # noqa: E402,F401
