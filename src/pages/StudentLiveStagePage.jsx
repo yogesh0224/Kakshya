@@ -11,6 +11,8 @@ import {
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getStudentClass } from '../data/studentExperience'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import RealtimeClassroomPanel from '../components/RealtimeClassroomPanel'
+import LiveScreenShare from '../components/LiveScreenShare'
 import { PresentationWorkspace, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getAuthSession } from '../lib/localAuth'
 import {
@@ -220,6 +222,8 @@ function StudentLiveStagePage() {
   const [micOn, setMicOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.microphone ?? true))
   const [camOn, setCamOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.camera ?? false))
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+  const [remoteScreen, setRemoteScreen] = useState(null)
+  const [showDiscussion, setShowDiscussion] = useState(false)
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -452,6 +456,11 @@ function StudentLiveStagePage() {
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
               className="live-stage-swap relative flex min-h-full items-start justify-center p-2 sm:p-3"
             >
+              {remoteScreen && item.serverBacked ? (
+                <div className="absolute inset-0 z-20">
+                  <LiveScreenShare track={remoteScreen} />
+                </div>
+              ) : null}
               {mode === 'whiteboard' ? (
                 <WhiteboardFollowStage
                   name={roomState?.board?.name || 'Whiteboard'}
@@ -495,7 +504,28 @@ function StudentLiveStagePage() {
         </div>
       </main>
 
-      {!classroom ? (
+      {!classroom && item.serverBacked && liveSessionId ? (
+        <>
+          <button
+            type="button"
+            onClick={() => setShowDiscussion((value) => !value)}
+            className="fixed bottom-4 right-4 z-40 rounded-[10px] bg-[#155EEF] px-4 py-2.5 text-[12px] font-semibold text-white shadow-xl"
+          >
+            {showDiscussion ? 'Hide discussion' : 'Audio · Comments · Hands'}
+          </button>
+          <div className={showDiscussion
+            ? 'fixed right-3 top-[70px] z-40 max-h-[calc(100vh-145px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto rounded-xl shadow-xl'
+            : 'fixed right-3 top-[70px] z-40 hidden'}>
+            <RealtimeClassroomPanel
+              sessionId={liveSessionId}
+              isTeacher={false}
+              onRemoteScreenChange={setRemoteScreen}
+            />
+          </div>
+        </>
+      ) : null}
+
+      {!classroom && !item.serverBacked ? (
               <div className="live-dock-enter fixed inset-x-0 bottom-3 z-30 flex justify-center px-3">
                 <div className="flex items-center gap-1 rounded-[13px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_14px_42px_rgba(0,0,0,0.32)] backdrop-blur">
                   <button
@@ -533,15 +563,7 @@ function StudentLiveStagePage() {
                   >
                     <Mic size={16} strokeWidth={1.9} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setCamOn((value) => !value)}
-                    aria-pressed={camOn}
-                    className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-                    aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
-                  >
-                    <Video size={16} strokeWidth={1.9} />
-                  </button>
+
                 </div>
               </div>
         
@@ -549,7 +571,7 @@ function StudentLiveStagePage() {
 
 
       <QuestionSheet
-        open={!classroom && questionsOpen}
+        open={!classroom && !item.serverBacked && questionsOpen}
         questions={questions}
         questionText={questionText}
         setQuestionText={setQuestionText}
