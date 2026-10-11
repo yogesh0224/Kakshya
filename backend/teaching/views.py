@@ -362,6 +362,9 @@ class EndTeachingSessionView(APIView):
         except DjangoValidationError as exc:
             return validation_error_response(exc)
 
+        from .media_service import close_media_room
+        close_media_room(session)
+
         return Response(
             ClassMemorySerializer(memory).data,
             status=status.HTTP_201_CREATED,
