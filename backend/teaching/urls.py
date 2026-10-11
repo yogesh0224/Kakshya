@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .realtime_views import MediaTokenView, LiveCommunicationView
+from .realtime_views import MediaTokenView, MediaStatusView, LiveCommunicationView
 
 from .views import (
     ActiveTeachingSessionView,
@@ -16,6 +16,7 @@ from .views import (
 
 
 urlpatterns = [
+    path("teaching/media/status/", MediaStatusView.as_view(), name="teaching-media-status"),
     path("teaching-sessions/<uuid:session_id>/media-token/", MediaTokenView.as_view(), name="teaching-media-token"),
     path("teaching-sessions/<uuid:session_id>/communication/", LiveCommunicationView.as_view(), name="teaching-live-communication"),
     path(
