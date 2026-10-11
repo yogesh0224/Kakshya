@@ -30,6 +30,40 @@ export default function RealtimeClassroomPanel({
   const [body, setBody] = useState('')
   const [kind, setKind] = useState('question')
   const [soundBlocked, setSoundBlocked] = useState(false)
+  const [microphones, setMicrophones] = useState([])
+  const [speakers, setSpeakers] = useState([])
+  const [microphoneId, setMicrophoneId] = useState('')
+  const [speakerId, setSpeakerId] = useState('')
+
+  async function refreshDevices() {
+    if (!navigator.mediaDevices?.enumerateDevices) return
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      setMicrophones(devices.filter((device) => device.kind === 'audioinput'))
+      setSpeakers(devices.filter((device) => device.kind === 'audiooutput'))
+    } catch {
+      // Device enumeration is not available on every browser.
+    }
+  }
+
+  useEffect(() => {
+    refreshDevices()
+    navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices)
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices)
+  }, [])
+
+  async function switchDevice(kind, value) {
+    const room = roomRef.current
+    if (!room || !value) return
+    setError('')
+    try {
+      await room.switchActiveDevice(kind, value)
+      if (kind === 'audioinput') setMicrophoneId(value)
+      if (kind === 'audiooutput') setSpeakerId(value)
+    } catch (err) {
+      setError('Could not change device: ' + message(err))
+    }
+  }
 
   const refresh = useCallback(async () => {
     if (!sessionId) return
@@ -131,6 +165,7 @@ export default function RealtimeClassroomPanel({
           }
         }
         setConnection('connected')
+        refreshDevices()
         if (isTeacher && initialMicrophone) {
           try {
             await room.localParticipant.setMicrophoneEnabled(true, {
@@ -138,7 +173,7 @@ export default function RealtimeClassroomPanel({
               noiseSuppression: true,
               autoGainControl: true,
             })
-            if (!cancelled) setMicOn(true)
+            if (!cancelled) { setMicOn(true); refreshDevices() }
           } catch (err) {
             if (!cancelled) setError('Microphone permission denied: ' + message(err))
           }
@@ -203,6 +238,7 @@ export default function RealtimeClassroomPanel({
         echoCancellation: true, noiseSuppression: true, autoGainControl: true,
       })
       setMicOn(room.localParticipant.isMicrophoneEnabled)
+      refreshDevices()
     } catch (err) {
       setError('Microphone unavailable: ' + message(err))
     } finally {
@@ -299,6 +335,43 @@ export default function RealtimeClassroomPanel({
             <Hand size={15} /> {self?.hand_raised ? 'Lower hand' : 'Raise hand'}
           </button>
         )}
+      </div>
+
+      <div className="grid gap-2">
+        <label className="text-[11px] text-[#D0D5DD]">
+          Microphone input
+          <select
+            aria-label="Microphone device" value={microphoneId}
+            onChange={(event) => switchDevice('audioinput', event.target.value)}
+            disabled={connection !== 'connected'}
+            className="mt-1 block w-full rounded bg-white/10 px-2 py-1.5 text-[11px] text-white disabled:opacity-50"
+          >
+            <option value="" className="text-black">System default</option>
+            {microphones.map((device, index) => (
+              <option key={device.deviceId || index} value={device.deviceId} className="text-black">
+                {device.label || 'Microphone ' + (index + 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {speakers.length > 0 ? (
+          <label className="text-[11px] text-[#D0D5DD]">
+            Speaker output (browser support varies)
+            <select
+              aria-label="Speaker device" value={speakerId}
+              onChange={(event) => switchDevice('audiooutput', event.target.value)}
+              disabled={connection !== 'connected'}
+              className="mt-1 block w-full rounded bg-white/10 px-2 py-1.5 text-[11px] text-white disabled:opacity-50"
+            >
+              <option value="" className="text-black">System default</option>
+              {speakers.map((device, index) => (
+                <option key={device.deviceId || index} value={device.deviceId} className="text-black">
+                  {device.label || 'Speaker ' + (index + 1)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
 
       <div>
