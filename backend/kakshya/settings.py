@@ -159,4 +159,5 @@ REST_FRAMEWORK = {
 REST_FRAMEWORK.setdefault("DEFAULT_THROTTLE_RATES", {}).update({
     "media_join": "30/min",
     "live_communication": "120/min",
+    "live_communication_write": "20/min",
 })
