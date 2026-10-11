@@ -55,7 +55,7 @@ def issue_media_token(session, user, *, is_teacher, may_speak):
         .with_identity(participant_identity(user))
         .with_name(user.display_name or user.username)
         .with_grants(grants)
-        .with_ttl(timedelta(minutes=10))
+        .with_ttl(timedelta(seconds=90))
         .to_jwt()
     )
 
