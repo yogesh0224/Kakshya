@@ -109,6 +109,11 @@ export default function RealtimeClassroomPanel({
         room.on(RoomEvent.TrackSubscribed, attachRemote)
         room.on(RoomEvent.TrackUnsubscribed, detachRemote)
         room.on(RoomEvent.LocalTrackUnpublished, () => setScreenOn(room.localParticipant.isScreenShareEnabled))
+        room.on(RoomEvent.ParticipantPermissionsChanged, () => {
+          if (!room.localParticipant.permissions?.canPublish) {
+            setMicOn(false)
+          }
+        })
         room.on(RoomEvent.Reconnecting, () => setConnection('reconnecting'))
         room.on(RoomEvent.Reconnected, () => setConnection('connected'))
         room.on(RoomEvent.Disconnected, () => {
@@ -159,6 +164,14 @@ export default function RealtimeClassroomPanel({
       room?.disconnect()
     }
   }, [sessionId, isTeacher, initialMicrophone, retry, onRemoteScreenChange])
+
+  useEffect(() => {
+    if (isTeacher || !self || self.can_speak || !micOn) return
+    const room = roomRef.current
+    if (!room) return
+    room.localParticipant.setMicrophoneEnabled(false).catch(() => undefined)
+    setMicOn(false)
+  }, [isTeacher, self?.can_speak, micOn])
 
   async function mutate(payload) {
     setBusy(true)
