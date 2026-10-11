@@ -15,6 +15,7 @@ export default function RealtimeClassroomPanel({
   isTeacher = false,
   initialMicrophone = false,
   onRemoteScreenChange,
+  onParticipantCount,
 }) {
   const roomRef = useRef(null)
   const audioRef = useRef(null)
@@ -83,6 +84,7 @@ export default function RealtimeClassroomPanel({
         const data = await getClassConversation(sessionId)
         if (!alive) return
         setParticipants(data.participants || [])
+        onParticipantCount?.((data.participants || []).filter((p) => p.online).length)
         setComments(data.comments || [])
         setSelf(data.self || null)
       } catch (err) {
@@ -95,7 +97,7 @@ export default function RealtimeClassroomPanel({
       alive = false
       window.clearInterval(timer)
     }
-  }, [sessionId])
+  }, [sessionId, onParticipantCount])
 
   useEffect(() => {
     if (!sessionId) return undefined
