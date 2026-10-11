@@ -157,7 +157,10 @@ class LiveCommunicationView(APIView):
             return Response(serialize_comment(comment))
 
         if action == "speak":
-            user_id = request.data.get("user_id")
+            try:
+                user_id = UUID(str(request.data.get("user_id", "")))
+            except (ValueError, TypeError, AttributeError):
+                return Response({"detail": "Invalid user ID."}, status=400)
             presence = get_object_or_404(LiveParticipant.objects.select_related("user"), session=session, user_id=user_id)
             if active_teacher_membership(presence.user, session.classroom):
                 return Response({"detail": "Teacher media permissions cannot be changed here."}, status=400)
