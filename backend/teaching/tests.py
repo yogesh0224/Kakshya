@@ -1,9 +1,12 @@
+from unittest.mock import patch
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import ClassMembership, Classroom, Resource
 from .models import ClassMemory, TeachingSession
+from .realtime_models import LiveComment, LiveParticipant
 
 
 class TeachingSessionApiTests(APITestCase):
@@ -276,3 +279,118 @@ class TeachingSessionApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(denied_state.status_code, status.HTTP_403_FORBIDDEN)
+
+    def start_online_session(self):
+        response = self.client.post(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/",
+            {"mode": "online"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        return response.data["id"]
+
+    def test_student_can_comment_and_raise_hand_but_not_grant_microphones(self):
+        session_id = self.start_online_session()
+        student_client = APIClient()
+        student_client.force_login(self.student)
+
+        joined = student_client.get(f"/api/teaching-sessions/{session_id}/communication/")
+        self.assertEqual(joined.status_code, 200)
+        self.assertEqual(joined.data["self"]["can_speak"], False)
+        self.assertEqual(joined.data["self"]["is_teacher"], False)
+
+        comment = student_client.post(
+            f"/api/teaching-sessions/{session_id}/communication/",
+            {"action": "comment", "kind": "question", "body": "Can we revisit slide three?"},
+            format="json",
+        )
+        self.assertEqual(comment.status_code, 201)
+        self.assertEqual(LiveComment.objects.count(), 1)
+
+        hand = student_client.post(
+            f"/api/teaching-sessions/{session_id}/communication/",
+            {"action": "hand", "raised": True}, format="json",
+        )
+        self.assertEqual(hand.status_code, 200)
+        self.assertTrue(hand.data["hand_raised"])
+
+        denied = student_client.post(
+            f"/api/teaching-sessions/{session_id}/communication/",
+            {"action": "speak", "user_id": str(self.student.pk), "allowed": True},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 403)
+        self.assertFalse(LiveParticipant.objects.get(session_id=session_id, user=self.student).can_speak)
+
+        teacher_state = self.client.get(f"/api/teaching-sessions/{session_id}/communication/")
+        self.assertEqual(teacher_state.status_code, 200)
+        self.assertEqual(len(teacher_state.data["comments"]), 1)
+        self.assertTrue(teacher_state.data["participants"][0]["hand_raised"])
+
+        answered = self.client.post(
+            f"/api/teaching-sessions/{session_id}/communication/",
+            {"action": "answer", "comment_id": comment.data["id"]}, format="json",
+        )
+        self.assertEqual(answered.status_code, 200)
+        self.assertIsNotNone(answered.data["answered_at"])
+
+    def test_live_communication_rejects_anonymous_outsiders_and_ended_sessions(self):
+        session_id = self.start_online_session()
+        outsider = User.objects.create_user(
+            username="outsider",
+            password="Correct-Horse-71!",
+            email="outsider@example.com",
+        )
+        other = APIClient()
+        other.force_login(outsider)
+        response = other.get(f"/api/teaching-sessions/{session_id}/communication/")
+        self.assertEqual(response.status_code, 403)
+
+        self.client.post(f"/api/teaching-sessions/{session_id}/end/", {"title": "Done"}, format="json")
+        student = APIClient()
+        student.force_login(self.student)
+        closed = student.post(
+            f"/api/teaching-sessions/{session_id}/media-token/", {}, format="json",
+        )
+        self.assertEqual(closed.status_code, 409)
+
+    def test_livekit_token_never_allows_student_camera_or_screen(self):
+        session_id = self.start_online_session()
+        student = APIClient()
+        student.force_login(self.student)
+        with patch.dict("os.environ", {
+            "LIVEKIT_URL": "wss://demo.livekit.cloud",
+            "LIVEKIT_API_KEY": "apikey",
+            "LIVEKIT_API_SECRET": "secret-key-at-least-32-characters-long",
+        }):
+            denied = student.post(
+                f"/api/teaching-sessions/{session_id}/media-token/", {}, format="json",
+            )
+            self.assertEqual(denied.status_code, 200)
+            from livekit import api
+
+            claims = api.TokenVerifier("apikey", "secret-key-at-least-32-characters-long").verify(denied.data["token"])
+            self.assertTrue(claims.video.can_subscribe)
+            self.assertFalse(claims.video.can_publish)
+
+            teacher = self.client.post(
+                f"/api/teaching-sessions/{session_id}/media-token/", {}, format="json",
+            )
+            self.assertEqual(teacher.status_code, 200)
+            teacher_claims = api.TokenVerifier("apikey", "secret-key-at-least-32-characters-long").verify(teacher.data["token"])
+            self.assertEqual(set(teacher_claims.video.can_publish_sources), {"microphone", "screen_share"})
+
+            with patch("teaching.realtime_views.change_participant_permission") as apply:
+                grant = self.client.post(
+                    f"/api/teaching-sessions/{session_id}/communication/",
+                    {"action": "speak", "user_id": str(self.student.pk), "allowed": True},
+                    format="json",
+                )
+                self.assertEqual(grant.status_code, 200)
+                apply.assert_called_once()
+            student_retry = student.post(
+                f"/api/teaching-sessions/{session_id}/media-token/", {}, format="json",
+            )
+            granted_claims = api.TokenVerifier("apikey", "secret-key-at-least-32-characters-long").verify(student_retry.data["token"])
+            self.assertEqual(granted_claims.video.can_publish_sources, ["microphone"])
+
