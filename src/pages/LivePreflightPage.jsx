@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Copy,
@@ -275,6 +275,8 @@ function LivePreflightPage() {
   )
   const [providerReady, setProviderReady] = useState(item.serverBacked ? false : providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
+  const microphoneTestCleanup = useRef(null)
+  const [micLevel, setMicLevel] = useState(0)
   const [microphoneTest, setMicrophoneTest] = useState('')
   const [mediaStatusLoading, setMediaStatusLoading] = useState(false)
   useEffect(() => {
@@ -297,15 +299,59 @@ function LivePreflightPage() {
     }
   }
 
+  useEffect(() => () => microphoneTestCleanup.current?.(), [])
+
   async function testMicrophone() {
     if (!navigator.mediaDevices?.getUserMedia) {
       setMicrophoneTest('Microphone testing requires localhost or HTTPS.')
       return
     }
+    microphoneTestCleanup.current?.()
+    setMicLevel(0)
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
-      stream.getTracks().forEach((track) => track.stop())
-      setMicrophoneTest('Microphone permission granted. Your mic will connect after the class starts.')
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext
+      if (!AudioContextClass) {
+        stream.getTracks().forEach((track) => track.stop())
+        setMicrophoneTest('Microphone permission granted. Audio level meter is unavailable in this browser.')
+        return
+      }
+      const context = new AudioContextClass()
+      const source = context.createMediaStreamSource(stream)
+      const analyser = context.createAnalyser()
+      analyser.fftSize = 256
+      source.connect(analyser)
+      const samples = new Uint8Array(analyser.fftSize)
+      let frame = null
+      let timer = null
+      let stopped = false
+      const cleanup = () => {
+        if (stopped) return
+        stopped = true
+        if (frame !== null) window.cancelAnimationFrame(frame)
+        if (timer !== null) window.clearTimeout(timer)
+        stream.getTracks().forEach((track) => track.stop())
+        context.close().catch(() => undefined)
+        setMicLevel(0)
+      }
+      microphoneTestCleanup.current = cleanup
+      const measure = () => {
+        analyser.getByteTimeDomainData(samples)
+        let energy = 0
+        for (const value of samples) {
+          const sample = (value - 128) / 128
+          energy += sample * sample
+        }
+        const volume = Math.sqrt(energy / samples.length)
+        setMicLevel(Math.min(Math.round(volume * 320), 100))
+        frame = window.requestAnimationFrame(measure)
+      }
+      measure()
+      setMicrophoneTest('Speak normally. The input meter will run for five seconds.')
+      timer = window.setTimeout(() => {
+        cleanup()
+        setMicrophoneTest('Microphone test finished. Enable the mic when the class starts.')
+      }, 5000)
     } catch {
       setMicrophoneTest('Microphone permission denied or no microphone detected. Check your browser settings.')
     }
@@ -535,6 +581,10 @@ function LivePreflightPage() {
                       Test microphone permission
                     </button>
                     {microphoneTest ? <p role="status" className="mt-2 text-[12px] text-muted">{microphoneTest}</p> : null}
+                    <div aria-label="Microphone input level" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={micLevel}
+                      className="mt-2 h-2 overflow-hidden rounded-full bg-[#E4E7EC]">
+                      <div className="h-full rounded-full bg-brand transition-[width] duration-75" style={{ width: micLevel + '%' }} />
+                    </div>
                   </div>
                 </div>
               </section>
