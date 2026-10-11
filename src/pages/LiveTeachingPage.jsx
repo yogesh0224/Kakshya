@@ -1219,6 +1219,7 @@ function LiveTeachingPage() {
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState([])
+  const [liveParticipantCount, setLiveParticipantCount] = useState(0)
   const [questions, setQuestions] = useState([])
   const [answeredCount, setAnsweredCount] = useState(0)
   const [connectionState, setConnectionState] = useState('stable')
@@ -2281,7 +2282,7 @@ function LiveTeachingPage() {
         <LiveTopBar
           item={item}
           elapsed={elapsed}
-          participantCount={participants.length}
+          participantCount={serverBacked && !classroomTeaching ? liveParticipantCount : participants.length}
           totalStudents={item.students}
           connectionState={connectionState}
           teachingMode={teachingMode}
@@ -2426,6 +2427,7 @@ function LiveTeachingPage() {
               <RealtimeClassroomPanel
                 sessionId={liveSessionId}
                 isTeacher
+                onParticipantCount={setLiveParticipantCount}
                 initialMicrophone={Boolean(location.state?.microphone ?? true)}
               />
             </aside>
