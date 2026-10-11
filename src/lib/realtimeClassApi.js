@@ -17,6 +17,12 @@ async function liveRequest(sessionId, suffix, options = {}) {
   return payload
 }
 
+export async function getMediaStatus() {
+  const { response, payload } = await requestKakshya('/api/teaching/media/status/')
+  if (!response.ok) return { available: false }
+  return payload
+}
+
 export function joinClassMedia(sessionId) {
   return liveRequest(sessionId, 'media-token', { method: 'POST', csrf: true })
 }
