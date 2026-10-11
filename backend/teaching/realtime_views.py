@@ -44,6 +44,7 @@ def serialize_participant(p):
         "name": p.user.display_name or p.user.username,
         "hand_raised": p.hand_raised,
         "can_speak": p.can_speak,
+        "is_teacher": bool(active_teacher_membership(p.user, p.session.classroom)),
         "online": p.last_seen_at >= timezone.now() - timedelta(seconds=25),
     }
 
@@ -58,6 +59,13 @@ def serialize_comment(c):
         "created_at": c.created_at,
         "answered_at": c.answered_at,
     }
+
+
+class MediaStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"available": media_available()})
 
 
 class MediaTokenView(APIView):
@@ -95,8 +103,9 @@ class LiveCommunicationView(APIView):
         if denied:
             return denied
         presence, _ = LiveParticipant.objects.get_or_create(session=session, user=request.user)
-        presence.save(update_fields=["last_seen_at"])
-        people = LiveParticipant.objects.filter(session=session).select_related("user")
+        if presence.last_seen_at < timezone.now() - timedelta(seconds=12):
+            LiveParticipant.objects.filter(pk=presence.pk).update(last_seen_at=timezone.now())
+        people = LiveParticipant.objects.filter(session=session).select_related("user", "session__classroom")
         comments = LiveComment.objects.filter(session=session).select_related("author").order_by("-created_at")[:100]
         return Response({
             "participants": [serialize_participant(p) for p in people],
