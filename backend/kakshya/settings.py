@@ -155,3 +155,8 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticated",
     ],
 }
+# Per-account throttling for authenticated live-class APIs.
+REST_FRAMEWORK.setdefault("DEFAULT_THROTTLE_RATES", {}).update({
+    "media_join": "30/min",
+    "live_communication": "120/min",
+})
