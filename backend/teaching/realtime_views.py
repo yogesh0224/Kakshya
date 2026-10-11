@@ -98,6 +98,13 @@ class LiveCommunicationView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "live_communication"
 
+    def get_throttles(self):
+        self.throttle_scope = (
+            "live_communication_write" if self.request.method == "POST"
+            else "live_communication"
+        )
+        return super().get_throttles()
+
     def get(self, request, session_id):
         session, membership, denied = session_member(request, session_id)
         if denied:
