@@ -20,6 +20,11 @@ def media_available():
     return all(media_config().values())
 
 
+def media_http_url():
+    url = media_config()["url"]
+    return url.replace("wss://", "https://", 1).replace("ws://", "http://", 1)
+
+
 def media_room(session):
     return "kakshya-session-" + str(session.id)
 
@@ -59,7 +64,7 @@ async def _change_participant_permission(session, user, allowed):
     from livekit import api
 
     cfg = media_config()
-    lk = api.LiveKitAPI(cfg["url"], cfg["key"], cfg["secret"])
+    lk = api.LiveKitAPI(media_http_url(), cfg["key"], cfg["secret"])
     try:
         await lk.room.update_participant(
             api.UpdateParticipantRequest(
