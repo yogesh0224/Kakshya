@@ -325,7 +325,11 @@ class TeachingSessionApiTests(APITestCase):
         teacher_state = self.client.get(f"/api/teaching-sessions/{session_id}/communication/")
         self.assertEqual(teacher_state.status_code, 200)
         self.assertEqual(len(teacher_state.data["comments"]), 1)
-        self.assertTrue(teacher_state.data["participants"][0]["hand_raised"])
+        self.assertTrue(any(
+            person["hand_raised"]
+            for person in teacher_state.data["participants"]
+            if person["user_id"] == str(self.student.pk)
+        ))
 
         answered = self.client.post(
             f"/api/teaching-sessions/{session_id}/communication/",
