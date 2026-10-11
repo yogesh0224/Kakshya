@@ -294,7 +294,7 @@ export default function RealtimeClassroomPanel({
           {online.map((p) => (
             <div key={p.user_id} className="flex items-center justify-between gap-2 rounded bg-white/[0.04] px-2 py-1.5">
               <span className="truncate text-[11px]">{p.name} {p.hand_raised ? '✋' : ''}</span>
-              {isTeacher && !p.user_id.startsWith('teacher-') && p.user_id !== self?.user_id ? (
+              {isTeacher && !p.is_teacher && p.user_id !== self?.user_id ? (
                 <button
                   type="button" disabled={busy}
                   onClick={() => mutate({ action: 'speak', user_id: p.user_id, allowed: !p.can_speak })}
