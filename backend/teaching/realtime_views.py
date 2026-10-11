@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import UUID
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -144,7 +145,7 @@ class LiveCommunicationView(APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         if action == "answer":
-            comment = get_object_or_404(LiveComment, id=request.data.get("comment_id"), session=session)
+            comment = get_object_or_404(LiveComment, id=UUID(str(request.data.get("comment_id"))), session=session)
             if comment.kind != LiveComment.Kind.QUESTION:
                 return Response({"detail": "Only questions can be marked answered."}, status=400)
             comment.answered_at = timezone.now()
