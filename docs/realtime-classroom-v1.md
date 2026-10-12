@@ -58,6 +58,15 @@ To isolate room-token failures, use LiveKit's official
 4. Participant join tokens minted by Kakshya last **15 minutes** (only checked
    at initial connection). Retrying a room join fetches a fresh token.
 
+**Browser handshake verification (no token disclosure):** In Chrome DevTools,
+open **Network → WS**, reconnect Kakshya media and look for a LiveKit
+connection whose **pathname** is `/rtc` (not `/rtc/v1`). Record only the
+pathname and the HTTP handshake status (for example, `101`, `401`, or
+`403`). Do **not** copy the complete request URL: it contains an
+`access_token` query parameter. If the legacy path fixes the error, verify
+both teacher and student audio and screen sharing before declaring real
+browser acceptance.
+
 **LiveKit signaling protocol parity:** The official Connection Tester's WebSocket
 check uses the legacy `/rtc` (dual-peer-connection) mode. New versions of
 `livekit-client` prefer single-peer-connection mode and `/rtc/v1`. To isolate
