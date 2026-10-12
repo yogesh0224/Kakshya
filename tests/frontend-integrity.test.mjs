@@ -941,4 +941,8 @@ test('student live presentation fits the entire 16:9 stage without clipping', ()
 
   assert.deepEqual(fitStudentStage(0, 500), { width: 0, height: 0 })
   assert.deepEqual(fitStudentStage(NaN, 500), { width: 0, height: 0 })
+  assert.equal(studentStageFit.studentStageScale(960), 1)
+  assert.equal(studentStageFit.studentStageScale(480), 0.5)
+  assert.equal(studentStageFit.studentStageScale(0), 1)
+  assert.equal(studentStageFit.STUDENT_STAGE_REFERENCE_HEIGHT, 540)
 })
