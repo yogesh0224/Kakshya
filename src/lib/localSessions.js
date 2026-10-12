@@ -288,9 +288,16 @@ export function saveClassSession(session) {
 export function replaceServerClassMemories(classId, memories = []) {
   if (!classId) return []
   const store = readServerMemoryStore()
+  const current = Array.isArray(store[classId]) ? store[classId] : []
+  const existing = new Map(current.map((memory) => [memory.id, memory]))
   const normalized = uniqueById(
     (Array.isArray(memories) ? memories : []).filter((memory) => memory?.id),
-  )
+  ).map((memory) => {
+    // A compact list refresh must never erase a complete Memory the user
+    // already opened, including its saved annotation strokes.
+    const previous = existing.get(memory.id)
+    return memory.summaryOnly && previous && !previous.summaryOnly ? previous : memory
+  })
   writeServerMemoryStore({ ...store, [classId]: normalized })
   return normalized
 }
