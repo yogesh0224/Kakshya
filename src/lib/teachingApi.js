@@ -132,6 +132,7 @@ export function normalizeServerMemory(payload) {
     sessionId: payload.session_id ? String(payload.session_id) : '',
     classId: payload.classroom_id ? String(payload.classroom_id) : String(snapshot.classroom_id || ''),
     serverBacked: true,
+    summaryOnly: Boolean(payload.summary_only),
     memoryVersion: 4,
     preservation: 'server-class-memory',
     topic: payload.title || 'Class memory',
@@ -459,10 +460,10 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
   }
 }
 
-export async function hydrateClassMemories(classId) {
+export async function hydrateClassMemories(classId, { summaryOnly = false } = {}) {
   try {
     const { response, payload } = await requestKakshya(
-      '/api/classes/' + classId + '/memories/',
+      '/api/classes/' + classId + '/memories/' + (summaryOnly ? '?compact=1' : ''),
     )
     if (!response.ok || !Array.isArray(payload)) {
       if ([403, 404].includes(response.status)) replaceServerClassMemories(classId, [])
