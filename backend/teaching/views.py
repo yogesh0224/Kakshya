@@ -116,6 +116,19 @@ class ActiveTeachingSessionView(APIView):
         if not session:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
+        # A known session/revision means the student already has these exact
+        # stage bytes. Avoid serializing and re-sending large annotation arrays.
+        # Both values must match; a new session can also start at revision 0.
+        since_id = request.query_params.get("since_session")
+        since_revision = request.query_params.get("since_revision")
+        if (
+            since_id == str(session.id)
+            and since_revision is not None
+            and since_revision.isdecimal()
+            and int(since_revision) == session.revision
+        ):
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
         return Response(TeachingSessionSerializer(session).data)
 
 
