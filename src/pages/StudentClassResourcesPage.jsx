@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
   Download,
   FileImage,
@@ -80,9 +81,10 @@ function StudentClassResourcesPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={'/student/classes/' + item.id}
-            className="focus-ring rounded-[7px] ui-label text-muted hover:text-brand"
+            className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
           >
-            ← {item.title}
+            <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>{item.title}</span>
           </Link>
           <span className="text-muted">·</span>
           <Link

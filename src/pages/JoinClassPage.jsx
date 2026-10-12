@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
   Hash,
   Info,
@@ -60,8 +61,8 @@ function JoinShell({ session, title, subtitle, children, backTo = '/classes', ba
           to={backTo}
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
         >
-          <span aria-hidden="true">←</span>
-          {backLabel}
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>{backLabel}</span>
         </Link>
 
         <div className="mt-4">

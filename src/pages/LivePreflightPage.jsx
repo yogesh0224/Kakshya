@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArrowLeft,
   Check,
   Copy,
   FileText,
@@ -393,8 +394,8 @@ function LivePreflightPage() {
           to={'/classes/' + item.id}
           className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
         >
-          <span aria-hidden="true">←</span>
-          {item.name}
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>{item.name}</span>
         </Link>
 
         <div className="mt-4">

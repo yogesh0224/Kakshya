@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   ChevronLeft,
@@ -232,9 +233,10 @@ function StudentResourcePage() {
         <main className="ui-container-reading ui-page">
           <Link
             to={'/student/classes/' + resource.classId}
-            className="focus-ring rounded-[7px] ui-label text-muted hover:text-brand"
+            className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
           >
-            ← Back to class
+            <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>Back to class</span>
           </Link>
           <section className="mt-4 rounded-panel border border-attention/25 bg-attention-soft p-5">
             <Presentation size={24} strokeWidth={1.8} className="text-attention" aria-hidden="true" />

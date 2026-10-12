@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   CalendarDays,
@@ -141,8 +142,8 @@ function ClassNotebookPage() {
           to={'/student/classes/' + classItem.id}
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
         >
-          <span aria-hidden="true">←</span>
-          {classItem.title}
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>{classItem.title}</span>
         </Link>
 
         <header className="mt-4 max-w-[860px]">

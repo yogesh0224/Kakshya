@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowLeft,
   CheckCircle2,
   FileText,
   Paperclip,
@@ -92,8 +93,8 @@ function StudentAssignmentSubmissionPage() {
           to="/student/assignments"
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[10px] font-medium text-muted hover:text-brand"
         >
-          <span aria-hidden="true">←</span>
-          Tasks
+          <ArrowLeft size={14} strokeWidth={1.8} aria-hidden="true" />
+          <span>Tasks</span>
         </Link>
 
         <div className="mt-3">

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  ArrowLeft,
   Building2,
   CalendarDays,
   ChevronDown,
@@ -118,8 +119,8 @@ function CreateClassPage() {
           to="/classes"
           className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
         >
-          <span aria-hidden="true">←</span>
-          Classes
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>Classes</span>
         </Link>
 
         <div className="mt-4">

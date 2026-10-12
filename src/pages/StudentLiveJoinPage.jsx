@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   Check,
   Mic,
   Radio,
@@ -85,8 +86,9 @@ function StudentLiveJoinPage() {
     <div className="min-h-screen bg-[#F4F7FB] px-4 py-5 sm:py-8">
       <div className="app-page-enter mx-auto max-w-[520px]">
         <div className="flex items-center justify-between">
-          <Link to={'/student/classes/' + item.id} className="focus-ring rounded-[7px] ui-meta font-medium text-muted hover:text-brand">
-            ← Back to class
+          <Link to={'/student/classes/' + item.id} className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-meta font-medium text-muted hover:text-brand">
+            <ArrowLeft size={15} strokeWidth={1.8} aria-hidden="true" />
+            <span>Back to class</span>
           </Link>
           <span className="ui-meta font-semibold text-brand">Kakshya</span>
         </div>

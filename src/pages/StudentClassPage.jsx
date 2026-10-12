@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   Clock3,
@@ -65,8 +66,8 @@ function StudentClassPage() {
           to="/student/classes"
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
         >
-          <span aria-hidden="true">←</span>
-          Your classes
+          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+          <span>Your classes</span>
         </Link>
 
         <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
