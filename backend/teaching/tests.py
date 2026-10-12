@@ -521,22 +521,30 @@ class TeachingSessionApiTests(APITestCase):
         users = [
             User(username=f"room-student-{i}", email=f"room-student-{i}@example.org",
                  display_name=f"Room Student {i}", password="not-a-real-hash")
-            for i in range(25)
+            for i in range(100)
         ]
         User.objects.bulk_create(users)
-        ClassMembership.objects.bulk_create([
-            ClassMembership(classroom=self.classroom, user=user, role=ClassMembership.Role.STUDENT)
-            for user in users
-        ])
-        LiveParticipant.objects.bulk_create([
-            LiveParticipant(session_id=session_id, user=user)
-            for user in users
-        ])
-        with CaptureQueriesContext(connection) as expanded:
-            large = self.client.get(endpoint)
-        self.assertEqual(large.status_code, 200)
-        self.assertEqual(len(large.data["participants"]), 26)
-        self.assertLessEqual(len(expanded), len(baseline) + 2)
+        previous = 0
+        large = None
+        for count in (10, 50, 100):
+            new_users = users[previous:count]
+            ClassMembership.objects.bulk_create([
+                ClassMembership(classroom=self.classroom, user=user, role=ClassMembership.Role.STUDENT)
+                for user in new_users
+            ])
+            LiveParticipant.objects.bulk_create([
+                LiveParticipant(session_id=session_id, user=user)
+                for user in new_users
+            ])
+            with CaptureQueriesContext(connection) as expanded:
+                large = self.client.get(endpoint)
+            self.assertEqual(large.status_code, 200)
+            self.assertEqual(len(large.data["participants"]), count + 1)
+            self.assertLessEqual(
+                len(expanded), len(baseline) + 2,
+                f"Participant query count grew for {count} students",
+            )
+            previous = count
         self.assertTrue(any(
             p["is_teacher"] and p["user_id"] == str(self.teacher.id)
             for p in large.data["participants"]
