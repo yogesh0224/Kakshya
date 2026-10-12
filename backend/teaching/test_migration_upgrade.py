@@ -5,6 +5,8 @@ from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
 from django.utils import timezone
 
+from authenticate.models import User as CurrentUser
+
 
 class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
     old_migration = [("teaching", "0003_live_classroom_communication")]
@@ -15,17 +17,16 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
         executor.migrate(self.old_migration)
         try:
             historical = executor.loader.project_state(self.old_migration).apps
-            User = historical.get_model("authenticate", "User")
             Classroom = historical.get_model("classrooms", "Classroom")
             TeachingSession = historical.get_model("teaching", "TeachingSession")
             OldParticipant = historical.get_model("teaching", "LiveParticipantState")
             OldComment = historical.get_model("teaching", "LiveComment")
 
-            teacher = User.objects.create(
+            teacher = CurrentUser.objects.create_user(
                 username="upgrade-teacher",
                 email="upgrade@example.com",
                 display_name="Migration Teacher",
-                password="not-a-real-hash",
+                password="Correct-Horse-71!",
             )
             classroom = Classroom.objects.create(
                 name="Upgrade test classroom",
@@ -54,6 +55,7 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
                 resolved_at=when,
             )
 
+            executor = MigrationExecutor(connection)
             executor.migrate(self.new_migration)
             upgraded = executor.loader.project_state(self.new_migration).apps
             Participant = upgraded.get_model("teaching", "LiveParticipant")
@@ -73,5 +75,6 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
             self.assertEqual(migrated_comment.resolved_by_id, teacher.pk)
             self.assertEqual(migrated_comment.answered_at, when)
         finally:
-            # Always restore the current schema for the other test cases.
-            executor.migrate(self.new_migration)
+            # Reload applied migration state before restoring the schema.
+            # The old executor's loader predates the reverse operation.
+            MigrationExecutor(connection).migrate(self.new_migration)
