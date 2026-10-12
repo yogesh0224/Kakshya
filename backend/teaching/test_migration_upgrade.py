@@ -34,7 +34,7 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
                 created_by=teacher,
             )
             session = TeachingSession.objects.create(
-                classroom=classroom,
+                classroom_id=classroom.pk,
                 started_by_id=teacher.pk,
                 mode="online",
             )
