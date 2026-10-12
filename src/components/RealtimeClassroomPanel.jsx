@@ -5,13 +5,10 @@ import {
 } from 'lucide-react'
 import { Room, RoomEvent, Track } from 'livekit-client'
 import { getClassConversation, joinClassMedia, sendClassAction } from '../lib/realtimeClassApi'
+import { mediaConnectionError, safeMediaError } from '../lib/livekitDiagnostics'
 
 function message(error) {
-  const detail = error?.message || 'The media service could not complete this action.'
-  if (/invalid token|token verification failed|invalid signature|unauthorized/i.test(detail)) {
-    return 'LiveKit rejected the room token. Check that LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET on Django belong to the same LiveKit project; restart Django after changing them and verify the server clock. Never paste tokens or secrets into logs.'
-  }
-  return detail
+  return safeMediaError(error)
 }
 
 export default function RealtimeClassroomPanel({
@@ -26,10 +23,13 @@ export default function RealtimeClassroomPanel({
 }) {
   const roomRef = useRef(null)
   const audioRef = useRef(null)
+  const remoteScreenCallbackRef = useRef(onRemoteScreenChange)
+  useEffect(() => { remoteScreenCallbackRef.current = onRemoteScreenChange }, [onRemoteScreenChange])
   const [retry, setRetry] = useState(0)
   const [connection, setConnection] = useState('connecting')
   const [quality, setQuality] = useState('unknown')
   const [error, setError] = useState('')
+  const [communicationError, setCommunicationError] = useState('')
   const [micOn, setMicOn] = useState(false)
   const [screenOn, setScreenOn] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -94,8 +94,9 @@ export default function RealtimeClassroomPanel({
         onParticipantCount?.((data.participants || []).filter((p) => p.online).length)
         setComments(data.comments || [])
         setSelf(data.self || null)
+        setCommunicationError('')
       } catch (err) {
-        if (alive) setError(message(err))
+        if (alive) setCommunicationError('Class discussion unavailable: ' + message(err))
       }
     }
     tick()
@@ -121,7 +122,7 @@ export default function RealtimeClassroomPanel({
         audioElements.set(track.sid, { track, element })
       }
       if (track.source === Track.Source.ScreenShare) {
-        onRemoteScreenChange?.(track)
+        remoteScreenCallbackRef.current?.(track)
       }
     }
 
@@ -133,16 +134,20 @@ export default function RealtimeClassroomPanel({
         audioElements.delete(track.sid)
       }
       if (track.source === Track.Source.ScreenShare) {
-        onRemoteScreenChange?.(null)
+        remoteScreenCallbackRef.current?.(null)
       }
     }
 
     async function connect() {
+      let phase = 'token'
+      let mediaUrl = ''
       try {
         setConnection('connecting')
         setError('')
         const auth = await joinClassMedia(sessionId)
         if (cancelled) return
+        mediaUrl = auth.url
+        phase = 'signal'
 
         room = new Room({
           adaptiveStream: true,
@@ -163,11 +168,13 @@ export default function RealtimeClassroomPanel({
         room.on(RoomEvent.ConnectionQualityChanged, (nextQuality, participant) => {
           if (participant?.isLocal) setQuality(nextQuality)
         })
-        room.on(RoomEvent.Disconnected, () => {
+        room.on(RoomEvent.Disconnected, (reason) => {
+          if (cancelled || roomRef.current !== room) return
           setConnection('disconnected')
           setMicOn(false)
           setScreenOn(false)
-          onRemoteScreenChange?.(null)
+          remoteScreenCallbackRef.current?.(null)
+          setError('LiveKit disconnected (reason ' + String(reason ?? 'unknown') + '). Try reconnecting.')
         })
 
         await room.connect(auth.url, auth.token)
@@ -195,7 +202,7 @@ export default function RealtimeClassroomPanel({
       } catch (err) {
         if (!cancelled) {
           setConnection('disconnected')
-          setError(message(err))
+          setError(mediaConnectionError(err, phase, mediaUrl))
         }
       }
     }
@@ -204,14 +211,14 @@ export default function RealtimeClassroomPanel({
     return () => {
       cancelled = true
       roomRef.current = null
-      onRemoteScreenChange?.(null)
+      remoteScreenCallbackRef.current?.(null)
       for (const entry of audioElements.values()) {
         entry.track.detach(entry.element)
         entry.element.remove()
       }
       room?.disconnect()
     }
-  }, [sessionId, isTeacher, initialMicrophone, retry, onRemoteScreenChange])
+  }, [sessionId, isTeacher, initialMicrophone, retry])
 
   useEffect(() => {
     if (isTeacher || !self || self.can_speak || !micOn) return
@@ -316,9 +323,9 @@ export default function RealtimeClassroomPanel({
       handRaised: Boolean(self?.hand_raised),
       soundBlocked,
       busy,
-      error,
+      error: error || communicationError,
     })
-  }, [onStudentStateChange, connection, micOn, self?.can_speak, self?.hand_raised, soundBlocked, busy, error])
+  }, [onStudentStateChange, connection, micOn, self?.can_speak, self?.hand_raised, soundBlocked, busy, error, communicationError])
 
   const online = participants.filter((p) => p.online)
   return (
@@ -335,6 +342,7 @@ export default function RealtimeClassroomPanel({
       </div>
 
       {error ? <p role="alert" className="rounded bg-red-950/70 px-2 py-2 text-[11px] leading-4 text-[#FDA29B]">{error}</p> : null}
+      {communicationError ? <p role="alert" className="rounded bg-red-950/70 px-2 py-2 text-[11px] leading-4 text-[#FDA29B]">{communicationError}</p> : null}
       {soundBlocked ? (
         <button type="button" onClick={unlockAudio} className="flex items-center justify-center gap-2 rounded bg-brand px-3 py-2 text-[12px] font-semibold">
           <Volume2 size={15} /> Enable remote audio
