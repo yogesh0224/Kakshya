@@ -1015,3 +1015,42 @@ test('compact server memory listings preserve full cached annotation replay', ()
   sessions.replaceServerClassMemories(classId, [compact])
   assert.equal(sessions.getClassMemories(classId).length, 1)
 })
+
+
+test('student notebook hydration requests compact memories while full detail remains available', async () => {
+  const originalFetch = globalThis.fetch
+  const urls = []
+  globalThis.fetch = async (url) => {
+    urls.push(String(url))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => [{
+        id: 'compact-memory-only',
+        classroom_id: 'notebook-compact',
+        title: 'Database Systems',
+        summary_only: true,
+        snapshot: {
+          teaching_mode: 'online',
+          trace: [{
+            id: 'moment-1', kind: 'resource',
+            resource: { id: 'resource-1', name: 'Notes.pdf', kind: 'pdf', position: 3 },
+          }],
+          whiteboards: [],
+        },
+      }],
+    }
+  }
+  try {
+    const result = await teachingApi.hydrateClassMemories(
+      'notebook-compact', { summaryOnly: true },
+    )
+    assert.equal(result.ok, true)
+    assert.equal(result.memories[0].summaryOnly, true)
+    assert.equal(sessions.getClassMemories('notebook-compact')[0].teachingTrace.length, 1)
+    assert.equal(urls.length, 1)
+    assert.match(urls[0], /memories\/\?compact=1$/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
