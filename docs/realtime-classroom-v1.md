@@ -58,6 +58,16 @@ To isolate room-token failures, use LiveKit's official
 4. Participant join tokens minted by Kakshya last **15 minutes** (only checked
    at initial connection). Retrying a room join fetches a fresh token.
 
+**LiveKit signaling protocol parity:** The official Connection Tester's WebSocket
+check uses the legacy `/rtc` (dual-peer-connection) mode. New versions of
+`livekit-client` prefer single-peer-connection mode and `/rtc/v1`. To isolate
+differences when Kakshya-issued tokens pass the official tester but the live
+panel fails with a `NotAllowed` signaling error, Kakshya temporarily sets
+`singlePeerConnection: false` when constructing its LiveKit `Room`. If real
+teacher/student browser acceptance succeeds, track whether newer single-PC
+signaling can be safely re-enabled later. This is a **client transport
+compatibility experiment**, not a change to room token permissions.
+
 If a **Kakshya-issued** room token joins successfully in the independent
 LiveKit Connection Tester but Kakshya's React client remains disconnected,
 do **not** regenerate keys or change the token TTL again. On the updated live
