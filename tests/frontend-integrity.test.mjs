@@ -992,3 +992,9 @@ test('student audio error opens diagnostics before retrying a LiveKit room', () 
   assert.ok(student.includes('if (studentMedia.error) setShowDiscussion(true)'))
   assert.ok(student.includes('studentMediaActions.current?.reconnect()'))
 })
+
+test('LiveKit room joins use the tested legacy signal path pending acceptance', () => {
+  const panel = readFileSync(new URL('../src/components/RealtimeClassroomPanel.jsx', import.meta.url), 'utf8')
+  assert.match(panel, /singlePeerConnection:\s*false/)
+  assert.match(panel, /await room\.connect\(auth\.url, auth\.token\)/)
+})
