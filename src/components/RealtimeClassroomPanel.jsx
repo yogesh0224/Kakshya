@@ -153,6 +153,11 @@ export default function RealtimeClassroomPanel({
           adaptiveStream: true,
           dynacast: true,
           stopLocalTrackOnUnpublish: true,
+          // Match LiveKit's successful Connection Tester, which uses the
+          // legacy /rtc signal path. The default single-peer mode attempts
+          // /rtc/v1 first and can fail before its fallback is attempted.
+          // Keep this compatibility switch until real device acceptance.
+          singlePeerConnection: false,
         })
         roomRef.current = room
         room.on(RoomEvent.TrackSubscribed, attachRemote)
