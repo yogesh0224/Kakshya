@@ -159,6 +159,11 @@ class TeachingSessionStateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Duplicate saves must not force another full-stage broadcast to
+        # every student or create an unnecessary database write.
+        if session.current_stage == current_stage:
+            return Response(TeachingSessionSerializer(session).data)
+
         session.current_stage = current_stage
         session.revision += 1
         session.save(update_fields=["current_stage", "revision"])
