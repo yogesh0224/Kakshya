@@ -391,6 +391,28 @@ class ClassMemoryListView(APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         memories = ClassMemory.objects.filter(classroom=classroom).order_by("-created_at")
+        if request.query_params.get("compact") == "1":
+            # Notebook lists need the lesson sequence and metadata, not every
+            # stroke point. Full immutable snapshots remain available by ID.
+            listing = []
+            for memory in memories:
+                snapshot = memory.snapshot or {}
+                listing.append({
+                    "id": str(memory.id),
+                    "session_id": str(memory.session_id),
+                    "classroom_id": str(memory.classroom_id),
+                    "title": memory.title,
+                    "created_at": memory.created_at,
+                    "summary_only": True,
+                    "snapshot": {
+                        "teaching_mode": snapshot.get("teaching_mode", "classroom"),
+                        "started_at": snapshot.get("started_at", ""),
+                        "ended_at": snapshot.get("ended_at", ""),
+                        "trace": snapshot.get("trace", []),
+                        "whiteboards": snapshot.get("whiteboards", []),
+                    },
+                })
+            return Response(listing)
         return Response(ClassMemorySerializer(memories, many=True).data)
 
 
