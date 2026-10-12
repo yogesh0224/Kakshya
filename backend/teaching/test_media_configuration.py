@@ -49,3 +49,12 @@ class LiveKitConfigurationDiagnosticsTests(SimpleTestCase):
             "LIVEKIT_API_SECRET": "incorrect-secret",
         }, clear=True):
             self.assertTrue(media_available())
+
+    def test_malformed_port_is_reported_without_crashing(self):
+        with patch.dict("os.environ", {
+            "LIVEKIT_URL": "wss://livekit.example.com:invalid",
+            "LIVEKIT_API_KEY": "key",
+            "LIVEKIT_API_SECRET": "secret",
+        }, clear=True):
+            self.assertIn("wss://", media_configuration_problem())
+            self.assertFalse(media_available())
