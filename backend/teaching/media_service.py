@@ -67,6 +67,8 @@ def participant_identity(user):
 
 
 def issue_media_token(session, user, *, is_teacher, may_speak):
+    # Allow browser join/retry time and modest host clock drift. Token expiry
+    # only governs the initial connection, not an established LiveKit room.
     from livekit import api
 
     cfg = media_config()
@@ -88,7 +90,7 @@ def issue_media_token(session, user, *, is_teacher, may_speak):
         .with_identity(participant_identity(user))
         .with_name(user.display_name or user.username)
         .with_grants(grants)
-        .with_ttl(timedelta(seconds=90))
+        .with_ttl(timedelta(minutes=15))
         .to_jwt()
     )
 
