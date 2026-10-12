@@ -72,6 +72,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
+const presentationViewport = await import('../src/lib/presentationViewport.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -909,4 +910,19 @@ test('live classroom routes have an error boundary instead of a blank page', () 
   assert.ok(app.includes('<LiveClassErrorBoundary><LivePreflightPage /></LiveClassErrorBoundary>'))
   assert.ok(entry.includes('<LiveClassErrorBoundary><App /></LiveClassErrorBoundary>'))
   assert.ok(boundary.includes('The live classroom could not load'))
+})
+
+test('new live classes normalize null, missing and incomplete presentation viewports', () => {
+  const normalize = presentationViewport.normalizePresentationViewport
+  const initial = { zoom: 1, panX: 0, panY: 0 }
+
+  assert.deepEqual(normalize(null), initial)
+  assert.deepEqual(normalize(undefined), initial)
+  assert.deepEqual(normalize({}), initial)
+  assert.deepEqual(normalize({ zoom: null, panX: null, panY: null }), initial)
+  assert.deepEqual(normalize({ zoom: 1.5 }), { zoom: 1.5, panX: 0, panY: 0 })
+  assert.deepEqual(normalize({ zoom: 999, panX: -999, panY: 999 }),
+    { zoom: 2.5, panX: -320, panY: 320 })
+  assert.deepEqual(normalize({ zoom: 'invalid', panX: Number.NaN, panY: Infinity }), initial)
+  assert.deepEqual(normalize({ zoom: 0, panX: 0, panY: 0 }), initial)
 })
