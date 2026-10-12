@@ -63,8 +63,10 @@ function ClassMemoryPage({ audience = 'student' }) {
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    hydrateClassMemories(classId)
-    if (!getClassMemory(classId, sessionId)) fetchServerMemory(sessionId)
+    hydrateClassMemories(classId, { summaryOnly: true })
+    // A compact notebook entry has no strokes. Always fetch the requested
+    // lesson in full so replay quality is never reduced.
+    fetchServerMemory(sessionId)
     return () => {
       active = false
       unsubscribe()
