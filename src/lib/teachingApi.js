@@ -194,11 +194,18 @@ export async function startServerTeachingSession(classId, mode) {
   }
 }
 
-export async function fetchActiveTeachingSession(classId) {
+export async function fetchActiveTeachingSession(classId, known = null) {
   try {
+    const hasRevision = known?.id && Number.isSafeInteger(known.revision) && known.revision >= 0
+    const query = hasRevision
+      ? '?since_session=' + encodeURIComponent(known.id) + '&since_revision=' + known.revision
+      : ''
     const { response, payload } = await requestKakshya(
-      '/api/classes/' + classId + '/teaching-sessions/active/',
+      '/api/classes/' + classId + '/teaching-sessions/active/' + query,
     )
+    if (response.status === 204) {
+      return { ok: true, unchanged: true }
+    }
     if (!response.ok) {
       return {
         ok: false,
@@ -211,17 +218,29 @@ export async function fetchActiveTeachingSession(classId) {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
 }
-export async function hydrateActiveLiveRoom(classId) {
-  const result = await fetchActiveTeachingSession(classId)
-  if (result.ok && result.session) {
-    const state = liveRoomStateFromServerSession(result.session)
-    publishLiveRoomState(classId, state)
-    return { ...result, state }
-  }
 
-  if (result.notFound) {
+// Student polling is single-flight per class: slow network responses must not
+// create a backlog or race older presentation states over newer ones.
+const liveHydrations = new Map()
+
+export function hydrateActiveLiveRoom(classId) {
+  if (liveHydrations.has(classId)) return liveHydrations.get(classId)
+
+  const task = (async () => {
     const current = getLiveRoomState(classId)
-    if (current?.serverBacked && current.status === 'live') {
+    const known = current?.serverBacked && current.status === 'live' && current.liveSessionId
+      ? { id: current.liveSessionId, revision: current.revision }
+      : null
+    const result = await fetchActiveTeachingSession(classId, known)
+    if (result.unchanged) return { ...result, state: current }
+
+    if (result.ok && result.session) {
+      const state = liveRoomStateFromServerSession(result.session)
+      publishLiveRoomState(classId, state)
+      return { ...result, state }
+    }
+
+    if (result.notFound && current?.serverBacked && current.status === 'live') {
       const ended = publishLiveRoomState(classId, {
         liveSessionId: current.liveSessionId || '',
         status: 'ended',
@@ -229,9 +248,14 @@ export async function hydrateActiveLiveRoom(classId) {
       })
       return { ...result, state: ended }
     }
-  }
+    return result
+  })()
 
-  return result
+  liveHydrations.set(classId, task)
+  task.finally(() => {
+    if (liveHydrations.get(classId) === task) liveHydrations.delete(classId)
+  }).catch(() => undefined)
+  return task
 }
 
 
