@@ -183,7 +183,7 @@ function StartSummary({
               Mic {microphone ? 'on' : 'off'}
             </span>
             <span className="rounded-full bg-[#F2F4F7] px-2.5 py-1.5 font-medium text-[#526077]">
-              Camera {camera ? 'on' : 'off'}
+              Screen sharing available in class
             </span>
           </>
         ) : null}
