@@ -462,7 +462,10 @@ function StudentLiveStagePage() {
           : 'Audio disconnected'
 
   function audioAction() {
-    if (studentMedia.soundBlocked) studentMediaActions.current?.enableAudio()
+    // Don't discard a useful failure message by immediately reconnecting.
+    // Show the media diagnostics first; the panel offers an explicit retry.
+    if (studentMedia.error) setShowDiscussion(true)
+    else if (studentMedia.soundBlocked) studentMediaActions.current?.enableAudio()
     else if (studentMedia.connection === 'disconnected') studentMediaActions.current?.reconnect()
     else setShowDiscussion(true)
   }
