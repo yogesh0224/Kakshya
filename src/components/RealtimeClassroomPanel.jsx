@@ -372,7 +372,7 @@ export default function RealtimeClassroomPanel({
           >
             <Hand size={15} /> {self?.hand_raised ? 'Lower hand' : 'Raise hand'}
           </button>
-        )}
+        ) : null}
       </div>
 
       <div className="grid gap-2">
