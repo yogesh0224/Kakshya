@@ -31,7 +31,12 @@ import {
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { hydrateActiveLiveRoom } from '../lib/teachingApi'
-import { fitStudentStage } from '../lib/studentStageFit'
+import {
+  fitStudentStage,
+  studentStageScale,
+  STUDENT_STAGE_REFERENCE_WIDTH,
+  STUDENT_STAGE_REFERENCE_HEIGHT,
+} from '../lib/studentStageFit'
 
 function ResourceFollowStage({
   resource,
@@ -263,6 +268,7 @@ function StudentLiveStagePage() {
   }, [roomState?.status])
 
   const fittedStage = fitStudentStage(stageBounds.width, stageBounds.height)
+  const presentationScale = studentStageScale(fittedStage.width)
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -515,7 +521,14 @@ function StudentLiveStagePage() {
                   width: fittedStage.width,
                   height: fittedStage.height,
                 } : { width: '100%', aspectRatio: '16 / 9' }}>
-                {remoteScreen && item.serverBacked ? (
+                <div className="relative"
+                  style={{
+                    width: STUDENT_STAGE_REFERENCE_WIDTH,
+                    height: STUDENT_STAGE_REFERENCE_HEIGHT,
+                    transform: 'scale(' + presentationScale + ')',
+                    transformOrigin: 'top left',
+                  }}>
+                  {remoteScreen && item.serverBacked ? (
                   <div className="absolute inset-0 z-20">
                     <LiveScreenShare track={remoteScreen} />
                   </div>
@@ -558,6 +571,7 @@ function StudentLiveStagePage() {
                     viewport={presentationViewport}
                   />
                 )}
+                </div>
               </div>
             </div>
           </div>
