@@ -398,3 +398,146 @@ class TeachingSessionApiTests(APITestCase):
             granted_claims = api.TokenVerifier("apikey", "secret-key-at-least-32-characters-long").verify(student_retry.data["token"])
             self.assertEqual(granted_claims.video.can_publish_sources, ["microphone"])
 
+    def test_student_stage_poll_is_empty_for_identical_session_revision(self):
+        session_id = self.start_session()
+        viewer = APIClient()
+        viewer.force_login(self.student)
+        url = f"/api/classes/{self.classroom.id}/teaching-sessions/active/"
+        full = viewer.get(url)
+        self.assertEqual(full.status_code, 200)
+        self.assertEqual(full.data["revision"], 0)
+
+        unchanged = viewer.get(url, {
+            "since_session": str(session_id),
+            "since_revision": "0",
+        })
+        self.assertEqual(unchanged.status_code, 204)
+        self.assertFalse(unchanged.content)
+
+        # A different (including earlier) session ID must never be considered
+        # identical even when the new session starts at revision zero.
+        new_session = viewer.get(url, {
+            "since_session": str(self.classroom.id),
+            "since_revision": "0",
+        })
+        self.assertEqual(new_session.status_code, 200)
+        missing_revision = viewer.get(url, {"since_session": str(session_id)})
+        self.assertEqual(missing_revision.status_code, 200)
+        invalid_revision = viewer.get(url, {
+            "since_session": str(session_id), "since_revision": "bad",
+        })
+        self.assertEqual(invalid_revision.status_code, 200)
+
+        stage = {
+            "mode": "resource", "page": 7,
+            "annotations": [{"id": "ink", "points": [{"x": 1, "y": 2}]}],
+        }
+        updated = self.client.patch(
+            f"/api/teaching-sessions/{session_id}/state/",
+            {"current_stage": stage}, format="json",
+        )
+        self.assertEqual(updated.data["revision"], 1)
+        same = self.client.patch(
+            f"/api/teaching-sessions/{session_id}/state/",
+            {"current_stage": stage}, format="json",
+        )
+        self.assertEqual(same.data["revision"], 1)
+        changed = viewer.get(url, {
+            "since_session": str(session_id), "since_revision": "0",
+        })
+        self.assertEqual(changed.status_code, 200)
+        self.assertEqual(changed.data["current_stage"], stage)
+        self.assertEqual(changed.data["revision"], 1)
+
+        self.client.post(f"/api/teaching-sessions/{session_id}/end/", {
+            "title": "Completed lesson",
+        }, format="json")
+        ended = viewer.get(url, {
+            "since_session": str(session_id), "since_revision": "1",
+        })
+        self.assertEqual(ended.status_code, 404)
+
+    def test_compact_memory_listing_retains_full_teaching_replay_by_id(self):
+        session_id = self.start_session()
+        board = self.client.post(
+            f"/api/teaching-sessions/{session_id}/whiteboards/",
+            {"name": "Notebook sheet", "client_key": "perf-board"}, format="json",
+        )
+        self.assertEqual(board.status_code, 201)
+        moment = self.client.post(
+            f"/api/teaching-sessions/{session_id}/moments/",
+            {
+                "kind": "whiteboard", "whiteboard_id": board.data["id"],
+                "client_key": "perf-moment",
+            }, format="json",
+        )
+        self.assertEqual(moment.status_code, 201)
+        strokes = [{"id": "keep-me", "points": [{"x": 100, "y": 200}]}]
+        save = self.client.put(
+            f"/api/teaching-sessions/{session_id}/annotations/",
+            {
+                "target_kind": "whiteboard",
+                "whiteboard_id": board.data["id"],
+                "strokes": strokes,
+            }, format="json",
+        )
+        self.assertEqual(save.status_code, 200)
+        done = self.client.post(
+            f"/api/teaching-sessions/{session_id}/end/",
+            {"title": "Preserve writing"}, format="json",
+        )
+        self.assertEqual(done.status_code, 201)
+
+        viewer = APIClient()
+        viewer.force_login(self.student)
+        url = f"/api/classes/{self.classroom.id}/memories/"
+        compact = viewer.get(url, {"compact": "1"})
+        self.assertEqual(compact.status_code, 200)
+        self.assertEqual(len(compact.data), 1)
+        summary = compact.data[0]
+        self.assertTrue(summary["summary_only"])
+        self.assertEqual(summary["snapshot"]["trace"][0]["kind"], "whiteboard")
+        self.assertNotIn("annotations", summary["snapshot"])
+        self.assertNotIn("keep-me", str(summary))
+
+        full = viewer.get(f"/api/memories/{done.data['id']}/")
+        self.assertEqual(full.status_code, 200)
+        self.assertEqual(full.data["snapshot"]["annotations"][0]["strokes"], strokes)
+        old_list = viewer.get(url)
+        self.assertEqual(old_list.status_code, 200)
+        self.assertEqual(old_list.data[0]["snapshot"]["annotations"][0]["strokes"], strokes)
+
+    def test_live_roster_queries_do_not_grow_per_participant(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        session_id = self.start_online_session()
+        endpoint = f"/api/teaching-sessions/{session_id}/communication/"
+        self.client.get(endpoint)
+        with CaptureQueriesContext(connection) as baseline:
+            small = self.client.get(endpoint)
+        self.assertEqual(small.status_code, 200)
+
+        users = [
+            User(username=f"room-student-{i}", email=f"room-student-{i}@example.org",
+                 display_name=f"Room Student {i}", password="not-a-real-hash")
+            for i in range(25)
+        ]
+        User.objects.bulk_create(users)
+        ClassMembership.objects.bulk_create([
+            ClassMembership(classroom=self.classroom, user=user, role=ClassMembership.Role.STUDENT)
+            for user in users
+        ])
+        LiveParticipant.objects.bulk_create([
+            LiveParticipant(session_id=session_id, user=user)
+            for user in users
+        ])
+        with CaptureQueriesContext(connection) as expanded:
+            large = self.client.get(endpoint)
+        self.assertEqual(large.status_code, 200)
+        self.assertEqual(len(large.data["participants"]), 26)
+        self.assertLessEqual(len(expanded), len(baseline) + 2)
+        self.assertTrue(any(
+            p["is_teacher"] and p["user_id"] == str(self.teacher.id)
+            for p in large.data["participants"]
+        ))
