@@ -107,7 +107,7 @@ function ClassNotebookPage() {
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    hydrateClassMemories(classId)
+    hydrateClassMemories(classId, { summaryOnly: true })
     return () => {
       active = false
       unsubscribe()
