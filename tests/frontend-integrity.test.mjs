@@ -926,3 +926,92 @@ test('new live classes normalize null, missing and incomplete presentation viewp
   assert.deepEqual(normalize({ zoom: 'invalid', panX: Number.NaN, panY: Infinity }), initial)
   assert.deepEqual(normalize({ zoom: 0, panX: 0, panY: 0 }), initial)
 })
+
+
+test('student live polling avoids transmitting and publishing unchanged revisions', async () => {
+  const originalFetch = globalThis.fetch
+  const requests = []
+  const classId = 'perf-class-stage'
+  const sessionId = 'perf-session-1'
+  const serverPayload = (id, revision, page) => ({
+    id, classroom_id: classId, mode: 'online', status: 'active',
+    revision, current_stage: {
+      mode: 'resource', page,
+      annotations: [{ id: 'teacher-annotation', points: [{ x: 10, y: 20 }] }],
+    },
+  })
+  const replies = [
+    { status: 200, body: serverPayload(sessionId, 4, 2) },
+    { status: 204, body: null },
+    { status: 200, body: serverPayload('perf-session-2', 0, 1) },
+  ]
+  globalThis.fetch = async (url) => {
+    requests.push(String(url))
+    const next = replies.shift()
+    assert.ok(next, 'unexpected extra HTTP stage poll')
+    return {
+      status: next.status,
+      ok: next.status >= 200 && next.status < 300,
+      json: async () => next.body,
+    }
+  }
+  try {
+    const first = await teachingApi.hydrateActiveLiveRoom(classId)
+    assert.equal(first.state.page, 2)
+    const cached = localStorage.getItem('kakshya:live-room:v1:' + classId)
+    const unchanged = await teachingApi.hydrateActiveLiveRoom(classId)
+    assert.equal(unchanged.unchanged, true)
+    assert.equal(localStorage.getItem('kakshya:live-room:v1:' + classId), cached)
+    assert.match(requests[1], /since_session=perf-session-1/)
+    assert.match(requests[1], /since_revision=4/)
+
+    const [next, concurrent] = await Promise.all([
+      teachingApi.hydrateActiveLiveRoom(classId),
+      teachingApi.hydrateActiveLiveRoom(classId),
+    ])
+    assert.equal(requests.length, 3, 'overlapping timers must share one poll')
+    assert.equal(next.state.liveSessionId, 'perf-session-2')
+    assert.equal(concurrent.state.page, 1)
+    assert.equal(next.state.revision, 0)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('compact server memory listings preserve full cached annotation replay', () => {
+  const classId = 'perf-memory-class'
+  const full = teachingApi.normalizeServerMemory({
+    id: 'perf-memory-1',
+    classroom_id: classId,
+    title: 'Normalization',
+    snapshot: {
+      teaching_mode: 'online',
+      trace: [{ id: 'trace-1', kind: 'whiteboard',
+        whiteboard: { id: 'board-1', name: 'Sheet 1', position: 1 } }],
+      whiteboards: [{ id: 'board-1', name: 'Sheet 1', position: 1 }],
+      annotations: [{ target_key: 'whiteboard:board-1',
+        strokes: [{ id: 'precious-ink', points: [{ x: 2, y: 3 }] }] }],
+    },
+  })
+  const compact = teachingApi.normalizeServerMemory({
+    id: 'perf-memory-1',
+    classroom_id: classId,
+    title: 'Normalization',
+    summary_only: true,
+    snapshot: {
+      teaching_mode: 'online',
+      trace: [{ id: 'trace-1', kind: 'whiteboard',
+        whiteboard: { id: 'board-1', name: 'Sheet 1', position: 1 } }],
+      whiteboards: [{ id: 'board-1', name: 'Sheet 1', position: 1 }],
+    },
+  })
+  assert.equal(compact.summaryOnly, true)
+  assert.equal(compact.teachingTrace.length, 1)
+  sessions.replaceServerClassMemories(classId, [full])
+  sessions.replaceServerClassMemories(classId, [compact])
+  const preserved = sessions.getClassMemory(classId, 'perf-memory-1')
+  assert.equal(preserved.summaryOnly, false)
+  assert.equal(preserved.whiteboards[0].strokes[0].id, 'precious-ink')
+  sessions.replaceServerClassMemories(classId, [compact])
+  assert.equal(sessions.getClassMemories(classId).length, 1)
+})
