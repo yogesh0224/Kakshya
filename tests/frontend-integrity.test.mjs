@@ -1,5 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 class MemoryStorage {
   constructor() {
@@ -890,4 +891,20 @@ test('Class Memory keeps repeated teaching moments in classroom order', () => {
   })
 
   assert.deepEqual(trace.map((entry) => entry.id), ['a', 'b', 'c'])
+})
+
+test('camera-free preflight does not reference a deleted camera variable during render', () => {
+  const source = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  const summary = source.slice(source.indexOf('function StartSummary('), source.indexOf('function LivePreflightPage('))
+  assert.ok(summary.includes("Screen sharing available in class"))
+  assert.doesNotMatch(summary, /\\bCamera\\b|\\bcamera\\b/)
+})
+
+test('live classroom routes have an error boundary instead of a blank page', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const boundary = readFileSync(new URL('../src/components/LiveClassErrorBoundary.jsx', import.meta.url), 'utf8')
+  assert.ok(app.includes('<LiveClassErrorBoundary><LiveTeachingPage /></LiveClassErrorBoundary>'))
+  assert.ok(app.includes('<LiveClassErrorBoundary><StudentLiveStagePage /></LiveClassErrorBoundary>'))
+  assert.ok(app.includes('<LiveClassErrorBoundary><LivePreflightPage /></LiveClassErrorBoundary>'))
+  assert.ok(boundary.includes('The live classroom could not load'))
 })
