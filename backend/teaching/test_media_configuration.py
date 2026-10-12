@@ -1,8 +1,16 @@
 from unittest.mock import patch
+from types import SimpleNamespace
+
+import jwt
 
 from django.test import SimpleTestCase
 
-from .media_service import media_available, media_configuration_problem, media_http_url
+from .media_service import (
+    issue_media_token,
+    media_available,
+    media_configuration_problem,
+    media_http_url,
+)
 
 
 class LiveKitConfigurationDiagnosticsTests(SimpleTestCase):
@@ -58,3 +66,30 @@ class LiveKitConfigurationDiagnosticsTests(SimpleTestCase):
         }, clear=True):
             self.assertIn("wss://", media_configuration_problem())
             self.assertFalse(media_available())
+
+    def test_join_token_allows_fifteen_minutes_without_broad_permissions(self):
+        credentials = {
+            "LIVEKIT_URL": "wss://kakshya.livekit.cloud",
+            "LIVEKIT_API_KEY": "test-key",
+            "LIVEKIT_API_SECRET": "test-secret-for-signature-validation",
+        }
+        with patch.dict("os.environ", credentials, clear=True):
+            room = SimpleNamespace(id="diagnostics")
+            user = SimpleNamespace(pk="teacher-1", username="teacher", display_name="Teacher")
+            token = issue_media_token(room, user, is_teacher=True, may_speak=True)
+
+            claims = jwt.decode(
+                token,
+                credentials["LIVEKIT_API_SECRET"],
+                algorithms=["HS256"],
+                issuer=credentials["LIVEKIT_API_KEY"],
+            )
+            self.assertEqual(claims["sub"], "user-teacher-1")
+            self.assertEqual(claims["video"]["room"], "kakshya-session-diagnostics")
+            self.assertTrue(claims["video"]["roomJoin"])
+            self.assertEqual(
+                set(claims["video"]["canPublishSources"]),
+                {"microphone", "screen_share"},
+            )
+            self.assertGreaterEqual(claims["exp"] - claims["nbf"], 14 * 60)
+            self.assertLessEqual(claims["exp"] - claims["nbf"], 16 * 60)
