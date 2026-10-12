@@ -58,6 +58,16 @@ To isolate room-token failures, use LiveKit's official
 4. Participant join tokens minted by Kakshya last **15 minutes** (only checked
    at initial connection). Retrying a room join fetches a fresh token.
 
+If a **Kakshya-issued** room token joins successfully in the independent
+LiveKit Connection Tester but Kakshya's React client remains disconnected,
+do **not** regenerate keys or change the token TTL again. On the updated live
+panel, read the phase-specific diagnostic: a Django token request failure is
+distinct from a LiveKit WebSocket signaling failure, and a discussion-polling
+failure is shown separately. In Chrome DevTools, inspect the WebSocket
+handshake status and browser console **without copying URLs containing
+tokens, JWTs, API keys, or secret values into reports**. A disconnected
+student should tap Audio status to open the diagnostic drawer before retrying.
+
 In CMD on Windows, use `set "LIVEKIT_URL=..."` and equivalent commands for
 `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the **same terminal** that starts
 Django. Restart Django after changing these settings.
