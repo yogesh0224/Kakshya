@@ -6,6 +6,7 @@ from django.test import TransactionTestCase
 from django.utils import timezone
 
 from authenticate.models import User as CurrentUser
+from classrooms.models import Classroom as CurrentClassroom
 
 
 class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
@@ -17,7 +18,6 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
         executor.migrate(self.old_migration)
         try:
             historical = executor.loader.project_state(self.old_migration).apps
-            Classroom = historical.get_model("classrooms", "Classroom")
             TeachingSession = historical.get_model("teaching", "TeachingSession")
             OldParticipant = historical.get_model("teaching", "LiveParticipantState")
             OldComment = historical.get_model("teaching", "LiveComment")
@@ -28,10 +28,10 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
                 display_name="Migration Teacher",
                 password="Correct-Horse-71!",
             )
-            classroom = Classroom.objects.create(
+            classroom = CurrentClassroom.objects.create(
                 name="Upgrade test classroom",
                 subject="Migration regression",
-                created_by_id=teacher.pk,
+                created_by=teacher,
             )
             session = TeachingSession.objects.create(
                 classroom=classroom,
