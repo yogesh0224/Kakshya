@@ -11,6 +11,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
+from classrooms.models import ClassMembership
 from .media_service import (
     change_participant_permission,
     issue_media_token,
@@ -39,13 +40,16 @@ def session_member(request, session_id, *, active_required=True):
     return session, membership, None
 
 
-def serialize_participant(p):
+def serialize_participant(p, teacher_ids=None):
     return {
         "user_id": str(p.user_id),
         "name": p.user.display_name or p.user.username,
         "hand_raised": p.hand_raised,
         "can_speak": p.can_speak,
-        "is_teacher": bool(active_teacher_membership(p.user, p.session.classroom)),
+        "is_teacher": (
+            p.user_id in teacher_ids if teacher_ids is not None
+            else bool(active_teacher_membership(p.user, p.session.classroom))
+        ),
         "online": p.last_seen_at >= timezone.now() - timedelta(seconds=25),
     }
 
@@ -113,12 +117,19 @@ class LiveCommunicationView(APIView):
         presence, _ = LiveParticipant.objects.get_or_create(session=session, user=request.user)
         if presence.last_seen_at < timezone.now() - timedelta(seconds=12):
             LiveParticipant.objects.filter(pk=presence.pk).update(last_seen_at=timezone.now())
-        people = LiveParticipant.objects.filter(session=session).select_related("user", "session__classroom")
+        people = list(LiveParticipant.objects.filter(session=session).select_related("user"))
+        teacher_ids = set(
+            ClassMembership.objects.filter(
+                classroom=session.classroom,
+                status=ClassMembership.Status.ACTIVE,
+                role=ClassMembership.Role.TEACHER,
+            ).values_list("user_id", flat=True)
+        )
         comments = LiveComment.objects.filter(session=session).select_related("author").order_by("-created_at")[:100]
         return Response({
-            "participants": [serialize_participant(p) for p in people],
+            "participants": [serialize_participant(p, teacher_ids) for p in people],
             "comments": [serialize_comment(c) for c in reversed(list(comments))],
-            "self": serialize_participant(presence),
+            "self": serialize_participant(presence, teacher_ids),
         })
 
     def post(self, request, session_id):
