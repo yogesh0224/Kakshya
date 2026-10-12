@@ -31,16 +31,16 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
             classroom = Classroom.objects.create(
                 name="Upgrade test classroom",
                 subject="Migration regression",
-                created_by=teacher,
+                created_by_id=teacher.pk,
             )
             session = TeachingSession.objects.create(
                 classroom=classroom,
-                started_by=teacher,
+                started_by_id=teacher.pk,
                 mode="online",
             )
             participant = OldParticipant.objects.create(
                 session=session,
-                user=teacher,
+                user_id=teacher.pk,
                 role="teacher",
                 speaking_allowed=True,
                 hand_raised=True,
@@ -48,8 +48,8 @@ class LegacyLiveCommunicationUpgradeTests(TransactionTestCase):
             when = timezone.now()
             comment = OldComment.objects.create(
                 session=session,
-                author=teacher,
-                resolved_by=teacher,
+                author_id=teacher.pk,
+                resolved_by_id=teacher.pk,
                 kind="question",
                 body="Old question that should survive the migration.",
                 resolved_at=when,
