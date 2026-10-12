@@ -260,7 +260,7 @@ function StudentLiveStagePage() {
     const observer = new ResizeObserver(update)
     observer.observe(container)
     return () => observer.disconnect()
-  }, [])
+  }, [roomState?.status])
 
   const fittedStage = fitStudentStage(stageBounds.width, stageBounds.height)
 
