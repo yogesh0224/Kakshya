@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import LiveClassErrorBoundary from './components/LiveClassErrorBoundary'
 import './index.css'
 import { applyDocumentSettings } from './lib/localSettings'
 
@@ -8,7 +9,7 @@ applyDocumentSettings('account')
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <LiveClassErrorBoundary><App /></LiveClassErrorBoundary>
   </React.StrictMode>,
 )
 
