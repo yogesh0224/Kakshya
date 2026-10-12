@@ -986,3 +986,9 @@ test('live media lifecycle keeps track of the active room and distinguishes conv
   assert.ok(panel.includes('remoteScreenCallbackRef.current?.('))
   assert.equal(panel.includes('retry, onRemoteScreenChange]'), false)
 })
+
+test('student audio error opens diagnostics before retrying a LiveKit room', () => {
+  const student = readFileSync(new URL('../src/pages/StudentLiveStagePage.jsx', import.meta.url), 'utf8')
+  assert.ok(student.includes('if (studentMedia.error) setShowDiscussion(true)'))
+  assert.ok(student.includes('studentMediaActions.current?.reconnect()'))
+})
