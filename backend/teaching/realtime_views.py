@@ -16,6 +16,7 @@ from .media_service import (
     issue_media_token,
     media_available,
     media_config,
+    media_configuration_problem,
 )
 from .models import TeachingSession
 from .realtime_models import LiveComment, LiveParticipant
@@ -66,7 +67,13 @@ class MediaStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response({"available": media_available()})
+        return Response({
+            "available": media_available(),
+            "detail": media_configuration_problem() or (
+                "LiveKit settings are present. Provider credentials and network "
+                "connectivity can only be verified when joining a media room."
+            ),
+        })
 
 
 class MediaTokenView(APIView):
@@ -82,7 +89,7 @@ class MediaTokenView(APIView):
             return Response({"detail": "In-person sessions do not use a media room."}, status=409)
         if not media_available():
             return Response(
-                {"detail": "Real-time media is not configured. Set LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET on Django."},
+                {"detail": media_configuration_problem() or "LiveKit is not configured."},
                 status=503,
             )
         is_teacher = bool(active_teacher_membership(request.user, session.classroom))
