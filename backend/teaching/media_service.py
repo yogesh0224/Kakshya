@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from django.conf import settings
 
@@ -16,8 +17,40 @@ def media_config():
     }
 
 
+def media_configuration_problem():
+    """Report safe, actionable local configuration errors, never credential values."""
+    cfg = media_config()
+    missing = [
+        env_name for env_name, field in (
+            ("LIVEKIT_URL", "url"),
+            ("LIVEKIT_API_KEY", "key"),
+            ("LIVEKIT_API_SECRET", "secret"),
+        )
+        if not cfg[field]
+    ]
+    if missing:
+        return "Missing Django environment setting(s): " + ", ".join(missing) + "."
+
+    try:
+        parsed = urlsplit(cfg["url"])
+        valid_host = bool(parsed.hostname)
+        valid_port = parsed.port is None or parsed.port > 0
+    except ValueError:
+        valid_host, valid_port = False, False
+        parsed = None
+
+    if (
+        not parsed or parsed.scheme not in ("wss", "ws")
+        or not valid_host or not valid_port
+        or parsed.username or parsed.password
+    ):
+        return "LIVEKIT_URL must be a valid wss:// endpoint (ws:// for local development)."
+    return None
+
+
 def media_available():
-    return all(media_config().values())
+    # This only validates local setup. LiveKit verifies signed tokens when a room joins.
+    return media_configuration_problem() is None
 
 
 def media_http_url():
@@ -90,7 +123,7 @@ async def _close_media_room(session):
     from livekit import api
 
     cfg = media_config()
-    lk = api.LiveKitAPI(cfg["url"], cfg["key"], cfg["secret"])
+    lk = api.LiveKitAPI(media_http_url(), cfg["key"], cfg["secret"])
     try:
         await lk.room.delete_room(api.DeleteRoomRequest(room=media_room(session)))
     finally:
