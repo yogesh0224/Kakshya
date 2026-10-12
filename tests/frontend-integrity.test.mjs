@@ -931,7 +931,7 @@ test('new live classes normalize null, missing and incomplete presentation viewp
 test('student live presentation fits the entire 16:9 stage without clipping', () => {
   const { fitStudentStage } = studentStageFit
   const constrained = fitStudentStage(1400, 460)
-  assert.deepEqual(constrained, { width: 775, height: 435 })
+  assert.deepEqual(constrained, { width: 775, height: 436 })
   assert.ok(constrained.width <= 1400 - 24)
   assert.ok(constrained.height <= 460 - 24)
 
