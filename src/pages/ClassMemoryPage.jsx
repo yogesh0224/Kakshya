@@ -56,17 +56,21 @@ function ClassMemoryPage({ audience = 'student' }) {
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
   const [, setMemoryRevision] = useState(0)
+  const [detailError, setDetailError] = useState('')
 
   useEffect(() => {
     if (!classItem?.serverBacked) return undefined
     let active = true
+    setDetailError('')
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
     hydrateClassMemories(classId, { summaryOnly: true })
     // A compact notebook entry has no strokes. Always fetch the requested
     // lesson in full so replay quality is never reduced.
-    fetchServerMemory(sessionId)
+    fetchServerMemory(sessionId).then((result) => {
+      if (active && !result.ok) setDetailError(result.error || 'Could not load the full lesson.')
+    })
     return () => {
       active = false
       unsubscribe()
@@ -119,6 +123,25 @@ function ClassMemoryPage({ audience = 'student' }) {
     nodes.forEach((node) => observer.observe(node))
     return () => observer.disconnect()
   }, [trace.length])
+
+  if (memory?.summaryOnly && classItem?.serverBacked) {
+    return (
+      <WorkspaceShell mode="study" label="Class memory">
+        <main className="app-page-enter ui-container-reading ui-page text-center">
+          <h1 className="ui-section-title text-ink">
+            {detailError ? 'Could not load the complete Class Memory' : 'Loading saved teaching and annotations…'}
+          </h1>
+          <p className="mx-auto mt-2 max-w-[460px] ui-body-sm text-muted">
+            {detailError || 'The lesson timeline is available. Retrieving its original writing and whiteboards before replay.'}
+          </p>
+          <Link to={teacherView ? '/classes/' + classId : '/student/classes/' + classId + '/notebook'}
+            className="focus-ring mt-4 inline-flex rounded-lg border border-line bg-white px-4 py-2 text-brand">
+            Back to class
+          </Link>
+        </main>
+      </WorkspaceShell>
+    )
+  }
 
   if (!classItem || !memory) {
     return (
