@@ -1,4 +1,7 @@
 import { useRef } from 'react'
+import { normalizePresentationViewport } from '../lib/presentationViewport'
+
+export { normalizePresentationViewport } from '../lib/presentationViewport'
 
 function clamp(value, min, max) {
   return Math.min(Math.max(Number(value || 0), min), max)
@@ -14,14 +17,6 @@ export function presentationContentWidth(aspectRatio, kind = 'pdf') {
   const ratio = Number(aspectRatio) > 0 ? Number(aspectRatio) : fallback
   const percent = clamp((86 * ratio) / (16 / 9), 36, 86)
   return percent.toFixed(2) + '%'
-}
-
-export function normalizePresentationViewport(viewport = {}) {
-  return {
-    zoom: clamp(viewport.zoom || 1, 0.75, 2.5),
-    panX: clamp(viewport.panX || 0, -320, 320),
-    panY: clamp(viewport.panY || 0, -320, 320),
-  }
 }
 
 export function PresentationWorkspace({
