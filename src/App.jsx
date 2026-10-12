@@ -12,6 +12,7 @@ import ClassStudentsPage from './pages/ClassStudentsPage'
 import LibraryPage from './pages/LibraryPage'
 import LivePreflightPage from './pages/LivePreflightPage'
 import LiveTeachingPage from './pages/LiveTeachingPage'
+import LiveClassErrorBoundary from './components/LiveClassErrorBoundary'
 import SessionSummaryPage from './pages/SessionSummaryPage'
 import StudentClassesPage from './pages/StudentClassesPage'
 import StudentClassPage from './pages/StudentClassPage'
@@ -190,8 +191,8 @@ function AppRoutes() {
         <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><RedirectClassOverview /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/library" element={<RequireAuth><RequireTeachingEntitlement><LibraryPage /></RequireTeachingEntitlement></RequireAuth>} />
-        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
-        <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
+        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LiveClassErrorBoundary><LivePreflightPage /></LiveClassErrorBoundary></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
+        <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveClassErrorBoundary><LiveTeachingPage /></LiveClassErrorBoundary></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
         <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassMemoryPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
         <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
@@ -204,8 +205,8 @@ function AppRoutes() {
         <Route path="/student" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
         <Route path="/student/classes/:classId" element={<RequireAuth><RequireStudentClassAccess><StudentClassPage /></RequireStudentClassAccess></RequireAuth>} />
-        <Route path="/student/classes/:classId/join" element={<RequireAuth><RequireStudentClassAccess><StudentLiveJoinPage /></RequireStudentClassAccess></RequireAuth>} />
-        <Route path="/student/classes/:classId/live" element={<RequireAuth><RequireStudentClassAccess><StudentLiveStagePage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/join" element={<RequireAuth><RequireStudentClassAccess><LiveClassErrorBoundary><StudentLiveJoinPage /></LiveClassErrorBoundary></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/live" element={<RequireAuth><RequireStudentClassAccess><LiveClassErrorBoundary><StudentLiveStagePage /></LiveClassErrorBoundary></RequireStudentClassAccess></RequireAuth>} />
         <Route path="/student/assignments" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/assignments/:assignmentId" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes/:classId/resources" element={<RequireAuth><RequireStudentClassAccess><StudentClassResourcesPage /></RequireStudentClassAccess></RequireAuth>} />
