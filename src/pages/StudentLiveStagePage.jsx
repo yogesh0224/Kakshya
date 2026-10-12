@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Hand,
   Laptop,
+  Maximize2,
   MessageCircleQuestion,
   Mic,
+  MicOff,
+  RefreshCw,
   Send,
   Video,
+  Volume2,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -25,6 +31,7 @@ import {
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { hydrateActiveLiveRoom } from '../lib/teachingApi'
+import { fitStudentStage } from '../lib/studentStageFit'
 
 function ResourceFollowStage({
   resource,
@@ -116,7 +123,7 @@ function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
 
 function ScreenFollowStage() {
   return (
-    <div className="mx-auto flex h-full min-h-[500px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
+    <div className="mx-auto flex h-full min-h-0 w-full items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
       <div className="text-center">
         <Laptop size={44} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
         <p className="mt-4 text-[16px] font-semibold text-white">Teacher is sharing their screen</p>
@@ -224,6 +231,38 @@ function StudentLiveStagePage() {
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
   const [remoteScreen, setRemoteScreen] = useState(null)
   const [showDiscussion, setShowDiscussion] = useState(false)
+  const stageContainerRef = useRef(null)
+  const studentMediaActions = useRef(null)
+  const [stageBounds, setStageBounds] = useState({ width: 0, height: 0 })
+  const [studentMedia, setStudentMedia] = useState({
+    connection: 'connecting',
+    micOn: false,
+    canSpeak: false,
+    handRaised: false,
+    soundBlocked: false,
+    busy: false,
+    error: '',
+  })
+
+  useEffect(() => {
+    const container = stageContainerRef.current
+    if (!container) return undefined
+    const update = () => {
+      const width = container.clientWidth
+      const height = container.clientHeight
+      setStageBounds((previous) => (
+        previous.width === width && previous.height === height
+          ? previous
+          : { width, height }
+      ))
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+
+  const fittedStage = fitStudentStage(stageBounds.width, stageBounds.height)
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -405,100 +444,121 @@ function StudentLiveStagePage() {
       />
     ) : null
 
+  const audioReady = studentMedia.connection === 'connected'
+  const audioStatus = studentMedia.soundBlocked
+    ? 'Enable audio'
+    : audioReady
+      ? 'Audio connected'
+      : studentMedia.connection === 'reconnecting'
+        ? 'Reconnecting…'
+        : studentMedia.connection === 'connecting'
+          ? 'Connecting…'
+          : 'Audio disconnected'
+
+  function audioAction() {
+    if (studentMedia.soundBlocked) studentMediaActions.current?.enableAudio()
+    else if (studentMedia.connection === 'disconnected') studentMediaActions.current?.reconnect()
+    else setShowDiscussion(true)
+  }
+
   return (
     <div className="live-room-enter flex h-screen flex-col overflow-hidden bg-[#0B1220]">
-      <header className="flex h-[60px] shrink-0 items-center border-b border-white/10 px-3 text-white sm:px-4">
+      <header className="flex h-[64px] shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0B1220] px-3 text-white sm:px-5">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span
-              className={
-                'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
-                (classroom ? 'bg-brand/25 text-[#A9C7FF]' : 'bg-danger text-white')
-              }
-            >
-              {classroom ? 'IN CLASS' : teachingModeMeta.shortLabel.toUpperCase()}
+            <span className={'rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ' +
+              (classroom ? 'bg-[#23406B] text-[#C2DAFF]' : 'bg-[#D92D20] text-white')}>
+              {classroom ? 'In class' : 'Live'}
             </span>
-            <h1 className="truncate text-[13px] font-semibold">{item.title}</h1>
+            <h1 className="truncate text-[14px] font-semibold">{item.title}</h1>
           </div>
-          <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.teacher}</p>
+          <p className="mt-0.5 truncate text-[12px] text-[#AAB8CF]">
+            {item.teacher} · {teachingModeMeta.label || teachingModeMeta.shortLabel}
+          </p>
         </div>
-
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={leaveClass}
-            className="focus-ring rounded-[7px] px-2.5 py-1.5 text-[12px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
-          >
-            Leave
-          </button>
-        </div>
+        <button type="button" onClick={leaveClass}
+          className="focus-ring shrink-0 rounded-[8px] border border-white/20 px-3 py-2 text-[12px] font-semibold text-white hover:bg-white/10">
+          Leave class
+        </button>
       </header>
 
-      <main className={'relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] ' + (classroom ? 'pb-0' : 'pb-[78px]')}>
-        <div className="flex min-h-[54px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2.5">
+      <main className={'relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#E8EDF4] ' +
+        (!classroom && item.serverBacked ? 'pb-[82px]' : !classroom ? 'pb-[72px]' : '')}>
+        <div className="flex min-h-[60px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3 py-2 sm:px-5">
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold text-ink">{stageTitle}</p>
-            <p className="mt-0.5 text-[12px] text-muted">{stageMeta}</p>
+            <p className="mt-0.5 text-[12px] text-muted">
+              {stageMeta}{mode === 'resource' && activeResource.total > 1
+                ? ' · ' + page + ' / ' + activeResource.total : ''}
+            </p>
           </div>
-
           <div className="flex shrink-0 items-center gap-2">
             <TeacherPresence teacher={item.teacher} />
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[12px] font-semibold text-success-strong">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[11px] font-semibold text-success-strong">
               <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
               Following
             </span>
+            <button type="button" onClick={() => stageContainerRef.current?.requestFullscreen?.()}
+              title="Fullscreen presentation" aria-label="Fullscreen presentation"
+              className="focus-ring grid h-8 w-8 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
+              <Maximize2 size={16} />
+            </button>
           </div>
         </div>
 
         <div className="min-h-0 flex-1 p-2 sm:p-3">
-          <div className="h-full min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE]">
-            <div
-              key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
-              className="live-stage-swap relative flex min-h-full items-start justify-center p-2 sm:p-3"
-            >
-              {remoteScreen && item.serverBacked ? (
-                <div className="absolute inset-0 z-20">
-                  <LiveScreenShare track={remoteScreen} />
-                </div>
-              ) : null}
-              {mode === 'whiteboard' ? (
-                <WhiteboardFollowStage
-                  name={roomState?.board?.name || 'Whiteboard'}
-                  overlay={stageAnnotationLayer}
-                />
-              ) : mode === 'screen' ? (
-                <ScreenFollowStage />
-              ) : activeResource.type === 'slides' ? (
-                <SlidesStage
-                  resource={activeResource}
-                  page={page}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              ) : activeResource.type === 'image' ? (
-                <ImageStage
-                  resource={activeResource}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              ) : activeResource.type === 'link' ? (
-                <LinkFollowStage
-                  resource={activeResource}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              ) : (
-                <PdfStage
-                  resource={activeResource}
-                  page={page}
-                  workspaceOverlay={stageAnnotationLayer}
-                  legacyStrokes={legacyAnnotations}
-                  viewport={presentationViewport}
-                />
-              )}
+          <div ref={stageContainerRef} className="relative h-full min-h-0 w-full overflow-hidden rounded-[10px] bg-[#DDE4EE]">
+            <div className="absolute inset-0 flex items-center justify-center p-3">
+              <div key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
+                className="live-stage-swap relative shrink-0 overflow-hidden"
+                style={fittedStage.width ? {
+                  width: fittedStage.width,
+                  height: fittedStage.height,
+                } : { width: '100%', aspectRatio: '16 / 9' }}>
+                {remoteScreen && item.serverBacked ? (
+                  <div className="absolute inset-0 z-20">
+                    <LiveScreenShare track={remoteScreen} />
+                  </div>
+                ) : null}
+                {mode === 'whiteboard' ? (
+                  <WhiteboardFollowStage
+                    name={roomState?.board?.name || 'Whiteboard'}
+                    overlay={stageAnnotationLayer}
+                  />
+                ) : mode === 'screen' ? (
+                  <ScreenFollowStage />
+                ) : activeResource.type === 'slides' ? (
+                  <SlidesStage
+                    resource={activeResource}
+                    page={page}
+                    workspaceOverlay={stageAnnotationLayer}
+                    legacyStrokes={legacyAnnotations}
+                    viewport={presentationViewport}
+                  />
+                ) : activeResource.type === 'image' ? (
+                  <ImageStage
+                    resource={activeResource}
+                    workspaceOverlay={stageAnnotationLayer}
+                    legacyStrokes={legacyAnnotations}
+                    viewport={presentationViewport}
+                  />
+                ) : activeResource.type === 'link' ? (
+                  <LinkFollowStage
+                    resource={activeResource}
+                    workspaceOverlay={stageAnnotationLayer}
+                    legacyStrokes={legacyAnnotations}
+                    viewport={presentationViewport}
+                  />
+                ) : (
+                  <PdfStage
+                    resource={activeResource}
+                    page={page}
+                    workspaceOverlay={stageAnnotationLayer}
+                    legacyStrokes={legacyAnnotations}
+                    viewport={presentationViewport}
+                  />
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -506,20 +566,58 @@ function StudentLiveStagePage() {
 
       {!classroom && item.serverBacked && liveSessionId ? (
         <>
-          <button
-            type="button"
-            onClick={() => setShowDiscussion((value) => !value)}
-            className="fixed bottom-4 right-4 z-40 rounded-[10px] bg-[#155EEF] px-4 py-2.5 text-[12px] font-semibold text-white shadow-xl"
-          >
-            {showDiscussion ? 'Hide discussion' : 'Audio · Comments · Hands'}
-          </button>
-          <div className={showDiscussion
-            ? 'fixed right-3 top-[70px] z-40 max-h-[calc(100vh-145px)] w-[min(360px,calc(100vw-24px))] overflow-y-auto rounded-xl shadow-xl'
-            : 'fixed right-3 top-[70px] z-40 hidden'}>
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0B1220]/95 text-white shadow-[0_-12px_30px_rgba(0,0,0,0.16)] backdrop-blur">
+            <div className="mx-auto flex h-[76px] max-w-[960px] items-center justify-between gap-1 px-2 sm:gap-3 sm:px-5">
+              <button type="button" disabled={studentMedia.busy}
+                onClick={() => studentMediaActions.current?.toggleHand()}
+                aria-pressed={studentMedia.handRaised}
+                className={'focus-ring flex min-w-[76px] flex-col items-center justify-center gap-1 rounded-[9px] px-2 py-2 text-[11px] font-semibold disabled:opacity-50 sm:min-w-[110px] ' +
+                  (studentMedia.handRaised ? 'bg-[#1849A9] text-white' : 'text-[#D0D5DD] hover:bg-white/10')}>
+                <Hand size={18} />
+                {studentMedia.handRaised ? 'Hand raised' : 'Raise hand'}
+              </button>
+              {studentMedia.canSpeak ? (
+                <button type="button" disabled={!audioReady || studentMedia.busy}
+                  onClick={() => studentMediaActions.current?.toggleMicrophone()}
+                  aria-pressed={studentMedia.micOn}
+                  className={'focus-ring flex min-w-[68px] flex-col items-center justify-center gap-1 rounded-[9px] px-2 py-2 text-[11px] font-semibold disabled:opacity-50 ' +
+                    (studentMedia.micOn ? 'bg-[#1849A9] text-white' : 'text-[#D0D5DD] hover:bg-white/10')}>
+                  {studentMedia.micOn ? <Mic size={18} /> : <MicOff size={18} />}
+                  {studentMedia.micOn ? 'Mute' : 'Speak'}
+                </button>
+              ) : null}
+              <button type="button" onClick={() => setShowDiscussion((value) => !value)}
+                aria-expanded={showDiscussion} aria-controls="student-live-discussion"
+                className={'focus-ring flex min-w-[76px] flex-col items-center justify-center gap-1 rounded-[9px] px-2 py-2 text-[11px] font-semibold sm:min-w-[105px] ' +
+                  (showDiscussion ? 'bg-[#1849A9] text-white' : 'text-[#D0D5DD] hover:bg-white/10')}>
+                <MessageCircleQuestion size={18} />
+                Discussion
+              </button>
+              <button type="button" onClick={audioAction}
+                aria-label={audioStatus + (studentMedia.error ? '. Open audio diagnostics or retry' : '')}
+                className={'focus-ring flex min-w-0 items-center gap-2 rounded-[9px] px-2 py-2 text-left text-[11px] font-semibold sm:px-3 ' +
+                  (audioReady && !studentMedia.soundBlocked
+                    ? 'bg-[#113D35] text-[#9CE9CD] hover:bg-[#145144]'
+                    : 'bg-[#50321C] text-[#FFD9A0] hover:bg-[#634026]')}>
+                {studentMedia.soundBlocked ? <Volume2 size={17} className="shrink-0" /> :
+                  audioReady ? <Wifi size={17} className="shrink-0" /> :
+                    studentMedia.connection === 'disconnected' ? <RefreshCw size={17} className="shrink-0" /> :
+                      <WifiOff size={17} className="shrink-0" />}
+                <span className="max-w-[106px] truncate sm:max-w-none">{audioStatus}</span>
+              </button>
+            </div>
+          </div>
+          <div id="student-live-discussion"
+            className={showDiscussion
+              ? 'fixed bottom-[86px] left-3 right-3 top-[135px] z-40 overflow-y-auto rounded-xl shadow-xl sm:left-auto sm:top-[138px] sm:w-[360px]'
+              : 'fixed bottom-[86px] right-3 top-[138px] z-40 hidden sm:w-[360px]'}>
             <RealtimeClassroomPanel
               sessionId={liveSessionId}
               isTeacher={false}
               onRemoteScreenChange={setRemoteScreen}
+              controlRef={studentMediaActions}
+              onStudentStateChange={setStudentMedia}
+              hideStudentActions
             />
           </div>
         </>
