@@ -897,7 +897,7 @@ test('camera-free preflight does not reference a deleted camera variable during 
   const source = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   const summary = source.slice(source.indexOf('function StartSummary('), source.indexOf('function LivePreflightPage('))
   assert.ok(summary.includes("Screen sharing available in class"))
-  assert.doesNotMatch(summary, /\\bCamera\\b|\\bcamera\\b/)
+  assert.equal(summary.toLowerCase().includes('camera'), false)
 })
 
 test('live classroom routes have an error boundary instead of a blank page', () => {
