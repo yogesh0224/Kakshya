@@ -35,6 +35,33 @@ Teacher token grants only microphone and screen_share tracks. Student tokens are
 
 **Not included in this version:** recording, transcription, camera, media files in Class Memory, server push via WebSockets, notification fan-out, advanced room moderation, billing/cost controls. Live discussion persists in Django, but the participant list is a soft-presence indicator with a 25-second timeout, not a guaranteed provider attendance audit. Media infrastructure errors are shown in the live panel; the existing teaching stage still functions independently.
 
+## Provider authentication diagnostics
+
+A successful Django `media/status/` check means local environment variables are
+present. A successful LiveKit REST `ListRooms` check additionally proves the
+credentials can authenticate server API requests. **Neither proves a browser
+participant JWT can join the actual LiveKit room.**
+
+To isolate room-token failures, use LiveKit's official
+[Connection Tester](https://livekit.com/webrtc/connection-test):
+
+1. In LiveKit Cloud, select the correct project (for example, Kakshya). Copy
+   its **WebSocket URL** from that project and generate a temporary **participant
+   room token** through the dashboard's API Keys / token generation UI.
+2. Supply only that URL and temporary room token to the official Connection
+   Tester. If it fails, focus on the Cloud project, token, clock, and network.
+3. If the Cloud-issued token succeeds but Kakshya still reports invalid token,
+   check that the **actual Django server process** is using the same URL and key
+   pair. In DevTools, inspect the response status and URL of
+   `POST /api/teaching-sessions/<session-id>/media-token/`. Never expose its
+   `token` value in screenshots, issue reports, or console logs.
+4. Participant join tokens minted by Kakshya last **15 minutes** (only checked
+   at initial connection). Retrying a room join fetches a fresh token.
+
+In CMD on Windows, use `set "LIVEKIT_URL=..."` and equivalent commands for
+`LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in the **same terminal** that starts
+Django. Restart Django after changing these settings.
+
 ## Acceptance checklist
 
 - Confirm the media status reports `available: true` with backend credentials.
