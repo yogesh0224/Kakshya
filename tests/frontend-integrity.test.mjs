@@ -946,3 +946,11 @@ test('student live presentation fits the entire 16:9 stage without clipping', ()
   assert.equal(studentStageFit.studentStageScale(0), 1)
   assert.equal(studentStageFit.STUDENT_STAGE_REFERENCE_HEIGHT, 540)
 })
+
+test('student uses one transform for slide content, text and annotations', () => {
+  const source = readFileSync(new URL('../src/pages/StudentLiveStagePage.jsx', import.meta.url), 'utf8')
+  assert.ok(source.includes('width: STUDENT_STAGE_REFERENCE_WIDTH'))
+  assert.ok(source.includes('height: STUDENT_STAGE_REFERENCE_HEIGHT'))
+  assert.ok(source.includes("transform: 'scale(' + presentationScale + ')'"))
+  assert.ok(source.includes("transformOrigin: 'top left'"))
+})
