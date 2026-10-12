@@ -71,6 +71,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
+const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -890,4 +891,18 @@ test('Class Memory keeps repeated teaching moments in classroom order', () => {
   })
 
   assert.deepEqual(trace.map((entry) => entry.id), ['a', 'b', 'c'])
+})
+
+test('normalizePresentationViewport safely defaults when given null, undefined, or partial values', () => {
+  const fromNull = presentationWorkspace.normalizePresentationViewport(null)
+  assert.deepEqual(fromNull, { zoom: 1, panX: 0, panY: 0 })
+
+  const fromUndefined = presentationWorkspace.normalizePresentationViewport(undefined)
+  assert.deepEqual(fromUndefined, { zoom: 1, panX: 0, panY: 0 })
+
+  const fromEmpty = presentationWorkspace.normalizePresentationViewport({})
+  assert.deepEqual(fromEmpty, { zoom: 1, panX: 0, panY: 0 })
+
+  const fromCustom = presentationWorkspace.normalizePresentationViewport({ zoom: 1.5, panX: 50, panY: -30 })
+  assert.deepEqual(fromCustom, { zoom: 1.5, panX: 50, panY: -30 })
 })

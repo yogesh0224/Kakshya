@@ -84,6 +84,20 @@ class StartTeachingSessionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        existing = (
+            TeachingSession.objects.filter(
+                classroom=classroom,
+                status=TeachingSession.Status.ACTIVE,
+            )
+            .order_by("-started_at")
+            .first()
+        )
+        if existing:
+            return Response(
+                TeachingSessionSerializer(existing).data,
+                status=status.HTTP_200_OK,
+            )
+
         try:
             session = start_teaching_session(
                 classroom=classroom,

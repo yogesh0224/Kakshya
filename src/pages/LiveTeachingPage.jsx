@@ -1578,7 +1578,7 @@ function LiveTeachingPage() {
   const currentViewportKey =
     mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
   const currentViewport = normalizePresentationViewport(
-    currentViewportKey ? presentationViewports[currentViewportKey] : null,
+    currentViewportKey ? presentationViewports?.[currentViewportKey] : null,
   )
   const workspaceStrokes =
     mode === 'resource'

@@ -167,6 +167,11 @@ export function normalizeServerMemory(payload) {
 
 export async function startServerTeachingSession(classId, mode) {
   try {
+    const active = await fetchActiveTeachingSession(classId)
+    if (active.ok && active.session) {
+      return { ...active, resumed: true }
+    }
+
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/teaching-sessions/',
       {
@@ -177,12 +182,16 @@ export async function startServerTeachingSession(classId, mode) {
     )
 
     if (response.ok) {
-      return { ok: true, session: normalizeServerTeachingSession(payload), resumed: false }
+      return {
+        ok: true,
+        session: normalizeServerTeachingSession(payload),
+        resumed: response.status === 200,
+      }
     }
 
-    if (response.status === 400) {
-      const active = await fetchActiveTeachingSession(classId)
-      if (active.ok) return { ...active, resumed: true }
+    if (response.status === 400 || response.status === 409) {
+      const retryActive = await fetchActiveTeachingSession(classId)
+      if (retryActive.ok && retryActive.session) return { ...retryActive, resumed: true }
     }
 
     return {
