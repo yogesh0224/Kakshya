@@ -73,6 +73,7 @@ const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const presentationViewport = await import('../src/lib/presentationViewport.js')
+const studentStageFit = await import('../src/lib/studentStageFit.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -925,4 +926,19 @@ test('new live classes normalize null, missing and incomplete presentation viewp
     { zoom: 2.5, panX: -320, panY: 320 })
   assert.deepEqual(normalize({ zoom: 'invalid', panX: Number.NaN, panY: Infinity }), initial)
   assert.deepEqual(normalize({ zoom: 0, panX: 0, panY: 0 }), initial)
+})
+
+test('student live presentation fits the entire 16:9 stage without clipping', () => {
+  const { fitStudentStage } = studentStageFit
+  const constrained = fitStudentStage(1400, 460)
+  assert.deepEqual(constrained, { width: 775, height: 435 })
+  assert.ok(constrained.width <= 1400 - 24)
+  assert.ok(constrained.height <= 460 - 24)
+
+  const narrow = fitStudentStage(360, 740)
+  assert.deepEqual(narrow, { width: 336, height: 189 })
+  assert.ok(narrow.height <= 740 - 24)
+
+  assert.deepEqual(fitStudentStage(0, 500), { width: 0, height: 0 })
+  assert.deepEqual(fitStudentStage(NaN, 500), { width: 0, height: 0 })
 })
