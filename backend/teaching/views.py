@@ -105,30 +105,31 @@ class ActiveTeachingSessionView(APIView):
         if not active_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
+        since_id = request.query_params.get("since_session")
+        since_revision = request.query_params.get("since_revision")
+        conditional = bool(
+            since_id and since_revision is not None
+            and 0 < len(since_revision) <= 20 and since_revision.isdecimal()
+        )
+        sessions = TeachingSession.objects.filter(
+            classroom=classroom,
+            status=TeachingSession.Status.ACTIVE,
+        ).order_by("-started_at")
+        # The common unchanged poll reads only the primary key and revision;
+        # Django need not even deserialize the large current_stage JSON field.
         session = (
-            TeachingSession.objects.filter(
-                classroom=classroom,
-                status=TeachingSession.Status.ACTIVE,
-            )
-            .order_by("-started_at")
-            .first()
+            sessions.only("id", "revision").first() if conditional
+            else sessions.first()
         )
         if not session:
             return Response(status=status.HTTP_404_NOT_FOUND)
 
-        # A known session/revision means the student already has these exact
-        # stage bytes. Avoid serializing and re-sending large annotation arrays.
-        # Both values must match; a new session can also start at revision 0.
-        since_id = request.query_params.get("since_session")
-        since_revision = request.query_params.get("since_revision")
-        if (
-            since_id == str(session.id)
-            and since_revision is not None
-            and since_revision.isdecimal()
-            and int(since_revision) == session.revision
-        ):
+        # Compare ID as well as revision: a restarted class can begin at 0.
+        if conditional and since_id == str(session.id) and int(since_revision) == session.revision:
             return Response(status=status.HTTP_204_NO_CONTENT)
 
+        if conditional:
+            session = TeachingSession.objects.get(pk=session.pk)
         return Response(TeachingSessionSerializer(session).data)
 
 
