@@ -74,6 +74,7 @@ const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const presentationViewport = await import('../src/lib/presentationViewport.js')
 const studentStageFit = await import('../src/lib/studentStageFit.js')
+const livekitDiagnostics = await import('../src/lib/livekitDiagnostics.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -953,4 +954,35 @@ test('student uses one transform for slide content, text and annotations', () =>
   assert.ok(source.includes('height: STUDENT_STAGE_REFERENCE_HEIGHT'))
   assert.ok(source.includes("transform: 'scale(' + presentationScale + ')'"))
   assert.ok(source.includes("transformOrigin: 'top left'"))
+})
+
+test('LiveKit diagnostics distinguish token API requests from room signaling without leaking credentials', () => {
+  const token = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.signature12345'
+  const error = {
+    message: 'invalid token ' + token + ' in wss://kakshya.example.livekit.cloud?access_token=secret',
+    code: 401,
+    reason: 2,
+  }
+  const signal = livekitDiagnostics.mediaConnectionError(error, 'signal',
+    'wss://kakshya.example.livekit.cloud')
+  assert.match(signal, /LiveKit room connection failed at kakshya.example.livekit.cloud/)
+  assert.match(signal, /invalid token/)
+  assert.match(signal, /code 401, reason 2/)
+  assert.equal(signal.includes(token), false)
+  assert.equal(signal.includes('access_token=secret'), false)
+
+  const backend = livekitDiagnostics.mediaConnectionError(new Error('Unauthorized'), 'token')
+  assert.match(backend, /Kakshya room token from Django/)
+  assert.doesNotMatch(backend, /LiveKit rejected/)
+  assert.equal(livekitDiagnostics.safeLiveKitHost('invalid-url'), 'unknown host')
+})
+
+test('live media lifecycle keeps track of the active room and distinguishes conversation errors', () => {
+  const panel = readFileSync(new URL('../src/components/RealtimeClassroomPanel.jsx', import.meta.url), 'utf8')
+  assert.ok(panel.includes("phase = 'signal'"))
+  assert.ok(panel.includes('mediaConnectionError(err, phase, mediaUrl)'))
+  assert.ok(panel.includes('if (cancelled || roomRef.current !== room) return'))
+  assert.ok(panel.includes('setCommunicationError('))
+  assert.ok(panel.includes('remoteScreenCallbackRef.current?.('))
+  assert.equal(panel.includes('retry, onRemoteScreenChange]'), false)
 })
