@@ -3,6 +3,18 @@
  * stage without scrolling. Scaling its outer box preserves existing 0..1000
  * annotation coordinates and teacher-controlled pan/zoom transforms.
  */
+// Use a stable design width and scale the entire slide. This scales PPTX
+// fonts together with percentage-positioned text boxes and annotations.
+export const STUDENT_STAGE_REFERENCE_WIDTH = 960
+export const STUDENT_STAGE_REFERENCE_HEIGHT = 540
+
+export function studentStageScale(fittedWidth) {
+  const width = Number(fittedWidth)
+  return Number.isFinite(width) && width > 0
+    ? width / STUDENT_STAGE_REFERENCE_WIDTH
+    : 1
+}
+
 export function fitStudentStage(width, height, aspectRatio = 16 / 9, inset = 24) {
   const w = Number(width)
   const h = Number(height)
