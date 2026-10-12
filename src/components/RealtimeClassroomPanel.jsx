@@ -7,7 +7,11 @@ import { Room, RoomEvent, Track } from 'livekit-client'
 import { getClassConversation, joinClassMedia, sendClassAction } from '../lib/realtimeClassApi'
 
 function message(error) {
-  return error?.message || 'The media service could not complete this action.'
+  const detail = error?.message || 'The media service could not complete this action.'
+  if (/invalid token|token verification failed|invalid signature|unauthorized/i.test(detail)) {
+    return 'LiveKit rejected the room token. Check that LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET on Django belong to the same LiveKit project; restart Django after changing them and verify the server clock. Never paste tokens or secrets into logs.'
+  }
+  return detail
 }
 
 export default function RealtimeClassroomPanel({
@@ -16,6 +20,9 @@ export default function RealtimeClassroomPanel({
   initialMicrophone = false,
   onRemoteScreenChange,
   onParticipantCount,
+  controlRef = null,
+  onStudentStateChange = null,
+  hideStudentActions = false,
 }) {
   const roomRef = useRef(null)
   const audioRef = useRef(null)
@@ -288,6 +295,31 @@ export default function RealtimeClassroomPanel({
     if (ok) setBody('')
   }
 
+  // The student's bottom dock controls this panel's LiveKit room.
+  // Keep the panel mounted when its drawer is closed to preserve audio.
+  useEffect(() => {
+    if (!controlRef) return undefined
+    controlRef.current = {
+      toggleHand: () => mutate({ action: 'hand', raised: !self?.hand_raised }),
+      toggleMicrophone,
+      enableAudio: unlockAudio,
+      reconnect: () => setRetry((value) => value + 1),
+    }
+    return () => { controlRef.current = null }
+  })
+
+  useEffect(() => {
+    onStudentStateChange?.({
+      connection,
+      micOn,
+      canSpeak: Boolean(self?.can_speak),
+      handRaised: Boolean(self?.hand_raised),
+      soundBlocked,
+      busy,
+      error,
+    })
+  }, [onStudentStateChange, connection, micOn, self?.can_speak, self?.hand_raised, soundBlocked, busy, error])
+
   const online = participants.filter((p) => p.online)
   return (
     <section className="flex min-h-0 flex-col gap-3 rounded-[12px] border border-white/10 bg-[#111C31] p-3 text-white">
@@ -310,7 +342,7 @@ export default function RealtimeClassroomPanel({
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        {(isTeacher || self?.can_speak) ? (
+        {(isTeacher || (!hideStudentActions && self?.can_speak)) ? (
           <button
             type="button" onClick={toggleMicrophone}
             disabled={busy || connection !== 'connected'}
@@ -332,7 +364,7 @@ export default function RealtimeClassroomPanel({
             {screenOn ? <MonitorOff size={15} /> : <MonitorUp size={15} />}
             {screenOn ? 'Stop sharing' : 'Share screen'}
           </button>
-        ) : (
+        ) : !hideStudentActions ? (
           <button
             type="button" disabled={busy}
             onClick={() => mutate({ action: 'hand', raised: !self?.hand_raised })}
