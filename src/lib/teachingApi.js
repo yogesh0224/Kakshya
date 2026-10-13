@@ -221,9 +221,12 @@ export async function fetchActiveTeachingSession(classId) {
 export async function hydrateActiveLiveRoom(classId) {
   const result = await fetchActiveTeachingSession(classId)
   if (result.ok && result.session) {
-    const state = liveRoomStateFromServerSession(result.session)
-    publishLiveRoomState(classId, state)
-    return { ...result, state }
+    const current = getLiveRoomState(classId)
+    const serverState = liveRoomStateFromServerSession(result.session)
+    if (!current || current.status !== 'live' || current.liveSessionId !== serverState.liveSessionId || (!current.resource && serverState.resource)) {
+      publishLiveRoomState(classId, serverState)
+    }
+    return { ...result, state: serverState }
   }
 
   if (result.notFound || (result.ok && !result.session)) {

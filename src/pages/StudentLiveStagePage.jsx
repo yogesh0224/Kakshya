@@ -241,7 +241,9 @@ function StudentLiveStagePage() {
   }, [classId, item?.serverBacked])
 
   const liveSessionId =
-    roomState?.status === 'live' ? roomState.liveSessionId || '' : ''
+    roomState?.status === 'live'
+      ? roomState.liveSessionId || location.state?.liveSessionId || ''
+      : location.state?.liveSessionId || ''
   const teachingMode = roomState?.teachingMode || location.state?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
   const teachingModeMeta = getTeachingMode(teachingMode)
@@ -285,7 +287,7 @@ function StudentLiveStagePage() {
     if (micOn) {
       mesh.setMuted(true)
       setMicOn(false)
-      if (session?.userId && liveSessionId) {
+      if (session?.userId) {
         updateLiveParticipantSignal(classId, session.userId, { audioActive: false }, liveSessionId)
       }
     } else {
@@ -293,7 +295,7 @@ function StudentLiveStagePage() {
         await mesh.startAudio()
         mesh.setMuted(false)
         setMicOn(true)
-        if (session?.userId && liveSessionId) {
+        if (session?.userId) {
           updateLiveParticipantSignal(classId, session.userId, { audioActive: true }, liveSessionId)
         }
       } catch (err) {
@@ -304,7 +306,7 @@ function StudentLiveStagePage() {
   }
 
   useEffect(() => {
-    if (!session?.userId || !liveSessionId) return () => undefined
+    if (!session?.userId) return () => undefined
 
     const initials = String(session.name || 'Student')
       .split(/\s+/)
@@ -324,7 +326,7 @@ function StudentLiveStagePage() {
     }
 
     publishPresence()
-    const timer = window.setInterval(publishPresence, 15000)
+    const timer = window.setInterval(publishPresence, 3000)
 
     return () => {
       window.clearInterval(timer)
@@ -333,7 +335,7 @@ function StudentLiveStagePage() {
 
   useEffect(() => {
     return () => {
-      if (session?.userId && liveSessionId) {
+      if (session?.userId) {
         removeLiveParticipantSignal(classId, session.userId, liveSessionId)
       }
     }
@@ -357,9 +359,11 @@ function StudentLiveStagePage() {
           answered: Boolean(question.answered),
         }))
 
-      setQuestions((current) =>
-        JSON.stringify(current) === JSON.stringify(mine) ? current : mine,
-      )
+      if (mine.length > 0) {
+        setQuestions((current) =>
+          JSON.stringify(current) === JSON.stringify(mine) ? current : mine,
+        )
+      }
     }
   }, [roomState?.participantSignals, roomState?.questions, session?.userId])
 
@@ -398,7 +402,7 @@ function StudentLiveStagePage() {
     if (!text) return
 
     const question = {
-      id: 'q-' + Date.now(),
+      id: 'q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
       text,
       time: 'just now',
       userId: session?.userId || 'student',
@@ -411,7 +415,6 @@ function StudentLiveStagePage() {
   }
 
   function toggleHand() {
-    if (!liveSessionId) return
     setHandRaised((value) => !value)
   }
 

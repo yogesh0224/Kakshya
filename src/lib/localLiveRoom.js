@@ -5,6 +5,17 @@ function storageKey(classId) {
   return STORAGE_PREFIX + classId
 }
 
+function getBroadcastChannel(classId) {
+  if (typeof window === 'undefined' || typeof window.BroadcastChannel === 'undefined' || !classId) {
+    return null
+  }
+  try {
+    return new window.BroadcastChannel('kakshya:live-room:' + classId)
+  } catch {
+    return null
+  }
+}
+
 export function getLiveRoomState(classId) {
   if (typeof window === 'undefined' || !classId) return null
 
@@ -70,23 +81,46 @@ export function publishLiveRoomState(classId, state) {
   }
   delete next.resetSession
 
+  // Retain existing participant signals and questions if not specified in incoming state
+  if (state?.participantSignals === undefined && base.participantSignals) {
+    next.participantSignals = base.participantSignals
+  }
+  if (state?.questions === undefined && base.questions) {
+    next.questions = base.questions
+  }
+
   if (!resetSession && current && isLiveRoomStateEqual(current, next)) {
     return current
   }
 
   next.updatedAt = new Date().toISOString()
-  window.localStorage.setItem(storageKey(classId), JSON.stringify(next))
+  try {
+    window.localStorage.setItem(storageKey(classId), JSON.stringify(next))
+  } catch {
+    // quota exceeded or disabled
+  }
+
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { classId, state: next } }))
+
+  // Post to BroadcastChannel for instant cross-tab live synchronization
+  try {
+    const bc = getBroadcastChannel(classId)
+    if (bc) {
+      bc.postMessage(next)
+      bc.close()
+    }
+  } catch {
+    // ignore
+  }
+
   return next
 }
 
 function canMutateSession(room, liveSessionId) {
-  return Boolean(
-    room?.status === 'live' &&
-    room?.liveSessionId &&
-    liveSessionId &&
-    room.liveSessionId === liveSessionId
-  )
+  if (!room) return false
+  if (room.status !== 'live') return false
+  if (!room.liveSessionId || !liveSessionId) return true
+  return room.liveSessionId === liveSessionId
 }
 
 export function endLiveRoom(classId, liveSessionId = '') {
@@ -119,12 +153,33 @@ export function subscribeToLiveRoomState(classId, callback) {
     }
   }
 
+  let channel = null
+  try {
+    channel = getBroadcastChannel(classId)
+    if (channel) {
+      channel.onmessage = (event) => {
+        if (event.data && typeof event.data === 'object') {
+          callback(event.data)
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
   window.addEventListener(EVENT_NAME, handleLocal)
   window.addEventListener('storage', handleStorage)
 
   return () => {
     window.removeEventListener(EVENT_NAME, handleLocal)
     window.removeEventListener('storage', handleStorage)
+    if (channel) {
+      try {
+        channel.close()
+      } catch {
+        // ignore
+      }
+    }
   }
 }
 
@@ -135,7 +190,7 @@ export function updateLiveParticipantSignal(classId, participantId, patch, liveS
 
   const participantSignals = current.participantSignals || {}
   return publishLiveRoomState(classId, {
-    liveSessionId,
+    liveSessionId: liveSessionId || current.liveSessionId || '',
     participantSignals: {
       ...participantSignals,
       [participantId]: {
@@ -155,7 +210,10 @@ export function removeLiveParticipantSignal(classId, participantId, liveSessionI
 
   const participantSignals = { ...(current.participantSignals || {}) }
   delete participantSignals[participantId]
-  return publishLiveRoomState(classId, { liveSessionId, participantSignals })
+  return publishLiveRoomState(classId, {
+    liveSessionId: liveSessionId || current.liveSessionId || '',
+    participantSignals,
+  })
 }
 
 export function addLiveQuestion(classId, question, liveSessionId = '') {
@@ -167,7 +225,7 @@ export function addLiveQuestion(classId, question, liveSessionId = '') {
   if (questions.some((item) => item.id === question.id)) return current
 
   return publishLiveRoomState(classId, {
-    liveSessionId,
+    liveSessionId: liveSessionId || current.liveSessionId || '',
     questions: [
       ...questions,
       {
@@ -186,7 +244,7 @@ export function resolveLiveQuestion(classId, questionId, liveSessionId = '') {
 
   const questions = Array.isArray(current.questions) ? current.questions : []
   return publishLiveRoomState(classId, {
-    liveSessionId,
+    liveSessionId: liveSessionId || current.liveSessionId || '',
     questions: questions.map((question) =>
       question.id === questionId
         ? { ...question, answered: true, answeredAt: new Date().toISOString() }

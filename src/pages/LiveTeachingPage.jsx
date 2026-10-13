@@ -39,7 +39,7 @@ import {
 } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
 import { getAuthSession } from '../lib/localAuth'
-import { endTeachingSession, getTeachingAccess } from '../lib/localTeachingAccess'
+import { endTeachingSession, getTeachingAccess, recordTeachingSessionStarted } from '../lib/localTeachingAccess'
 import {
   endLiveRoom,
   getLiveRoomState,
@@ -85,8 +85,19 @@ const questionSeed = [
 ]
 
 function formatDuration(seconds) {
-  const minutes = Math.floor(seconds / 60)
-  const remaining = seconds % 60
+  const safeSeconds = Math.max(0, Math.floor(seconds || 0))
+  const hours = Math.floor(safeSeconds / 3600)
+  const minutes = Math.floor((safeSeconds % 3600) / 60)
+  const remaining = safeSeconds % 60
+  if (hours > 0) {
+    return (
+      String(hours).padStart(2, '0') +
+      ':' +
+      String(minutes).padStart(2, '0') +
+      ':' +
+      String(remaining).padStart(2, '0')
+    )
+  }
   return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
 }
 
@@ -1155,7 +1166,14 @@ function LiveTeachingPage() {
   const item = resolveClassWorkspace(classId)
   const serverBacked = Boolean(item.serverBacked)
   const teachingAccess = getTeachingAccess(session?.userId)
-  const liveSessionId = location.state?.liveSessionId || teachingAccess.activeSession?.id || ''
+  const [liveSessionId, setLiveSessionId] = useState(() => {
+    return (
+      location.state?.liveSessionId ||
+      teachingAccess.activeSession?.id ||
+      getLiveRoomState(classId)?.liveSessionId ||
+      ''
+    )
+  })
   const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const storedDraft = useMemo(() => getClassMemoryDraft(classId), [classId])
@@ -1396,27 +1414,39 @@ function LiveTeachingPage() {
   }, [])
 
   useEffect(() => {
-    if (!serverBacked || !liveSessionId) return undefined
+    if (!serverBacked) return undefined
 
     let active = true
     setServerHydrated(false)
 
     async function hydrateServerSession() {
-      const [activeSession, existingBoards, serverAnnotations, serverMoments] = await Promise.all([
-        fetchActiveTeachingSession(item.id),
-        fetchSessionWhiteboards(liveSessionId),
-        fetchServerAnnotations(liveSessionId),
-        fetchServerTeachingMoments(liveSessionId),
-      ])
+      const activeSession = await fetchActiveTeachingSession(item.id)
       if (!active) return
       if (!activeSession.ok || !activeSession.session) {
         setMemorySaveState('error')
         return
       }
 
+      const realSessionId = String(activeSession.session.id)
+      setLiveSessionId(realSessionId)
+
+      recordTeachingSessionStarted(
+        session?.userId,
+        item.id,
+        activeSession.session.teachingMode || teachingMode,
+        activeSession.session,
+      )
+
+      const [existingBoards, serverAnnotations, serverMoments] = await Promise.all([
+        fetchSessionWhiteboards(realSessionId),
+        fetchServerAnnotations(realSessionId),
+        fetchServerTeachingMoments(realSessionId),
+      ])
+      if (!active) return
+
       let nextBoards = existingBoards.ok ? existingBoards.whiteboards : []
       if (!nextBoards.length) {
-        const created = await createServerWhiteboard(liveSessionId, {
+        const created = await createServerWhiteboard(realSessionId, {
           name: 'Whiteboard 1',
           clientKey: 'board-1',
         })
@@ -1514,7 +1544,12 @@ function LiveTeachingPage() {
 
       const startedAt = new Date(activeSession.session.startedAt || 0).getTime()
       if (Number.isFinite(startedAt) && startedAt > 0) {
-        setElapsed(Math.max(Math.floor((Date.now() - startedAt) / 1000), 0))
+        const diffSeconds = Math.max(Math.floor((Date.now() - startedAt) / 1000), 0)
+        if (diffSeconds > 8 * 3600) {
+          setElapsed(Number(memoryDraft?.elapsed || 0))
+        } else {
+          setElapsed(diffSeconds)
+        }
       }
 
       setMemorySaveState('saved')
@@ -1525,7 +1560,7 @@ function LiveTeachingPage() {
     return () => {
       active = false
     }
-  }, [serverBacked, liveSessionId, item.id])
+  }, [serverBacked, item.id])
 
   useEffect(() => {
     if (!liveSessionId) return undefined
@@ -1623,16 +1658,23 @@ function LiveTeachingPage() {
   }, [lowBandwidthAuto, classroomTeaching])
 
   useEffect(() => {
-    if (!liveSessionId) return () => undefined
-
     function syncRoom(state) {
-      if (state?.liveSessionId !== liveSessionId) return
+      if (!state) return
+      if (liveSessionId && state.liveSessionId && state.liveSessionId !== liveSessionId) {
+        if (state.status === 'live' && !serverBacked) {
+          setLiveSessionId(state.liveSessionId)
+        } else {
+          return
+        }
+      } else if (!liveSessionId && state.liveSessionId) {
+        setLiveSessionId(state.liveSessionId)
+      }
 
       const now = Date.now()
       const signals = Object.values(state?.participantSignals || {})
         .filter((signal) => {
           const updated = new Date(signal.updatedAt || 0).getTime()
-          return Number.isFinite(updated) && now - updated < 45000
+          return Number.isFinite(updated) && now - updated < 90000
         })
         .map((signal) => ({
           id: signal.id,
@@ -1640,6 +1682,7 @@ function LiveTeachingPage() {
           initials: signal.initials || 'ST',
           status: 'online',
           hand: Boolean(signal.handRaised),
+          audioActive: Boolean(signal.audioActive),
         }))
 
       setParticipants((current) =>
@@ -1665,13 +1708,13 @@ function LiveTeachingPage() {
 
     syncRoom(getLiveRoomState(item.id))
     const unsubscribe = subscribeToLiveRoomState(item.id, syncRoom)
-    const timer = window.setInterval(() => syncRoom(getLiveRoomState(item.id)), 15000)
+    const timer = window.setInterval(() => syncRoom(getLiveRoomState(item.id)), 2000)
 
     return () => {
       unsubscribe()
       window.clearInterval(timer)
     }
-  }, [item.id, liveSessionId])
+  }, [item.id, liveSessionId, serverBacked])
 
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
