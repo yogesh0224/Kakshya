@@ -1,4 +1,4 @@
-import { applyDocumentSettings, saveProfile } from './localSettings'
+import { applyDocumentSettings, saveProfile } from './localSettings.js'
 
 const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
 const LEGACY_ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'

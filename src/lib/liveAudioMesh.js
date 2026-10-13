@@ -86,11 +86,18 @@ export class LiveAudioMesh {
       this.isMuted = !audioTrack.enabled
       this.setupSpeakingDetector(stream)
 
-      // Add track to all existing peer connections
+      // Add or update track in all existing peer connections
       for (const [peerId, pc] of this.peerConnections.entries()) {
+        if (pc.signalingState === 'closed') continue
         const senders = pc.getSenders()
-        const hasAudioSender = senders.some((s) => s.track && s.track.kind === 'audio')
-        if (!hasAudioSender && pc.signalingState !== 'closed') {
+        const audioSender = senders.find((s) => s.track && s.track.kind === 'audio')
+        if (audioSender) {
+          try {
+            audioSender.replaceTrack(audioTrack)
+          } catch (err) {
+            console.warn('Failed replacing audio track for peer', peerId, err)
+          }
+        } else {
           try {
             pc.addTrack(audioTrack, this.localStream)
             this.createOfferForPeer(peerId)

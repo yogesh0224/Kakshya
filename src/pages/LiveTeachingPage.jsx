@@ -1213,6 +1213,24 @@ function LiveTeachingPage() {
   const teacherVideoRef = useRef(null)
   const [, setMediaError] = useState('')
 
+  // Live Audio Mesh: Connect teacher to voice mesh room
+  useEffect(() => {
+    if (classroomTeaching || !classId) return undefined
+
+    const mesh = getOrCreateLiveAudioMesh(classId)
+    mesh.joinRoom({
+      classId,
+      peerId: 'teacher-' + classId,
+      name: item?.teacher || session?.name || 'Teacher',
+      role: 'teacher',
+    })
+    mesh.setMuted(!micOn)
+
+    return () => {
+      destroyLiveAudioMesh(classId)
+    }
+  }, [classroomTeaching, classId, item?.teacher, session?.name])
+
   useEffect(() => {
     if (classroomTeaching) {
       if (localStreamRef.current) {
@@ -1225,6 +1243,8 @@ function LiveTeachingPage() {
     let active = true
 
     async function syncMediaStreams() {
+      const mesh = getOrCreateLiveAudioMesh(classId)
+
       if (!camOn && !micOn) {
         if (localStreamRef.current) {
           localStreamRef.current.getTracks().forEach((track) => track.stop())
@@ -1233,6 +1253,7 @@ function LiveTeachingPage() {
         if (teacherVideoRef.current) {
           teacherVideoRef.current.srcObject = null
         }
+        mesh.setMuted(true)
         return
       }
 
@@ -1261,14 +1282,9 @@ function LiveTeachingPage() {
           teacherVideoRef.current.srcObject = stream
         }
 
-        const mesh = getOrCreateLiveAudioMesh(classId)
-        mesh.joinRoom({
-          classId,
-          peerId: 'teacher-' + classId,
-          name: classWorkspace?.teacher || 'Teacher',
-          role: 'teacher',
-          existingStream: stream,
-        })
+        if (stream.getAudioTracks().length > 0) {
+          mesh.attachLocalStream(stream)
+        }
         mesh.setMuted(!micOn)
 
         setMediaError('')
@@ -1284,22 +1300,16 @@ function LiveTeachingPage() {
     return () => {
       active = false
     }
-  }, [classroomTeaching, camOn, micOn, classId, classWorkspace?.teacher])
-
-  useEffect(() => {
-    const mesh = getOrCreateLiveAudioMesh(classId)
-    mesh.setMuted(!micOn)
-  }, [classId, micOn])
+  }, [classroomTeaching, camOn, micOn, classId])
 
   useEffect(() => {
     return () => {
-      destroyLiveAudioMesh(classId)
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => track.stop())
         localStreamRef.current = null
       }
     }
-  }, [classId])
+  }, [])
   const [usedIds, setUsedIds] = useState(
     () => new Set(memoryDraft?.usedIds || (initialResource ? [initialResource.id] : [])),
   )
