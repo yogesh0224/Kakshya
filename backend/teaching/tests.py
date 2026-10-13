@@ -276,3 +276,10 @@ class TeachingSessionApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(denied_state.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_active_session_returns_200_null_when_none_active(self):
+        response = self.client.get(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/active/"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data)

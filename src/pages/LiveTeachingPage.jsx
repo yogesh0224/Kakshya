@@ -12,6 +12,7 @@ import {
   Laptop,
   Loader2,
   Mic,
+  MicOff,
   Minus,
   MousePointer2,
   Pencil,
@@ -22,6 +23,7 @@ import {
   Undo2,
   UsersRound,
   Video,
+  VideoOff,
   Wifi,
 } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -1063,9 +1065,9 @@ function ControlDock({
               onClick={onMic}
               aria-pressed={micOn}
               aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
-              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'bg-danger/20 text-danger hover:bg-danger/30')}
             >
-              <Mic size={17} strokeWidth={1.9} />
+              {micOn ? <Mic size={17} strokeWidth={1.9} /> : <MicOff size={17} strokeWidth={1.9} />}
             </button>
             <button
               type="button"
@@ -1074,7 +1076,7 @@ function ControlDock({
               aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
               className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
             >
-              <Video size={17} strokeWidth={1.9} />
+              {camOn ? <Video size={17} strokeWidth={1.9} /> : <VideoOff size={17} strokeWidth={1.9} />}
             </button>
             <span className="mx-1 h-7 w-px bg-white/10" />
           </>
@@ -1206,6 +1208,80 @@ function LiveTeachingPage() {
   const [railTab, setRailTab] = useState('participants')
   const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
   const [endOpen, setEndOpen] = useState(false)
+  const localStreamRef = useRef(null)
+  const teacherVideoRef = useRef(null)
+  const [, setMediaError] = useState('')
+
+  useEffect(() => {
+    if (classroomTeaching) {
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
+      return undefined
+    }
+
+    let active = true
+
+    async function syncMediaStreams() {
+      if (!camOn && !micOn) {
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => track.stop())
+          localStreamRef.current = null
+        }
+        if (teacherVideoRef.current) {
+          teacherVideoRef.current.srcObject = null
+        }
+        return
+      }
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMediaError('Media devices not supported in this browser.')
+        return
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: camOn ? { width: { ideal: 640 }, height: { ideal: 360 } } : false,
+          audio: micOn,
+        })
+
+        if (!active) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => track.stop())
+        }
+        localStreamRef.current = stream
+
+        if (teacherVideoRef.current && camOn) {
+          teacherVideoRef.current.srcObject = stream
+        }
+        setMediaError('')
+      } catch (err) {
+        if (!active) return
+        console.warn('Could not acquire media streams for teaching session:', err)
+        setMediaError('Media device access was unavailable or denied.')
+      }
+    }
+
+    syncMediaStreams()
+
+    return () => {
+      active = false
+    }
+  }, [classroomTeaching, camOn, micOn])
+
+  useEffect(() => {
+    return () => {
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
+    }
+  }, [])
   const [usedIds, setUsedIds] = useState(
     () => new Set(memoryDraft?.usedIds || (initialResource ? [initialResource.id] : [])),
   )
@@ -2440,6 +2516,33 @@ function LiveTeachingPage() {
         ) : null}
         </div>
       </div>
+
+      {/* Floating Teacher Video Tile (Picture-in-Picture) */}
+      {!classroomTeaching && camOn ? (
+        <div className="pointer-events-auto fixed bottom-20 right-4 z-40 overflow-hidden rounded-[12px] border border-white/15 bg-[#0B1220]/95 shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur transition-all w-48 sm:w-56 aspect-video xl:right-[336px]">
+          <video
+            ref={teacherVideoRef}
+            autoPlay
+            playsInline
+            muted
+            className="h-full w-full object-cover scale-x-[-1]"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2.5 py-1.5 text-white">
+            <span className="truncate text-[11px] font-medium text-white/90">You (Teacher)</span>
+            <div className="flex items-center gap-1.5">
+              <span className={
+                'grid h-4 w-4 place-items-center rounded-full text-[9px] ' +
+                (micOn ? 'bg-success text-white' : 'bg-danger text-white')
+              }>
+                {micOn ? <Mic size={9} /> : <MicOff size={9} />}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-danger/90 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-white">
+                LIVE
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <ControlDock
         micOn={micOn}

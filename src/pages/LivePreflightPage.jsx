@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Check,
   Copy,
   FileText,
   Mic,
+  MicOff,
   Monitor,
   School,
   TriangleAlert,
   UsersRound,
   Video,
+  VideoOff,
 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -143,8 +145,8 @@ function StartSummary({
   const mode = getTeachingMode(teachingMode)
   const blockers = [
     mode.requiresLiveConnection && !providerReady ? 'Connect the online classroom' : null,
-    mode.requiresMicrophone && !microphone ? 'Turn on your microphone' : null,
   ].filter(Boolean)
+  const micMutedWarning = mode.requiresMicrophone && !microphone ? 'Microphone is muted (you can unmute during session)' : null
   const canEnter = blockers.length === 0 && phase === 'preflight'
   const classroom = teachingMode === 'classroom'
 
@@ -163,7 +165,11 @@ function StartSummary({
         <div className="min-w-0">
           <h2 className="ui-panel-title text-ink">{blockers.length ? 'Almost ready' : 'Ready'}</h2>
           <p className="mt-0.5 ui-meta text-muted">
-            {blockers.length ? blockers[0] : mode.shortLabel + ' · ' + selectedCount + ' ' + (selectedCount === 1 ? 'material' : 'materials')}
+            {blockers.length
+              ? blockers[0]
+              : micMutedWarning
+                ? micMutedWarning
+                : mode.shortLabel + ' · ' + selectedCount + ' ' + (selectedCount === 1 ? 'material' : 'materials')}
           </p>
         </div>
       </div>
@@ -277,7 +283,91 @@ function LivePreflightPage() {
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
   const [camera, setCamera] = useState(liveDefaults.cameraOn)
+  const [mediaError, setMediaError] = useState('')
+  const streamRef = useRef(null)
+  const videoPreviewRef = useRef(null)
   const resourceIdsKey = resources.map((resource) => resource.id).join('|')
+
+  useEffect(() => {
+    if (teachingMode === 'classroom') {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop())
+        streamRef.current = null
+      }
+      if (videoPreviewRef.current) {
+        videoPreviewRef.current.srcObject = null
+      }
+      return undefined
+    }
+
+    let active = true
+
+    async function syncMedia() {
+      if (!camera && !microphone) {
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop())
+          streamRef.current = null
+        }
+        if (videoPreviewRef.current) {
+          videoPreviewRef.current.srcObject = null
+        }
+        setMediaError('')
+        return
+      }
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMediaError('Media devices are not supported in this browser.')
+        return
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: camera ? { width: { ideal: 640 }, height: { ideal: 360 } } : false,
+          audio: microphone,
+        })
+
+        if (!active) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop())
+        }
+        streamRef.current = stream
+
+        if (videoPreviewRef.current && camera) {
+          videoPreviewRef.current.srcObject = stream
+        }
+        setMediaError('')
+      } catch (err) {
+        if (!active) return
+        console.warn('Preflight media stream warning:', err)
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          setMediaError('Camera or microphone permission was blocked in browser settings.')
+        } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+          setMediaError('No camera or microphone device was detected on your computer.')
+        } else {
+          setMediaError('Could not start media: ' + (err.message || 'Device unavailable'))
+        }
+      }
+    }
+
+    syncMedia()
+
+    return () => {
+      active = false
+    }
+  }, [teachingMode, camera, microphone])
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop())
+        streamRef.current = null
+      }
+    }
+  }, [])
 
   const [selectedResources, setSelectedResources] = useState(() => {
     const availableIds = new Set(resources.map((resource) => resource.id))
@@ -347,7 +437,12 @@ function LivePreflightPage() {
   async function enterClass() {
     if (phase !== 'preflight') return
     if (mode.requiresLiveConnection && !providerReady) return
-    if (mode.requiresMicrophone && !microphone) return
+
+    // Clean up preflight media streams before switching views
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+    }
 
     setStartError('')
     setPhase('joining')
@@ -488,18 +583,60 @@ function LivePreflightPage() {
                   </div>
                 ) : null}
 
-                <div className="divide-y divide-line">
+                {/* Live Camera Preview Card */}
+                <div className="mt-3 overflow-hidden rounded-[12px] border border-line bg-[#0B1220]">
+                  <div className="relative aspect-video w-full overflow-hidden bg-[#070D18]">
+                    {camera ? (
+                      <video
+                        ref={videoPreviewRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="h-full w-full object-cover scale-x-[-1]"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/50">
+                        <span className="grid h-12 w-12 place-items-center rounded-full bg-white/10 text-white/70">
+                          <VideoOff size={22} strokeWidth={1.8} />
+                        </span>
+                        <p className="text-[13px] font-medium text-white/70">Camera is turned off</p>
+                        <p className="text-[11px] text-white/40">Remote students will view your screen and materials</p>
+                      </div>
+                    )}
+                    <div className="absolute bottom-2.5 left-2.5 flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
+                        {camera ? <Video size={12} className="text-success" /> : <VideoOff size={12} className="text-white/50" />}
+                        {camera ? 'Camera preview' : 'Video off'}
+                      </span>
+                    </div>
+                    <div className="absolute bottom-2.5 right-2.5">
+                      <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur ' + (microphone ? 'bg-success/80 text-white' : 'bg-black/60 text-white/70')}>
+                        {microphone ? <Mic size={12} /> : <MicOff size={12} className="text-attention" />}
+                        {microphone ? 'Mic ready' : 'Mic muted'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {mediaError ? (
+                  <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-row border border-attention/30 bg-attention-soft/50 p-3 text-[12px] text-[#7A4A05]">
+                    <TriangleAlert size={15} className="mt-0.5 shrink-0 text-attention" />
+                    <p className="min-w-0 flex-1">{mediaError}</p>
+                  </div>
+                ) : null}
+
+                <div className="mt-2 divide-y divide-line">
                   <ToggleRow
-                    icon={Mic}
+                    icon={microphone ? Mic : MicOff}
                     title="Microphone"
-                    detail={microphone ? 'Required for remote students' : 'Turn on to start'}
+                    detail={microphone ? 'Microphone on · Students will hear you' : 'Microphone muted · You can unmute inside class'}
                     enabled={microphone}
                     onToggle={() => setMicrophone((value) => !value)}
                   />
                   <ToggleRow
-                    icon={Video}
+                    icon={camera ? Video : VideoOff}
                     title="Camera"
-                    detail={camera ? 'On' : 'Optional'}
+                    detail={camera ? 'Camera video feed active' : 'Turn on to show your webcam video'}
                     enabled={camera}
                     optional
                     onToggle={() => setCamera((value) => !value)}

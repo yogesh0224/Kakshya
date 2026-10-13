@@ -1,5 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 class MemoryStorage {
   constructor() {
@@ -905,4 +906,15 @@ test('normalizePresentationViewport safely defaults when given null, undefined, 
 
   const fromCustom = presentationWorkspace.normalizePresentationViewport({ zoom: 1.5, panX: 50, panY: -30 })
   assert.deepEqual(fromCustom, { zoom: 1.5, panX: 50, panY: -30 })
+})
+
+test('teaching preflight and live teaching contain safe video and microphone device controls', () => {
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+
+  assert.ok(preflight.includes('videoPreviewRef'))
+  assert.ok(preflight.includes('Camera preview'))
+  assert.ok(!preflight.includes('if (mode.requiresMicrophone && !microphone) return'))
+  assert.ok(live.includes('teacherVideoRef'))
+  assert.ok(live.includes('syncMediaStreams'))
 })

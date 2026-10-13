@@ -61,6 +61,12 @@ def make_minimal_pptx_bytes():
     return buffer.getvalue()
 
 
+def close_file_response(response):
+    file_to_stream = getattr(response, "file_to_stream", None)
+    if file_to_stream and hasattr(file_to_stream, "close"):
+        file_to_stream.close()
+
+
 class ClassroomApiTests(APITestCase):
     def setUp(self):
         self.media_dir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -658,7 +664,7 @@ class ClassroomApiTests(APITestCase):
 
         file_response = self.client.get(f"/api/resources/{resource.id}/file/")
         self.assertEqual(file_response.status_code, status.HTTP_200_OK)
-        file_response.close()
+        close_file_response(file_response)
 
     def test_resource_used_in_teaching_history_cannot_be_deleted(self):
         classroom = self.create_classroom()
@@ -783,7 +789,7 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(preview.status_code, status.HTTP_200_OK)
         self.assertEqual(preview.data["page_count"], 1)
         self.assertEqual(file_response.status_code, status.HTTP_200_OK)
-        file_response.close()
+        close_file_response(file_response)
 
     def test_committed_resource_file_cannot_be_replaced(self):
         classroom = self.create_classroom()
