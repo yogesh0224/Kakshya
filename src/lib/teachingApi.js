@@ -167,11 +167,6 @@ export function normalizeServerMemory(payload) {
 
 export async function startServerTeachingSession(classId, mode) {
   try {
-    const active = await fetchActiveTeachingSession(classId)
-    if (active.ok && active.session) {
-      return { ...active, resumed: true }
-    }
-
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/teaching-sessions/',
       {
@@ -215,6 +210,9 @@ export async function fetchActiveTeachingSession(classId) {
         error: apiError(payload, 'No active teaching session is available.'),
       }
     }
+    if (!payload || !payload.id) {
+      return { ok: true, session: null }
+    }
     return { ok: true, session: normalizeServerTeachingSession(payload) }
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }
@@ -228,7 +226,7 @@ export async function hydrateActiveLiveRoom(classId) {
     return { ...result, state }
   }
 
-  if (result.notFound) {
+  if (result.notFound || (result.ok && !result.session)) {
     const current = getLiveRoomState(classId)
     if (current?.serverBacked && current.status === 'live') {
       const ended = publishLiveRoomState(classId, {

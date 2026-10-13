@@ -128,7 +128,7 @@ class ActiveTeachingSessionView(APIView):
             .first()
         )
         if not session:
-            return Response(status=status.HTTP_404_NOT_FOUND)
+            return Response(None, status=status.HTTP_200_OK)
 
         return Response(TeachingSessionSerializer(session).data)
 
