@@ -53,6 +53,7 @@ import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
+import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import {
@@ -1259,6 +1260,17 @@ function LiveTeachingPage() {
         if (teacherVideoRef.current && camOn) {
           teacherVideoRef.current.srcObject = stream
         }
+
+        const mesh = getOrCreateLiveAudioMesh(classId)
+        mesh.joinRoom({
+          classId,
+          peerId: 'teacher-' + classId,
+          name: classWorkspace?.teacher || 'Teacher',
+          role: 'teacher',
+          existingStream: stream,
+        })
+        mesh.setMuted(!micOn)
+
         setMediaError('')
       } catch (err) {
         if (!active) return
@@ -1272,16 +1284,22 @@ function LiveTeachingPage() {
     return () => {
       active = false
     }
-  }, [classroomTeaching, camOn, micOn])
+  }, [classroomTeaching, camOn, micOn, classId, classWorkspace?.teacher])
+
+  useEffect(() => {
+    const mesh = getOrCreateLiveAudioMesh(classId)
+    mesh.setMuted(!micOn)
+  }, [classId, micOn])
 
   useEffect(() => {
     return () => {
+      destroyLiveAudioMesh(classId)
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => track.stop())
         localStreamRef.current = null
       }
     }
-  }, [])
+  }, [classId])
   const [usedIds, setUsedIds] = useState(
     () => new Set(memoryDraft?.usedIds || (initialResource ? [initialResource.id] : [])),
   )

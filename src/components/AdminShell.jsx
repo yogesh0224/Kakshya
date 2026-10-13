@@ -61,14 +61,13 @@ function AdminShell({ title, description, children }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
-      <div className="mx-auto flex min-h-screen max-w-[1720px] overflow-hidden bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
-        <aside className="hidden w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
-          <div className="flex h-[68px] items-center border-b border-white/10 px-6">
-            <Link to="/admin" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
-              <BrandMark />
-            </Link>
-          </div>
+    <div className="flex min-h-screen bg-[#F8FAFD]">
+      <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
+        <div className="flex h-[60px] items-center border-b border-white/10 px-5">
+          <Link to="/admin" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
+            <BrandMark />
+          </Link>
+        </div>
 
           <div className="px-4 pb-2 pt-5">
             <div className="flex items-center gap-2 rounded-[10px] border border-white/10 bg-white/5 px-3 py-2.5">
@@ -115,7 +114,7 @@ function AdminShell({ title, description, children }) {
         </aside>
 
         <main className="min-w-0 flex-1 bg-[#F8FAFD]">
-          <header className="sticky top-0 z-40 flex min-h-[68px] items-center border-b border-line bg-white px-4 sm:px-6 lg:px-8">
+          <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
             <div className="lg:hidden">
               <Link to="/admin" className="focus-ring rounded-[8px]">
                 <BrandMark />
@@ -129,34 +128,34 @@ function AdminShell({ title, description, children }) {
               <button
                 type="button"
                 onClick={() => setMenuOpen((value) => !value)}
-                className="focus-ring flex min-h-10 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
+                className="focus-ring flex min-h-9 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
               >
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-[#17243A] text-[11px] font-semibold text-white">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-[#17243A] text-[11px] font-semibold text-white">
                   {initials(session?.name)}
                 </span>
                 <div className="hidden text-left sm:block">
                   <p className="max-w-[150px] truncate text-[12px] font-semibold text-ink">{session?.name}</p>
                   <p className="text-[11px] text-muted">Platform operator</p>
                 </div>
-                <ChevronDown size={14} className="text-muted" />
+                <ChevronDown size={13} className="text-muted" />
               </button>
 
               {menuOpen ? (
-                <div className="absolute right-0 top-[48px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+                <div className="absolute right-0 top-[46px] z-50 w-[230px] rounded-[12px] border border-line bg-white p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
                   <Link
                     to="/app"
                     onClick={() => setMenuOpen(false)}
-                    className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 text-[12px] font-medium text-[#42516A] hover:bg-subtle"
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 text-[12px] font-medium text-[#42516A] hover:bg-subtle"
                   >
-                    <ArrowLeft size={15.5} strokeWidth={1.8} />
+                    <ArrowLeft size={15} strokeWidth={1.8} />
                     Workspace
                   </Link>
                   <button
                     type="button"
                     onClick={signOut}
-                    className="focus-ring flex min-h-10 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[12px] font-medium text-danger hover:bg-danger-soft"
+                    className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[12px] font-medium text-danger hover:bg-danger-soft"
                   >
-                    <LogOut size={15.5} strokeWidth={1.8} />
+                    <LogOut size={15} strokeWidth={1.8} />
                     Sign out
                   </button>
                 </div>
@@ -191,7 +190,6 @@ function AdminShell({ title, description, children }) {
             {children}
           </div>
         </main>
-      </div>
     </div>
   )
 }

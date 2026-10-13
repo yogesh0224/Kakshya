@@ -49,8 +49,8 @@ function WorkspaceSidebar() {
   ]
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
-      <div className="flex h-[64px] items-center px-6">
+    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+      <div className="flex h-[60px] items-center border-b border-line/60 px-5">
         <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
@@ -64,20 +64,30 @@ function WorkspaceSidebar() {
             end={end}
             className={({ isActive }) =>
               [
-                'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
+                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium',
                 isActive
-                  ? 'bg-brand-soft text-brand'
-                  : 'text-[#44516B] hover:bg-subtle hover:text-ink',
+                  ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                  : 'text-[#475467] hover:bg-subtle hover:text-ink',
               ].join(' ')
             }
           >
-            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
             <span>{label}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="mt-auto" />
+      <div className="mt-auto border-t border-line/60 p-3">
+        <div className="flex items-center gap-2.5 rounded-[9px] bg-subtle p-2">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+            {initialsFromName(session?.name)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
+            <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
+          </div>
+        </div>
+      </div>
     </aside>
   )
 }
@@ -144,24 +154,20 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
   }
 
   return (
-    <header className="relative sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-4 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-3 left-0 right-0 hidden h-3 bg-[#EDF2F8] xl:block"
-      />
+    <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
       <div className="lg:hidden">
         <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
       </div>
 
-      <div className="hidden lg:flex lg:items-center lg:gap-2">
+      <div className="hidden lg:flex lg:items-center lg:gap-2.5">
         {mode === 'study' ? (
           <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-brand-soft text-brand">
             <BookOpen size={14.5} strokeWidth={1.8} aria-hidden="true" />
           </span>
         ) : null}
-        <p className={mode === 'study' ? 'ui-label font-semibold text-[#42516A]' : 'text-[12px] font-medium text-muted'}>
+        <p className={mode === 'study' ? 'ui-label font-semibold text-[#344054]' : 'text-[12.5px] font-medium text-muted'}>
           {label}
         </p>
       </div>
@@ -170,7 +176,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
         {mode !== 'study' && location.pathname !== '/teach' ? (
           <Link
             to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
-            className="ui-transition focus-ring hidden h-10 items-center gap-2 rounded-control border border-line bg-surface px-3.5 text-[12px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
+            className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] border border-line bg-surface px-3.5 text-[12px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
           >
             {creationAvailable
               ? learningFirst
@@ -192,7 +198,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
         {mode !== 'study' ? (
         <Link
           to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
-          className="ui-transition focus-ring hidden h-10 items-center gap-2 rounded-control bg-brand px-3.5 text-[12px] font-semibold text-white shadow-[0_4px_12px_rgba(21,94,239,0.14)] hover:bg-brand-strong sm:inline-flex"
+          className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-brand-strong sm:inline-flex"
         >
           {location.pathname === '/teach' || !creationAvailable || learningFirst
             ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
@@ -213,7 +219,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
         >
           <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
           {unreadCount ? (
-            <span className="absolute -right-0.5 -top-0.5 grid min-h-[17px] min-w-[17px] place-items-center rounded-full border-2 border-white bg-danger px-1 ui-micro font-bold leading-none text-white">
+            <span className="absolute -right-0.5 -top-0.5 grid min-h-[16px] min-w-[16px] place-items-center rounded-full border-2 border-white bg-danger px-1 text-[10px] font-bold leading-none text-white">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           ) : null}
@@ -227,20 +233,20 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
             onClick={() => setAccountOpen((value) => !value)}
             aria-expanded={accountOpen}
             aria-label={'Open account menu for ' + (session?.name || 'account')}
-            className="focus-ring flex min-h-10 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
+            className="focus-ring flex min-h-9 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
           >
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-live-chrome text-[12px] font-semibold text-white">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white">
               {initials}
             </span>
             <div className="hidden text-left md:block">
-              <p className="max-w-[150px] truncate text-[12px] font-semibold leading-4 text-ink">{session?.name}</p>
-              <p className="text-[12px] leading-[14px] text-muted">Kakshya account</p>
+              <p className="max-w-[140px] truncate text-[12px] font-semibold leading-4 text-ink">{session?.name}</p>
+              <p className="text-[11px] leading-[13px] text-muted">Kakshya account</p>
             </div>
-            <ChevronDown size={14} className="hidden text-muted sm:block" aria-hidden="true" />
+            <ChevronDown size={13} className="hidden text-muted sm:block" aria-hidden="true" />
           </button>
 
           {accountOpen ? (
-            <div className="app-panel-enter absolute right-0 top-[50px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+            <div className="app-panel-enter absolute right-0 top-[46px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-semibold text-ink">{session?.name}</p>
                 <p className="mt-0.5 truncate ui-meta text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
@@ -250,34 +256,34 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
                 <Link
                   to="/settings/profile"
                   onClick={() => setAccountOpen(false)}
-                  className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
                 >
-                  <Settings size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                  <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
                   Account settings
                 </Link>
                 <Link
                   to="/teach"
                   onClick={() => setAccountOpen(false)}
-                  className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
                 >
-                  <GraduationCap size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                  <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
                 </Link>
                 <Link
                   to="/support"
                   onClick={() => setAccountOpen(false)}
-                  className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
                 >
-                  <HelpCircle size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                  <HelpCircle size={15} strokeWidth={1.8} aria-hidden="true" />
                   Help & support
                 </Link>
                 {session?.isStaff ? (
                   <Link
                     to="/admin"
                     onClick={() => setAccountOpen(false)}
-                    className="focus-ring flex min-h-10 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
                   >
-                    <ShieldCheck size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                    <ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" />
                     Admin Console
                   </Link>
                 ) : null}
@@ -287,9 +293,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
                 <button
                   type="button"
                   onClick={signOut}
-                  className="focus-ring flex min-h-10 w-full items-center gap-2.5 rounded-[8px] px-3 text-left ui-label text-danger hover:bg-danger-soft"
+                  className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left ui-label text-danger hover:bg-danger-soft"
                 >
-                  <LogOut size={15.5} strokeWidth={1.8} aria-hidden="true" />
+                  <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
                   Sign out
                 </button>
               </div>
@@ -303,13 +309,11 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
 
 function WorkspaceShell({ children, mode = 'default', label = 'Workspace' }) {
   return (
-    <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
-      <div className="mx-auto flex min-h-screen max-w-[1720px] bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
-        <WorkspaceSidebar />
-        <main className="min-w-0 flex-1 bg-[#F8FAFD]">
-          <WorkspaceTopbar mode={mode} label={label} />
-          {children}
-        </main>
+    <div className="flex min-h-screen bg-[#F8FAFD]">
+      <WorkspaceSidebar />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <WorkspaceTopbar mode={mode} label={label} />
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
   )

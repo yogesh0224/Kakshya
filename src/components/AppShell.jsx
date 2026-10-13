@@ -26,8 +26,8 @@ const navItems = [
 
 function Sidebar({ t }) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col xl:top-3 xl:h-[calc(100vh-24px)] xl:rounded-l-[16px]">
-      <div className="flex h-[64px] items-center px-6">
+    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+      <div className="flex h-[60px] items-center border-b border-line/60 px-5">
         <Link to="/app" aria-label="Kakshya teaching home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
@@ -41,22 +41,22 @@ function Sidebar({ t }) {
             end={to === '/app'}
             className={({ isActive }) =>
               [
-                'ui-transition focus-ring flex h-[46px] w-full items-center gap-3 rounded-[11px] px-3.5 text-left text-[14px] font-medium',
+                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium',
                 isActive
-                  ? 'bg-brand-soft text-brand'
-                  : 'text-[#44516B] hover:bg-subtle hover:text-ink',
+                  ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                  : 'text-[#475467] hover:bg-subtle hover:text-ink',
               ].join(' ')
             }
           >
-            <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
             <span>{t(labelKey)}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="mt-auto px-6 pb-6 text-[11px] leading-[17px] text-muted">
-        <p className="font-medium text-[#506079]">Teach &nbsp;·&nbsp; Share &nbsp;·&nbsp; Grow</p>
-        <p className="mt-2">Kakshya<br />for a brighter classroom.</p>
+      <div className="mt-auto border-t border-line/60 p-4 text-[11px] leading-[17px] text-muted">
+        <p className="font-semibold text-[#475467]">Teach &nbsp;·&nbsp; Share &nbsp;·&nbsp; Grow</p>
+        <p className="mt-1 text-[11px] text-muted">Kakshya platform</p>
       </div>
     </aside>
   )
@@ -64,7 +64,7 @@ function Sidebar({ t }) {
 
 function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLanguage, accountOpen, onAccountToggle, onSignOut }) {
   return (
-    <header className="sticky top-0 z-40 flex h-[64px] items-center border-b border-line bg-surface px-5 sm:px-6 lg:px-8 xl:top-3 xl:px-9 xl:rounded-tr-[16px]">
+    <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
       <div className="lg:hidden">
         <BrandMark />
       </div>
@@ -205,38 +205,36 @@ function AppShell({ teacher, dateLabel, children }) {
   }, [])
 
   return (
-    <div className="min-h-screen bg-[#EDF2F8] xl:p-3">
-      <div className="mx-auto flex min-h-screen max-w-[1720px] bg-surface shadow-app xl:min-h-[calc(100vh-24px)] xl:rounded-[16px]">
-        <Sidebar t={t} />
-        <main className="min-w-0 flex-1 bg-[#F8FAFD]">
-          <Topbar
-            teacher={{
-              ...teacher,
-              name: session?.name || profile.name || teacher.name,
-              initials: (session?.name || profile.name || teacher.name)
-                .split(' ')
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0])
-                .join('')
-                .toUpperCase(),
-            }}
-            dateLabel={formatAppDateLabel(dateLabel, localeSettings)}
-            onSearch={() => setSearchOpen(true)}
-            unreadCount={unreadCount}
-            t={t}
-            language={language}
-            onLanguage={setLanguage}
-            accountOpen={accountOpen}
-            onAccountToggle={() => setAccountOpen((value) => !value)}
-            onSignOut={() => {
-              logout()
-              setAccountOpen(false)
-              navigate('/auth/login', { replace: true })
-            }}
-          />
-          {children}
-        </main>
+    <div className="flex min-h-screen bg-[#F8FAFD]">
+      <Sidebar t={t} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar
+          teacher={{
+            ...teacher,
+            name: session?.name || profile.name || teacher.name,
+            initials: (session?.name || profile.name || teacher.name)
+              .split(' ')
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0])
+              .join('')
+              .toUpperCase(),
+          }}
+          dateLabel={formatAppDateLabel(dateLabel, localeSettings)}
+          onSearch={() => setSearchOpen(true)}
+          unreadCount={unreadCount}
+          t={t}
+          language={language}
+          onLanguage={setLanguage}
+          accountOpen={accountOpen}
+          onAccountToggle={() => setAccountOpen((value) => !value)}
+          onSignOut={() => {
+            logout()
+            setAccountOpen(false)
+            navigate('/auth/login', { replace: true })
+          }}
+        />
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
 
       <GlobalSearchDialog

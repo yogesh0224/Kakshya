@@ -24,6 +24,7 @@ import {
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { hydrateActiveLiveRoom } from '../lib/teachingApi'
+import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 
 function ResourceFollowStage({
   resource,
@@ -218,8 +219,10 @@ function StudentLiveStagePage() {
   const [questionsOpen, setQuestionsOpen] = useState(false)
   const [questions, setQuestions] = useState([])
   const [questionText, setQuestionText] = useState('')
-  const [micOn, setMicOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.microphone ?? true))
+  const [micOn, setMicOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.microphone ?? false))
   const [camOn, setCamOn] = useState(location.state?.teachingMode === 'classroom' ? false : (location.state?.camera ?? false))
+  const [isSpeaking, setIsSpeaking] = useState(false)
+  const [activeSpeakers, setActiveSpeakers] = useState([])
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
 
   useEffect(() => {
@@ -243,6 +246,63 @@ function StudentLiveStagePage() {
   const classroom = isClassroomTeaching(teachingMode)
   const teachingModeMeta = getTeachingMode(teachingMode)
 
+  // Live Audio Mesh: voice transmission across students and teacher
+  useEffect(() => {
+    if (!classId || !session?.userId) return undefined
+
+    const mesh = getOrCreateLiveAudioMesh(classId)
+    mesh.joinRoom({
+      classId,
+      peerId: session.userId,
+      name: session.name || 'Student',
+      role: 'student',
+    })
+
+    if (micOn) {
+      mesh.startAudio().catch(() => setMicOn(false))
+    }
+
+    const unregSpeaking = mesh.on('speakingChange', (peerId, speaking) => {
+      if (peerId === session.userId) {
+        setIsSpeaking(speaking)
+      }
+    })
+
+    const unregPeers = mesh.on('peersChange', (peers) => {
+      const speakingList = peers.filter((p) => p.isSpeaking).map((p) => p.name)
+      setActiveSpeakers(speakingList)
+    })
+
+    return () => {
+      unregSpeaking()
+      unregPeers()
+      destroyLiveAudioMesh(classId)
+    }
+  }, [classId, session?.userId])
+
+  async function toggleStudentMicrophone() {
+    const mesh = getOrCreateLiveAudioMesh(classId)
+    if (micOn) {
+      mesh.setMuted(true)
+      setMicOn(false)
+      if (session?.userId && liveSessionId) {
+        updateLiveParticipantSignal(classId, session.userId, { audioActive: false }, liveSessionId)
+      }
+    } else {
+      try {
+        await mesh.startAudio()
+        mesh.setMuted(false)
+        setMicOn(true)
+        if (session?.userId && liveSessionId) {
+          updateLiveParticipantSignal(classId, session.userId, { audioActive: true }, liveSessionId)
+        }
+      } catch (err) {
+        console.warn('Microphone error:', err)
+        setMicOn(false)
+      }
+    }
+  }
+
   useEffect(() => {
     if (!session?.userId || !liveSessionId) return () => undefined
 
@@ -259,6 +319,7 @@ function StudentLiveStagePage() {
         name: session.name || 'Student',
         initials,
         handRaised,
+        audioActive: micOn,
       }, liveSessionId)
     }
 
@@ -268,7 +329,7 @@ function StudentLiveStagePage() {
     return () => {
       window.clearInterval(timer)
     }
-  }, [classId, liveSessionId, session?.userId, session?.name, handRaised])
+  }, [classId, liveSessionId, session?.userId, session?.name, handRaised, micOn])
 
   useEffect(() => {
     return () => {
@@ -448,6 +509,12 @@ function StudentLiveStagePage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {activeSpeakers.length ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 text-[11.5px] font-semibold text-success-strong animate-pulse">
+                <span className="h-2 w-2 rounded-full bg-success" />
+                Speaking: {activeSpeakers[0]}
+              </span>
+            ) : null}
             <TeacherPresence teacher={item.teacher} />
             <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[12px] font-semibold text-success-strong">
               <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
@@ -536,12 +603,21 @@ function StudentLiveStagePage() {
         
                   <button
                     type="button"
-                    onClick={() => setMicOn((value) => !value)}
+                    onClick={toggleStudentMicrophone}
                     aria-pressed={micOn}
-                    className={'focus-ring grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
-                    aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+                    className={
+                      'focus-ring relative grid h-11 w-11 place-items-center rounded-[8px] transition-colors ' +
+                      (micOn
+                        ? 'bg-brand text-white shadow-xs'
+                        : 'text-[#667085] hover:bg-white/[0.05]')
+                    }
+                    aria-label={micOn ? 'Mute microphone (Voice live)' : 'Unmute microphone'}
+                    title={micOn ? (isSpeaking ? 'Speaking now - Mic live' : 'Microphone on - Transmitting voice') : 'Microphone muted'}
                   >
                     <Mic size={16} strokeWidth={1.9} />
+                    {micOn && isSpeaking ? (
+                      <span className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-success animate-pulse" />
+                    ) : null}
                   </button>
                   <button
                     type="button"

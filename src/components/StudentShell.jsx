@@ -27,8 +27,8 @@ const navItems = [
 
 function DesktopRail({ student, t }) {
   return (
-    <aside className="hidden w-[210px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
-      <div className="flex h-[64px] items-center px-6">
+    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+      <div className="flex h-[60px] items-center border-b border-line/60 px-5">
         <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
@@ -42,25 +42,27 @@ function DesktopRail({ student, t }) {
             end={to === '/student'}
             className={({ isActive }) =>
               [
-                'ui-transition focus-ring flex h-[44px] items-center gap-3 rounded-[10px] px-3.5 text-[13px] font-medium',
-                isActive ? 'bg-brand-soft text-brand' : 'text-[#44516B] hover:bg-subtle hover:text-ink',
+                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium',
+                isActive
+                  ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                  : 'text-[#475467] hover:bg-subtle hover:text-ink',
               ].join(' ')
             }
           >
-            <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-            {t(labelKey)}
+            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
+            <span>{t(labelKey)}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-line p-4">
-        <div className="flex items-center gap-3 rounded-[10px] px-2 py-2">
-          <span className="grid h-9 w-9 place-items-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand">
+      <div className="mt-auto border-t border-line/60 p-3">
+        <div className="flex items-center gap-2.5 rounded-[9px] bg-subtle p-2">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
             {student.initials}
           </span>
-          <div className="min-w-0">
-            <p className="truncate text-[10.5px] font-semibold text-ink">{student.name}</p>
-            <p className="mt-0.5 text-[10.5px] text-muted">Learning</p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12px] font-semibold text-ink">{student.name}</p>
+            <p className="truncate text-[11px] text-muted">Student</p>
           </div>
         </div>
       </div>
@@ -70,7 +72,7 @@ function DesktopRail({ student, t }) {
 
 function StudentTopbar({ student, dateLabel, onSearch, unreadCount, t, accountOpen, onAccountToggle, onSignOut }) {
   return (
-    <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface px-4 sm:px-5 lg:h-[64px] lg:px-6">
+    <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
       <div className="lg:hidden">
         <Link to="/student" className="focus-ring rounded-[8px]" aria-label="Kakshya student home">
           <BrandMark />
@@ -201,9 +203,23 @@ function StudentShell({ student, dateLabel, children }) {
   }, [])
 
   return (
-    <div className="min-h-screen bg-[#EDF2F8] lg:p-3">
-      <div className="mx-auto flex min-h-screen max-w-[1500px] overflow-hidden bg-surface shadow-app lg:min-h-[calc(100vh-24px)] lg:rounded-[16px]">
-        <DesktopRail
+    <div className="flex min-h-screen bg-[#F8FAFD]">
+      <DesktopRail
+        student={{
+          ...student,
+          name: sessionName || profile.name || student.name,
+          initials: (sessionName || profile.name || student.name)
+            .split(' ')
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0])
+            .join('')
+            .toUpperCase(),
+        }}
+        t={t}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <StudentTopbar
           student={{
             ...student,
             name: sessionName || profile.name || student.name,
@@ -215,35 +231,19 @@ function StudentShell({ student, dateLabel, children }) {
               .join('')
               .toUpperCase(),
           }}
+          dateLabel={formatAppDateLabel(dateLabel, localeSettings)}
+          onSearch={() => setSearchOpen(true)}
+          unreadCount={unreadCount}
           t={t}
+          accountOpen={accountOpen}
+          onAccountToggle={() => setAccountOpen((value) => !value)}
+          onSignOut={() => {
+            logout()
+            setAccountOpen(false)
+            navigate('/auth/login', { replace: true })
+          }}
         />
-        <main className="min-w-0 flex-1 bg-[#F8FAFD] pb-[72px] lg:pb-0">
-          <StudentTopbar
-            student={{
-              ...student,
-              name: sessionName || profile.name || student.name,
-              initials: (sessionName || profile.name || student.name)
-                .split(' ')
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0])
-                .join('')
-                .toUpperCase(),
-            }}
-            dateLabel={formatAppDateLabel(dateLabel, localeSettings)}
-            onSearch={() => setSearchOpen(true)}
-            unreadCount={unreadCount}
-            t={t}
-            accountOpen={accountOpen}
-            onAccountToggle={() => setAccountOpen((value) => !value)}
-            onSignOut={() => {
-              logout()
-              setAccountOpen(false)
-              navigate('/auth/login', { replace: true })
-            }}
-          />
-          {children}
-        </main>
+        <main className="min-w-0 flex-1 pb-[72px] lg:pb-0">{children}</main>
       </div>
       <MobileBottomNav t={t} />
 

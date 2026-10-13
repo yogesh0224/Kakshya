@@ -955,3 +955,30 @@ test('localLiveRoom isLiveRoomStateEqual and publishLiveRoomState deduplication'
   assert.equal(second.updatedAt, first.updatedAt)
   assert.deepEqual(second, first)
 })
+
+test('LiveAudioMesh initializes room and manages peer presence safely', async () => {
+  const { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } = await import('../src/lib/liveAudioMesh.js')
+  const classId = 'test-audio-mesh-1'
+  const mesh = getOrCreateLiveAudioMesh(classId)
+  assert.ok(mesh)
+
+  mesh.joinRoom({
+    classId,
+    peerId: 'student-1',
+    name: 'Aarav Shrestha',
+    role: 'student',
+  })
+
+  assert.equal(mesh.classId, classId)
+  assert.equal(mesh.peerId, 'student-1')
+  assert.equal(mesh.isMuted, true)
+
+  mesh.setMuted(false)
+  assert.equal(mesh.isMuted, false)
+
+  mesh.setMuted(true)
+  assert.equal(mesh.isMuted, true)
+
+  destroyLiveAudioMesh(classId)
+  assert.equal(mesh.peerList.size, 0)
+})
