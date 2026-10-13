@@ -18,6 +18,39 @@ export function getLiveRoomState(classId) {
   }
 }
 
+export function isLiveRoomStateEqual(a, b) {
+  if (a === b) return true
+  if (!a || !b) return false
+
+  if (
+    a.classId !== b.classId ||
+    a.liveSessionId !== b.liveSessionId ||
+    a.status !== b.status ||
+    a.mode !== b.mode ||
+    a.page !== b.page ||
+    a.teachingMode !== b.teachingMode ||
+    a.revision !== b.revision ||
+    Boolean(a.serverBacked) !== Boolean(b.serverBacked)
+  ) {
+    return false
+  }
+
+  const resA = a.resource?.id || ''
+  const resB = b.resource?.id || ''
+  if (resA !== resB) return false
+
+  const boardA = a.board?.id || ''
+  const boardB = b.board?.id || ''
+  if (boardA !== boardB) return false
+
+  if (JSON.stringify(a.viewport || null) !== JSON.stringify(b.viewport || null)) return false
+  if (JSON.stringify(a.annotations || []) !== JSON.stringify(b.annotations || [])) return false
+  if (JSON.stringify(a.questions || []) !== JSON.stringify(b.questions || [])) return false
+  if (JSON.stringify(a.participantSignals || {}) !== JSON.stringify(b.participantSignals || {})) return false
+
+  return true
+}
+
 export function publishLiveRoomState(classId, state) {
   if (typeof window === 'undefined' || !classId) return null
 
@@ -25,7 +58,7 @@ export function publishLiveRoomState(classId, state) {
   const incomingSessionId = state?.liveSessionId || ''
   const resetSession = Boolean(
     state?.resetSession ||
-    (incomingSessionId && current.liveSessionId !== incomingSessionId),
+    (incomingSessionId && current.liveSessionId && current.liveSessionId !== incomingSessionId),
   )
   const base = resetSession ? {} : current
   const next = {
@@ -34,10 +67,14 @@ export function publishLiveRoomState(classId, state) {
     classId,
     liveSessionId: incomingSessionId || base.liveSessionId || '',
     status: state?.status || base.status || 'live',
-    updatedAt: new Date().toISOString(),
   }
   delete next.resetSession
 
+  if (!resetSession && current && isLiveRoomStateEqual(current, next)) {
+    return current
+  }
+
+  next.updatedAt = new Date().toISOString()
   window.localStorage.setItem(storageKey(classId), JSON.stringify(next))
   window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { classId, state: next } }))
   return next

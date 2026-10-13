@@ -14,7 +14,7 @@ import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
 import { getLatestClassMemory, getMemoryArtifactCount, subscribeToClassMemories } from '../lib/localSessions'
-import { getLiveRoomState, subscribeToLiveRoomState } from '../lib/localLiveRoom'
+import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { hydrateActiveLiveRoom, hydrateClassMemories } from '../lib/teachingApi'
 
@@ -26,7 +26,9 @@ function StudentClassPage() {
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
-    return subscribeToLiveRoomState(classId, setRoomState)
+    return subscribeToLiveRoomState(classId, (next) => {
+      setRoomState((prev) => (isLiveRoomStateEqual(prev, next) ? prev : next))
+    })
   }, [classId])
 
   useEffect(() => {

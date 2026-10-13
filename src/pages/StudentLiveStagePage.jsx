@@ -16,6 +16,7 @@ import { getAuthSession } from '../lib/localAuth'
 import {
   addLiveQuestion,
   getLiveRoomState,
+  isLiveRoomStateEqual,
   removeLiveParticipantSignal,
   subscribeToLiveRoomState,
   updateLiveParticipantSignal,
@@ -223,7 +224,9 @@ function StudentLiveStagePage() {
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
-    return subscribeToLiveRoomState(classId, setRoomState)
+    return subscribeToLiveRoomState(classId, (next) => {
+      setRoomState((prev) => (isLiveRoomStateEqual(prev, next) ? prev : next))
+    })
   }, [classId])
 
   useEffect(() => {
@@ -264,16 +267,23 @@ function StudentLiveStagePage() {
 
     return () => {
       window.clearInterval(timer)
-      removeLiveParticipantSignal(classId, session.userId, liveSessionId)
     }
   }, [classId, liveSessionId, session?.userId, session?.name, handRaised])
+
+  useEffect(() => {
+    return () => {
+      if (session?.userId && liveSessionId) {
+        removeLiveParticipantSignal(classId, session.userId, liveSessionId)
+      }
+    }
+  }, [classId, liveSessionId, session?.userId])
 
   useEffect(() => {
     if (!session?.userId) return
 
     const signal = roomState?.participantSignals?.[session.userId]
-    if (typeof signal?.handRaised === 'boolean' && signal.handRaised !== handRaised) {
-      setHandRaised(signal.handRaised)
+    if (signal && signal.handRaised === false && handRaised) {
+      setHandRaised(false)
     }
 
     if (Array.isArray(roomState?.questions)) {
@@ -290,7 +300,7 @@ function StudentLiveStagePage() {
         JSON.stringify(current) === JSON.stringify(mine) ? current : mine,
       )
     }
-  }, [roomState?.participantSignals, roomState?.questions, session?.userId, handRaised])
+  }, [roomState?.participantSignals, roomState?.questions, session?.userId])
 
   const fallbackResource = useMemo(
     () =>

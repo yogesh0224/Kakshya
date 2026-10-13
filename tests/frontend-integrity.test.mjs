@@ -918,3 +918,40 @@ test('teaching preflight and live teaching contain safe video and microphone dev
   assert.ok(live.includes('teacherVideoRef'))
   assert.ok(live.includes('syncMediaStreams'))
 })
+
+test('localLiveRoom isLiveRoomStateEqual and publishLiveRoomState deduplication', () => {
+  const base = {
+    classId: 'test-room-dedup-1',
+    liveSessionId: 'sess-1',
+    status: 'live',
+    mode: 'resource',
+    page: 1,
+    teachingMode: 'whiteboard',
+    resource: { id: 'r1' },
+    board: { id: 'b1' },
+    viewport: { zoom: 1, panX: 0, panY: 0 },
+    annotations: [{ id: 'a1' }],
+    questions: [],
+    participantSignals: {},
+  }
+  const same = { ...base }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, same), true)
+
+  const changedMode = { ...base, mode: 'board' }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, changedMode), false)
+
+  const changedPage = { ...base, page: 2 }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, changedPage), false)
+
+  const changedResource = { ...base, resource: { id: 'r2' } }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, changedResource), false)
+
+  // Deduplication check on publishLiveRoomState
+  const first = liveRoom.publishLiveRoomState(base.classId, base)
+  assert.ok(first.updatedAt)
+
+  // Publishing identical state returns the current object without re-publishing
+  const second = liveRoom.publishLiveRoomState(base.classId, base)
+  assert.equal(second.updatedAt, first.updatedAt)
+  assert.deepEqual(second, first)
+})
