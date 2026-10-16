@@ -1022,6 +1022,14 @@ test('in-person presenter gives the teaching stage priority without removing too
   assert.match(presenter, /<ControlDock/)
   assert.match(presenter, /classroomTeaching \? 'lg:hidden' : ''/)
   assert.doesNotMatch(presenter, /participantCount \+ ' following'/)
+  // The clock ticks every second; buttons must not re-render or animate.
+  assert.match(presenter, /const InPersonStageControls = memo\(function InPersonStageControls/)
+  assert.match(presenter, /const toggleMaterials = useCallback\(/)
+  assert.match(presenter, /const showPresentation = useCallback\(/)
+  assert.match(presenter, /const showWhiteboard = useCallback\(/)
+  assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
+  assert.match(presenter, /onPresent=\{showPresentation\}/)
+  assert.match(presenter, /onWhiteboard=\{showWhiteboard\}/)
 })
 
 test('in-person image reading view remains separate from saved annotation canvas', () => {
