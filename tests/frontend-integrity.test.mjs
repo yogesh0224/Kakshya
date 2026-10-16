@@ -1007,4 +1007,6 @@ test('teaching preflight defaults to in-person and blocks paused mode selection 
   assert.match(preflight, /Coming soon/)
   assert.match(preflight, /startServerTeachingSession\(item\.id, teachingMode\)/)
   assert.match(preflight, /Class Memory/)
+  assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
+  assert.match(preflight, /An Online or Hybrid session is still active/)
 })
