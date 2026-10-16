@@ -15,6 +15,9 @@ export const TEACHING_SHORTCUT_GUIDE = [
 export function resolveTeachingShortcut(event, { helpOpen = false, mode = 'resource', imageReading = false } = {}) {
   if (!event || event.defaultPrevented || event.isComposing) return null
   const key = event.key || ''
+  // Holding a tool key must not repeatedly toggle modes or open dialogs.
+  // Holding arrows is intentionally allowed for page/sheet navigation.
+  if (event.repeat && !['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown'].includes(key)) return null
   const command = Boolean(event.ctrlKey || event.metaKey)
   const shift = Boolean(event.shiftKey)
   if (helpOpen) {
