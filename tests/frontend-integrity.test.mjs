@@ -1030,6 +1030,7 @@ test('in-person presenter gives the teaching stage priority without removing too
   assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
   assert.match(presenter, /onPresent=\{showPresentation\}/)
   assert.match(presenter, /onWhiteboard=\{showWhiteboard\}/)
+  assert.match(presenter, /min-w-\[116px\] shrink-0 items-center justify-center/)
 })
 
 test('in-person image reading view remains separate from saved annotation canvas', () => {
