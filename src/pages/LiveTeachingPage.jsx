@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
+  BookOpen,
+  PanelLeft,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -52,6 +54,7 @@ import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
 import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
@@ -193,6 +196,11 @@ function LiveTopBar({
   teachingMode,
   memorySaveState,
   onEnd,
+  materialsOpen = true,
+  onToggleMaterials,
+  onPresent,
+  onWhiteboard,
+  stageMode,
 }) {
   const classroom = isClassroomTeaching(teachingMode)
   const modeMeta = getTeachingMode(teachingMode)
@@ -217,10 +225,43 @@ function LiveTopBar({
           </span>
           <h1 className="truncate text-[14px] font-semibold">{item.name}</h1>
         </div>
-        <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.subject}</p>
+        {item.subject && item.subject !== 'No subject selected' ? (
+          <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.subject}</p>
+        ) : null}
       </div>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        {classroom ? (
+          <div className="hidden items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.05] p-1 sm:flex" aria-label="Teaching workspace">
+            <button
+              type="button"
+              onClick={onToggleMaterials}
+              aria-pressed={materialsOpen}
+              className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors ' +
+                (materialsOpen ? 'bg-white/15 text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+            >
+              <PanelLeft size={15} aria-hidden="true" /> Materials
+            </button>
+            <button
+              type="button"
+              onClick={onPresent}
+              aria-pressed={stageMode === 'resource'}
+              className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors ' +
+                (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+            >
+              <Presentation size={15} aria-hidden="true" /> Present
+            </button>
+            <button
+              type="button"
+              onClick={onWhiteboard}
+              aria-pressed={stageMode === 'whiteboard'}
+              className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors ' +
+                (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+            >
+              <FileText size={15} aria-hidden="true" /> Board
+            </button>
+          </div>
+        ) : null}
         {connection ? (
           <span className={'live-status-pop hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium sm:inline-flex ' + connection.shell}>
             <Wifi size={13} strokeWidth={1.9} className={connection.dot} aria-hidden="true" />
@@ -256,16 +297,16 @@ function LiveTopBar({
           {memorySaveState === 'error'
             ? 'Memory save issue'
             : memorySaveState === 'saving'
-              ? 'Saving memory…'
-              : 'Memory capture saved'}
+              ? 'Saving…'
+              : 'Saved'}
         </span>
 
-        <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
-          <UsersRound size={13.5} strokeWidth={1.9} aria-hidden="true" />
-          {classroom
-            ? participantCount + ' following'
-            : participantCount + ' / ' + Math.max(totalStudents || participantCount, participantCount)}
-        </span>
+        {!classroom ? (
+          <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
+            <UsersRound size={13.5} strokeWidth={1.9} aria-hidden="true" />
+            {participantCount + ' / ' + Math.max(totalStudents || participantCount, participantCount)}
+          </span>
+        ) : null}
 
         <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-white">
           {formatDuration(elapsed)}
@@ -664,6 +705,10 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
 
 function PresenterToolbar({
   mode,
+  classroom = false,
+  imageReadingAvailable = false,
+  imageReading = false,
+  onToggleImageReading,
   resource,
   page,
   onPrevious,
@@ -743,6 +788,18 @@ function PresenterToolbar({
         <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
           {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
         </p>
+        {classroom && imageReadingAvailable && mode === 'resource' ? (
+          <button
+            type="button"
+            onClick={onToggleImageReading}
+            aria-pressed={imageReading}
+            className={'focus-ring mt-1 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-semibold ' +
+              (imageReading ? 'bg-brand text-white' : 'bg-brand-soft text-brand hover:bg-[#DCE9FF]')}
+          >
+            <BookOpen size={13} aria-hidden="true" />
+            {imageReading ? 'Back to annotation canvas' : 'Read full image'}
+          </button>
+        ) : null}
       </div>
 
       <div className="ml-auto hidden items-center gap-1.5 md:flex">
@@ -836,8 +893,8 @@ function PresenterToolbar({
             <button
               type="button"
               onClick={onFitView}
-              aria-label="Fit presentation"
-              title="Fit presentation"
+              aria-label="Reset zoom and fit presentation"
+              title="Reset zoom / fit presentation"
               className="focus-ring min-w-[58px] rounded-[8px] px-2 py-2 text-[11px] font-semibold tabular-nums text-[#42516A] hover:bg-white"
             >
               {Math.round(viewZoom * 100)}%
@@ -1222,6 +1279,8 @@ function LiveTeachingPage() {
     ),
   )
   const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
+  const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
+  const [imageReading, setImageReading] = useState(false)
   const [micOn, setMicOn] = useState(classroomTeaching ? false : (location.state?.microphone ?? true))
   const [camOn, setCamOn] = useState(classroomTeaching ? false : (location.state?.camera ?? true))
   const [railTab, setRailTab] = useState('participants')
@@ -2067,12 +2126,14 @@ function LiveTeachingPage() {
   }
 
   function selectResource(resourceId) {
+    setImageReading(false)
     setActiveId(resourceId)
     setMode('resource')
     setUsedIds((current) => new Set([...current, resourceId]))
   }
 
   function openWhiteboard(boardId = activeBoardId) {
+    setImageReading(false)
     setActiveBoardId(boardId)
     setMode('whiteboard')
   }
@@ -2441,17 +2502,22 @@ function LiveTeachingPage() {
           teachingMode={teachingMode}
           memorySaveState={memorySaveState}
           onEnd={() => setEndOpen(true)}
+          materialsOpen={materialsOpen}
+          onToggleMaterials={() => setMaterialsOpen((current) => !current)}
+          onPresent={() => { setImageReading(false); setMode('resource') }}
+          onWhiteboard={() => openWhiteboard()}
+          stageMode={mode}
         />
 
         <div
           className={
-            'grid min-h-0 flex-1 overflow-hidden grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] ' +
+            'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
             (classroomTeaching
-              ? 'xl:grid-cols-[220px_minmax(0,1fr)]'
-              : 'xl:grid-cols-[220px_minmax(0,1fr)_276px]')
+              ? materialsOpen ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
+              : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
           }
         >
-        <DeskRail
+        {(!classroomTeaching || materialsOpen) ? <DeskRail
           resources={resources}
           positions={positions}
           activeId={activeId}
@@ -2462,11 +2528,16 @@ function LiveTeachingPage() {
           onAddWhiteboard={addWhiteboard}
           onAddResource={() => setResourceModalOpen(true)}
           mode={mode}
-        />
+        /> : null}
 
-        <main className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#E9EEF5] pb-[74px]">
+        <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F1F4F9] ' +
+          (classroomTeaching ? '' : 'pb-[74px]')}>
           <PresenterToolbar
             mode={mode}
+            classroom={classroomTeaching}
+            imageReadingAvailable={classroomTeaching && activeResource?.kind === 'image' && isServerUuid(activeResource?.id)}
+            imageReading={imageReading}
+            onToggleImageReading={() => setImageReading((current) => !current)}
             resource={activeResource}
             page={page}
             onPrevious={() => changePage(-1)}
@@ -2512,12 +2583,26 @@ function LiveTeachingPage() {
             </div>
           ) : null}
 
-          <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
+          <div className={'relative flex min-h-0 flex-1 overflow-auto p-3 sm:p-5 ' +
+            (imageReading && mode === 'resource' ? 'items-start justify-start' : 'items-center justify-center')}>
             <div
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
-              className="live-stage-swap flex min-h-full w-full items-center justify-center"
+              className={'live-stage-swap flex min-h-full w-full justify-center ' +
+                (imageReading && mode === 'resource' ? 'items-start' : 'items-center')}
             >
-              {mode === 'whiteboard' ? (
+              {imageReading && mode === 'resource' && activeResource?.kind === 'image' && isServerUuid(activeResource?.id) ? (
+                <div className="mx-auto w-full max-w-[900px] rounded-[12px] border border-[#DDE4EE] bg-white p-4 shadow-sm">
+                  <p className="mb-3 text-[12px] font-medium text-[#526077]">
+                    Reading view · Scroll to read the full image. Return to the annotation canvas to mark it.
+                  </p>
+                  <ResourceDocumentSurface
+                    resourceId={activeResource.id}
+                    resourceName={activeResource.name}
+                    resourceKind="image"
+                    reading
+                  />
+                </div>
+              ) : mode === 'whiteboard' ? (
                 <WhiteboardStage
                   name={activeBoard?.name || 'Whiteboard'}
                   overlay={stageAnnotationLayer}
@@ -2615,7 +2700,7 @@ function LiveTeachingPage() {
         </div>
       ) : null}
 
-      <ControlDock
+      {!classroomTeaching ? <ControlDock
         micOn={micOn}
         camOn={camOn}
         mode={mode}
@@ -2624,7 +2709,7 @@ function LiveTeachingPage() {
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
         onWhiteboard={() => openWhiteboard()}
-      />
+      /> : null}
 
       <AddResourceModal
         open={resourceModalOpen}
