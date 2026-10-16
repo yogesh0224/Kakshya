@@ -203,6 +203,25 @@ export async function createClassResource(classId, resource, visibility = 'class
   }
 }
 
+export async function renameServerClassResource(classId, resourceId, name) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/resources/' + resourceId + '/',
+      { method: 'PATCH', csrf: true, body: { name } },
+    )
+    if (!response.ok) return {
+      ok: false,
+      error: apiError(payload, 'Could not rename this material.'),
+    }
+
+    const resource = normalizeServerResource(payload)
+    if (resource) upsertServerClassResource(classId || resource.classId, resource)
+    return { ok: Boolean(resource), resource }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service.' }
+  }
+}
+
 export async function updateServerResourceVisibility(classId, resourceId, visibility) {
   try {
     const { response, payload } = await requestKakshya(
