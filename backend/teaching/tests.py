@@ -1,9 +1,11 @@
+from django.core.exceptions import ValidationError
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import ClassMembership, Classroom, Resource
 from .models import ClassMemory, TeachingSession
+from .services import start_teaching_session
 
 
 class TeachingSessionApiTests(APITestCase):
@@ -283,3 +285,71 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data)
+
+    def test_only_in_person_sessions_may_be_created_by_api(self):
+        url = f"/api/classes/{self.classroom.id}/teaching-sessions/"
+        for requested_mode in ("online", "hybrid"):
+            with self.subTest(mode=requested_mode):
+                response = self.client.post(url, {"mode": requested_mode}, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn("coming soon", response.data["detail"])
+                self.assertEqual(TeachingSession.objects.count(), 0)
+
+        default = self.client.post(url, {}, format="json")
+        self.assertEqual(default.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(default.data["mode"], "classroom")
+
+        resumed = self.client.post(url, {"mode": "classroom"}, format="json")
+        self.assertEqual(resumed.status_code, status.HTTP_200_OK)
+        self.assertEqual(resumed.data["id"], default.data["id"])
+        self.assertEqual(TeachingSession.objects.count(), 1)
+
+    def test_service_blocks_new_remote_sessions_without_changing_mode_history(self):
+        for requested_mode in ("online", "hybrid"):
+            with self.subTest(mode=requested_mode):
+                with self.assertRaisesMessage(ValidationError, "coming soon"):
+                    start_teaching_session(
+                        classroom=self.classroom,
+                        user=self.teacher,
+                        mode=requested_mode,
+                    )
+        self.assertEqual(TeachingSession.objects.count(), 0)
+
+    def test_old_remote_session_remains_readable_but_cannot_resume_as_in_person(self):
+        # Older records must survive the release gate without changing modes.
+        old_session = TeachingSession.objects.create(
+            classroom=self.classroom,
+            started_by=self.teacher,
+            mode=TeachingSession.Mode.ONLINE,
+        )
+        url = f"/api/classes/{self.classroom.id}/teaching-sessions/"
+
+        active = self.client.get(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/active/"
+        )
+        self.assertEqual(active.status_code, status.HTTP_200_OK)
+        self.assertEqual(active.data["mode"], "online")
+
+        blocked = self.client.post(url, {"mode": "classroom"}, format="json")
+        self.assertEqual(blocked.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn("still active", blocked.data["detail"])
+        self.assertEqual(TeachingSession.objects.count(), 1)
+
+        old_session.refresh_from_db()
+        self.assertEqual(old_session.mode, TeachingSession.Mode.ONLINE)
+
+        # Existing sessions remain readable by enrolled learners.
+        student_client = APIClient()
+        student_client.force_login(self.student)
+        previous_state = student_client.get(
+            f"/api/teaching-sessions/{old_session.id}/state/"
+        )
+        self.assertEqual(previous_state.status_code, status.HTTP_200_OK)
+        self.assertEqual(previous_state.data["mode"], "online")
+
+        old_session.status = TeachingSession.Status.ENDED
+        old_session.save(update_fields=["status"])
+        started = self.client.post(url, {"mode": "classroom"}, format="json")
+        self.assertEqual(started.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(started.data["mode"], "classroom")
+        self.assertEqual(TeachingSession.objects.count(), 2)
