@@ -35,7 +35,7 @@ export function resolveTeachingShortcut(event, { helpOpen = false, mode = 'resou
     return null
   }
 
-  if (key === '?' && shift) return 'open-help'
+  if (key === '?') return 'open-help'
   // Do not hijack Shift+arrow selection or other modified navigation.
   if (shift) return null
   if (key === 'ArrowRight' || key === 'PageDown') {
