@@ -860,3 +860,77 @@ class ClassroomApiTests(APITestCase):
         resource.refresh_from_db()
         self.assertEqual(resource.asset_id, first_asset.id)
 
+
+    def test_teacher_can_rename_material_and_adjust_access_without_changing_saved_memory(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom,
+            user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom,
+            uploaded_by=self.teacher,
+            name="Original SQL lesson",
+            kind=Resource.Kind.LINK,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            source_url="https://example.com/sql-lesson",
+        )
+        self.client.force_login(self.teacher)
+
+        session = TeachingSession.objects.create(
+            classroom=classroom,
+            started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        session.moments.create(
+            sequence=1,
+            kind="resource",
+            resource=resource,
+            resource_position=1,
+        )
+        ended = self.client.post(
+            f"/api/teaching-sessions/{session.id}/end/",
+            {"title": "SQL class"},
+            format="json",
+        )
+        self.assertEqual(ended.status_code, status.HTTP_201_CREATED)
+        original_trace = ended.data["snapshot"]["trace"]
+        self.assertEqual(original_trace[0]["resource"]["name"], "Original SQL lesson")
+
+        rename = self.client.patch(
+            f"/api/resources/{resource.id}/",
+            {"name": "SQL lesson — Week 1"},
+            format="json",
+        )
+        self.assertEqual(rename.status_code, status.HTTP_200_OK)
+        self.assertEqual(rename.data["name"], "SQL lesson — Week 1")
+        self.assertEqual(rename.data["id"], str(resource.id))
+        self.assertEqual(rename.data["source_url"], "https://example.com/sql-lesson")
+
+        self.client.force_login(self.student)
+        denied = self.client.patch(
+            f"/api/resources/{resource.id}/",
+            {"name": "Student edited"},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_login(self.teacher)
+        hidden = self.client.patch(
+            f"/api/resources/{resource.id}/",
+            {"visibility": Resource.Visibility.TEACHER_PRIVATE},
+            format="json",
+        )
+        self.assertEqual(hidden.status_code, status.HTTP_200_OK)
+
+        self.client.force_login(self.student)
+        blocked = self.client.get(f"/api/resources/{resource.id}/")
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_login(self.teacher)
+        memory = self.client.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(memory.status_code, status.HTTP_200_OK)
+        self.assertEqual(memory.data["snapshot"]["trace"], original_trace)
+        resource.refresh_from_db()
+        self.assertEqual(resource.name, "SQL lesson — Week 1")
+        self.assertEqual(resource.visibility, Resource.Visibility.TEACHER_PRIVATE)
