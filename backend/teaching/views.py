@@ -83,6 +83,13 @@ class StartTeachingSessionView(APIView):
                 {"detail": "Invalid teaching mode."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # In-person MVP release gate. Keep historic Online/Hybrid sessions
+        # readable, but reject requests to start a new remote class.
+        if mode != TeachingSession.Mode.CLASSROOM:
+            return Response(
+                {"detail": "Online and Hybrid teaching are coming soon. Start an in-person class instead."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         existing = (
             TeachingSession.objects.filter(
@@ -93,6 +100,13 @@ class StartTeachingSessionView(APIView):
             .first()
         )
         if existing:
+            # Do not silently resume an older remote room as an in-person
+            # lesson. It must be explicitly ended before a new class starts.
+            if existing.mode != TeachingSession.Mode.CLASSROOM:
+                return Response(
+                    {"detail": "An Online or Hybrid session is still active. End it before starting an in-person class."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             return Response(
                 TeachingSessionSerializer(existing).data,
                 status=status.HTTP_200_OK,

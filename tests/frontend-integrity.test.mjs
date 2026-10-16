@@ -982,3 +982,31 @@ test('LiveAudioMesh initializes room and manages peer presence safely', async ()
   destroyLiveAudioMesh(classId)
   assert.equal(mesh.peerList.size, 0)
 })
+
+
+test('MVP starts in-person teaching only without altering historical mode metadata', () => {
+  assert.equal(teachingModes.isTeachingModeAvailable('classroom'), true)
+  assert.equal(teachingModes.isTeachingModeAvailable('online'), false)
+  assert.equal(teachingModes.isTeachingModeAvailable('hybrid'), false)
+  assert.equal(teachingModes.isTeachingModeAvailable('unsupported'), false)
+
+  // Existing session metadata must continue to render old modes accurately.
+  assert.equal(teachingModes.normalizeTeachingMode('hybrid'), 'hybrid')
+  assert.equal(teachingModes.getTeachingMode('online').shortLabel, 'Online')
+  assert.equal(teachingModes.supportsRemoteParticipation('online'), true)
+  assert.equal(teachingModes.getTeachingMode('classroom').requiresMicrophone, false)
+})
+
+test('teaching preflight defaults to in-person and blocks paused mode selection and starts', () => {
+  const preflight = readFileSync(
+    new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8',
+  )
+  assert.match(preflight, /const \[teachingMode, setTeachingMode\] = useState\('classroom'\)/)
+  assert.match(preflight, /disabled=\{!available\}/)
+  assert.match(preflight, /if \(!isTeachingModeAvailable\(teachingMode\)\)/)
+  assert.match(preflight, /Coming soon/)
+  assert.match(preflight, /startServerTeachingSession\(item\.id, teachingMode\)/)
+  assert.match(preflight, /Class Memory/)
+  assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
+  assert.match(preflight, /An Online or Hybrid session is still active/)
+})

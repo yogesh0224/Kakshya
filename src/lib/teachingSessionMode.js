@@ -28,6 +28,12 @@ export const TEACHING_MODES = {
   },
 }
 
+// MVP release gate: keep all mode metadata for reading old sessions, but
+// only let teachers start new in-person classes until remote media is reliable.
+export function isTeachingModeAvailable(value) {
+  return value === 'classroom'
+}
+
 export function normalizeTeachingMode(value) {
   return TEACHING_MODES[value] ? value : 'online'
 }
