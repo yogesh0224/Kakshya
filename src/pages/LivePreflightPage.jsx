@@ -473,6 +473,13 @@ function LivePreflightPage() {
         setPhase('preflight')
         return
       }
+      // Django may resume an existing Online/Hybrid session regardless of the
+      // requested mode. Never relabel that remote session as an in-person class.
+      if (started.session.teachingMode !== 'classroom') {
+        setStartError('An Online or Hybrid session is still active. End that session before starting a new in-person class.')
+        setPhase('preflight')
+        return
+      }
       serverSession = started.session
     }
 
