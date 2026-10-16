@@ -353,3 +353,69 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(started.status_code, status.HTTP_201_CREATED)
         self.assertEqual(started.data["mode"], "classroom")
         self.assertEqual(TeachingSession.objects.count(), 2)
+
+    def test_two_successive_in_person_lessons_keep_independent_class_memories(self):
+        first_id = self.start_session()
+        first_strokes = [{"id": "lesson-one-mark", "points": [{"x": 1, "y": 2}]}]
+        first_annotation = self.client.put(
+            f"/api/teaching-sessions/{first_id}/annotations/",
+            {
+                "target_kind": "resource",
+                "resource_id": str(self.resource.id),
+                "resource_position": 4,
+                "strokes": first_strokes,
+            },
+            format="json",
+        )
+        self.assertEqual(first_annotation.status_code, status.HTTP_200_OK)
+        first_end = self.client.post(
+            f"/api/teaching-sessions/{first_id}/end/",
+            {"title": "Lesson One"},
+            format="json",
+        )
+        self.assertEqual(first_end.status_code, status.HTTP_201_CREATED)
+
+        second_id = self.start_session()
+        self.assertNotEqual(str(first_id), str(second_id))
+        second_annotations = self.client.get(
+            f"/api/teaching-sessions/{second_id}/annotations/"
+        )
+        self.assertEqual(second_annotations.status_code, status.HTTP_200_OK)
+        self.assertEqual(second_annotations.data, [])
+        second_whiteboards = self.client.get(
+            f"/api/teaching-sessions/{second_id}/whiteboards/"
+        )
+        self.assertEqual(second_whiteboards.status_code, status.HTTP_200_OK)
+        self.assertEqual(second_whiteboards.data, [])
+        second_history = self.client.get(
+            f"/api/teaching-sessions/{second_id}/moments/"
+        )
+        self.assertEqual(second_history.status_code, status.HTTP_200_OK)
+        self.assertEqual(second_history.data, [])
+
+        second_strokes = [{"id": "lesson-two-mark", "points": [{"x": 6, "y": 7}]}]
+        second_annotation = self.client.put(
+            f"/api/teaching-sessions/{second_id}/annotations/",
+            {
+                "target_kind": "resource",
+                "resource_id": str(self.resource.id),
+                "resource_position": 7,
+                "strokes": second_strokes,
+            },
+            format="json",
+        )
+        self.assertEqual(second_annotation.status_code, status.HTTP_200_OK)
+        second_end = self.client.post(
+            f"/api/teaching-sessions/{second_id}/end/",
+            {"title": "Lesson Two"},
+            format="json",
+        )
+        self.assertEqual(second_end.status_code, status.HTTP_201_CREATED)
+
+        memories = ClassMemory.objects.filter(classroom=self.classroom)
+        self.assertEqual(memories.count(), 2)
+        first_memory = memories.get(session_id=first_id)
+        second_memory = memories.get(session_id=second_id)
+        self.assertEqual(first_memory.snapshot["annotations"][0]["strokes"], first_strokes)
+        self.assertEqual(second_memory.snapshot["annotations"][0]["strokes"], second_strokes)
+        self.assertNotEqual(first_memory.id, second_memory.id)
