@@ -60,6 +60,7 @@ import { PresentationWorkspace, normalizePresentationViewport, presentationConte
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
+import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import {
   appendServerTeachingMoment,
@@ -1327,7 +1328,7 @@ function LiveTeachingPage() {
       : null
   const initialResource =
     recoveredResources?.find((resource) => resource.id === memoryDraft?.activeId) ||
-    preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) ||
+    (!serverBacked ? preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) : null) ||
     preparedResources[0] ||
     baseResources[0]
 
@@ -1340,7 +1341,7 @@ function LiveTeachingPage() {
     Object.fromEntries(
       baseResources.map((resource) => [
         resource.id,
-        latestSession?.resourcePositions?.[resource.id] || resource.position,
+        (!serverBacked ? latestSession?.resourcePositions?.[resource.id] : null) || resource.position,
       ]),
     ),
   )
@@ -1494,6 +1495,45 @@ function LiveTeachingPage() {
   const [endError, setEndError] = useState('')
   const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
   const endingRef = useRef(false)
+  // Keep a complete snapshot updated synchronously with each render. A
+  // browser page-exit event cannot wait for React's debounced effects.
+  const latestDraftRef = useRef(null)
+  latestDraftRef.current = {
+    liveSessionId,
+    teachingMode,
+    resources,
+    activeId,
+    positions,
+    mode,
+    elapsed,
+    usedIds: [...usedIds],
+    boards,
+    activeBoardId,
+    annotations,
+    presentationViewports,
+    annotationTools: { penColor, highlightColor, penSize, highlightSize },
+    teachingTrace,
+  }
+
+  useEffect(() => {
+    if (!liveSessionId || (serverBacked && !serverHydrated)) return undefined
+    function checkpoint() {
+      if (endingRef.current || !latestDraftRef.current) return
+      saveClassMemoryDraft(item.id, {
+        ...latestDraftRef.current,
+        pagehideCheckpoint: true,
+      })
+    }
+    function handleVisibility() {
+      if (document.visibilityState === 'hidden') checkpoint()
+    }
+    window.addEventListener('pagehide', checkpoint)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.removeEventListener('pagehide', checkpoint)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [item.id, liveSessionId, serverBacked, serverHydrated])
 
   useEffect(() => {
     if (!serverBacked) return undefined
@@ -1566,6 +1606,16 @@ function LiveTeachingPage() {
       }
 
       const realSessionId = String(activeSession.session.id)
+      const checkpoint = matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
+      // Local access can point to an earlier completed session. Never carry
+      // its marks and document positions into a new server session.
+      if (String(liveSessionId) !== realSessionId && !checkpoint) {
+        setAnnotations({})
+        setPresentationViewports({})
+        setTeachingTrace([])
+        setUsedIds(new Set())
+        setPositions({})
+      }
       setLiveSessionId(realSessionId)
 
       recordTeachingSessionStarted(
@@ -1581,8 +1631,14 @@ function LiveTeachingPage() {
         fetchServerTeachingMoments(realSessionId),
       ])
       if (!active) return
+      // Recovery must fail closed: treating failed annotation/history reads
+      // as empty would let autosave overwrite Django's stored teaching work.
+      if (!existingBoards.ok || !serverAnnotations.ok || !serverMoments.ok) {
+        setMemorySaveState('error')
+        return
+      }
 
-      let nextBoards = existingBoards.ok ? existingBoards.whiteboards : []
+      let nextBoards = existingBoards.whiteboards
       if (!nextBoards.length) {
         const created = await createServerWhiteboard(realSessionId, {
           name: 'Whiteboard 1',
@@ -1596,11 +1652,15 @@ function LiveTeachingPage() {
       }
 
       const stage = activeSession.session.currentStage || {}
+      const checkpointBoard = checkpoint?.activeBoardId && nextBoards.some(
+        (board) => String(board.id) === String(checkpoint.activeBoardId),
+      ) ? checkpoint.activeBoardId : null
       setBoards(nextBoards)
       setActiveBoardId(
-        stage.board?.id && nextBoards.some((board) => board.id === stage.board.id)
-          ? stage.board.id
-          : nextBoards[0]?.id || 'board-1',
+        checkpointBoard ||
+          (stage.board?.id && nextBoards.some((board) => board.id === stage.board.id)
+            ? stage.board.id
+            : nextBoards[0]?.id || 'board-1'),
       )
 
       if (stage.resource?.id) {
@@ -1619,26 +1679,26 @@ function LiveTeachingPage() {
           }))
         }
       }
-      if (stage.mode) {
+      if (checkpoint?.mode === 'resource' || checkpoint?.mode === 'whiteboard') {
+        setMode(checkpoint.mode)
+      } else if (stage.mode) {
         setMode(stage.mode)
       } else if (!resources.length) {
         setMode('whiteboard')
       }
 
-      if (serverAnnotations.ok) {
-        const nextAnnotations = {}
-        serverAnnotations.annotations.forEach((document) => {
-          const key = String(document.target_key || '')
-          if (key.startsWith('resource:')) {
-            nextAnnotations[key.slice('resource:'.length)] = document.strokes || []
-          } else if (key.startsWith('whiteboard:')) {
-            nextAnnotations[key] = document.strokes || []
-          }
-        })
-        setAnnotations(nextAnnotations)
+      const nextAnnotations = mergeRecoveredAnnotations(serverAnnotations.annotations, checkpoint)
+      setAnnotations(nextAnnotations)
+      if (checkpoint) {
+        if (checkpoint.activeId) setActiveId(checkpoint.activeId)
+        setPositions((current) => ({ ...current, ...(checkpoint.positions || {}) }))
+        setPresentationViewports((current) => ({
+          ...current, ...(checkpoint.presentationViewports || {}),
+        }))
+        setUsedIds(new Set(checkpoint.usedIds || []))
       }
 
-      if (serverMoments.ok) {
+      {
         const resourceById = new Map(resources.map((resource) => [String(resource.id), resource]))
         const boardById = new Map(nextBoards.map((board) => [String(board.id), board]))
         const trace = serverMoments.moments
@@ -1670,14 +1730,68 @@ function LiveTeachingPage() {
             return null
           })
           .filter(Boolean)
-        setTeachingTrace(trace)
-        setUsedIds(
-          new Set(
-            trace
-              .filter((entry) => entry.kind === 'resource')
-              .map((entry) => entry.resourceId),
-          ),
+        setTeachingTrace(checkpoint?.teachingTrace || trace)
+        if (!checkpoint) {
+          setUsedIds(
+            new Set(
+              trace
+                .filter((entry) => entry.kind === 'resource')
+                .map((entry) => entry.resourceId),
+            ),
+          )
+        }
+      }
+
+      // Reconcile a synchronous page-exit checkpoint before turning autosave
+      // back on; otherwise a refresh during Django's debounce can lose marks.
+      if (checkpoint) {
+        for (const target of checkpointAnnotationTargets(checkpoint)) {
+          if (target.kind === 'resource' && !isServerUuid(target.resourceId)) continue
+          if (target.kind === 'whiteboard' && !nextBoards.some(
+            (board) => String(board.id) === String(target.boardId),
+          )) continue
+          const result = await liveWriteQueue.enqueue(() =>
+            saveServerAnnotations(realSessionId, target),
+          )
+          if (!active) return
+          if (!result.ok) {
+            setMemorySaveState('error')
+            return
+          }
+        }
+        const restoredResource = (checkpoint.resources || []).find(
+          (resource) => String(resource.id) === String(checkpoint.activeId),
+        ) || stage.resource || null
+        const restoredMode = checkpoint.mode === 'whiteboard' ? 'whiteboard' : 'resource'
+        const restoredPage = Number(checkpoint.positions?.[checkpoint.activeId] || 1)
+        const stageResult = await liveWriteQueue.enqueue(() =>
+          patchTeachingStage(realSessionId, {
+            mode: restoredMode,
+            teaching_mode: activeSession.session.teachingMode || teachingMode,
+            resource: restoredResource ? {
+              id: restoredResource.id, name: restoredResource.name,
+              kind: restoredResource.kind, total: restoredResource.total,
+            } : null,
+            page: restoredPage,
+            board: restoredMode === 'whiteboard' ? {
+              id: checkpointBoard || nextBoards[0]?.id,
+              name: nextBoards.find((board) => board.id === checkpointBoard)?.name ||
+                nextBoards[0]?.name || 'Whiteboard',
+            } : null,
+            annotations: restoredMode === 'whiteboard'
+              ? nextAnnotations['whiteboard:' + (checkpointBoard || nextBoards[0]?.id)] || []
+              : nextAnnotations[String(checkpoint.activeId) + ':' + restoredPage] || [],
+            viewport: restoredMode === 'resource'
+              ? checkpoint.presentationViewports?.[String(checkpoint.activeId) + ':' + restoredPage] || null
+              : null,
+          }),
         )
+        if (!active) return
+        if (!stageResult.ok) {
+          setMemorySaveState('error')
+          return
+        }
+        saveClassMemoryDraft(item.id, { ...checkpoint, pagehideCheckpoint: false })
       }
 
       const startedAt = new Date(activeSession.session.startedAt || 0).getTime()
@@ -1706,20 +1820,8 @@ function LiveTeachingPage() {
     if (!serverBacked) setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
       const saved = saveClassMemoryDraft(item.id, {
-        liveSessionId,
-        teachingMode,
-        resources,
-        activeId,
-        positions,
-        mode,
-        elapsed,
-        usedIds: [...usedIds],
-        boards,
-        activeBoardId,
-        annotations,
-        presentationViewports,
-        annotationTools: { penColor, highlightColor, penSize, highlightSize },
-        teachingTrace,
+        ...latestDraftRef.current,
+        pagehideCheckpoint: false,
       })
       if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
@@ -1749,19 +1851,8 @@ function LiveTeachingPage() {
     if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
     if (serverBacked && !serverHydrated) return
     const saved = saveClassMemoryDraft(item.id, {
-      liveSessionId,
-      teachingMode,
-      resources,
-      activeId,
-      positions,
-      mode,
-      elapsed,
-      usedIds: [...usedIds],
-      boards,
-      activeBoardId,
-      annotations,
-      annotationTools: { penColor, highlightColor, penSize, highlightSize },
-      teachingTrace,
+      ...latestDraftRef.current,
+      pagehideCheckpoint: false,
     })
     if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
   }, [elapsed, teachingMode, serverBacked])
