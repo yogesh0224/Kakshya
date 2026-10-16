@@ -283,6 +283,7 @@ function LiveTopBar({
   teachingMode,
   memorySaveState,
   onEnd,
+  canEnd = true,
   materialsOpen = true,
   onToggleMaterials,
   onPresent,
@@ -382,7 +383,9 @@ function LiveTopBar({
         <button
           type="button"
           onClick={onEnd}
-          className="focus-ring h-9 rounded-control bg-danger px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong"
+          disabled={!canEnd}
+          title={canEnd ? 'End class' : 'Wait until the classroom recovery finishes'}
+          className="focus-ring h-9 rounded-control bg-danger px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong disabled:cursor-not-allowed disabled:opacity-50"
         >
           End class
         </button>
@@ -2707,7 +2710,10 @@ function LiveTeachingPage() {
           connectionState={connectionState}
           teachingMode={teachingMode}
           memorySaveState={memorySaveState}
-          onEnd={() => setEndOpen(true)}
+          canEnd={!serverBacked || serverHydrated}
+          onEnd={() => {
+            if (!serverBacked || serverHydrated) setEndOpen(true)
+          }}
           materialsOpen={materialsOpen}
           onToggleMaterials={toggleMaterials}
           onPresent={showPresentation}
