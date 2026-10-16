@@ -11,6 +11,7 @@ import {
   FileText,
   Hand,
   Highlighter,
+  Keyboard,
   Laptop,
   Loader2,
   Mic,
@@ -58,6 +59,7 @@ import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
 import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
+import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import {
   appendServerTeachingMoment,
@@ -194,6 +196,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
   onToggleMaterials,
   onPresent,
   onWhiteboard,
+  onShowShortcuts,
   stageMode,
 }) {
   return (
@@ -225,9 +228,50 @@ const InPersonStageControls = memo(function InPersonStageControls({
       >
         <FileText size={15} aria-hidden="true" /> Board
       </button>
+      <button
+        type="button"
+        onClick={onShowShortcuts}
+        title="Keyboard shortcuts (press ?)"
+        aria-label="Show keyboard shortcuts"
+        className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold text-[#C9D4E6] hover:bg-white/10"
+      >
+        <Keyboard size={15} aria-hidden="true" />
+        <span className="hidden xl:inline">Shortcuts</span>
+      </button>
     </div>
   )
 })
+
+function ShortcutsHelpModal({ open, onClose }) {
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-[85] grid place-items-center bg-black/60 px-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="classroom-shortcuts-title"
+        className="w-full max-w-[500px] rounded-[14px] bg-white p-5 shadow-[0_25px_65px_rgba(0,0,0,0.3)]">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 id="classroom-shortcuts-title" className="text-[18px] font-semibold text-ink">Classroom shortcuts</h2>
+            <p className="mt-1 text-[12px] text-muted">Navigate and teach without reaching for the toolbar.</p>
+          </div>
+          <button type="button" onClick={onClose} autoFocus
+            className="focus-ring rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
+            aria-label="Close keyboard shortcuts">Close</button>
+        </div>
+        <dl className="mt-4 divide-y divide-line">
+          {TEACHING_SHORTCUT_GUIDE.map(({ keys, label }) => (
+            <div key={keys} className="flex items-center justify-between gap-4 py-2.5">
+              <dt className="text-[12px] text-[#34415B]">{label}</dt>
+              <dd className="shrink-0 rounded-[6px] border border-line bg-[#F8FAFC] px-2 py-1 font-mono text-[11px] font-semibold text-[#34415B]">{keys}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-[11px] leading-5 text-muted">
+          Shortcuts are available only in In classroom mode. They pause while you type, open a modal, or read an image.
+        </p>
+      </div>
+    </div>
+  )
+}
 
 function LiveTopBar({
   item,
@@ -242,6 +286,7 @@ function LiveTopBar({
   onToggleMaterials,
   onPresent,
   onWhiteboard,
+  onShowShortcuts,
   stageMode,
 }) {
   const classroom = isClassroomTeaching(teachingMode)
@@ -279,6 +324,7 @@ function LiveTopBar({
             onToggleMaterials={onToggleMaterials}
             onPresent={onPresent}
             onWhiteboard={onWhiteboard}
+            onShowShortcuts={onShowShortcuts}
             stageMode={stageMode}
           />
         ) : null}
@@ -1301,6 +1347,8 @@ function LiveTeachingPage() {
   const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
   const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
   const [imageReading, setImageReading] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const showShortcutHelp = useCallback(() => setShortcutsOpen(true), [])
   // These callbacks are stable across one-second timer updates so the
   // memoized header controls do not repaint or restart visual transitions.
   const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
@@ -2506,6 +2554,42 @@ function LiveTeachingPage() {
     })
   }
 
+  // Keyboard shortcuts reuse the toolbar's existing actions and respect
+  // focused editors, other dialogs and the image reading view.
+  useEffect(() => {
+    if (!classroomTeaching) return undefined
+    function handleTeachingKeydown(event) {
+      if (!shortcutsOpen && (endOpen || resourceModalOpen)) return
+      const action = resolveTeachingShortcut(event, {
+        helpOpen: shortcutsOpen, mode, imageReading,
+      })
+      if (!action) return
+      event.preventDefault()
+      switch (action) {
+        case 'close-help': setShortcutsOpen(false); break
+        case 'open-help': setShortcutsOpen(true); break
+        case 'next': mode === 'whiteboard' ? changeBoard(1) : changePage(1); break
+        case 'previous': mode === 'whiteboard' ? changeBoard(-1) : changePage(-1); break
+        case 'present': showPresentation(); break
+        case 'whiteboard': showWhiteboard(); break
+        case 'materials': toggleMaterials(); break
+        case 'fit': fitPresentationView(); break
+        case 'undo': undoCurrentAnnotation(); break
+        case 'redo': redoCurrentAnnotation(); break
+        case 'pointer': setActiveTool('pointer'); break
+        case 'pan': setActiveTool('pan'); break
+        case 'pen': setActiveTool('pen'); break
+        case 'highlight': setActiveTool('highlight'); break
+        case 'eraser': setActiveTool('eraser'); break
+        default: break
+      }
+    }
+    window.addEventListener('keydown', handleTeachingKeydown)
+    return () => window.removeEventListener('keydown', handleTeachingKeydown)
+  }, [classroomTeaching, shortcutsOpen, endOpen, resourceModalOpen,
+    mode, imageReading, showPresentation, showWhiteboard, toggleMaterials,
+    changeBoard, changePage, fitPresentationView, undoCurrentAnnotation, redoCurrentAnnotation])
+
   const stageAnnotationLayer =
     mode !== 'screen' ? (
       <AnnotationLayer
@@ -2537,6 +2621,7 @@ function LiveTeachingPage() {
           onToggleMaterials={toggleMaterials}
           onPresent={showPresentation}
           onWhiteboard={showWhiteboard}
+          onShowShortcuts={showShortcutHelp}
           stageMode={mode}
         />
 
@@ -2751,6 +2836,8 @@ function LiveTeachingPage() {
         onAdd={addLibraryResource}
       />
 
+      <ShortcutsHelpModal open={classroomTeaching && shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)} />
       <EndClassModal
         open={endOpen}
         elapsed={elapsed}
