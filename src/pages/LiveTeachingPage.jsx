@@ -232,7 +232,7 @@ function LiveTopBar({
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         {classroom ? (
-          <div className="hidden items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.05] p-1 sm:flex" aria-label="Teaching workspace">
+          <div className="hidden items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.05] p-1 lg:flex" aria-label="Teaching workspace">
             <button
               type="button"
               onClick={onToggleMaterials}
@@ -2531,7 +2531,7 @@ function LiveTeachingPage() {
         /> : null}
 
         <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F1F4F9] ' +
-          (classroomTeaching ? '' : 'pb-[74px]')}>
+          (classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
           <PresenterToolbar
             mode={mode}
             classroom={classroomTeaching}
@@ -2700,7 +2700,8 @@ function LiveTeachingPage() {
         </div>
       ) : null}
 
-      {!classroomTeaching ? <ControlDock
+      <div className={classroomTeaching ? 'lg:hidden' : ''}>
+      <ControlDock
         micOn={micOn}
         camOn={camOn}
         mode={mode}
@@ -2709,7 +2710,8 @@ function LiveTeachingPage() {
         onCam={() => setCamOn((value) => !value)}
         onPresent={() => setMode('resource')}
         onWhiteboard={() => openWhiteboard()}
-      /> : null}
+      />
+      </div>
 
       <AddResourceModal
         open={resourceModalOpen}
