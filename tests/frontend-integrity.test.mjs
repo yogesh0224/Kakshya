@@ -74,6 +74,7 @@ const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
+const teachingRecovery = await import('../src/lib/teachingRecovery.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -1115,4 +1116,58 @@ test('in-person teaching screen exposes keyboard help and respects confirmation 
   assert.match(page, /case 'undo': undoCurrentAnnotation\(\)/)
   assert.match(page, /case 'redo': redoCurrentAnnotation\(\)/)
   assert.match(page, /case 'next': mode === 'whiteboard' \? changeBoard\(1\) : changePage\(1\)/)
+})
+
+test('browser checkpoint recovers only the exact active session and recent exit state', () => {
+  const now = Date.parse('2026-10-16T10:00:00Z')
+  const checkpoint = {
+    liveSessionId: 'second-session',
+    pagehideCheckpoint: true,
+    savedAt: '2026-10-16T09:59:59Z',
+    activeId: 'slide-4',
+    positions: { 'slide-4': 4 },
+  }
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint(checkpoint, 'second-session', now), checkpoint)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint(checkpoint, 'first-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint({ ...checkpoint, pagehideCheckpoint: false }, 'second-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint({ ...checkpoint, savedAt: '2026-10-15T09:00:00Z' }, 'second-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint({ ...checkpoint, savedAt: '2026-10-16T10:00:10Z' }, 'second-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint(null, 'second-session', now), null)
+})
+
+test('recovered strokes include pending local edits without losing other server targets', () => {
+  const server = [
+    { target_key: 'resource:slide-id:4', strokes: [{ id: 'server-mark' }] },
+    { target_key: 'whiteboard:board-id', strokes: [{ id: 'server-board' }] },
+    { target_key: 'resource:slide-id:2', strokes: [{ id: 'other-slide' }] },
+  ]
+  const local = {
+    annotations: {
+      'slide-id:4': [{ id: 'server-mark' }, { id: 'last-second-mark' }],
+      'whiteboard:board-id': [{ id: 'last-second-board-mark' }],
+    },
+  }
+  const merged = teachingRecovery.mergeRecoveredAnnotations(server, local)
+  assert.deepEqual(merged['slide-id:4'].map(s => s.id), ['server-mark', 'last-second-mark'])
+  assert.deepEqual(merged['whiteboard:board-id'].map(s => s.id), ['last-second-board-mark'])
+  assert.deepEqual(merged['slide-id:2'].map(s => s.id), ['other-slide'])
+  assert.deepEqual(teachingRecovery.mergeRecoveredAnnotations(server)['slide-id:4'], [{ id: 'server-mark' }])
+  assert.deepEqual(teachingRecovery.checkpointAnnotationTargets(local), [
+    { kind: 'resource', resourceId: 'slide-id', page: 4, strokes: local.annotations['slide-id:4'] },
+    { kind: 'whiteboard', boardId: 'board-id', strokes: local.annotations['whiteboard:board-id'] },
+  ])
+})
+
+test('classroom persists a complete checkpoint on pagehide and blocks unsafe hydration', () => {
+  const src = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /window\.addEventListener\('pagehide', checkpoint\)/)
+  assert.match(src, /document\.addEventListener\('visibilitychange', handleVisibility\)/)
+  assert.match(src, /pagehideCheckpoint: true/)
+  assert.match(src, /latestDraftRef\.current = \{/)
+  assert.match(src, /presentationViewports,/)
+  assert.match(src, /if \(!existingBoards\.ok \|\| !serverAnnotations\.ok \|\| !serverMoments\.ok\)/)
+  assert.match(src, /matchingTeachingCheckpoint\(getClassMemoryDraft\(item\.id\), realSessionId\)/)
+  assert.match(src, /checkpointAnnotationTargets\(checkpoint\)/)
+  assert.match(src, /pagehideCheckpoint: false/)
+  assert.match(src, /\(!serverBacked \? latestSession\?\.resourcePositions/)
 })
