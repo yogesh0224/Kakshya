@@ -38,5 +38,14 @@ tiny inside Kakshya's standard 16:9 annotated presentation stage.
 7. Confirm PDF/PPTX handling is unaffected; those resources remain on the
    original fixed-aspect annotated presentation canvas.
 
+## Header flicker regression
+
+The desktop Materials / Present / Board controls are memoized with stable
+callbacks. They no longer animate background colors on render. The adjacent
+Saved / Saving badge reserves a fixed width, so autosave label changes do not
+shift the group. This is a defensive flicker fix; verify it in Firefox while
+the elapsed timer advances and while Class Memory autosaves. The still
+screenshot alone cannot prove that flicker is gone.
+
 No server migration or change to the recording model. A successful screenshot
 of the new layout is **not** itself proof of the Class Memory regression check.
