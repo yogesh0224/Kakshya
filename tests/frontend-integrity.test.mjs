@@ -1010,3 +1010,34 @@ test('teaching preflight defaults to in-person and blocks paused mode selection 
   assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
   assert.match(preflight, /An Online or Hybrid session is still active/)
 })
+
+test('in-person presenter gives the teaching stage priority without removing tools', () => {
+  const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /const \[materialsOpen, setMaterialsOpen\] = useState\(!classroomTeaching\)/)
+  assert.match(presenter, /onToggleMaterials=\{\(\) => setMaterialsOpen/)
+  assert.match(presenter, /\(!classroomTeaching \|\| materialsOpen\) \? <DeskRail/)
+  assert.match(presenter, /<PanelLeft size=\{15\}/)
+  assert.match(presenter, /stageMode === 'whiteboard'/)
+  assert.match(presenter, /classroomTeaching \? 'pb-\[74px\] lg:pb-0'/)
+  assert.match(presenter, /<ControlDock/)
+  assert.match(presenter, /classroomTeaching \? 'lg:hidden' : ''/)
+  assert.doesNotMatch(presenter, /participantCount \+ ' following'/)
+})
+
+test('in-person image reading view remains separate from saved annotation canvas', () => {
+  const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /imageReadingAvailable=\{classroomTeaching && activeResource\?\.kind === 'image'/)
+  assert.match(presenter, /setImageReading\(false\)/)
+  assert.match(presenter, /Back to annotation canvas/)
+  assert.match(presenter, /Reading view · Scroll to read the full image/)
+  assert.match(presenter, /<ResourceDocumentSurface[\s\S]*?reading[\s\S]*?\/>/)
+  assert.match(surface, /function ImageSurface\(\{ preview, reading = false \}\)/)
+  assert.match(surface, /reading \? "block h-auto w-full object-contain"/)
+})
+
+test('presentation workspace ctrl-wheel zoom has a safe clamp implementation', () => {
+  const workspace = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /function clamp\(value, min, max\)/)
+  assert.match(workspace, /clamp\(normalized.zoom \+ direction, 0\.75, 2\.5\)/)
+})
