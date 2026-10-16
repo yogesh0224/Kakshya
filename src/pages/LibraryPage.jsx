@@ -22,6 +22,7 @@ import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource } from '../lib/classResourcesApi'
 import { fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { sortLibraryResources, validateLibraryUpload } from '../lib/resourceManagement'
 
 const filters = [
   ['all', 'All'],
@@ -257,6 +258,7 @@ function LibraryPage() {
   const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState('recent')
   const [shareId, setShareId] = useState('')
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
@@ -320,61 +322,68 @@ function LibraryPage() {
       .sort((a, b) => recentUseRank(a) - recentUseRank(b))
   }, [resources, query, filter])
 
+  const visibleResources = useMemo(
+    () => sortLibraryResources(filtered, sort),
+    [filtered, sort],
+  )
+
   async function handleUpload(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const files = Array.from(event.target.files || [])
+    event.target.value = ''
+    if (!files.length || uploading) return
 
-    if (session?.authSource === 'django') {
-      setLibraryError('')
-      setUploading(true)
-      const result = await uploadLibraryAsset(file)
-      setUploading(false)
-      event.target.value = ''
-
-      if (!result.ok) {
-        setLibraryError(result.error || 'Could not upload this resource.')
-        return
+    setLibraryError('')
+    setUploading(true)
+    const errors = []
+    const accepted = []
+    for (const file of files) {
+      const valid = validateLibraryUpload(file)
+      if (!valid.ok) {
+        errors.push(file.name + ': ' + valid.error)
+        continue
       }
 
-      setResources((current) => [
-        result.asset,
-        ...current.filter((item) => item.id !== result.asset.id),
-      ])
-      setShareId(result.asset.id)
+      if (session?.authSource === 'django') {
+        const result = await uploadLibraryAsset(file)
+        if (!result.ok || !result.asset) {
+          errors.push(file.name + ': ' + (result.error || 'Upload failed.'))
+        } else {
+          accepted.push(result.asset)
+        }
+      } else {
+        accepted.push({
+          id: 'local-' + Date.now() + '-' + accepted.length,
+          name: file.name,
+          type: valid.type,
+          typeLabel: valid.type === 'slides' ? 'PPTX' : valid.type === 'image' ? 'Image' : 'PDF',
+          size: Math.max(file.size / 1024 / 1024, 0.1).toFixed(1) + ' MB',
+          subject: 'Unassigned',
+          lastUsed: 'Not used yet',
+          usedInLive: false,
+          classes: [],
+          added: 'Today',
+          detail: 'Local listing only — upload using a Django account for a persistent file',
+        })
+      }
+    }
+
+    if (accepted.length) {
+      setResources((current) => {
+        const ids = new Set(accepted.map((asset) => asset.id))
+        const next = [...accepted, ...current.filter((item) => !ids.has(item.id))]
+        if (session?.authSource !== 'django') {
+          saveLibraryResources(next, session?.userId)
+        }
+        return next
+      })
+      setShareId(accepted.length === 1 ? accepted[0].id : '')
       setFilter('all')
-      return
     }
-
-    const extension = file.name.split('.').pop()?.toLowerCase()
-    const type = ['ppt', 'pptx'].includes(extension)
-      ? 'slides'
-      : ['png', 'jpg', 'jpeg', 'webp'].includes(extension)
-        ? 'image'
-        : 'pdf'
-
-    const typeLabel = type === 'slides' ? 'PPTX' : type === 'image' ? 'Image' : 'PDF'
-    const uploaded = {
-      id: 'local-' + Date.now(),
-      name: file.name,
-      type,
-      typeLabel,
-      size: file.size ? Math.max(file.size / 1024 / 1024, 0.1).toFixed(1) + ' MB' : 'Local file',
-      subject: 'Unassigned',
-      lastUsed: 'Not used yet',
-      usedInLive: false,
-      classes: [],
-      added: 'Today',
-      detail: 'New upload',
-    }
-
-    setResources((current) => {
-      const next = [uploaded, ...current]
-      saveLibraryResources(next, session?.userId)
-      return next
-    })
-    setShareId(uploaded.id)
-    setFilter('all')
-    event.target.value = ''
+    setLibraryError(errors.length
+      ? errors.length + ' file(s) not added: ' + errors.slice(0, 3).join(' | ') +
+        (errors.length > 3 ? ' | and ' + (errors.length - 3) + ' more.' : '')
+      : '')
+    setUploading(false)
   }
 
   function handleAddLink() {
@@ -471,18 +480,22 @@ function LibraryPage() {
               className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-55"
             >
               <Plus size={16} strokeWidth={2} />
-              {uploading ? 'Uploading…' : 'Upload resource'}
+              {uploading ? 'Uploading files…' : 'Upload files'}
             </button>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.ppt,.pptx,.png,.jpg,.jpeg,.webp"
+              accept=".pdf,.pptx,.png,.jpg,.jpeg,.webp"
+              multiple
               onChange={handleUpload}
               className="hidden"
             />
           </div>
         </div>
 
+        <p className="mt-2 text-[12px] text-muted">
+          Upload multiple PDF, PPTX, PNG, JPG or WebP files. Legacy .ppt files cannot be previewed.
+        </p>
         {shareError || libraryError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
             {shareError || libraryError}
@@ -533,18 +546,25 @@ function LibraryPage() {
             <div>
               <h2 className="ui-panel-title text-ink">Your resources</h2>
               <p className="mt-0.5 ui-meta text-muted">
-                {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
+                {visibleResources.length} {visibleResources.length === 1 ? 'resource' : 'resources'}
               </p>
             </div>
-            <span className="hidden items-center gap-1.5 ui-meta text-muted sm:inline-flex">
-              <Clock3 size={14} strokeWidth={1.8} />
-              Recently used first
-            </span>
+            <label className="flex items-center gap-2 text-[12px] font-medium text-muted">
+              <Clock3 size={14} strokeWidth={1.8} aria-hidden="true" />
+              Sort by
+              <select value={sort} onChange={(event) => setSort(event.target.value)}
+                className="ui-control ui-control-sm focus-ring bg-white text-ink">
+                <option value="recent">Recently used</option>
+                <option value="added">Newest uploaded</option>
+                <option value="name">Name A–Z</option>
+                <option value="type">File type</option>
+              </select>
+            </label>
           </div>
 
-          {filtered.length ? (
+          {visibleResources.length ? (
             <div>
-              {filtered.map((item) => (
+              {visibleResources.map((item) => (
                 <ResourceRow
                   key={item.id}
                   item={item}
