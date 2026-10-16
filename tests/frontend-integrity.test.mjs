@@ -1014,7 +1014,7 @@ test('teaching preflight defaults to in-person and blocks paused mode selection 
 test('in-person presenter gives the teaching stage priority without removing tools', () => {
   const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(presenter, /const \[materialsOpen, setMaterialsOpen\] = useState\(!classroomTeaching\)/)
-  assert.match(presenter, /onToggleMaterials=\{\(\) => setMaterialsOpen/)
+  assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
   assert.match(presenter, /\(!classroomTeaching \|\| materialsOpen\) \? <DeskRail/)
   assert.match(presenter, /<PanelLeft size=\{15\}/)
   assert.match(presenter, /stageMode === 'whiteboard'/)
