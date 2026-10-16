@@ -299,7 +299,7 @@ function LiveTopBar({
                 : 'Current teaching progress is saved.'
           }
           className={
-            'hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
+            'hidden min-w-[116px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
             (memorySaveState === 'error'
               ? 'bg-danger/15 text-[#FDA29B]'
               : memorySaveState === 'saving'
