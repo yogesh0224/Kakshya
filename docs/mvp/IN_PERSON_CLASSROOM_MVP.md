@@ -9,8 +9,12 @@ starting new sessions. The default for every new session is **classroom**,
 even when a teacher's last session was Online or Hybrid.
 
 The existing remote teaching implementations, Django mode values, and historical
-Class Memory records remain intact. This is a **product/UI start gate**; it does
-not remove the backend mode API or rewrite previously created sessions.
+Class Memory records remain intact. This release gate operates **in the UI and
+on Django's session-creation API/service**. New Online/Hybrid starts return
+HTTP 400. A new in-person request returns HTTP 409 if a historical remote
+session is still active, rather than silently treating it as in-person. Existing
+session records and Class Memory remain readable; the model choices and
+historical data are not changed.
 In-person means teacher and learners are physically together. It does **not**
 guarantee the entire web app works without Internet; cached/offline resource
 availability must be tested separately.
@@ -29,10 +33,19 @@ availability must be tested separately.
       the presented materials and teaching marks are available.
 - [ ] Reload and resume a valid in-person session without duplicating it.
 - [ ] An older active remote session is not silently relabeled as in-person.
-- [ ] Historical Online/Hybrid session metadata and existing memories still
+- [ ] Django refuses new Online/Hybrid API/service session creation and returns\n      a safe conflict for an older active remote session.\n- [ ] Historical Online/Hybrid session metadata and existing memories still
       render correctly (no migrations or deletion).
 - [ ] Frontend `npm run check` and backend tests pass on CI.
 - [ ] Check responsive teaching desk layout at desktop and narrow widths.
+
+## Validated locally (October 16, 2026)
+
+The teacher manually reported passing all six core in-person teaching checks:
+PPTX slides without clipping, pen/highlighter/undo/redo/eraser, switching
+between whiteboard and slides, ending a session, opening Class Memory,
+and refreshing Class Memory without data loss. Other conditions above remain
+open until separately verified. These reports are not a substitute for
+an automated browser end-to-end test.
 
 ## Deferred: Online and Hybrid
 
