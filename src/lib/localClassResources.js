@@ -167,6 +167,20 @@ export function shareResourceWithClass(classId, resource, visibility = 'class-vi
   return persisted ? { ok: true, resource: shared } : { ok: false, error: 'Could not save class resource.' }
 }
 
+export function renameLocalClassResource(classId, resourceId, name) {
+  if (!classId || !resourceId) return { ok: false, error: 'Class and resource are required.' }
+  const store = readStore()
+  const current = Array.isArray(store[classId]) ? store[classId] : []
+  const index = current.findIndex((item) => String(item.id) === String(resourceId))
+  if (index < 0) return { ok: false, error: 'Resource is not attached to this class.' }
+  const next = [...current]
+  next[index] = { ...current[index], name }
+  const persisted = writeStore({ ...store, [classId]: next })
+  return persisted
+    ? { ok: true, resource: next[index] }
+    : { ok: false, error: 'Could not save the resource name.' }
+}
+
 export function setClassResourceVisibility(classId, resourceId, visibility) {
   if (!classId || !resourceId) return { ok: false, error: 'Class and resource are required.' }
   if (!['class-visible', 'present-only', 'teacher-private'].includes(visibility)) {
