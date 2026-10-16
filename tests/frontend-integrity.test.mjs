@@ -75,6 +75,7 @@ const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
+const resourceManagement = await import('../src/lib/resourceManagement.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -1174,4 +1175,64 @@ test('classroom persists a complete checkpoint on pagehide and blocks unsafe hyd
   assert.match(src, /Check your connection to Django, then refresh this page/)
   assert.match(src, /pagehideCheckpoint: false/)
   assert.match(src, /\(!serverBacked \? latestSession\?\.resourcePositions/)
+})
+
+test('teaching material validation prevents unsupported uploads and empty names', () => {
+  assert.deepEqual(resourceManagement.validateResourceName(' New title '), { ok: true, name: 'New title' })
+  assert.equal(resourceManagement.validateResourceName('   ').ok, false)
+  assert.equal(resourceManagement.validateResourceName('x'.repeat(181)).ok, false)
+  assert.equal(resourceManagement.validateLibraryUpload({ name: 'notes.pdf', size: 2048 }).type, 'pdf')
+  assert.equal(resourceManagement.validateLibraryUpload({ name: 'deck.PPTX', size: 2048 }).type, 'slides')
+  assert.equal(resourceManagement.validateLibraryUpload({ name: 'photo.webp', size: 2048 }).type, 'image')
+  assert.equal(resourceManagement.validateLibraryUpload({ name: 'old.ppt', size: 2048 }).ok, false)
+  assert.equal(resourceManagement.validateLibraryUpload({ name: 'notes.pdf', size: 0 }).ok, false)
+  assert.equal(resourceManagement.validateLibraryUpload({ name: 'notes.pdf', size: 2048 }, 1024).ok, false)
+})
+
+test('classroom library sorting never mutates persisted resource order', () => {
+  const rows = [
+    { id: 1, name: 'Zebra', type: 'pdf', createdAt: '2026-10-12T00:00:00Z' },
+    { id: 2, name: 'Alpha', type: 'slides', createdAt: '2026-10-16T00:00:00Z' },
+  ]
+  assert.deepEqual(resourceManagement.sortLibraryResources(rows, 'name').map(x => x.id), [2, 1])
+  assert.deepEqual(resourceManagement.sortLibraryResources(rows, 'added').map(x => x.id), [2, 1])
+  assert.deepEqual(resourceManagement.sortLibraryResources(rows, 'type').map(x => x.id), [1, 2])
+  assert.deepEqual(rows.map(x => x.id), [1, 2])
+})
+
+test('renaming local class material keeps its identity, visibility and attached content', () => {
+  const sample = {
+    id: 'file-1',
+    name: 'Lesson 1.pdf',
+    type: 'pdf',
+    visibility: 'present-only',
+    detail: 'Local reference',
+  }
+  assert.equal(classResources.shareResourceWithClass('class-one', sample, 'present-only').ok, true)
+  const renamed = classResources.renameLocalClassResource('class-one', 'file-1', 'Introduction.pdf')
+  assert.equal(renamed.ok, true)
+  const [stored] = classResources.getClassResources('class-one')
+  assert.equal(stored.id, sample.id)
+  assert.equal(stored.name, 'Introduction.pdf')
+  assert.equal(stored.visibility, 'present-only')
+  assert.equal(stored.detail, 'Local reference')
+  assert.equal(classResources.renameLocalClassResource('class-one', 'missing', 'Oops').ok, false)
+})
+
+test('class resource management exposes preview, rename and persisted visibility', () => {
+  const src = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classResourcesApi.js', import.meta.url), 'utf8')
+  const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /function MaterialPreviewDialog/)
+  assert.match(src, /<ResourceDocumentSurface/)
+  assert.match(src, /onDocumentInfo=\{onInfo\}/)
+  assert.match(src, /function RenameMaterialDialog/)
+  assert.match(src, /validateResourceName\(renameDraft\)/)
+  assert.match(src, /updateServerResourceVisibility\(item\.id, resource\.id, visibility\)/)
+  assert.match(src, /managed=\{Boolean\(item\.serverBacked\)\}/)
+  assert.match(api, /export async function renameServerClassResource/)
+  assert.match(api, /body: \{ name \}/)
+  assert.match(library, /multiple\s+onChange=\{handleUpload\}/)
+  assert.match(library, /validateLibraryUpload\(file\)/)
+  assert.match(library, /sortLibraryResources\(filtered, sort\)/)
 })
