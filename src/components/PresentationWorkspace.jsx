@@ -6,6 +6,12 @@ import {
 
 export { normalizePresentationViewport, presentationContentWidth }
 
+// Ctrl + wheel zoom must stay within the same bounds as the toolbar.
+// Clamp locally so the handler cannot throw on a wheel event.
+function clamp(value, min, max) {
+  return Math.min(Math.max(Number(value), min), max)
+}
+
 export function PresentationWorkspace({
   children,
   overlay = null,

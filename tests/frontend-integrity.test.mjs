@@ -1010,3 +1010,43 @@ test('teaching preflight defaults to in-person and blocks paused mode selection 
   assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
   assert.match(preflight, /An Online or Hybrid session is still active/)
 })
+
+test('in-person presenter gives the teaching stage priority without removing tools', () => {
+  const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /const \[materialsOpen, setMaterialsOpen\] = useState\(!classroomTeaching\)/)
+  assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
+  assert.match(presenter, /\(!classroomTeaching \|\| materialsOpen\) \? <DeskRail/)
+  assert.match(presenter, /<PanelLeft size=\{15\}/)
+  assert.match(presenter, /stageMode === 'whiteboard'/)
+  assert.match(presenter, /classroomTeaching \? 'pb-\[74px\] lg:pb-0'/)
+  assert.match(presenter, /<ControlDock/)
+  assert.match(presenter, /classroomTeaching \? 'lg:hidden' : ''/)
+  assert.doesNotMatch(presenter, /participantCount \+ ' following'/)
+  // The clock ticks every second; buttons must not re-render or animate.
+  assert.match(presenter, /const InPersonStageControls = memo\(function InPersonStageControls/)
+  assert.match(presenter, /const toggleMaterials = useCallback\(/)
+  assert.match(presenter, /const showPresentation = useCallback\(/)
+  assert.match(presenter, /const showWhiteboard = useCallback\(/)
+  assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
+  assert.match(presenter, /onPresent=\{showPresentation\}/)
+  assert.match(presenter, /onWhiteboard=\{showWhiteboard\}/)
+  assert.match(presenter, /min-w-\[116px\] shrink-0 items-center justify-center/)
+})
+
+test('in-person image reading view remains separate from saved annotation canvas', () => {
+  const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /imageReadingAvailable=\{classroomTeaching && activeResource\?\.kind === 'image'/)
+  assert.match(presenter, /setImageReading\(false\)/)
+  assert.match(presenter, /Back to annotation canvas/)
+  assert.match(presenter, /Reading view · Scroll to read the full image/)
+  assert.match(presenter, /<ResourceDocumentSurface[\s\S]*?reading[\s\S]*?\/>/)
+  assert.match(surface, /function ImageSurface\(\{ preview, reading = false \}\)/)
+  assert.match(surface, /reading \? "block h-auto w-full object-contain"/)
+})
+
+test('presentation workspace ctrl-wheel zoom has a safe clamp implementation', () => {
+  const workspace = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /function clamp\(value, min, max\)/)
+  assert.match(workspace, /clamp\(normalized.zoom \+ direction, 0\.75, 2\.5\)/)
+})

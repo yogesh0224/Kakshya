@@ -121,13 +121,13 @@ function PdfSurface({ preview, page }) {
   )
 }
 
-function ImageSurface({ preview }) {
+function ImageSurface({ preview, reading = false }) {
   return (
     <div className="flex w-full justify-center overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]">
       <img
         src={preview.fileUrl}
         alt={preview.name}
-        className="max-h-[78vh] w-auto max-w-full object-contain"
+        className={reading ? "block h-auto w-full object-contain" : "max-h-[78vh] w-auto max-w-full object-contain"}
       />
     </div>
   )
@@ -163,6 +163,7 @@ export function ResourceDocumentSurface({
   resourceKind = 'pdf',
   page = 1,
   onDocumentInfo,
+  reading = false,
 }) {
   const [state, setState] = useState({ loading: true, preview: null, error: '' })
 
@@ -246,7 +247,7 @@ export function ResourceDocumentSurface({
   const resolvedPage = Math.max(Math.min(Number(page || 1), preview.pageCount || 1), 1)
 
   if (preview.kind === 'pptx') return <PptxSlide preview={preview} page={resolvedPage} />
-  if (preview.kind === 'image') return <ImageSurface preview={preview} />
+  if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} />
   if (preview.kind === 'link') return <LinkSurface preview={preview} name={resourceName} />
   return <PdfSurface preview={preview} page={resolvedPage} />
 }
