@@ -24,7 +24,7 @@ import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
-import { getTeachingMode, normalizeTeachingMode, TEACHING_MODES } from '../lib/teachingSessionMode'
+import { getTeachingMode, isTeachingModeAvailable, TEACHING_MODES } from '../lib/teachingSessionMode'
 import { startServerTeachingSession } from '../lib/teachingApi'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
@@ -107,17 +107,21 @@ const modeIcons = {
 function TeachingModeCard({ mode, selected, onSelect }) {
   const meta = getTeachingMode(mode)
   const Icon = modeIcons[mode]
+  const available = isTeachingModeAvailable(mode)
 
   return (
     <button
       type="button"
-      onClick={() => onSelect(mode)}
+      onClick={() => { if (available) onSelect(mode) }}
+      disabled={!available}
       aria-pressed={selected}
       className={
         'focus-ring rounded-[12px] border p-3.5 text-left transition-colors ' +
-        (selected
-          ? 'border-brand/35 bg-brand-soft/70 shadow-[0_6px_18px_rgba(21,94,239,0.08)]'
-          : 'border-line bg-white hover:border-brand/25 hover:bg-[#FBFCFE]')
+        (!available
+          ? 'cursor-not-allowed border-line bg-[#F8FAFC] opacity-75'
+          : selected
+            ? 'border-brand/35 bg-brand-soft/70 shadow-[0_6px_18px_rgba(21,94,239,0.08)]'
+            : 'border-line bg-white hover:border-brand/25 hover:bg-[#FBFCFE]')
       }
     >
       <span className={
@@ -126,8 +130,17 @@ function TeachingModeCard({ mode, selected, onSelect }) {
       }>
         <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
       </span>
-      <span className="mt-2.5 block ui-label text-ink">{meta.label}</span>
-      <span className="mt-1 block ui-meta font-medium text-muted">{meta.description}</span>
+      <span className="mt-2.5 flex items-center justify-between gap-2 ui-label text-ink">
+        {meta.label}
+        {!available ? (
+          <span className="rounded-full border border-line-strong bg-white px-2 py-0.5 text-[10px] font-semibold text-muted">
+            Coming soon
+          </span>
+        ) : null}
+      </span>
+      <span className="mt-1 block ui-meta font-medium text-muted">
+        {available ? meta.description : 'Paused while we focus on reliable in-person teaching'}
+      </span>
     </button>
   )
 }
@@ -144,6 +157,7 @@ function StartSummary({
 }) {
   const mode = getTeachingMode(teachingMode)
   const blockers = [
+    !isTeachingModeAvailable(teachingMode) ? 'Online and Hybrid teaching are coming soon' : null,
     mode.requiresLiveConnection && !providerReady ? 'Connect the online classroom' : null,
   ].filter(Boolean)
   const micMutedWarning = mode.requiresMicrophone && !microphone ? 'Microphone is muted (you can unmute during session)' : null
@@ -277,9 +291,9 @@ function LivePreflightPage() {
     [item.resources, latestSession],
   )
 
-  const [teachingMode, setTeachingMode] = useState(() =>
-    normalizeTeachingMode(latestSession?.teachingMode || 'classroom'),
-  )
+  // Do not restore previously selected remote modes into a new session.
+  // Older Online/Hybrid session records remain available for historical viewing.
+  const [teachingMode, setTeachingMode] = useState('classroom')
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
   const [camera, setCamera] = useState(liveDefaults.cameraOn)
@@ -436,6 +450,10 @@ function LivePreflightPage() {
 
   async function enterClass() {
     if (phase !== 'preflight') return
+    if (!isTeachingModeAvailable(teachingMode)) {
+      setStartError('Online and Hybrid teaching are coming soon. Choose In classroom.')
+      return
+    }
     if (mode.requiresLiveConnection && !providerReady) return
 
     // Clean up preflight media streams before switching views
@@ -497,7 +515,7 @@ function LivePreflightPage() {
           <p className="ui-label text-muted">Teaching session</p>
           <h1 className="mt-1 ui-page-title text-ink">Start teaching</h1>
           <p className="mt-1 max-w-[760px] ui-body text-muted">
-            Choose a mode, pick your materials, and start.
+            Teach in person with slides, whiteboards, annotations, and automatic Class Memory.
           </p>
           {continueFrom ? (
             <p className="mt-2 inline-flex rounded-full bg-brand-soft px-3 py-1.5 ui-meta font-semibold text-brand">
@@ -516,7 +534,8 @@ function LivePreflightPage() {
           <div className="space-y-4">
             <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
               <div>
-                <h2 className="ui-panel-title text-ink">Where are your students?</h2>
+                <h2 className="ui-panel-title text-ink">Teaching mode</h2>
+                <p className="mt-1 ui-meta text-muted">In-person classroom is available now. Online and Hybrid will return after audio is reliable.</p>
               </div>
 
               <div className="mt-3 grid gap-2 md:grid-cols-3">
