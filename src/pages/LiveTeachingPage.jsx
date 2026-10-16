@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   BookOpen,
@@ -187,6 +187,48 @@ function annotationKey(mode, resourceId, page, boardId = 'board-1') {
   return resourceId + ':' + page
 }
 
+// This group must not repaint when the class timer or save status ticks.
+// Avoid motion/transitions here: stable controls should remain visually still.
+const InPersonStageControls = memo(function InPersonStageControls({
+  materialsOpen,
+  onToggleMaterials,
+  onPresent,
+  onWhiteboard,
+  stageMode,
+}) {
+  return (
+    <div className="hidden shrink-0 items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.05] p-1 lg:flex" aria-label="Teaching workspace">
+      <button
+        type="button"
+        onClick={onToggleMaterials}
+        aria-pressed={materialsOpen}
+        className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
+          (materialsOpen ? 'bg-white/15 text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+      >
+        <PanelLeft size={15} aria-hidden="true" /> Materials
+      </button>
+      <button
+        type="button"
+        onClick={onPresent}
+        aria-pressed={stageMode === 'resource'}
+        className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
+          (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+      >
+        <Presentation size={15} aria-hidden="true" /> Present
+      </button>
+      <button
+        type="button"
+        onClick={onWhiteboard}
+        aria-pressed={stageMode === 'whiteboard'}
+        className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
+          (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+      >
+        <FileText size={15} aria-hidden="true" /> Board
+      </button>
+    </div>
+  )
+})
+
 function LiveTopBar({
   item,
   elapsed,
@@ -232,35 +274,13 @@ function LiveTopBar({
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         {classroom ? (
-          <div className="hidden items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.05] p-1 lg:flex" aria-label="Teaching workspace">
-            <button
-              type="button"
-              onClick={onToggleMaterials}
-              aria-pressed={materialsOpen}
-              className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors ' +
-                (materialsOpen ? 'bg-white/15 text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
-            >
-              <PanelLeft size={15} aria-hidden="true" /> Materials
-            </button>
-            <button
-              type="button"
-              onClick={onPresent}
-              aria-pressed={stageMode === 'resource'}
-              className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors ' +
-                (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
-            >
-              <Presentation size={15} aria-hidden="true" /> Present
-            </button>
-            <button
-              type="button"
-              onClick={onWhiteboard}
-              aria-pressed={stageMode === 'whiteboard'}
-              className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold transition-colors ' +
-                (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
-            >
-              <FileText size={15} aria-hidden="true" /> Board
-            </button>
-          </div>
+          <InPersonStageControls
+            materialsOpen={materialsOpen}
+            onToggleMaterials={onToggleMaterials}
+            onPresent={onPresent}
+            onWhiteboard={onWhiteboard}
+            stageMode={stageMode}
+          />
         ) : null}
         {connection ? (
           <span className={'live-status-pop hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium sm:inline-flex ' + connection.shell}>
@@ -1281,6 +1301,17 @@ function LiveTeachingPage() {
   const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
   const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
   const [imageReading, setImageReading] = useState(false)
+  // These callbacks are stable across one-second timer updates so the
+  // memoized header controls do not repaint or restart visual transitions.
+  const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
+  const showPresentation = useCallback(() => {
+    setImageReading(false)
+    setMode('resource')
+  }, [])
+  const showWhiteboard = useCallback(() => {
+    setImageReading(false)
+    setMode('whiteboard')
+  }, [])
   const [micOn, setMicOn] = useState(classroomTeaching ? false : (location.state?.microphone ?? true))
   const [camOn, setCamOn] = useState(classroomTeaching ? false : (location.state?.camera ?? true))
   const [railTab, setRailTab] = useState('participants')
@@ -2503,9 +2534,9 @@ function LiveTeachingPage() {
           memorySaveState={memorySaveState}
           onEnd={() => setEndOpen(true)}
           materialsOpen={materialsOpen}
-          onToggleMaterials={() => setMaterialsOpen((current) => !current)}
-          onPresent={() => { setImageReading(false); setMode('resource') }}
-          onWhiteboard={() => openWhiteboard()}
+          onToggleMaterials={toggleMaterials}
+          onPresent={showPresentation}
+          onWhiteboard={showWhiteboard}
           stageMode={mode}
         />
 
