@@ -2782,6 +2782,13 @@ function LiveTeachingPage() {
             onFitView={fitPresentationView}
           />
 
+          {serverBacked && !serverHydrated && memorySaveState === 'error' ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
+              Could not safely restore the classroom from Django. Your saved lesson has not been cleared.
+              Check your connection to Django, then refresh this page to retry before continuing.
+            </div>
+          ) : null}
+
           {connectionState !== 'stable' ? (
             <div
               role="status"
