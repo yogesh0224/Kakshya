@@ -491,6 +491,13 @@ function LivePreflightPage() {
         setPhase('preflight')
         return
       }
+      // Reusing Class Memory must create a *new* record; Django can otherwise
+      // return an existing active session with HTTP 200. Never mix their work.
+      if (reuseSelection && started.resumed) {
+        setStartError('A teaching session is still active. End it before starting a new lesson from Class Memory.')
+        setPhase('preflight')
+        return
+      }
       // Django may resume an existing Online/Hybrid session regardless of the
       // requested mode. Never relabel that remote session as an in-person class.
       if (started.session.teachingMode !== 'classroom') {
