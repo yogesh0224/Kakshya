@@ -1323,8 +1323,16 @@ function LiveTeachingPage() {
     [session?.userId],
   )
 
-  const preparedIds = location.state?.resources?.length ? location.state.resources : baseResources.map((resource) => resource.id)
-  const preparedResources = baseResources.filter((resource) => preparedIds.includes(resource.id))
+  // Preflight's list is an explicit, ordered teaching plan. An empty list
+  // means whiteboard-only; it must not silently re-add every class resource.
+  const explicitPreparation = Array.isArray(location.state?.resources)
+  const preparedIds = explicitPreparation
+    ? location.state.resources
+    : baseResources.map((resource) => resource.id)
+  const resourceById = new Map(baseResources.map((resource) => [String(resource.id), resource]))
+  const preparedResources = [...new Set(preparedIds.map(String))]
+    .map((id) => resourceById.get(id))
+    .filter(Boolean)
   const recoveredResources =
     Array.isArray(memoryDraft?.resources) && memoryDraft.resources.length
       ? memoryDraft.resources
@@ -1333,10 +1341,10 @@ function LiveTeachingPage() {
     recoveredResources?.find((resource) => resource.id === memoryDraft?.activeId) ||
     (!serverBacked ? preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) : null) ||
     preparedResources[0] ||
-    baseResources[0]
+    (explicitPreparation ? null : baseResources[0])
 
   const [resources, setResources] = useState(
-    recoveredResources || (preparedResources.length ? preparedResources : baseResources),
+    recoveredResources || (explicitPreparation ? preparedResources : baseResources),
   )
   const [activeId, setActiveId] = useState(memoryDraft?.activeId || initialResource?.id || '')
   const [positions, setPositions] = useState(() =>
@@ -1348,7 +1356,7 @@ function LiveTeachingPage() {
       ]),
     ),
   )
-  const [mode, setMode] = useState(memoryDraft?.mode || 'resource')
+  const [mode, setMode] = useState(memoryDraft?.mode || (initialResource ? 'resource' : 'whiteboard'))
   const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
   const [imageReading, setImageReading] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
