@@ -13,7 +13,7 @@ import {
   Video,
   VideoOff,
 } from 'lucide-react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { classesPage } from '../data/classesPage'
 import { getLatestClassSession } from '../lib/localSessions'
@@ -26,6 +26,7 @@ import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, isTeachingModeAvailable, TEACHING_MODES } from '../lib/teachingSessionMode'
 import { startServerTeachingSession } from '../lib/teachingApi'
+import { resolveLessonReuseSelection } from '../lib/lessonReuse'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
   return (
@@ -241,6 +242,7 @@ function StartSummary({
 function LivePreflightPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const session = getAuthSession()
   const [, setResourceRevision] = useState(0)
   const item = resolveClassWorkspace(classId)
@@ -301,6 +303,12 @@ function LivePreflightPage() {
   const streamRef = useRef(null)
   const videoPreviewRef = useRef(null)
   const resourceIdsKey = resources.map((resource) => resource.id).join('|')
+  // Only IDs belonging to this class may be reused. No strokes, boards or
+  // snapshots are carried into the new session from navigation state.
+  const reuseSelection = resolveLessonReuseSelection(
+    location.state?.lessonReuse, classId, resources,
+  )
+  const reuseInitializedRef = useRef(Boolean(reuseSelection?.selectedIds.length))
 
   useEffect(() => {
     if (teachingMode === 'classroom') {
@@ -384,6 +392,7 @@ function LivePreflightPage() {
   }, [])
 
   const [selectedResources, setSelectedResources] = useState(() => {
+    if (reuseSelection) return reuseSelection.selectedIds
     const availableIds = new Set(resources.map((resource) => resource.id))
     const previous = (latestSession?.usedResourceIds || []).filter((resourceId) => availableIds.has(resourceId))
     return previous.length ? previous : resources.map((resource) => resource.id)
@@ -395,6 +404,15 @@ function LivePreflightPage() {
     setSelectedResources((current) => {
       const availableIds = new Set(resources.map((resource) => resource.id))
       const retained = current.filter((resourceId) => availableIds.has(resourceId))
+      if (reuseSelection) {
+        // Resource hydration may finish after navigation. Apply the saved
+        // selection once; afterward respect teachers' manual checkbox changes.
+        if (!reuseInitializedRef.current) {
+          reuseInitializedRef.current = true
+          return reuseSelection.selectedIds
+        }
+        return retained
+      }
       if (
         retained.length === current.length &&
         retained.every((resourceId, index) => resourceId === current[index])
@@ -408,7 +426,7 @@ function LivePreflightPage() {
       )
       return previous.length ? previous : resources.map((resource) => resource.id)
     })
-  }, [resourceIdsKey, latestSession?.id])
+  }, [resourceIdsKey, latestSession?.id, reuseSelection?.memoryId])
 
   const [phase, setPhase] = useState('preflight')
   const [startError, setStartError] = useState('')
@@ -524,7 +542,21 @@ function LivePreflightPage() {
           <p className="mt-1 max-w-[760px] ui-body text-muted">
             Teach in person with slides, whiteboards, annotations, and automatic Class Memory.
           </p>
-          {continueFrom ? (
+          {reuseSelection ? (
+            <div role="status" className="mt-3 rounded-[10px] border border-brand/20 bg-brand-soft/40 px-3 py-3">
+              <p className="text-[13px] font-semibold text-brand">Teaching again from Class Memory</p>
+              <p className="mt-1 text-[12px] leading-5 text-[#42516A]">
+                {reuseSelection.selectedIds.length} of {reuseSelection.requestedCount} saved materials are
+                currently available in this class. You can change the selection below.
+                This starts a fresh lesson with new annotations and a separate Class Memory.
+              </p>
+              {reuseSelection.unavailableCount > 0 ? (
+                <p className="mt-1 text-[12px] font-medium text-attention-strong">
+                  {reuseSelection.unavailableCount} material(s) are no longer attached to this class and won't be included.
+                </p>
+              ) : null}
+            </div>
+          ) : continueFrom ? (
             <p className="mt-2 inline-flex rounded-full bg-brand-soft px-3 py-1.5 ui-meta font-semibold text-brand">
               Continue from {continueFrom}
             </p>
