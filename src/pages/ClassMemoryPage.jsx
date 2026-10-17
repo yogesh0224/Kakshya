@@ -11,6 +11,7 @@ import {
   List,
   NotebookTabs,
   Presentation,
+  Repeat2,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -33,6 +34,7 @@ import {
 } from '../lib/localSessions'
 import { fetchServerMemory, hydrateClassMemories } from '../lib/teachingApi'
 import { getTeachingMode } from '../lib/teachingSessionMode'
+import { buildLessonReuseRequest } from '../lib/lessonReuse'
 
 function isServerResourceId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -94,6 +96,7 @@ function ClassMemoryPage({ audience = 'student' }) {
       : '/student/classes/' + classId + '/memory/' + memoryId
 
   const lessonTitle = getMemoryDisplayTitle(memory, classSubject)
+  const reuseRequest = teacherView ? buildLessonReuseRequest(memory, classId) : null
   const teachingMode = memory?.teachingMode ? getTeachingMode(memory.teachingMode) : null
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
 
@@ -224,6 +227,21 @@ function ClassMemoryPage({ audience = 'student' }) {
               ? 'This is the Class Memory students receive: materials, teacher writing, and board work in teaching order.'
               : 'Materials, teacher marks, and board work preserved in the order they were taught.'}
           </p>
+          {reuseRequest ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <Link
+                to={'/classes/' + classId + '/start'}
+                state={{ lessonReuse: reuseRequest }}
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              >
+                <Repeat2 size={15} aria-hidden="true" />
+                Teach again with these materials
+              </Link>
+              <span className="text-[12px] text-muted">
+                Starts a new lesson. Previous writing and Class Memory stay separate.
+              </span>
+            </div>
+          ) : null}
         </header>
 
         {trace.length ? (
