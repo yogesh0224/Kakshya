@@ -75,6 +75,7 @@ const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
+const lessonReuse = await import('../src/lib/lessonReuse.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -1174,4 +1175,68 @@ test('classroom persists a complete checkpoint on pagehide and blocks unsafe hyd
   assert.match(src, /Check your connection to Django, then refresh this page/)
   assert.match(src, /pagehideCheckpoint: false/)
   assert.match(src, /\(!serverBacked \? latestSession\?\.resourcePositions/)
+})
+
+test('reuse request takes saved material order without copying classroom writing', () => {
+  const oldMemory = {
+    id: 'memory-1',
+    classId: 'class-A',
+    usedResourceIds: ['extra'],
+    teachingTrace: [
+      { kind: 'whiteboard', boardId: 'board-old', strokes: [{ id: 'private-ink' }] },
+      { kind: 'resource', resourceId: 'slide-B', page: 9, strokes: [{ id: 'old-ink' }] },
+      { kind: 'resource', resourceId: 'slide-A', page: 3, strokes: [{ id: 'other-ink' }] },
+      { kind: 'resource', resourceId: 'slide-B', page: 10 },
+    ],
+  }
+  const request = lessonReuse.buildLessonReuseRequest(oldMemory, 'class-A')
+  assert.deepEqual(request, {
+    classId: 'class-A',
+    memoryId: 'memory-1',
+    resourceIds: ['slide-B', 'slide-A'],
+  })
+  assert.equal('strokes' in request, false)
+  assert.equal('teachingTrace' in request, false)
+  assert.equal('whiteboards' in request, false)
+  assert.equal(lessonReuse.buildLessonReuseRequest(oldMemory, 'class-B'), null)
+  assert.equal(lessonReuse.buildLessonReuseRequest({
+    id: 'board-only', classId: 'class-A', teachingTrace: [{ kind: 'whiteboard' }],
+  }, 'class-A'), null)
+})
+
+test('reusing a saved lesson filters out removed materials and cross-class IDs', () => {
+  const request = {
+    classId: 'class-A', memoryId: 'memory-1',
+    resourceIds: ['slide-B', 'removed', 'slide-A', 'slide-B'],
+  }
+  const current = [{ id: 'slide-A' }, { id: 'slide-B' }, { id: 'another' }]
+  assert.deepEqual(lessonReuse.resolveLessonReuseSelection(request, 'class-A', current), {
+    memoryId: 'memory-1',
+    selectedIds: ['slide-B', 'slide-A'],
+    requestedCount: 3,
+    unavailableCount: 1,
+  })
+  assert.equal(lessonReuse.resolveLessonReuseSelection(request, 'class-B', current), null)
+  assert.deepEqual(lessonReuse.resolveLessonReuseSelection(request, 'class-A', []).selectedIds, [])
+  assert.equal(lessonReuse.resolveLessonReuseSelection({
+    ...request, resourceIds: 'not-an-array',
+  }, 'class-A', current), null)
+  assert.deepEqual(current.map(row => row.id), ['slide-A', 'slide-B', 'another'])
+})
+
+test('teacher-only Class Memory reuse opens a fresh preflight and honors explicit selection', () => {
+  const memoryPage = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  const classroom = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(memoryPage, /teacherView \? buildLessonReuseRequest\(memory, classId\) : null/)
+  assert.match(memoryPage, /state=\{\{ lessonReuse: reuseRequest \}\}/)
+  assert.match(memoryPage, /Teach again with these materials/)
+  assert.match(preflight, /resolveLessonReuseSelection\(/)
+  assert.match(preflight, /reuseInitializedRef/)
+  assert.match(preflight, /reuseSelection\.selectedIds/)
+  assert.match(preflight, /This starts a fresh lesson with new annotations/)
+  assert.match(classroom, /const explicitPreparation = Array\.isArray\(location\.state\?\.resources\)/)
+  assert.match(classroom, /preparedResources = \[\.\.\.new Set\(preparedIds\.map\(String\)\)\]/)
+  assert.match(classroom, /explicitPreparation \? preparedResources : baseResources/)
+  assert.match(classroom, /initialResource \? 'resource' : 'whiteboard'/)
 })
