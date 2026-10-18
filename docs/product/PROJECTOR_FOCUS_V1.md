@@ -9,8 +9,13 @@ purpose is a calm, expanded teaching stage for physical classroom screens.
 - Entering focus hides the standard classroom header, materials rail and
   mobile communication dock. An enlarged slide / PDF / image / whiteboard
   takes center stage, without changing stored material or ink coordinates.
-- A slim focus bar provides materials/whiteboard switching, keyboard help,
-  save error visibility and **Exit focus (Esc)**.
+- A slim focus bar lets the teacher choose **any currently prepared material**
+  without leaving Focus, switch to the whiteboard, open keyboard help,
+  see Saved / Saving / Save issue, and use **Exit focus (Esc)**.
+  The quick selector never silently adds new files to the lesson.
+- In Focus, **M** moves keyboard focus to the material selector instead of
+  opening the hidden side rail. Escape on a focused native selector is left
+  to the browser; use Exit focus or move focus away before pressing Escape.
 - Existing annotation toolbar, page/sheet controls, drawing, zoom, pan,
   undo/redo, Class Memory and autosave stay in place.
 - Browsers that support and allow the Fullscreen API can fullscreen the
@@ -29,8 +34,10 @@ purpose is a calm, expanded teaching stage for physical classroom screens.
 2. Confirm standard header/sidebar are hidden, teaching content enlarges,
    page/sheet navigation and pen/highlighter/eraser still work, and no
    administrative screens are exposed.
-3. Switch from materials to a whiteboard in the focus bar, draw a sentence,
-   and return to materials. Confirm it does not reset prior writing.
+3. In Focus, use the material selector to switch between two PDF/PPTX files
+   without exiting the focus layout. Press M and verify it focuses the selector.
+   Switch to a whiteboard, draw a sentence, and return to a chosen material;
+   confirm it does not reset prior writing.
 4. Navigate a multi-page PDF/PPTX, use **F** / **Shift+F**, draw on two
    distinct pages, pan, undo/redo, and check all marks remain correctly placed.
 5. Exit focus using the on-screen button and then re-enter. Test browser
@@ -42,8 +49,10 @@ purpose is a calm, expanded teaching stage for physical classroom screens.
    recovery works before ending class.
 8. End the lesson normally (after exiting focus), then open Class Memory.
    Check the exact teaching order, annotations and whiteboard moments.
-9. Test a smaller laptop/window width to ensure the Exit button remains
-   available. Use the keyboard and a stylus/touch device if possible.
+9. Test a smaller laptop/window width to ensure the material selector,
+   Whiteboard and Exit buttons remain available, with no horizontal clipping.
+   Verify that Save / Saving / Save issue are visible in Focus. Use the
+   keyboard and a stylus/touch device if possible.
 
 ## Next design decision
 
