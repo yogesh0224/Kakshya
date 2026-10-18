@@ -55,6 +55,7 @@ import {
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
+import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
@@ -1641,6 +1642,16 @@ function LiveTeachingPage() {
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
   const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
+  const stageRevisionGuard = useMemo(() => createTeachingStageRevisionGuard(), [])
+  const [stageConflict, setStageConflict] = useState(false)
+  const saveStageWithRevision = useCallback(async (sessionId, stage) => {
+    const result = await stageRevisionGuard.save(sessionId, stage, patchTeachingStage)
+    if (result?.conflict) {
+      setStageConflict(true)
+      setMemorySaveState('error')
+    }
+    return result
+  }, [stageRevisionGuard])
   const saveRevisionRef = useRef(0)
   const endingRef = useRef(false)
   // Keep a complete snapshot updated synchronously with each render. A
@@ -1756,6 +1767,11 @@ function LiveTeachingPage() {
       }
 
       const realSessionId = String(activeSession.session.id)
+      if (!stageRevisionGuard.hydrate(activeSession.session)) {
+        setMemorySaveState('error')
+        return
+      }
+      setStageConflict(false)
       const checkpoint = matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
       // Local access can point to an earlier completed session. Never carry
       // its marks and document positions into a new server session.
@@ -1915,7 +1931,7 @@ function LiveTeachingPage() {
         const restoredMode = checkpoint.mode === 'whiteboard' ? 'whiteboard' : 'resource'
         const restoredPage = Number(checkpoint.positions?.[checkpoint.activeId] || 1)
         const stageResult = await liveWriteQueue.enqueue(() =>
-          patchTeachingStage(realSessionId, {
+          saveStageWithRevision(realSessionId, {
             mode: restoredMode,
             teaching_mode: activeSession.session.teachingMode || teachingMode,
             resource: restoredResource ? {
@@ -2314,7 +2330,7 @@ function LiveTeachingPage() {
     const timer = window.setTimeout(async () => {
       if (endingRef.current) return
       const result = await liveWriteQueue.enqueue(() =>
-        patchTeachingStage(liveSessionId, {
+        saveStageWithRevision(liveSessionId, {
           mode,
           teaching_mode: teachingMode,
           resource: activeResource
@@ -2667,6 +2683,17 @@ function LiveTeachingPage() {
     if (serverBacked && liveSessionId) {
       setMemorySaveState('saving')
       await liveWriteQueue.drain()
+      // Do not end and commit a lesson from a tab that has lost the stage
+      // revision race. Keep its unsaved work visible for the teacher.
+      if (stageRevisionGuard.isConflicted()) {
+        setMemorySaveState('error')
+        setEndError(
+          'Another tab or device updated this lesson. This tab cannot safely end the class. ' +
+          'Keep this tab open and return to the active teaching tab.',
+        )
+        endingRef.current = false
+        return
+      }
 
       const persistableMoments = teachingTrace.filter((entry) => {
         if (entry.kind === 'resource') return isServerUuid(entry.resourceId)
@@ -2735,7 +2762,7 @@ function LiveTeachingPage() {
       }
 
       const finalStage = await liveWriteQueue.enqueue(() =>
-        patchTeachingStage(liveSessionId, {
+        saveStageWithRevision(liveSessionId, {
           mode,
           teaching_mode: teachingMode,
           resource: activeResource
@@ -3012,6 +3039,14 @@ function LiveTeachingPage() {
             onFitView={fitPresentationView}
             onFitWidthView={fitPresentationWidthView}
           />
+
+          {stageConflict ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-semibold text-danger">
+              Another tab or device updated this lesson. Saving has stopped here so this tab
+              cannot overwrite newer work. Keep this tab open and return to the active tab;
+              changes made here may not have reached Django.
+            </div>
+          ) : null}
 
           {serverBacked && !serverHydrated && memorySaveState === 'error' ? (
             <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
