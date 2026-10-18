@@ -5,7 +5,7 @@ import zipfile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 from pypdf import PdfWriter
 
 from teaching.models import ClassMemory, TeachingMoment, TeachingSession
@@ -713,7 +713,7 @@ class ClassroomApiTests(APITestCase):
         self.assertIn("file", response.data)
         self.assertIn(".pptx", str(response.data["file"]))
 
-    def test_class_memory_resource_remains_previewable_after_visibility_changes(self):
+    def test_revoked_memory_resource_is_not_student_downloadable(self):
         classroom = self.create_classroom()
         ClassMembership.objects.create(
             classroom=classroom,
@@ -786,10 +786,15 @@ class ClassroomApiTests(APITestCase):
         preview = self.client.get(f"/api/resources/{resource.id}/preview/")
         file_response = self.client.get(f"/api/resources/{resource.id}/file/")
 
-        self.assertEqual(preview.status_code, status.HTTP_200_OK)
-        self.assertEqual(preview.data["page_count"], 1)
-        self.assertEqual(file_response.status_code, status.HTTP_200_OK)
-        close_file_response(file_response)
+        self.assertEqual(preview.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(file_response.status_code, status.HTTP_403_FORBIDDEN)
+        memory_list = self.client.get(f"/api/classes/{classroom.id}/memories/")
+        self.assertEqual(memory_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(memory_list.data, [])
+        teacher = APIClient()
+        teacher.force_login(self.teacher)
+        teacher_preview = teacher.get(f"/api/resources/{resource.id}/preview/")
+        self.assertEqual(teacher_preview.status_code, status.HTTP_200_OK)
 
     def test_committed_resource_file_cannot_be_replaced(self):
         classroom = self.create_classroom()

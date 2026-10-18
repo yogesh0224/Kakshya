@@ -7,7 +7,8 @@ from rest_framework.views import APIView
 
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
-from classrooms.models import Classroom, Resource
+from classrooms.models import Classroom, ClassMembership, Resource
+from .access import student_annotations, student_memory_snapshot, student_moments, student_stage
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -29,6 +30,22 @@ from .services import (
     start_teaching_session,
     upsert_annotation_document,
 )
+
+
+def serialize_session_for_member(session, membership):
+    payload = TeachingSessionSerializer(session).data
+    if membership.role != ClassMembership.Role.TEACHER:
+        payload["current_stage"] = student_stage(session)
+    return payload
+
+
+def serialize_memory_for_member(memory, membership):
+    payload = ClassMemorySerializer(memory).data
+    if membership.role != ClassMembership.Role.TEACHER:
+        payload["snapshot"] = student_memory_snapshot(memory)
+        if not payload["snapshot"]["trace"]:
+            return None
+    return payload
 
 
 def validation_error_response(exc):
@@ -130,7 +147,8 @@ class StartTeachingSessionView(APIView):
 class ActiveTeachingSessionView(APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_membership(request.user, classroom):
+        membership = active_membership(request.user, classroom)
+        if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         session = (
@@ -144,7 +162,7 @@ class ActiveTeachingSessionView(APIView):
         if not session:
             return Response(None, status=status.HTTP_200_OK)
 
-        return Response(TeachingSessionSerializer(session).data)
+        return Response(serialize_session_for_member(session, membership))
 
 
 class TeachingSessionStateView(APIView):
@@ -152,7 +170,8 @@ class TeachingSessionStateView(APIView):
         session, denied = member_session_or_403(request, session_id)
         if denied:
             return denied
-        return Response(TeachingSessionSerializer(session).data)
+        membership = active_membership(request.user, session.classroom)
+        return Response(serialize_session_for_member(session, membership))
 
     @transaction.atomic
     def patch(self, request, session_id):
@@ -215,6 +234,9 @@ class TeachingMomentCreateView(APIView):
         if denied:
             return denied
         moments = session.moments.order_by("sequence")
+        membership = active_membership(request.user, session.classroom)
+        if membership.role != ClassMembership.Role.TEACHER:
+            moments = student_moments(session, moments)
         return Response(TeachingMomentSerializer(moments, many=True).data)
 
     def post(self, request, session_id):
@@ -296,6 +318,9 @@ class AnnotationDocumentView(APIView):
         if denied:
             return denied
         documents = session.annotation_documents.order_by("updated_at")
+        membership = active_membership(request.user, session.classroom)
+        if membership.role != ClassMembership.Role.TEACHER:
+            documents = student_annotations(session, documents)
         return Response(AnnotationDocumentSerializer(documents, many=True).data)
 
     def put(self, request, session_id):
@@ -399,19 +424,25 @@ class EndTeachingSessionView(APIView):
 class ClassMemoryListView(APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
-        if not active_membership(request.user, classroom):
+        membership = active_membership(request.user, classroom)
+        if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        memories = ClassMemory.objects.filter(classroom=classroom).order_by("-created_at")
-        return Response(ClassMemorySerializer(memories, many=True).data)
+        memories = ClassMemory.objects.filter(classroom=classroom).select_related("session").order_by("-created_at")
+        payloads = [serialize_memory_for_member(item, membership) for item in memories]
+        return Response([item for item in payloads if item is not None])
 
 
 class ClassMemoryDetailView(APIView):
     def get(self, request, memory_id):
         memory = get_object_or_404(
-            ClassMemory.objects.select_related("classroom"),
+            ClassMemory.objects.select_related("classroom", "session"),
             id=memory_id,
         )
-        if not active_membership(request.user, memory.classroom):
+        membership = active_membership(request.user, memory.classroom)
+        if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
-        return Response(ClassMemorySerializer(memory).data)
+        payload = serialize_memory_for_member(memory, membership)
+        if payload is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(payload)

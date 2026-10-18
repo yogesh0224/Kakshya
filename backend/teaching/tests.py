@@ -217,7 +217,7 @@ class TeachingSessionApiTests(APITestCase):
             TeachingSession.Status.ENDED,
         )
 
-    def test_class_memory_excludes_restricted_resource_moments(self):
+    def test_teacher_memory_preserves_private_moments_but_students_cannot_read_them(self):
         restricted = Resource.objects.create(
             classroom=self.classroom,
             uploaded_by=self.teacher,
@@ -257,8 +257,90 @@ class TeachingSessionApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(ended.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(ended.data["snapshot"]["trace"], [])
-        self.assertEqual(ended.data["snapshot"]["annotations"], [])
+        self.assertEqual(len(ended.data["snapshot"]["trace"]), 1)
+        self.assertEqual(ended.data["snapshot"]["annotations"][0]["strokes"][0]["id"], "private-stroke")
+
+        student_client = APIClient()
+        student_client.force_login(self.student)
+        student_memories = student_client.get(f"/api/classes/{self.classroom.id}/memories/")
+        self.assertEqual(student_memories.status_code, status.HTTP_200_OK)
+        self.assertEqual(student_memories.data, [])
+        student_detail = student_client.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(student_detail.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(self.client.get(f"/api/memories/{ended.data['id']}/").status_code,
+                         status.HTTP_200_OK)
+
+    def test_students_cannot_read_private_active_teaching_data(self):
+        secret = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=self.teacher,
+            name="Private answer key.pdf", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        session_id = self.start_session()
+        self.client.patch(
+            f"/api/teaching-sessions/{session_id}/state/",
+            {"current_stage": {
+                "mode": "resource", "resource": {"id": str(secret.id), "name": secret.name},
+                "annotations": [{"id": "private-ink"}],
+                "internal_note": "never expose",
+            }},
+            format="json",
+        )
+        moment = self.client.post(
+            f"/api/teaching-sessions/{session_id}/moments/",
+            {"kind": "resource", "resource_id": str(secret.id), "resource_position": 1},
+            format="json",
+        )
+        self.assertEqual(moment.status_code, status.HTTP_201_CREATED)
+        self.client.put(
+            f"/api/teaching-sessions/{session_id}/annotations/",
+            {"target_kind": "resource", "resource_id": str(secret.id),
+             "resource_position": 1, "strokes": [{"id": "private-ink"}]},
+            format="json",
+        )
+        student = APIClient()
+        student.force_login(self.student)
+        active = student.get(f"/api/classes/{self.classroom.id}/teaching-sessions/active/")
+        direct = student.get(f"/api/teaching-sessions/{session_id}/state/")
+        self.assertEqual(active.data["current_stage"], {"mode": "hidden"})
+        self.assertEqual(direct.data["current_stage"], {"mode": "hidden"})
+        self.assertNotIn(secret.name, str(active.data))
+        self.assertNotIn("private-ink", str(direct.data))
+        self.assertEqual(student.get(f"/api/teaching-sessions/{session_id}/moments/").data, [])
+        self.assertEqual(student.get(f"/api/teaching-sessions/{session_id}/annotations/").data, [])
+        self.assertEqual(self.client.get(f"/api/teaching-sessions/{session_id}/moments/").data[0]["resource_id"], str(secret.id))
+
+    def test_student_memory_redacts_only_revoked_resource_in_mixed_lesson(self):
+        private_resource = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=self.teacher,
+            name="Private examples.pdf", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        session_id = self.start_session()
+        for index, resource in enumerate((self.resource, private_resource), 1):
+            response = self.client.post(
+                f"/api/teaching-sessions/{session_id}/moments/",
+                {"kind": "resource", "resource_id": str(resource.id),
+                 "resource_position": index},
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        ended = self.client.post(f"/api/teaching-sessions/{session_id}/end/",
+                                 {"title": "Mixed lesson"}, format="json")
+        self.assertEqual(len(ended.data["snapshot"]["trace"]), 2)
+        student = APIClient()
+        student.force_login(self.student)
+        before = student.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(before.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(before.data["snapshot"]["trace"]), 1)
+        self.assertEqual(before.data["snapshot"]["trace"][0]["resource"]["id"], str(self.resource.id))
+
+        self.resource.visibility = Resource.Visibility.TEACHER_PRIVATE
+        self.resource.save(update_fields=["visibility"])
+        after = student.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(after.status_code, status.HTTP_404_NOT_FOUND)
+        teacher = self.client.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(len(teacher.data["snapshot"]["trace"]), 2)
 
     def test_student_cannot_start_or_mutate_teaching_session(self):
         student_client = APIClient()
