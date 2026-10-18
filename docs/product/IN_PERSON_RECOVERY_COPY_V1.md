@@ -69,3 +69,41 @@ iteration should provide a protected diff/reapply workflow with explicit
 teacher control and real-browser automated tests.
 
 Online/Hybrid, payments, AI, LMS and ERP remain outside scope.
+
+## Restore reconciliation after autosave (patch)
+
+An error saying the classroom could not be restored does **not** necessarily
+mean Django is down. Browser `pagehide` can checkpoint an older annotation
+revision while an in-flight save reaches Django successfully. If the stroke
+content is identical, the new recovery plan accepts it without resaving it.
+
+On startup the browser now:
+1. Loads the latest server annotation revisions and stroke content.
+2. Skips any checkpoint documents that already match Django, even when
+   the checkpoint revision is older.
+3. Replays only genuinely unsaved strokes whose revision baseline still
+   matches Django. Diverged strokes are archived and **never overwritten**.
+4. Restores page/whiteboard stage state only when the checkpoint's stage
+   revision equals Django's revision. Otherwise the server stage wins, and
+   a divergent local stage is copied into the recovery archive.
+5. If there is a real ink conflict, distinguishes it from an unreachable
+   Django backend and offers **Open saved Django lesson (keep recovery copy)**.
+   This explicitly resumes from the server without replaying the stale
+   checkpoint. The emergency copy is retained separately for download.
+
+If the backend really is unreachable or returns an invalid response, the
+teacher must restart/check the Django server and retry. This feature does
+not silently bypass unavailable server data.
+
+### Specific regression scenarios
+
+- Draw one stroke, refresh immediately while its save is in flight: if
+  Django already has the exact same stroke, the lesson should open.
+- Checkpoint revision 3 / Django revision 4 with identical strokes should
+  not trigger a conflict or another PUT.
+- Checkpoint revision 3 / Django revision 4 with different strokes should
+  show the emergency-copy panel and explicit server-resume action.
+- Choosing server resume must retain the emergency copy and must not
+  overwrite the server's page or whiteboard selection.
+- A newer Django stage should not be replaced by an older local
+  stage position after refresh.
