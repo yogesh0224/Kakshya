@@ -269,7 +269,7 @@ class WhiteboardBackgroundView(APIView):
 
         board = get_object_or_404(WhiteboardSheet, id=board_id, session=session)
         choice = request.data.get("background_style")
-        if choice not in dict(WhiteboardSheet.BACKGROUND_STYLES):
+        if not isinstance(choice, str) or choice not in dict(WhiteboardSheet.BACKGROUND_STYLES):
             return Response(
                 {"detail": "Invalid whiteboard background."},
                 status=status.HTTP_400_BAD_REQUEST,
