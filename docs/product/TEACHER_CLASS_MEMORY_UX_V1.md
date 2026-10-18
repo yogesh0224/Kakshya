@@ -88,3 +88,50 @@ features have been added.
 4. Try a portrait screenshot/image: choose **Read full image** to inspect
    fine print, then return to annotation canvas. Full-image fit and reading
    mode remain separate by design.
+
+## Handwriting and preflight refinement (teacher feedback, October 18)
+
+### Natural handwriting
+- Live annotation previews collect pointer samples using
+  `PointerEvent.getCoalescedEvents()` where supported. A single SVG draft
+  updates on animation frames **inside the annotation layer** instead of
+  synchronously updating the entire teaching desk for every pointer event.
+- On pen lift (or pointer cancellation), the complete ordered raw sample
+  list is committed to the existing lesson annotation state and autosave
+  pipeline. Page/stage history, resource IDs and persistence schema remain
+  unchanged.
+- Both the live stage and Class Memory viewer render smooth quadratic
+  curves from the same stored raw points. Existing saved strokes remain
+  compatible; their raw coordinates are never rewritten.
+- A single tap produces a visible dot; two points retain a straight
+  segment; rapid curved writing is rendered as a continuous smooth path.
+- This is a first pass at stylus-quality inking: pressure variation and
+  device-level latency still need hands-on stylus testing.
+
+### Preflight
+- Removed the large explanatory “in-person classroom” and duplicate
+  memory-description cards. The first visible panel is **Teaching
+  materials**, next to a single readiness and **Start teaching** action.
+- Past lessons remain one click away.
+- An explicitly empty selection stays whiteboard-only even after the
+  server resource list hydrates.
+
+### Must-test interactions before merge
+1. On the teaching desk choose Pen and write a sentence slowly, then
+   quickly with loops and cursive letters. Check corners are natural,
+   pointer movement stays aligned, and strokes are not replaced with
+   long straight chords.
+2. Compare mouse and stylus/touch if available, using the same pen size.
+   On touch, ensure drawing does not scroll the page.
+3. Lift the pen after a single tap: confirm a dot is visible. Repeat
+   with highlighter and eraser.
+4. Draw on a PDF/PPTX and a whiteboard. End the lesson, then open Class
+   Memory; curves and strokes must match the live desk.
+5. Test browser refresh after completing strokes and confirm annotations
+   recover unchanged. Try temporarily stopping Django and restarting to
+   verify the save issue remains visible until the write succeeds.
+6. On preflight, select several resources and launch. Repeat with none
+   selected; it must open whiteboard-only and **stay** whiteboard-only
+   after resource hydration.
+7. At a laptop resolution, confirm the file list and Start button are
+   visible without scrolling through explanatory cards.
