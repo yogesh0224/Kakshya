@@ -18,6 +18,7 @@ export function PresentationWorkspace({
   children,
   overlay = null,
   viewport = null,
+  focusMode = false,
   panEnabled = false,
   onViewportChange = null,
   onZoomChange = null,
@@ -125,12 +126,14 @@ export function PresentationWorkspace({
   return (
     <div
       className={
-        'relative mx-auto aspect-[16/9] w-full max-w-[1180px] overflow-hidden rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ' +
+        'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ' +
+        (focusMode ? 'max-w-none ' : 'max-w-[1180px] ') +
         className
       }
       aria-label={ariaLabel}
       onWheel={handleWheel}
       style={{
+        ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
         backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
         backgroundSize: '20px 20px',
       }}
