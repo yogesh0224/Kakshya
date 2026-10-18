@@ -205,13 +205,13 @@ const InPersonStageControls = memo(function InPersonStageControls({
   stageMode,
 }) {
   return (
-    <div className="hidden shrink-0 items-center gap-1 rounded-[9px] border border-white/10 bg-white/[0.05] p-1 lg:flex" aria-label="Teaching workspace">
+    <div className="hidden shrink-0 items-center gap-1 rounded-[9px] border border-[#E4E9F1] bg-[#F6F8FC] p-1 lg:flex" aria-label="Teaching workspace">
       <button
         type="button"
         onClick={onToggleMaterials}
         aria-pressed={materialsOpen}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
-          (materialsOpen ? 'bg-white/15 text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+          (materialsOpen ? 'border border-[#D2DFFF] bg-white text-brand shadow-[0_1px_3px_rgba(16,24,40,0.06)]' : 'text-[#475467] hover:bg-white')}
       >
         <PanelLeft size={15} aria-hidden="true" /> Materials
       </button>
@@ -220,7 +220,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
         onClick={onPresent}
         aria-pressed={stageMode === 'resource'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
-          (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+          (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
       >
         <Presentation size={15} aria-hidden="true" /> Present
       </button>
@@ -229,7 +229,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
         onClick={onWhiteboard}
         aria-pressed={stageMode === 'whiteboard'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
-          (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#C9D4E6] hover:bg-white/10')}
+          (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
       >
         <FileText size={15} aria-hidden="true" /> Board
       </button>
@@ -238,7 +238,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
         onClick={onShowShortcuts}
         title="Keyboard shortcuts (press ?)"
         aria-label="Show keyboard shortcuts"
-        className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold text-[#C9D4E6] hover:bg-white/10"
+        className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold text-[#475467] hover:bg-white"
       >
         <Keyboard size={15} aria-hidden="true" />
         <span className="hidden xl:inline">Shortcuts</span>
@@ -305,13 +305,13 @@ function LiveTopBar({
       }[connectionState]
 
   return (
-    <header className="flex h-[64px] shrink-0 items-center border-b border-white/10 bg-[#0B1220] px-4 text-white sm:px-5">
+    <header className="flex h-[64px] shrink-0 items-center border-b border-[#E4E9F1] bg-white px-4 text-ink sm:px-5">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span
             className={
               'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
-              (classroom ? 'bg-brand/25 text-[#A9C7FF]' : 'bg-danger text-white')
+              (classroom ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger')
             }
           >
             {classroom ? 'IN CLASS' : modeMeta.shortLabel.toUpperCase()}
@@ -319,7 +319,7 @@ function LiveTopBar({
           <h1 className="truncate text-[14px] font-semibold">{item.name}</h1>
         </div>
         {item.subject && item.subject !== 'No subject selected' ? (
-          <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">{item.subject}</p>
+          <p className="mt-0.5 truncate text-[12px] text-[#667085]">{item.subject}</p>
         ) : null}
       </div>
 
@@ -353,16 +353,16 @@ function LiveTopBar({
           className={
             'hidden min-w-[116px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
             (memorySaveState === 'error'
-              ? 'bg-danger/15 text-[#FDA29B]'
+              ? 'border border-danger/20 bg-danger-soft text-danger'
               : memorySaveState === 'saving'
-                ? 'bg-white/5 text-[#D0D5DD]'
-                : 'bg-success/15 text-[#A6F4C5]')
+                ? 'bg-[#F2F4F7] text-[#475467]'
+                : 'bg-success-soft text-success-strong')
           }
         >
           {memorySaveState === 'error' ? (
             <CircleAlert size={13} strokeWidth={1.9} aria-hidden="true" />
           ) : memorySaveState === 'saving' ? (
-            <Loader2 size={13} strokeWidth={1.9} className="animate-spin" aria-hidden="true" />
+            <Loader2 size={13} strokeWidth={1.9} className="" aria-hidden="true" />
           ) : (
             <CheckCircle2 size={13} strokeWidth={1.9} aria-hidden="true" />
           )}
@@ -380,7 +380,7 @@ function LiveTopBar({
           </span>
         ) : null}
 
-        <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-white">
+        <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-ink">
           {formatDuration(elapsed)}
         </span>
 
@@ -411,7 +411,7 @@ function DeskRail({
   mode,
 }) {
   return (
-    <aside className="hidden h-full min-h-0 flex-col border-r border-white/10 bg-[#101828] p-3 text-white lg:flex">
+    <aside className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
       <div className="shrink-0 pb-3">
         <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Teaching desk</p>
       </div>
@@ -428,12 +428,12 @@ function DeskRail({
               className={
                 'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
                 (active
-                  ? 'border-brand/50 bg-brand/20'
-                  : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
+                  ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
+                  : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
               }
             >
               <div className="flex items-center gap-2.5">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
                   {resource.kind === 'slides' ? (
                     <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
                   ) : resource.kind === 'image' ? (
@@ -443,13 +443,13 @@ function DeskRail({
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-semibold text-white">{resource.name}</span>
-                  <span className="mt-0.5 block text-[12px] text-[#98A2B3]">
+                  <span className="block truncate text-[12px] font-semibold text-ink">{resource.name}</span>
+                  <span className="mt-0.5 block text-[12px] text-[#667085]">
                     {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : resource.kind === 'link' ? 'Link' : 'PDF'}
                     {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
                   </span>
                   {!isResourceEligibleForClassMemory(resource) ? (
-                    <span className="mt-1 block text-[11px] font-semibold text-[#FEC84B]">
+                    <span className="mt-1 block text-[11px] font-semibold text-attention-strong">
                       Not saved to Class Memory
                     </span>
                   ) : null}
@@ -465,7 +465,7 @@ function DeskRail({
             <button
               type="button"
               onClick={onAddWhiteboard}
-              className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
+              className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
             >
               + New sheet
             </button>
@@ -482,17 +482,17 @@ function DeskRail({
                   className={
                     'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
                     (active
-                      ? 'border-brand/50 bg-brand/20'
-                      : 'border-white/10 bg-white/[0.03] hover:bg-white/[0.06]')
+                      ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
+                      : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
                   }
                 >
                   <div className="flex items-center gap-2.5">
-                    <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+                    <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
                       <span className="text-[16px]" aria-hidden="true">✎</span>
                     </span>
                     <span>
-                      <span className="block text-[12px] font-semibold text-white">{board.name}</span>
-                      <span className="mt-0.5 block text-[12px] text-[#98A2B3]">Sheet {boardIndex + 1} · Saved to class memory</span>
+                      <span className="block text-[12px] font-semibold text-ink">{board.name}</span>
+                      <span className="mt-0.5 block text-[12px] text-[#667085]">Sheet {boardIndex + 1} · Saved to class memory</span>
                     </span>
                   </div>
                 </button>
@@ -505,7 +505,7 @@ function DeskRail({
       <button
         type="button"
         onClick={onAddResource}
-        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-white/20 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.04]"
+        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-[#BFCDE5] text-[12px] font-semibold text-brand hover:bg-brand-soft"
       >
         + Add resource
       </button>
@@ -2727,7 +2727,7 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div className="live-room-enter flex h-screen overflow-hidden bg-[#0B1220]">
+    <div className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <LiveTopBar
           item={item}
@@ -2770,7 +2770,7 @@ function LiveTeachingPage() {
           mode={mode}
         /> : null}
 
-        <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F1F4F9] ' +
+        <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA] ' +
           (classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
           <PresenterToolbar
             mode={mode}
