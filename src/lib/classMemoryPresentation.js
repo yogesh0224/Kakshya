@@ -102,7 +102,7 @@ export function searchMemoryMoments(trace = [], query = '', { bookmarkedIndexes 
       position,
       memoryFlowLabel(entry, index, trace),
       memoryMomentTimeLabel(entry),
-      entry.kind === 'whiteboard' ? 'board writing' : 'slide pdf image page resource',
+      entry.kind === 'whiteboard' ? 'whiteboard board writing' : (entry.resourceKind || 'resource') + ' resource',
       'moment ' + (index + 1),
     ].join(' ').toLocaleLowerCase()
     if (term && !keywords.includes(term)) return []
