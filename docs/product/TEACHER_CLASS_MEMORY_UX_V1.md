@@ -1,0 +1,58 @@
+# Teacher Classroom / Class Memory UX V1
+
+Kakshya's core promise is **the teaching workspace that remembers every class**.
+Saved explanations must not become invisible when a teacher ends a session.
+
+## What changed
+
+- Class Overview features a teaching-focused hero, most recent saved lesson,
+  and a **Past lessons** list. Every listed lesson links to the original
+  Class Memory, and reusable lessons can preselect their previous materials.
+- All teacher class pages include a **Past lessons** tab and shortcut.
+- `/classes/:classId/memories` is a teacher-only, class-scoped archive.
+  It uses the existing Class Notebook browsing experience but is not exposed
+  to learners. Completed teacher records remain listed even without replayable
+  moments; student history retains its prior filtering.
+- Saved-memory screens return to **Past lessons**, display readable
+  filenames without modifying saved metadata, and handle direct-link refresh
+  with a visible loading/retry state.
+- Teaching preflight prioritizes **In-person classroom** and preparation.
+  Disabled Online/Hybrid chooser cards are removed from the page. Materials,
+  automatic memory and past lesson access are made more prominent.
+
+No database migrations or new API endpoints; Django already provides
+`GET /api/classes/:id/memories/` and `GET /api/memories/:id/`.
+
+## Browser acceptance (manual, required before merge)
+
+1. Use a Django-backed teacher account with **SQLite**, and verify
+   `KAKSHYA_DATABASE_BACKEND=sqlite` is configured.
+2. Open **Classes → your class**: latest saved lesson and Past lessons
+   section should be visible near the top, with readable titles and
+   Review/Teach again actions.
+3. Select **Past lessons** from class tabs, open an old lesson, then return
+   to **Past lessons** using the breadcrumb or top-right link.
+4. Paste a saved lesson's URL into a *new browser tab* and refresh. The
+   page should wait for the backend, rather than falsely saying it is missing.
+5. Stop Django temporarily and retry the lesson direct link. An informative
+   error + Retry should appear; restart Django and retry successfully.
+6. Create a second class. Its Past lessons must contain only lessons from
+   that class, **not** memories from the first class.
+7. From the latest saved lesson, use **Teach again**. Confirm preselected
+   materials and new independent annotations and teaching history.
+8. Sign in as a student: the teacher-only `/classes/:id/memories` route
+   must be inaccessible. The student notebook must still work normally.
+9. Review Class Overview, preflight and memory on a laptop display and a
+   narrow window. Check long PPTX filenames, action hierarchy, empty/error
+   states, keyboard focus, and no horizontal overflow.
+
+## Known scope boundary
+
+A memory is saved **per class**. Two similarly named classes do not share
+teaching history. Finding or reusing lessons **across different classes**
+would require an explicitly designed, permission-safe global teaching
+library. That is not part of this first UX pass.
+
+The original saved memory snapshot, file identifiers, session state, and
+visibility/access controls are unchanged. No ERP, LMS or Online/Hybrid
+features have been added.
