@@ -2877,7 +2877,23 @@ function LiveTeachingPage() {
             <div className="min-w-0 truncate text-[13px] font-semibold text-ink">
               {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <div className="hidden items-center gap-1 rounded-[8px] border border-line bg-[#F7F9FC] p-1 sm:flex">
+                <button type="button" onClick={showPresentation} aria-pressed={mode === 'resource'}
+                  className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[11px] font-semibold ' +
+                    (mode === 'resource' ? 'bg-white text-brand shadow-sm' : 'text-[#475467] hover:bg-white')}>
+                  <Presentation size={13} className="mr-1 inline-block" aria-hidden="true" /> Materials
+                </button>
+                <button type="button" onClick={showWhiteboard} aria-pressed={mode === 'whiteboard'}
+                  className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[11px] font-semibold ' +
+                    (mode === 'whiteboard' ? 'bg-white text-brand shadow-sm' : 'text-[#475467] hover:bg-white')}>
+                  <Pencil size={13} className="mr-1 inline-block" aria-hidden="true" /> Whiteboard
+                </button>
+              </div>
+              <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+                className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
+                <Keyboard size={16} aria-hidden="true" />
+              </button>
               {memorySaveState === 'error' ? (
                 <span role="alert" className="inline-flex items-center gap-1 text-[12px] font-semibold text-danger">
                   <CircleAlert size={14} aria-hidden="true" /> Save issue
