@@ -82,6 +82,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
+const teachingSaveRetry = await import('../src/lib/teachingSaveRetry.js')
 const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
 const annotationRevision = await import('../src/lib/annotationRevision.js')
 const teachingConflictRecovery = await import('../src/lib/teachingConflictRecovery.js')
@@ -1575,7 +1576,7 @@ test('annotation conflicts stop later ink writes rather than overwriting the ser
     writeCount += 1
     return { ok: false, conflict: true, error: 'Stale annotation revision' }
   }
-  const target = { kind: 'whiteboard', boardId: 'whiteboard-x', strokes: [] }
+  const target = { kind: 'whiteboard', boardId: 'whiteboard-x', strokes: [{ id: 'local-ink' }] }
   assert.equal((await guard.save('lesson', target, persist)).conflict, true)
   assert.equal(guard.isConflicted(), true)
   assert.equal((await guard.save('lesson', target, persist)).conflict, true)
@@ -1936,4 +1937,108 @@ test('cross-class lesson reuse requires an explicit destination and only transfe
   assert.match(ui, /state: \{ lessonReuse: result\.lessonReuse \}/)
   assert.match(memory, /<ReuseLessonAcrossClasses sourceClassId=\{classId\} memoryId=\{memory\.id\}/)
   assert.match(memory, /memory\.serverBacked \? \(/)
+})
+
+test('acknowledged handwriting does not resend identical document or consume another revision', async () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  assert.equal(guard.hydrate('lesson', [{
+    target_key: 'resource:deck-a:2', revision: 8, strokes: [{ id: 'saved-stroke' }],
+    }, {
+    target_key: 'whiteboard:board-a', revision: 2, strokes: [],
+  }]), true)
+  let calls = 0
+  const persist = async (_id, _target, revision) => {
+    calls += 1
+    return { ok: true, annotation: { revision: revision + 1 } }
+  }
+  const saved = {
+    kind: 'resource', resourceId: 'deck-a', page: 2,
+    strokes: [{ id: 'saved-stroke' }],
+  }
+  const result = await guard.save('lesson', saved, persist)
+  assert.equal(result.ok, true)
+  assert.equal(result.unchanged, true)
+  assert.equal(calls, 0)
+  assert.equal(guard.snapshot()['resource:deck-a:2'], 8)
+  assert.equal((await guard.save('lesson',
+    { kind: 'whiteboard', boardId: 'board-a', strokes: [] }, persist)).unchanged, true)
+  assert.equal(calls, 0)
+  assert.equal(guard.hasUnsavedAnnotations({
+    'deck-a:2': [{ id: 'saved-stroke' }], 'whiteboard:board-a': [],
+  }), false)
+
+  const changed = await guard.save('lesson',
+    { ...saved, strokes: [{ id: 'new-stroke' }] }, persist)
+  assert.equal(changed.ok, true)
+  assert.equal(changed.unchanged, undefined)
+  assert.equal(calls, 1)
+  assert.equal(guard.snapshot()['resource:deck-a:2'], 9)
+  assert.equal(guard.hasUnsavedAnnotations({ 'deck-a:2': [{ id: 'unsaved' }] }), true)
+  assert.equal(guard.hasUnsavedAnnotations({ 'deck-a:2': [{ id: 'new-stroke' }] }), false)
+})
+
+test('manual in-person save retry is serialized, ordered and recoverable after a network failure', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let failInk = true
+  const request = {
+    sessionId: 'lesson-1', queue, moments: [{ clientKey: 'moment-1' }],
+    annotationTargets: [{ kind: 'whiteboard', boardId: 'board-1', strokes: [{ id: 'ink' }] }],
+    stage: { mode: 'whiteboard', board: { id: 'board-1' } },
+    appendMoment: async (_id, moment) => {
+      order.push('moment:' + moment.clientKey)
+      return { ok: true }
+    },
+    saveAnnotation: async () => {
+      order.push('ink')
+      return failInk ? { ok: false, error: 'Network unavailable' } : { ok: true }
+    },
+    saveStage: async () => { order.push('stage'); return { ok: true } },
+    isConflicted: () => false,
+  }
+  const first = await teachingSaveRetry.retryTeachingSaves(request)
+  assert.equal(first.ok, false)
+  assert.equal(first.phase, 'handwriting')
+  assert.equal(first.error, 'Network unavailable')
+  assert.deepEqual(order, ['moment:moment-1', 'ink'])
+  failInk = false
+  const second = await teachingSaveRetry.retryTeachingSaves(request)
+  assert.equal(second.ok, true)
+  assert.deepEqual(order, ['moment:moment-1', 'ink',
+    'moment:moment-1', 'ink', 'stage'])
+})
+
+test('manual retry never writes after a real revision conflict', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  let calls = 0
+  let conflicted = false
+  const args = {
+    sessionId: 'lesson-a', queue, moments: [{ clientKey: 'm-1' }],
+    annotationTargets: [{ kind: 'whiteboard', boardId: 'board-a', strokes: [{ id: 'ink' }] }],
+    stage: { mode: 'whiteboard' },
+    appendMoment: async () => { calls++; return { ok: true } },
+    saveAnnotation: async () => { calls++; conflicted = true; return { ok: false, conflict: true, error: 'Stale ink' } },
+    saveStage: async () => { calls++; return { ok: true } },
+    isConflicted: () => conflicted,
+  }
+  const result = await teachingSaveRetry.retryTeachingSaves(args)
+  assert.equal(result.ok, false)
+  assert.equal(result.conflict, true)
+  assert.equal(result.error, 'Stale ink')
+  assert.equal(calls, 2)
+  const again = await teachingSaveRetry.retryTeachingSaves(args)
+  assert.equal(again.conflict, true)
+  assert.equal(calls, 2)
+})
+
+test('in-person classroom presents an actionable save retry without hiding existing conflicts', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /async function retryClassroomSaves\(\)/)
+  assert.match(live, /retryTeachingSaves\(\{/)
+  assert.match(live, /onClick=\{retryClassroomSaves\}/)
+  assert.match(live, /!stageConflict && !annotationConflict/)
+  assert.match(live, /Retry saves/)
+  assert.match(live, /retrySavingRef\.current/)
+  assert.match(live, /stageAckRevisionRef\.current === saveRevisionRef\.current/)
+  assert.match(live, /hasUnsavedAnnotations\(latestDraftRef\.current\?\.annotations \|\| \{\}\)/)
 })
