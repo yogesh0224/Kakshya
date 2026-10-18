@@ -1458,6 +1458,7 @@ function LiveTeachingPage() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [presentationFocus, setPresentationFocus] = useState(false)
   const focusRootRef = useRef(null)
+  const focusMaterialSelectRef = useRef(null)
   const ownedFullscreenRef = useRef(false)
   const showShortcutHelp = useCallback(() => setShortcutsOpen(true), [])
 
@@ -2820,7 +2821,8 @@ function LiveTeachingPage() {
     if (!classroomTeaching) return undefined
     function handleTeachingKeydown(event) {
       if (presentationFocus && event.key === 'Escape' &&
-          !shortcutsOpen && !endOpen && !resourceModalOpen) {
+          !shortcutsOpen && !endOpen && !resourceModalOpen &&
+          !['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target?.tagName)) {
         event.preventDefault()
         exitPresentationFocus()
         return
@@ -2838,7 +2840,10 @@ function LiveTeachingPage() {
         case 'previous': mode === 'whiteboard' ? changeBoard(-1) : changePage(-1); break
         case 'present': showPresentation(); break
         case 'whiteboard': showWhiteboard(); break
-        case 'materials': toggleMaterials(); break
+        case 'materials':
+          if (presentationFocus) focusMaterialSelectRef.current?.focus()
+          else toggleMaterials()
+          break
         case 'fit': fitPresentationView(); break
         case 'fit-width': fitPresentationWidthView(); break
         case 'undo': undoCurrentAnnotation(); break
@@ -2876,35 +2881,52 @@ function LiveTeachingPage() {
     <div ref={focusRootRef} className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {presentationFocus && classroomTeaching ? (
-          <div className="flex h-[48px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4">
-            <div className="min-w-0 truncate text-[13px] font-semibold text-ink">
+          <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
+            <div className="hidden min-w-0 flex-1 truncate text-[13px] font-semibold text-ink lg:block">
               {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="hidden items-center gap-1 rounded-[8px] border border-line bg-[#F7F9FC] p-1 sm:flex">
-                <button type="button" onClick={showPresentation} aria-pressed={mode === 'resource'}
-                  className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[11px] font-semibold ' +
-                    (mode === 'resource' ? 'bg-white text-brand shadow-sm' : 'text-[#475467] hover:bg-white')}>
-                  <Presentation size={13} className="mr-1 inline-block" aria-hidden="true" /> Materials
-                </button>
-                <button type="button" onClick={showWhiteboard} aria-pressed={mode === 'whiteboard'}
-                  className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[11px] font-semibold ' +
-                    (mode === 'whiteboard' ? 'bg-white text-brand shadow-sm' : 'text-[#475467] hover:bg-white')}>
-                  <Pencil size={13} className="mr-1 inline-block" aria-hidden="true" /> Whiteboard
-                </button>
-              </div>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+              <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
+                <span className="sr-only">Choose teaching material</span>
+                <select
+                  ref={focusMaterialSelectRef}
+                  aria-label="Choose teaching material"
+                  value={mode === 'resource' ? activeId : ''}
+                  onChange={(event) => selectResource(event.target.value)}
+                  disabled={!resources.length}
+                  className="focus-ring h-9 w-[132px] max-w-[38vw] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[200px]"
+                >
+                  <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
+                  {resources.map((resource) => (
+                    <option key={resource.id} value={resource.id}>{resource.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={showWhiteboard} aria-pressed={mode === 'whiteboard'}
+                className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+                  (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
+                <Pencil size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">Whiteboard</span>
+                <span className="sm:hidden">Board</span>
+              </button>
               <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
                 className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
                 <Keyboard size={16} aria-hidden="true" />
               </button>
-              {memorySaveState === 'error' ? (
-                <span role="alert" className="inline-flex items-center gap-1 text-[12px] font-semibold text-danger">
-                  <CircleAlert size={14} aria-hidden="true" /> Save issue
-                </span>
-              ) : null}
+              <span
+                role={memorySaveState === 'error' ? 'alert' : 'status'}
+                className={'inline-flex min-w-[64px] items-center justify-center gap-1 text-[11px] font-semibold ' +
+                  (memorySaveState === 'error' ? 'text-danger' : 'text-muted')}
+              >
+                {memorySaveState === 'error' ? (
+                  <><CircleAlert size={14} aria-hidden="true" /> Save issue</>
+                ) : memorySaveState === 'saving' ? 'Saving…' : 'Saved'}
+              </span>
               <button type="button" onClick={exitPresentationFocus}
-                className="focus-ring inline-flex h-9 shrink-0 items-center gap-2 rounded-[8px] border border-line bg-white px-3 text-[12px] font-semibold text-ink hover:bg-subtle">
-                <Minimize2 size={15} aria-hidden="true" /> Exit focus <span className="text-muted">(Esc)</span>
+                aria-label="Exit presentation focus"
+                className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-ink hover:bg-subtle">
+                <Minimize2 size={15} aria-hidden="true" />
+                <span>Exit focus</span><span className="hidden text-muted sm:inline">(Esc)</span>
               </button>
             </div>
           </div>
