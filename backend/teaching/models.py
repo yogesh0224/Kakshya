@@ -192,3 +192,27 @@ class ClassMemory(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class ClassMemoryBookmark(models.Model):
+    """Teacher-owned navigation mark; never mutates the committed memory snapshot."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    memory = models.ForeignKey(
+        ClassMemory, on_delete=models.CASCADE, related_name="teacher_bookmarks",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="class_memory_bookmarks",
+    )
+    moment_index = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["moment_index"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["memory", "teacher", "moment_index"],
+                name="uniq_teacher_memory_bookmark",
+            ),
+        ]
