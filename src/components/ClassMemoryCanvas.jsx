@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
+import { inkStrokePath } from '../lib/inkStroke'
 
 export function TeachingTraceOverlay({ strokes = [], className = '' }) {
   if (!strokes.length) return null
@@ -16,9 +17,9 @@ export function TeachingTraceOverlay({ strokes = [], className = '' }) {
       {strokes.map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
-          <polyline
+          <path
             key={stroke.id}
-            points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
+            d={inkStrokePath(stroke.points)}
             fill="none"
             stroke={style.color}
             strokeWidth={style.width}
