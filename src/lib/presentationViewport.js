@@ -36,3 +36,17 @@ export function fitPresentationViewportToWidth(contentWidth) {
     panY: 0,
   }
 }
+
+ 
+// This normalizes pan values in workspace units rather than screen pixels,
+// preserving the same navigation behavior across laptop and touch displays.
+export function panPresentationViewport(initial, deltaX, deltaY, width, height) {
+  const current = normalizePresentationViewport(initial)
+  const safeWidth = Math.max(Number(width) || 1, 1)
+  const safeHeight = Math.max(Number(height) || 1, 1)
+  return normalizePresentationViewport({
+    ...current,
+    panX: current.panX + ((Number(deltaX) || 0) / safeWidth) * 1000,
+    panY: current.panY + ((Number(deltaY) || 0) / safeHeight) * 1000,
+  })
+}
