@@ -56,6 +56,7 @@ import {
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
+import { retryTeachingSaves } from '../lib/teachingSaveRetry'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
 import {
@@ -1676,6 +1677,9 @@ function LiveTeachingPage() {
   const [memorySaveState, setMemorySaveState] = useState('saving')
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
+  const [saveRetryError, setSaveRetryError] = useState('')
+  const [retrySaving, setRetrySaving] = useState(false)
+  const retrySavingRef = useRef(false)
   const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
   const stageRevisionGuard = useMemo(() => createTeachingStageRevisionGuard(), [])
   const annotationRevisionGuard = useMemo(() => createAnnotationRevisionGuard(), [])
@@ -1724,6 +1728,10 @@ function LiveTeachingPage() {
       // Revision acknowledgements do not necessarily cause a React render:
       // refresh the synchronous exit checkpoint before another pagehide.
       latestDraftRef.current.annotationRevisions = annotationRevisionGuard.snapshot()
+      if (!annotationRevisionGuard.hasUnsavedAnnotations(latestDraftRef.current.annotations) &&
+          stageAckRevisionRef.current === saveRevisionRef.current) {
+        setMemorySaveState((current) => current === 'error' ? current : 'saved')
+      }
     }
     if (result?.conflict) {
       preserveLocalConflictCopy('annotation-save-conflict', sessionId)
@@ -1748,6 +1756,7 @@ function LiveTeachingPage() {
     return result
   }, [stageRevisionGuard, annotationRevisionGuard])
   const saveRevisionRef = useRef(0)
+  const stageAckRevisionRef = useRef(0)
   const endingRef = useRef(false)
   // Keep a complete snapshot updated synchronously with each render. A
   // browser page-exit event cannot wait for React's debounced effects.
@@ -2587,10 +2596,12 @@ function LiveTeachingPage() {
       window.clearTimeout(statusTimer)
       if (!result.ok) setMemorySaveState('error')
       else if (saveRevisionRef.current === revision) {
-        // A successful stage PATCH does not prove all annotation writes were
-        // persisted. Keep prior ink-save failures visible until explicitly
-        // reconciled or the teacher ends the fully flushed lesson.
-        setMemorySaveState((current) => current === 'error' ? current : 'saved')
+        stageAckRevisionRef.current = revision
+        // The stage PATCH may complete while the ink debounce is still
+        // pending. Report Saved only after both have reached Django.
+        setMemorySaveState((current) => current === 'error' ? current :
+          annotationRevisionGuard.hasUnsavedAnnotations(latestDraftRef.current?.annotations || {})
+            ? 'saving' : 'saved')
       }
     }, 220)
 
@@ -2869,7 +2880,83 @@ function LiveTeachingPage() {
     if (question?.userId) resolveLiveQuestion(item.id, questionId, liveSessionId)
   }
 
+  async function retryClassroomSaves() {
+    if (!serverBacked || !serverHydrated || !liveSessionId ||
+        retrySavingRef.current || endingRef.current) return
+    if (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) {
+      setSaveRetryError('This tab has a revision conflict. Keep its recovery copy; do not overwrite the other tab.')
+      return
+    }
+
+    retrySavingRef.current = true
+    setRetrySaving(true)
+    setSaveRetryError('')
+    setMemorySaveState('saving')
+    // Capture a consistent point in the teacher's edits; changes made during
+    // the retry remain Saving and are picked up by the normal autosave effects.
+    const initialSaveRevision = saveRevisionRef.current
+    const momentCopies = teachingTrace
+      .filter((entry) =>
+        (entry.kind === 'resource' && isServerUuid(entry.resourceId)) ||
+        (entry.kind === 'whiteboard' && isServerUuid(entry.boardId)))
+      .map((entry) => ({ ...entry, clientKey: entry.id }))
+    const targets = checkpointAnnotationTargets({ annotations }).filter((target) =>
+      target.kind === 'whiteboard'
+        ? isServerUuid(target.boardId)
+        : isServerUuid(target.resourceId))
+    const currentStage = {
+      mode,
+      teaching_mode: teachingMode,
+      resource: activeResource
+        ? {
+            id: activeResource.id, name: activeResource.name,
+            kind: activeResource.kind, total: activeResource.total,
+          } : null,
+      page,
+      board: mode === 'whiteboard'
+        ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' } : null,
+      annotations: currentStrokes,
+      viewport: mode === 'resource' ? currentViewport : null,
+    }
+
+    try {
+      const result = await retryTeachingSaves({
+        sessionId: liveSessionId,
+        queue: liveWriteQueue,
+        moments: momentCopies,
+        annotationTargets: targets,
+        stage: currentStage,
+        appendMoment: appendServerTeachingMoment,
+        saveAnnotation: saveAnnotationsWithRevision,
+        saveStage: saveStageWithRevision,
+        isConflicted: () => stageRevisionGuard.isConflicted() ||
+          annotationRevisionGuard.isConflicted(),
+      })
+      if (!result.ok) {
+        setMemorySaveState('error')
+        setSaveRetryError(result.error || 'Django could not save your changes. Please retry.')
+      } else if (
+        saveRevisionRef.current === initialSaveRevision &&
+        !annotationRevisionGuard.hasUnsavedAnnotations(latestDraftRef.current?.annotations || {})
+      ) {
+        stageAckRevisionRef.current = initialSaveRevision
+        setMemorySaveState('saved')
+      } else {
+        // New handwriting/position edits happened during the retry; avoid
+        // claiming those later changes have reached Django.
+        setMemorySaveState('saving')
+      }
+    } finally {
+      retrySavingRef.current = false
+      setRetrySaving(false)
+    }
+  }
+
   async function endSession() {
+    if (retrySavingRef.current) {
+      setEndError('Wait for the classroom save retry to finish before ending the lesson.')
+      return
+    }
     if (endingRef.current) return
     endingRef.current = true
     setEndError('')
@@ -3259,6 +3346,21 @@ function LiveTeachingPage() {
           onShowShortcuts={showShortcutHelp}
           stageMode={mode}
         />}
+
+        {serverBacked && serverHydrated && memorySaveState === 'error' &&
+          !stageConflict && !annotationConflict && !backgroundSaveIssue ? (
+          <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-danger/20 bg-danger-soft px-3 py-2 text-[12px] text-danger sm:px-5">
+            <div>
+              <span className="font-semibold">Some lesson changes may be unsaved.</span>{' '}
+              Check Django, then retry without refreshing the teaching desk.
+              {saveRetryError ? <span className="block font-medium">{saveRetryError}</span> : null}
+            </div>
+            <button type="button" onClick={retryClassroomSaves} disabled={retrySaving}
+              className="focus-ring min-h-9 rounded-[8px] border border-danger/30 bg-white px-3 font-semibold text-danger hover:bg-danger-soft disabled:cursor-wait disabled:opacity-60">
+              {retrySaving ? 'Retrying saves…' : 'Retry saves'}
+            </button>
+          </div>
+        ) : null}
 
         <div
           className={
