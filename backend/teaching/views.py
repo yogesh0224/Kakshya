@@ -186,11 +186,33 @@ class TeachingSessionStateView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        expected_revision = request.data.get("expected_revision")
+        if type(expected_revision) is not int or expected_revision < 0:
+            return Response(
+                {"detail": "expected_revision must be a non-negative integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         current_stage = request.data.get("current_stage")
         if not isinstance(current_stage, dict):
             return Response(
                 {"detail": "current_stage must be an object."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # The row lock makes the revision check and stage update atomic.
+        # A stale tab must never overwrite the active teacher's newer stage.
+        if expected_revision != session.revision:
+            return Response(
+                {
+                    "code": "stale_stage_revision",
+                    "detail": (
+                        "This lesson was updated in another tab or device. "
+                        "Your changes were not saved; return to the active tab."
+                    ),
+                    "current_revision": session.revision,
+                },
+                status=status.HTTP_409_CONFLICT,
             )
 
         session.current_stage = current_stage
