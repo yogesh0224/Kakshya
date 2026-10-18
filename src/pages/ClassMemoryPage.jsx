@@ -19,7 +19,6 @@ import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
-import { MemoryMomentNavigator } from '../components/MemoryMomentNavigator'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
@@ -114,8 +113,6 @@ function ClassMemoryPage({ audience = 'student' }) {
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
   const [viewMode, setViewMode] = useState('showcase')
-  const [momentQuery, setMomentQuery] = useState('')
-  const [bookmarksOnly, setBookmarksOnly] = useState(false)
   const [bookmarkedIndexes, setBookmarkedIndexes] = useState([])
   const [bookmarksLoading, setBookmarksLoading] = useState(false)
   const [bookmarkSavingIndex, setBookmarkSavingIndex] = useState(null)
@@ -126,7 +123,6 @@ function ClassMemoryPage({ audience = 'student' }) {
   useEffect(() => {
     let active = true
     setBookmarkedIndexes([])
-    setBookmarksOnly(false)
     setBookmarksError('')
     if (!canBookmark || !memory?.id) {
       setBookmarksLoading(false)
@@ -355,18 +351,37 @@ function ClassMemoryPage({ audience = 'student' }) {
 
         {trace.length ? (
           <>
-            <MemoryMomentNavigator
-              trace={trace}
-              query={momentQuery} onQueryChange={setMomentQuery}
-              bookmarkedIndexes={bookmarkedIndexes}
-              showBookmarks={canBookmark}
-              onlyBookmarked={bookmarksOnly}
-              onOnlyBookmarkedChange={setBookmarksOnly}
-              onJump={jumpToMoment}
-              bookmarksLoading={bookmarksLoading}
-              bookmarksError={bookmarksError}
-              onRetryBookmarks={canBookmark ? () => setBookmarkRefresh((n) => n + 1) : null}
-            />
+            {canBookmark && bookmarkedIndexes.length > 0 ? (
+              <div aria-label="Your bookmarked moments"
+                className="mt-4 flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 inline-flex items-center gap-1 text-[12px] font-semibold text-muted">
+                  <Star size={13} fill="currentColor" aria-hidden="true" /> Bookmarks
+                </span>
+                {bookmarkedIndexes
+                  .filter((index) => index < trace.length)
+                  .map((index) => (
+                    <button key={index} type="button" onClick={() => jumpToMoment(index)}
+                      className="focus-ring inline-flex max-w-[220px] items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[12px] font-medium text-[#475467] hover:border-brand/30 hover:bg-brand-soft"
+                      aria-label={'Jump to bookmarked moment ' + (index + 1)}>
+                      <span className="font-bold text-brand">{index + 1}</span>
+                      <span className="truncate">
+                        {trace[index].kind === 'whiteboard'
+                          ? trace[index].boardName || 'Whiteboard'
+                          : trace[index].resourceName || 'Class resource'}
+                      </span>
+                    </button>
+                  ))}
+              </div>
+            ) : null}
+            {canBookmark && bookmarksError ? (
+              <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-danger">
+                <span>{bookmarksError}</span>
+                <button type="button" onClick={() => setBookmarkRefresh((n) => n + 1)}
+                  className="focus-ring rounded-[6px] border border-danger/30 px-2 py-1 font-semibold">
+                  Reload bookmarks
+                </button>
+              </div>
+            ) : null}
             {trace.length > 1 ? (
               <div className="sticky top-[60px] z-30 -mx-1 border-b border-line bg-surface/95 px-2 py-2.5 backdrop-blur-md">
                 <div className="flex flex-wrap items-center justify-between gap-3">
