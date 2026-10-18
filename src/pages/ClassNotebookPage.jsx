@@ -5,11 +5,15 @@ import {
   CalendarDays,
   Clock3,
   NotebookTabs,
+  Play,
+  RefreshCw,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
+import { resolveClassWorkspace } from '../lib/classWorkspace'
+import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import {
   getClassMemories,
   getMemoryDisplayTitle,
@@ -97,23 +101,45 @@ function FlowPreview({ trace, compact = false }) {
   )
 }
 
-function ClassNotebookPage() {
+function ClassNotebookPage({ audience = 'student' }) {
   const { classId } = useParams()
-  const classItem = getStudentClass(classId)
+  const teacherView = audience === 'teacher'
+  const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
+  const classTitle = classItem?.title || classItem?.name || 'Class'
+  const classHome = teacherView ? '/classes/' + classId : '/student/classes/' + classId
+  const memoryPath = (memoryId) => classHome + '/memory/' + memoryId
+  const [loading, setLoading] = useState(Boolean(classItem?.serverBacked))
+  const [loadError, setLoadError] = useState('')
   const [, setMemoryRevision] = useState(0)
 
   useEffect(() => {
-    if (!classItem?.serverBacked) return undefined
     let active = true
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    hydrateClassMemories(classId)
+    if (classItem?.serverBacked) {
+      setLoading(true)
+      hydrateClassMemories(classId).then((result) => {
+        if (!active) return
+        setLoading(false)
+        setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
+      })
+    } else {
+      setLoading(false)
+    }
     return () => {
       active = false
       unsubscribe()
     }
   }, [classId, classItem?.serverBacked])
+
+  async function retryLoading() {
+    setLoading(true)
+    setLoadError('')
+    const result = await hydrateClassMemories(classId)
+    setLoading(false)
+    setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
+  }
 
   const allMemories = getClassMemories(classId)
   const memories = allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
@@ -136,21 +162,26 @@ function ClassNotebookPage() {
   )
 
   return (
-    <WorkspaceShell mode="study" label="Class notebook">
+    <WorkspaceShell mode={teacherView ? undefined : 'study'} label={teacherView ? undefined : 'Class notebook'}>
+      {teacherView ? <ClassWorkspaceHeader item={classItem} /> : null}
       <main className="app-page-enter ui-container-standard ui-page">
-        <Link
-          to={'/student/classes/' + classItem.id}
-          className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
-        >
-          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{classItem.title}</span>
-        </Link>
+        {!teacherView ? (
+          <Link
+            to={classHome}
+            className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
+          >
+            <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span>{classTitle}</span>
+          </Link>
+        ) : null}
 
-        <header className="mt-4 max-w-[860px]">
-          <p className="ui-label font-semibold text-brand">Learning history</p>
-          <h1 className="mt-1 ui-page-title text-ink">Class Notebook</h1>
+        <header className={teacherView ? 'max-w-[860px]' : 'mt-4 max-w-[860px]'}>
+          <p className="ui-label font-semibold text-brand">{teacherView ? 'Your teaching history' : 'Learning history'}</p>
+          <h1 className="mt-1 ui-page-title text-ink">{teacherView ? 'Past lessons' : 'Class Notebook'}</h1>
           <p className="mt-1.5 max-w-[760px] ui-body text-muted">
-            Revisit each class in the order it was taught—materials, teacher marks, and board work together.
+            {teacherView
+              ? 'Every completed lesson for this class, ready to revisit or reuse after you leave the teaching desk.'
+              : 'Revisit each class in the order it was taught—materials, teacher marks, and board work together.'}
           </p>
 
           {memories.length ? (
@@ -164,19 +195,33 @@ function ClassNotebookPage() {
           ) : null}
         </header>
 
+        {loadError ? (
+          <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3">
+            <p className="text-[13px] text-danger">{loadError}</p>
+            <button type="button" onClick={retryLoading} className="focus-ring inline-flex items-center gap-2 text-[12px] font-semibold text-danger">
+              <RefreshCw size={14} aria-hidden="true" /> Retry
+            </button>
+          </div>
+        ) : null}
+        {loading ? (
+          <div role="status" className="mt-5 rounded-2xl border border-line bg-white px-5 py-8 text-[13px] text-muted">
+            Loading past lessons…
+          </div>
+        ) : null}
+
         {latest ? (
           <section className="mt-5 overflow-hidden rounded-[16px] border border-brand/20 bg-white shadow-[0_12px_34px_rgba(16,24,40,0.07)]">
             <div className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 ui-meta">
                   <span className="rounded-full bg-brand-soft px-2.5 py-1 font-semibold text-brand">
-                    Continue latest class
+                    {teacherView ? 'Most recent lesson' : 'Continue latest class'}
                   </span>
                   <span className="text-muted">{shortDate(latest.endedAt)}</span>
                 </div>
 
                 <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.025em] text-ink">
-                  {getMemoryDisplayTitle(latest, classItem.subject)}
+                  <span className="break-words">{getMemoryDisplayTitle(latest, classItem.subject)}</span>
                 </h2>
 
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
@@ -199,10 +244,10 @@ function ClassNotebookPage() {
               </div>
 
               <Link
-                to={'/student/classes/' + classItem.id + '/memory/' + latest.id}
+                to={memoryPath(latest.id)}
                 className="ui-control ui-control-md ui-button focus-ring w-fit shrink-0 border-brand bg-brand text-white hover:bg-brand-strong"
               >
-                Open latest memory
+                {teacherView ? 'Review this lesson' : 'Open latest memory'}
                 <ArrowRight size={15.5} strokeWidth={1.8} />
               </Link>
             </div>
@@ -213,7 +258,7 @@ function ClassNotebookPage() {
           <section className="mt-7">
             <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="ui-section-title text-ink">Class history</h2>
+                <h2 className="ui-section-title text-ink">{teacherView ? 'All saved lessons' : 'Class history'}</h2>
                 <p className="mt-0.5 ui-meta text-muted">Newest class memories appear first.</p>
               </div>
               <p className="ui-meta text-muted">Open any memory to retrace the lesson.</p>
@@ -241,7 +286,7 @@ function ClassNotebookPage() {
                       return (
                         <Link
                           key={memory.id}
-                          to={'/student/classes/' + classItem.id + '/memory/' + memory.id}
+                          to={memoryPath(memory.id)}
                           className={
                             'app-row-interactive focus-ring group block px-4 py-4 hover:bg-subtle/55 sm:px-5 ' +
                             (index ? 'border-t border-line' : '')
@@ -254,7 +299,7 @@ function ClassNotebookPage() {
                                   <BookOpen size={16.5} strokeWidth={1.8} />
                                 </span>
                                 <div className="min-w-0">
-                                  <h4 className="truncate text-[15px] font-semibold text-ink group-hover:text-brand">
+                                  <h4 className="break-words text-[15px] font-semibold text-ink group-hover:text-brand">
                                     {getMemoryDisplayTitle(memory, classItem.subject)}
                                   </h4>
                                   <p className="mt-0.5 ui-meta text-muted">
@@ -295,15 +340,23 @@ function ClassNotebookPage() {
               ))}
             </div>
           </section>
-        ) : (
+        ) : !loading && !loadError ? (
           <section className="mt-6 rounded-[16px] border border-dashed border-line bg-white px-5 py-12 text-center">
             <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
-            <h2 className="mt-3 ui-panel-title text-ink">Your class notebook will grow here</h2>
+            <h2 className="mt-3 ui-panel-title text-ink">
+              {teacherView ? 'Your teaching history starts here' : 'Your class notebook will grow here'}
+            </h2>
             <p className="mx-auto mt-1.5 max-w-[470px] ui-body-sm text-muted">
-              After class, its materials, teacher marks, and board sheets will appear here in teaching order.
+              After you finish a lesson, its teaching moments, materials and writing will appear here.
             </p>
+            {teacherView ? (
+              <Link to={classHome + '/start'}
+                className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong">
+                <Play size={15} aria-hidden="true" /> Start teaching
+              </Link>
+            ) : null}
           </section>
-        )}
+        ) : null}
 
         {incompleteMemoryCount ? (
           <p className="mt-5 border-t border-line pt-4 ui-meta leading-5 text-muted">
