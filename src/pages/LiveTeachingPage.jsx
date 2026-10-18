@@ -2870,9 +2870,26 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
+    <div ref={focusRootRef} className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <LiveTopBar
+        {presentationFocus && classroomTeaching ? (
+          <div className="flex h-[48px] shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-4">
+            <div className="min-w-0 truncate text-[13px] font-semibold text-ink">
+              {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
+            </div>
+            <div className="flex items-center gap-3">
+              {memorySaveState === 'error' ? (
+                <span role="alert" className="inline-flex items-center gap-1 text-[12px] font-semibold text-danger">
+                  <CircleAlert size={14} aria-hidden="true" /> Save issue
+                </span>
+              ) : null}
+              <button type="button" onClick={exitPresentationFocus}
+                className="focus-ring inline-flex h-9 shrink-0 items-center gap-2 rounded-[8px] border border-line bg-white px-3 text-[12px] font-semibold text-ink hover:bg-subtle">
+                <Minimize2 size={15} aria-hidden="true" /> Exit focus <span className="text-muted">(Esc)</span>
+              </button>
+            </div>
+          </div>
+        ) : <LiveTopBar
           item={item}
           elapsed={elapsed}
           participantCount={participants.length}
@@ -2886,21 +2903,22 @@ function LiveTeachingPage() {
           }}
           materialsOpen={materialsOpen}
           onToggleMaterials={toggleMaterials}
+          onFocus={enterPresentationFocus}
           onPresent={showPresentation}
           onWhiteboard={showWhiteboard}
           onShowShortcuts={showShortcutHelp}
           stageMode={mode}
-        />
+        />}
 
         <div
           className={
             'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
             (classroomTeaching
-              ? materialsOpen ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
+              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
               : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
           }
         >
-        {(!classroomTeaching || materialsOpen) ? <DeskRail
+        {(!classroomTeaching || (materialsOpen && !presentationFocus)) ? <DeskRail
           resources={resources}
           positions={positions}
           activeId={activeId}
@@ -2914,7 +2932,7 @@ function LiveTeachingPage() {
         /> : null}
 
         <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA] ' +
-          (classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
+          (presentationFocus && classroomTeaching ? 'pb-0' : classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
           <PresenterToolbar
             mode={mode}
             classroom={classroomTeaching}
@@ -2974,7 +2992,8 @@ function LiveTeachingPage() {
             </div>
           ) : null}
 
-          <div className={'relative flex min-h-0 flex-1 overflow-auto p-3 sm:p-5 ' +
+          <div className={'relative flex min-h-0 flex-1 overflow-auto ' +
+            (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ') +
             (imageReading && mode === 'resource' ? 'items-start justify-start' : 'items-center justify-center')}>
             <div
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
@@ -2997,12 +3016,14 @@ function LiveTeachingPage() {
                 <WhiteboardStage
                   name={activeBoard?.name || 'Whiteboard'}
                   overlay={stageAnnotationLayer}
+                  focusMode={presentationFocus && classroomTeaching}
                 />
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
                 <SlidesStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   page={page}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
@@ -3015,6 +3036,7 @@ function LiveTeachingPage() {
               ) : activeResource?.kind === 'image' ? (
                 <ImageStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
                   viewport={currentViewport}
@@ -3026,6 +3048,7 @@ function LiveTeachingPage() {
               ) : activeResource?.kind === 'link' ? (
                 <LinkStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
                   viewport={currentViewport}
@@ -3036,6 +3059,7 @@ function LiveTeachingPage() {
               ) : (
                 <PdfStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   page={page}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
@@ -3091,7 +3115,7 @@ function LiveTeachingPage() {
         </div>
       ) : null}
 
-      <div className={classroomTeaching ? 'lg:hidden' : ''}>
+      {!presentationFocus ? <div className={classroomTeaching ? 'lg:hidden' : ''}>
       <ControlDock
         micOn={micOn}
         camOn={camOn}
@@ -3102,7 +3126,7 @@ function LiveTeachingPage() {
         onPresent={() => setMode('resource')}
         onWhiteboard={() => openWhiteboard()}
       />
-      </div>
+      </div> : null}
 
       <AddResourceModal
         open={resourceModalOpen}
