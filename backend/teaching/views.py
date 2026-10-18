@@ -251,6 +251,50 @@ class WhiteboardListCreateView(APIView):
         )
 
 
+class WhiteboardBackgroundView(APIView):
+    @transaction.atomic
+    def patch(self, request, session_id, board_id):
+        session, denied = teacher_session_or_403(request, session_id)
+        if denied:
+            return denied
+
+        # Lock the parent session to serialize concurrent updates and ending
+        # the lesson, then compare this sheet's own background revision.
+        session = TeachingSession.objects.select_for_update().get(id=session.id)
+        if session.status != TeachingSession.Status.ACTIVE:
+            return Response(
+                {"detail": "This teaching session has ended."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        board = get_object_or_404(WhiteboardSheet, id=board_id, session=session)
+        choice = request.data.get("background_style")
+        if not isinstance(choice, str) or choice not in dict(WhiteboardSheet.BACKGROUND_STYLES):
+            return Response(
+                {"detail": "Invalid whiteboard background."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        expected = request.data.get("expected_revision")
+        if type(expected) is not int or expected < 0:
+            return Response(
+                {"detail": "expected_revision must be a non-negative integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if expected != board.background_revision:
+            return Response(
+                {
+                    "code": "stale_whiteboard_background",
+                    "detail": "This sheet background changed in another tab.",
+                    "current_revision": board.background_revision,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        board.background_style = choice
+        board.background_revision += 1
+        board.save(update_fields=["background_style", "background_revision"])
+        return Response(WhiteboardSerializer(board).data)
+
+
 class TeachingMomentCreateView(APIView):
     def get(self, request, session_id):
         session, denied = member_session_or_403(request, session_id)

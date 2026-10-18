@@ -110,6 +110,7 @@ export function normalizeServerMemory(payload) {
       clientKey: board.client_key || '',
       name: board.name || 'Whiteboard',
       position: Number(board.position || 1),
+      backgroundStyle: board.background_style || 'grid',
       strokes: annotationByKey.get('whiteboard:' + board.id) || [],
     }),
   )
@@ -287,6 +288,8 @@ export async function fetchSessionWhiteboards(sessionId) {
         clientKey: board.client_key || '',
         name: board.name || 'Whiteboard',
         position: Number(board.position || 1),
+        backgroundStyle: board.background_style || 'grid',
+        backgroundRevision: Number(board.background_revision || 0),
       })),
     }
   } catch {
@@ -315,6 +318,41 @@ export async function createServerWhiteboard(sessionId, { name, clientKey }) {
         clientKey: payload.client_key || clientKey || '',
         name: payload.name || name || 'Whiteboard',
         position: Number(payload.position || 1),
+        backgroundStyle: payload.background_style || 'grid',
+        backgroundRevision: Number(payload.background_revision || 0),
+      },
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the teaching service.' }
+  }
+}
+
+export async function updateServerWhiteboardBackground(sessionId, boardId, backgroundStyle, expectedRevision) {
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
+    return { ok: false, error: 'The whiteboard background revision is missing.' }
+  }
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/teaching-sessions/' + sessionId + '/whiteboards/' + boardId + '/background/',
+      {
+        method: 'PATCH',
+        csrf: true,
+        body: { background_style: backgroundStyle, expected_revision: expectedRevision },
+      },
+    )
+    if (!response.ok) {
+      return {
+        ok: false,
+        conflict: response.status === 409 && payload?.code === 'stale_whiteboard_background',
+        error: apiError(payload, 'Could not save whiteboard background.'),
+      }
+    }
+    return {
+      ok: true,
+      board: {
+        id: String(payload.id),
+        backgroundStyle: payload.background_style || 'grid',
+        backgroundRevision: Number(payload.background_revision || 0),
       },
     }
   } catch {

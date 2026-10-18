@@ -228,6 +228,7 @@ def end_teaching_session(*, session, user, title=""):
                 "name": board.name,
                 "client_key": board.client_key,
                 "position": board.position,
+                "background_style": board.background_style,
             }
             for board in whiteboards
         ],

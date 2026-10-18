@@ -38,8 +38,13 @@ class TeachingSessionSerializer(serializers.ModelSerializer):
 class WhiteboardSerializer(serializers.ModelSerializer):
     class Meta:
         model = WhiteboardSheet
-        fields = ["id", "client_key", "name", "position", "created_at"]
-        read_only_fields = ["id", "position", "created_at"]
+        fields = [
+            "id", "client_key", "name", "position",
+            "background_style", "background_revision", "created_at",
+        ]
+        read_only_fields = [
+            "id", "position", "background_style", "background_revision", "created_at",
+        ]
 
 
 class TeachingMomentSerializer(serializers.ModelSerializer):

@@ -1,6 +1,7 @@
 export const PEN_COLORS = [
   { id: 'blue', label: 'Blue', value: '#155EEF' },
   { id: 'black', label: 'Black', value: '#101828' },
+  { id: 'white', label: 'White chalk', value: '#FFFFFF' },
   { id: 'red', label: 'Red', value: '#D92D20' },
   { id: 'green', label: 'Green', value: '#079455' },
 ]

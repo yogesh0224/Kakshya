@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   BookOpen,
   PanelLeft,
+  Palette,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -58,6 +59,12 @@ import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
 import {
+  WHITEBOARD_BACKGROUNDS,
+  normalizeWhiteboardBackground,
+  whiteboardBackgroundStyle,
+  isDarkWhiteboardBackground,
+} from '../lib/whiteboardBackground'
+import {
   downloadTeachingRecoveryCopy,
   listTeachingRecoveryCopies,
   saveTeachingRecoveryCopy,
@@ -83,6 +90,7 @@ import {
   fetchSessionWhiteboards,
   patchTeachingStage,
   saveServerAnnotations,
+  updateServerWhiteboardBackground,
 } from '../lib/teachingApi'
 
 const participantSeed = [
@@ -595,19 +603,17 @@ function ImageStage(props) {
   return <ResourceStage {...props} page={1} />
 }
 
-function WhiteboardStage({ name, overlay, focusMode = false }) {
+function WhiteboardStage({ name, overlay, backgroundStyle = 'grid' }) {
   return (
     <div
-      className={'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)] ' +
-        (focusMode ? '' : 'max-w-[900px]')}
-      style={{
-        ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
-        backgroundImage:
-          'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
-        backgroundSize: '24px 24px',
-      }}
+      className="relative h-full min-h-0 w-full flex-1 overflow-hidden"
+      style={whiteboardBackgroundStyle(backgroundStyle)}
+      aria-label={name + ' drawing surface'}
     >
-      <span className="absolute left-4 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[12px] font-semibold text-muted shadow-sm">
+      <span className={'pointer-events-none absolute left-4 top-3 z-10 rounded-full px-2.5 py-1 text-[12px] font-semibold shadow-sm ' +
+        (isDarkWhiteboardBackground(backgroundStyle)
+          ? 'bg-white/15 text-white'
+          : 'bg-white/90 text-[#475467]')}>
         {name}
       </span>
       {overlay}
@@ -881,6 +887,9 @@ function PresenterToolbar({
   onPreviousBoard,
   onNextBoard,
   onNewBoard,
+  boardBackground = 'grid',
+  onBoardBackgroundChange,
+  backgroundUpdating = false,
   activeTool,
   onToolChange,
   penColor,
@@ -1119,6 +1128,24 @@ function PresenterToolbar({
           </button>
         </div>
       </div>
+
+      {mode === 'whiteboard' ? (
+        <label className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A]">
+          <Palette size={15} aria-hidden="true" />
+          <span className="hidden sm:inline">Background</span>
+          <select
+            aria-label="Whiteboard background"
+            value={normalizeWhiteboardBackground(boardBackground)}
+            onChange={(event) => onBoardBackgroundChange?.(event.target.value)}
+            disabled={backgroundUpdating}
+            className="focus-ring min-w-[108px] bg-transparent py-2 text-[12px] font-medium text-ink disabled:opacity-60"
+          >
+            {WHITEBOARD_BACKGROUNDS.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.label}</option>
+            ))}
+          </select>
+        </label>
+      ) : null}
 
       {paged ? (
         <div className="flex items-center gap-1">
@@ -1653,6 +1680,8 @@ function LiveTeachingPage() {
   const annotationRevisionGuard = useMemo(() => createAnnotationRevisionGuard(), [])
   const [stageConflict, setStageConflict] = useState(false)
   const [annotationConflict, setAnnotationConflict] = useState(false)
+  const [backgroundUpdating, setBackgroundUpdating] = useState(false)
+  const [backgroundSaveIssue, setBackgroundSaveIssue] = useState('')
   const [recoveryCopy, setRecoveryCopy] = useState(() =>
     listTeachingRecoveryCopies({
       classId: item.id, sessionId: liveSessionId, userId: session?.userId,
@@ -1933,6 +1962,7 @@ function LiveTeachingPage() {
         (board) => String(board.id) === String(checkpoint.activeBoardId),
       ) ? checkpoint.activeBoardId : null
       setBoards(nextBoards)
+      setBackgroundSaveIssue('')
       setActiveBoardId(
         checkpointBoard ||
           (stage.board?.id && nextBoards.some((board) => board.id === stage.board.id)
@@ -2655,6 +2685,42 @@ function LiveTeachingPage() {
     setMode('whiteboard')
   }
 
+  async function changeWhiteboardBackground(choice) {
+    const style = normalizeWhiteboardBackground(choice)
+    const board = boards.find((entry) => String(entry.id) === String(activeBoardId))
+    if (!board || style === normalizeWhiteboardBackground(board.backgroundStyle) || backgroundUpdating) return
+    if (serverBacked && (!serverHydrated || stageRevisionGuard.isConflicted() ||
+      annotationRevisionGuard.isConflicted())) {
+      setBackgroundSaveIssue('The lesson must finish loading and be conflict-free before changing its background.')
+      return
+    }
+
+    setBackgroundSaveIssue('')
+    setBoards((current) => current.map((entry) =>
+      entry.id === board.id ? { ...entry, backgroundStyle: style } : entry))
+    if (!serverBacked) return
+
+    setBackgroundUpdating(true)
+    const result = await liveWriteQueue.enqueue(() =>
+      updateServerWhiteboardBackground(
+        liveSessionId, board.id, style, Number(board.backgroundRevision || 0),
+      ),
+    )
+    if (result.ok) {
+      setBoards((current) => current.map((entry) =>
+        entry.id === board.id
+          ? { ...entry, backgroundStyle: result.board.backgroundStyle,
+              backgroundRevision: result.board.backgroundRevision }
+          : entry))
+    } else {
+      setBoards((current) => current.map((entry) =>
+        entry.id === board.id ? { ...entry, backgroundStyle: board.backgroundStyle || 'grid' } : entry))
+      setBackgroundSaveIssue(result.error || 'Could not save this whiteboard background.')
+      setMemorySaveState('error')
+    }
+    setBackgroundUpdating(false)
+  }
+
   async function addWhiteboard() {
     const number = boards.length + 1
     const name = 'Whiteboard ' + number
@@ -3196,6 +3262,9 @@ function LiveTeachingPage() {
             onPreviousBoard={() => changeBoard(-1)}
             onNextBoard={() => changeBoard(1)}
             onNewBoard={addWhiteboard}
+            boardBackground={activeBoard?.backgroundStyle || 'grid'}
+            onBoardBackgroundChange={changeWhiteboardBackground}
+            backgroundUpdating={backgroundUpdating || (serverBacked && !serverHydrated)}
             activeTool={activeTool}
             onToolChange={setActiveTool}
             penColor={penColor}
@@ -3217,6 +3286,12 @@ function LiveTeachingPage() {
             onFitView={fitPresentationView}
             onFitWidthView={fitPresentationWidthView}
           />
+
+          {backgroundSaveIssue ? (
+            <p role="alert" className="mx-3 mt-2 rounded-[8px] border border-danger/30 bg-danger-soft px-3 py-2 text-[12px] font-semibold text-danger">
+              {backgroundSaveIssue}
+            </p>
+          ) : null}
 
           {annotationConflict ? (
             <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-semibold text-danger">
@@ -3284,13 +3359,22 @@ function LiveTeachingPage() {
             </div>
           ) : null}
 
-          <div className={'relative flex min-h-0 flex-1 overflow-auto ' +
-            (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ') +
-            (imageReading && mode === 'resource' ? 'items-start justify-start' : 'items-center justify-center')}>
+          <div className={'relative flex min-h-0 flex-1 ' +
+            (mode === 'whiteboard'
+              ? 'overflow-hidden p-0 '
+              : 'overflow-auto ' +
+                (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ')) +
+            (mode === 'whiteboard'
+              ? 'items-stretch justify-stretch'
+              : imageReading && mode === 'resource'
+                ? 'items-start justify-start'
+                : 'items-center justify-center')}>
             <div
-              key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
-              className={'live-stage-swap flex min-h-full w-full justify-center ' +
-                (imageReading && mode === 'resource' ? 'items-start' : 'items-center')}
+              key={mode + ':' + (mode === 'whiteboard' ? activeBoardId : activeResource?.id || 'none') + ':' + page}
+              className={'live-stage-swap flex w-full justify-center ' +
+                (mode === 'whiteboard'
+                  ? 'h-full min-h-0 items-stretch'
+                  : 'min-h-full ' + (imageReading && mode === 'resource' ? 'items-start' : 'items-center'))}
             >
               {imageReading && mode === 'resource' && activeResource?.kind === 'image' && isServerUuid(activeResource?.id) ? (
                 <div className="mx-auto w-full max-w-[900px] rounded-[12px] border border-[#DDE4EE] bg-white p-4 shadow-sm">
@@ -3307,8 +3391,8 @@ function LiveTeachingPage() {
               ) : mode === 'whiteboard' ? (
                 <WhiteboardStage
                   name={activeBoard?.name || 'Whiteboard'}
+                  backgroundStyle={activeBoard?.backgroundStyle || 'grid'}
                   overlay={stageAnnotationLayer}
-                  focusMode={presentationFocus && classroomTeaching}
                 />
               ) : mode === 'screen' ? (
                 <ScreenShareStage />

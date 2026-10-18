@@ -39,6 +39,16 @@ class TeachingSession(models.Model):
 
 
 class WhiteboardSheet(models.Model):
+    BACKGROUND_STYLES = (
+        ("grid", "Light grid"),
+        ("white", "Plain white"),
+        ("ruled", "Ruled"),
+        ("dots", "Dotted"),
+        ("cream", "Cream"),
+        ("dark", "Dark board"),
+        ("green", "Green chalkboard"),
+    )
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     session = models.ForeignKey(
         TeachingSession,
@@ -47,6 +57,8 @@ class WhiteboardSheet(models.Model):
     )
     name = models.CharField(max_length=120)
     client_key = models.CharField(max_length=120, blank=True)
+    background_style = models.CharField(max_length=16, choices=BACKGROUND_STYLES, default="grid")
+    background_revision = models.PositiveBigIntegerField(default=0)
     position = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
 
