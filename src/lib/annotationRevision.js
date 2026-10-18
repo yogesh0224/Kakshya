@@ -74,6 +74,14 @@ export function createAnnotationRevisionGuard() {
     return recoveryPlan(checkpoint).conflictedKeys.length === 0
   }
 
+  function hasUnsavedAnnotations(annotations = {}) {
+    return Object.entries(annotations).some(([localKey, strokes]) => {
+      const key = localKey.startsWith('whiteboard:') || localKey.startsWith('resource:')
+        ? localKey : 'resource:' + localKey
+      return JSON.stringify(strokes || []) !== JSON.stringify(serverDocuments.get(key) || [])
+    })
+  }
+
   async function save(id, target, persist) {
     const key = annotationTargetKey(target)
     if (!key || !sessionId || sessionId !== String(id)) {
@@ -83,6 +91,12 @@ export function createAnnotationRevisionGuard() {
       return { ok: false, conflict: true, error: 'Another tab changed this lesson. Ink saves are paused.' }
     }
     const version = versions.get(key) || 0
+    // The browser can schedule the same debounced ink PUT repeatedly while
+    // editing its stage. A no-op must not consume a server revision or
+    // turn another tab's harmless refresh into a handwriting conflict.
+    if (JSON.stringify(target.strokes || []) === JSON.stringify(serverDocuments.get(key) || [])) {
+      return { ok: true, unchanged: true, annotation: { revision: version } }
+    }
     const result = await persist(sessionId, target, version)
     if (result?.ok) {
       const next = result.annotation?.revision
@@ -103,6 +117,7 @@ export function createAnnotationRevisionGuard() {
     snapshot,
     canRecover,
     recoveryPlan,
+    hasUnsavedAnnotations,
     save,
     isConflicted: () => conflicted,
   }
