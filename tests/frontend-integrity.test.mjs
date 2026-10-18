@@ -1267,7 +1267,7 @@ test('teacher class workspace exposes persistent past lessons with a protected r
   assert.match(overview, /hydrateClassMemories\(item\.id\)/)
   assert.match(overview, /subscribeToClassMemories/)
   assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
-  assert.match(overview, /Browse past lessons/)
+  assert.match(overview, /Past lessons/)
 })
 
 test('teachers can browse all committed memories and recover from API failures', () => {
