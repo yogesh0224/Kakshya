@@ -1607,7 +1607,8 @@ test('live teacher sends annotation revisions, blocks conflicting saves and keep
   assert.match(api, /expected_revision: expectedRevision/)
   assert.match(api, /stale_annotation_revision/)
   assert.match(live, /annotationRevisionGuard\.hydrate\(realSessionId, serverAnnotations\.annotations\)/)
-  assert.match(live, /!annotationRevisionGuard\.canRecover\(checkpoint\)/)
+  assert.match(live, /annotationRevisionGuard\.recoveryPlan\(checkpoint\)/)
+  assert.match(live, /recoveryPlan\.conflictedKeys\.length/)
   assert.match(live, /annotationRevisionGuard\.save\(sessionId, target, saveServerAnnotations\)/)
   assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, target\)/)
   assert.match(live, /annotationRevisions: annotationRevisionGuard\.snapshot\(\)/)
@@ -1691,4 +1692,65 @@ test('classroom archives conflicted drafts separately instead of replacing share
   assert.match(live, /downloadTeachingRecoveryCopy\(copy\)/)
   assert.match(panel, /Download recovery copy/)
   assert.match(panel, /This is not the authoritative Class Memory/)
+})
+
+test('a checkpoint with identical strokes is safe even if the acknowledged revision was older', () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [{
+    target_key: 'whiteboard:board-a', revision: 9,
+    strokes: [{ id: 'same-stroke' }],
+  }, {
+    target_key: 'resource:pdf-a:4', revision: 3,
+    strokes: [{ id: 'server-only' }],
+  }])
+  const checkpoint = {
+    annotations: {
+      'whiteboard:board-a': [{ id: 'same-stroke' }],
+      'pdf-a:4': [{ id: 'server-only' }],
+    },
+    annotationRevisions: {
+      'whiteboard:board-a': 8,
+      'resource:pdf-a:4': 2,
+    },
+  }
+  assert.equal(guard.canRecover(checkpoint), true)
+  assert.deepEqual(guard.recoveryPlan(checkpoint), { pendingKeys: [], conflictedKeys: [] })
+})
+
+test('recovery replays only unpublished marks, not Django documents that were already saved', () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [{
+    target_key: 'resource:pdf-a:1', revision: 2,
+    strokes: [{ id: 'already-in-django' }],
+  }, {
+    target_key: 'whiteboard:board-b', revision: 4,
+    strokes: [{ id: 'newer-from-another-tab' }],
+  }])
+  const plan = guard.recoveryPlan({
+    annotations: {
+      'pdf-a:1': [{ id: 'already-in-django' }],
+      'pdf-a:2': [{ id: 'pending-local-mark' }],
+      'whiteboard:board-b': [{ id: 'old-mark' }],
+    },
+    annotationRevisions: {
+      'resource:pdf-a:1': 1,
+      'resource:pdf-a:2': 0,
+      'whiteboard:board-b': 3,
+    },
+  })
+  assert.deepEqual(plan.pendingKeys, ['pdf-a:2'])
+  assert.deepEqual(plan.conflictedKeys, ['whiteboard:board-b'])
+})
+
+test('recovery failures distinguish a Django connection problem from a checkpoint mismatch', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /setRestoreIssue\('checkpoint-conflict'\)/)
+  assert.match(live, /setRestoreIssue\('server'\)/)
+  assert.match(live, /Django is available, but this browser has older unsaved teaching changes/)
+  assert.match(live, /Open saved Django lesson \(keep recovery copy\)/)
+  assert.match(live, /skipRecoveryCheckpoint\s*\?\s*null/)
+  assert.match(live, /stageRevision: stageRevisionGuard\.currentRevision\(\)/)
+  assert.match(live, /recoveryPlan\.pendingKeys\.map/)
+  assert.match(live, /checkpointAnnotationTargets\(safeCheckpoint\)/)
+  assert.match(live, /preserveLocalConflictCopy\('checkpoint-stage-superseded'/)
 })

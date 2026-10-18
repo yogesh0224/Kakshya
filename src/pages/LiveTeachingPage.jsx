@@ -1659,6 +1659,9 @@ function LiveTeachingPage() {
     })[0] || null,
   )
   const [recoveryError, setRecoveryError] = useState('')
+  const [restoreIssue, setRestoreIssue] = useState('')
+  const [restoreDetail, setRestoreDetail] = useState('')
+  const [skipRecoveryCheckpoint, setSkipRecoveryCheckpoint] = useState(false)
 
   function preserveLocalConflictCopy(reason, sessionId = liveSessionId, draft = latestDraftRef.current) {
     const result = saveTeachingRecoveryCopy({
@@ -1704,6 +1707,9 @@ function LiveTeachingPage() {
       return { ok: false, conflict: true, error: 'Handwriting changed in another tab. Stage saving is paused.' }
     }
     const result = await stageRevisionGuard.save(sessionId, stage, patchTeachingStage)
+    if (result?.ok && latestDraftRef.current) {
+      latestDraftRef.current.stageRevision = stageRevisionGuard.currentRevision()
+    }
     if (result?.conflict) {
       preserveLocalConflictCopy('stage-save-conflict', sessionId)
       setStageConflict(true)
@@ -1729,6 +1735,7 @@ function LiveTeachingPage() {
     activeBoardId,
     annotations,
     annotationRevisions: annotationRevisionGuard.snapshot(),
+    stageRevision: stageRevisionGuard.currentRevision(),
     presentationViewports,
     annotationTools: { penColor, highlightColor, penSize, highlightSize },
     teachingTrace,
@@ -1831,6 +1838,9 @@ function LiveTeachingPage() {
       const activeSession = await fetchActiveTeachingSession(item.id)
       if (!active) return
       if (!activeSession.ok || !activeSession.session) {
+        setRestoreIssue('server')
+        setRestoreDetail(activeSession.error ||
+          'No active in-person lesson was returned. Check the class and Django server.')
         setMemorySaveState('error')
         return
       }
@@ -1844,7 +1854,9 @@ function LiveTeachingPage() {
         return
       }
       setStageConflict(false)
-      const checkpoint = matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
+      const checkpoint = skipRecoveryCheckpoint
+        ? null
+        : matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
       // Local access can point to an earlier completed session. Never carry
       // its marks and document positions into a new server session.
       if (String(liveSessionId) !== realSessionId && !checkpoint) {
@@ -1872,16 +1884,28 @@ function LiveTeachingPage() {
       // Recovery must fail closed: treating failed annotation/history reads
       // as empty would let autosave overwrite Django's stored teaching work.
       if (!existingBoards.ok || !serverAnnotations.ok || !serverMoments.ok) {
+        setRestoreIssue('server')
+        setRestoreDetail(
+          [
+            !existingBoards.ok && 'Whiteboards: ' + existingBoards.error,
+            !serverAnnotations.ok && 'Annotations: ' + serverAnnotations.error,
+            !serverMoments.ok && 'Teaching history: ' + serverMoments.error,
+          ].filter(Boolean).join(' · '),
+        )
         setMemorySaveState('error')
         return
       }
       if (!annotationRevisionGuard.hydrate(realSessionId, serverAnnotations.annotations)) {
+        setRestoreIssue('server')
+        setRestoreDetail('The Django annotation API returned invalid revision data. Check that the backend is updated and its migrations have run.')
         setMemorySaveState('error')
         return
       }
       setAnnotationConflict(false)
-      if (checkpoint && !annotationRevisionGuard.canRecover(checkpoint)) {
+      const recoveryPlan = annotationRevisionGuard.recoveryPlan(checkpoint)
+      if (recoveryPlan.conflictedKeys.length) {
         preserveLocalConflictCopy('checkpoint-revision-conflict', realSessionId, checkpoint)
+        setRestoreIssue('checkpoint-conflict')
         setAnnotationConflict(true)
         setMemorySaveState('error')
         return
@@ -1901,7 +1925,11 @@ function LiveTeachingPage() {
       }
 
       const stage = activeSession.session.currentStage || {}
-      const checkpointBoard = checkpoint?.activeBoardId && nextBoards.some(
+      // Only use a local board selection when its stage revision still matches.
+      // Otherwise the Django board is authoritative after a conflicting save.
+      const restoreStage = checkpoint && Number.isInteger(checkpoint.stageRevision) &&
+        checkpoint.stageRevision === activeSession.session.revision
+      const checkpointBoard = restoreStage && checkpoint?.activeBoardId && nextBoards.some(
         (board) => String(board.id) === String(checkpoint.activeBoardId),
       ) ? checkpoint.activeBoardId : null
       setBoards(nextBoards)
@@ -1928,7 +1956,8 @@ function LiveTeachingPage() {
           }))
         }
       }
-      if (checkpoint?.mode === 'resource' || checkpoint?.mode === 'whiteboard') {
+      // A checkpoint's stage must not supersede a newer Django revision.
+      if (restoreStage && (checkpoint.mode === 'resource' || checkpoint.mode === 'whiteboard')) {
         setMode(checkpoint.mode)
       } else if (stage.mode) {
         setMode(stage.mode)
@@ -1936,9 +1965,34 @@ function LiveTeachingPage() {
         setMode('whiteboard')
       }
 
-      const nextAnnotations = mergeRecoveredAnnotations(serverAnnotations.annotations, checkpoint)
+      if (checkpoint && !restoreStage) {
+        const checkpointResource = String(checkpoint.activeId || '')
+        const djangoResource = String(stage.resource?.id || stage.resource_id || '')
+        const checkpointPage = Number(checkpoint.positions?.[checkpointResource] || 1)
+        const djangoPage = Number(stage.page || stage.position || 1)
+        const stageDiffers = checkpoint.mode !== stage.mode ||
+          (checkpoint.mode === 'resource' &&
+            (checkpointResource !== djangoResource || checkpointPage !== djangoPage)) ||
+          (checkpoint.mode === 'whiteboard' &&
+            String(checkpoint.activeBoardId || '') !== String(stage.board?.id || ''))
+        if (stageDiffers) {
+          // Stage changed in Django after pagehide. Keep the checkpoint for
+          // review but never overwrite the newer teacher's presentation.
+          preserveLocalConflictCopy('checkpoint-stage-superseded', realSessionId, checkpoint)
+        }
+      }
+
+      const safeCheckpoint = checkpoint
+        ? {
+            ...checkpoint,
+            annotations: Object.fromEntries(
+              recoveryPlan.pendingKeys.map((key) => [key, checkpoint.annotations[key]]),
+            ),
+          }
+        : null
+      const nextAnnotations = mergeRecoveredAnnotations(serverAnnotations.annotations, safeCheckpoint)
       setAnnotations(nextAnnotations)
-      if (checkpoint) {
+      if (restoreStage) {
         if (checkpoint.activeId) setActiveId(checkpoint.activeId)
         setPositions((current) => ({ ...current, ...(checkpoint.positions || {}) }))
         setPresentationViewports((current) => ({
@@ -1979,8 +2033,8 @@ function LiveTeachingPage() {
             return null
           })
           .filter(Boolean)
-        setTeachingTrace(checkpoint?.teachingTrace || trace)
-        if (!checkpoint) {
+        setTeachingTrace(restoreStage ? (checkpoint.teachingTrace || trace) : trace)
+        if (!restoreStage) {
           setUsedIds(
             new Set(
               trace
@@ -1994,7 +2048,7 @@ function LiveTeachingPage() {
       // Reconcile a synchronous page-exit checkpoint before turning autosave
       // back on; otherwise a refresh during Django's debounce can lose marks.
       if (checkpoint) {
-        for (const target of checkpointAnnotationTargets(checkpoint)) {
+        for (const target of checkpointAnnotationTargets(safeCheckpoint)) {
           if (target.kind === 'resource' && !isServerUuid(target.resourceId)) continue
           if (target.kind === 'whiteboard' && !nextBoards.some(
             (board) => String(board.id) === String(target.boardId),
@@ -2008,40 +2062,49 @@ function LiveTeachingPage() {
             return
           }
         }
-        const restoredResource = (checkpoint.resources || []).find(
-          (resource) => String(resource.id) === String(checkpoint.activeId),
-        ) || stage.resource || null
-        const restoredMode = checkpoint.mode === 'whiteboard' ? 'whiteboard' : 'resource'
-        const restoredPage = Number(checkpoint.positions?.[checkpoint.activeId] || 1)
-        const stageResult = await liveWriteQueue.enqueue(() =>
-          saveStageWithRevision(realSessionId, {
-            mode: restoredMode,
-            teaching_mode: activeSession.session.teachingMode || teachingMode,
-            resource: restoredResource ? {
-              id: restoredResource.id, name: restoredResource.name,
-              kind: restoredResource.kind, total: restoredResource.total,
-            } : null,
-            page: restoredPage,
-            board: restoredMode === 'whiteboard' ? {
-              id: checkpointBoard || nextBoards[0]?.id,
-              name: nextBoards.find((board) => board.id === checkpointBoard)?.name ||
-                nextBoards[0]?.name || 'Whiteboard',
-            } : null,
-            annotations: restoredMode === 'whiteboard'
-              ? nextAnnotations['whiteboard:' + (checkpointBoard || nextBoards[0]?.id)] || []
-              : nextAnnotations[String(checkpoint.activeId) + ':' + restoredPage] || [],
-            viewport: restoredMode === 'resource'
-              ? checkpoint.presentationViewports?.[String(checkpoint.activeId) + ':' + restoredPage] || null
-              : null,
-          }),
-        )
-        if (!active) return
-        if (!stageResult.ok) {
-          preserveLocalConflictCopy('checkpoint-stage-save-failed', realSessionId, checkpoint)
-          setMemorySaveState('error')
-          return
+        if (restoreStage) {
+          const restoredResource = (checkpoint.resources || []).find(
+            (resource) => String(resource.id) === String(checkpoint.activeId),
+          ) || stage.resource || null
+          const restoredMode = checkpoint.mode === 'whiteboard' ? 'whiteboard' : 'resource'
+          const restoredPage = Number(checkpoint.positions?.[checkpoint.activeId] || 1)
+          const stageResult = await liveWriteQueue.enqueue(() =>
+            saveStageWithRevision(realSessionId, {
+              mode: restoredMode,
+              teaching_mode: activeSession.session.teachingMode || teachingMode,
+              resource: restoredResource ? {
+                id: restoredResource.id, name: restoredResource.name,
+                kind: restoredResource.kind, total: restoredResource.total,
+              } : null,
+              page: restoredPage,
+              board: restoredMode === 'whiteboard' ? {
+                id: checkpointBoard || nextBoards[0]?.id,
+                name: nextBoards.find((board) => board.id === checkpointBoard)?.name ||
+                  nextBoards[0]?.name || 'Whiteboard',
+              } : null,
+              annotations: restoredMode === 'whiteboard'
+                ? nextAnnotations['whiteboard:' + (checkpointBoard || nextBoards[0]?.id)] || []
+                : nextAnnotations[String(checkpoint.activeId) + ':' + restoredPage] || [],
+              viewport: restoredMode === 'resource'
+                ? checkpoint.presentationViewports?.[String(checkpoint.activeId) + ':' + restoredPage] || null
+                : null,
+            }),
+          )
+          if (!active) return
+          if (!stageResult.ok) {
+            preserveLocalConflictCopy('checkpoint-stage-save-failed', realSessionId, checkpoint)
+            setMemorySaveState('error')
+            return
+          }
         }
-        saveClassMemoryDraft(item.id, { ...checkpoint, pagehideCheckpoint: false })
+        // Record the reconciled server versions in the shared checkpoint.
+        // A second refresh must not replay stale revision baselines.
+        saveClassMemoryDraft(item.id, {
+          ...checkpoint,
+          annotationRevisions: annotationRevisionGuard.snapshot(),
+          stageRevision: stageRevisionGuard.currentRevision(),
+          pagehideCheckpoint: false,
+        })
       }
 
       const startedAt = new Date(activeSession.session.startedAt || 0).getTime()
@@ -2054,6 +2117,8 @@ function LiveTeachingPage() {
         }
       }
 
+      setRestoreIssue('')
+      setRestoreDetail('')
       setMemorySaveState('saved')
       setServerHydrated(true)
     }
@@ -2062,7 +2127,7 @@ function LiveTeachingPage() {
     return () => {
       active = false
     }
-  }, [serverBacked, item.id])
+  }, [serverBacked, item.id, skipRecoveryCheckpoint])
 
   useEffect(() => {
     if (!liveSessionId) return undefined
@@ -3178,9 +3243,30 @@ function LiveTeachingPage() {
           ) : null}
 
           {serverBacked && !serverHydrated && memorySaveState === 'error' ? (
-            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
-              Could not safely restore the classroom from Django. Your saved lesson has not been cleared.
-              Check your connection to Django, then refresh this page to retry before continuing.
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-3 text-[12px] font-medium text-danger">
+              {restoreIssue === 'checkpoint-conflict' ? (
+                <>
+                  <p className="font-semibold">Django is available, but this browser has older unsaved teaching changes.</p>
+                  <p className="mt-1">
+                    A recovery copy was prepared above. Your older strokes were not sent to Django,
+                    so this tab cannot accidentally erase newer work.
+                  </p>
+                  <button type="button" onClick={() => {
+                    preserveLocalConflictCopy('teacher-chose-django-version')
+                    setSkipRecoveryCheckpoint(true)
+                  }}
+                    className="focus-ring mt-2 rounded-[7px] border border-danger/30 bg-white px-3 py-2 font-semibold text-danger hover:bg-danger-soft">
+                    Open saved Django lesson (keep recovery copy)
+                  </button>
+                </>
+              ) : (
+                <>
+                  Cannot safely load the classroom from Django. Check the backend server and
+                  retry without clearing browser data.
+                  {restoreDetail ? <p className="mt-1 break-words font-semibold">{restoreDetail}</p> : null}
+                  <p className="mt-1">Your browser draft has not been cleared.</p>
+                </>
+              )}
             </div>
           ) : null}
 

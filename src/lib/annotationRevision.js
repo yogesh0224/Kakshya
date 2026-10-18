@@ -37,24 +37,41 @@ export function createAnnotationRevisionGuard() {
     return Object.fromEntries(versions)
   }
 
-  function canRecover(checkpoint) {
-    if (!checkpoint) return true
-    const targets = Object.entries(checkpoint.annotations || {})
-    for (const [localKey, strokes] of targets) {
-      const key = localKey.startsWith('whiteboard:')
+  function recoveryPlan(checkpoint) {
+    const pendingKeys = []
+    const conflictedKeys = []
+    if (!checkpoint) return { pendingKeys, conflictedKeys }
+
+    for (const [localKey, strokes] of Object.entries(checkpoint.annotations || {})) {
+      const key = localKey.startsWith('whiteboard:') || localKey.startsWith('resource:')
         ? localKey : 'resource:' + localKey
       const current = versions.get(key) || 0
       const baseline = checkpoint.annotationRevisions?.[key]
+      const storedStrokes = serverDocuments.get(key) || []
+
+      // A queued autosave may have landed *after* pagehide captured its
+      // revision. Equal content needs no replay regardless of revision.
+      // This avoids a false conflict and an unnecessary version increment.
+      if (JSON.stringify(storedStrokes) === JSON.stringify(strokes)) continue
+
+      // Different content must never be replayed if Django has advanced
+      // beyond the checkpoint's acknowledged version.
       if (Number.isInteger(baseline) && baseline >= 0) {
-        if (baseline !== current) return false
-      } else if (current > 0 &&
-          JSON.stringify(serverDocuments.get(key) || []) !== JSON.stringify(strokes)) {
-        // Pre-revision browser checkpoints cannot prove that Django hasn't
-        // received a newer edit. Never overwrite it on a best guess.
-        return false
+        if (baseline === current) pendingKeys.push(localKey)
+        else conflictedKeys.push(localKey)
+      } else if (current === 0) {
+        // An unversioned checkpoint can create a document that does not yet
+        // exist, but cannot replace any existing nonempty server document.
+        pendingKeys.push(localKey)
+      } else {
+        conflictedKeys.push(localKey)
       }
     }
-    return true
+    return { pendingKeys, conflictedKeys }
+  }
+
+  function canRecover(checkpoint) {
+    return recoveryPlan(checkpoint).conflictedKeys.length === 0
   }
 
   async function save(id, target, persist) {
@@ -85,6 +102,7 @@ export function createAnnotationRevisionGuard() {
     hydrate,
     snapshot,
     canRecover,
+    recoveryPlan,
     save,
     isConflicted: () => conflicted,
   }
