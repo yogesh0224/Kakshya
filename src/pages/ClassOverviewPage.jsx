@@ -388,7 +388,8 @@ function ClassOverviewPage() {
     setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
   }
 
-  const memories = getClassMemories(item.id).filter((memory) => getMemoryTraceItems(memory).length)
+  // Even an older memory with zero replayable moments remains discoverable.
+  const memories = getClassMemories(item.id)
 
   function postAnnouncement(text) {
     const next = saveClassAnnouncement(item.id, text)
