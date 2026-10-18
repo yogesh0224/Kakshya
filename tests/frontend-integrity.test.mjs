@@ -68,6 +68,7 @@ const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
 const classMemory = await import('../src/lib/classMemoryContext.js')
 const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
+const memoryBookmarkApi = await import('../src/lib/classMemoryBookmarksApi.js')
 const ink = await import('../src/lib/inkStroke.js')
 const teachingModes = await import('../src/lib/teachingSessionMode.js')
 const teachingAccess = await import('../src/lib/localTeachingAccess.js')
@@ -2043,4 +2044,50 @@ test('in-person classroom presents an actionable save retry without hiding exist
   assert.match(live, /retrySavingRef\.current/)
   assert.match(live, /stageAckRevisionRef\.current === saveRevisionRef\.current/)
   assert.match(live, /hasUnsavedAnnotations\(latestDraftRef\.current\?\.annotations \|\| \{\}\)/)
+})
+
+test('searching Class Memory finds specific boards, resources, pages, revisits and times', () => {
+  const trace = [
+    { id: 'a', kind: 'resource', resourceId: 'pdf-a', resourceName: 'Fractions notes.pdf',
+      resourceKind: 'pdf', page: 2, atSeconds: 65 },
+    { id: 'b', kind: 'whiteboard', boardId: 'board-a', boardName: 'Worked examples', atSeconds: 105 },
+    { id: 'c', kind: 'resource', resourceId: 'pdf-a', resourceName: 'Fractions notes.pdf',
+      resourceKind: 'pdf', page: 2, atSeconds: 248 },
+    { id: 'd', kind: 'resource', resourceId: 'ppt-a', resourceName: 'Angles deck.pptx',
+      resourceKind: 'slides', page: 7, atSeconds: 602 },
+  ]
+  const search = (query, options) =>
+    memoryPresentation.searchMemoryMoments(trace, query, options).map((item) => item.index)
+  assert.deepEqual(search('fractions'), [0, 2])
+  assert.deepEqual(search('WORKED EXAMPLES'), [1])
+  assert.deepEqual(search('page 2'), [0, 2])
+  assert.deepEqual(search('page 2 again'), [2])
+  assert.deepEqual(search('slide 7'), [3])
+  assert.deepEqual(search('moment 4'), [3])
+  assert.deepEqual(search('04:08'), [2])
+  assert.deepEqual(search('nothing like this'), [])
+  assert.deepEqual(search('', { bookmarkedIndexes: [1, 3], onlyBookmarked: true }), [1, 3])
+  assert.deepEqual(search('fractions', { bookmarkedIndexes: [1, 2], onlyBookmarked: true }), [2])
+  assert.deepEqual(search('', { bookmarkedIndexes: [], onlyBookmarked: true }), [])
+})
+
+test('memory bookmark actions and search stay teacher-private and do not edit lesson snapshots', () => {
+  const api = readFileSync(new URL('../src/lib/classMemoryBookmarksApi.js', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const nav = readFileSync(new URL('../src/components/MemoryMomentNavigator.jsx', import.meta.url), 'utf8')
+  const backend = readFileSync(new URL('../backend/teaching/views.py', import.meta.url), 'utf8')
+  assert.equal(typeof memoryBookmarkApi.fetchClassMemoryBookmarks, 'function')
+  assert.equal(typeof memoryBookmarkApi.updateClassMemoryBookmark, 'function')
+  assert.match(api, /api\/memories\/.*bookmarks\//)
+  assert.match(api, /method: 'PUT', csrf: true/)
+  assert.doesNotMatch(api, /snapshot:/)
+  assert.match(page, /const canBookmark = teacherView && Boolean\(memory\?\.serverBacked\)/)
+  assert.match(page, /<MemoryMomentNavigator/)
+  assert.match(page, /onClick=\{\(\) => toggleMomentBookmark\(activeMoment\)\}/)
+  assert.match(page, /onClick=\{\(\) => toggleMomentBookmark\(index\)\}/)
+  assert.match(page, /onJump=\{jumpToMoment\}/)
+  assert.match(nav, /searchMemoryMoments\(/)
+  assert.match(nav, /onlyBookmarked/)
+  assert.match(backend, /class ClassMemoryBookmarksView\(APIView\):/)
+  assert.match(backend, /active_teacher_membership\(request\.user, memory\.classroom\)/)
 })
