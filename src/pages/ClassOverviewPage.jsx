@@ -10,6 +10,7 @@ import {
   FileText,
   NotebookTabs,
   Play,
+  Presentation,
   Repeat2,
   UsersRound,
 } from 'lucide-react'
@@ -52,57 +53,60 @@ function shortLessonDate(value) {
 function TeachingHomeHero({ item, latest, loading }) {
   const memoryPath = '/classes/' + item.id + '/memories'
   return (
-    <section className="relative overflow-hidden rounded-[22px] bg-[#14254D] p-6 text-white shadow-[0_16px_48px_rgba(15,35,76,0.18)] sm:p-8">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-36 h-80 w-80 rounded-full border-[50px] border-white/[0.05]" />
-      <div aria-hidden="true" className="pointer-events-none absolute bottom-[-150px] left-[38%] h-80 w-80 rounded-full bg-[#376AFF]/20 blur-[80px]" />
-      <div className="relative grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-center">
+    <section className="rounded-[18px] border border-[#DFE5EF] bg-white shadow-[0_6px_22px_rgba(18,39,79,0.04)]">
+      <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,.72fr)] lg:items-center">
         <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#AFC8FF]">Your classroom workspace</p>
-          <h2 className="mt-3 max-w-[560px] text-[28px] font-semibold leading-[1.2] tracking-[-0.035em] sm:text-[34px]">
-            Every lesson stays within reach.
+          <div className="flex items-center gap-2 text-[12px] font-semibold text-brand">
+            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-brand-soft">
+              <Presentation size={16} aria-hidden="true" />
+            </span>
+            Your teaching space
+          </div>
+          <h2 className="mt-3 text-[23px] font-semibold leading-[1.25] tracking-[-0.035em] text-ink sm:text-[25px]">
+            Pick up where teaching happens.
           </h2>
-          <p className="mt-3 max-w-[540px] text-[14px] leading-6 text-[#CAD7F2]">
-            Teach with your materials, preserve what you explained, and return to previous lessons whenever you need them.
+          <p className="mt-2 max-w-[490px] text-[13px] leading-5 text-muted">
+            Open your teaching desk, review what you explained, or build on a previous lesson.
           </p>
-          <div className="mt-6 flex flex-wrap gap-2.5">
+          <div className="mt-5 flex flex-wrap gap-2.5">
             <Link to={'/classes/' + item.id + '/start'}
-              className="focus-ring inline-flex min-h-[44px] items-center gap-2 rounded-[10px] bg-white px-4 text-[13px] font-semibold text-[#17346F] shadow-[0_4px_12px_rgba(0,0,0,0.12)] transition-colors hover:bg-[#EDF3FF]">
-              <Play size={16} fill="currentColor" aria-hidden="true" />
+              className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand-strong">
+              <Play size={15} fill="currentColor" aria-hidden="true" />
               Start teaching
             </Link>
             <Link to={memoryPath}
-              className="focus-ring inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-white/25 bg-white/10 px-4 text-[13px] font-semibold text-white transition-colors hover:bg-white/20">
-              <NotebookTabs size={16} aria-hidden="true" />
-              Browse past lessons
+              className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-[#344054] hover:bg-subtle">
+              <NotebookTabs size={15} aria-hidden="true" />
+              Past lessons
             </Link>
           </div>
         </div>
 
-        <div className="rounded-[16px] border border-white/15 bg-white/[0.10] p-4 backdrop-blur-sm">
-          <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#CAD7F2]">
-            <span>LAST SAVED LESSON</span>
-            <Clock3 size={15} aria-hidden="true" />
+        <div className="rounded-[13px] border border-[#E5EAF3] bg-[#F7F9FC] p-4">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#667085]">
+            <Clock3 size={14} aria-hidden="true" />
+            Latest saved lesson
           </div>
           {latest ? (
             <>
-              <h3 className="mt-3 line-clamp-2 break-words text-[17px] font-semibold leading-6 text-white">
+              <h3 className="mt-2 line-clamp-2 break-words text-[16px] font-semibold leading-6 text-ink">
                 {getReadableMemoryTitle(latest, item.subject)}
               </h3>
-              <p className="mt-2 text-[12px] text-[#B8C9E9]">
+              <p className="mt-1.5 text-[12px] text-muted">
                 {shortLessonDate(latest.endedAt)} · {getMemoryTraceItems(latest).length} teaching moments
               </p>
               <Link to={'/classes/' + item.id + '/memory/' + latest.id}
-                className="focus-ring mt-4 inline-flex items-center gap-2 text-[13px] font-semibold text-white hover:underline">
-                Review last lesson <ArrowRight size={15} aria-hidden="true" />
+                className="focus-ring mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline">
+                Review lesson <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </>
           ) : (
             <>
-              <p className="mt-3 text-[15px] font-semibold text-white">
-                {loading ? 'Loading your history…' : 'Your first lesson is waiting'}
+              <p className="mt-2 text-[14px] font-semibold text-ink">
+                {loading ? 'Loading saved lessons…' : 'No saved lessons yet'}
               </p>
-              <p className="mt-2 text-[12px] leading-5 text-[#C6D5EE]">
-                Completed lessons will appear here automatically and remain available after teaching.
+              <p className="mt-1 text-[12px] leading-5 text-muted">
+                Finished lessons will appear here. Your teaching work stays accessible after class.
               </p>
             </>
           )}
@@ -398,7 +402,7 @@ function ClassOverviewPage() {
 
   return (
     <WorkspaceShell>
-      <ClassWorkspaceHeader item={item} />
+      <ClassWorkspaceHeader item={item} showActions={false} />
 
       <div className="app-page-enter ui-container-wide ui-page">
         {item.operationalStatus && item.operationalStatus !== 'active' ? (
