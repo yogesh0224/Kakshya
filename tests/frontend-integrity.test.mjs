@@ -1000,14 +1000,14 @@ test('MVP starts in-person teaching only without altering historical mode metada
   assert.equal(teachingModes.getTeachingMode('classroom').requiresMicrophone, false)
 })
 
-test('teaching preflight defaults to in-person and blocks paused mode selection and starts', () => {
+test('teaching preflight stays in-person only while preserving server mode guards', () => {
   const preflight = readFileSync(
     new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8',
   )
-  assert.match(preflight, /const \[teachingMode, setTeachingMode\] = useState\('classroom'\)/)
-  assert.match(preflight, /disabled=\{!available\}/)
+  assert.match(preflight, /const teachingMode = 'classroom'/)
+  assert.doesNotMatch(preflight, /function TeachingModeCard/)
+  assert.doesNotMatch(preflight, /Coming soon/)
   assert.match(preflight, /if \(!isTeachingModeAvailable\(teachingMode\)\)/)
-  assert.match(preflight, /Coming soon/)
   assert.match(preflight, /startServerTeachingSession\(item\.id, teachingMode\)/)
   assert.match(preflight, /Class Memory/)
   assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
