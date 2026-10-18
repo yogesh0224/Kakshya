@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   fitPresentationViewportToWidth,
   normalizePresentationViewport,
+  panPresentationViewport,
   presentationContentWidth,
 } from '../lib/presentationViewport'
 
@@ -46,11 +47,13 @@ export function PresentationWorkspace({
   }
 
   function getDragViewport(drag, event) {
-    return normalizePresentationViewport({
-      ...drag.initial,
-      panX: drag.initial.panX + ((event.clientX - drag.startX) / drag.width) * 1000,
-      panY: drag.initial.panY + ((event.clientY - drag.startY) / drag.height) * 1000,
-    })
+    return panPresentationViewport(
+      drag.initial,
+      event.clientX - drag.startX,
+      event.clientY - drag.startY,
+      drag.width,
+      drag.height,
+    )
   }
 
   function pointerDown(event) {
@@ -93,8 +96,12 @@ export function PresentationWorkspace({
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture?.(event.pointerId)
     }
-    // Avoid briefly jumping to the old pan while React applies the commit.
-    onViewportChange?.(finalViewport)
+    // A click without any movement is not a new teaching stage: avoid a
+    // pointless state change and Django autosave.
+    if (finalViewport.panX !== drag.initial.panX ||
+        finalViewport.panY !== drag.initial.panY) {
+      onViewportChange?.(finalViewport)
+    }
     setPanPreview(null)
   }
 
@@ -175,7 +182,7 @@ export function PresentationWorkspace({
             type="button"
             onClick={() => onViewportChange(fitPresentationViewportToWidth(contentWidth))}
             className="focus-ring rounded-[6px] px-2 py-1.5 text-[11px] font-semibold text-[#42516A] hover:bg-[#EEF3FA]"
-            title="Enlarge this document to fit its width. Drag to pan."
+            title="Enlarge this document to fit its width. Select the hand tool to drag around."
           >
             Fit width
           </button>
