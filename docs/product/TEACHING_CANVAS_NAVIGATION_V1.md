@@ -11,7 +11,7 @@ This increment prioritizes fast, safe navigation of real teaching material
   than updating the React classroom and its autosave dependencies on every
   pointer move. Pointer cancellation commits the last observed position.
   A click without movement produces no viewport commit.
-- Documents expose **Fit page** and **Fit width** directly on the canvas.
+- Documents expose **Fit page** and **Fit width** directly on the canvas; **Fit width** is also in the main teaching toolbar (keyboard **Shift+F**), while **F** resets the page.
   Fit page resets zoom and pan; Fit width expands narrow PDFs/images up to
   the existing 250% zoom limit, resetting pan to center. Teachers use the
   Hand tool to navigate around the enlarged document.
@@ -28,7 +28,8 @@ This increment prioritizes fast, safe navigation of real teaching material
 2. On the portrait PDF, click **Fit width**. The document should enlarge.
    Choose the Hand tool (keyboard **2**) and drag to inspect the top/bottom.
 3. Click **Fit page** to reset. Verify the whole page reappears and pan returns
-   to center. Check the existing zoom buttons and **F** shortcut still work.
+   to center. Check toolbar **Width** and **Shift+F** both enlarge it; existing
+   zoom buttons and **F** must still reset it.
 4. Switch to the PPTX and choose Fit width. Slides should not inherit the
    PDF's portrait dimensions or unexpectedly zoom past the stage width.
 5. Annotate a zoomed document, switch pages, return, refresh the browser and
