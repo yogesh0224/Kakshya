@@ -89,6 +89,7 @@ import {
   fetchServerTeachingMoments,
   fetchSessionWhiteboards,
   patchTeachingStage,
+  teachingMomentSeconds,
   saveServerAnnotations,
   updateServerWhiteboardBackground,
 } from '../lib/teachingApi'
@@ -2045,8 +2046,10 @@ function LiveTeachingPage() {
                 resourceName: resource?.name || 'Class resource',
                 resourceKind: resource?.kind || resource?.type || 'pdf',
                 page: Number(moment.resource_position || 1),
-                atSeconds: 0,
-                strokes: [],
+                atSeconds: teachingMomentSeconds(
+                  activeSession.session.startedAt, moment.created_at,
+                ),
+                strokes: Array.isArray(moment.strokes_snapshot) ? moment.strokes_snapshot : [],
               }
             }
             if (moment.kind === 'whiteboard' && moment.whiteboard_id) {
@@ -2056,8 +2059,11 @@ function LiveTeachingPage() {
                 kind: 'whiteboard',
                 boardId: String(moment.whiteboard_id),
                 boardName: board?.name || 'Whiteboard',
-                atSeconds: 0,
-                strokes: [],
+                backgroundStyle: moment.background_style_snapshot || board?.backgroundStyle || 'grid',
+                atSeconds: teachingMomentSeconds(
+                  activeSession.session.startedAt, moment.created_at,
+                ),
+                strokes: Array.isArray(moment.strokes_snapshot) ? moment.strokes_snapshot : [],
               }
             }
             return null
