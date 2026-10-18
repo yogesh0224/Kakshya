@@ -1361,3 +1361,44 @@ test('Django classroom hydration keeps the teacher chosen whiteboard-only start'
   assert.match(live, /if \(!current\.length\) return prepared \? candidates : hydrated/)
   assert.match(live, /return candidates\[0\]\?\.id \|\| \(prepared \? current : hydrated\[0\]\?\.id \|\| current\)/)
 })
+
+test('canvas fit-width respects document aspect ratio without touching stored lesson state', () => {
+  const portraitWidth = presentationWorkspace.presentationContentWidth(0.7727, 'pdf')
+  const wideWidth = presentationWorkspace.presentationContentWidth(16 / 9, 'slides')
+  const portrait = presentationWorkspace.fitPresentationViewportToWidth(portraitWidth)
+  const wide = presentationWorkspace.fitPresentationViewportToWidth(wideWidth)
+  assert.ok(portrait.zoom > 2 && portrait.zoom <= 2.5)
+  assert.deepEqual(wide, { zoom: 1, panX: 0, panY: 0 })
+  assert.deepEqual(presentationWorkspace.fitPresentationViewportToWidth('5%'), {
+    zoom: 2.5, panX: 0, panY: 0,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationViewportToWidth('invalid'), {
+    zoom: 1, panX: 0, panY: 0,
+  })
+  assert.deepEqual(presentationWorkspace.normalizePresentationViewport(null), {
+    zoom: 1, panX: 0, panY: 0,
+  })
+})
+
+test('pan drag previews locally and commits only once on pointer release', () => {
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /const \[panPreview, setPanPreview\] = useState\(null\)/)
+  assert.match(surface, /drag\.latest = getDragViewport\(drag, event\)/)
+  assert.match(surface, /requestAnimationFrame\(\(\) =>/)
+  assert.match(surface, /if \(dragRef\.current === drag\) setPanPreview\(drag\.latest\)/)
+  assert.match(surface, /function finishPan\(event, cancelled = false\)/)
+  assert.match(surface, /onViewportChange\?\.\(finalViewport\)/)
+  assert.match(surface, /onPointerCancel=\{\(event\) => finishPan\(event, true\)\}/)
+  assert.doesNotMatch(surface, /function pointerMove\(event\) \{[\s\S]*?updateViewport\(\{\s*panX:/)
+})
+
+test('teaching canvas offers fit page and fit width without mixing page dimensions', () => {
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /Fit page/)
+  assert.match(surface, /Fit width/)
+  assert.match(surface, /fitPresentationViewportToWidth\(contentWidth\)/)
+  assert.match(live, /const documentKey = String\(resource\?\.id \|\| ''\) \+ ':' \+ String\(page \|\| 1\)/)
+  assert.match(live, /documentDimensions\?\.key === documentKey/)
+  assert.match(live, /onDocumentInfo\?\.\(info\)/)
+})
