@@ -12,6 +12,7 @@ import {
   NotebookTabs,
   Presentation,
   Repeat2,
+  RefreshCw,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -29,6 +30,7 @@ import {
   getAdjacentClassMemories,
   getClassMemory,
   getMemoryDisplayTitle,
+  getReadableMemoryTitle,
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
@@ -62,6 +64,8 @@ function ClassMemoryPage({ audience = 'student' }) {
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
   const [, setMemoryRevision] = useState(0)
+  const [loading, setLoading] = useState(Boolean(classItem?.serverBacked && !getClassMemory(classId, sessionId)))
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     if (!classItem?.serverBacked) return undefined
@@ -69,13 +73,36 @@ function ClassMemoryPage({ audience = 'student' }) {
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    hydrateClassMemories(classId)
-    if (!getClassMemory(classId, sessionId)) fetchServerMemory(sessionId)
+    async function load() {
+      if (!getClassMemory(classId, sessionId)) setLoading(true)
+      const list = await hydrateClassMemories(classId)
+      let detail = null
+      if (!getClassMemory(classId, sessionId)) {
+        detail = await fetchServerMemory(sessionId)
+      }
+      if (!active) return
+      setLoading(false)
+      setLoadError(getClassMemory(classId, sessionId)
+        ? ''
+        : detail?.error || list.error || 'This lesson could not be loaded.')
+    }
+    load()
     return () => {
       active = false
       unsubscribe()
     }
   }, [classId, sessionId, classItem?.serverBacked])
+
+  async function retryLoading() {
+    setLoading(true)
+    setLoadError('')
+    const list = await hydrateClassMemories(classId)
+    const detail = getClassMemory(classId, sessionId) ? null : await fetchServerMemory(sessionId)
+    setLoading(false)
+    setLoadError(getClassMemory(classId, sessionId)
+      ? ''
+      : detail?.error || list.error || 'This lesson could not be loaded.')
+  }
 
   const memory = getClassMemory(classId, sessionId)
   const trace = getMemoryTraceItems(memory)
@@ -88,14 +115,15 @@ function ClassMemoryPage({ audience = 'student' }) {
     ? '/classes/' + classId
     : '/student/classes/' + classId
   const memoryIndexPath = teacherView
-    ? classHomePath
+    ? classHomePath + '/memories'
     : '/student/classes/' + classId + '/notebook'
   const memoryPath = (memoryId) =>
     teacherView
       ? '/classes/' + classId + '/memory/' + memoryId
       : '/student/classes/' + classId + '/memory/' + memoryId
 
-  const lessonTitle = getMemoryDisplayTitle(memory, classSubject)
+  const lessonTitle = getReadableMemoryTitle(memory, classSubject)
+  const originalLessonTitle = getMemoryDisplayTitle(memory, classSubject)
   const reuseRequest = teacherView ? buildLessonReuseRequest(memory, classId) : null
   const teachingMode = memory?.teachingMode ? getTeachingMode(memory.teachingMode) : null
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
@@ -140,6 +168,20 @@ function ClassMemoryPage({ audience = 'student' }) {
     return () => observer.disconnect()
   }, [viewMode, trace.length])
 
+  if (classItem?.serverBacked && !memory && loading) {
+    return (
+      <WorkspaceShell mode="study" label="Class memory">
+        <main role="status" className="app-page-enter ui-container-reading ui-page">
+          <div className="rounded-[16px] border border-line bg-white px-5 py-10 text-center shadow-panel">
+            <NotebookTabs size={25} className="mx-auto text-brand" aria-hidden="true" />
+            <h1 className="mt-3 text-[18px] font-semibold text-ink">Opening your saved lesson…</h1>
+            <p className="mt-2 text-[13px] text-muted">Loading the materials, writing and teaching moments.</p>
+          </div>
+        </main>
+      </WorkspaceShell>
+    )
+  }
+
   if (!classItem || !memory) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
@@ -147,16 +189,24 @@ function ClassMemoryPage({ audience = 'student' }) {
           <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
           <h1 className="mt-3 ui-section-title text-ink">Class memory not available</h1>
           <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
-            {teacherView
+            {loadError || (teacherView
               ? 'This Class Memory may have been removed or is no longer available for this class.'
-              : 'This classroom copy may have been removed or may not belong to one of your learning classes.'}
+              : 'This classroom copy may have been removed or may not belong to one of your learning classes.')}
           </p>
-          <Link
-            to={classItem ? classHomePath : '/app'}
-            className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            Return to class
-          </Link>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {classItem?.serverBacked ? (
+              <button type="button" onClick={retryLoading}
+                className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-ink hover:bg-subtle">
+                <RefreshCw size={15} aria-hidden="true" /> Retry loading
+              </button>
+            ) : null}
+            <Link
+              to={classItem ? memoryIndexPath : '/app'}
+              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+            >
+              {teacherView ? 'All past lessons' : 'Return to class'}
+            </Link>
+          </div>
         </main>
       </WorkspaceShell>
     )
@@ -174,17 +224,10 @@ function ClassMemoryPage({ audience = 'student' }) {
               {classTitle}
             </Link>
             <span className="text-[#C2C8D0]">/</span>
-            {!teacherView ? (
-              <>
-                <Link
-                  to={memoryIndexPath}
-                  className="focus-ring rounded-[6px] font-medium hover:text-brand"
-                >
-                  Class Notebook
-                </Link>
-                <span className="text-[#C2C8D0]">/</span>
-              </>
-            ) : null}
+            <Link to={memoryIndexPath} className="focus-ring rounded-[6px] font-medium hover:text-brand">
+              {teacherView ? 'Past lessons' : 'Class Notebook'}
+            </Link>
+            <span className="text-[#C2C8D0]">/</span>
             <span className="font-medium text-[#42516A]">Class memory</span>
           </div>
 
@@ -193,14 +236,22 @@ function ClassMemoryPage({ audience = 'student' }) {
             className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[7px] px-1 py-1 ui-label font-semibold text-brand hover:underline"
           >
             {teacherView ? <ArrowLeft size={14} strokeWidth={1.8} /> : <CalendarDays size={14} strokeWidth={1.8} />}
-            {teacherView ? 'Back to class' : 'All class days'}
+            {teacherView ? 'All past lessons' : 'All class days'}
           </Link>
         </div>
 
-        <header className="mt-4 border-b border-line pb-4">
-          <h1 className="max-w-[860px] text-[30px] font-semibold leading-[1.18] tracking-[-0.04em] text-ink sm:text-[32px]">
+        <header className="mt-5 rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-7">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-brand">
+            {teacherView ? 'Saved teaching session' : 'Class Memory'}
+          </p>
+          <h1 className="mt-2 max-w-[860px] break-words text-[24px] font-semibold leading-[1.24] tracking-[-0.035em] text-ink sm:text-[30px]">
             {lessonTitle}
           </h1>
+          {originalLessonTitle !== lessonTitle ? (
+            <p className="mt-1 break-all text-[11px] text-muted" title={originalLessonTitle}>
+              Original material: {originalLessonTitle}
+            </p>
+          ) : null}
 
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 ui-meta font-medium text-[#526077]">
             <span className="inline-flex items-center gap-1.5">
@@ -224,7 +275,7 @@ function ClassMemoryPage({ audience = 'student' }) {
 
           <p className="mt-1.5 max-w-[720px] ui-meta leading-5 text-muted">
             {teacherView
-              ? 'This is the Class Memory students receive: materials, teacher writing, and board work in teaching order.'
+              ? 'Review the material pages, annotations, and whiteboard moments you saved during this lesson. You can return here at any time.'
               : 'Materials, teacher marks, and board work preserved in the order they were taught.'}
           </p>
           {reuseRequest ? (
@@ -354,7 +405,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                             Moment {activeMoment + 1} of {trace.length}
                           </span>
                         </div>
-                        <h2 className="mt-1.5 truncate text-[18px] font-semibold text-ink sm:text-[20px]">
+                        <h2 className="mt-1.5 break-words text-[18px] font-semibold text-ink sm:text-[20px]">
                           {isBoard ? (entry.boardName || 'Whiteboard') : entry.resourceName}
                         </h2>
                         {transition ? (
@@ -606,7 +657,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                   Previous memory
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
-                  {getMemoryDisplayTitle(adjacent.older, classSubject)}
+                  {getReadableMemoryTitle(adjacent.older, classSubject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
                   {formatSessionDate(adjacent.older.endedAt)}
@@ -624,7 +675,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                   <ArrowRight size={13.5} strokeWidth={1.8} />
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
-                  {getMemoryDisplayTitle(adjacent.newer, classSubject)}
+                  {getReadableMemoryTitle(adjacent.newer, classSubject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
                   {formatSessionDate(adjacent.newer.endedAt)}

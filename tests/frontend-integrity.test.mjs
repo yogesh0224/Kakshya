@@ -60,6 +60,7 @@ const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
 const classMemory = await import('../src/lib/classMemoryContext.js')
 const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
+const ink = await import('../src/lib/inkStroke.js')
 const teachingModes = await import('../src/lib/teachingSessionMode.js')
 const teachingAccess = await import('../src/lib/localTeachingAccess.js')
 const annotationStyles = await import('../src/lib/annotationStyles.js')
@@ -911,12 +912,12 @@ test('normalizePresentationViewport safely defaults when given null, undefined, 
   assert.deepEqual(fromCustom, { zoom: 1.5, panX: 50, panY: -30 })
 })
 
-test('teaching preflight and live teaching contain safe video and microphone device controls', () => {
+test('in-person preflight does not request a webcam, while historical live mode safeguards remain', () => {
   const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
 
-  assert.ok(preflight.includes('videoPreviewRef'))
-  assert.ok(preflight.includes('Camera preview'))
+  assert.match(preflight, /const teachingMode = 'classroom'/)
+  assert.doesNotMatch(preflight, /Camera preview/)
   assert.ok(!preflight.includes('if (mode.requiresMicrophone && !microphone) return'))
   assert.ok(live.includes('teacherVideoRef'))
   assert.ok(live.includes('syncMediaStreams'))
@@ -1000,14 +1001,14 @@ test('MVP starts in-person teaching only without altering historical mode metada
   assert.equal(teachingModes.getTeachingMode('classroom').requiresMicrophone, false)
 })
 
-test('teaching preflight defaults to in-person and blocks paused mode selection and starts', () => {
+test('teaching preflight stays in-person only while preserving server mode guards', () => {
   const preflight = readFileSync(
     new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8',
   )
-  assert.match(preflight, /const \[teachingMode, setTeachingMode\] = useState\('classroom'\)/)
-  assert.match(preflight, /disabled=\{!available\}/)
+  assert.match(preflight, /const teachingMode = 'classroom'/)
+  assert.doesNotMatch(preflight, /function TeachingModeCard/)
+  assert.doesNotMatch(preflight, /Coming soon/)
   assert.match(preflight, /if \(!isTeachingModeAvailable\(teachingMode\)\)/)
-  assert.match(preflight, /Coming soon/)
   assert.match(preflight, /startServerTeachingSession\(item\.id, teachingMode\)/)
   assert.match(preflight, /Class Memory/)
   assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
@@ -1236,9 +1237,127 @@ test('teacher-only Class Memory reuse opens a fresh preflight and honors explici
   assert.match(preflight, /if \(reuseSelection && started\.resumed\)/)
   assert.match(preflight, /End it before starting a new lesson from Class Memory/)
   assert.match(preflight, /reuseSelection\.selectedIds/)
-  assert.match(preflight, /This starts a fresh lesson with new annotations/)
+  assert.match(preflight, /New lesson, clean annotations/)
   assert.match(classroom, /const explicitPreparation = Array\.isArray\(location\.state\?\.resources\)/)
   assert.match(classroom, /preparedResources = \[\.\.\.new Set\(preparedIds\.map\(String\)\)\]/)
   assert.match(classroom, /explicitPreparation \? preparedResources : baseResources/)
   assert.match(classroom, /initialResource \? 'resource' : 'whiteboard'/)
+})
+
+test('teacher-readable lesson titles simplify upload filenames without mutating saved data', () => {
+  const saved = {
+    id: 'memory-readable-1',
+    topic: 'grade11_digital_media_images_animation_audio_video.pptx',
+  }
+  assert.equal(sessions.getReadableMemoryTitle(saved), 'Grade11 digital media images animation audio video')
+  assert.equal(saved.topic, 'grade11_digital_media_images_animation_audio_video.pptx')
+  assert.equal(sessions.getReadableMemoryTitle({ topic: 'Introduction to vectors' }), 'Introduction to vectors')
+  assert.equal(sessions.getReadableMemoryTitle(null, 'Mathematics'), 'Mathematics')
+})
+
+test('teacher class workspace exposes persistent past lessons with a protected route', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  assert.match(app, /path="\/classes\/:classId\/memories"/)
+  assert.match(app, /<RequireTeachingClassAccess><ClassNotebookPage audience="teacher"\s*\/>/)
+  assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
+  assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
+  assert.match(overview, /function TeachingHomeHero/)
+  assert.match(overview, /function RecentLessonsCard/)
+  assert.match(overview, /hydrateClassMemories\(item\.id\)/)
+  assert.match(overview, /subscribeToClassMemories/)
+  assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
+  assert.match(overview, /Past lessons/)
+})
+
+test('teachers can browse all committed memories and recover from API failures', () => {
+  const history = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(history, /function ClassNotebookPage\(\{ audience = 'student' \}\)/)
+  assert.match(history, /teacherView \? resolveClassWorkspace\(classId\) : getStudentClass\(classId\)/)
+  assert.match(history, /const memories = teacherView \? allMemories/)
+  assert.match(history, /to=\{memoryPath\(latest\.id\)\}/)
+  assert.match(history, /to=\{memoryPath\(memory\.id\)\}/)
+  assert.match(history, /role="alert"/)
+  assert.match(history, /Retry/)
+  assert.match(memory, /classHomePath \+ '\/memories'/)
+  assert.match(memory, /Opening your saved lesson/)
+  assert.match(memory, /async function retryLoading\(\)/)
+  assert.match(memory, /getReadableMemoryTitle\(memory, classSubject\)/)
+  assert.match(memory, /Teach again with these materials/)
+})
+
+test('in-person preflight shows materials and past lessons instead of disabled remote choices', () => {
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(preflight, /Prepare lesson/)
+  assert.match(preflight, /Past lessons/)
+  assert.match(preflight, /Teaching materials/)
+  assert.match(preflight, /No materials selected — start directly on a whiteboard/)
+  assert.match(preflight, /<StartSummary/)
+  assert.doesNotMatch(preflight, /Object\.keys\(TEACHING_MODES\)\.map/)
+})
+
+test('idle classroom does not autosave each clock tick or flash saving on quick writes', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const EMPTY_STROKES = Object\.freeze\(\[\]\)/)
+  assert.match(live, /const currentStrokes = annotations\[currentAnnotationKey\] \|\| EMPTY_STROKES/)
+  assert.match(live, /const revision = \+\+saveRevisionRef\.current/)
+  assert.match(live, /const statusTimer = window\.setTimeout\(\(\) => \{/)
+  assert.match(live, /saveRevisionRef\.current === revision/)
+  assert.match(live, /\}, 750\)/)
+  assert.match(live, /window\.clearTimeout\(statusTimer\)/)
+  assert.match(live, /if \(!result\.ok\) setMemorySaveState\('error'\)/)
+  assert.doesNotMatch(live, /setMemorySaveState\('saving'\)\s*const timer = window\.setTimeout\(async/)
+})
+
+test('teaching UX uses low-distraction neutral surfaces rather than navy panels', () => {
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(overview, /function TeachingHomeHero/)
+  assert.match(overview, /Pick up where teaching happens/)
+  assert.doesNotMatch(overview, /bg-\[#14254D\]/)
+  assert.match(overview, /<ClassWorkspaceHeader item=\{item\} showActions=\{false\}/)
+  assert.match(header, /showActions = true/)
+  assert.match(live, /border-b border-\[#E4E9F1\] bg-white px-4 text-ink/)
+  assert.match(live, /border-r border-\[#E3E9F3\] bg-\[#F8FAFD\]/)
+})
+
+test('ink keeps fine pointer samples and renders curves instead of magnetic straight segments', () => {
+  const points = [{ x: 100, y: 100 }]
+  const withSamples = ink.appendInkSamples(points, [
+    { x: 105, y: 107 }, { x: 108, y: 116 }, { x: 114, y: 120 },
+    { x: 114, y: 120 }, { x: Infinity, y: 99 },
+  ])
+  assert.equal(withSamples.length, 4)
+  assert.deepEqual(points, [{ x: 100, y: 100 }])
+  assert.equal(ink.inkStrokePath([]), '')
+  assert.match(ink.inkStrokePath([{ x: 0, y: 0 }]), /l 0\.01 0/)
+  assert.equal(ink.inkStrokePath([{ x: 0, y: 0 }, { x: 8, y: 8 }]), 'M 0 0 L 8 8')
+  const curve = ink.inkStrokePath(withSamples)
+  assert.match(curve, /^M 100 100 Q /)
+  assert.match(curve, / Q /)
+  assert.match(curve, / L 114 120$/)
+})
+
+test('live pen previews coalesced pointer movement without updating the full classroom on every event', () => {
+  const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const replay = readFileSync(new URL('../src/components/ClassMemoryCanvas.jsx', import.meta.url), 'utf8')
+  assert.match(teaching, /getCoalescedEvents/)
+  assert.match(teaching, /requestAnimationFrame\(\(\) => \{/)
+  assert.match(teaching, /draftRef\.current/)
+  assert.match(teaching, /onAddStroke\(stroke\)/)
+  assert.match(teaching, /d=\{inkStrokePath\(stroke\.points\)\}/)
+  assert.match(teaching, /d=\{inkStrokePath\(preview\.points\)\}/)
+  assert.doesNotMatch(teaching, /onUpdateStroke=\{updateStroke\}/)
+  assert.match(replay, /d=\{inkStrokePath\(stroke\.points\)\}/)
+  assert.doesNotMatch(replay, /<polyline/)
+})
+
+test('Django classroom hydration keeps the teacher chosen whiteboard-only start', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const prepared = Array\.isArray\(location\.state\?\.resources\)/)
+  assert.match(live, /if \(!current\.length\) return prepared \? candidates : hydrated/)
+  assert.match(live, /return candidates\[0\]\?\.id \|\| \(prepared \? current : hydrated\[0\]\?\.id \|\| current\)/)
 })
