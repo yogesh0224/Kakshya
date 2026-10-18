@@ -23,6 +23,7 @@ from .serializers import (
     TeachingSessionSerializer,
     WhiteboardSerializer,
 )
+from .reuse import reuse_class_memory_materials
 from .services import (
     AnnotationRevisionConflict,
     append_moment,
@@ -508,6 +509,49 @@ class EndTeachingSessionView(APIView):
             ClassMemorySerializer(memory).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+
+class ClassMemoryReuseView(APIView):
+    """Copy teacher-owned file and link references, never the past teaching state."""
+
+    def post(self, request, class_id, memory_id):
+        if not has_teaching_entitlement(request.user):
+            return Response(
+                {"detail": "Teaching access is required to reuse a lesson."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        destination = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, destination):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if not classroom_accepts_changes(destination):
+            return Response(
+                {"detail": "The destination class is not active."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        memory = get_object_or_404(
+            ClassMemory.objects.select_related("classroom"), id=memory_id,
+        )
+        if not active_teacher_membership(request.user, memory.classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if memory.classroom_id == destination.id:
+            return Response(
+                {"detail": "Choose a different class. Use Teach again for the same class."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        visibility = request.data.get("visibility", Resource.Visibility.TEACHER_PRIVATE)
+        if not isinstance(visibility, str) or visibility not in (
+            Resource.Visibility.TEACHER_PRIVATE, Resource.Visibility.CLASS_VISIBLE,
+        ):
+            return Response(
+                {"detail": "Choose private or class-visible resource access."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        result = reuse_class_memory_materials(
+            memory=memory, destination=destination,
+            teacher=request.user, visibility=visibility,
+        )
+        return Response(result, status=status.HTTP_200_OK)
 
 
 class ClassMemoryListView(APIView):

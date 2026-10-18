@@ -17,6 +17,7 @@ import {
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
+import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
@@ -293,6 +294,9 @@ function ClassMemoryPage({ audience = 'student' }) {
               <span className="text-[12px] text-muted">
                 Starts a new lesson. Previous writing and Class Memory stay separate.
               </span>
+              {memory.serverBacked ? (
+                <ReuseLessonAcrossClasses sourceClassId={classId} memoryId={memory.id} />
+              ) : null}
             </div>
           ) : null}
         </header>

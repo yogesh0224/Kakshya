@@ -89,6 +89,7 @@ const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
 const lessonReuse = await import('../src/lib/lessonReuse.js')
+const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -1902,4 +1903,37 @@ test('navigating away flushes pending annotations before next moment capture', (
   assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, previous\.target\)/)
   assert.match(live, /previousInkTargetRef\.current = target/)
   assert.match(live, /Navigation cancels the ordinary 320ms ink debounce/)
+})
+
+test('cross-class lesson destinations include only other active teacher classes', () => {
+  const payload = [
+    { id: 'source', name: 'Original', membership_role: 'teacher', operational_status: 'active' },
+    { id: 'batch-b', name: 'Second batch', membership_role: 'teacher', operational_status: 'active' },
+    { id: 'batch-c', name: 'Other subject', membership_role: 'teacher', operational_status: 'active' },
+    { id: 'student', name: 'Student class', membership_role: 'student', operational_status: 'active' },
+    { id: 'archived', name: 'Archive', membership_role: 'teacher', operational_status: 'archived' },
+    { id: 'paused', name: 'Paused', membership_role: 'teacher', operational_status: 'suspended' },
+  ]
+  assert.deepEqual(lessonReuseApi.eligibleReuseDestinations(payload, 'source'), [
+    { id: 'batch-b', name: 'Second batch' },
+    { id: 'batch-c', name: 'Other subject' },
+  ])
+  assert.deepEqual(lessonReuseApi.eligibleReuseDestinations({}, 'source'), [])
+})
+
+test('cross-class lesson reuse requires an explicit destination and only transfers material IDs', () => {
+  const api = readFileSync(new URL('../src/lib/lessonReuseApi.js', import.meta.url), 'utf8')
+  const ui = readFileSync(new URL('../src/components/ReuseLessonAcrossClasses.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(api, /reuse-memory\/.*memoryId/)
+  assert.match(api, /shareWithStudents \? 'class-visible' : 'teacher-private'/)
+  assert.match(api, /await hydrateClassResources\(targetClassId\)/)
+  assert.match(api, /resourceIds: payload\.resource_ids/)
+  assert.doesNotMatch(api, /strokes:|whiteboards:|teachingTrace:|annotations:/)
+  assert.match(ui, /Make copied materials visible to students/)
+  assert.match(ui, /checked=\{share\}/)
+  assert.match(ui, /navigate\('\/classes\/'.*targetId.*'\/start'/)
+  assert.match(ui, /state: \{ lessonReuse: result\.lessonReuse \}/)
+  assert.match(memory, /<ReuseLessonAcrossClasses sourceClassId=\{classId\} memoryId=\{memory\.id\}/)
+  assert.match(memory, /memory\.serverBacked \? \(/)
 })
