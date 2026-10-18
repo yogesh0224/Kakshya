@@ -3,6 +3,7 @@ import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { inkStrokePath } from '../lib/inkStroke'
+import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 export function TeachingTraceOverlay({ strokes = [], className = '' }) {
   if (!strokes.length) return null
@@ -102,12 +103,8 @@ function BoardFrame({ board, compact, zoom, setZoom, focused, setFocused }) {
             style={{ width: compact ? '100%' : zoom * 100 + '%' }}
           >
             <div
-              className="relative aspect-video w-full overflow-hidden bg-[#FEFFFF]"
-              style={{
-                backgroundImage:
-                  'linear-gradient(rgba(226,232,240,.48) 1px, transparent 1px), linear-gradient(90deg, rgba(226,232,240,.48) 1px, transparent 1px)',
-                backgroundSize: compact ? '24px 24px' : '28px 28px',
-              }}
+              className="relative aspect-video w-full overflow-hidden"
+              style={whiteboardBackgroundStyle(board?.backgroundStyle || board?.background_style)}
             >
               <TeachingTraceOverlay strokes={board?.strokes || []} />
             </div>
