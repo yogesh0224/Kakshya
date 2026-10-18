@@ -1884,3 +1884,12 @@ test('teaching moment fidelity is recorded in Django-backed session and Class Me
   assert.match(memory, /memoryMomentCaptureLabel\(entry\)/)
   assert.match(memory, /backgroundStyle: entry\.backgroundStyle \|\| board\?\.backgroundStyle/)
 })
+
+test('navigating away flushes pending annotations before next moment capture', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const previousInkTargetRef = useRef\(null\)/)
+  assert.match(live, /previous\.key !== currentAnnotationKey/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, previous\.target\)/)
+  assert.match(live, /previousInkTargetRef\.current = target/)
+  assert.match(live, /Navigation cancels the ordinary 320ms ink debounce/)
+})
