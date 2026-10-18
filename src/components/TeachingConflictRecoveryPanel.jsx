@@ -10,10 +10,10 @@ export function TeachingConflictRecoveryPanel({ copy, error = '', onDownload }) 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-[160px] flex-1">
           <p className="flex items-center gap-1.5 font-semibold">
-            <ShieldAlert size={16} aria-hidden="true" /> Unsaved lesson copy preserved
+            <ShieldAlert size={16} aria-hidden="true" /> Unsaved lesson recovery copy
           </p>
           <p className="mt-1 leading-5">
-            Kakshya kept a separate browser copy of this tab's teaching work.
+            Kakshya prepared a separate browser copy of this tab's teaching work.
             It has <strong>{summary.strokeCount} strokes across {summary.targets.length} annotated surfaces</strong>.
             This is not the authoritative Class Memory and has not been merged.
           </p>
