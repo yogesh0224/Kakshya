@@ -103,7 +103,8 @@ class CrossClassLessonReuseTests(APITestCase):
         self.assertEqual(ClassMemory.objects.count(), 1)
         self.assertEqual(self.memory.snapshot["annotations"][0]["strokes"][0]["id"], "old-stroke")
         self.assertEqual(TeachingSession.objects.count(), 1)
-        self.assertFalse(self.target.whiteboards.exists() if hasattr(self.target, "whiteboards") else False)
+        self.assertEqual(TeachingSession.objects.filter(classroom=self.target).count(), 0)
+        self.assertEqual(ClassMemory.objects.filter(classroom=self.target).count(), 0)
         student_client = APIClient()
         student_client.force_login(self.student)
         student_read = student_client.get(f"/api/classes/{self.target.id}/resources/")
@@ -158,6 +159,19 @@ class CrossClassLessonReuseTests(APITestCase):
                 {}, format="json",
             ).status_code, status.HTTP_400_BAD_REQUEST,
         )
+
+    def test_source_teacher_permission_and_entitlement_remain_required(self):
+        TeachingEntitlement.objects.filter(user=self.teacher).update(enabled=False)
+        denied = self.client.post(self.url, {}, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        TeachingEntitlement.objects.filter(user=self.teacher).update(enabled=True)
+
+        ClassMembership.objects.filter(
+            classroom=self.source, user=self.teacher,
+        ).update(status=ClassMembership.Status.PAUSED)
+        denied_source = self.client.post(self.url, {}, format="json")
+        self.assertEqual(denied_source.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.target.resources.count(), 0)
 
     def test_invalid_visibility_and_locked_target_are_rejected_without_import(self):
         for value in ("present-only", "anything", True, None):
