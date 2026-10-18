@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
+  BookOpenText,
   Check,
   Copy,
   FileText,
+  Layers,
+  NotebookTabs,
   Mic,
   MicOff,
   Monitor,
@@ -166,7 +169,7 @@ function StartSummary({
   const classroom = teachingMode === 'classroom'
 
   return (
-    <section className="app-panel-enter rounded-panel border border-line bg-surface p-4 shadow-panel xl:sticky xl:top-[84px]">
+    <section className="app-panel-enter rounded-[18px] border border-line bg-white p-5 shadow-panel xl:sticky xl:top-[84px]">
       <div className="flex items-center gap-3">
         <span className={
           blockers.length
@@ -178,7 +181,7 @@ function StartSummary({
             : <Check size={17} strokeWidth={2.1} aria-hidden="true" />}
         </span>
         <div className="min-w-0">
-          <h2 className="ui-panel-title text-ink">{blockers.length ? 'Almost ready' : 'Ready'}</h2>
+          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? 'Check your setup' : 'Teaching desk ready'}</h2>
           <p className="mt-0.5 ui-meta text-muted">
             {blockers.length
               ? blockers[0]
@@ -216,7 +219,7 @@ function StartSummary({
         disabled={!canEnter}
         onClick={onEnter}
         className={
-          'ui-control ui-control-lg ui-button focus-ring mt-4 w-full ' +
+          'ui-control ui-control-lg ui-button focus-ring mt-5 min-h-[48px] w-full text-[14px] font-semibold ' +
           (canEnter
             ? 'border-brand bg-brand text-white hover:bg-brand-strong'
             : phase === 'joining'
@@ -534,7 +537,7 @@ function LivePreflightPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <main className="app-page-enter ui-container-wide ui-page">
         <Link
           to={'/classes/' + item.id}
           className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
@@ -543,12 +546,20 @@ function LivePreflightPage() {
           <span>{item.name}</span>
         </Link>
 
-        <div className="mt-4">
-          <p className="ui-label text-muted">Teaching session</p>
-          <h1 className="mt-1 ui-page-title text-ink">Start teaching</h1>
-          <p className="mt-1 max-w-[760px] ui-body text-muted">
-            Teach in person with slides, whiteboards, annotations, and automatic Class Memory.
-          </p>
+        <div className="mt-5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-brand">Prepare your classroom</p>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="ui-page-title text-ink">Ready to teach {item.name}?</h1>
+              <p className="mt-2 max-w-[760px] text-[14px] leading-6 text-muted">
+                Choose your teaching materials, then open the presentation desk. Your new lesson will be saved as Class Memory.
+              </p>
+            </div>
+            <Link to={'/classes/' + item.id + '/memories'}
+              className="focus-ring inline-flex items-center gap-2 rounded-[10px] border border-line bg-white px-3.5 py-2.5 text-[12px] font-semibold text-[#46546D] hover:bg-subtle">
+              <NotebookTabs size={15} aria-hidden="true" /> Browse past lessons
+            </Link>
+          </div>
           {reuseSelection ? (
             <div role="status" className="mt-3 rounded-[10px] border border-brand/20 bg-brand-soft/40 px-3 py-3">
               <p className="text-[13px] font-semibold text-brand">Teaching again from Class Memory</p>
@@ -578,21 +589,37 @@ function LivePreflightPage() {
 
         <div className="app-stagger mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_320px] xl:items-start">
           <div className="space-y-4">
-            <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-              <div>
-                <h2 className="ui-panel-title text-ink">Teaching mode</h2>
-                <p className="mt-1 ui-meta text-muted">In-person classroom is available now. Online and Hybrid will return after audio is reliable.</p>
+            <section className="rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-6">
+              <div className="flex flex-wrap items-start gap-3">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-brand-soft text-brand">
+                  <School size={23} strokeWidth={1.8} aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-ink">In-person classroom</h2>
+                  <p className="mt-1 text-[13px] leading-5 text-muted">
+                    Designed for teaching on a laptop, classroom screen or projector. No call setup required.
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-[11px] font-semibold text-success-strong">
+                  <Check size={13} strokeWidth={2.2} aria-hidden="true" /> Ready
+                </span>
               </div>
-
-              <div className="mt-3 grid gap-2 md:grid-cols-3">
-                {Object.keys(TEACHING_MODES).map((modeId) => (
-                  <TeachingModeCard
-                    key={modeId}
-                    mode={modeId}
-                    selected={teachingMode === modeId}
-                    onSelect={setTeachingMode}
-                  />
-                ))}
+              <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
+                <div className="flex items-start gap-2.5">
+                  <FileText size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+                  <div><p className="text-[12px] font-semibold text-ink">Present materials</p>
+                  <p className="mt-1 text-[11px] leading-4 text-muted">PDF, PPTX and images</p></div>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <Layers size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+                  <div><p className="text-[12px] font-semibold text-ink">Explain naturally</p>
+                  <p className="mt-1 text-[11px] leading-4 text-muted">Annotate and use whiteboards</p></div>
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <BookOpenText size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
+                  <div><p className="text-[12px] font-semibold text-ink">Keep the lesson</p>
+                  <p className="mt-1 text-[11px] leading-4 text-muted">Review it in Past lessons</p></div>
+                </div>
               </div>
             </section>
 
@@ -603,9 +630,9 @@ function LivePreflightPage() {
                     <UsersRound size={17} strokeWidth={1.8} aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <h2 className="ui-label text-ink">Class Memory saves automatically</h2>
-                    <p className="mt-0.5 ui-meta text-muted">
-                      Enrolled students receive it after class. Following live is optional.
+                    <h2 className="text-[14px] font-semibold text-ink">Your lesson will be remembered</h2>
+                    <p className="mt-1 text-[12px] leading-5 text-muted">
+                      The pages you teach, your writing, and whiteboard work will become a separate saved lesson you can revisit later.
                     </p>
                     <div className="mt-2.5 flex flex-wrap items-center gap-2">
                       <span className="rounded-[7px] bg-brand-soft px-2.5 py-1.5 ui-meta font-semibold text-brand">
@@ -713,7 +740,8 @@ function LivePreflightPage() {
             <section className="app-panel-interactive rounded-panel border border-line bg-surface p-3.5 shadow-panel">
               <div className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
                 <div>
-                  <h2 className="ui-panel-title text-ink">Teaching materials</h2>
+                  <div><h2 className="text-[17px] font-semibold text-ink">Choose teaching materials</h2>
+                    <p className="mt-1 text-[12px] text-muted">Select what you need today. You can also teach using only the whiteboard.</p></div>
                 </div>
                 <Link
                   to={'/classes/' + item.id + '/resources'}
