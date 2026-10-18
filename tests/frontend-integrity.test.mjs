@@ -1354,3 +1354,10 @@ test('live pen previews coalesced pointer movement without updating the full cla
   assert.match(replay, /d=\{inkStrokePath\(stroke\.points\)\}/)
   assert.doesNotMatch(replay, /<polyline/)
 })
+
+test('Django classroom hydration keeps the teacher chosen whiteboard-only start', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const prepared = Array\.isArray\(location\.state\?\.resources\)/)
+  assert.match(live, /if \(!current\.length\) return prepared \? candidates : hydrated/)
+  assert.match(live, /return candidates\[0\]\?\.id \|\| \(prepared \? current : hydrated\[0\]\?\.id \|\| current\)/)
+})
