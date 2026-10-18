@@ -60,6 +60,7 @@ const liveRoom = await import('../src/lib/localLiveRoom.js')
 const sessions = await import('../src/lib/localSessions.js')
 const classMemory = await import('../src/lib/classMemoryContext.js')
 const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
+const ink = await import('../src/lib/inkStroke.js')
 const teachingModes = await import('../src/lib/teachingSessionMode.js')
 const teachingAccess = await import('../src/lib/localTeachingAccess.js')
 const annotationStyles = await import('../src/lib/annotationStyles.js')
@@ -1289,10 +1290,11 @@ test('teachers can browse all committed memories and recover from API failures',
 
 test('in-person preflight shows materials and past lessons instead of disabled remote choices', () => {
   const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
-  assert.match(preflight, /Ready to teach \{item\.name\}/)
-  assert.match(preflight, /Browse past lessons/)
-  assert.match(preflight, /Choose teaching materials/)
-  assert.match(preflight, /Your lesson will be remembered/)
+  assert.match(preflight, /Prepare lesson/)
+  assert.match(preflight, /Past lessons/)
+  assert.match(preflight, /Teaching materials/)
+  assert.match(preflight, /No materials selected — start directly on a whiteboard/)
+  assert.match(preflight, /<StartSummary/)
   assert.doesNotMatch(preflight, /Object\.keys\(TEACHING_MODES\)\.map/)
 })
 
@@ -1320,4 +1322,35 @@ test('teaching UX uses low-distraction neutral surfaces rather than navy panels'
   assert.match(header, /showActions = true/)
   assert.match(live, /border-b border-\[#E4E9F1\] bg-white px-4 text-ink/)
   assert.match(live, /border-r border-\[#E3E9F3\] bg-\[#F8FAFD\]/)
+})
+
+test('ink keeps fine pointer samples and renders curves instead of magnetic straight segments', () => {
+  const points = [{ x: 100, y: 100 }]
+  const withSamples = ink.appendInkSamples(points, [
+    { x: 105, y: 107 }, { x: 108, y: 116 }, { x: 114, y: 120 },
+    { x: 114, y: 120 }, { x: Infinity, y: 99 },
+  ])
+  assert.equal(withSamples.length, 4)
+  assert.deepEqual(points, [{ x: 100, y: 100 }])
+  assert.equal(ink.inkStrokePath([]), '')
+  assert.match(ink.inkStrokePath([{ x: 0, y: 0 }]), /l 0\.01 0/)
+  assert.equal(ink.inkStrokePath([{ x: 0, y: 0 }, { x: 8, y: 8 }]), 'M 0 0 L 8 8')
+  const curve = ink.inkStrokePath(withSamples)
+  assert.match(curve, /^M 100 100 Q /)
+  assert.match(curve, / Q /)
+  assert.match(curve, / L 114 120$/)
+})
+
+test('live pen previews coalesced pointer movement without updating the full classroom on every event', () => {
+  const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const replay = readFileSync(new URL('../src/components/ClassMemoryCanvas.jsx', import.meta.url), 'utf8')
+  assert.match(teaching, /getCoalescedEvents/)
+  assert.match(teaching, /requestAnimationFrame\(\(\) => \{/)
+  assert.match(teaching, /draftRef\.current/)
+  assert.match(teaching, /onAddStroke\(stroke\)/)
+  assert.match(teaching, /d=\{inkStrokePath\(stroke\.points\)\}/)
+  assert.match(teaching, /d=\{inkStrokePath\(preview\.points\)\}/)
+  assert.doesNotMatch(teaching, /onUpdateStroke=\{updateStroke\}/)
+  assert.match(replay, /d=\{inkStrokePath\(stroke\.points\)\}/)
+  assert.doesNotMatch(replay, /<polyline/)
 })
