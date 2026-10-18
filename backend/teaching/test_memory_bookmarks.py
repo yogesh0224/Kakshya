@@ -9,16 +9,20 @@ from .models import ClassMemory, ClassMemoryBookmark, TeachingSession
 class ClassMemoryBookmarkTests(APITestCase):
     def setUp(self):
         self.teacher = User.objects.create_user(
-            username="bookmark_teacher", password="Secure-Pass-41!",
+            username="bookmark_teacher", email="bookmark_teacher@example.com",
+            password="Secure-Pass-41!",
         )
         self.colleague = User.objects.create_user(
-            username="bookmark_colleague", password="Secure-Pass-41!",
+            username="bookmark_colleague", email="bookmark_colleague@example.com",
+            password="Secure-Pass-41!",
         )
         self.student = User.objects.create_user(
-            username="bookmark_student", password="Secure-Pass-41!",
+            username="bookmark_student", email="bookmark_student@example.com",
+            password="Secure-Pass-41!",
         )
         self.outsider = User.objects.create_user(
-            username="bookmark_outsider", password="Secure-Pass-41!",
+            username="bookmark_outsider", email="bookmark_outsider@example.com",
+            password="Secure-Pass-41!",
         )
         self.classroom = Classroom.objects.create(
             name="Chemistry", created_by=self.teacher,
