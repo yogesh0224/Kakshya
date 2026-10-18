@@ -1462,3 +1462,16 @@ test('focus does not destroy lesson controls, keyboard navigation or Class Memor
   assert.match(live, /!shortcutsOpen && !endOpen && !resourceModalOpen/)
   assert.doesNotMatch(live, /onEnd=\{endSession\}[^\n]*presentationFocus/)
 })
+
+test('presentation focus can switch teaching materials and displays durable save state', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /ref=\{focusMaterialSelectRef\}/)
+  assert.match(live, /aria-label="Choose teaching material"/)
+  assert.match(live, /value=\{mode === 'resource' \? activeId : ''\}/)
+  assert.match(live, /onChange=\{\(event\) => selectResource\(event\.target\.value\)\}/)
+  assert.match(live, /resources\.map\(\(resource\) => \(/)
+  assert.match(live, /case 'materials':\s*if \(presentationFocus\) focusMaterialSelectRef\.current\?\.focus\(\)/)
+  assert.match(live, /memorySaveState === 'saving' \? 'Saving…' : 'Saved'/)
+  assert.match(live, /aria-label="Exit presentation focus"/)
+  assert.match(live, /!\['INPUT', 'SELECT', 'TEXTAREA'\]\.includes\(event\.target\?\.tagName\)/)
+})
