@@ -13,11 +13,13 @@ import {
   Presentation,
   Repeat2,
   RefreshCw,
+  Star,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
+import { MemoryMomentNavigator } from '../components/MemoryMomentNavigator'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
@@ -40,6 +42,7 @@ import {
 import { fetchServerMemory, hydrateClassMemories } from '../lib/teachingApi'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
+import { fetchClassMemoryBookmarks, updateClassMemoryBookmark } from '../lib/classMemoryBookmarksApi'
 
 function isServerResourceId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -111,6 +114,55 @@ function ClassMemoryPage({ audience = 'student' }) {
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
   const [viewMode, setViewMode] = useState('showcase')
+  const [momentQuery, setMomentQuery] = useState('')
+  const [bookmarksOnly, setBookmarksOnly] = useState(false)
+  const [bookmarkedIndexes, setBookmarkedIndexes] = useState([])
+  const [bookmarksLoading, setBookmarksLoading] = useState(false)
+  const [bookmarkSavingIndex, setBookmarkSavingIndex] = useState(null)
+  const [bookmarksError, setBookmarksError] = useState('')
+  const [bookmarkRefresh, setBookmarkRefresh] = useState(0)
+  const canBookmark = teacherView && Boolean(memory?.serverBacked)
+
+  useEffect(() => {
+    let active = true
+    setBookmarkedIndexes([])
+    setBookmarksOnly(false)
+    setBookmarksError('')
+    if (!canBookmark || !memory?.id) {
+      setBookmarksLoading(false)
+      return undefined
+    }
+    setBookmarksLoading(true)
+    fetchClassMemoryBookmarks(memory.id).then((result) => {
+      if (!active) return
+      setBookmarksLoading(false)
+      if (result.ok) setBookmarkedIndexes(result.indexes)
+      else setBookmarksError(result.error)
+    })
+    return () => { active = false }
+  }, [canBookmark, memory?.id, bookmarkRefresh])
+
+  async function toggleMomentBookmark(index) {
+    if (!canBookmark || bookmarksLoading || bookmarkSavingIndex !== null) return
+    const next = !bookmarkedIndexes.includes(index)
+    setBookmarkSavingIndex(index)
+    setBookmarksError('')
+    const result = await updateClassMemoryBookmark(memory.id, index, next)
+    if (result.ok) setBookmarkedIndexes(result.indexes)
+    else setBookmarksError(result.error)
+    setBookmarkSavingIndex(null)
+  }
+
+  function jumpToMoment(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= trace.length) return
+    setActiveMoment(index)
+    setViewMode('showcase')
+    window.requestAnimationFrame(() => {
+      document.getElementById('memory-showcase')?.scrollIntoView({
+        behavior: 'smooth', block: 'start',
+      })
+    })
+  }
 
   const classTitle = classItem?.title || classItem?.name || 'Class'
   const classSubject = classItem?.subject || 'Class memory'
@@ -303,6 +355,18 @@ function ClassMemoryPage({ audience = 'student' }) {
 
         {trace.length ? (
           <>
+            <MemoryMomentNavigator
+              trace={trace}
+              query={momentQuery} onQueryChange={setMomentQuery}
+              bookmarkedIndexes={bookmarkedIndexes}
+              showBookmarks={canBookmark}
+              onlyBookmarked={bookmarksOnly}
+              onOnlyBookmarkedChange={setBookmarksOnly}
+              onJump={jumpToMoment}
+              bookmarksLoading={bookmarksLoading}
+              bookmarksError={bookmarksError}
+              onRetryBookmarks={canBookmark ? () => setBookmarkRefresh((n) => n + 1) : null}
+            />
             {trace.length > 1 ? (
               <div className="sticky top-[60px] z-30 -mx-1 border-b border-line bg-surface/95 px-2 py-2.5 backdrop-blur-md">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -400,7 +464,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                   !isServerResourceId(entry.resourceId)
 
                 return (
-                  <section className="mt-5 rounded-[16px] border border-line bg-white p-4 shadow-sm sm:p-6">
+                  <section id="memory-showcase" className="scroll-mt-[88px] mt-5 rounded-[16px] border border-line bg-white p-4 shadow-sm sm:p-6">
                     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-line pb-4">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -429,7 +493,19 @@ function ClassMemoryPage({ audience = 'student' }) {
                         ) : null}
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canBookmark ? (
+                          <button type="button" onClick={() => toggleMomentBookmark(activeMoment)}
+                            disabled={bookmarksLoading || bookmarkSavingIndex !== null}
+                            aria-pressed={bookmarkedIndexes.includes(activeMoment)}
+                            aria-label={bookmarkedIndexes.includes(activeMoment) ? 'Remove moment bookmark' : 'Bookmark this moment'}
+                            className="focus-ring inline-flex h-8 items-center gap-1 rounded-[7px] border border-line px-2.5 text-[12px] font-medium text-ink hover:bg-subtle disabled:opacity-50">
+                            <Star size={14}
+                              fill={bookmarkedIndexes.includes(activeMoment) ? 'currentColor' : 'none'}
+                              className={bookmarkedIndexes.includes(activeMoment) ? 'text-attention' : ''} />
+                            {bookmarkedIndexes.includes(activeMoment) ? 'Bookmarked' : 'Bookmark'}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => setActiveMoment((curr) => Math.max(0, curr - 1))}
@@ -573,6 +649,20 @@ function ClassMemoryPage({ audience = 'student' }) {
                             <p className="mb-2 ui-meta font-semibold text-[#667085]">
                               {transition}
                             </p>
+                          ) : null}
+                          {canBookmark ? (
+                            <button type="button" onClick={() => toggleMomentBookmark(index)}
+                              disabled={bookmarksLoading || bookmarkSavingIndex !== null}
+                              aria-pressed={bookmarkedIndexes.includes(index)}
+                              aria-label={bookmarkedIndexes.includes(index)
+                                ? 'Remove bookmark from moment ' + (index + 1)
+                                : 'Bookmark moment ' + (index + 1)}
+                              className="focus-ring mb-2 inline-flex items-center gap-1.5 rounded-[6px] border border-line px-2 py-1 text-[11px] font-semibold text-[#475467] hover:bg-subtle disabled:opacity-50">
+                              <Star size={13}
+                                fill={bookmarkedIndexes.includes(index) ? 'currentColor' : 'none'}
+                                className={bookmarkedIndexes.includes(index) ? 'text-attention' : ''} />
+                              {bookmarkedIndexes.includes(index) ? 'Bookmarked' : 'Bookmark moment'}
+                            </button>
                           ) : null}
                           {(memoryMomentTimeLabel(entry) || memoryMomentCaptureLabel(entry)) ? (
                             <p className="mb-2 text-[11px] font-medium text-muted">
