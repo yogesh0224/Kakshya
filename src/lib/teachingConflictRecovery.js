@@ -96,10 +96,13 @@ export function summarizeTeachingRecoveryCopy(copy) {
       const id = key.slice('whiteboard:'.length)
       targets.push({ label: boards.get(id) || 'Whiteboard', strokes: strokes.length })
     } else {
-      const separator = key.lastIndexOf(':')
+      // UI checkpoints use "<uuid>:<page>"; imported/older snapshots may
+      // retain the canonical "resource:<uuid>:<page>" target key.
+      const normalized = key.startsWith('resource:') ? key.slice('resource:'.length) : key
+      const separator = normalized.lastIndexOf(':')
       if (separator < 1) continue
-      const id = key.slice(0, separator)
-      const page = Number(key.slice(separator + 1))
+      const id = normalized.slice(0, separator)
+      const page = Number(normalized.slice(separator + 1))
       if (!Number.isInteger(page) || page < 1) continue
       targets.push({
         label: (resources.get(id) || 'Teaching material') + ' · page ' + page,
