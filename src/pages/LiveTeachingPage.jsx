@@ -859,6 +859,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
 function PresenterToolbar({
   mode,
   classroom = false,
+  focusMode = false,
   imageReadingAvailable = false,
   imageReading = false,
   onToggleImageReading,
@@ -934,7 +935,8 @@ function PresenterToolbar({
   }
 
   return (
-    <div className="flex min-h-[58px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2">
+    <div className={'flex min-h-[58px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2 ' +
+      (focusMode ? 'flex-wrap ' : '')}>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
@@ -956,7 +958,8 @@ function PresenterToolbar({
         ) : null}
       </div>
 
-      <div className="ml-auto hidden items-center gap-1.5 md:flex">
+      <div className={'ml-auto items-center gap-1.5 ' +
+        (focusMode ? 'flex max-w-full overflow-x-auto' : 'hidden md:flex')}>
         <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
@@ -2952,6 +2955,7 @@ function LiveTeachingPage() {
           <PresenterToolbar
             mode={mode}
             classroom={classroomTeaching}
+            focusMode={presentationFocus && classroomTeaching}
             imageReadingAvailable={classroomTeaching && activeResource?.kind === 'image' && isServerUuid(activeResource?.id)}
             imageReading={imageReading}
             onToggleImageReading={() => setImageReading((current) => !current)}
