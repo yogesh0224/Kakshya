@@ -5,6 +5,7 @@ from .views import (
     AnnotationDocumentView,
     ClassMemoryDetailView,
     ClassMemoryListView,
+    ClassMemoryReuseView,
     EndTeachingSessionView,
     StartTeachingSessionView,
     TeachingMomentCreateView,
@@ -59,6 +60,11 @@ urlpatterns = [
         "classes/<uuid:class_id>/memories/",
         ClassMemoryListView.as_view(),
         name="class-memory-list",
+    ),
+    path(
+        "classes/<uuid:class_id>/reuse-memory/<uuid:memory_id>/",
+        ClassMemoryReuseView.as_view(),
+        name="class-memory-cross-class-reuse",
     ),
     path(
         "memories/<uuid:memory_id>/",
