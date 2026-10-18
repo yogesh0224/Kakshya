@@ -5,7 +5,7 @@ export const TEACHING_SHORTCUT_GUIDE = [
   { keys: '1 / 2 / 3 / 4 / 5', label: 'Pointer / pan / pen / highlighter / eraser (pan on resources)' },
   { keys: 'P / B', label: 'Present / whiteboard' },
   { keys: 'M', label: 'Show or hide materials' },
-  { keys: 'F', label: 'Reset presentation zoom to fit' },
+  { keys: 'F / Shift+F', label: 'Fit full page / fit document width' },
   { keys: 'Ctrl/Cmd + Z', label: 'Undo an annotation' },
   { keys: 'Ctrl/Cmd + Shift + Z', label: 'Redo an annotation' },
   { keys: '?', label: 'Show shortcuts' },
@@ -39,6 +39,9 @@ export function resolveTeachingShortcut(event, { helpOpen = false, mode = 'resou
   }
 
   if (key === '?') return 'open-help'
+  if (shift && letter === 'f') {
+    return mode === 'resource' && !imageReading ? 'fit-width' : null
+  }
   // Do not hijack Shift+arrow selection or other modified navigation.
   if (shift) return null
   if (key === 'ArrowRight' || key === 'PageDown') {

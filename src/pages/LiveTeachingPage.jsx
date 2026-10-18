@@ -56,7 +56,7 @@ import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
-import { PresentationWorkspace, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
+import { PresentationWorkspace, fitPresentationViewportToWidth, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
@@ -525,11 +525,22 @@ function ResourceStage({
   onViewportChange,
   onZoomChange,
 }) {
-  const [aspectRatio, setAspectRatio] = useState(null)
+  // A resource switch must not reuse the previous PDF/image aspect ratio.
+  // The same PDF can even contain pages of different dimensions.
+  const [documentDimensions, setDocumentDimensions] = useState(null)
+  const documentKey = String(resource?.id || '') + ':' + String(page || 1)
+  const aspectRatio = documentDimensions?.key === documentKey
+    ? documentDimensions.ratio
+    : null
 
   function handleInfo(info) {
-    if (Number(info?.aspectRatio) > 0) setAspectRatio(Number(info.aspectRatio))
-    onDocumentInfo?.(info)
+    const ratio = Number(info?.aspectRatio)
+    if (String(info?.resourceId || '') === String(resource?.id || '') && ratio > 0) {
+      setDocumentDimensions((current) => current?.key === documentKey && current.ratio === ratio
+        ? current
+        : { key: documentKey, ratio })
+    }
+    onDocumentInfo?.({ ...info, documentPage: page })
   }
 
   return (
@@ -866,6 +877,7 @@ function PresenterToolbar({
   onZoomIn,
   onZoomOut,
   onFitView,
+  onFitWidthView,
 }) {
   const paged = mode === 'resource' && resource && resource.total > 1
   const boardPaged = mode === 'whiteboard'
@@ -1036,6 +1048,15 @@ function PresenterToolbar({
               className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
             >
               <Plus size={15} strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              onClick={onFitWidthView}
+              aria-label="Fit document width"
+              title="Fit document to width (Shift+F)"
+              className="focus-ring h-9 rounded-[8px] border-l border-line px-2 text-[11px] font-semibold text-[#42516A] hover:bg-white"
+            >
+              Width
             </button>
           </div>
         ) : null}
@@ -2028,6 +2049,7 @@ function LiveTeachingPage() {
   const currentViewport = normalizePresentationViewport(
     currentViewportKey ? presentationViewports?.[currentViewportKey] : null,
   )
+  const [documentRatios, setDocumentRatios] = useState({})
   const workspaceStrokes =
     mode === 'resource'
       ? currentStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
@@ -2053,6 +2075,12 @@ function LiveTeachingPage() {
 
   function fitPresentationView() {
     updateCurrentViewport({ zoom: 1, panX: 0, panY: 0 })
+  }
+
+  function fitPresentationWidthView() {
+    if (!activeResource || !currentViewportKey) return
+    const width = presentationContentWidth(documentRatios[currentViewportKey], activeResource.kind)
+    updateCurrentViewport(fitPresentationViewportToWidth(width))
   }
 
   const availableLibraryResources = serverBacked
@@ -2439,6 +2467,14 @@ function LiveTeachingPage() {
     const pageCount = Math.max(Number(info?.pageCount || 1), 1)
     if (!resourceId) return
 
+    const ratio = Number(info?.aspectRatio)
+    const key = resourceId + ':' + Number(info?.documentPage || 1)
+    if (Number.isFinite(ratio) && ratio > 0) {
+      setDocumentRatios((current) =>
+        current[key] === ratio ? current : { ...current, [key]: ratio },
+      )
+    }
+
     setResources((current) => {
       let changed = false
       const next = current.map((resource) => {
@@ -2742,6 +2778,7 @@ function LiveTeachingPage() {
         case 'whiteboard': showWhiteboard(); break
         case 'materials': toggleMaterials(); break
         case 'fit': fitPresentationView(); break
+        case 'fit-width': fitPresentationWidthView(); break
         case 'undo': undoCurrentAnnotation(); break
         case 'redo': redoCurrentAnnotation(); break
         case 'pointer': setActiveTool('pointer'); break
@@ -2756,7 +2793,8 @@ function LiveTeachingPage() {
     return () => window.removeEventListener('keydown', handleTeachingKeydown)
   }, [classroomTeaching, shortcutsOpen, endOpen, resourceModalOpen,
     mode, imageReading, showPresentation, showWhiteboard, toggleMaterials,
-    changeBoard, changePage, fitPresentationView, undoCurrentAnnotation, redoCurrentAnnotation])
+    changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
+    undoCurrentAnnotation, redoCurrentAnnotation])
 
   const stageAnnotationLayer =
     mode !== 'screen' ? (
@@ -2853,6 +2891,7 @@ function LiveTeachingPage() {
             onZoomOut={() => changePresentationZoom(-0.25)}
             onZoomIn={() => changePresentationZoom(0.25)}
             onFitView={fitPresentationView}
+            onFitWidthView={fitPresentationWidthView}
           />
 
           {serverBacked && !serverHydrated && memorySaveState === 'error' ? (
