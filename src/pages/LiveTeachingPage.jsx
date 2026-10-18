@@ -593,7 +593,7 @@ function WhiteboardStage({ name, overlay, focusMode = false }) {
       className={'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)] ' +
         (focusMode ? '' : 'max-w-[900px]')}
       style={{
-        ...(focusMode ? { width: 'min(100%, calc((100dvh - 132px) * 16 / 9))' } : {}),
+        ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
         backgroundImage:
           'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
         backgroundSize: '24px 24px',
