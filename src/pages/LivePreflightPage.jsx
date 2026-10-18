@@ -171,9 +171,9 @@ function StartSummary({
         disabled={!canEnter}
         onClick={onEnter}
         className={
-          'ui-control ui-control-lg ui-button focus-ring mt-5 min-h-[48px] w-full text-[14px] font-semibold ' +
+          'focus-ring mt-5 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border px-4 text-[14px] font-semibold transition-colors ' +
           (canEnter
-            ? 'border-brand bg-brand text-white hover:bg-brand-strong'
+            ? 'border-[#155EEF] bg-[#155EEF] text-white hover:bg-[#004EEB]'
             : phase === 'joining'
               ? 'cursor-wait border-brand/50 bg-brand/70 text-white'
               : 'cursor-not-allowed border-[#E4E7EC] bg-[#E4E7EC] text-muted')
