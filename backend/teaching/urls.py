@@ -10,6 +10,7 @@ from .views import (
     TeachingMomentCreateView,
     TeachingSessionStateView,
     WhiteboardListCreateView,
+    WhiteboardBackgroundView,
 )
 
 
@@ -33,6 +34,11 @@ urlpatterns = [
         "teaching-sessions/<uuid:session_id>/whiteboards/",
         WhiteboardListCreateView.as_view(),
         name="teaching-session-whiteboards",
+    ),
+    path(
+        "teaching-sessions/<uuid:session_id>/whiteboards/<uuid:board_id>/background/",
+        WhiteboardBackgroundView.as_view(),
+        name="teaching-whiteboard-background",
     ),
     path(
         "teaching-sessions/<uuid:session_id>/moments/",
