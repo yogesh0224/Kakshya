@@ -2,7 +2,8 @@ import { useState } from 'react'
 import {
   Check,
   Copy,
-  Database,
+  BookOpenText,
+  NotebookTabs,
   UsersRound,
   Presentation,
 } from 'lucide-react'
@@ -11,6 +12,7 @@ import { Link, NavLink } from 'react-router-dom'
 const tabs = [
   { label: 'Overview', suffix: '' },
   { label: 'Resources', suffix: '/resources' },
+  { label: 'Past lessons', suffix: '/memories' },
   { label: 'Students', suffix: '/students' },
 ]
 
@@ -29,8 +31,8 @@ function ClassWorkspaceHeader({ item }) {
   }
 
   return (
-    <section className="border-b border-line bg-surface">
-      <div className="ui-container-wide pt-4">
+    <section className="border-b border-line bg-white">
+      <div className="ui-container-wide pt-5">
         <div className="flex items-center gap-2 text-[12px] text-muted">
           <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
             Classes
@@ -39,10 +41,10 @@ function ClassWorkspaceHeader({ item }) {
           <span className="truncate font-medium text-[#42516A]">{item.name}</span>
         </div>
 
-        <div className="mt-2.5 flex flex-col gap-3 pb-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mt-4 flex flex-col gap-4 pb-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-[12px] bg-brand-soft text-brand">
-              <Database size={25} strokeWidth={1.7} aria-hidden="true" />
+            <span className="grid h-[56px] w-[56px] shrink-0 place-items-center rounded-[16px] bg-[#E8EEFF] text-brand shadow-[inset_0_0_0_1px_rgba(21,94,239,0.1)]">
+              <BookOpenText size={25} strokeWidth={1.7} aria-hidden="true" />
             </span>
 
             <div className="min-w-0">
@@ -74,16 +76,25 @@ function ClassWorkspaceHeader({ item }) {
             </div>
           </div>
 
-          <Link
-            to={basePath + '/start'}
-            className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
-          >
-            <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
-            Start teaching
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={basePath + '/memories'}
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-ink hover:bg-subtle"
+            >
+              <NotebookTabs size={16} strokeWidth={1.8} aria-hidden="true" />
+              Past lessons
+            </Link>
+            <Link
+              to={basePath + '/start'}
+              className="ui-control ui-control-md ui-button ui-priority-action focus-ring"
+            >
+              <Presentation size={16.5} strokeWidth={2} aria-hidden="true" />
+              Start teaching
+            </Link>
+          </div>
         </div>
 
-        <nav aria-label="Class sections" className="flex h-10 items-end gap-6 overflow-x-auto">
+        <nav aria-label="Class sections" className="flex h-11 items-end gap-7 overflow-x-auto">
           {tabs.map((tab) => (
             <NavLink
               key={tab.label}
