@@ -1770,8 +1770,18 @@ test('whiteboard backgrounds expose safe presets with accessible dark surfaces',
 
 test('live whiteboard uses a full-stage surface instead of 16:9 or fixed 900px paper', () => {
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
-  const board = live.match(/function WhiteboardStage\([\s\S]*?\n}\n\nfunction LinkStage/)?.[0]
+  // Search by function boundaries instead of literal LF separators: Git on
+  // Windows can check out this JSX file with CRLF line endings.
+  function whiteboardDefinition(source) {
+    const start = source.indexOf('function WhiteboardStage(')
+    const end = source.indexOf('function LinkStage(', start + 1)
+    return start >= 0 && end > start ? source.slice(start, end) : null
+  }
+  const board = whiteboardDefinition(live)
   assert.ok(board, 'WhiteboardStage definition is present')
+  const windowsBoard = whiteboardDefinition(live.replace(/\r?\n/g, '\r\n'))
+  assert.ok(windowsBoard, 'WhiteboardStage must also be locatable with Windows CRLF line endings')
+  assert.match(windowsBoard, /h-full min-h-0 w-full flex-1 overflow-hidden/)
   assert.match(board, /h-full min-h-0 w-full flex-1 overflow-hidden/)
   assert.match(board, /whiteboardBackgroundStyle\(backgroundStyle\)/)
   assert.doesNotMatch(board, /aspect-\[16\/9\]|max-w-\[900px\]|150dvh/)
