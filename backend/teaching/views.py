@@ -12,6 +12,7 @@ from .access import student_annotations, student_memory_snapshot, student_moment
 from .models import (
     AnnotationDocument,
     ClassMemory,
+    ClassMemoryBookmark,
     TeachingMoment,
     TeachingSession,
     WhiteboardSheet,
@@ -564,6 +565,62 @@ class ClassMemoryListView(APIView):
         memories = ClassMemory.objects.filter(classroom=classroom).select_related("session").order_by("-created_at")
         payloads = [serialize_memory_for_member(item, membership) for item in memories]
         return Response([item for item in payloads if item is not None])
+
+
+class ClassMemoryBookmarksView(APIView):
+    """Private per-teacher bookmarks, keyed to immutable trace array positions."""
+
+    def _authorized_memory(self, request, memory_id):
+        memory = get_object_or_404(
+            ClassMemory.objects.select_related("classroom"), id=memory_id,
+        )
+        membership = active_teacher_membership(request.user, memory.classroom)
+        return memory, membership
+
+    def get(self, request, memory_id):
+        memory, membership = self._authorized_memory(request, memory_id)
+        if not membership:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        indexes = list(
+            ClassMemoryBookmark.objects.filter(memory=memory, teacher=request.user)
+            .values_list("moment_index", flat=True)
+        )
+        return Response({"moment_indexes": indexes})
+
+    @transaction.atomic
+    def put(self, request, memory_id):
+        memory, membership = self._authorized_memory(request, memory_id)
+        if not membership:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+
+        index = request.data.get("moment_index")
+        bookmarked = request.data.get("bookmarked")
+        if type(index) is not int or index < 0 or type(bookmarked) is not bool:
+            return Response(
+                {"detail": "A non-negative moment_index and boolean bookmarked are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        trace = memory.snapshot.get("trace", []) if isinstance(memory.snapshot, dict) else []
+        if not isinstance(trace, list) or index >= len(trace) or not isinstance(trace[index], dict):
+            return Response(
+                {"detail": "This teaching moment does not exist in the saved lesson."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        query = ClassMemoryBookmark.objects.filter(
+            memory=memory, teacher=request.user, moment_index=index,
+        )
+        if bookmarked:
+            ClassMemoryBookmark.objects.get_or_create(
+                memory=memory, teacher=request.user, moment_index=index,
+            )
+        else:
+            query.delete()
+
+        indexes = list(
+            ClassMemoryBookmark.objects.filter(memory=memory, teacher=request.user)
+            .values_list("moment_index", flat=True)
+        )
+        return Response({"moment_indexes": indexes})
 
 
 class ClassMemoryDetailView(APIView):
