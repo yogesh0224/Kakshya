@@ -56,3 +56,35 @@ library. That is not part of this first UX pass.
 The original saved memory snapshot, file identifiers, session state, and
 visibility/access controls are unchanged. No ERP, LMS or Online/Hybrid
 features have been added.
+
+## Revision after teacher screenshot feedback (October 18)
+
+- Removed the oversized deep-navy Class Overview hero. The teaching action
+  area is now a compact, light surface with a latest-lesson shortcut so
+  more past lessons appear sooner on laptop screens.
+- Reclaimed header height and removed duplicate top-bar navigation actions.
+- The classroom presenter now uses white/soft-neutral top and materials
+  surfaces rather than navy blocks, emphasizing the actual content.
+- Fixed a live autosave feedback loop: the empty annotation value is now a
+  stable shared constant, so elapsed timer renders do not retrigger a
+  stage save while idle. The Save status waits 750 ms before showing
+  'Saving' for slow requests; genuine errors remain visible.
+- Keep a regression check for stable annotation dependencies and delayed
+  save status updates.
+
+### Additional manual checks before merge
+
+1. Open an in-person session, leave the pen untouched for 20–30 seconds,
+   and watch the save badge. It should **stay Saved** rather than blinking
+   to Saving every second. If needed, verify that Django does not receive
+   an idle PATCH to the teaching stage every second.
+2. Draw, navigate to the next slide, and wait for save. Reload to verify
+   the strokes and current stage still recover. A broken connection should
+   still show a save issue, not an incorrect Saved badge.
+3. Compare Class Overview and the live desk on a laptop. Look for
+   comfortable spacing, visible classroom resources, and a Past lessons
+   section reachable without a long scroll. No large dark navy card should
+   dominate the overview.
+4. Try a portrait screenshot/image: choose **Read full image** to inspect
+   fine print, then return to annotation canvas. Full-image fit and reading
+   mode remain separate by design.
