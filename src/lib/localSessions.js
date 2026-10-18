@@ -338,6 +338,20 @@ export function getMemoryDisplayTitle(session, fallback = 'Class memory') {
   return contextualTitle || fallback
 }
 
+// Saved session titles and resource filenames are untouched. This formats
+// machine-style upload filenames only for clearer, readable lesson headings.
+export function getReadableMemoryTitle(session, fallback = 'Class memory') {
+  const source = getMemoryDisplayTitle(session, fallback)
+  const looksLikeFilename = /\.(?:pptx|pdf|png|jpe?g|webp)$/i.test(source)
+  if (!looksLikeFilename) return source
+  const clean = source
+    .replace(/\.(?:pptx|pdf|png|jpe?g|webp)$/i, '')
+    .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : fallback
+}
+
 export function getAdjacentClassMemories(classId, sessionId) {
   const memories = getClassMemories(classId)
   const index = memories.findIndex((session) => session.id === sessionId)
