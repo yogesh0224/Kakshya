@@ -5,7 +5,7 @@ import zipfile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 from pypdf import PdfWriter
 
 from teaching.models import ClassMemory, TeachingMoment, TeachingSession
