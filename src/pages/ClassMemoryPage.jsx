@@ -21,6 +21,8 @@ import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
   memoryFlowLabel,
+  memoryMomentTimeLabel,
+  memoryMomentCaptureLabel,
   memoryPositionLabel,
   memoryTransitionLabel,
 } from '../lib/classMemoryPresentation'
@@ -404,10 +406,18 @@ function ClassMemoryPage({ audience = 'student' }) {
                           <span className="rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold text-muted">
                             Moment {activeMoment + 1} of {trace.length}
                           </span>
+                          {memoryMomentTimeLabel(entry) ? (
+                            <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">
+                              {memoryMomentTimeLabel(entry)} into class
+                            </span>
+                          ) : null}
                         </div>
                         <h2 className="mt-1.5 break-words text-[18px] font-semibold text-ink sm:text-[20px]">
                           {isBoard ? (entry.boardName || 'Whiteboard') : entry.resourceName}
                         </h2>
+                        {memoryMomentCaptureLabel(entry) ? (
+                          <p className="mt-1 text-[11px] font-medium text-muted">{memoryMomentCaptureLabel(entry)}</p>
+                        ) : null}
                         {transition ? (
                           <p className="mt-0.5 text-[12.5px] font-medium text-brand">
                             {transition}
@@ -463,6 +473,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                           board={{
                             ...(board || { id: entry.boardId, strokes: [] }),
                             strokes: entry.strokes || board?.strokes || [],
+                            backgroundStyle: entry.backgroundStyle || board?.backgroundStyle || 'grid',
                             name: entry.boardName || board?.name || 'Whiteboard',
                           }}
                         />
@@ -559,12 +570,20 @@ function ClassMemoryPage({ audience = 'student' }) {
                               {transition}
                             </p>
                           ) : null}
+                          {(memoryMomentTimeLabel(entry) || memoryMomentCaptureLabel(entry)) ? (
+                            <p className="mb-2 text-[11px] font-medium text-muted">
+                              {memoryMomentTimeLabel(entry) ? memoryMomentTimeLabel(entry) + ' into class' : ''}
+                              {memoryMomentTimeLabel(entry) && memoryMomentCaptureLabel(entry) ? ' · ' : ''}
+                              {memoryMomentCaptureLabel(entry)}
+                            </p>
+                          ) : null}
 
                           {isBoard ? (
                             <MemoryWhiteboard
                               board={{
                                 ...(board || { id: entry.boardId, strokes: [] }),
                                 strokes: entry.strokes || board?.strokes || [],
+                                backgroundStyle: entry.backgroundStyle || board?.backgroundStyle || 'grid',
                                 name: entry.boardName || board?.name || 'Whiteboard',
                               }}
                             />
