@@ -62,6 +62,7 @@ import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
+import { appendInkSamples, inkStrokePath } from '../lib/inkStroke'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -605,65 +606,106 @@ function AnnotationLayer({
   strokes,
   space = null,
   onAddStroke,
-  onUpdateStroke,
   onEraseAt,
 }) {
-  const [drawingId, setDrawingId] = useState('')
   const [pointer, setPointer] = useState(null)
+  // Keep pointer sampling out of the parent classroom render loop. Redrawing
+  // every stroke point previously stalled pointer events and produced jagged
+  // straight-line handwriting, especially on quick pen gestures.
+  const [preview, setPreview] = useState(null)
+  const draftRef = useRef(null)
+  const frameRef = useRef(null)
 
-  function pointFromEvent(event) {
-    const rect = event.currentTarget.getBoundingClientRect()
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+  }, [])
+
+  function pointFromEvent(event, rect) {
     return {
-      x: ((event.clientX - rect.left) / rect.width) * 1000,
-      y: ((event.clientY - rect.top) / rect.height) * 1000,
+      x: ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 1000,
+      y: ((event.clientY - rect.top) / Math.max(rect.height, 1)) * 1000,
     }
   }
 
-  function handlePointerDown(event) {
-    const point = pointFromEvent(event)
+  function collectPoints(event) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    // Browser-provided coalesced PointerEvents retain stylus movements that
+    // occurred between render frames; fall back to normal pointer events.
+    const native = event.nativeEvent || event
+    const coalesced = typeof native.getCoalescedEvents === 'function'
+      ? native.getCoalescedEvents()
+      : []
+    const samples = coalesced?.length ? [...coalesced, event] : [event]
+    return samples.map((sample) => pointFromEvent(sample, rect))
+  }
 
-    if (tool === 'eraser') {
-      onEraseAt(point)
-      return
-    }
-
-    if (tool !== 'pen' && tool !== 'highlight') return
-
-    event.currentTarget.setPointerCapture?.(event.pointerId)
-    const id = 'stroke-' + Date.now() + '-' + Math.round(point.x) + '-' + Math.round(point.y)
-    setDrawingId(id)
-    onAddStroke({
-      id,
-      tool,
-      color,
-      width,
-      opacity,
-      ...(space ? { space } : {}),
-      points: [point],
+  function schedulePreview() {
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      setPreview(draftRef.current?.stroke || null)
     })
   }
 
+  function handlePointerDown(event) {
+    if (tool === 'eraser') {
+      onEraseAt(pointFromEvent(event, event.currentTarget.getBoundingClientRect()))
+      return
+    }
+    if (tool !== 'pen' && tool !== 'highlight') return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    if (draftRef.current) return
+
+    const firstPoint = pointFromEvent(event, event.currentTarget.getBoundingClientRect())
+    const id = 'stroke-' + Date.now() + '-' + event.pointerId
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const stroke = {
+      id, tool, color, width, opacity,
+      ...(space ? { space } : {}),
+      points: [firstPoint],
+    }
+    draftRef.current = { pointerId: event.pointerId, stroke }
+    setPreview(stroke)
+  }
+
   function handlePointerMove(event) {
-    const point = pointFromEvent(event)
-
     if (tool === 'pointer') {
-      setPointer(point)
+      setPointer(pointFromEvent(event, event.currentTarget.getBoundingClientRect()))
       return
     }
-
     if (tool === 'eraser' && event.buttons === 1) {
-      onEraseAt(point)
+      onEraseAt(pointFromEvent(event, event.currentTarget.getBoundingClientRect()))
       return
     }
 
-    if (drawingId) onUpdateStroke(drawingId, point)
+    const draft = draftRef.current
+    if (!draft || draft.pointerId !== event.pointerId) return
+    draft.stroke = {
+      ...draft.stroke,
+      points: appendInkSamples(draft.stroke.points, collectPoints(event)),
+    }
+    schedulePreview()
   }
 
   function stopDrawing(event) {
-    if (drawingId) {
-      event.currentTarget.releasePointerCapture?.(event.pointerId)
-      setDrawingId('')
+    const draft = draftRef.current
+    if (!draft || draft.pointerId !== event.pointerId) return
+
+    // Include the final up/cancel coordinate, even if no final move arrived.
+    const stroke = {
+      ...draft.stroke,
+      points: appendInkSamples(draft.stroke.points, collectPoints(event)),
     }
+    draftRef.current = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    onAddStroke(stroke)
+    setPreview(null)
   }
 
   return (
@@ -692,9 +734,9 @@ function AnnotationLayer({
       {strokes.map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
-          <polyline
+          <path
             key={stroke.id}
-            points={stroke.points.map((point) => point.x + ',' + point.y).join(' ')}
+            d={inkStrokePath(stroke.points)}
             fill="none"
             stroke={style.color}
             strokeWidth={style.width}
@@ -705,6 +747,18 @@ function AnnotationLayer({
           />
         )
       })}
+      {preview ? (
+        <path
+          d={inkStrokePath(preview.points)}
+          fill="none"
+          stroke={preview.color}
+          strokeWidth={preview.width}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={preview.opacity}
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : null}
       {tool === 'pointer' && pointer ? (
         <>
           <circle cx={pointer.x} cy={pointer.y} r="17" fill="#F04438" opacity="0.16" />
@@ -2721,7 +2775,6 @@ function LiveTeachingPage() {
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
         space={mode === 'resource' ? 'workspace-v1' : null}
         onAddStroke={addStroke}
-        onUpdateStroke={updateStroke}
         onEraseAt={eraseAt}
       />
     ) : null
