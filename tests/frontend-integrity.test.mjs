@@ -1019,7 +1019,7 @@ test('in-person presenter gives the teaching stage priority without removing too
   const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(presenter, /const \[materialsOpen, setMaterialsOpen\] = useState\(!classroomTeaching\)/)
   assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
-  assert.match(presenter, /\(!classroomTeaching \|\| materialsOpen\) \? <DeskRail/)
+  assert.match(presenter, /\(!classroomTeaching \|\| \(materialsOpen && !presentationFocus\)\) \? <DeskRail/)
   assert.match(presenter, /<PanelLeft size=\{15\}/)
   assert.match(presenter, /stageMode === 'whiteboard'/)
   assert.match(presenter, /classroomTeaching \? 'pb-\[74px\] lg:pb-0'/)
@@ -1447,6 +1447,9 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(workspace, /focusMode = false/)
   assert.match(workspace, /focusMode \? 'max-w-none '/)
   assert.match(workspace, /focusMode \? \{ width: 'min\(100%, 150dvh\)' \}/)
+  assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
+  assert.match(live, /focusMode \? 'flex-wrap '/)
+  assert.match(live, /focusMode \? 'flex max-w-full overflow-x-auto'/)
 })
 
 test('focus does not destroy lesson controls, keyboard navigation or Class Memory', () => {
