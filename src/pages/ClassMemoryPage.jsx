@@ -29,6 +29,7 @@ import {
   getAdjacentClassMemories,
   getClassMemory,
   getMemoryDisplayTitle,
+  getReadableMemoryTitle,
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
@@ -88,14 +89,15 @@ function ClassMemoryPage({ audience = 'student' }) {
     ? '/classes/' + classId
     : '/student/classes/' + classId
   const memoryIndexPath = teacherView
-    ? classHomePath
+    ? classHomePath + '/memories'
     : '/student/classes/' + classId + '/notebook'
   const memoryPath = (memoryId) =>
     teacherView
       ? '/classes/' + classId + '/memory/' + memoryId
       : '/student/classes/' + classId + '/memory/' + memoryId
 
-  const lessonTitle = getMemoryDisplayTitle(memory, classSubject)
+  const lessonTitle = getReadableMemoryTitle(memory, classSubject)
+  const originalLessonTitle = getMemoryDisplayTitle(memory, classSubject)
   const reuseRequest = teacherView ? buildLessonReuseRequest(memory, classId) : null
   const teachingMode = memory?.teachingMode ? getTeachingMode(memory.teachingMode) : null
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
@@ -174,17 +176,10 @@ function ClassMemoryPage({ audience = 'student' }) {
               {classTitle}
             </Link>
             <span className="text-[#C2C8D0]">/</span>
-            {!teacherView ? (
-              <>
-                <Link
-                  to={memoryIndexPath}
-                  className="focus-ring rounded-[6px] font-medium hover:text-brand"
-                >
-                  Class Notebook
-                </Link>
-                <span className="text-[#C2C8D0]">/</span>
-              </>
-            ) : null}
+            <Link to={memoryIndexPath} className="focus-ring rounded-[6px] font-medium hover:text-brand">
+              {teacherView ? 'Past lessons' : 'Class Notebook'}
+            </Link>
+            <span className="text-[#C2C8D0]">/</span>
             <span className="font-medium text-[#42516A]">Class memory</span>
           </div>
 
@@ -193,14 +188,22 @@ function ClassMemoryPage({ audience = 'student' }) {
             className="focus-ring inline-flex w-fit shrink-0 items-center gap-1.5 rounded-[7px] px-1 py-1 ui-label font-semibold text-brand hover:underline"
           >
             {teacherView ? <ArrowLeft size={14} strokeWidth={1.8} /> : <CalendarDays size={14} strokeWidth={1.8} />}
-            {teacherView ? 'Back to class' : 'All class days'}
+            {teacherView ? 'All past lessons' : 'All class days'}
           </Link>
         </div>
 
-        <header className="mt-4 border-b border-line pb-4">
-          <h1 className="max-w-[860px] text-[30px] font-semibold leading-[1.18] tracking-[-0.04em] text-ink sm:text-[32px]">
+        <header className="mt-5 rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-7">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-brand">
+            {teacherView ? 'Saved teaching session' : 'Class Memory'}
+          </p>
+          <h1 className="mt-2 max-w-[860px] break-words text-[24px] font-semibold leading-[1.24] tracking-[-0.035em] text-ink sm:text-[30px]">
             {lessonTitle}
           </h1>
+          {originalLessonTitle !== lessonTitle ? (
+            <p className="mt-1 break-all text-[11px] text-muted" title={originalLessonTitle}>
+              Original material: {originalLessonTitle}
+            </p>
+          ) : null}
 
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 ui-meta font-medium text-[#526077]">
             <span className="inline-flex items-center gap-1.5">
@@ -224,7 +227,7 @@ function ClassMemoryPage({ audience = 'student' }) {
 
           <p className="mt-1.5 max-w-[720px] ui-meta leading-5 text-muted">
             {teacherView
-              ? 'This is the Class Memory students receive: materials, teacher writing, and board work in teaching order.'
+              ? 'Review the material pages, annotations, and whiteboard moments you saved during this lesson. You can return here at any time.'
               : 'Materials, teacher marks, and board work preserved in the order they were taught.'}
           </p>
           {reuseRequest ? (
@@ -354,7 +357,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                             Moment {activeMoment + 1} of {trace.length}
                           </span>
                         </div>
-                        <h2 className="mt-1.5 truncate text-[18px] font-semibold text-ink sm:text-[20px]">
+                        <h2 className="mt-1.5 break-words text-[18px] font-semibold text-ink sm:text-[20px]">
                           {isBoard ? (entry.boardName || 'Whiteboard') : entry.resourceName}
                         </h2>
                         {transition ? (
@@ -606,7 +609,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                   Previous memory
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
-                  {getMemoryDisplayTitle(adjacent.older, classSubject)}
+                  {getReadableMemoryTitle(adjacent.older, classSubject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
                   {formatSessionDate(adjacent.older.endedAt)}
@@ -624,7 +627,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                   <ArrowRight size={13.5} strokeWidth={1.8} />
                 </span>
                 <span className="mt-0.5 block max-w-[320px] truncate ui-label font-semibold text-ink group-hover:text-brand">
-                  {getMemoryDisplayTitle(adjacent.newer, classSubject)}
+                  {getReadableMemoryTitle(adjacent.newer, classSubject)}
                 </span>
                 <span className="mt-0.5 block ui-meta text-muted">
                   {formatSessionDate(adjacent.newer.endedAt)}
