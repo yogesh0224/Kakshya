@@ -912,12 +912,12 @@ test('normalizePresentationViewport safely defaults when given null, undefined, 
   assert.deepEqual(fromCustom, { zoom: 1.5, panX: 50, panY: -30 })
 })
 
-test('teaching preflight and live teaching contain safe video and microphone device controls', () => {
+test('in-person preflight does not request a webcam, while historical live mode safeguards remain', () => {
   const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
 
-  assert.ok(preflight.includes('videoPreviewRef'))
-  assert.ok(preflight.includes('Camera preview'))
+  assert.match(preflight, /const teachingMode = 'classroom'/)
+  assert.doesNotMatch(preflight, /Camera preview/)
   assert.ok(!preflight.includes('if (mode.requiresMicrophone && !microphone) return'))
   assert.ok(live.includes('teacherVideoRef'))
   assert.ok(live.includes('syncMediaStreams'))
@@ -1237,7 +1237,7 @@ test('teacher-only Class Memory reuse opens a fresh preflight and honors explici
   assert.match(preflight, /if \(reuseSelection && started\.resumed\)/)
   assert.match(preflight, /End it before starting a new lesson from Class Memory/)
   assert.match(preflight, /reuseSelection\.selectedIds/)
-  assert.match(preflight, /This starts a fresh lesson with new annotations/)
+  assert.match(preflight, /New lesson, clean annotations/)
   assert.match(classroom, /const explicitPreparation = Array\.isArray\(location\.state\?\.resources\)/)
   assert.match(classroom, /preparedResources = \[\.\.\.new Set\(preparedIds\.map\(String\)\)\]/)
   assert.match(classroom, /explicitPreparation \? preparedResources : baseResources/)
