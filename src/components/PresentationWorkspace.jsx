@@ -1,10 +1,11 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  fitPresentationViewportToWidth,
   normalizePresentationViewport,
   presentationContentWidth,
 } from '../lib/presentationViewport'
 
-export { normalizePresentationViewport, presentationContentWidth }
+export { normalizePresentationViewport, presentationContentWidth, fitPresentationViewportToWidth }
 
 // Ctrl + wheel zoom must stay within the same bounds as the toolbar.
 // Clamp locally so the handler cannot throw on a wheel event.
@@ -26,6 +27,14 @@ export function PresentationWorkspace({
 }) {
   const normalized = normalizePresentationViewport(viewport)
   const dragRef = useRef(null)
+  const frameRef = useRef(null)
+  const [panPreview, setPanPreview] = useState(null)
+
+  // Preview panning at display refresh rate, but commit only when the
+  // teacher releases the pointer. This avoids autosaving every drag sample.
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+  }, [])
 
   function updateViewport(patch) {
     onViewportChange?.(
@@ -36,17 +45,26 @@ export function PresentationWorkspace({
     )
   }
 
+  function getDragViewport(drag, event) {
+    return normalizePresentationViewport({
+      ...drag.initial,
+      panX: drag.initial.panX + ((event.clientX - drag.startX) / drag.width) * 1000,
+      panY: drag.initial.panY + ((event.clientY - drag.startY) / drag.height) * 1000,
+    })
+  }
+
   function pointerDown(event) {
-    if (!panEnabled || !onViewportChange) return
+    if (!panEnabled || !onViewportChange || dragRef.current) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     const rect = event.currentTarget.getBoundingClientRect()
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      panX: normalized.panX,
-      panY: normalized.panY,
       width: Math.max(rect.width, 1),
       height: Math.max(rect.height, 1),
+      initial: normalized,
+      latest: normalized,
     }
     event.currentTarget.setPointerCapture?.(event.pointerId)
     event.preventDefault()
@@ -54,21 +72,30 @@ export function PresentationWorkspace({
 
   function pointerMove(event) {
     const drag = dragRef.current
-    if (!drag || drag.pointerId !== event.pointerId || !panEnabled) return
-
-    const deltaX = ((event.clientX - drag.startX) / drag.width) * 1000
-    const deltaY = ((event.clientY - drag.startY) / drag.height) * 1000
-    updateViewport({
-      panX: drag.panX + deltaX,
-      panY: drag.panY + deltaY,
+    if (!drag || drag.pointerId !== event.pointerId) return
+    drag.latest = getDragViewport(drag, event)
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      if (dragRef.current === drag) setPanPreview(drag.latest)
     })
   }
 
-  function pointerUp(event) {
+  function finishPan(event, cancelled = false) {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
+    const finalViewport = cancelled ? drag.latest : getDragViewport(drag, event)
     dragRef.current = null
-    event.currentTarget.releasePointerCapture?.(event.pointerId)
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture?.(event.pointerId)
+    }
+    // Avoid briefly jumping to the old pan while React applies the commit.
+    onViewportChange?.(finalViewport)
+    setPanPreview(null)
   }
 
   function handleWheel(event) {
@@ -78,13 +105,14 @@ export function PresentationWorkspace({
     onZoomChange(clamp(normalized.zoom + direction, 0.75, 2.5))
   }
 
+  const visibleViewport = panPreview || normalized
   const transform =
     'translate(' +
-    normalized.panX / 10 +
+    visibleViewport.panX / 10 +
     '%, ' +
-    normalized.panY / 10 +
+    visibleViewport.panY / 10 +
     '%) scale(' +
-    normalized.zoom +
+    visibleViewport.zoom +
     ')'
 
   return (
@@ -123,16 +151,40 @@ export function PresentationWorkspace({
           className="absolute inset-0 z-40 cursor-grab touch-none active:cursor-grabbing"
           onPointerDown={pointerDown}
           onPointerMove={pointerMove}
-          onPointerUp={pointerUp}
-          onPointerCancel={pointerUp}
+          onPointerUp={finishPan}
+          onPointerCancel={(event) => finishPan(event, true)}
           aria-label="Pan presentation canvas"
           role="presentation"
         />
       ) : null}
 
-      <div className="pointer-events-none absolute bottom-2 right-2 z-30 rounded-full bg-[#101828]/72 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur">
-        {Math.round(normalized.zoom * 100)}%
-      </div>
+      {onViewportChange ? (
+        <div className="absolute bottom-2 right-2 z-50 flex items-center gap-1 rounded-[9px] border border-[#D8E0EB] bg-white/95 p-1 shadow-[0_3px_14px_rgba(16,24,40,0.10)]">
+          <span className="px-2 text-[11px] font-semibold tabular-nums text-[#344054]">
+            {Math.round(visibleViewport.zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={() => onViewportChange(normalizePresentationViewport(null))}
+            className="focus-ring rounded-[6px] px-2 py-1.5 text-[11px] font-semibold text-[#42516A] hover:bg-[#EEF3FA]"
+            title="Show the entire page and reset pan"
+          >
+            Fit page
+          </button>
+          <button
+            type="button"
+            onClick={() => onViewportChange(fitPresentationViewportToWidth(contentWidth))}
+            className="focus-ring rounded-[6px] px-2 py-1.5 text-[11px] font-semibold text-[#42516A] hover:bg-[#EEF3FA]"
+            title="Enlarge this document to fit its width. Drag to pan."
+          >
+            Fit width
+          </button>
+        </div>
+      ) : (
+        <div className="pointer-events-none absolute bottom-2 right-2 z-30 rounded-full bg-[#101828]/72 px-2 py-1 text-[10px] font-semibold text-white">
+          {Math.round(visibleViewport.zoom * 100)}%
+        </div>
+      )}
     </div>
   )
 }
