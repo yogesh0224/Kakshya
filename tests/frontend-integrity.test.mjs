@@ -1559,9 +1559,11 @@ test('annotation revision guard uses independent versions for each teaching surf
   assert.equal((await guard.save('session-a', resource, persist)).ok, true)
   assert.equal((await guard.save('session-a', board, persist)).ok, true)
   assert.equal((await guard.save('session-a', resource, persist)).ok, true)
-  assert.deepEqual(accepted.map((item) => item.revision), [3, 6, 4])
+  // The third save contains exactly the same resource strokes; it must
+  // not make a redundant PUT or consume another server revision.
+  assert.deepEqual(accepted.map((item) => item.revision), [3, 6])
   assert.deepEqual(guard.snapshot(), {
-    'resource:file-a:1': 5,
+    'resource:file-a:1': 4,
     'whiteboard:board-a': 7,
   })
   assert.equal((await guard.save('wrong-session', resource, persist)).ok, false)
