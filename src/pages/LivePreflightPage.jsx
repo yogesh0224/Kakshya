@@ -490,245 +490,86 @@ function LivePreflightPage() {
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-wide ui-page">
-        <Link
-          to={'/classes/' + item.id}
-          className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
-        >
-          <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{item.name}</span>
-        </Link>
-
-        <div className="mt-5">
-          <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-brand">Prepare your classroom</p>
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="ui-page-title text-ink">Ready to teach {item.name}?</h1>
-              <p className="mt-2 max-w-[760px] text-[14px] leading-6 text-muted">
-                Choose your teaching materials, then open the presentation desk. Your new lesson will be saved as Class Memory.
-              </p>
-            </div>
-            <Link to={'/classes/' + item.id + '/memories'}
-              className="focus-ring inline-flex items-center gap-2 rounded-[10px] border border-line bg-white px-3.5 py-2.5 text-[12px] font-semibold text-[#46546D] hover:bg-subtle">
-              <NotebookTabs size={15} aria-hidden="true" /> Browse past lessons
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+          <div className="min-w-0">
+            <Link to={'/classes/' + item.id}
+              className="focus-ring inline-flex items-center gap-1.5 text-[12px] font-medium text-[#526077] hover:text-brand">
+              <ArrowLeft size={15} aria-hidden="true" /> {item.name}
             </Link>
+            <h1 className="mt-2 text-[25px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink">
+              Prepare lesson
+            </h1>
+            <p className="mt-1 text-[12px] text-muted">In-person classroom · {item.name}</p>
           </div>
-          {reuseSelection ? (
-            <div role="status" className="mt-3 rounded-[10px] border border-brand/20 bg-brand-soft/40 px-3 py-3">
-              <p className="text-[13px] font-semibold text-brand">Teaching again from Class Memory</p>
-              <p className="mt-1 text-[12px] leading-5 text-[#42516A]">
-                {reuseSelection.selectedIds.length} of {reuseSelection.requestedCount} saved materials are
-                currently available in this class. You can change the selection below.
-                This starts a fresh lesson with new annotations and a separate Class Memory.
-              </p>
-              {reuseSelection.unavailableCount > 0 ? (
-                <p className="mt-1 text-[12px] font-medium text-attention-strong">
-                  {reuseSelection.unavailableCount} material(s) are no longer attached to this class and won't be included.
-                </p>
-              ) : null}
-            </div>
-          ) : continueFrom ? (
-            <p className="mt-2 inline-flex rounded-full bg-brand-soft px-3 py-1.5 ui-meta font-semibold text-brand">
-              Continue from {continueFrom}
-            </p>
-          ) : null}
+          <Link to={'/classes/' + item.id + '/memories'}
+            className="focus-ring inline-flex h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
+            <NotebookTabs size={15} aria-hidden="true" /> Past lessons
+          </Link>
         </div>
 
+        {reuseSelection ? (
+          <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-brand/20 bg-brand-soft/50 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <BookOpenText size={17} className="shrink-0 text-brand" aria-hidden="true" />
+              <span className="text-[12px] font-semibold text-ink">Teaching again from Class Memory</span>
+            </div>
+            <span className="text-[12px] text-[#526077]">
+              {reuseSelection.selectedIds.length} of {reuseSelection.requestedCount} materials available · New lesson, clean annotations
+            </span>
+            {reuseSelection.unavailableCount > 0 ? (
+              <p className="w-full text-[12px] font-medium text-attention-strong">
+                {reuseSelection.unavailableCount} former material(s) are no longer available in this class.
+              </p>
+            ) : null}
+          </div>
+        ) : continueFrom ? (
+          <p className="mt-3 text-[12px] font-medium text-[#526077]">Previously taught: {continueFrom}</p>
+        ) : null}
+
         {startError ? (
-          <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
+          <div role="alert" className="mt-4 rounded-[10px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] text-danger">
             {startError}
           </div>
         ) : null}
 
-        <div className="app-stagger mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_320px] xl:items-start">
-          <div className="space-y-4">
-            <section className="rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-6">
-              <div className="flex flex-wrap items-start gap-3">
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[14px] bg-brand-soft text-brand">
-                  <School size={23} strokeWidth={1.8} aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[19px] font-semibold tracking-[-0.02em] text-ink">In-person classroom</h2>
-                  <p className="mt-1 text-[13px] leading-5 text-muted">
-                    Designed for teaching on a laptop, classroom screen or projector. No call setup required.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-[11px] font-semibold text-success-strong">
-                  <Check size={13} strokeWidth={2.2} aria-hidden="true" /> Ready
-                </span>
+        <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_290px] lg:items-start">
+          <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+              <div>
+                <h2 className="text-[17px] font-semibold text-ink">Teaching materials</h2>
+                <p className="mt-1 text-[12px] text-muted">
+                  {selectedResources.length} selected · PDF, slides, images and whiteboard
+                </p>
               </div>
-              <div className="mt-5 grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-                <div className="flex items-start gap-2.5">
-                  <FileText size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-                  <div><p className="text-[12px] font-semibold text-ink">Present materials</p>
-                  <p className="mt-1 text-[11px] leading-4 text-muted">PDF, PPTX and images</p></div>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <Layers size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-                  <div><p className="text-[12px] font-semibold text-ink">Explain naturally</p>
-                  <p className="mt-1 text-[11px] leading-4 text-muted">Annotate and use whiteboards</p></div>
-                </div>
-                <div className="flex items-start gap-2.5">
-                  <BookOpenText size={17} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
-                  <div><p className="text-[12px] font-semibold text-ink">Keep the lesson</p>
-                  <p className="mt-1 text-[11px] leading-4 text-muted">Review it in Past lessons</p></div>
-                </div>
+              <Link to={'/classes/' + item.id + '/resources'}
+                className="focus-ring inline-flex items-center gap-1.5 rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+                Manage materials
+              </Link>
+            </div>
+            {resources.length ? (
+              <div className="max-h-[440px] overflow-y-auto px-5">
+                {resources.map((resource) => (
+                  <ResourceRow
+                    key={resource.id}
+                    item={resource}
+                    checked={selectedResources.includes(resource.id)}
+                    onToggle={() => toggleResource(resource.id)}
+                  />
+                ))}
               </div>
-            </section>
-
-            {teachingMode === 'classroom' ? (
-              <section className="app-panel-interactive rounded-panel border border-line bg-surface p-3.5 shadow-panel">
-                <div className="flex items-start gap-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
-                    <UsersRound size={17} strokeWidth={1.8} aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-[14px] font-semibold text-ink">Your lesson will be remembered</h2>
-                    <p className="mt-1 text-[12px] leading-5 text-muted">
-                      The pages you teach, your writing, and whiteboard work will become a separate saved lesson you can revisit later.
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <span className="rounded-[7px] bg-brand-soft px-2.5 py-1.5 ui-meta font-semibold text-brand">
-                        Class code {item.classCode}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={copyClassCode}
-                        className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] px-2 py-1.5 ui-meta font-semibold text-[#42516A] hover:bg-subtle"
-                      >
-                        {codeCopied ? <Check size={13.5} strokeWidth={2} /> : <Copy size={13.5} strokeWidth={1.8} />}
-                        {codeCopied ? 'Copied' : 'Copy'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
             ) : (
-              <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
-                <div className="border-b border-line pb-2.5">
-                  <h2 className="ui-panel-title text-ink">Audio & video</h2>
-                </div>
-
-                {!providerReady ? (
-                  <div className="mt-3 flex flex-col gap-3 rounded-row border border-attention/25 bg-attention-soft/45 p-3 sm:flex-row sm:items-center">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-attention">
-                      <TriangleAlert size={17} strokeWidth={1.9} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="ui-label text-ink">Online classroom connection needed</p>
-                      <p className="mt-0.5 ui-meta text-muted">Connect once before starting this session.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setProviderReady(true)}
-                      className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
-                    >
-                      Connect
-                    </button>
-                  </div>
-                ) : null}
-
-                {/* Live Camera Preview Card */}
-                <div className="mt-3 overflow-hidden rounded-[12px] border border-line bg-[#0B1220]">
-                  <div className="relative aspect-video w-full overflow-hidden bg-[#070D18]">
-                    {camera ? (
-                      <video
-                        ref={videoPreviewRef}
-                        autoPlay
-                        playsInline
-                        muted
-                        className="h-full w-full object-cover scale-x-[-1]"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/50">
-                        <span className="grid h-12 w-12 place-items-center rounded-full bg-white/10 text-white/70">
-                          <VideoOff size={22} strokeWidth={1.8} />
-                        </span>
-                        <p className="text-[13px] font-medium text-white/70">Camera is turned off</p>
-                        <p className="text-[11px] text-white/40">Remote students will view your screen and materials</p>
-                      </div>
-                    )}
-                    <div className="absolute bottom-2.5 left-2.5 flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
-                        {camera ? <Video size={12} className="text-success" /> : <VideoOff size={12} className="text-white/50" />}
-                        {camera ? 'Camera preview' : 'Video off'}
-                      </span>
-                    </div>
-                    <div className="absolute bottom-2.5 right-2.5">
-                      <span className={'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur ' + (microphone ? 'bg-success/80 text-white' : 'bg-black/60 text-white/70')}>
-                        {microphone ? <Mic size={12} /> : <MicOff size={12} className="text-attention" />}
-                        {microphone ? 'Mic ready' : 'Mic muted'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {mediaError ? (
-                  <div role="alert" className="mt-3 flex items-start gap-2.5 rounded-row border border-attention/30 bg-attention-soft/50 p-3 text-[12px] text-[#7A4A05]">
-                    <TriangleAlert size={15} className="mt-0.5 shrink-0 text-attention" />
-                    <p className="min-w-0 flex-1">{mediaError}</p>
-                  </div>
-                ) : null}
-
-                <div className="mt-2 divide-y divide-line">
-                  <ToggleRow
-                    icon={microphone ? Mic : MicOff}
-                    title="Microphone"
-                    detail={microphone ? 'Microphone on · Students will hear you' : 'Microphone muted · You can unmute inside class'}
-                    enabled={microphone}
-                    onToggle={() => setMicrophone((value) => !value)}
-                  />
-                  <ToggleRow
-                    icon={camera ? Video : VideoOff}
-                    title="Camera"
-                    detail={camera ? 'Camera video feed active' : 'Turn on to show your webcam video'}
-                    enabled={camera}
-                    optional
-                    onToggle={() => setCamera((value) => !value)}
-                  />
-                </div>
-              </section>
-            )}
-
-            <section className="app-panel-interactive rounded-panel border border-line bg-surface p-3.5 shadow-panel">
-              <div className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
-                <div>
-                  <div><h2 className="text-[17px] font-semibold text-ink">Choose teaching materials</h2>
-                    <p className="mt-1 text-[12px] text-muted">Select what you need today. You can also teach using only the whiteboard.</p></div>
-                </div>
-                <Link
-                  to={'/classes/' + item.id + '/resources'}
-                  className="focus-ring rounded-[7px] ui-label text-brand hover:underline"
-                >
-                  Manage
-                </Link>
+              <div className="px-5 py-8 text-center">
+                <FileText size={22} className="mx-auto text-muted" aria-hidden="true" />
+                <p className="mt-2 text-[13px] font-medium text-ink">No materials attached</p>
+                <p className="mt-1 text-[12px] text-muted">Start with a blank whiteboard or add a resource.</p>
               </div>
-
-              {resources.length ? (
-                <div>
-                  {resources.map((resource) => (
-                    <ResourceRow
-                      key={resource.id}
-                      item={resource}
-                      checked={selectedResources.includes(resource.id)}
-                      onToggle={() => toggleResource(resource.id)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="py-7 text-center">
-                  <FileText size={22} strokeWidth={1.8} className="mx-auto text-muted" />
-                  <p className="mt-2 ui-label text-ink">No class materials yet</p>
-                  <p className="mt-1 ui-meta text-muted">You can still teach with the whiteboard.</p>
-                  <Link
-                    to={'/classes/' + item.id + '/resources'}
-                    className="focus-ring mt-2 inline-flex rounded-[6px] ui-label text-brand hover:underline"
-                  >
-                    Add resources
-                  </Link>
-                </div>
-              )}
-            </section>
-          </div>
+            )}
+            <div className="border-t border-line bg-[#FAFBFD] px-5 py-3 text-[12px] text-[#526077]">
+              {selectedResources.length
+                ? 'Selected materials open in the teaching desk. You can change them before starting.'
+                : 'No materials selected — start directly on a whiteboard.'}
+            </div>
+          </section>
 
           <StartSummary
             teachingMode={teachingMode}
