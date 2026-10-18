@@ -1242,3 +1242,56 @@ test('teacher-only Class Memory reuse opens a fresh preflight and honors explici
   assert.match(classroom, /explicitPreparation \? preparedResources : baseResources/)
   assert.match(classroom, /initialResource \? 'resource' : 'whiteboard'/)
 })
+
+test('teacher-readable lesson titles simplify upload filenames without mutating saved data', () => {
+  const saved = {
+    id: 'memory-readable-1',
+    topic: 'grade11_digital_media_images_animation_audio_video.pptx',
+  }
+  assert.equal(sessions.getReadableMemoryTitle(saved), 'Grade11 digital media images animation audio video')
+  assert.equal(saved.topic, 'grade11_digital_media_images_animation_audio_video.pptx')
+  assert.equal(sessions.getReadableMemoryTitle({ topic: 'Introduction to vectors' }), 'Introduction to vectors')
+  assert.equal(sessions.getReadableMemoryTitle(null, 'Mathematics'), 'Mathematics')
+})
+
+test('teacher class workspace exposes persistent past lessons with a protected route', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  assert.match(app, /path="\/classes\/:classId\/memories"/)
+  assert.match(app, /<RequireTeachingClassAccess><ClassNotebookPage audience="teacher"\s*\/>/)
+  assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
+  assert.match(header, /to=\{basePath \+ '\/memories'\}/)
+  assert.match(overview, /function TeachingHomeHero/)
+  assert.match(overview, /function RecentLessonsCard/)
+  assert.match(overview, /hydrateClassMemories\(item\.id\)/)
+  assert.match(overview, /subscribeToClassMemories/)
+  assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
+  assert.match(overview, /Browse past lessons/)
+})
+
+test('teachers can browse all committed memories and recover from API failures', () => {
+  const history = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(history, /function ClassNotebookPage\(\{ audience = 'student' \}\)/)
+  assert.match(history, /teacherView \? resolveClassWorkspace\(classId\) : getStudentClass\(classId\)/)
+  assert.match(history, /const memories = teacherView \? allMemories/)
+  assert.match(history, /to=\{memoryPath\(latest\.id\)\}/)
+  assert.match(history, /to=\{memoryPath\(memory\.id\)\}/)
+  assert.match(history, /role="alert"/)
+  assert.match(history, /Retry/)
+  assert.match(memory, /classHomePath \+ '\/memories'/)
+  assert.match(memory, /Opening your saved lesson/)
+  assert.match(memory, /async function retryLoading\(\)/)
+  assert.match(memory, /getReadableMemoryTitle\(memory, classSubject\)/)
+  assert.match(memory, /Teach again with these materials/)
+})
+
+test('in-person preflight shows materials and past lessons instead of disabled remote choices', () => {
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(preflight, /Ready to teach \{item\.name\}/)
+  assert.match(preflight, /Browse past lessons/)
+  assert.match(preflight, /Choose teaching materials/)
+  assert.match(preflight, /Your lesson will be remembered/)
+  assert.doesNotMatch(preflight, /Object\.keys\(TEACHING_MODES\)\.map/)
+})
