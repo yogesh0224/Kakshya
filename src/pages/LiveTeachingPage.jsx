@@ -2286,15 +2286,6 @@ function LiveTeachingPage() {
     setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
   }
 
-  function updateStroke(strokeId, point) {
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).map((stroke) =>
-        stroke.id === strokeId ? { ...stroke, points: [...stroke.points, point] } : stroke,
-      ),
-    }))
-  }
-
   function eraseAt(point) {
     const threshold = 42
     setAnnotations((current) => {
