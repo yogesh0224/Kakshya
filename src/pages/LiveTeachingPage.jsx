@@ -1613,7 +1613,9 @@ function LiveTeachingPage() {
       if (!active || !result.ok) return
 
       const hydrated = buildResourceList(result.resources || [], true)
-      const prepared = Array.isArray(location.state?.resources) && location.state.resources.length
+      // An explicitly empty preparation is a whiteboard-only lesson,
+      // not permission to silently reattach every resource after hydration.
+      const prepared = Array.isArray(location.state?.resources)
         ? new Set(location.state.resources.map(String))
         : null
 
@@ -1623,7 +1625,7 @@ function LiveTeachingPage() {
           ? hydrated.filter((resource) => prepared.has(String(resource.id)))
           : hydrated
 
-        if (!current.length) return candidates.length ? candidates : hydrated
+        if (!current.length) return prepared ? candidates : hydrated
 
         const byId = new Map(hydrated.map((resource) => [String(resource.id), resource]))
         const merged = current.map((resource) => ({
@@ -1647,7 +1649,7 @@ function LiveTeachingPage() {
         const candidates = prepared
           ? hydrated.filter((resource) => prepared.has(String(resource.id)))
           : hydrated
-        return candidates[0]?.id || hydrated[0]?.id || current
+        return candidates[0]?.id || (prepared ? current : hydrated[0]?.id || current)
       })
     })
 
