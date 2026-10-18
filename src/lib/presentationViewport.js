@@ -22,3 +22,17 @@ export function normalizePresentationViewport(viewport) {
     panY: clamp(safe.panY || 0, -320, 320),
   }
 }
+
+ 
+// Expand a portrait document until its visible page width occupies the
+// normal 86% content area. Panning then allows reading the cropped height.
+// A fit action is a viewport change only: it never touches annotations.
+export function fitPresentationViewportToWidth(contentWidth) {
+  const width = Number.parseFloat(String(contentWidth || ''))
+  const safeWidth = Number.isFinite(width) && width > 0 ? width : 86
+  return {
+    zoom: Math.round(clamp(86 / safeWidth, 0.75, 2.5) * 100) / 100,
+    panX: 0,
+    panY: 0,
+  }
+}
