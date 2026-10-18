@@ -87,32 +87,3 @@ export function memoryMomentCaptureLabel(entry) {
   return ''
 }
 
-
-export function searchMemoryMoments(trace = [], query = '', { bookmarkedIndexes = [], onlyBookmarked = false } = {}) {
-  const term = String(query || '').trim().toLocaleLowerCase()
-  const favorites = new Set(bookmarkedIndexes.filter((index) => Number.isInteger(index) && index >= 0))
-  return trace.flatMap((entry, index) => {
-    if (!entry || (onlyBookmarked && !favorites.has(index))) return []
-    const title = entry.kind === 'whiteboard'
-      ? entry.boardName || 'Whiteboard'
-      : entry.resourceName || 'Class resource'
-    const position = memoryPositionLabel(entry)
-    const keywords = [
-      title,
-      position,
-      memoryFlowLabel(entry, index, trace),
-      memoryMomentTimeLabel(entry),
-      entry.kind === 'whiteboard' ? 'whiteboard board writing' : (entry.resourceKind || 'resource') + ' resource',
-      'moment ' + (index + 1),
-    ].join(' ').toLocaleLowerCase()
-    if (term && !keywords.includes(term)) return []
-    return [{
-      index,
-      id: entry.id || String(index),
-      title,
-      position,
-      atSeconds: entry.atSeconds,
-      bookmarked: favorites.has(index),
-    }]
-  })
-}
