@@ -420,6 +420,83 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.assertEqual(denied_state.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_whiteboard_background_is_versioned_and_preserved_in_class_memory(self):
+        session_id = self.start_session()
+        boards_url = f"/api/teaching-sessions/{session_id}/whiteboards/"
+        first = self.client.post(
+            boards_url, {"name": "Grid sheet", "client_key": "grid-1"}, format="json",
+        )
+        second = self.client.post(
+            boards_url, {"name": "Chalkboard", "client_key": "green-2"}, format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(first.data["background_style"], "grid")
+        self.assertEqual(first.data["background_revision"], 0)
+
+        board_url = f"/api/teaching-sessions/{session_id}/whiteboards/{first.data['id']}/background/"
+        changed = self.client.patch(
+            board_url,
+            {"background_style": "green", "expected_revision": 0},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        self.assertEqual(changed.data["background_style"], "green")
+        self.assertEqual(changed.data["background_revision"], 1)
+
+        stale = self.client.patch(
+            board_url, {"background_style": "cream", "expected_revision": 0}, format="json",
+        )
+        self.assertEqual(stale.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(stale.data["code"], "stale_whiteboard_background")
+
+        for bad in (None, "custom-css", [], {"background": "x"}):
+            with self.subTest(background=bad):
+                invalid = self.client.patch(
+                    board_url, {"background_style": bad, "expected_revision": 1}, format="json",
+                )
+                self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+
+        second_url = f"/api/teaching-sessions/{session_id}/whiteboards/{second.data['id']}/background/"
+        changed_other = self.client.patch(
+            second_url, {"background_style": "ruled", "expected_revision": 0}, format="json",
+        )
+        self.assertEqual(changed_other.status_code, status.HTTP_200_OK)
+
+        fetched = self.client.get(boards_url)
+        self.assertEqual(
+            [(board["background_style"], board["background_revision"]) for board in fetched.data],
+            [("green", 1), ("ruled", 1)],
+        )
+
+        ended = self.client.post(
+            f"/api/teaching-sessions/{session_id}/end/", {"title": "Maths lesson"},
+            format="json",
+        )
+        self.assertEqual(ended.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            [board["background_style"] for board in ended.data["snapshot"]["whiteboards"]],
+            ["green", "ruled"],
+        )
+        locked = self.client.patch(
+            board_url, {"background_style": "dark", "expected_revision": 1}, format="json",
+        )
+        self.assertEqual(locked.status_code, status.HTTP_409_CONFLICT)
+
+    def test_student_cannot_modify_whiteboard_background(self):
+        session_id = self.start_session()
+        created = self.client.post(
+            f"/api/teaching-sessions/{session_id}/whiteboards/",
+            {"name": "Private working sheet"}, format="json",
+        )
+        student_client = APIClient()
+        student_client.force_login(self.student)
+        denied = student_client.patch(
+            f"/api/teaching-sessions/{session_id}/whiteboards/{created.data['id']}/background/",
+            {"background_style": "dark", "expected_revision": 0}, format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_stage_patch_rejects_stale_device_without_overwriting_teacher_state(self):
         session_id = self.start_session()
         url = f"/api/teaching-sessions/{session_id}/state/"
