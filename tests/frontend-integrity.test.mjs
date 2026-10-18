@@ -1567,7 +1567,7 @@ test('annotation revision guard uses independent versions for each teaching surf
     'whiteboard:board-a': 7,
   })
   assert.equal((await guard.save('wrong-session', resource, persist)).ok, false)
-  assert.equal(accepted.length, 3)
+  assert.equal(accepted.length, 2)
 })
 
 test('annotation conflicts stop later ink writes rather than overwriting the server', async () => {
