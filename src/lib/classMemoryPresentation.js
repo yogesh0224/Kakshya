@@ -73,3 +73,16 @@ export function memoryFlowPreview(trace = [], limit = 4) {
     remaining: Math.max(trace.length - visible.length, 0),
   }
 }
+
+export function memoryMomentTimeLabel(entry) {
+  if (!Number.isFinite(entry?.atSeconds) || entry.atSeconds < 0) return ''
+  const minute = Math.floor(entry.atSeconds / 60)
+  const second = Math.floor(entry.atSeconds % 60)
+  return String(minute).padStart(2, '0') + ':' + String(second).padStart(2, '0')
+}
+
+export function memoryMomentCaptureLabel(entry) {
+  if (entry?.captureStatus === 'moment') return 'Captured during this visit'
+  if (entry?.captureStatus === 'legacy-final') return 'Older lesson · final saved annotations shown'
+  return ''
+}

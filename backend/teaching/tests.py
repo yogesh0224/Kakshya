@@ -497,6 +497,90 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_memory_revisits_preserve_each_visit_ink_and_background(self):
+        session_id = self.start_session()
+        moments_url = f"/api/teaching-sessions/{session_id}/moments/"
+        annotation_url = f"/api/teaching-sessions/{session_id}/annotations/"
+        boards_url = f"/api/teaching-sessions/{session_id}/whiteboards/"
+        created_board = self.client.post(
+            boards_url, {"name": "Worked problems", "client_key": "board-1"}, format="json",
+        )
+        self.assertEqual(created_board.status_code, status.HTTP_201_CREATED)
+        board_id = created_board.data["id"]
+
+        def moment(kind, key):
+            data = {"kind": kind, "client_key": key}
+            if kind == "whiteboard":
+                data["whiteboard_id"] = board_id
+            else:
+                data.update({"resource_id": str(self.resource.id), "resource_position": 1})
+            return self.client.post(moments_url, data, format="json")
+
+        first = moment("whiteboard", "first-board")
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(first.data["strokes_snapshot"], [])
+        self.assertEqual(first.data["background_style_snapshot"], "grid")
+
+        ink_a = [{"id": "first-example"}]
+        saved_a = self.client.put(
+            annotation_url,
+            {"target_kind": "whiteboard", "whiteboard_id": board_id,
+             "expected_revision": 0, "strokes": ink_a},
+            format="json",
+        )
+        self.assertEqual(saved_a.status_code, status.HTTP_200_OK)
+
+        slide = moment("resource", "one-slide")
+        self.assertEqual(slide.status_code, status.HTTP_201_CREATED)
+        recolor = self.client.patch(
+            f"/api/teaching-sessions/{session_id}/whiteboards/{board_id}/background/",
+            {"expected_revision": 0, "background_style": "dark"},
+            format="json",
+        )
+        self.assertEqual(recolor.status_code, status.HTTP_200_OK)
+
+        revisit = moment("whiteboard", "second-board")
+        self.assertEqual(revisit.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(revisit.data["strokes_snapshot"], ink_a)
+        self.assertEqual(revisit.data["background_style_snapshot"], "dark")
+
+        ink_b = [{"id": "first-example"}, {"id": "second-example"}]
+        saved_b = self.client.put(
+            annotation_url,
+            {"target_kind": "whiteboard", "whiteboard_id": board_id,
+             "expected_revision": 1, "strokes": ink_b},
+            format="json",
+        )
+        self.assertEqual(saved_b.status_code, status.HTTP_200_OK)
+
+        visible = self.client.get(moments_url)
+        self.assertEqual(visible.status_code, status.HTTP_200_OK)
+        self.assertEqual(visible.data[0]["strokes_snapshot"], ink_a)
+        self.assertEqual(visible.data[2]["strokes_snapshot"], ink_b)
+
+        ended = self.client.post(
+            f"/api/teaching-sessions/{session_id}/end/", {"title": "Revisit lesson"}, format="json",
+        )
+        self.assertEqual(ended.status_code, status.HTTP_201_CREATED)
+        trace = ended.data["snapshot"]["trace"]
+        self.assertEqual([entry["strokes_snapshot"] for entry in trace], [ink_a, [], ink_b])
+        self.assertEqual(
+            [entry["background_style_snapshot"] for entry in trace],
+            ["grid", "", "dark"],
+        )
+        self.assertTrue(all(entry["created_at"] for entry in trace))
+        self.assertEqual(
+            ended.data["snapshot"]["whiteboards"][0]["background_style"], "dark",
+        )
+
+        student = APIClient()
+        student.force_login(self.student)
+        student_memory = student.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(student_memory.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            student_memory.data["snapshot"]["trace"][0]["strokes_snapshot"], ink_a,
+        )
+
     def test_stage_patch_rejects_stale_device_without_overwriting_teacher_state(self):
         session_id = self.start_session()
         url = f"/api/teaching-sessions/{session_id}/state/"

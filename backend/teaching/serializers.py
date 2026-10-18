@@ -61,6 +61,8 @@ class TeachingMomentSerializer(serializers.ModelSerializer):
             "resource_id",
             "resource_position",
             "whiteboard_id",
+            "strokes_snapshot",
+            "background_style_snapshot",
             "created_at",
         ]
 

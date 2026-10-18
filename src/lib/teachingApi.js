@@ -20,6 +20,13 @@ function frontendKind(kind) {
   return kind === 'pptx' ? 'slides' : kind || 'pdf'
 }
 
+export function teachingMomentSeconds(startedAt, createdAt) {
+  const start = new Date(startedAt || 0).getTime()
+  const moment = new Date(createdAt || 0).getTime()
+  if (!startedAt || !createdAt || !Number.isFinite(start) || !Number.isFinite(moment)) return null
+  return Math.max(0, Math.round((moment - start) / 1000))
+}
+
 function durationSeconds(startedAt, endedAt) {
   const start = new Date(startedAt || 0).getTime()
   const end = new Date(endedAt || 0).getTime()
@@ -50,6 +57,10 @@ export function normalizeServerMemory(payload) {
   const annotationByKey = new Map(
     annotations.map((item) => [String(item.target_key || ''), item.strokes || []]),
   )
+  const boardBackgrounds = new Map(
+    (Array.isArray(snapshot.whiteboards) ? snapshot.whiteboards : [])
+      .map((board) => [String(board.id), board.background_style || 'grid']),
+  )
   const traceSource = Array.isArray(snapshot.trace) ? snapshot.trace : []
   const trace = traceSource
     .map((item) => {
@@ -63,8 +74,11 @@ export function normalizeServerMemory(payload) {
           resourceName: item.resource.name || 'Class resource',
           resourceKind: frontendKind(item.resource.kind),
           page,
-          atSeconds: 0,
-          strokes: annotationByKey.get('resource:' + resourceId + ':' + page) || [],
+          atSeconds: teachingMomentSeconds(snapshot.started_at, item.created_at),
+          captureStatus: Array.isArray(item.strokes_snapshot) ? 'moment' : 'legacy-final',
+          strokes: Array.isArray(item.strokes_snapshot)
+            ? item.strokes_snapshot
+            : annotationByKey.get('resource:' + resourceId + ':' + page) || [],
         }
       }
 
@@ -75,8 +89,13 @@ export function normalizeServerMemory(payload) {
           kind: 'whiteboard',
           boardId,
           boardName: item.whiteboard.name || 'Whiteboard',
-          atSeconds: 0,
-          strokes: annotationByKey.get('whiteboard:' + boardId) || [],
+          atSeconds: teachingMomentSeconds(snapshot.started_at, item.created_at),
+          captureStatus: Array.isArray(item.strokes_snapshot) ? 'moment' : 'legacy-final',
+          backgroundStyle: item.background_style_snapshot ||
+            boardBackgrounds.get(boardId) || 'grid',
+          strokes: Array.isArray(item.strokes_snapshot)
+            ? item.strokes_snapshot
+            : annotationByKey.get('whiteboard:' + boardId) || [],
         }
       }
 

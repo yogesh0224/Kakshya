@@ -292,6 +292,12 @@ class WhiteboardBackgroundView(APIView):
         board.background_style = choice
         board.background_revision += 1
         board.save(update_fields=["background_style", "background_revision"])
+        # Record the board surface as it appeared during this visit, without
+        # retroactively restyling earlier visits to the same board.
+        latest = session.moments.order_by("-sequence").first()
+        if latest and latest.kind == TeachingMoment.Kind.WHITEBOARD and latest.whiteboard_id == board.id:
+            latest.background_style_snapshot = choice
+            latest.save(update_fields=["background_style_snapshot"])
         return Response(WhiteboardSerializer(board).data)
 
 

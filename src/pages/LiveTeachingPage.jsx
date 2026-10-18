@@ -89,6 +89,7 @@ import {
   fetchServerTeachingMoments,
   fetchSessionWhiteboards,
   patchTeachingStage,
+  teachingMomentSeconds,
   saveServerAnnotations,
   updateServerWhiteboardBackground,
 } from '../lib/teachingApi'
@@ -2045,8 +2046,10 @@ function LiveTeachingPage() {
                 resourceName: resource?.name || 'Class resource',
                 resourceKind: resource?.kind || resource?.type || 'pdf',
                 page: Number(moment.resource_position || 1),
-                atSeconds: 0,
-                strokes: [],
+                atSeconds: teachingMomentSeconds(
+                  activeSession.session.startedAt, moment.created_at,
+                ),
+                strokes: Array.isArray(moment.strokes_snapshot) ? moment.strokes_snapshot : [],
               }
             }
             if (moment.kind === 'whiteboard' && moment.whiteboard_id) {
@@ -2056,8 +2059,11 @@ function LiveTeachingPage() {
                 kind: 'whiteboard',
                 boardId: String(moment.whiteboard_id),
                 boardName: board?.name || 'Whiteboard',
-                atSeconds: 0,
-                strokes: [],
+                backgroundStyle: moment.background_style_snapshot || board?.backgroundStyle || 'grid',
+                atSeconds: teachingMomentSeconds(
+                  activeSession.session.startedAt, moment.created_at,
+                ),
+                strokes: Array.isArray(moment.strokes_snapshot) ? moment.strokes_snapshot : [],
               }
             }
             return null
@@ -2312,6 +2318,38 @@ function LiveTeachingPage() {
   const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
   const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
   const currentStrokes = annotations[currentAnnotationKey] || EMPTY_STROKES
+  const previousInkTargetRef = useRef(null)
+
+  useEffect(() => {
+    if (!serverBacked || !serverHydrated || !liveSessionId || mode === 'screen') {
+      previousInkTargetRef.current = null
+      return
+    }
+    const target = mode === 'whiteboard'
+      ? isServerUuid(activeBoardId)
+        ? { kind: 'whiteboard', boardId: activeBoardId, strokes: currentStrokes }
+        : null
+      : isServerUuid(activeResource?.id)
+        ? { kind: 'resource', resourceId: activeResource.id, page, strokes: currentStrokes }
+        : null
+    const previous = previousInkTargetRef.current
+    if (previous && previous.sessionId === liveSessionId &&
+        previous.key !== currentAnnotationKey && !endingRef.current) {
+      // Navigation cancels the ordinary 320ms ink debounce. Flush the page
+      // being left *before* the next teaching moment is appended, so the
+      // previous moment retains what was written during that visit.
+      liveWriteQueue.enqueue(() =>
+        saveAnnotationsWithRevision(liveSessionId, previous.target),
+      ).then((result) => {
+        if (!result.ok) setMemorySaveState('error')
+      })
+    }
+    previousInkTargetRef.current = target
+      ? { key: currentAnnotationKey, sessionId: liveSessionId, target }
+      : null
+  }, [serverBacked, serverHydrated, liveSessionId, currentAnnotationKey,
+    currentStrokes, mode, activeResource?.id, page, activeBoardId])
+
   const currentViewportKey =
     mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
   const currentViewport = normalizePresentationViewport(
