@@ -9,7 +9,6 @@ import {
   NotebookTabs,
   Mic,
   MicOff,
-  Monitor,
   School,
   TriangleAlert,
   UsersRound,
@@ -27,7 +26,7 @@ import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
-import { getTeachingMode, isTeachingModeAvailable, TEACHING_MODES } from '../lib/teachingSessionMode'
+import { getTeachingMode, isTeachingModeAvailable } from '../lib/teachingSessionMode'
 import { startServerTeachingSession } from '../lib/teachingApi'
 import { resolveLessonReuseSelection } from '../lib/lessonReuse'
 
@@ -97,53 +96,6 @@ function ResourceRow({ item, checked, onToggle }) {
           : 'grid h-5 w-5 shrink-0 place-items-center rounded-[5px] border border-line-strong bg-white text-transparent'
       }>
         <Check size={12} strokeWidth={2.2} aria-hidden="true" />
-      </span>
-    </button>
-  )
-}
-
-const modeIcons = {
-  classroom: School,
-  online: Monitor,
-  hybrid: UsersRound,
-}
-
-function TeachingModeCard({ mode, selected, onSelect }) {
-  const meta = getTeachingMode(mode)
-  const Icon = modeIcons[mode]
-  const available = isTeachingModeAvailable(mode)
-
-  return (
-    <button
-      type="button"
-      onClick={() => { if (available) onSelect(mode) }}
-      disabled={!available}
-      aria-pressed={selected}
-      className={
-        'focus-ring rounded-[12px] border p-3.5 text-left transition-colors ' +
-        (!available
-          ? 'cursor-not-allowed border-line bg-[#F8FAFC] opacity-75'
-          : selected
-            ? 'border-brand/35 bg-brand-soft/70 shadow-[0_6px_18px_rgba(21,94,239,0.08)]'
-            : 'border-line bg-white hover:border-brand/25 hover:bg-[#FBFCFE]')
-      }
-    >
-      <span className={
-        'grid h-9 w-9 place-items-center rounded-[9px] ' +
-        (selected ? 'bg-brand text-white' : 'bg-[#F2F4F7] text-[#526077]')
-      }>
-        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-      </span>
-      <span className="mt-2.5 flex items-center justify-between gap-2 ui-label text-ink">
-        {meta.label}
-        {!available ? (
-          <span className="rounded-full border border-line-strong bg-white px-2 py-0.5 text-[10px] font-semibold text-muted">
-            Coming soon
-          </span>
-        ) : null}
-      </span>
-      <span className="mt-1 block ui-meta font-medium text-muted">
-        {available ? meta.description : 'Paused while we focus on reliable in-person teaching'}
       </span>
     </button>
   )
@@ -298,7 +250,7 @@ function LivePreflightPage() {
 
   // Do not restore previously selected remote modes into a new session.
   // Older Online/Hybrid session records remain available for historical viewing.
-  const [teachingMode, setTeachingMode] = useState('classroom')
+  const teachingMode = 'classroom'
   const [providerReady, setProviderReady] = useState(providerInitiallyReady)
   const [microphone, setMicrophone] = useState(liveDefaults.microphoneOn)
   const [camera, setCamera] = useState(liveDefaults.cameraOn)
