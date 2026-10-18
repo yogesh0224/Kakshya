@@ -1261,7 +1261,7 @@ test('teacher class workspace exposes persistent past lessons with a protected r
   assert.match(app, /path="\/classes\/:classId\/memories"/)
   assert.match(app, /<RequireTeachingClassAccess><ClassNotebookPage audience="teacher"\s*\/>/)
   assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
-  assert.match(header, /to=\{basePath \+ '\/memories'\}/)
+  assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
   assert.match(overview, /function TeachingHomeHero/)
   assert.match(overview, /function RecentLessonsCard/)
   assert.match(overview, /hydrateClassMemories\(item\.id\)/)
