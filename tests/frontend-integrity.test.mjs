@@ -1794,3 +1794,93 @@ test('whiteboard background is versioned on the API and preserved in server Clas
   assert.match(live, /backgroundRevision: result\.board\.backgroundRevision/)
   assert.match(memoryCanvas, /whiteboardBackgroundStyle\(board\?\.backgroundStyle \|\| board\?\.background_style\)/)
 })
+
+test('server Class Memory preserves ink from each visit rather than final page state', () => {
+  const raw = {
+    id: 'memory-capture-1',
+    session_id: 'lesson-1',
+    classroom_id: 'class-1',
+    title: 'Teaching fractions',
+    snapshot: {
+      started_at: '2026-10-18T10:00:00Z',
+      ended_at: '2026-10-18T10:25:00Z',
+      teaching_mode: 'classroom',
+      trace: [
+        {
+          id: 'm1', client_key: 'first-board', kind: 'whiteboard',
+          created_at: '2026-10-18T10:02:00Z',
+          strokes_snapshot: [{ id: 'early-example' }],
+          background_style_snapshot: 'white',
+          whiteboard: { id: 'board-a', name: 'Problems' },
+        },
+        {
+          id: 'm2', client_key: 'slide-one', kind: 'resource',
+          created_at: '2026-10-18T10:05:10Z',
+          strokes_snapshot: [],
+          resource: { id: 'resource-a', name: 'Notes', kind: 'pdf', position: 1 },
+        },
+        {
+          id: 'm3', client_key: 'second-board', kind: 'whiteboard',
+          created_at: '2026-10-18T10:17:04Z',
+          strokes_snapshot: [{ id: 'early-example' }, { id: 'later-example' }],
+          background_style_snapshot: 'green',
+          whiteboard: { id: 'board-a', name: 'Problems' },
+        },
+      ],
+      annotations: [
+        { target_key: 'whiteboard:board-a', strokes: [{ id: 'final-page-ink' }] },
+        { target_key: 'resource:resource-a:1', strokes: [{ id: 'late-slide-mark' }] },
+      ],
+      whiteboards: [
+        { id: 'board-a', name: 'Problems', background_style: 'dark' },
+      ],
+    },
+  }
+  const memory = teachingApi.normalizeServerMemory(raw)
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.atSeconds), [120, 310, 1024])
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.captureStatus), ['moment', 'moment', 'moment'])
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.strokes.map((stroke) => stroke.id)), [
+    ['early-example'], [], ['early-example', 'later-example'],
+  ])
+  assert.deepEqual(memory.teachingTrace.filter((entry) => entry.kind === 'whiteboard')
+    .map((entry) => entry.backgroundStyle), ['white', 'green'])
+  assert.deepEqual(memory.resourceArtifacts[0].strokes, [])
+  assert.equal(memory.whiteboards[0].backgroundStyle, 'dark')
+  assert.equal(memoryPresentation.memoryMomentTimeLabel(memory.teachingTrace[1]), '05:10')
+  assert.equal(memoryPresentation.memoryMomentCaptureLabel(memory.teachingTrace[1]), 'Captured during this visit')
+})
+
+test('old saved lessons display their final ink without falsely claiming exact moment capture', () => {
+  const memory = teachingApi.normalizeServerMemory({
+    id: 'memory-old',
+    snapshot: {
+      started_at: '2026-10-18T10:00:00Z',
+      trace: [{
+        kind: 'whiteboard',
+        whiteboard: { id: 'board-legacy', name: 'Old board' },
+        created_at: null,
+      }],
+      annotations: [
+        { target_key: 'whiteboard:board-legacy', strokes: [{ id: 'final-only' }] },
+      ],
+      whiteboards: [{ id: 'board-legacy', background_style: 'cream' }],
+    },
+  })
+  const entry = memory.teachingTrace[0]
+  assert.equal(entry.atSeconds, null)
+  assert.equal(entry.captureStatus, 'legacy-final')
+  assert.deepEqual(entry.strokes, [{ id: 'final-only' }])
+  assert.equal(entry.backgroundStyle, 'cream')
+  assert.equal(memoryPresentation.memoryMomentTimeLabel(entry), '')
+  assert.match(memoryPresentation.memoryMomentCaptureLabel(entry), /final saved annotations/)
+})
+
+test('teaching moment fidelity is recorded in Django-backed session and Class Memory views', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /strokes: Array\.isArray\(moment\.strokes_snapshot\)/)
+  assert.match(live, /teachingMomentSeconds\(/)
+  assert.match(memory, /memoryMomentTimeLabel\(entry\)/)
+  assert.match(memory, /memoryMomentCaptureLabel\(entry\)/)
+  assert.match(memory, /backgroundStyle: entry\.backgroundStyle \|\| board\?\.backgroundStyle/)
+})
