@@ -73,6 +73,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
+const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
 const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
@@ -1474,4 +1475,57 @@ test('presentation focus can switch teaching materials and displays durable save
   assert.match(live, /memorySaveState === 'saving' \? 'Saving…' : 'Saved'/)
   assert.match(live, /aria-label="Exit presentation focus"/)
   assert.match(live, /!\['INPUT', 'SELECT', 'TEXTAREA'\]\.includes\(event\.target\?\.tagName\)/)
+})
+
+test('revision guard serializes sequential stage saves and advances only on success', async () => {
+  const guard = teachingStageRevision.createTeachingStageRevisionGuard()
+  assert.equal(guard.hydrate({ id: 'lesson-a', revision: 4 }), true)
+  const accepted = []
+  const write = async (id, stage, revision) => {
+    accepted.push({ id, stage, revision })
+    return { ok: true, session: { revision: revision + 1 } }
+  }
+  const one = await guard.save('lesson-a', { page: 1 }, write)
+  const two = await guard.save('lesson-a', { page: 2 }, write)
+  assert.equal(one.ok, true)
+  assert.equal(two.ok, true)
+  assert.deepEqual(accepted.map((item) => item.revision), [4, 5])
+  assert.equal(guard.currentRevision(), 6)
+  assert.equal(guard.isConflicted(), false)
+  const wrongSession = await guard.save('lesson-b', { page: 3 }, write)
+  assert.equal(wrongSession.ok, false)
+  assert.equal(accepted.length, 2)
+})
+
+test('revision guard stops saving after another teacher tab changes the stage', async () => {
+  const guard = teachingStageRevision.createTeachingStageRevisionGuard()
+  guard.hydrate({ id: 'lesson', revision: 3 })
+  const revisions = []
+  const write = async (_id, _stage, revision) => {
+    revisions.push(revision)
+    return { ok: false, conflict: true, error: 'Stale stage revision' }
+  }
+  const conflict = await guard.save('lesson', { page: 8 }, write)
+  assert.equal(conflict.ok, false)
+  assert.equal(conflict.conflict, true)
+  assert.equal(guard.isConflicted(), true)
+  const prevented = await guard.save('lesson', { page: 9 }, write)
+  assert.equal(prevented.ok, false)
+  assert.equal(prevented.conflict, true)
+  assert.deepEqual(revisions, [3])
+  guard.hydrate({ id: 'next-lesson', revision: 0 })
+  assert.equal(guard.isConflicted(), false)
+})
+
+test('in-person classroom uses guarded stage writes and cannot end on revision conflicts', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  assert.match(api, /expected_revision: expectedRevision/)
+  assert.match(api, /payload\?\.code === 'stale_stage_revision'/)
+  assert.match(live, /stageRevisionGuard\.hydrate\(activeSession\.session\)/)
+  assert.match(live, /stageRevisionGuard\.save\(sessionId, stage, patchTeachingStage\)/)
+  assert.match(live, /saveStageWithRevision\(liveSessionId, \{/)
+  assert.match(live, /saveStageWithRevision\(realSessionId, \{/)
+  assert.match(live, /if \(stageRevisionGuard\.isConflicted\(\)\)/)
+  assert.match(live, /Another tab or device updated this lesson/)
 })

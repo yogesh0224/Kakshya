@@ -66,7 +66,8 @@ class TeachingSessionApiTests(APITestCase):
                     "mode": "resource",
                     "resource_id": str(self.resource.id),
                     "position": 19,
-                }
+                },
+                "expected_revision": 0,
             },
             format="json",
         )
@@ -283,7 +284,7 @@ class TeachingSessionApiTests(APITestCase):
                 "mode": "resource", "resource": {"id": str(secret.id), "name": secret.name},
                 "annotations": [{"id": "private-ink"}],
                 "internal_note": "never expose",
-            }},
+            }, "expected_revision": 0},
             format="json",
         )
         moment = self.client.post(
@@ -360,6 +361,60 @@ class TeachingSessionApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(denied_state.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_stage_patch_rejects_stale_device_without_overwriting_teacher_state(self):
+        session_id = self.start_session()
+        url = f"/api/teaching-sessions/{session_id}/state/"
+        first = self.client.patch(
+            url,
+            {"expected_revision": 0, "current_stage": {
+                "mode": "resource", "resource": {"id": str(self.resource.id)},
+                "page": 3,
+            }},
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(first.data["revision"], 1)
+
+        stale = self.client.patch(
+            url,
+            {"expected_revision": 0, "current_stage": {
+                "mode": "resource", "resource": {"id": str(self.resource.id)},
+                "page": 1,
+            }},
+            format="json",
+        )
+        self.assertEqual(stale.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(stale.data["code"], "stale_stage_revision")
+        self.assertEqual(stale.data["current_revision"], 1)
+        session = TeachingSession.objects.get(id=session_id)
+        self.assertEqual(session.revision, 1)
+        self.assertEqual(session.current_stage["page"], 3)
+
+        second = self.client.patch(
+            url,
+            {"expected_revision": 1, "current_stage": {
+                "mode": "resource", "resource": {"id": str(self.resource.id)},
+                "page": 4,
+            }},
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.data["revision"], 2)
+        session.refresh_from_db()
+        self.assertEqual(session.current_stage["page"], 4)
+
+    def test_stage_patch_requires_valid_expected_revision(self):
+        session_id = self.start_session()
+        url = f"/api/teaching-sessions/{session_id}/state/"
+        for invalid in (None, "0", True, -1, 0.5):
+            with self.subTest(expected_revision=invalid):
+                result = self.client.patch(
+                    url, {"current_stage": {"mode": "whiteboard"},
+                          "expected_revision": invalid}, format="json",
+                )
+                self.assertEqual(result.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(TeachingSession.objects.get(id=session_id).revision, 0)
 
     def test_active_session_returns_200_null_when_none_active(self):
         response = self.client.get(

@@ -245,20 +245,24 @@ export async function hydrateActiveLiveRoom(classId) {
 }
 
 
-export async function patchTeachingStage(sessionId, currentStage) {
+export async function patchTeachingStage(sessionId, currentStage, expectedRevision) {
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
+    return { ok: false, error: 'The server revision is missing. Reload this lesson before saving.' }
+  }
   try {
     const { response, payload } = await requestKakshya(
       '/api/teaching-sessions/' + sessionId + '/state/',
       {
         method: 'PATCH',
         csrf: true,
-        body: { current_stage: currentStage },
+        body: { current_stage: currentStage, expected_revision: expectedRevision },
       },
     )
     if (!response.ok) {
       return {
         ok: false,
-        ended: response.status === 409,
+        conflict: response.status === 409 && payload?.code === 'stale_stage_revision',
+        ended: response.status === 409 && payload?.code !== 'stale_stage_revision',
         error: apiError(payload, 'Could not save the current teaching stage.'),
       }
     }
