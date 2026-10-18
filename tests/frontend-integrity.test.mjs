@@ -1378,6 +1378,20 @@ test('canvas fit-width respects document aspect ratio without touching stored le
   assert.deepEqual(presentationWorkspace.normalizePresentationViewport(null), {
     zoom: 1, panX: 0, panY: 0,
   })
+  assert.deepEqual(
+    presentationWorkspace.panPresentationViewport(
+      { zoom: 1.6, panX: 10, panY: 20 },
+      80, -40, 800, 400,
+    ),
+    { zoom: 1.6, panX: 110, panY: -80 },
+  )
+  assert.deepEqual(
+    presentationWorkspace.panPresentationViewport(
+      { zoom: 1, panX: 300, panY: -300 },
+      1000, -1000, 800, 400,
+    ),
+    { zoom: 1, panX: 320, panY: -320 },
+  )
 })
 
 test('pan drag previews locally and commits only once on pointer release', () => {
