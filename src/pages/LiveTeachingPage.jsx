@@ -14,6 +14,8 @@ import {
   Keyboard,
   Laptop,
   Loader2,
+  Maximize2,
+  Minimize2,
   Mic,
   MicOff,
   Minus,
@@ -291,6 +293,7 @@ function LiveTopBar({
   canEnd = true,
   materialsOpen = true,
   onToggleMaterials,
+  onFocus,
   onPresent,
   onWhiteboard,
   onShowShortcuts,
@@ -326,14 +329,21 @@ function LiveTopBar({
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         {classroom ? (
-          <InPersonStageControls
-            materialsOpen={materialsOpen}
-            onToggleMaterials={onToggleMaterials}
-            onPresent={onPresent}
-            onWhiteboard={onWhiteboard}
-            onShowShortcuts={onShowShortcuts}
-            stageMode={stageMode}
-          />
+          <>
+            <InPersonStageControls
+              materialsOpen={materialsOpen}
+              onToggleMaterials={onToggleMaterials}
+              onPresent={onPresent}
+              onWhiteboard={onWhiteboard}
+              onShowShortcuts={onShowShortcuts}
+              stageMode={stageMode}
+            />
+            <button type="button" onClick={onFocus}
+              className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              title="Enter distraction-free presentation focus">
+              <Maximize2 size={15} aria-hidden="true" /> Focus
+            </button>
+          </>
         ) : null}
         {connection ? (
           <span className={'live-status-pop hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium sm:inline-flex ' + connection.shell}>
@@ -517,6 +527,7 @@ function DeskRail({
 function ResourceStage({
   resource,
   page,
+  focusMode = false,
   workspaceOverlay,
   legacyStrokes,
   onDocumentInfo,
@@ -545,6 +556,7 @@ function ResourceStage({
 
   return (
     <PresentationWorkspace
+      focusMode={focusMode}
       viewport={viewport}
       panEnabled={panEnabled}
       onViewportChange={onViewportChange}
@@ -575,11 +587,13 @@ function ImageStage(props) {
   return <ResourceStage {...props} page={1} />
 }
 
-function WhiteboardStage({ name, overlay }) {
+function WhiteboardStage({ name, overlay, focusMode = false }) {
   return (
     <div
-      className="relative mx-auto aspect-[16/9] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)]"
+      className={'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)] ' +
+        (focusMode ? '' : 'max-w-[900px]')}
       style={{
+        ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
         backgroundImage:
           'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
         backgroundSize: '24px 24px',
@@ -845,6 +859,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
 function PresenterToolbar({
   mode,
   classroom = false,
+  focusMode = false,
   imageReadingAvailable = false,
   imageReading = false,
   onToggleImageReading,
@@ -920,7 +935,8 @@ function PresenterToolbar({
   }
 
   return (
-    <div className="flex min-h-[58px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2">
+    <div className={'flex min-h-[58px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2 ' +
+      (focusMode ? 'flex-wrap ' : '')}>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
@@ -942,7 +958,8 @@ function PresenterToolbar({
         ) : null}
       </div>
 
-      <div className="ml-auto hidden items-center gap-1.5 md:flex">
+      <div className={'ml-auto items-center gap-1.5 ' +
+        (focusMode ? 'flex max-w-full overflow-x-auto' : 'hidden md:flex')}>
         <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
@@ -1439,7 +1456,47 @@ function LiveTeachingPage() {
   const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
   const [imageReading, setImageReading] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [presentationFocus, setPresentationFocus] = useState(false)
+  const focusRootRef = useRef(null)
+  const focusMaterialSelectRef = useRef(null)
+  const ownedFullscreenRef = useRef(false)
   const showShortcutHelp = useCallback(() => setShortcutsOpen(true), [])
+
+  function enterPresentationFocus() {
+    if (!classroomTeaching) return
+    setPresentationFocus(true)
+    // Request fullscreen from a user click, with a focused in-app fallback.
+    const root = focusRootRef.current
+    if (root?.requestFullscreen && !document.fullscreenElement) {
+      ownedFullscreenRef.current = true
+      try {
+        Promise.resolve(root.requestFullscreen()).catch(() => {
+          ownedFullscreenRef.current = false
+        })
+      } catch {
+        ownedFullscreenRef.current = false
+      }
+    }
+  }
+
+  function exitPresentationFocus() {
+    setPresentationFocus(false)
+    ownedFullscreenRef.current = false
+    if (document.fullscreenElement === focusRootRef.current) {
+      Promise.resolve(document.exitFullscreen?.()).catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    function syncFullscreenExit() {
+      if (ownedFullscreenRef.current && document.fullscreenElement !== focusRootRef.current) {
+        ownedFullscreenRef.current = false
+        setPresentationFocus(false)
+      }
+    }
+    document.addEventListener('fullscreenchange', syncFullscreenExit)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreenExit)
+  }, [])
   // These callbacks are stable across one-second timer updates so the
   // memoized header controls do not repaint or restart visual transitions.
   const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
@@ -2763,6 +2820,13 @@ function LiveTeachingPage() {
   useEffect(() => {
     if (!classroomTeaching) return undefined
     function handleTeachingKeydown(event) {
+      if (presentationFocus && event.key === 'Escape' &&
+          !shortcutsOpen && !endOpen && !resourceModalOpen &&
+          !['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target?.tagName)) {
+        event.preventDefault()
+        exitPresentationFocus()
+        return
+      }
       if (!shortcutsOpen && (endOpen || resourceModalOpen)) return
       const action = resolveTeachingShortcut(event, {
         helpOpen: shortcutsOpen, mode, imageReading,
@@ -2776,7 +2840,10 @@ function LiveTeachingPage() {
         case 'previous': mode === 'whiteboard' ? changeBoard(-1) : changePage(-1); break
         case 'present': showPresentation(); break
         case 'whiteboard': showWhiteboard(); break
-        case 'materials': toggleMaterials(); break
+        case 'materials':
+          if (presentationFocus) focusMaterialSelectRef.current?.focus()
+          else toggleMaterials()
+          break
         case 'fit': fitPresentationView(); break
         case 'fit-width': fitPresentationWidthView(); break
         case 'undo': undoCurrentAnnotation(); break
@@ -2791,7 +2858,7 @@ function LiveTeachingPage() {
     }
     window.addEventListener('keydown', handleTeachingKeydown)
     return () => window.removeEventListener('keydown', handleTeachingKeydown)
-  }, [classroomTeaching, shortcutsOpen, endOpen, resourceModalOpen,
+  }, [classroomTeaching, presentationFocus, shortcutsOpen, endOpen, resourceModalOpen,
     mode, imageReading, showPresentation, showWhiteboard, toggleMaterials,
     changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
     undoCurrentAnnotation, redoCurrentAnnotation])
@@ -2811,9 +2878,59 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
+    <div ref={focusRootRef} className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <LiveTopBar
+        {presentationFocus && classroomTeaching ? (
+          <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
+            <div className="hidden min-w-0 flex-1 truncate text-[13px] font-semibold text-ink lg:block">
+              {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
+            </div>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+              <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
+                <span className="sr-only">Choose teaching material</span>
+                <select
+                  ref={focusMaterialSelectRef}
+                  aria-label="Choose teaching material"
+                  value={mode === 'resource' ? activeId : ''}
+                  onChange={(event) => selectResource(event.target.value)}
+                  disabled={!resources.length}
+                  className="focus-ring h-9 w-[132px] max-w-[38vw] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[200px]"
+                >
+                  <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
+                  {resources.map((resource) => (
+                    <option key={resource.id} value={resource.id}>{resource.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={showWhiteboard} aria-pressed={mode === 'whiteboard'}
+                className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+                  (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
+                <Pencil size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">Whiteboard</span>
+                <span className="sm:hidden">Board</span>
+              </button>
+              <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+                className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
+                <Keyboard size={16} aria-hidden="true" />
+              </button>
+              <span
+                role={memorySaveState === 'error' ? 'alert' : 'status'}
+                className={'inline-flex min-w-[64px] items-center justify-center gap-1 text-[11px] font-semibold ' +
+                  (memorySaveState === 'error' ? 'text-danger' : 'text-muted')}
+              >
+                {memorySaveState === 'error' ? (
+                  <><CircleAlert size={14} aria-hidden="true" /> Save issue</>
+                ) : memorySaveState === 'saving' ? 'Saving…' : 'Saved'}
+              </span>
+              <button type="button" onClick={exitPresentationFocus}
+                aria-label="Exit presentation focus"
+                className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-ink hover:bg-subtle">
+                <Minimize2 size={15} aria-hidden="true" />
+                <span>Exit focus</span><span className="hidden text-muted sm:inline">(Esc)</span>
+              </button>
+            </div>
+          </div>
+        ) : <LiveTopBar
           item={item}
           elapsed={elapsed}
           participantCount={participants.length}
@@ -2827,21 +2944,22 @@ function LiveTeachingPage() {
           }}
           materialsOpen={materialsOpen}
           onToggleMaterials={toggleMaterials}
+          onFocus={enterPresentationFocus}
           onPresent={showPresentation}
           onWhiteboard={showWhiteboard}
           onShowShortcuts={showShortcutHelp}
           stageMode={mode}
-        />
+        />}
 
         <div
           className={
             'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
             (classroomTeaching
-              ? materialsOpen ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
+              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
               : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
           }
         >
-        {(!classroomTeaching || materialsOpen) ? <DeskRail
+        {(!classroomTeaching || (materialsOpen && !presentationFocus)) ? <DeskRail
           resources={resources}
           positions={positions}
           activeId={activeId}
@@ -2855,10 +2973,11 @@ function LiveTeachingPage() {
         /> : null}
 
         <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA] ' +
-          (classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
+          (presentationFocus && classroomTeaching ? 'pb-0' : classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
           <PresenterToolbar
             mode={mode}
             classroom={classroomTeaching}
+            focusMode={presentationFocus && classroomTeaching}
             imageReadingAvailable={classroomTeaching && activeResource?.kind === 'image' && isServerUuid(activeResource?.id)}
             imageReading={imageReading}
             onToggleImageReading={() => setImageReading((current) => !current)}
@@ -2915,7 +3034,8 @@ function LiveTeachingPage() {
             </div>
           ) : null}
 
-          <div className={'relative flex min-h-0 flex-1 overflow-auto p-3 sm:p-5 ' +
+          <div className={'relative flex min-h-0 flex-1 overflow-auto ' +
+            (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ') +
             (imageReading && mode === 'resource' ? 'items-start justify-start' : 'items-center justify-center')}>
             <div
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
@@ -2938,12 +3058,14 @@ function LiveTeachingPage() {
                 <WhiteboardStage
                   name={activeBoard?.name || 'Whiteboard'}
                   overlay={stageAnnotationLayer}
+                  focusMode={presentationFocus && classroomTeaching}
                 />
               ) : mode === 'screen' ? (
                 <ScreenShareStage />
               ) : activeResource?.kind === 'slides' ? (
                 <SlidesStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   page={page}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
@@ -2956,6 +3078,7 @@ function LiveTeachingPage() {
               ) : activeResource?.kind === 'image' ? (
                 <ImageStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
                   viewport={currentViewport}
@@ -2967,6 +3090,7 @@ function LiveTeachingPage() {
               ) : activeResource?.kind === 'link' ? (
                 <LinkStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
                   viewport={currentViewport}
@@ -2977,6 +3101,7 @@ function LiveTeachingPage() {
               ) : (
                 <PdfStage
                   resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
                   page={page}
                   workspaceOverlay={stageAnnotationLayer}
                   legacyStrokes={legacyContentStrokes}
@@ -3032,7 +3157,7 @@ function LiveTeachingPage() {
         </div>
       ) : null}
 
-      <div className={classroomTeaching ? 'lg:hidden' : ''}>
+      {!presentationFocus ? <div className={classroomTeaching ? 'lg:hidden' : ''}>
       <ControlDock
         micOn={micOn}
         camOn={camOn}
@@ -3043,7 +3168,7 @@ function LiveTeachingPage() {
         onPresent={() => setMode('resource')}
         onWhiteboard={() => openWhiteboard()}
       />
-      </div>
+      </div> : null}
 
       <AddResourceModal
         open={resourceModalOpen}
