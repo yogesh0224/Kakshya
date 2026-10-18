@@ -72,7 +72,8 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
             skipped += 1
             continue
 
-        if existing is None:
+        created = existing is None
+        if created:
             existing = Resource.objects.create(
                 classroom=destination,
                 uploaded_by=teacher,
@@ -92,10 +93,8 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
             "id": str(existing.id),
             "name": existing.name,
             "visibility": existing.visibility,
-            "created": existing.created_at is not None and existing.uploaded_by_id == teacher.pk
-            and str(existing.id) not in [],  # overwritten with explicit flag below
+            "created": created,
         })
-        items[-1]["created"] = False  # replaced by the proper boolean in follow-up
     return {
         "source_memory_id": str(memory.pk),
         "destination_class_id": str(destination.pk),
