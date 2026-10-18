@@ -352,10 +352,14 @@ export async function appendServerTeachingMoment(sessionId, moment) {
   }
 }
 
-export async function saveServerAnnotations(sessionId, target) {
+export async function saveServerAnnotations(sessionId, target, expectedRevision) {
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
+    return { ok: false, error: 'Annotation revision is missing. Reload before saving.' }
+  }
   const body = {
     target_kind: target.kind,
     strokes: target.strokes || [],
+    expected_revision: expectedRevision,
   }
   if (target.kind === 'resource') {
     body.resource_id = target.resourceId
@@ -374,7 +378,12 @@ export async function saveServerAnnotations(sessionId, target) {
       },
     )
     if (!response.ok) {
-      return { ok: false, error: apiError(payload, 'Could not save annotations.') }
+      return {
+        ok: false,
+        conflict: response.status === 409 && payload?.code === 'stale_annotation_revision',
+        ended: response.status === 409 && payload?.code !== 'stale_annotation_revision',
+        error: apiError(payload, 'Could not save annotations.'),
+      }
     }
     return { ok: true, annotation: payload }
   } catch {

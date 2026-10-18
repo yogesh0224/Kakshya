@@ -24,6 +24,7 @@ from .serializers import (
     WhiteboardSerializer,
 )
 from .services import (
+    AnnotationRevisionConflict,
     append_moment,
     create_whiteboard,
     end_teaching_session,
@@ -362,6 +363,12 @@ class AnnotationDocumentView(APIView):
                 {"detail": "strokes must be an array."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        expected_revision = request.data.get("expected_revision")
+        if type(expected_revision) is not int or expected_revision < 0:
+            return Response(
+                {"detail": "expected_revision must be a non-negative integer."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         resource = None
         whiteboard = None
@@ -412,9 +419,19 @@ class AnnotationDocumentView(APIView):
                 target_kind=target_kind,
                 target_key=target_key,
                 strokes=strokes,
+                expected_revision=expected_revision,
                 resource=resource,
                 resource_position=resource_position,
                 whiteboard=whiteboard,
+            )
+        except AnnotationRevisionConflict as exc:
+            return Response(
+                {
+                    "code": "stale_annotation_revision",
+                    "detail": "This page or whiteboard changed in another tab. Your strokes were not overwritten.",
+                    "current_revision": exc.current_revision,
+                },
+                status=status.HTTP_409_CONFLICT,
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)

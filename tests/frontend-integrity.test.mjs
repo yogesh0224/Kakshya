@@ -74,6 +74,7 @@ const classroomsApi = await import('../src/lib/classroomsApi.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
+const annotationRevision = await import('../src/lib/annotationRevision.js')
 const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
@@ -1528,4 +1529,79 @@ test('in-person classroom uses guarded stage writes and cannot end on revision c
   assert.match(live, /saveStageWithRevision\(realSessionId, \{/)
   assert.match(live, /if \(stageRevisionGuard\.isConflicted\(\)\)/)
   assert.match(live, /Another tab or device updated this lesson/)
+})
+
+test('annotation revision guard uses independent versions for each teaching surface', async () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  assert.equal(guard.hydrate('session-a', [
+    { target_key: 'resource:file-a:1', revision: 3, strokes: [{ id: 'old' }] },
+    { target_key: 'whiteboard:board-a', revision: 6, strokes: [] },
+  ]), true)
+  const accepted = []
+  const persist = async (id, target, revision) => {
+    accepted.push({ id, key: annotationRevision.annotationTargetKey(target), revision })
+    return { ok: true, annotation: { revision: revision + 1 } }
+  }
+  const resource = { kind: 'resource', resourceId: 'file-a', page: 1, strokes: [{ id: 'new' }] }
+  const board = { kind: 'whiteboard', boardId: 'board-a', strokes: [{ id: 'board' }] }
+  assert.equal((await guard.save('session-a', resource, persist)).ok, true)
+  assert.equal((await guard.save('session-a', board, persist)).ok, true)
+  assert.equal((await guard.save('session-a', resource, persist)).ok, true)
+  assert.deepEqual(accepted.map((item) => item.revision), [3, 6, 4])
+  assert.deepEqual(guard.snapshot(), {
+    'resource:file-a:1': 5,
+    'whiteboard:board-a': 7,
+  })
+  assert.equal((await guard.save('wrong-session', resource, persist)).ok, false)
+  assert.equal(accepted.length, 3)
+})
+
+test('annotation conflicts stop later ink writes rather than overwriting the server', async () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [])
+  let writeCount = 0
+  const persist = async () => {
+    writeCount += 1
+    return { ok: false, conflict: true, error: 'Stale annotation revision' }
+  }
+  const target = { kind: 'whiteboard', boardId: 'whiteboard-x', strokes: [] }
+  assert.equal((await guard.save('lesson', target, persist)).conflict, true)
+  assert.equal(guard.isConflicted(), true)
+  assert.equal((await guard.save('lesson', target, persist)).conflict, true)
+  assert.equal(writeCount, 1)
+})
+
+test('checkpoint recovery refuses an annotation version mismatch before autosave', () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [
+    { target_key: 'whiteboard:board-x', revision: 5, strokes: [{ id: 'server' }] },
+  ])
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'draft' }] },
+    annotationRevisions: { 'whiteboard:board-x': 4 },
+  }), false)
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'draft' }] },
+    annotationRevisions: { 'whiteboard:board-x': 5 },
+  }), true)
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'draft' }] },
+  }), false)
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'server' }] },
+  }), true)
+})
+
+test('live teacher sends annotation revisions, blocks conflicting saves and keeps local draft', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  assert.match(api, /expected_revision: expectedRevision/)
+  assert.match(api, /stale_annotation_revision/)
+  assert.match(live, /annotationRevisionGuard\.hydrate\(realSessionId, serverAnnotations\.annotations\)/)
+  assert.match(live, /!annotationRevisionGuard\.canRecover\(checkpoint\)/)
+  assert.match(live, /annotationRevisionGuard\.save\(sessionId, target, saveServerAnnotations\)/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, target\)/)
+  assert.match(live, /annotationRevisions: annotationRevisionGuard\.snapshot\(\)/)
+  assert.match(live, /annotationRevisionGuard\.isConflicted\(\)/)
+  assert.match(live, /Handwriting changed in another tab or device/)
 })

@@ -171,6 +171,7 @@ class TeachingSessionApiTests(APITestCase):
                 "target_kind": "resource",
                 "resource_id": str(self.resource.id),
                 "resource_position": 19,
+                "expected_revision": 0,
                 "strokes": strokes,
             },
             format="json",
@@ -246,6 +247,7 @@ class TeachingSessionApiTests(APITestCase):
                 "target_kind": "resource",
                 "resource_id": str(restricted.id),
                 "resource_position": 2,
+                "expected_revision": 0,
                 "strokes": [{"id": "private-stroke", "points": []}],
             },
             format="json",
@@ -296,7 +298,8 @@ class TeachingSessionApiTests(APITestCase):
         self.client.put(
             f"/api/teaching-sessions/{session_id}/annotations/",
             {"target_kind": "resource", "resource_id": str(secret.id),
-             "resource_position": 1, "strokes": [{"id": "private-ink"}]},
+             "resource_position": 1, "expected_revision": 0,
+             "strokes": [{"id": "private-ink"}]},
             format="json",
         )
         student = APIClient()
@@ -342,6 +345,61 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(after.status_code, status.HTTP_404_NOT_FOUND)
         teacher = self.client.get(f"/api/memories/{ended.data['id']}/")
         self.assertEqual(len(teacher.data["snapshot"]["trace"]), 2)
+
+    def test_annotation_revisions_reject_stale_strokes_and_keep_newer_ink(self):
+        session_id = self.start_session()
+        url = f"/api/teaching-sessions/{session_id}/annotations/"
+        base = {
+            "target_kind": "resource",
+            "resource_id": str(self.resource.id),
+            "resource_position": 4,
+        }
+        first = self.client.put(
+            url, {**base, "expected_revision": 0, "strokes": [{"id": "original"}]},
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(first.data["revision"], 1)
+        stale = self.client.put(
+            url, {**base, "expected_revision": 0, "strokes": [{"id": "stale"}]},
+            format="json",
+        )
+        self.assertEqual(stale.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(stale.data["code"], "stale_annotation_revision")
+        self.assertEqual(stale.data["current_revision"], 1)
+        read = self.client.get(url)
+        self.assertEqual(read.data[0]["strokes"][0]["id"], "original")
+        self.assertEqual(read.data[0]["revision"], 1)
+
+        retry = self.client.put(
+            url, {**base, "expected_revision": 1, "strokes": [{"id": "latest"}]},
+            format="json",
+        )
+        self.assertEqual(retry.status_code, status.HTTP_200_OK)
+        self.assertEqual(retry.data["revision"], 2)
+        self.assertEqual(self.client.get(url).data[0]["strokes"][0]["id"], "latest")
+
+        # A separate document/page still begins at revision zero.
+        other_page = self.client.put(
+            url, {**base, "resource_position": 5, "expected_revision": 0,
+                  "strokes": [{"id": "page-five"}]},
+            format="json",
+        )
+        self.assertEqual(other_page.status_code, status.HTTP_200_OK)
+        self.assertEqual(other_page.data["revision"], 1)
+
+    def test_annotation_revisions_reject_invalid_request_versions(self):
+        session_id = self.start_session()
+        url = f"/api/teaching-sessions/{session_id}/annotations/"
+        for value in (None, True, "0", -1, 2.5):
+            with self.subTest(version=value):
+                invalid = self.client.put(url, {
+                    "target_kind": "resource", "resource_id": str(self.resource.id),
+                    "resource_position": 1, "strokes": [],
+                    "expected_revision": value,
+                }, format="json")
+                self.assertEqual(invalid.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(self.client.get(url).data, [])
 
     def test_student_cannot_start_or_mutate_teaching_session(self):
         student_client = APIClient()
@@ -500,6 +558,7 @@ class TeachingSessionApiTests(APITestCase):
                 "target_kind": "resource",
                 "resource_id": str(self.resource.id),
                 "resource_position": 4,
+                "expected_revision": 0,
                 "strokes": first_strokes,
             },
             format="json",
@@ -537,6 +596,7 @@ class TeachingSessionApiTests(APITestCase):
                 "target_kind": "resource",
                 "resource_id": str(self.resource.id),
                 "resource_position": 7,
+                "expected_revision": 0,
                 "strokes": second_strokes,
             },
             format="json",

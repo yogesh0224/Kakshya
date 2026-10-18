@@ -74,6 +74,7 @@ class AnnotationDocumentSerializer(serializers.ModelSerializer):
             "resource_position",
             "whiteboard_id",
             "strokes",
+            "revision",
             "updated_at",
         ]
 

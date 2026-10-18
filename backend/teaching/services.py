@@ -105,6 +105,12 @@ def append_moment(
     return moment, True
 
 
+class AnnotationRevisionConflict(Exception):
+    def __init__(self, current_revision):
+        self.current_revision = current_revision
+        super().__init__("This page or whiteboard was edited in another tab.")
+
+
 @transaction.atomic
 def upsert_annotation_document(
     *,
@@ -112,23 +118,34 @@ def upsert_annotation_document(
     target_kind,
     target_key,
     strokes,
+    expected_revision,
     resource=None,
     resource_position=None,
     whiteboard=None,
 ):
+    # A session row lock serializes read/compare/write even when the target
+    # document has not yet been created. No last-writer-wins fallback.
     session = TeachingSession.objects.select_for_update().get(id=session.id)
     ensure_session_active(session)
-    document, _ = AnnotationDocument.objects.update_or_create(
-        session=session,
-        target_key=target_key,
-        defaults={
-            "target_kind": target_kind,
-            "resource": resource,
-            "resource_position": resource_position,
-            "whiteboard": whiteboard,
-            "strokes": strokes,
-        },
-    )
+    document = AnnotationDocument.objects.filter(
+        session=session, target_key=target_key,
+    ).first()
+    current_revision = document.revision if document else 0
+    if expected_revision != current_revision:
+        raise AnnotationRevisionConflict(current_revision)
+    if document is None:
+        document = AnnotationDocument(
+            session=session,
+            target_kind=target_kind,
+            target_key=target_key,
+        )
+    document.target_kind = target_kind
+    document.resource = resource
+    document.resource_position = resource_position
+    document.whiteboard = whiteboard
+    document.strokes = strokes
+    document.revision = current_revision + 1
+    document.save()
     return document
 
 

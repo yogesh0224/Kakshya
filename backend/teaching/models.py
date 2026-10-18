@@ -140,6 +140,8 @@ class AnnotationDocument(models.Model):
         related_name="annotation_documents",
     )
     strokes = models.JSONField(default=list, blank=True)
+    # Optimistic revision scoped to a resource page or whiteboard document.
+    revision = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

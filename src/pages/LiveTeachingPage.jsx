@@ -56,6 +56,7 @@ import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
+import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
@@ -1643,15 +1644,36 @@ function LiveTeachingPage() {
   const [endError, setEndError] = useState('')
   const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
   const stageRevisionGuard = useMemo(() => createTeachingStageRevisionGuard(), [])
+  const annotationRevisionGuard = useMemo(() => createAnnotationRevisionGuard(), [])
   const [stageConflict, setStageConflict] = useState(false)
+  const [annotationConflict, setAnnotationConflict] = useState(false)
+  const saveAnnotationsWithRevision = useCallback(async (sessionId, target) => {
+    if (stageRevisionGuard.isConflicted()) {
+      return { ok: false, conflict: true, error: 'Another tab has changed this lesson. Ink saving is paused.' }
+    }
+    const result = await annotationRevisionGuard.save(sessionId, target, saveServerAnnotations)
+    if (result?.ok && latestDraftRef.current) {
+      // Revision acknowledgements do not necessarily cause a React render:
+      // refresh the synchronous exit checkpoint before another pagehide.
+      latestDraftRef.current.annotationRevisions = annotationRevisionGuard.snapshot()
+    }
+    if (result?.conflict) {
+      setAnnotationConflict(true)
+      setMemorySaveState('error')
+    }
+    return result
+  }, [annotationRevisionGuard, stageRevisionGuard])
   const saveStageWithRevision = useCallback(async (sessionId, stage) => {
+    if (annotationRevisionGuard.isConflicted()) {
+      return { ok: false, conflict: true, error: 'Handwriting changed in another tab. Stage saving is paused.' }
+    }
     const result = await stageRevisionGuard.save(sessionId, stage, patchTeachingStage)
     if (result?.conflict) {
       setStageConflict(true)
       setMemorySaveState('error')
     }
     return result
-  }, [stageRevisionGuard])
+  }, [stageRevisionGuard, annotationRevisionGuard])
   const saveRevisionRef = useRef(0)
   const endingRef = useRef(false)
   // Keep a complete snapshot updated synchronously with each render. A
@@ -1669,6 +1691,7 @@ function LiveTeachingPage() {
     boards,
     activeBoardId,
     annotations,
+    annotationRevisions: annotationRevisionGuard.snapshot(),
     presentationViewports,
     annotationTools: { penColor, highlightColor, penSize, highlightSize },
     teachingTrace,
@@ -1803,6 +1826,16 @@ function LiveTeachingPage() {
         setMemorySaveState('error')
         return
       }
+      if (!annotationRevisionGuard.hydrate(realSessionId, serverAnnotations.annotations)) {
+        setMemorySaveState('error')
+        return
+      }
+      setAnnotationConflict(false)
+      if (checkpoint && !annotationRevisionGuard.canRecover(checkpoint)) {
+        setAnnotationConflict(true)
+        setMemorySaveState('error')
+        return
+      }
 
       let nextBoards = existingBoards.whiteboards
       if (!nextBoards.length) {
@@ -1917,7 +1950,7 @@ function LiveTeachingPage() {
             (board) => String(board.id) === String(target.boardId),
           )) continue
           const result = await liveWriteQueue.enqueue(() =>
-            saveServerAnnotations(realSessionId, target),
+            saveAnnotationsWithRevision(realSessionId, target),
           )
           if (!active) return
           if (!result.ok) {
@@ -1987,7 +2020,9 @@ function LiveTeachingPage() {
     const timer = window.setTimeout(() => {
       const saved = saveClassMemoryDraft(item.id, {
         ...latestDraftRef.current,
-        pagehideCheckpoint: false,
+        // Preserve a recoverable local checkpoint if another tab won a race.
+        pagehideCheckpoint: stageRevisionGuard.isConflicted() ||
+          annotationRevisionGuard.isConflicted(),
       })
       if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
@@ -2018,7 +2053,8 @@ function LiveTeachingPage() {
     if (serverBacked && !serverHydrated) return
     const saved = saveClassMemoryDraft(item.id, {
       ...latestDraftRef.current,
-      pagehideCheckpoint: false,
+      pagehideCheckpoint: stageRevisionGuard.isConflicted() ||
+        annotationRevisionGuard.isConflicted(),
     })
     if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
   }, [elapsed, teachingMode, serverBacked])
@@ -2232,7 +2268,8 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated || !teachingTrace.length) return
-    if (endingRef.current) return
+    if (endingRef.current ||
+        stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) return
 
     const entry = teachingTrace[teachingTrace.length - 1]
     if (entry.kind === 'screen') return
@@ -2257,7 +2294,7 @@ function LiveTeachingPage() {
     const timer = window.setTimeout(() => {
       if (endingRef.current) return
       liveWriteQueue.enqueue(() =>
-        saveServerAnnotations(
+        saveAnnotationsWithRevision(
           liveSessionId,
           mode === 'whiteboard'
             ? {
@@ -2353,6 +2390,9 @@ function LiveTeachingPage() {
       window.clearTimeout(statusTimer)
       if (!result.ok) setMemorySaveState('error')
       else if (saveRevisionRef.current === revision) {
+        // A successful stage PATCH does not prove all annotation writes were
+        // persisted. Keep prior ink-save failures visible until explicitly
+        // reconciled or the teacher ends the fully flushed lesson.
         setMemorySaveState((current) => current === 'error' ? current : 'saved')
       }
     }, 220)
@@ -2694,6 +2734,15 @@ function LiveTeachingPage() {
         endingRef.current = false
         return
       }
+      if (annotationRevisionGuard.isConflicted()) {
+        setMemorySaveState('error')
+        setEndError(
+          'Handwriting on this lesson was changed in another tab or device. ' +
+          'Your local marks have been retained; do not end the class from this tab.',
+        )
+        endingRef.current = false
+        return
+      }
 
       const persistableMoments = teachingTrace.filter((entry) => {
         if (entry.kind === 'resource') return isServerUuid(entry.resourceId)
@@ -2745,7 +2794,7 @@ function LiveTeachingPage() {
       const annotationResults = []
       for (const target of annotationTargets) {
         const result = await liveWriteQueue.enqueue(() =>
-          saveServerAnnotations(liveSessionId, target),
+          saveAnnotationsWithRevision(liveSessionId, target),
         )
         annotationResults.push(result)
         if (!result.ok) break
@@ -3039,6 +3088,14 @@ function LiveTeachingPage() {
             onFitView={fitPresentationView}
             onFitWidthView={fitPresentationWidthView}
           />
+
+          {annotationConflict ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-semibold text-danger">
+              Handwriting changed in another tab or device. Saving is paused here to protect the
+              newer strokes. Your local draft has not been discarded. Do not refresh this tab
+              until you have checked the other tab.
+            </div>
+          ) : null}
 
           {stageConflict ? (
             <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-semibold text-danger">
