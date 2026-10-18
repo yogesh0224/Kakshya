@@ -1652,6 +1652,11 @@ function LiveTeachingPage() {
       return { ok: false, conflict: true, error: 'Another tab has changed this lesson. Ink saving is paused.' }
     }
     const result = await annotationRevisionGuard.save(sessionId, target, saveServerAnnotations)
+    if (result?.ok && latestDraftRef.current) {
+      // Revision acknowledgements do not necessarily cause a React render:
+      // refresh the synchronous exit checkpoint before another pagehide.
+      latestDraftRef.current.annotationRevisions = annotationRevisionGuard.snapshot()
+    }
     if (result?.conflict) {
       setAnnotationConflict(true)
       setMemorySaveState('error')
