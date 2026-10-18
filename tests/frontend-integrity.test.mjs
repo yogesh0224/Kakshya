@@ -1417,7 +1417,6 @@ test('teaching canvas offers fit page and fit width without mixing page dimensio
   assert.match(surface, /fitPresentationViewportToWidth\(contentWidth\)/)
   assert.match(live, /const documentKey = String\(resource\?\.id \|\| ''\) \+ ':' \+ String\(page \|\| 1\)/)
   assert.match(live, /documentDimensions\?\.key === documentKey/)
-  assert.match(live, /onDocumentInfo\?\.\(info\)/)
   assert.match(live, /onDocumentInfo\?\.\(\{ \.\.\.info, documentPage: page \}\)/)
   assert.match(live, /const \[documentRatios, setDocumentRatios\] = useState\(\{\}\)/)
   assert.match(live, /current\[key\] === ratio \? current/)
