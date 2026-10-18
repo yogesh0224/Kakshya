@@ -16,7 +16,7 @@ import { resolveClassWorkspace } from '../lib/classWorkspace'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import {
   getClassMemories,
-  getMemoryDisplayTitle,
+  getReadableMemoryTitle,
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
@@ -142,7 +142,9 @@ function ClassNotebookPage({ audience = 'student' }) {
   }
 
   const allMemories = getClassMemories(classId)
-  const memories = allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
+  // Teachers can revisit every committed lesson, even an older session with
+  // no replayable moments. Preserve the student's original filtering.
+  const memories = teacherView ? allMemories : allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
   const incompleteMemoryCount = allMemories.length - memories.length
 
   const grouped = memories.reduce((groups, memory) => {
@@ -221,7 +223,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                 </div>
 
                 <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.025em] text-ink">
-                  <span className="break-words">{getMemoryDisplayTitle(latest, classItem.subject)}</span>
+                  <span className="break-words">{getReadableMemoryTitle(latest, classItem.subject)}</span>
                 </h2>
 
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
@@ -300,7 +302,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                                 </span>
                                 <div className="min-w-0">
                                   <h4 className="break-words text-[15px] font-semibold text-ink group-hover:text-brand">
-                                    {getMemoryDisplayTitle(memory, classItem.subject)}
+                                    {getReadableMemoryTitle(memory, classItem.subject)}
                                   </h4>
                                   <p className="mt-0.5 ui-meta text-muted">
                                     {timeLabel(memory.endedAt)}
@@ -358,7 +360,7 @@ function ClassNotebookPage({ audience = 'student' }) {
           </section>
         ) : null}
 
-        {incompleteMemoryCount ? (
+        {!teacherView && incompleteMemoryCount ? (
           <p className="mt-5 border-t border-line pt-4 ui-meta leading-5 text-muted">
             {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no preserved teaching moments and {incompleteMemoryCount === 1 ? 'is' : 'are'} hidden from this learning history.
           </p>
