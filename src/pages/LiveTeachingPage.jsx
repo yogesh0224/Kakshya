@@ -2015,7 +2015,9 @@ function LiveTeachingPage() {
     const timer = window.setTimeout(() => {
       const saved = saveClassMemoryDraft(item.id, {
         ...latestDraftRef.current,
-        pagehideCheckpoint: false,
+        // Preserve a recoverable local checkpoint if another tab won a race.
+        pagehideCheckpoint: stageRevisionGuard.isConflicted() ||
+          annotationRevisionGuard.isConflicted(),
       })
       if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
@@ -2046,7 +2048,8 @@ function LiveTeachingPage() {
     if (serverBacked && !serverHydrated) return
     const saved = saveClassMemoryDraft(item.id, {
       ...latestDraftRef.current,
-      pagehideCheckpoint: false,
+      pagehideCheckpoint: stageRevisionGuard.isConflicted() ||
+        annotationRevisionGuard.isConflicted(),
     })
     if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
   }, [elapsed, teachingMode, serverBacked])
