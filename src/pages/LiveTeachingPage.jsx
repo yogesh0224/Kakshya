@@ -2268,7 +2268,8 @@ function LiveTeachingPage() {
 
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated || !teachingTrace.length) return
-    if (endingRef.current) return
+    if (endingRef.current ||
+        stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) return
 
     const entry = teachingTrace[teachingTrace.length - 1]
     if (entry.kind === 'screen') return
@@ -2389,6 +2390,9 @@ function LiveTeachingPage() {
       window.clearTimeout(statusTimer)
       if (!result.ok) setMemorySaveState('error')
       else if (saveRevisionRef.current === revision) {
+        // A successful stage PATCH does not prove all annotation writes were
+        // persisted. Keep prior ink-save failures visible until explicitly
+        // reconciled or the teacher ends the fully flushed lesson.
         setMemorySaveState((current) => current === 'error' ? current : 'saved')
       }
     }, 220)
