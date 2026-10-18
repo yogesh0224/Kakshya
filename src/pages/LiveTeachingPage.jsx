@@ -525,10 +525,21 @@ function ResourceStage({
   onViewportChange,
   onZoomChange,
 }) {
-  const [aspectRatio, setAspectRatio] = useState(null)
+  // A resource switch must not reuse the previous PDF/image aspect ratio.
+  // The same PDF can even contain pages of different dimensions.
+  const [documentDimensions, setDocumentDimensions] = useState(null)
+  const documentKey = String(resource?.id || '') + ':' + String(page || 1)
+  const aspectRatio = documentDimensions?.key === documentKey
+    ? documentDimensions.ratio
+    : null
 
   function handleInfo(info) {
-    if (Number(info?.aspectRatio) > 0) setAspectRatio(Number(info.aspectRatio))
+    const ratio = Number(info?.aspectRatio)
+    if (String(info?.resourceId || '') === String(resource?.id || '') && ratio > 0) {
+      setDocumentDimensions((current) => current?.key === documentKey && current.ratio === ratio
+        ? current
+        : { key: documentKey, ratio })
+    }
     onDocumentInfo?.(info)
   }
 
