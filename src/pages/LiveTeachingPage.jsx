@@ -57,6 +57,12 @@ import { hydrateClassResources } from '../lib/classResourcesApi'
 import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
+import {
+  downloadTeachingRecoveryCopy,
+  listTeachingRecoveryCopies,
+  saveTeachingRecoveryCopy,
+} from '../lib/teachingConflictRecovery'
+import { TeachingConflictRecoveryPanel } from '../components/TeachingConflictRecoveryPanel'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
@@ -1647,6 +1653,35 @@ function LiveTeachingPage() {
   const annotationRevisionGuard = useMemo(() => createAnnotationRevisionGuard(), [])
   const [stageConflict, setStageConflict] = useState(false)
   const [annotationConflict, setAnnotationConflict] = useState(false)
+  const [recoveryCopy, setRecoveryCopy] = useState(() =>
+    listTeachingRecoveryCopies({
+      classId: item.id, sessionId: liveSessionId, userId: session?.userId,
+    })[0] || null,
+  )
+  const [recoveryError, setRecoveryError] = useState('')
+
+  function preserveLocalConflictCopy(reason, sessionId = liveSessionId, draft = latestDraftRef.current) {
+    const result = saveTeachingRecoveryCopy({
+      classId: item.id,
+      sessionId,
+      userId: session?.userId,
+      draft,
+      reason,
+    })
+    if (result.copy) setRecoveryCopy(result.copy)
+    if (!result.ok) setRecoveryError(result.error)
+    return result
+  }
+
+  function exportLocalConflictCopy() {
+    const copy = (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted())
+      ? preserveLocalConflictCopy('teacher-requested-export').copy
+      : recoveryCopy
+    if (!downloadTeachingRecoveryCopy(copy)) {
+      setRecoveryError('The browser could not download this copy. Keep this tab open and check downloads permissions.')
+    }
+  }
+
   const saveAnnotationsWithRevision = useCallback(async (sessionId, target) => {
     if (stageRevisionGuard.isConflicted()) {
       return { ok: false, conflict: true, error: 'Another tab has changed this lesson. Ink saving is paused.' }
@@ -1658,6 +1693,7 @@ function LiveTeachingPage() {
       latestDraftRef.current.annotationRevisions = annotationRevisionGuard.snapshot()
     }
     if (result?.conflict) {
+      preserveLocalConflictCopy('annotation-save-conflict', sessionId)
       setAnnotationConflict(true)
       setMemorySaveState('error')
     }
@@ -1669,6 +1705,7 @@ function LiveTeachingPage() {
     }
     const result = await stageRevisionGuard.save(sessionId, stage, patchTeachingStage)
     if (result?.conflict) {
+      preserveLocalConflictCopy('stage-save-conflict', sessionId)
       setStageConflict(true)
       setMemorySaveState('error')
     }
@@ -1701,6 +1738,15 @@ function LiveTeachingPage() {
     if (!liveSessionId || (serverBacked && !serverHydrated)) return undefined
     function checkpoint() {
       if (endingRef.current || !latestDraftRef.current) return
+      // A losing tab must never replace the shared page-exit checkpoint with
+      // a draft that would be unsafe for the winning tab to replay.
+      if (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) {
+        saveTeachingRecoveryCopy({
+          classId: item.id, userId: session?.userId, sessionId: liveSessionId,
+          draft: latestDraftRef.current, reason: 'conflict-page-exit',
+        })
+        return
+      }
       saveClassMemoryDraft(item.id, {
         ...latestDraftRef.current,
         pagehideCheckpoint: true,
@@ -1790,6 +1836,9 @@ function LiveTeachingPage() {
       }
 
       const realSessionId = String(activeSession.session.id)
+      setRecoveryCopy(listTeachingRecoveryCopies({
+        classId: item.id, sessionId: realSessionId, userId: session?.userId,
+      })[0] || null)
       if (!stageRevisionGuard.hydrate(activeSession.session)) {
         setMemorySaveState('error')
         return
@@ -1832,6 +1881,7 @@ function LiveTeachingPage() {
       }
       setAnnotationConflict(false)
       if (checkpoint && !annotationRevisionGuard.canRecover(checkpoint)) {
+        preserveLocalConflictCopy('checkpoint-revision-conflict', realSessionId, checkpoint)
         setAnnotationConflict(true)
         setMemorySaveState('error')
         return
@@ -1987,6 +2037,7 @@ function LiveTeachingPage() {
         )
         if (!active) return
         if (!stageResult.ok) {
+          preserveLocalConflictCopy('checkpoint-stage-save-failed', realSessionId, checkpoint)
           setMemorySaveState('error')
           return
         }
@@ -2018,11 +2069,18 @@ function LiveTeachingPage() {
     if (serverBacked && !serverHydrated) return undefined
     if (!serverBacked) setMemorySaveState('saving')
     const timer = window.setTimeout(() => {
+      const conflicted = stageRevisionGuard.isConflicted() ||
+        annotationRevisionGuard.isConflicted()
+      if (conflicted) {
+        saveTeachingRecoveryCopy({
+          classId: item.id, userId: session?.userId, sessionId: liveSessionId,
+          draft: latestDraftRef.current, reason: 'conflict-autosave',
+        })
+        return
+      }
       const saved = saveClassMemoryDraft(item.id, {
         ...latestDraftRef.current,
-        // Preserve a recoverable local checkpoint if another tab won a race.
-        pagehideCheckpoint: stageRevisionGuard.isConflicted() ||
-          annotationRevisionGuard.isConflicted(),
+        pagehideCheckpoint: false,
       })
       if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
     }, 500)
@@ -2051,10 +2109,16 @@ function LiveTeachingPage() {
   useEffect(() => {
     if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
     if (serverBacked && !serverHydrated) return
+    if (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) {
+      saveTeachingRecoveryCopy({
+        classId: item.id, userId: session?.userId, sessionId: liveSessionId,
+        draft: latestDraftRef.current, reason: 'conflict-periodic-checkpoint',
+      })
+      return
+    }
     const saved = saveClassMemoryDraft(item.id, {
       ...latestDraftRef.current,
-      pagehideCheckpoint: stageRevisionGuard.isConflicted() ||
-        annotationRevisionGuard.isConflicted(),
+      pagehideCheckpoint: false,
     })
     if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
   }, [elapsed, teachingMode, serverBacked])
@@ -3095,6 +3159,14 @@ function LiveTeachingPage() {
               newer strokes. Your local draft has not been discarded. Do not refresh this tab
               until you have checked the other tab.
             </div>
+          ) : null}
+
+          {recoveryCopy ? (
+            <TeachingConflictRecoveryPanel
+              copy={recoveryCopy}
+              error={recoveryError}
+              onDownload={exportLocalConflictCopy}
+            />
           ) : null}
 
           {stageConflict ? (

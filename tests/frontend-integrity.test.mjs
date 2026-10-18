@@ -22,6 +22,14 @@ class MemoryStorage {
   clear() {
     this.values.clear()
   }
+
+  get length() {
+    return this.values.size
+  }
+
+  key(index) {
+    return [...this.values.keys()][index] ?? null
+  }
 }
 
 const localStorage = new MemoryStorage()
@@ -75,6 +83,7 @@ const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
 const annotationRevision = await import('../src/lib/annotationRevision.js')
+const teachingConflictRecovery = await import('../src/lib/teachingConflictRecovery.js')
 const presentationWorkspace = await import('../src/lib/presentationViewport.js')
 const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
@@ -1604,4 +1613,82 @@ test('live teacher sends annotation revisions, blocks conflicting saves and keep
   assert.match(live, /annotationRevisions: annotationRevisionGuard\.snapshot\(\)/)
   assert.match(live, /annotationRevisionGuard\.isConflicted\(\)/)
   assert.match(live, /Handwriting changed in another tab or device/)
+})
+
+test('conflict recovery copies preserve separate tabs and filter by teacher/class/session', () => {
+  const common = {
+    classId: 'class-42',
+    sessionId: 'session-42',
+    userId: 'teacher-1',
+    capturedAt: '2026-10-18T13:00:00.000Z',
+  }
+  const original = {
+    ...common,
+    draft: { liveSessionId: 'session-42', annotations: {
+      'whiteboard:board-a': [{ id: 'stroke-from-tab-a' }],
+    }, resources: [], boards: [{ id: 'board-a', name: 'Board A' }] },
+  }
+  const changed = {
+    ...common,
+    capturedAt: '2026-10-18T13:01:00.000Z',
+    draft: { liveSessionId: 'session-42', annotations: {
+      'whiteboard:board-b': [{ id: 'stroke-from-tab-b' }],
+    }, resources: [], boards: [{ id: 'board-b', name: 'Board B' }] },
+  }
+  assert.equal(teachingConflictRecovery.saveTeachingRecoveryCopy(original, { tabId: 'tab-a' }).ok, true)
+  assert.equal(teachingConflictRecovery.saveTeachingRecoveryCopy(changed, { tabId: 'tab-b' }).ok, true)
+  const copies = teachingConflictRecovery.listTeachingRecoveryCopies(common)
+  assert.equal(copies.length, 2)
+  assert.equal(copies[0].draft.annotations['whiteboard:board-b'][0].id, 'stroke-from-tab-b')
+  assert.equal(copies[1].draft.annotations['whiteboard:board-a'][0].id, 'stroke-from-tab-a')
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({ ...common, userId: 'student' }).length, 0)
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({ ...common, classId: 'other' }).length, 0)
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({ ...common, sessionId: 'another-session' }).length, 0)
+})
+
+test('conflict recovery snapshots are lesson-specific and retain ink and revision baselines', () => {
+  assert.equal(teachingConflictRecovery.buildTeachingRecoveryCopy({
+    classId: 'class-1', sessionId: 'session-1', userId: 'teacher',
+    draft: { liveSessionId: 'another-session' },
+  }), null)
+  const copy = teachingConflictRecovery.buildTeachingRecoveryCopy({
+    classId: 'class-1', sessionId: 'session-1', userId: 'teacher',
+    reason: 'annotation-save-conflict', capturedAt: '2026-10-18T13:02:00.000Z',
+    draft: {
+      liveSessionId: 'session-1',
+      annotations: {
+        'resource:abc:2': [{ id: 'first' }, { id: 'second' }],
+        'whiteboard:board-1': [{ id: 'third' }],
+      },
+      annotationRevisions: { 'resource:abc:2': 4 },
+      resources: [{ id: 'abc', name: 'Slides' }],
+      boards: [{ id: 'board-1', name: 'Worked example' }],
+    },
+  })
+  const summary = teachingConflictRecovery.summarizeTeachingRecoveryCopy(copy)
+  assert.equal(copy.draft.annotationRevisions['resource:abc:2'], 4)
+  assert.equal(copy.reason, 'annotation-save-conflict')
+  assert.equal(summary.strokeCount, 3)
+  assert.deepEqual(summary.targets, [
+    { label: 'Slides · page 2', strokes: 2 },
+    { label: 'Worked example', strokes: 1 },
+  ])
+  assert.equal(teachingConflictRecovery.teachingRecoveryFilename(copy),
+    'kakshya-unsaved-teaching-20261018130200.json')
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({
+    classId: 'class-1', sessionId: 'session-1', userId: 'teacher',
+  }).length, 0)
+})
+
+test('classroom archives conflicted drafts separately instead of replacing shared recovery checkpoints', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const panel = readFileSync(new URL('../src/components/TeachingConflictRecoveryPanel.jsx', import.meta.url), 'utf8')
+  assert.match(live, /preserveLocalConflictCopy\('annotation-save-conflict', sessionId\)/)
+  assert.match(live, /preserveLocalConflictCopy\('stage-save-conflict', sessionId\)/)
+  assert.match(live, /preserveLocalConflictCopy\('checkpoint-revision-conflict', realSessionId, checkpoint\)/)
+  assert.match(live, /saveTeachingRecoveryCopy\(\{[\s\S]*?reason: 'conflict-page-exit'/)
+  assert.match(live, /<TeachingConflictRecoveryPanel/)
+  assert.match(live, /downloadTeachingRecoveryCopy\(copy\)/)
+  assert.match(panel, /Download recovery copy/)
+  assert.match(panel, /This is not the authoritative Class Memory/)
 })
