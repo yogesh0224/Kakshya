@@ -1,60 +1,47 @@
-# M7 — Search and bookmark teaching moments (in-person V1)
+# M7 — Private teaching-moment bookmarks (in-person V1)
 
-## Problem
+## Scope after teacher feedback
 
-Class Memory preserves the sequence of what was taught. Longer saved
-lessons may contain dozens of returns to different pages, slides and
-whiteboards, yet the teacher could only move through them sequentially.
+The experimental **Class Memory search panel was rejected and removed**
+before merge. Do not add a search field or result cards to the saved lesson.
+Keep the existing simple, sequential Lesson flow/Showcase/Timeline navigation.
 
-## Behavior
+The focused improvement retained here is optional teacher-only bookmarks:
 
-- A **Find moments in this lesson** navigator appears above the lesson
-  flow for teachers and students. It searches the accessible teaching
-  trace by material name, whiteboard name, page/slide number, time
-  (MM:SS into the lesson) and sequential moment number.
-- Search matches can be opened directly in the **Showcase** at that moment.
-  The original sequence, annotations, and Class Memory snapshot never change.
-- Teachers with Django-backed classes can click **Bookmark** on any
-  Showcase or Timeline moment. Their bookmarks persist across refresh
-  and devices, with a **Bookmarked** filter in the navigator.
-- Bookmarks belong to the specific teacher and the specific committed
-  Class Memory, not to a class globally. A colleague's bookmarks are
-  independent; students never see or retrieve teacher bookmarks.
-- Django stores bookmarks in a separate `ClassMemoryBookmark` table.
-  `PUT /api/memories/<id>/bookmarks/` is idempotent with a validated
-  zero-based `moment_index` and Boolean `bookmarked`. `GET`
-  returns the current teacher's sorted moment indexes.
-- The teaching snapshot is not rewritten, and this introduces no
-  generated explanation, transcript, audio/video feature, AI or ERP.
-- For demo/local-only memories the navigator still supports search,
-  but saving bookmarks requires a Django-backed authenticated teacher.
+- A teacher can mark a specific moment in Showcase or Timeline using the
+  small **Bookmark** button. The moment stays in its original teaching order.
+- Only once bookmarks exist, a compact **Bookmarks** shortcut row appears
+  above the lesson flow. Each shortcut jumps straight to the saved moment
+  in Showcase. No separate search interface or full result list.
+- Bookmarks persist across refresh and devices for Django-backed teachers.
+  Each teacher has their own bookmarks, and students never see them.
+- Bookmarks live in an independent Django table. Committed Class Memory
+  snapshots, handwriting, board backgrounds, teaching order and existing
+  student permissions are untouched.
+- `GET /api/memories/<id>/bookmarks/` returns the authenticated teacher's
+  indexes. `PUT` safely adds/removes a zero-based `moment_index` using
+  `bookmarked: true/false` and validates it against the committed trace.
+- Local/demo lessons keep the existing navigation without bookmark UI.
 
-## Manual QA
+## Manual acceptance
 
-1. In the project's backend directory run `py manage.py migrate`.
-   Migration `0006_class_memory_bookmarks` adds a single independent table.
-2. Open a saved in-person lesson with several slides/pages and more than
-   one whiteboard moment.
-3. Type part of a document name and confirm matching moments appear.
-   Search for **page 2**, **slide 3**, **whiteboard**, **moment 4**,
-   or a timestamp such as **02:15**; choose a match. The correct
-   explanation should open in Showcase directly.
-4. In Showcase click **Bookmark** on two moments, then switch to Timeline
-   and bookmark a third. Toggle **Bookmarked** in the navigator and verify
-   only those moments appear.
-5. Refresh the page or use a second authenticated teacher browser session.
-   The first teacher's bookmarks should still be there.
-6. Sign in as another teacher of the same class: the other teacher
-   should see their *own* empty bookmark list initially.
-7. Sign in as a student: students can search the moments available in
-   *their* Class Memory, but must not see teacher bookmark buttons.
-8. Verify the original handwriting, background and moment sequence
-   remain unchanged, and an older pre-M4 lesson stays searchable.
-9. Stop Django before bookmarking: an error should appear without
-   implying success. Start Django, press **Reload bookmarks** or
-   retry toggling and verify persistence.
+1. From `backend`, run `py manage.py migrate` to apply
+   `0006_class_memory_bookmarks`. Do not clear your database.
+2. Open a completed Django-backed in-person class. Verify there is
+   **no search field and no search-results area**.
+3. Open a moment in Showcase and click **Bookmark**; a small shortcut
+   should appear. Bookmark a different moment from Timeline.
+4. Select a bookmark shortcut. It should return directly to that
+   saved moment in Showcase.
+5. Unbookmark one moment; its shortcut should disappear. Refresh and
+   verify remaining bookmarks are preserved.
+6. Check with a second teacher in the same class: their bookmark list
+   begins separately. Students see the normal teaching history without
+   teacher-only bookmark UI.
+7. Confirm ink, board style, moment timestamps and lesson order are not
+   changed by bookmarking.
 
-## Scope
+## Not included
 
-This is a personal mark on an existing point in a saved lesson, not
-editable student notes or transcript search. No Online/Hybrid work.
+No full-text or metadata search, AI, transcript, video replay, Online/Hybrid,
+or LMS/ERP additions.
