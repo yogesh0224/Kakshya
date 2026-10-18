@@ -12,6 +12,7 @@ import {
   NotebookTabs,
   Presentation,
   Repeat2,
+  RefreshCw,
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -63,6 +64,8 @@ function ClassMemoryPage({ audience = 'student' }) {
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
   const [, setMemoryRevision] = useState(0)
+  const [loading, setLoading] = useState(Boolean(classItem?.serverBacked && !getClassMemory(classId, sessionId)))
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
     if (!classItem?.serverBacked) return undefined
@@ -70,13 +73,36 @@ function ClassMemoryPage({ audience = 'student' }) {
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    hydrateClassMemories(classId)
-    if (!getClassMemory(classId, sessionId)) fetchServerMemory(sessionId)
+    async function load() {
+      if (!getClassMemory(classId, sessionId)) setLoading(true)
+      const list = await hydrateClassMemories(classId)
+      let detail = null
+      if (!getClassMemory(classId, sessionId)) {
+        detail = await fetchServerMemory(sessionId)
+      }
+      if (!active) return
+      setLoading(false)
+      setLoadError(getClassMemory(classId, sessionId)
+        ? ''
+        : detail?.error || list.error || 'This lesson could not be loaded.')
+    }
+    load()
     return () => {
       active = false
       unsubscribe()
     }
   }, [classId, sessionId, classItem?.serverBacked])
+
+  async function retryLoading() {
+    setLoading(true)
+    setLoadError('')
+    const list = await hydrateClassMemories(classId)
+    const detail = getClassMemory(classId, sessionId) ? null : await fetchServerMemory(sessionId)
+    setLoading(false)
+    setLoadError(getClassMemory(classId, sessionId)
+      ? ''
+      : detail?.error || list.error || 'This lesson could not be loaded.')
+  }
 
   const memory = getClassMemory(classId, sessionId)
   const trace = getMemoryTraceItems(memory)
@@ -142,6 +168,20 @@ function ClassMemoryPage({ audience = 'student' }) {
     return () => observer.disconnect()
   }, [viewMode, trace.length])
 
+  if (classItem?.serverBacked && !memory && loading) {
+    return (
+      <WorkspaceShell mode="study" label="Class memory">
+        <main role="status" className="app-page-enter ui-container-reading ui-page">
+          <div className="rounded-[16px] border border-line bg-white px-5 py-10 text-center shadow-panel">
+            <NotebookTabs size={25} className="mx-auto text-brand" aria-hidden="true" />
+            <h1 className="mt-3 text-[18px] font-semibold text-ink">Opening your saved lesson…</h1>
+            <p className="mt-2 text-[13px] text-muted">Loading the materials, writing and teaching moments.</p>
+          </div>
+        </main>
+      </WorkspaceShell>
+    )
+  }
+
   if (!classItem || !memory) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
@@ -149,16 +189,24 @@ function ClassMemoryPage({ audience = 'student' }) {
           <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
           <h1 className="mt-3 ui-section-title text-ink">Class memory not available</h1>
           <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
-            {teacherView
+            {loadError || (teacherView
               ? 'This Class Memory may have been removed or is no longer available for this class.'
-              : 'This classroom copy may have been removed or may not belong to one of your learning classes.'}
+              : 'This classroom copy may have been removed or may not belong to one of your learning classes.')}
           </p>
-          <Link
-            to={classItem ? classHomePath : '/app'}
-            className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            Return to class
-          </Link>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {classItem?.serverBacked ? (
+              <button type="button" onClick={retryLoading}
+                className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-ink hover:bg-subtle">
+                <RefreshCw size={15} aria-hidden="true" /> Retry loading
+              </button>
+            ) : null}
+            <Link
+              to={classItem ? memoryIndexPath : '/app'}
+              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+            >
+              {teacherView ? 'All past lessons' : 'Return to class'}
+            </Link>
+          </div>
         </main>
       </WorkspaceShell>
     )
