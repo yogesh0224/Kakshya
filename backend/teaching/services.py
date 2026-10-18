@@ -176,35 +176,14 @@ def end_teaching_session(*, session, user, title=""):
     ensure_session_active(session)
     ended_at = timezone.now()
 
+    # Keep the teacher-authoritative session history complete. The student
+    # projection enforces current resource visibility at the read boundary.
     moments = list(
         session.moments.select_related("resource", "whiteboard").order_by("sequence")
     )
-    moments = [
-        moment
-        for moment in moments
-        if (
-            moment.kind == TeachingMoment.Kind.WHITEBOARD
-            or (
-                moment.resource_id
-                and moment.resource.visibility == Resource.Visibility.CLASS_VISIBLE
-            )
-        )
-    ]
-
     annotations = list(
         session.annotation_documents.select_related("resource", "whiteboard").order_by("updated_at")
     )
-    annotations = [
-        item
-        for item in annotations
-        if (
-            item.target_kind == AnnotationDocument.TargetKind.WHITEBOARD
-            or (
-                item.resource_id
-                and item.resource.visibility == Resource.Visibility.CLASS_VISIBLE
-            )
-        )
-    ]
     whiteboards = list(session.whiteboards.order_by("position"))
 
     snapshot = {
