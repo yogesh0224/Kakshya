@@ -93,6 +93,11 @@ def append_moment(
     next_sequence = (
         session.moments.aggregate(max_sequence=Max("sequence"))["max_sequence"] or 0
     ) + 1
+    target_key = (
+        f"resource:{resource.id}:{resource_position}" if resource is not None
+        else f"whiteboard:{whiteboard.id}"
+    )
+    document = session.annotation_documents.filter(target_key=target_key).first()
     moment = TeachingMoment.objects.create(
         session=session,
         sequence=next_sequence,
@@ -101,6 +106,8 @@ def append_moment(
         resource=resource,
         resource_position=resource_position,
         whiteboard=whiteboard,
+        strokes_snapshot=document.strokes if document is not None else [],
+        background_style_snapshot=whiteboard.background_style if whiteboard else "",
     )
     return moment, True
 
@@ -146,6 +153,20 @@ def upsert_annotation_document(
     document.strokes = strokes
     document.revision = current_revision + 1
     document.save()
+
+    # Each teaching visit owns its last acknowledged state. A later revisit
+    # to the same sheet updates only the NEW moment, not an earlier one.
+    latest = session.moments.order_by("-sequence").first()
+    if latest and (
+        (target_kind == AnnotationDocument.TargetKind.RESOURCE and
+         latest.kind == TeachingMoment.Kind.RESOURCE and
+         latest.resource_id == resource.id and latest.resource_position == resource_position)
+        or
+        (target_kind == AnnotationDocument.TargetKind.WHITEBOARD and
+         latest.kind == TeachingMoment.Kind.WHITEBOARD and latest.whiteboard_id == whiteboard.id)
+    ):
+        latest.strokes_snapshot = strokes
+        latest.save(update_fields=["strokes_snapshot"])
     return document
 
 
@@ -174,6 +195,8 @@ def moment_snapshot(moment):
         "kind": moment.kind,
         "resource": resource,
         "whiteboard": whiteboard,
+        "strokes_snapshot": moment.strokes_snapshot,
+        "background_style_snapshot": moment.background_style_snapshot,
         "created_at": moment.created_at.isoformat(),
     }
 
