@@ -14,6 +14,8 @@ import {
   Keyboard,
   Laptop,
   Loader2,
+  Maximize2,
+  Minimize2,
   Mic,
   MicOff,
   Minus,
@@ -291,6 +293,7 @@ function LiveTopBar({
   canEnd = true,
   materialsOpen = true,
   onToggleMaterials,
+  onFocus,
   onPresent,
   onWhiteboard,
   onShowShortcuts,
@@ -326,14 +329,21 @@ function LiveTopBar({
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
         {classroom ? (
-          <InPersonStageControls
-            materialsOpen={materialsOpen}
-            onToggleMaterials={onToggleMaterials}
-            onPresent={onPresent}
-            onWhiteboard={onWhiteboard}
-            onShowShortcuts={onShowShortcuts}
-            stageMode={stageMode}
-          />
+          <>
+            <InPersonStageControls
+              materialsOpen={materialsOpen}
+              onToggleMaterials={onToggleMaterials}
+              onPresent={onPresent}
+              onWhiteboard={onWhiteboard}
+              onShowShortcuts={onShowShortcuts}
+              stageMode={stageMode}
+            />
+            <button type="button" onClick={onFocus}
+              className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              title="Enter distraction-free presentation focus">
+              <Maximize2 size={15} aria-hidden="true" /> Focus
+            </button>
+          </>
         ) : null}
         {connection ? (
           <span className={'live-status-pop hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium sm:inline-flex ' + connection.shell}>
@@ -517,6 +527,7 @@ function DeskRail({
 function ResourceStage({
   resource,
   page,
+  focusMode = false,
   workspaceOverlay,
   legacyStrokes,
   onDocumentInfo,
@@ -545,6 +556,7 @@ function ResourceStage({
 
   return (
     <PresentationWorkspace
+      focusMode={focusMode}
       viewport={viewport}
       panEnabled={panEnabled}
       onViewportChange={onViewportChange}
@@ -575,11 +587,13 @@ function ImageStage(props) {
   return <ResourceStage {...props} page={1} />
 }
 
-function WhiteboardStage({ name, overlay }) {
+function WhiteboardStage({ name, overlay, focusMode = false }) {
   return (
     <div
-      className="relative mx-auto aspect-[16/9] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)]"
+      className={'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[8px] bg-white shadow-[0_20px_60px_rgba(16,24,40,0.18)] ' +
+        (focusMode ? '' : 'max-w-[900px]')}
       style={{
+        ...(focusMode ? { width: 'min(100%, calc((100dvh - 132px) * 16 / 9))' } : {}),
         backgroundImage:
           'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
         backgroundSize: '24px 24px',
@@ -1439,7 +1453,46 @@ function LiveTeachingPage() {
   const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
   const [imageReading, setImageReading] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [presentationFocus, setPresentationFocus] = useState(false)
+  const focusRootRef = useRef(null)
+  const ownedFullscreenRef = useRef(false)
   const showShortcutHelp = useCallback(() => setShortcutsOpen(true), [])
+
+  function enterPresentationFocus() {
+    if (!classroomTeaching) return
+    setPresentationFocus(true)
+    // Request fullscreen from a user click, with a focused in-app fallback.
+    const root = focusRootRef.current
+    if (root?.requestFullscreen && !document.fullscreenElement) {
+      ownedFullscreenRef.current = true
+      try {
+        Promise.resolve(root.requestFullscreen()).catch(() => {
+          ownedFullscreenRef.current = false
+        })
+      } catch {
+        ownedFullscreenRef.current = false
+      }
+    }
+  }
+
+  function exitPresentationFocus() {
+    setPresentationFocus(false)
+    ownedFullscreenRef.current = false
+    if (document.fullscreenElement === focusRootRef.current) {
+      Promise.resolve(document.exitFullscreen?.()).catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    function syncFullscreenExit() {
+      if (ownedFullscreenRef.current && document.fullscreenElement !== focusRootRef.current) {
+        ownedFullscreenRef.current = false
+        setPresentationFocus(false)
+      }
+    }
+    document.addEventListener('fullscreenchange', syncFullscreenExit)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreenExit)
+  }, [])
   // These callbacks are stable across one-second timer updates so the
   // memoized header controls do not repaint or restart visual transitions.
   const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
@@ -2763,6 +2816,12 @@ function LiveTeachingPage() {
   useEffect(() => {
     if (!classroomTeaching) return undefined
     function handleTeachingKeydown(event) {
+      if (presentationFocus && event.key === 'Escape' &&
+          !shortcutsOpen && !endOpen && !resourceModalOpen) {
+        event.preventDefault()
+        exitPresentationFocus()
+        return
+      }
       if (!shortcutsOpen && (endOpen || resourceModalOpen)) return
       const action = resolveTeachingShortcut(event, {
         helpOpen: shortcutsOpen, mode, imageReading,
@@ -2791,7 +2850,7 @@ function LiveTeachingPage() {
     }
     window.addEventListener('keydown', handleTeachingKeydown)
     return () => window.removeEventListener('keydown', handleTeachingKeydown)
-  }, [classroomTeaching, shortcutsOpen, endOpen, resourceModalOpen,
+  }, [classroomTeaching, presentationFocus, shortcutsOpen, endOpen, resourceModalOpen,
     mode, imageReading, showPresentation, showWhiteboard, toggleMaterials,
     changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
     undoCurrentAnnotation, redoCurrentAnnotation])
