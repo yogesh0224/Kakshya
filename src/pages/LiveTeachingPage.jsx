@@ -184,6 +184,10 @@ function isServerUuid(value) {
   )
 }
 
+// Keep the idle annotation dependency stable across timer renders. A fresh
+// [] on every second used to trigger unnecessary stage PATCH requests.
+const EMPTY_STROKES = Object.freeze([])
+
 function annotationKey(mode, resourceId, page, boardId = 'board-1') {
   if (mode === 'whiteboard') return 'whiteboard:' + boardId
   if (mode === 'screen') return 'screen'
@@ -1505,6 +1509,7 @@ function LiveTeachingPage() {
   const [serverHydrated, setServerHydrated] = useState(!serverBacked)
   const [endError, setEndError] = useState('')
   const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
+  const saveRevisionRef = useRef(0)
   const endingRef = useRef(false)
   // Keep a complete snapshot updated synchronously with each render. A
   // browser page-exit event cannot wait for React's debounced effects.
@@ -1961,7 +1966,7 @@ function LiveTeachingPage() {
 
   const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
   const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
-  const currentStrokes = annotations[currentAnnotationKey] || []
+  const currentStrokes = annotations[currentAnnotationKey] || EMPTY_STROKES
   const currentViewportKey =
     mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
   const currentViewport = normalizePresentationViewport(
@@ -2157,7 +2162,14 @@ function LiveTeachingPage() {
   useEffect(() => {
     if (!serverBacked || !liveSessionId || !serverHydrated) return undefined
 
-    setMemorySaveState('saving')
+    const revision = ++saveRevisionRef.current
+    // Quick autosaves should not make the header flicker. Only show Saving
+    // when the newest edit really takes long enough to be noticeable.
+    const statusTimer = window.setTimeout(() => {
+      if (!endingRef.current && saveRevisionRef.current === revision) {
+        setMemorySaveState((current) => current === 'error' ? current : 'saving')
+      }
+    }, 750)
     const timer = window.setTimeout(async () => {
       if (endingRef.current) return
       const result = await liveWriteQueue.enqueue(() =>
@@ -2181,10 +2193,17 @@ function LiveTeachingPage() {
         viewport: mode === 'resource' ? currentViewport : null,
         }),
       )
-      setMemorySaveState(result.ok ? 'saved' : 'error')
+      window.clearTimeout(statusTimer)
+      if (!result.ok) setMemorySaveState('error')
+      else if (saveRevisionRef.current === revision) {
+        setMemorySaveState((current) => current === 'error' ? current : 'saved')
+      }
     }, 220)
 
-    return () => window.clearTimeout(timer)
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(statusTimer)
+    }
   }, [
     serverBacked,
     liveSessionId,
