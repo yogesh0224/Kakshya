@@ -53,3 +53,30 @@ export function materialStageBounds(aspectRatio, resourceKind = 'slides', stroke
     aspectRatio: STAGE_RATIO * (xMax - xMin) / (yMax - yMin),
   }
 }
+
+
+// A lesson may show the same document several times with different ink.
+// Compute ONE read-only crop for the entire document, including strokes from
+// every captured visit/page. Changing moments or toggling writing must not
+// resize the document. This is derived only from the authorized memory.
+export function lessonMaterialBounds(memory, resourceId, aspectRatio, resourceKind = 'slides') {
+  if (!memory || !resourceId) return null
+  const matches = (item) => String(item?.resourceId || '') === String(resourceId)
+  const ink = []
+  for (const artifact of memory.resourceArtifacts || []) {
+    if (matches(artifact)) ink.push(...(artifact.strokes || []).filter(
+      (stroke) => stroke?.space === 'workspace-v1',
+    ))
+  }
+  for (const entry of memory.teachingTrace || []) {
+    if (entry?.kind === 'resource' && matches(entry)) {
+      ink.push(...(entry.strokes || []).filter(
+        (stroke) => stroke?.space === 'workspace-v1',
+      ))
+    }
+  }
+  // Clean/legacy documents without stage ink are rendered at their native
+  // aspect ratio; the extra classroom stage isn't needed.
+  if (!ink.length) return null
+  return materialStageBounds(aspectRatio, resourceKind, ink)
+}
