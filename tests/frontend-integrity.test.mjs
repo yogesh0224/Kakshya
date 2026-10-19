@@ -2512,3 +2512,39 @@ test('student class overview puts study first, materials immediately below, and 
   assert.match(page, /min-h-\[64px\]/)
   assert.match(page, /className="mt-3 break-words/)
 })
+
+
+test('public homepage describes current in-person teaching product, not deferred hybrid promises', () => {
+  const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.match(page, /Made for in-person teaching/)
+  assert.match(page, /Teach in class\. Keep the lesson\./)
+  assert.match(page, /Present slides, PDFs and whiteboards/)
+  assert.match(page, /Kakshya preserves the teaching sequence/)
+  assert.doesNotMatch(page, /Teach in the room, online, or both/)
+  assert.doesNotMatch(page, /Classroom or online/)
+  assert.doesNotMatch(page, /icon:\s*Video/)
+  assert.match(page, /id="class-memory"/)
+  assert.match(page, /Class Memory preserves teaching moments, not automatic notes or grades/)
+  assert.match(page, /Revisit as a student\. Reuse materials as a teacher/)
+  assert.match(page, /Revisit the order of slides, whiteboard work and teacher writing/)
+  assert.match(page, /getAuthSession\(\)/)
+  assert.match(page, /to=\{teacherHref\}/)
+  assert.match(page, /to=\{studentHref\}/)
+  assert.match(html, /in-person teaching workspace/)
+})
+
+test('landing teaching loop is four real activities with responsive product proof', () => {
+  const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/styles/PublicLandingPage.css', import.meta.url), 'utf8')
+  for (const label of ['Prepare your materials', 'Teach and write', 'Keep Class Memory', 'Revisit or teach again']) {
+    assert.ok(page.includes(label))
+  }
+  assert.match(page, /<LessonMemoryStory \/>/)
+  assert.match(page, /aria-labelledby="landing-memory-title"/)
+  assert.match(css, /\.landing-v6-story-comparison/)
+  assert.match(css, /grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/)
+  assert.match(css, /@media \(max-width: 950px\)/)
+  assert.match(css, /@media \(max-width: 560px\)/)
+  assert.match(page, /prefers-reduced-motion: reduce/)
+})

@@ -13,7 +13,6 @@ import {
   School,
   Sparkles,
   UsersRound,
-  Video,
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -24,30 +23,31 @@ import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
 const features = [
-  { label: 'Classroom or online', icon: School, tone: 'blue' },
-  { label: 'Slides & PDFs', icon: FileText, tone: 'green' },
-  { label: 'Teacher writing', icon: PenLine, tone: 'violet' },
-  { label: 'Class Memory', icon: NotebookTabs, tone: 'orange' },
+  { label: 'In-person teaching', icon: School, tone: 'blue' },
+  { label: 'Slides, PDFs & boards', icon: FileText, tone: 'green' },
+  { label: 'Saved Class Memory', icon: NotebookTabs, tone: 'violet' },
+  { label: 'Reusable lessons', icon: Repeat2, tone: 'orange' },
 ]
 
 const steps = [
-  { number: '1', label: 'Prepare materials', icon: Plus, tone: 'blue' },
-  { number: '2', label: 'Teach your way', icon: Video, tone: 'violet' },
-  { number: '3', label: 'Students continue', icon: BookOpen, tone: 'green' },
+  { number: '1', label: 'Prepare your materials', icon: FileText, tone: 'blue' },
+  { number: '2', label: 'Teach and write', icon: PenLine, tone: 'violet' },
+  { number: '3', label: 'Keep Class Memory', icon: NotebookTabs, tone: 'green' },
+  { number: '4', label: 'Revisit or teach again', icon: Repeat2, tone: 'orange' },
 ]
 
 const teacherItems = [
-  { label: 'Create classes', icon: Plus, tone: 'blue' },
-  { label: 'Reuse resources', icon: Layers3, tone: 'green' },
-  { label: 'Teach your way', icon: Video, tone: 'violet' },
-  { label: 'Keep class memory', icon: NotebookTabs, tone: 'orange' },
+  { label: 'Bring your materials', icon: FileText, tone: 'blue' },
+  { label: 'Present and annotate', icon: PenLine, tone: 'violet' },
+  { label: 'Keep lesson history', icon: NotebookTabs, tone: 'green' },
+  { label: 'Reuse for the next class', icon: Repeat2, tone: 'orange' },
 ]
 
 const studentItems = [
-  { label: 'Join a class', icon: UsersRound, tone: 'blue' },
-  { label: 'Access resources', icon: BookOpen, tone: 'green' },
-  { label: 'Follow class', icon: Video, tone: 'violet' },
-  { label: 'Revisit the lesson', icon: Repeat2, tone: 'orange' },
+  { label: 'Join your class', icon: UsersRound, tone: 'blue' },
+  { label: 'Open shared materials', icon: BookOpen, tone: 'green' },
+  { label: 'Follow teaching moments', icon: NotebookTabs, tone: 'violet' },
+  { label: 'Continue where you left off', icon: Repeat2, tone: 'orange' },
 ]
 
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -298,6 +298,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
 
         <nav className="landing-v6-nav" aria-label="Public navigation">
           <a href="#how-it-works">How it works</a>
+          <a href="#class-memory">Class Memory</a>
           <a href="#teachers">For teachers</a>
           <a href="#students">For students</a>
         </nav>
@@ -331,6 +332,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
       {menuOpen ? (
         <div className="landing-v6-mobile-menu">
           <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+          <a href="#class-memory" onClick={() => setMenuOpen(false)}>Class Memory</a>
           <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
           <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
           <div className="landing-v6-mobile-actions">
@@ -387,12 +389,12 @@ function HeroOrbit({ side }) {
 
       {isLeft ? (
         <>
-          <OrbitCard side="left" className="landing-v6-card-a" icon={School} label="Teaching" tone="blue" />
-          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Materials" tone="green" />
+          <OrbitCard side="left" className="landing-v6-card-a" icon={School} label="In class" tone="blue" />
+          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Slides & PDFs" tone="green" />
         </>
       ) : (
         <>
-          <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" />
+          <OrbitCard side="right" className="landing-v6-card-a" icon={PenLine} label="Handwriting" tone="violet" />
           <OrbitCard side="right" className="landing-v6-card-b" icon={NotebookTabs} label="Class Memory" tone="orange" />
         </>
       )}
@@ -462,6 +464,69 @@ function ActionGrid({ items }) {
   )
 }
 
+
+function LessonMemoryStory() {
+  return (
+    <section
+      id="class-memory"
+      data-motion-section
+      className="landing-v6-story scroll-mt-20"
+      aria-labelledby="landing-memory-title"
+    >
+      <div className="landing-v6-shell landing-v6-story-inner">
+        <div className="landing-v6-story-intro" data-motion-hidden data-motion-item data-motion-kind="heading">
+          <p className="landing-v6-kicker">Why Class Memory matters</p>
+          <h2 id="landing-memory-title">Keep what happened in the room.</h2>
+          <p>
+            Sharing a file is useful. Remembering the explanations, writing and
+            whiteboard moments around that file is what makes the next study
+            session easier.
+          </p>
+        </div>
+
+        <div className="landing-v6-story-comparison">
+          <div className="landing-v6-story-board" data-motion-hidden data-motion-item data-motion-kind="left">
+            <div className="landing-v6-story-board-heading">
+              <span className="landing-v6-story-board-dot" aria-hidden="true" />
+              <span>During class</span>
+              <span className="landing-v6-story-board-type">Teaching canvas</span>
+            </div>
+            <div className="landing-v6-story-board-body" aria-label="Illustration of a teacher explaining a concept on the board">
+              <p>Explain the idea.</p>
+              <strong>Draw the connection.</strong>
+              <svg viewBox="0 0 300 84" fill="none" aria-hidden="true" focusable="false">
+                <path d="M12 58C62 20 84 79 128 42S207 12 285 38" stroke="#9AD8FF" strokeWidth="6" strokeLinecap="round" />
+                <path d="M258 19L285 38L255 53" stroke="#9AD8FF" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Write directly as you teach.</span>
+            </div>
+          </div>
+
+          <div className="landing-v6-story-memory" data-motion-hidden data-motion-item data-motion-kind="right">
+            <div className="landing-v6-story-memory-heading">
+              <NotebookTabs size={20} strokeWidth={1.8} aria-hidden="true" />
+              <div>
+                <p>After class</p>
+                <h3>Class Memory</h3>
+              </div>
+            </div>
+            <ol className="landing-v6-story-timeline">
+              <li><span className="landing-v6-story-number">01</span><div><strong>Slide and explanation</strong><p>The material with teacher writing</p></div></li>
+              <li><span className="landing-v6-story-number">02</span><div><strong>Whiteboard moment</strong><p>What was worked through in class</p></div></li>
+              <li><span className="landing-v6-story-number">03</span><div><strong>Next part of the lesson</strong><p>Saved in the order it was taught</p></div></li>
+            </ol>
+            <p className="landing-v6-story-memory-footer">
+              <Repeat2 size={16} strokeWidth={2} aria-hidden="true" />
+              Revisit as a student. Reuse materials as a teacher.
+            </p>
+          </div>
+        </div>
+        <p className="landing-v6-story-caption">Illustrative workflow · Class Memory preserves teaching moments, not automatic notes or grades.</p>
+      </div>
+    </section>
+  )
+}
+
 function PublicLandingPage() {
   const heroRef = useRef(null)
   usePremiumLandingMotion(heroRef)
@@ -485,15 +550,15 @@ function PublicLandingPage() {
             <HeroOrbit side="right" />
 
             <div className="landing-v6-hero-copy">
-              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Teach · Connect · Continue</p>
+              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Made for in-person teaching</p>
 
-              <h1 aria-label="A calmer way to teach.">
+              <h1 aria-label="Teach in class. Keep the lesson.">
                 <span className="landing-v6-title-mask">
-                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">A calmer way</span>
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">Teach in class.</span>
                 </span>
                 <span className="landing-v6-title-mask">
                   <span data-motion-hidden data-hero-line className="landing-v6-title-line">
-                    to <span className="landing-v6-title-accent">teach.</span>
+                    Keep the <span className="landing-v6-title-accent">lesson.</span>
                   </span>
                 </span>
               </h1>
@@ -506,12 +571,14 @@ function PublicLandingPage() {
               />
 
               <p data-motion-hidden data-hero-note className="landing-v6-hero-note">
-                Teach in the room, online, or both. Kakshya keeps the lesson connected to the student notebook.
+                Present slides, PDFs and whiteboards, then write as you explain.
+                Kakshya preserves the teaching sequence so students can revisit it
+                and teachers can reuse materials next time.
               </p>
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
                 <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
-                  {signedIn && creationAvailable ? 'Create a class' : 'Teach on Kakshya'}
+                  {signedIn && creationAvailable ? 'Create a class' : signedIn ? 'Request teaching access' : 'Explore teaching'}
                   <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
                 </Link>
 
@@ -549,8 +616,8 @@ function PublicLandingPage() {
               className="landing-v6-section-heading"
             >
               <p className="landing-v6-kicker">How Kakshya works</p>
-              <h2>Prepare. Teach. Continue.</h2>
-              <p>One simple rhythm for every class.</p>
+              <h2>A lesson doesn't end when class does.</h2>
+              <p>From today's explanation to tomorrow's revision, everything stays connected.</p>
             </div>
 
             <div className="landing-v6-steps">
@@ -560,6 +627,8 @@ function PublicLandingPage() {
             </div>
           </div>
         </section>
+
+        <LessonMemoryStory />
 
         <section
           data-motion-section
@@ -574,10 +643,13 @@ function PublicLandingPage() {
               className="landing-v6-role-card landing-v6-role-teacher scroll-mt-20"
             >
               <p className="landing-v6-kicker">For teachers</p>
-              <h2>Prepare. Teach. Preserve.</h2>
+              <h2>Teach naturally. Reuse easily.</h2>
+              <p className="landing-v6-role-description">
+                Present and write in the room. Come back to what you taught and prepare the next class with materials you already have.
+              </p>
               <ActionGrid items={teacherItems} />
               <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
-                {signedIn && creationAvailable ? 'Create a class' : 'Teach on Kakshya'}
+                {signedIn && creationAvailable ? 'Create a class' : signedIn ? 'Request teaching access' : 'Explore teaching'}
                 <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
@@ -591,7 +663,10 @@ function PublicLandingPage() {
               className="landing-v6-role-card landing-v6-role-student scroll-mt-20"
             >
               <p className="landing-v6-kicker landing-v6-kicker-green">For students</p>
-              <h2>Join. Follow. Revisit.</h2>
+              <h2>Review the lesson, not just the file.</h2>
+              <p className="landing-v6-role-description">
+                Revisit the order of slides, whiteboard work and teacher writing, then pick up where you stopped.
+              </p>
               <ActionGrid items={studentItems} />
               <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
                 {hasLearningClasses ? 'Open your classes' : 'Join a class'}
@@ -640,7 +715,7 @@ function PublicLandingPage() {
         <div className="landing-v6-shell landing-v6-footer-inner">
           <div>
             <BrandMark />
-            <p>Teaching and learning, kept connected.</p>
+            <p>A teaching workspace that remembers every class.</p>
           </div>
 
           <nav aria-label="Footer navigation">
