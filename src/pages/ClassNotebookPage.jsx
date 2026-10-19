@@ -158,6 +158,7 @@ function ClassNotebookPage({ audience = 'student' }) {
       ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedQuery)))
     : memories
 
+  const totalClassDays = new Set(memories.map((memory) => dateKey(memory.endedAt))).size
   const grouped = visibleMemories.reduce((groups, memory) => {
     const key = dateKey(memory.endedAt)
     const current = groups.find((group) => group.key === key)
@@ -206,7 +207,7 @@ function ClassNotebookPage({ audience = 'student' }) {
 
           {memories.length ? (
             <p className="mt-2.5 ui-meta font-medium text-[#526077]">
-              {grouped.length} class {grouped.length === 1 ? 'day' : 'days'}
+              {totalClassDays} class {totalClassDays === 1 ? 'day' : 'days'}
               <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
               {memories.length} {memories.length === 1 ? 'memory' : 'memories'}
               <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
