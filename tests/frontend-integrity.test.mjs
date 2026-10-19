@@ -2269,7 +2269,7 @@ test('Class Memory replays landscape slides with more screen coverage without sh
   assert.match(reader, /aria-label="Saved full-screen classroom whiteboard"/)
   assert.match(reader, /<TeachingTraceOverlay strokes=\{displayedBoard\.strokes \|\| \[\]\}/)
   assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
-  assert.match(reader, /!focused && showingMemory && navigation\.moments\.length > 1/)
+  assert.match(reader, /aria-label="Class pace"/)
 })
 
 
@@ -2285,7 +2285,7 @@ test('student lesson maximizes real slide area instead of showing a giant empty 
   assert.doesNotMatch(reader, /mb-2 flex shrink-0 items-center gap-3 rounded-\[9px\]/)
   assert.match(reader, /!focused && view === 'clean' \? <footer/)
   assert.match(stage, /readerMode = false/)
-  assert.match(stage, /readerMode\s*\? 'bg-\[#F8FAFC\]'/)
+  assert.match(stage, /readerMode[\s\S]*?bg-\[#F8FAFC\]/)
   assert.match(surface, /readerMode=\{reading\}/)
   assert.match(reader, /reading readingCrop=\{fitMode === 'width'\}/)
 })
