@@ -47,9 +47,11 @@ annotations, timer, teaching traces and memory records.
    2 and 3 together without destabilizing vision 1.
 2. Next, enhance teaching canvas transitions and teacher-only projection
    workspace, with real device testing.
-3. Next, refine searchable/marked memory moments and opt-in starting positions.
+3. Next, validate whether teachers can quickly find prior teaching moments and refine opt-in starting positions. Do not add bookmark/search UI to V1 without clear teacher evidence.
 4. Later, reusable lesson outlines across batches, with clear ownership
    permissions and privacy boundaries.
+
+Teacher bookmarks/search are explicitly deferred (draft PR #93 was closed unmerged). Prioritize reliable teaching, accurate memories, useful lesson reuse, and repeat teacher adoption.
 
 Ship in reviewable draft PRs; require frontend/backend CI and actual teacher
 browser smoke tests before merging. Keep the in-progress materials management

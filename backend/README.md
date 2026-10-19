@@ -10,11 +10,13 @@ A teaching session is mutable while it is active. Ending the session commits an 
 
 ## Local setup
 
-Start PostgreSQL:
+Install and start PostgreSQL **on your computer**, without Docker, using
+[the local PostgreSQL tutorial](../docs/development/LOCAL_POSTGRESQL.md).
+Create the `kakshya` database and login role there before running migrations.
 
-```bash
-docker compose up -d db
-```
+Copy `backend/.env.example` to `backend/.env` and set the actual PostgreSQL
+password. Django loads this file through `python-dotenv` (installed by
+`backend/requirements.txt`). Local development uses PostgreSQL by default.
 
 Create a virtual environment and install dependencies:
 
@@ -24,7 +26,7 @@ source backend/.venv/bin/activate
 pip install -r backend/requirements.txt
 ```
 
-Export the values from `backend/.env.example` or set equivalent environment variables, then run:
+With `backend/.env` configured, run:
 
 ```bash
 python backend/manage.py migrate

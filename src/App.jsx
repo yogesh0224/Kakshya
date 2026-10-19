@@ -1,40 +1,40 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 import WorkspaceHome from './pages/WorkspaceHome'
-import SharedMaterialsPage from './pages/SharedMaterialsPage'
-import TeachingAccessPage from './pages/TeachingAccessPage'
+const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
+const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
 import UnifiedClassesPage from './pages/UnifiedClassesPage'
-import CreateClassPage from './pages/CreateClassPage'
-import ClassOverviewPage from './pages/ClassOverviewPage'
-import ClassResourcesPage from './pages/ClassResourcesPage'
-import ClassStudentsPage from './pages/ClassStudentsPage'
-import LibraryPage from './pages/LibraryPage'
-import LivePreflightPage from './pages/LivePreflightPage'
-import LiveTeachingPage from './pages/LiveTeachingPage'
-import SessionSummaryPage from './pages/SessionSummaryPage'
-import StudentClassesPage from './pages/StudentClassesPage'
-import StudentClassPage from './pages/StudentClassPage'
-import StudentLiveJoinPage from './pages/StudentLiveJoinPage'
-import StudentLiveStagePage from './pages/StudentLiveStagePage'
-import StudentClassResourcesPage from './pages/StudentClassResourcesPage'
-import ClassMemoryPage from './pages/ClassMemoryPage'
-import ClassNotebookPage from './pages/ClassNotebookPage'
-import StudentResourcePage from './pages/StudentResourcePage'
-import NotificationsPage from './pages/NotificationsPage'
-import SettingsPage from './pages/SettingsPage'
-import JoinClassPage from './pages/JoinClassPage'
-import NotFoundPage from './pages/NotFoundPage'
-import AdminOverviewPage from './pages/AdminOverviewPage'
-import AdminUsersPage from './pages/AdminUsersPage'
-import AdminClassesPage from './pages/AdminClassesPage'
-import AdminTeachingRequestsPage from './pages/AdminTeachingRequestsPage'
-import AdminSupportCasesPage from './pages/AdminSupportCasesPage'
-import AdminAuditPage from './pages/AdminAuditPage'
-import AdminAccountCreatePage from './pages/AdminAccountCreatePage'
-import AdminUserManagePage from './pages/AdminUserManagePage'
-import AdminSubscriptionsPage from './pages/AdminSubscriptionsPage'
-import SupportPage from './pages/SupportPage'
+const CreateClassPage = lazy(() => import('./pages/CreateClassPage'))
+const ClassOverviewPage = lazy(() => import('./pages/ClassOverviewPage'))
+const ClassResourcesPage = lazy(() => import('./pages/ClassResourcesPage'))
+const ClassStudentsPage = lazy(() => import('./pages/ClassStudentsPage'))
+const LibraryPage = lazy(() => import('./pages/LibraryPage'))
+const LivePreflightPage = lazy(() => import('./pages/LivePreflightPage'))
+const LiveTeachingPage = lazy(() => import('./pages/LiveTeachingPage'))
+const SessionSummaryPage = lazy(() => import('./pages/SessionSummaryPage'))
+const StudentClassesPage = lazy(() => import('./pages/StudentClassesPage'))
+const StudentClassPage = lazy(() => import('./pages/StudentClassPage'))
+const StudentLiveJoinPage = lazy(() => import('./pages/StudentLiveJoinPage'))
+const StudentLiveStagePage = lazy(() => import('./pages/StudentLiveStagePage'))
+const StudentClassResourcesPage = lazy(() => import('./pages/StudentClassResourcesPage'))
+const ClassMemoryPage = lazy(() => import('./pages/ClassMemoryPage'))
+const ClassNotebookPage = lazy(() => import('./pages/ClassNotebookPage'))
+const StudentResourcePage = lazy(() => import('./pages/StudentResourcePage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const JoinClassPage = lazy(() => import('./pages/JoinClassPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
+const AdminOverviewPage = lazy(() => import('./pages/AdminOverviewPage'))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'))
+const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage'))
+const AdminTeachingRequestsPage = lazy(() => import('./pages/AdminTeachingRequestsPage'))
+const AdminSupportCasesPage = lazy(() => import('./pages/AdminSupportCasesPage'))
+const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'))
+const AdminAccountCreatePage = lazy(() => import('./pages/AdminAccountCreatePage'))
+const AdminUserManagePage = lazy(() => import('./pages/AdminUserManagePage'))
+const AdminSubscriptionsPage = lazy(() => import('./pages/AdminSubscriptionsPage'))
+const SupportPage = lazy(() => import('./pages/SupportPage'))
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -43,7 +43,7 @@ import {
   ResetPasswordPage,
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
-import { hydrateAuthentication } from './lib/authenticateApi'
+import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { hydrateClassrooms } from './lib/classroomsApi'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
@@ -150,6 +150,28 @@ function RequireStudentClassAccess({ children }) {
   return children
 }
 
+function LoadingWorkspace() {
+  return (
+    <div className="min-h-screen bg-[#F8FAFD] px-5 py-7 text-[#344054]" role="status" aria-label="Loading Kakshya">
+      <div className="mx-auto max-w-5xl">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-[#2563EB]/15" aria-hidden="true" />
+          <span className="text-lg font-bold tracking-tight">Kakshya</span>
+        </div>
+        <div className="mt-10 animate-pulse space-y-5" aria-hidden="true">
+          <div className="h-8 w-60 max-w-full rounded-lg bg-[#E2E8F0]" />
+          <div className="h-4 w-96 max-w-full rounded-lg bg-[#E2E8F0]" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="h-40 rounded-xl bg-[#E2E8F0]" />
+            <div className="h-40 rounded-xl bg-[#E2E8F0]" />
+          </div>
+        </div>
+        <p className="mt-5 text-sm text-[#667085]">Loading your classroom workspace…</p>
+      </div>
+    </div>
+  )
+}
+
 function AppRoutes() {
   return (
     <BrowserRouter
@@ -159,7 +181,8 @@ function AppRoutes() {
       }}
     >
       <ScrollToTop />
-      <Routes>
+      <Suspense fallback={<LoadingWorkspace />}>
+        <Routes>
         <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
         <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
@@ -226,7 +249,8 @@ function AppRoutes() {
         <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
 
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
@@ -236,8 +260,16 @@ function App() {
 
   useEffect(() => {
     let active = true
+    // On a refresh, the existing Django cookie permits a class-list request
+    // in parallel with /auth/me/. Apply it only after auth has verified identity.
+    // Avoid an unhandled rejection if the classes request fails first.
+    const cachedIdentity = getAuthSession()
+    const classesRequest = cachedIdentity?.authSource === 'django'
+      ? requestKakshya('/api/classes/').catch(() => null)
+      : null
+
     hydrateAuthentication()
-      .then((result) => (result.authenticated ? hydrateClassrooms() : null))
+      .then((result) => (result.authenticated ? hydrateClassrooms(classesRequest) : null))
       .finally(() => {
         if (active) setAuthReady(true)
       })
@@ -247,7 +279,7 @@ function App() {
   }, [])
 
   if (!authReady) {
-    return <div className="min-h-screen bg-[#F8FAFD]" aria-label="Loading Kakshya" />
+    return <LoadingWorkspace />
   }
 
   return <AppRoutes />

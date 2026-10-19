@@ -71,14 +71,14 @@ export function normalizeServerClass(payload) {
   }
 }
 
-export async function hydrateClassrooms() {
+export async function hydrateClassrooms(prefetchedRequest = null) {
   const session = getAuthSession()
   if (!session?.userId || session.authSource !== 'django') {
     return { ok: true, classes: [] }
   }
 
   try {
-    const { response, payload } = await requestKakshya('/api/classes/')
+    const { response, payload } = await (prefetchedRequest || requestKakshya('/api/classes/'))
     if (!response.ok || !Array.isArray(payload)) {
       replaceServerClasses([])
       replaceServerMembershipsForUser({
