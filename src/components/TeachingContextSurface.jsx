@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { PresentationWorkspace, presentationContentWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import { canCropSavedPresentationInk } from '../lib/studyViewerSizing'
+import { materialStageBounds } from '../lib/materialStageBounds'
 
 function isServerResourceId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -237,6 +238,7 @@ export function TeachingContextSurface({
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
   const [workspaceAspectRatio, setWorkspaceAspectRatio] = useState(null)
+  useEffect(() => { setWorkspaceAspectRatio(null) }, [snapshot.resourceId])
   const workspaceStrokes = annotationStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
   const contentStrokes = annotationStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
@@ -250,7 +252,10 @@ export function TeachingContextSurface({
           resourceKind={snapshot.resourceKind}
           page={snapshot.page}
           onDocumentInfo={(info) => {
-            if (Number(info?.aspectRatio) > 0) setWorkspaceAspectRatio(Number(info.aspectRatio))
+            if (Number(info?.aspectRatio) > 0) {
+              const ratio = Number(info.aspectRatio)
+              setWorkspaceAspectRatio((previous) => previous === ratio ? previous : ratio)
+            }
             onDocumentInfo?.(info)
           }}
         />
@@ -279,16 +284,13 @@ export function TeachingContextSurface({
     snapshot.resourceKind,
   )
 
-  // The teacher's 16:9 stage leaves the actual slide at ~80% of the frame.
-  // In student reading mode only, crop that empty ring *by scaling the entire
-  // stage*, including its annotation overlay. Never crop edge handwriting.
-  // Portrait documents and non-slide assets retain the full original stage.
-  const landscapeSlide = ['slides', 'pptx'].includes(snapshot.resourceKind)
-    && (!workspaceAspectRatio || workspaceAspectRatio >= 1.55)
-  const immersiveScale = reading && landscapeSlide ? 1.2 : 1
-  const safeReaderScale = immersiveScale > 1
-    && canCropSavedPresentationInk(workspaceStrokes, immersiveScale)
-      ? immersiveScale : 1
+  // Student-only reader bounds use the original material geometry and all
+  // stage ink. The same bounds determine the outer reader's Page fit.
+  const readerBounds = reading ? materialStageBounds(
+    workspaceAspectRatio,
+    snapshot.resourceKind,
+    workspaceStrokes,
+  ) : null
 
   return (
     <PresentationWorkspace
@@ -300,7 +302,7 @@ export function TeachingContextSurface({
       }
       contentWidth={workspaceContentWidth}
       readerCrop={reading && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
-      readerScale={safeReaderScale > 1 ? safeReaderScale : null}
+      readerBounds={readerBounds}
       readerMode={reading}
       ariaLabel="Saved presentation workspace"
     >
