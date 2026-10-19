@@ -2463,3 +2463,16 @@ test('student study experience offers a consistent last-position return path', (
   assert.match(notebook, /resumeMemoryPath\(classId, featuredMemory, savedPosition\)/)
   assert.match(notebook, /teacherView \? 'Review this lesson'/)
 })
+
+
+test('student notebook search is clear and never filters teacher lesson history', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(notebook, /const normalizedQuery = !teacherView \? lessonQuery\.trim\(\)\.toLocaleLowerCase\(\) : ''/)
+  assert.match(notebook, /getReadableMemoryTitle\(memory, classItem\?\.subject\)/)
+  assert.match(notebook, /dateLabel\(memory\.endedAt\)/)
+  assert.match(notebook, /const grouped = visibleMemories\.reduce/)
+  assert.match(notebook, /id="student-lesson-search"/)
+  assert.match(notebook, /placeholder="Search lesson titles or class dates"/)
+  assert.match(notebook, /No lessons found/)
+  assert.match(notebook, /setLessonQuery\(''\)/)
+})
