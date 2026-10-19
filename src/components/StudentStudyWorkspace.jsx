@@ -1,0 +1,458 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  ExternalLink,
+  FileText,
+  Highlighter,
+  Maximize2,
+  Menu,
+  Minimize2,
+  Minus,
+  NotebookTabs,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  Presentation,
+  Trash2,
+  WifiOff,
+} from 'lucide-react'
+import { Link } from 'react-router-dom'
+import WorkspaceShell from './WorkspaceShell'
+import { MemoryWhiteboard } from './ClassMemoryCanvas'
+import { TeachingContextSurface } from './TeachingContextSurface'
+import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
+
+function NavItem({ active, icon: Icon, title, detail, onSelect }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={active ? 'location' : undefined}
+      className={
+        'focus-ring flex w-full items-start gap-2.5 rounded-[8px] px-3 py-2 text-left transition-colors ' +
+        (active ? 'bg-brand-soft text-brand' : 'text-[#42516A] hover:bg-[#F0F4FA]')
+      }
+    >
+      <Icon size={15} strokeWidth={1.8} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[12.5px] font-semibold">{title}</span>
+        {detail ? (
+          <span className={'mt-0.5 block truncate text-[11px] ' + (active ? 'text-brand/80' : 'text-muted')}>
+            {detail}
+          </span>
+        ) : null}
+      </span>
+    </button>
+  )
+}
+
+function dateLabel(value) {
+  if (!value) return 'Recent class'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Recent class' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
+export default function StudentStudyWorkspace({
+  resource,
+  cleanAllowed,
+  canOpenClean,
+  downloadable,
+  fileUrl,
+  cached,
+  online,
+  message,
+  view,
+  memoryVersions,
+  selectedVersion,
+  memoryPages,
+  navigation,
+  studyTarget,
+  selectedPage,
+  onNavigate,
+  onClean,
+  onSelectMemory,
+  onClass,
+  onDocumentPageCount,
+  onDownload,
+  onRemoveDownload,
+}) {
+  const [focused, setFocused] = useState(false)
+  const [navOpen, setNavOpen] = useState(false)
+  const [navCollapsed, setNavCollapsed] = useState(false)
+  const [showMarks, setShowMarks] = useState(true)
+  const [zoom, setZoom] = useState(100)
+
+  const showingMemory = view === 'class' && Boolean(selectedVersion)
+  const selectedMoment = showingMemory
+    ? navigation.moments.find((item) => item.key === studyTarget)
+    : null
+  const boardId = showingMemory && studyTarget.startsWith('board:')
+    ? studyTarget.slice(6)
+    : selectedMoment?.entry.kind === 'whiteboard' ? String(selectedMoment.entry.boardId) : ''
+  const lastBoardMoment = boardId
+    ? [...navigation.moments].reverse().find(
+        (item) => item.entry.kind === 'whiteboard' && String(item.entry.boardId) === boardId,
+      )
+    : null
+  const savedBoard = boardId
+    ? (selectedVersion?.session.whiteboards || []).find((item) => String(item.id) === boardId)
+    : null
+  const displayedBoard = boardId ? {
+    ...(savedBoard || { id: boardId }),
+    name: selectedMoment?.entry.boardName || savedBoard?.name || 'Whiteboard',
+    backgroundStyle: selectedMoment?.entry.backgroundStyle ||
+      lastBoardMoment?.entry.backgroundStyle || savedBoard?.backgroundStyle,
+    strokes: showMarks
+      ? (selectedMoment?.entry.strokes || lastBoardMoment?.entry.strokes || savedBoard?.strokes || [])
+      : [],
+  } : null
+
+  const resourceArtifact = selectedMoment?.entry.kind === 'resource'
+    ? findStudyMomentArtifact(selectedVersion?.session, selectedMoment.entry)
+    : memoryPages.find((artifact) => Number(artifact.page || 1) === selectedPage) || memoryPages[0] || null
+  const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact
+    ? (showMarks ? resourceArtifact : { ...resourceArtifact, strokes: [] })
+    : null
+  const displayPage = selectedMoment?.entry.kind === 'resource'
+    ? Number(selectedMoment.entry.page || 1)
+    : Number(resourceArtifact?.page || selectedPage || 1)
+  const displayKind = selectedMoment?.entry.resourceKind || resource.type
+  const viewerName = displayedBoard?.name || selectedMoment?.entry.resourceName || resource.name
+  const positionLabel = displayedBoard ? 'Whiteboard'
+    : displayKind === 'slides' ? 'Slide ' + displayPage
+      : displayKind === 'image' ? 'Image' : 'Page ' + displayPage
+
+  const sequence = studyNavigationSequence(studyTarget, navigation)
+  const activeIndex = sequence.findIndex((item) => item.key === studyTarget)
+  const previous = activeIndex > 0 ? sequence[activeIndex - 1] : null
+  const next = activeIndex >= 0 && activeIndex < sequence.length - 1 ? sequence[activeIndex + 1] : null
+
+  function navigate(key) {
+    onNavigate(key)
+    setNavOpen(false)
+  }
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        setFocused(false)
+        setNavOpen(false)
+        return
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (event.target?.closest?.('input, textarea, select, button, [contenteditable="true"]')) return
+      if (event.key === 'ArrowLeft' && previous) {
+        event.preventDefault()
+        onNavigate(previous.key)
+      }
+      if (event.key === 'ArrowRight' && next) {
+        event.preventDefault()
+        onNavigate(next.key)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [previous?.key, next?.key, onNavigate])
+
+  const externalUrl = resource.type === 'link'
+    ? (resource.sourceUrl || resource.detail || '') : ''
+
+  return (
+    <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar={focused}>
+      <main className="app-page-enter flex min-h-[calc(100vh-72px)] flex-col bg-[#F7F9FC]">
+        <header className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2.5 sm:px-5">
+          {!focused ? (
+            <Link to={'/student/classes/' + resource.classId + '/resources'}
+              className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-[#526077] hover:bg-subtle"
+              aria-label="Back to class materials">
+              <ArrowLeft size={16} aria-hidden="true" />
+              <span className="hidden sm:inline">Materials</span>
+            </Link>
+          ) : null}
+          {!focused ? <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" /> : null}
+
+          <div className="min-w-0 flex-[1_1_220px]">
+            <h1 className="truncate text-[14px] font-semibold tracking-tight text-ink" title={resource.name}>{resource.name}</h1>
+            <p className="truncate text-[11px] text-muted">
+              {resource.classTitle || 'Class'} · {resource.type === 'slides' ? 'PPTX' : resource.type === 'pdf' ? 'PDF' : resource.type === 'image' ? 'Image' : 'Reference'} · {resource.teacher}
+            </p>
+          </div>
+
+          {memoryVersions.length ? (
+            <div className="inline-flex shrink-0 items-center rounded-[8px] bg-[#EEF2F6] p-0.5"
+              role="group" aria-label="Resource version">
+              <button type="button" disabled={!cleanAllowed} onClick={onClean} aria-pressed={view === 'clean'}
+                className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[12px] font-semibold disabled:opacity-40 ' +
+                  (view === 'clean' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink')}>
+                Clean
+              </button>
+              <button type="button" onClick={onClass} aria-pressed={view === 'class'}
+                className={'focus-ring rounded-[6px] px-2.5 py-1.5 text-[12px] font-semibold ' +
+                  (view === 'class' ? 'bg-white text-brand shadow-sm' : 'text-muted hover:text-ink')}>
+                From class
+              </button>
+            </div>
+          ) : null}
+
+          {showingMemory && memoryVersions.length > 1 ? (
+            <select aria-label="Class day" value={selectedVersion.session.id}
+              onChange={(event) => onSelectMemory(event.target.value)}
+              className="focus-ring h-9 min-w-0 max-w-[195px] rounded-[8px] border border-line bg-white px-2 text-[12px] text-[#42516A]">
+              {memoryVersions.map(({ session }) => (
+                <option key={session.id} value={session.id}>{dateLabel(session.endedAt)}</option>
+              ))}
+            </select>
+          ) : null}
+          {showingMemory && memoryVersions.length === 1 ? (
+            <span className="hidden text-[11px] font-medium text-muted sm:inline">{dateLabel(selectedVersion.session.endedAt)}</span>
+          ) : null}
+
+          <button type="button" onClick={() => setFocused((value) => !value)}
+            className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
+            aria-label={focused ? 'Exit focused study view' : 'Enter focused study view'}>
+            {focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            <span className="hidden sm:inline">{focused ? 'Exit focus' : 'Focus'}</span>
+          </button>
+        </header>
+
+        <div className={'relative min-h-0 flex-1 ' +
+          (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[244px_minmax(0,1fr)]' : '')}>
+          {!focused ? (
+            <>
+              {navOpen ? (
+                <button type="button" onClick={() => setNavOpen(false)}
+                  aria-label="Close study navigation"
+                  className="fixed inset-0 z-40 bg-[#101828]/40 lg:hidden" />
+              ) : null}
+
+              <aside aria-label="Study navigation"
+                className={'z-50 border-r border-[#E4EAF2] bg-white ' +
+                  (navOpen ? 'fixed inset-y-0 left-0 w-[280px] max-w-[86vw] overflow-y-auto shadow-2xl ' : 'hidden ') +
+                  (!navCollapsed ? 'lg:sticky lg:top-0 lg:block lg:h-[calc(100vh-72px)] lg:overflow-y-auto' : '')}>
+                <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                  <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Study navigation</span>
+                  <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
+                    className="focus-ring hidden rounded-[7px] p-1 text-muted hover:bg-subtle lg:block"
+                    aria-label="Collapse study navigation"><PanelLeftClose size={17} /></button>
+                  <button type="button" onClick={() => setNavOpen(false)}
+                    className="focus-ring rounded-[7px] p-1 text-muted hover:bg-subtle lg:hidden"
+                    aria-label="Close study navigation"><PanelLeftClose size={17} /></button>
+                </div>
+
+                <nav className="space-y-5 px-2.5 py-4">
+                  <section aria-label={showingMemory ? 'Pages used in class' : 'Material pages'}>
+                    <div className="mb-2 flex items-center justify-between px-2.5">
+                      <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">
+                        {resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : 'Pages'}
+                      </h2>
+                      <span className="text-[11px] text-muted">{navigation.pages.length}</span>
+                    </div>
+                    <div className="space-y-0.5">
+                      {navigation.pages.map((item) => (
+                        <NavItem key={item.key} active={studyTarget === item.key}
+                          icon={resource.type === 'slides' ? Presentation : FileText}
+                          title={resource.type === 'slides' ? 'Slide ' + item.page : resource.type === 'image' ? 'Image' : 'Page ' + item.page}
+                          detail={showingMemory ? (item.annotated ? 'Teacher writing' : 'Shown in class') : ''}
+                          onSelect={() => navigate(item.key)} />
+                      ))}
+                    </div>
+                    {showingMemory ? (
+                      <p className="px-2.5 pt-2 text-[11px] leading-4 text-muted">
+                        Pages shown in this lesson. Switch to Clean for the original material.
+                      </p>
+                    ) : null}
+                  </section>
+
+                  {showingMemory && navigation.boards.length ? (
+                    <section aria-label="Whiteboards">
+                      <div className="mb-2 flex items-center justify-between px-2.5">
+                        <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">Whiteboards</h2>
+                        <span className="text-[11px] text-muted">{navigation.boards.length}</span>
+                      </div>
+                      <div className="space-y-0.5">
+                        {navigation.boards.map((item) => (
+                          <NavItem key={item.key} active={studyTarget === item.key}
+                            icon={NotebookTabs} title={item.label} detail="Saved board work"
+                            onSelect={() => navigate(item.key)} />
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
+
+                  {showingMemory && navigation.moments.length ? (
+                    <section aria-label="Lesson flow">
+                      <div className="mb-2 flex items-center justify-between px-2.5">
+                        <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">Lesson flow</h2>
+                        <span className="text-[11px] text-muted">{navigation.moments.length}</span>
+                      </div>
+                      <div className="space-y-0.5">
+                        {navigation.moments.map((item) => (
+                          <NavItem key={item.key} active={studyTarget === item.key}
+                            icon={item.entry.kind === 'whiteboard' ? NotebookTabs : Highlighter}
+                            title={(item.time ? item.time + ' · ' : '') + item.label}
+                            detail={item.context}
+                            onSelect={() => navigate(item.key)} />
+                        ))}
+                      </div>
+                    </section>
+                  ) : null}
+                </nav>
+              </aside>
+            </>
+          ) : null}
+
+          <section className="min-w-0 px-2 pb-7 pt-3 sm:px-5" aria-label="Study viewer">
+            <div className="mx-auto w-full max-w-[1460px]">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-white px-3 py-2.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  {!focused ? (
+                    <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(window.innerWidth < 1024)}}
+                      aria-label="Open study navigation"
+                      className={'focus-ring rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed ? 'lg:hidden' : '')}>
+                      {navCollapsed ? <PanelLeftOpen size={18} /> : <Menu size={18} />}
+                    </button>
+                  ) : null}
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-semibold text-ink">{viewerName}</p>
+                    <p className="text-[11px] text-muted">
+                      {positionLabel}{selectedMoment?.time ? ' · ' + selectedMoment.time + ' into class' : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  {showingMemory ? (
+                    <button type="button" onClick={() => setShowMarks((value) => !value)}
+                      aria-pressed={showMarks}
+                      className={'focus-ring h-8 rounded-[7px] border px-2.5 text-[11.5px] font-semibold ' +
+                        (showMarks ? 'border-brand/20 bg-brand-soft text-brand' : 'border-line text-muted hover:bg-subtle')}>
+                      {showMarks ? 'Hide writing' : 'Show writing'}
+                    </button>
+                  ) : null}
+                  <button type="button" onClick={() => setZoom((value) => Math.max(75, value - 25))}
+                    disabled={zoom <= 75} aria-label="Zoom out"
+                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
+                    <Minus size={14} />
+                  </button>
+                  <button type="button" onClick={() => setZoom(100)} aria-label="Fit material to viewer"
+                    className="focus-ring h-8 min-w-[45px] rounded-[7px] border border-line bg-white px-2 text-[11.5px] font-semibold text-[#526077] hover:bg-subtle">
+                    {zoom === 100 ? 'Fit' : zoom + '%'}
+                  </button>
+                  <button type="button" onClick={() => setZoom((value) => Math.min(175, value + 25))}
+                    disabled={zoom >= 175} aria-label="Zoom in"
+                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
+                    <Plus size={14} />
+                  </button>
+                  <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+                  <button type="button" onClick={() => previous && navigate(previous.key)} disabled={!previous}
+                    aria-label="Previous page or lesson moment"
+                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span className="min-w-[44px] text-center text-[11.5px] font-medium text-[#526077]">
+                    {sequence.length ? (activeIndex < 0 ? 1 : activeIndex + 1) + '/' + sequence.length : '—'}
+                  </span>
+                  <button type="button" onClick={() => next && navigate(next.key)} disabled={!next}
+                    aria-label="Next page or lesson moment"
+                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+
+              {!online && view === 'clean' ? (
+                <div role="status" className="mb-3 flex items-center gap-2 rounded-[9px] border border-attention/20 bg-attention-soft px-3 py-2 text-[12px] text-[#6E5528]">
+                  <WifiOff size={15} />{cached ? 'Offline copy available.' : 'Reconnect to open this material.'}
+                </div>
+              ) : null}
+              {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
+
+              <div className="min-h-[55vh] overflow-auto rounded-[12px] border border-[#E0E6EE] bg-[#EAEFF5] p-2 sm:p-4">
+                <div className="mx-auto transition-[width] duration-150" style={{ width: zoom + '%' }}>
+                  {showingMemory && displayedBoard ? (
+                    <MemoryWhiteboard board={displayedBoard} />
+                  ) : showingMemory && displayedArtifact ? (
+                    <TeachingContextSurface artifact={displayedArtifact} reading />
+                  ) : showingMemory ? (
+                    <div className="mx-auto max-w-xl rounded-[10px] border border-line bg-white p-10 text-center text-[13px] text-muted">
+                      This teaching moment cannot be displayed. Try the full Class Memory for additional context.
+                    </div>
+                  ) : cleanAllowed && canOpenClean ? (
+                    externalUrl ? (
+                      <div className="mx-auto grid min-h-[55vh] max-w-[700px] place-items-center rounded-[10px] border border-line bg-white p-8 text-center">
+                        <div>
+                          <ExternalLink size={24} className="mx-auto text-brand" aria-hidden="true" />
+                          <h2 className="mt-3 text-[16px] font-semibold text-ink">Open shared reference</h2>
+                          <p className="mt-2 text-[12px] text-muted">This material opens on your teacher's external site.</p>
+                          <a href={externalUrl} target="_blank" rel="noreferrer"
+                            className="focus-ring mt-4 inline-flex items-center gap-1.5 rounded-[8px] bg-brand px-4 py-2 text-[12px] font-semibold text-white">
+                            <ExternalLink size={14} /> Open link
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <TeachingContextSurface resource={resource} page={selectedPage} reading
+                        onDocumentInfo={(info) => {
+                          if (String(info?.resourceId) === String(resource.id)) {
+                            onDocumentPageCount(Math.max(1, Number(info.pageCount || 1)))
+                          }
+                        }} />
+                    )
+                  ) : (
+                    <div className="mx-auto grid min-h-[50vh] max-w-xl place-items-center rounded-[10px] bg-white px-5 text-center">
+                      <div>
+                        <WifiOff size={24} className="mx-auto text-muted" />
+                        <p className="mt-3 text-[14px] font-semibold text-ink">
+                          {cleanAllowed ? 'Reconnect to study this material' : 'Original file not shared'}
+                        </p>
+                        <p className="mt-2 text-[12px] text-muted">
+                          {cleanAllowed ? 'Connect to the internet or save an offline copy.' : 'Open the Class version to review the material as taught.'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#667085]">
+                <span>{showingMemory
+                  ? 'Read-only lesson record · Teacher writing shown from this class'
+                  : 'Original material, without classroom writing'}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {view === 'clean' && downloadable && (
+                    <button type="button" onClick={onDownload}
+                      className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] border border-line bg-white px-3 py-1.5 font-semibold text-brand hover:bg-subtle">
+                      <Download size={14} /> {cached ? 'Update offline' : 'Save offline'}
+                    </button>
+                  )}
+                  {view === 'clean' && downloadable && cached ? (
+                    <button type="button" onClick={onRemoveDownload} aria-label="Remove offline copy"
+                      className="focus-ring rounded-[7px] border border-line bg-white p-1.5 text-muted hover:text-danger">
+                      <Trash2 size={14} />
+                    </button>
+                  ) : null}
+                  {view === 'clean' && downloadable && fileUrl ? (
+                    <a href={fileUrl} target="_blank" rel="noreferrer"
+                      className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
+                      <ExternalLink size={13} /> Original file
+                    </a>
+                  ) : null}
+                  {showingMemory ? (
+                    <Link to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
+                      className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
+                      <BookOpen size={13} /> Full Class Memory <ArrowRight size={13} />
+                    </Link>
+                  ) : null}
+                </div>
+              </footer>
+            </div>
+          </section>
+        </div>
+      </main>
+    </WorkspaceShell>
+  )
+}
