@@ -95,6 +95,7 @@ const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.j
 const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
 const materialStage = await import('../src/lib/materialStageBounds.js')
 const studyProgress = await import('../src/lib/studentStudyProgress.js')
+const studentClassOverview = await import('../src/lib/studentClassOverview.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -2475,4 +2476,39 @@ test('student notebook search is clear and never filters teacher lesson history'
   assert.match(notebook, /placeholder="Search lesson titles or class dates"/)
   assert.match(notebook, /No lessons found/)
   assert.match(notebook, /setLessonQuery\(''\)/)
+})
+
+
+test('student class overview removes unscheduled dead space but preserves real sessions', () => {
+  const has = studentClassOverview.hasUpcomingStudentClass
+  assert.equal(has('No class scheduled'), false)
+  assert.equal(has('No class scheduled at the moment'), false)
+  assert.equal(has(''), false)
+  assert.equal(has('Not scheduled'), false)
+  assert.equal(has('Tomorrow · 09:00'), true)
+  assert.equal(has('Monday at 10:30'), true)
+  assert.equal(studentClassOverview.readableStudentMaterialName('Research_Discussion_Rev3.pptx'),
+    'Research Discussion Rev3.pptx')
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const hasSchedule = !isLive && hasUpcomingStudentClass\(item\.nextLabel\)/)
+  assert.match(page, /\{hasSchedule \? \(/)
+  assert.doesNotMatch(page, /'Next session'/)
+  assert.match(page, /isLive \? \(/)
+  assert.match(page, /return null/)
+})
+
+test('student class overview puts study first, materials immediately below, and no phantom right column', () => {
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /aria-label="Class learning navigation"/)
+  assert.match(page, /to=\{classPath \+ '\/notebook'\}/)
+  assert.match(page, /to=\{classPath \+ '\/resources'\}/)
+  assert.match(page, /aria-labelledby="continue-lesson-title"/)
+  assert.match(page, /getReadableMemoryTitle\(featuredMemory, item\.subject\)/)
+  assert.match(page, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
+  assert.match(page, /aria-labelledby="class-materials-title"/)
+  assert.match(page, /item\.announcement \? 'xl:grid-cols/)
+  assert.match(page, /getStudentVisibleResources\(item\.id\)/)
+  assert.match(page, /readableStudentMaterialName\(resource\.name\)/)
+  assert.match(page, /min-h-\[64px\]/)
+  assert.match(page, /className="mt-3 break-words/)
 })
