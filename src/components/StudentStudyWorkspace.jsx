@@ -25,10 +25,9 @@ import { Link } from 'react-router-dom'
 import WorkspaceShell from './WorkspaceShell'
 import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
-import StudyLessonContext from './StudyLessonContext'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
-import { lessonContextRailLayout } from '../lib/lessonContextRailLayout'
+import { materialStageBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
@@ -193,10 +192,13 @@ export default function StudentStudyWorkspace({
   // Saved workspace-v1 writing sits on a 16:9 teaching stage, even when
   // the original PDF page has a portrait aspect ratio. Fit the *actual
   // stage* to avoid cropping either the page or teacher's annotations.
-  const hasWorkspaceInk = Boolean(displayedArtifact?.strokes?.some(
+  const savedWorkspaceStrokes = (displayedArtifact?.strokes || []).filter(
     (stroke) => stroke?.space === 'workspace-v1',
-  ))
-  const fitAspect = displayedBoard || hasWorkspaceInk ? 16 / 9 : contentAspect
+  )
+  const materialBounds = savedWorkspaceStrokes.length
+    ? materialStageBounds(contentAspect, displayKind, savedWorkspaceStrokes)
+    : null
+  const fitAspect = displayedBoard ? 16 / 9 : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
     viewerSize.width,
     viewerSize.height - (displayedBoard ? 52 : 0),
@@ -205,14 +207,7 @@ export default function StudentStudyWorkspace({
   const effectiveZoom = fitMode === 'width'
     ? studyFitWidthZoom(viewerSize.width, fitWidth)
     : zoom
-  const stageWidth = Math.round(fitWidth * effectiveZoom / 100)
-  const contentWidth = stageWidth + 'px'
-  // The lesson context sits in leftover *side* space. Page dimensions stay
-  // unchanged, and there is no extra rail while a full-bleed board is shown.
-  const companionLayout = showingMemory && followingLesson && !displayedBoard
-    && fitMode === 'page' && (focused || navCollapsed)
-      ? lessonContextRailLayout(viewerSize.width, stageWidth)
-      : null
+  const contentWidth = Math.round(fitWidth * effectiveZoom / 100) + 'px'
   // The teacher's live board spans the entire teaching surface. In the default
   // student Page mode, replay it in an equally full-sized, read-only surface
   // instead of nesting a smaller whiteboard card within the viewer.
@@ -542,14 +537,7 @@ export default function StudentStudyWorkspace({
                   (fullBoard ? '' : 'p-0.5 sm:p-1')}
                 style={fullBoard ? whiteboardBackgroundStyle(displayedBoard.backgroundStyle) : undefined}>
                 <div className="mx-auto transition-[width] duration-150"
-                  style={{
-                    width: fullBoard ? '100%' : companionLayout ? companionLayout.totalWidth + 'px' : contentWidth,
-                    height: fullBoard ? '100%' : undefined,
-                    display: companionLayout ? 'flex' : undefined,
-                    alignItems: companionLayout ? 'center' : undefined,
-                    gap: companionLayout ? companionLayout.gap + 'px' : undefined,
-                  }}>
-                  <div style={{ width: fullBoard ? '100%' : contentWidth, flexShrink: companionLayout ? 0 : undefined }}>
+                  style={{ width: fullBoard ? '100%' : contentWidth, height: fullBoard ? '100%' : undefined }}>
                   {showingMemory && displayedBoard ? (
                     fullBoard ? (
                       <div className="relative h-full w-full overflow-hidden"
@@ -593,19 +581,6 @@ export default function StudentStudyWorkspace({
                       </div>
                     </div>
                   )}
-                  </div>
-                  {companionLayout ? (
-                    <div style={{ width: companionLayout.railWidth + 'px', flexShrink: 0 }}>
-                      <StudyLessonContext
-                        current={navigation.moments[timelineIndex]}
-                        previous={previous}
-                        next={next}
-                        step={timelineIndex + 1}
-                        total={navigation.moments.length}
-                        onNavigate={navigate}
-                      />
-                    </div>
-                  ) : null}
                 </div>
               </div>
 

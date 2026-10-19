@@ -27,6 +27,7 @@ export function PresentationWorkspace({
   contentWidth = '86%',
   readerCrop = false,
   readerScale = null,
+  readerBounds = null,
   readerMode = false,
   ariaLabel = 'Presentation workspace',
 }) {
@@ -117,6 +118,9 @@ export function PresentationWorkspace({
   }
 
   const visibleViewport = panPreview || normalized
+  const readerWindow = readerMode && readerBounds ? readerBounds : null
+  const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
+  const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
   const transform =
     'translate(' +
     visibleViewport.panX / 10 +
@@ -139,6 +143,7 @@ export function PresentationWorkspace({
       aria-label={ariaLabel}
       onWheel={handleWheel}
       style={{
+        ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) } : {}),
         ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
         ...(readerMode ? {} : {
           backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
@@ -149,6 +154,14 @@ export function PresentationWorkspace({
       <div
         className="absolute inset-0 origin-center"
         style={{
+          ...(readerWindow ? {
+            left: (-readerWindow.xMin / cropWidth * 100) + '%',
+            top: (-readerWindow.yMin / cropHeight * 100) + '%',
+            right: 'auto',
+            bottom: 'auto',
+            width: (100000 / cropWidth) + '%',
+            height: (100000 / cropHeight) + '%',
+          } : {}),
           transform,
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
