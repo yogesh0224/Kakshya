@@ -55,11 +55,6 @@ function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
   )
 }
 
-function showingResourceFromTarget(target, navigation, fallback) {
-  const selected = navigation.moments?.find((item) => item.key === target)
-  return selected?.entry.kind === 'resource' ? selected.entry.resourceId : fallback
-}
-
 function dateLabel(value) {
   if (!value) return 'Recent class'
   const date = new Date(value)
@@ -103,7 +98,6 @@ export default function StudentStudyWorkspace({
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
   const [documentAspects, setDocumentAspects] = useState({})
-  const selectedMomentResourceId = showingResourceFromTarget(studyTarget, navigation, resource.id)
 
   useEffect(() => {
     const node = viewerRef.current
@@ -539,7 +533,8 @@ export default function StudentStudyWorkspace({
               <div ref={viewerRef}
                 className={'min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] ' +
                   (fullBoard ? 'p-0 ' : 'bg-[#F8FAFC] ') +
-                  (fullBoard ? '' : 'p-0.5 sm:p-1')}
+                  (fullBoard ? '' : 'p-0.5 sm:p-1') +
+                  (fitMode === 'page' && !fullBoard ? ' flex flex-col justify-center' : '')}
                 style={fullBoard ? whiteboardBackgroundStyle(displayedBoard.backgroundStyle) : undefined}>
                 <div className="mx-auto transition-[width] duration-150"
                   style={{ width: fullBoard ? '100%' : contentWidth, height: fullBoard ? '100%' : undefined }}>
