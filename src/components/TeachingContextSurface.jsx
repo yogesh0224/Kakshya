@@ -223,6 +223,7 @@ export function TeachingContextSurface({
   overlay = null,
   compact = false,
   reading = false,
+  readingCrop = false,
   className = '',
   onDocumentInfo = null,
 }) {
@@ -283,6 +284,7 @@ export function TeachingContextSurface({
       }
       className={reading ? 'max-w-[1120px]' : ''}
       contentWidth={workspaceContentWidth}
+      readerCrop={reading && readingCrop}
       ariaLabel="Saved presentation workspace"
     >
       {surface}
