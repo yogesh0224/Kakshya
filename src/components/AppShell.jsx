@@ -5,11 +5,13 @@ import {
   Home,
   Library,
   LogOut,
+  Menu,
   Search,
   Settings,
   UsersRound,
+  X,
 } from 'lucide-react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import GlobalSearchDialog from './GlobalSearchDialog'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
@@ -24,48 +26,111 @@ const navItems = [
   { labelKey: 'nav.settings', icon: Settings, to: '/settings' },
 ]
 
-function Sidebar({ t }) {
+function Sidebar({ t, mobileOpen = false, onCloseMobile = () => {} }) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
-      <div className="flex h-[60px] items-center border-b border-line/60 px-5">
-        <Link to="/app" aria-label="Kakshya teaching home" className="focus-ring rounded-[8px]">
-          <BrandMark />
-        </Link>
-      </div>
+    <>
+      <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+        <div className="flex h-[60px] items-center border-b border-line px-5">
+          <Link to="/app" aria-label="Kakshya teaching home" className="focus-ring rounded-[8px]">
+            <BrandMark />
+          </Link>
+        </div>
 
-      <nav aria-label="Primary navigation" className="space-y-1 px-3 pt-3">
-        {navItems.map(({ labelKey, icon: Icon, to }) => (
-          <NavLink
-            key={labelKey}
-            to={to}
-            end={to === '/app'}
-            className={({ isActive }) =>
-              [
-                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium',
-                isActive
-                  ? 'bg-brand-soft text-brand font-semibold shadow-xs'
-                  : 'text-[#475467] hover:bg-subtle hover:text-ink',
-              ].join(' ')
-            }
-          >
-            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span>{t(labelKey)}</span>
-          </NavLink>
-        ))}
-      </nav>
+        <nav aria-label="Primary navigation" className="space-y-1 px-3 pt-3">
+          {navItems.map(({ labelKey, icon: Icon, to }) => (
+            <NavLink
+              key={labelKey}
+              to={to}
+              end={to === '/app'}
+              className={({ isActive }) =>
+                [
+                  'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors',
+                  isActive
+                    ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                    : 'text-[#475467] hover:bg-subtle hover:text-ink',
+                ].join(' ')
+              }
+            >
+              <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">{t(labelKey)}</span>
+            </NavLink>
+          ))}
+        </nav>
 
-      <div className="mt-auto border-t border-line/60 p-4 text-[11px] leading-[17px] text-muted">
-        <p className="font-semibold text-[#475467]">Teach &nbsp;·&nbsp; Share &nbsp;·&nbsp; Grow</p>
-        <p className="mt-1 text-[11px] text-muted">Kakshya platform</p>
-      </div>
-    </aside>
+        <div className="mt-auto border-t border-line p-4 text-[11px] leading-[17px] text-muted">
+          <p className="font-semibold text-[#475467]">Teach &nbsp;·&nbsp; Share &nbsp;·&nbsp; Grow</p>
+          <p className="mt-1 text-[11px] text-muted">Kakshya platform</p>
+        </div>
+      </aside>
+
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative flex h-full w-[280px] max-w-[85vw] flex-col border-r border-line bg-surface shadow-2xl animate-in slide-in-from-left duration-200">
+            <div className="flex h-[60px] items-center justify-between border-b border-line px-4">
+              <Link to="/app" onClick={onCloseMobile} aria-label="Kakshya teaching home" className="focus-ring rounded-[8px]">
+                <BrandMark />
+              </Link>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="focus-ring grid h-8 w-8 place-items-center rounded-[8px] text-[#475467] hover:bg-subtle hover:text-ink"
+              >
+                <X size={18} strokeWidth={2} />
+              </button>
+            </div>
+
+            <nav aria-label="Mobile navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+              {navItems.map(({ labelKey, icon: Icon, to }) => (
+                <NavLink
+                  key={labelKey}
+                  to={to}
+                  end={to === '/app'}
+                  onClick={onCloseMobile}
+                  className={({ isActive }) =>
+                    [
+                      'ui-transition focus-ring flex h-11 w-full items-center gap-3 rounded-[9px] px-3.5 text-left text-[14px] font-medium transition-colors',
+                      isActive
+                        ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                        : 'text-[#475467] hover:bg-subtle hover:text-ink',
+                    ].join(' ')
+                  }
+                >
+                  <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+                  <span className="truncate">{t(labelKey)}</span>
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="border-t border-line p-4 text-[11px] leading-[17px] text-muted">
+              <p className="font-semibold text-[#475467]">Teach &nbsp;·&nbsp; Share &nbsp;·&nbsp; Grow</p>
+              <p className="mt-1 text-[11px] text-muted">Kakshya platform</p>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </>
   )
 }
 
-function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLanguage, accountOpen, onAccountToggle, onSignOut }) {
+function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLanguage, accountOpen, onAccountToggle, onSignOut, mobileOpen, onToggleMobile }) {
   return (
     <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-      <div className="lg:hidden">
+      <div className="flex items-center gap-2.5 lg:hidden">
+        <button
+          type="button"
+          onClick={onToggleMobile}
+          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileOpen}
+          className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line bg-surface text-[#475467] hover:bg-subtle hover:text-ink"
+        >
+          {mobileOpen ? <X size={18} strokeWidth={2} /> : <Menu size={18} strokeWidth={2} />}
+        </button>
         <BrandMark />
       </div>
 
@@ -171,12 +236,18 @@ function Topbar({ teacher, dateLabel, onSearch, unreadCount, t, language, onLang
 
 function AppShell({ teacher, dateLabel, children }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const session = getAuthSession()
   const { language, localeSettings, setLanguage, t } = useLocale('account')
   const [searchOpen, setSearchOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('teacher'))
   const [profile, setProfile] = useState(() => getUserProfile('account'))
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
 
   useEffect(() => {
     function handleShortcut(event) {
@@ -206,7 +277,7 @@ function AppShell({ teacher, dateLabel, children }) {
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFD]">
-      <Sidebar t={t} />
+      <Sidebar t={t} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
           teacher={{
@@ -233,6 +304,8 @@ function AppShell({ teacher, dateLabel, children }) {
             setAccountOpen(false)
             navigate('/auth/login', { replace: true })
           }}
+          mobileOpen={mobileOpen}
+          onToggleMobile={() => setMobileOpen((open) => !open)}
         />
         <main className="min-w-0 flex-1">{children}</main>
       </div>

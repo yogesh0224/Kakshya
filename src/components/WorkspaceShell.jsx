@@ -9,9 +9,11 @@ import {
   HelpCircle,
   Home,
   LogOut,
+  Menu,
   Plus,
   Settings,
   ShieldCheck,
+  X,
 } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
@@ -32,7 +34,7 @@ function initialsFromName(name) {
     .toUpperCase()
 }
 
-function WorkspaceSidebar() {
+function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
@@ -49,50 +51,118 @@ function WorkspaceSidebar() {
   ]
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
-      <div className="flex h-[60px] items-center border-b border-line/60 px-5">
-        <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
-          <BrandMark />
-        </Link>
-      </div>
-
-      <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
-        {navItems.map(({ label, icon: Icon, to, end }) => (
-          <NavLink
-            key={label}
-            to={to}
-            end={end}
-            className={({ isActive }) =>
-              [
-                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium',
-                isActive
-                  ? 'bg-brand-soft text-brand font-semibold shadow-xs'
-                  : 'text-[#475467] hover:bg-subtle hover:text-ink',
-              ].join(' ')
-            }
-          >
-            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span>{label}</span>
-          </NavLink>
-        ))}
-      </nav>
-
-      <div className="mt-auto border-t border-line/60 p-3">
-        <div className="flex items-center gap-2.5 rounded-[9px] bg-subtle p-2">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
-            {initialsFromName(session?.name)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
-            <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
-          </div>
+    <>
+      <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+        <div className="flex h-[60px] items-center border-b border-line px-5">
+          <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+            <BrandMark />
+          </Link>
         </div>
-      </div>
-    </aside>
+
+        <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
+          {navItems.map(({ label, icon: Icon, to, end }) => (
+            <NavLink
+              key={label}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                [
+                  'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors',
+                  isActive
+                    ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                    : 'text-[#475467] hover:bg-subtle hover:text-ink',
+                ].join(' ')
+              }
+            >
+              <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="mt-auto border-t border-line p-3">
+          <Link
+            to="/settings/profile"
+            className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80 hover:ring-1 hover:ring-line"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+              {initialsFromName(session?.name)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
+              <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
+            </div>
+          </Link>
+        </div>
+      </aside>
+
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative flex h-full w-[280px] max-w-[85vw] flex-col border-r border-line bg-surface shadow-2xl animate-in slide-in-from-left duration-200">
+            <div className="flex h-[60px] items-center justify-between border-b border-line px-4">
+              <Link to="/app" onClick={onCloseMobile} aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+                <BrandMark />
+              </Link>
+              <button
+                type="button"
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="focus-ring grid h-8 w-8 place-items-center rounded-[8px] text-[#475467] hover:bg-subtle hover:text-ink"
+              >
+                <X size={18} strokeWidth={2} />
+              </button>
+            </div>
+
+            <nav aria-label="Mobile workspace navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+              {navItems.map(({ label, icon: Icon, to, end }) => (
+                <NavLink
+                  key={label}
+                  to={to}
+                  end={end}
+                  onClick={onCloseMobile}
+                  className={({ isActive }) =>
+                    [
+                      'ui-transition focus-ring flex h-11 w-full items-center gap-3 rounded-[9px] px-3.5 text-left text-[14px] font-medium transition-colors',
+                      isActive
+                        ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                        : 'text-[#475467] hover:bg-subtle hover:text-ink',
+                    ].join(' ')
+                  }
+                >
+                  <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+                  <span className="truncate">{label}</span>
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="border-t border-line p-3">
+              <Link
+                to="/settings/profile"
+                onClick={onCloseMobile}
+                className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80"
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                  {initialsFromName(session?.name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
+                  <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
+                </div>
+              </Link>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </>
   )
 }
 
-function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
+function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false, onToggleMobileNav = () => {} }) {
   const navigate = useNavigate()
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())
@@ -155,19 +225,30 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
 
   return (
     <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
-      <div className="lg:hidden">
+      <div className="flex items-center gap-2.5 lg:hidden">
+        <button
+          type="button"
+          onClick={onToggleMobileNav}
+          aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileNavOpen}
+          className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line bg-surface text-[#475467] hover:bg-subtle hover:text-ink"
+        >
+          {mobileNavOpen ? <X size={18} strokeWidth={2} /> : <Menu size={18} strokeWidth={2} />}
+        </button>
         <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
       </div>
 
-      <div className="hidden lg:flex lg:items-center lg:gap-2.5">
+      <div className="hidden lg:flex lg:items-center lg:gap-2">
         {mode === 'study' ? (
           <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-brand-soft text-brand">
             <BookOpen size={14.5} strokeWidth={1.8} aria-hidden="true" />
           </span>
-        ) : null}
-        <p className={mode === 'study' ? 'ui-label font-semibold text-[#344054]' : 'text-[12.5px] font-medium text-muted'}>
+        ) : (
+          <span className="h-1.5 w-1.5 rounded-full bg-brand/50" aria-hidden="true" />
+        )}
+        <p className={mode === 'study' ? 'ui-label font-semibold text-[#344054]' : 'text-[12.5px] font-semibold text-[#42516A]'}>
           {label}
         </p>
       </div>
@@ -246,7 +327,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
           </button>
 
           {accountOpen ? (
-            <div className="app-panel-enter absolute right-0 top-[46px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+            <div className="app-panel-enter absolute right-0 top-[48px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-semibold text-ink">{session?.name}</p>
                 <p className="mt-0.5 truncate ui-meta text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
@@ -308,11 +389,25 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
 }
 
 function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false }) {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
+
   return (
     <div className="flex min-h-screen bg-[#F8FAFD]">
-      {!hideSidebar ? <WorkspaceSidebar /> : null}
+      {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        {!hideTopbar ? <WorkspaceTopbar mode={mode} label={label} /> : null}
+        {!hideTopbar ? (
+          <WorkspaceTopbar
+            mode={mode}
+            label={label}
+            mobileNavOpen={mobileOpen}
+            onToggleMobileNav={() => setMobileOpen((open) => !open)}
+          />
+        ) : null}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>

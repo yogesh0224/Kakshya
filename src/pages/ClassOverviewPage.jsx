@@ -420,16 +420,20 @@ function ClassOverviewPage() {
           <TeachingHomeHero item={item} latest={memories[0] || null} loading={memoryLoading} />
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(290px,.75fr)] xl:items-start">
-            <RecentLessonsCard
-              item={item}
-              memories={memories}
-              loading={memoryLoading}
-              error={memoryError}
-              onRetry={retryMemories}
-            />
-            <ResourcesCard item={item} />
-            <ClassAccessCard item={item} />
-            <AnnouncementCard announcement={announcement} onPost={postAnnouncement} />
+            <div className="space-y-5">
+              <RecentLessonsCard
+                item={item}
+                memories={memories}
+                loading={memoryLoading}
+                error={memoryError}
+                onRetry={retryMemories}
+              />
+              <AnnouncementCard announcement={announcement} onPost={postAnnouncement} />
+            </div>
+            <div className="space-y-5">
+              <ResourcesCard item={item} />
+              <ClassAccessCard item={item} />
+            </div>
           </div>
         </div>
       </div>

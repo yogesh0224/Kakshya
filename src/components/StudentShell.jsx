@@ -27,8 +27,8 @@ const navItems = [
 
 function DesktopRail({ student, t }) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[224px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
-      <div className="flex h-[60px] items-center border-b border-line/60 px-5">
+    <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+      <div className="flex h-[60px] items-center border-b border-line px-5">
         <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
           <BrandMark />
         </Link>
@@ -42,21 +42,24 @@ function DesktopRail({ student, t }) {
             end={to === '/student'}
             className={({ isActive }) =>
               [
-                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium',
+                'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors',
                 isActive
                   ? 'bg-brand-soft text-brand font-semibold shadow-xs'
                   : 'text-[#475467] hover:bg-subtle hover:text-ink',
               ].join(' ')
             }
           >
-            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span>{t(labelKey)}</span>
+            <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+            <span className="truncate">{t(labelKey)}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="mt-auto border-t border-line/60 p-3">
-        <div className="flex items-center gap-2.5 rounded-[9px] bg-subtle p-2">
+      <div className="mt-auto border-t border-line p-3">
+        <Link
+          to="/settings/profile"
+          className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80 hover:ring-1 hover:ring-line"
+        >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
             {student.initials}
           </span>
@@ -64,7 +67,7 @@ function DesktopRail({ student, t }) {
             <p className="truncate text-[12px] font-semibold text-ink">{student.name}</p>
             <p className="truncate text-[11px] text-muted">Student</p>
           </div>
-        </div>
+        </Link>
       </div>
     </aside>
   )

@@ -86,7 +86,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
           ) : null}
         </div>
 
-        <nav aria-label="Class sections" className="flex h-10 items-end gap-6 overflow-x-auto">
+        <nav aria-label="Class sections" className="no-scrollbar flex h-10 items-end gap-6 overflow-x-auto pr-4">
           {tabs.map((tab) => (
             <NavLink
               key={tab.label}
