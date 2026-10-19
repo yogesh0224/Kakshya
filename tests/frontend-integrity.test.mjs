@@ -2167,11 +2167,11 @@ test('student reader supports page-fit and width-fit without altering ink coordi
 })
 
 
-test('study reader opens at legible width by default while keeping true Page fit', () => {
+test('study reader fits the full slide by default with opt-in Width reading', () => {
   const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
   const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
   const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
-  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('width'\)/)
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
   assert.match(workspace, /fitMode === 'width'\s*\? studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
   assert.match(workspace, /onClick=\{\(\) => \{ setZoom\(100\); setFitMode\('page'\) \}\}/)
   assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
@@ -2192,4 +2192,26 @@ test('study canvas crop must not hide teacher ink drawn near any stage boundary'
   assert.equal(guard([{ points: [{ x: 500, y: 10 }] }]), false)
   assert.equal(guard([{ points: [{ x: 500, y: 990 }] }]), false)
   assert.equal(guard([], 1.1), true)
+})
+
+
+test('Page fit keeps complete teaching stage inside the visible student viewer', () => {
+  const fit = studyViewerSizing.studyFitPageWidth
+  // Wide screen: page stays within the available height, with safe letterbox.
+  assert.equal(Math.round(fit(1300, 500, 16 / 9)), 839)
+  // Tall view: width is the limiting dimension.
+  assert.equal(fit(600, 900, 16 / 9), 572)
+  // A portrait document is fitted by its height, not stretched.
+  assert.equal(Math.round(fit(900, 600, 0.75)), 429)
+  // Tiny views should never force a 260px canvas past available width.
+  assert.equal(fit(200, 120, 16 / 9) <= 172, true)
+  assert.equal(fit(200, 120, 16 / 9) / (16 / 9) <= 92, true)
+
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
+  assert.match(workspace, /const fitAspect = displayedBoard \|\| hasWorkspaceInk \? 16 \/ 9 : contentAspect/)
+  assert.match(workspace, /studyFitPageWidth\(/)
+  assert.match(workspace, /aria-pressed=\{fitMode === 'page'\}/)
+  assert.match(workspace, /Show the whole slide, page and saved writing without scrolling/)
+  assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
 })

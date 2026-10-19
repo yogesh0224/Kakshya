@@ -26,7 +26,7 @@ import WorkspaceShell from './WorkspaceShell'
 import { MemoryWhiteboard } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
-import { studyFitWidthZoom } from '../lib/studyViewerSizing'
+import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
   return (
@@ -93,7 +93,7 @@ export default function StudentStudyWorkspace({
   const [navCollapsed, setNavCollapsed] = useState(false)
   const [showMarks, setShowMarks] = useState(true)
   const [zoom, setZoom] = useState(100)
-  const [fitMode, setFitMode] = useState('width')
+  const [fitMode, setFitMode] = useState('page')
   const viewerRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
@@ -184,9 +184,17 @@ export default function StudentStudyWorkspace({
     : -1
   const fallbackAspect = displayedBoard || displayKind === 'slides' ? 16 / 9 : displayKind === 'pdf' ? 0.74 : 4 / 3
   const contentAspect = documentAspect || fallbackAspect
-  const fitWidth = Math.min(
-    Math.max(260, viewerSize.width - 28),
-    Math.max(240, viewerSize.height - 28) * contentAspect,
+  // Saved workspace-v1 writing sits on a 16:9 teaching stage, even when
+  // the original PDF page has a portrait aspect ratio. Fit the *actual
+  // stage* to avoid cropping either the page or teacher's annotations.
+  const hasWorkspaceInk = Boolean(displayedArtifact?.strokes?.some(
+    (stroke) => stroke?.space === 'workspace-v1',
+  ))
+  const fitAspect = displayedBoard || hasWorkspaceInk ? 16 / 9 : contentAspect
+  const fitWidth = studyFitPageWidth(
+    viewerSize.width,
+    viewerSize.height - (displayedBoard ? 52 : 0),
+    fitAspect,
   )
   const effectiveZoom = fitMode === 'width'
     ? studyFitWidthZoom(viewerSize.width, fitWidth)
@@ -435,14 +443,16 @@ export default function StudentStudyWorkspace({
                     <Minus size={14} />
                   </button>
                   <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'}
-                    className="focus-ring h-8 min-w-[47px] rounded-[7px] border border-line bg-white px-2 text-[11.5px] font-semibold text-[#526077] hover:bg-subtle"
-                    title="Show the entire slide or page">
+                    className={'focus-ring h-8 min-w-[47px] rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
+                      (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077] hover:bg-subtle')}
+                    title="Show the whole slide, page and saved writing without scrolling">
                     Page
                   </button>
                   <button type="button" onClick={() => setFitMode('width')}
                     aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'}
-                    className="focus-ring h-8 rounded-[7px] border border-line bg-white px-2 text-[11.5px] font-semibold text-[#526077] hover:bg-subtle"
-                    title="Make the slide large enough to fill the reading width; scroll within the viewer to read the rest">
+                    className={'focus-ring h-8 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
+                      (fitMode === 'width' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077] hover:bg-subtle')}
+                    title="Zoom in for reading; scroll inside the viewer to see the whole slide">
                     Width
                   </button>
                   <button type="button" onClick={() => adjustZoom(25)}
