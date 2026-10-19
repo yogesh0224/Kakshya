@@ -91,6 +91,9 @@ const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js'
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
 const lessonReuse = await import('../src/lib/lessonReuse.js')
 const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
+const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
+const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
+const materialStage = await import('../src/lib/materialStageBounds.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -1459,7 +1462,7 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /onEraseAt=\{eraseAt\}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(workspace, /focusMode = false/)
-  assert.match(workspace, /focusMode \? 'max-w-none '/)
+  assert.match(workspace, /focusMode \|\| readerMode \? 'max-w-none '/)
   assert.match(workspace, /focusMode \? \{ width: 'min\(100%, 150dvh\)' \}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(live, /focusMode \? 'flex-wrap '/)
@@ -2059,30 +2062,363 @@ test('refresh bootstrap loads authenticated class data concurrently and splits h
 })
 
 
-test('Class Memory quick review navigates only moments with saved teacher writing', () => {
+test('focused student study navigation preserves pages, whiteboards and visit order', () => {
+  const memory = {
+    teachingTrace: [
+      { id: 'm1', kind: 'resource', resourceId: 'pdf-a', resourceName: 'Handout.pdf', page: 1, atSeconds: 20 },
+      { id: 'm2', kind: 'whiteboard', boardId: 'board-one', boardName: 'Whiteboard 1', atSeconds: 75 },
+      { id: 'm3', kind: 'resource', resourceId: 'slides-b', resourceName: 'Deck.pptx', resourceKind: 'slides', page: 4, atSeconds: 105 },
+      { id: 'm4', kind: 'whiteboard', boardId: 'board-one', boardName: 'Whiteboard 1', atSeconds: 180 },
+      { id: 'hidden', kind: 'screen' },
+    ],
+    resourceArtifacts: [
+      { momentId: 'm1', resourceId: 'pdf-a', page: 1, strokes: [] },
+      { momentId: 'm3', resourceId: 'slides-b', page: 4, strokes: [{ id: 'a' }] },
+    ],
+  }
+  const pages = [{ page: 1, strokes: [] }, { page: 2, strokes: [{ id: 'ink' }] }]
+  const result = studentStudyNavigation.buildClassStudyNavigation(memory, 'pdf-a', pages)
+  assert.deepEqual(result.pages.map((x) => x.key), ['page:1', 'page:2'])
+  assert.equal(result.pages[1].annotated, true)
+  assert.deepEqual(result.boards.map((x) => x.key), ['board:board-one'])
+  assert.deepEqual(result.moments.map((x) => x.key), ['moment:0', 'moment:1', 'moment:2', 'moment:3'])
+  assert.equal(result.moments[1].time, '01:15')
+  assert.equal(result.moments[2].label, 'Slide 4')
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('page:1', result), result.pages)
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('board:board-one', result), result.boards)
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('moment:2', result), result.moments)
+  assert.equal(studentStudyNavigation.findStudyMomentArtifact(memory, memory.teachingTrace[2]).momentId, 'm3')
+  assert.equal(studentStudyNavigation.findStudyMomentArtifact(memory, memory.teachingTrace[1]), null)
+})
+
+test('student study workspace puts focused viewer and study navigation in one layout', () => {
+  const page = readFileSync(new URL('../src/pages/StudentResourcePage.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  assert.match(page, /<StudentStudyWorkspace/)
+  assert.match(page, /subscribeToClassMemories/)
+  assert.match(page, /requestedBoard/)
+  assert.match(page, /requestedMoment/)
+  assert.match(workspace, /aria-label="Study navigation"/)
+  assert.match(workspace, /Class flow/)
+  assert.match(workspace, /Chronological class flow/)
+  assert.match(workspace, /isBoard \? NotebookTabs/)
+  assert.match(workspace, /Jump to a teaching moment/)
+  assert.match(workspace, /h-\[100dvh\]/)
+  assert.match(workspace, /overflow-hidden/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
+  assert.match(workspace, /onDocumentPageCount/)
+  assert.match(workspace, /hideSidebar hideTopbar>/)
+  assert.match(workspace, /Hide writing/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused/)
+  assert.match(shell, /!hideSidebar \? <WorkspaceSidebar/)
+})
+
+
+test('class replay opens the real chronological moment and respects page/board deep links', () => {
   const trace = [
-    { id: 'plain', kind: 'resource', resourceId: 'doc', page: 1, strokes: [] },
-    { id: 'marked', kind: 'resource', resourceId: 'doc', page: 2, strokes: [{ id: 'stroke-1' }] },
-    { id: 'board', kind: 'whiteboard', boardId: 'board-1', strokes: [{ id: 'board-mark' }] },
-    { id: 'blank-visit', kind: 'resource', resourceId: 'doc', page: 2, strokes: [] },
-    { id: 'legacy', kind: 'resource', resourceId: 'legacy-doc', page: 4 },
-    { id: 'old-board', kind: 'whiteboard', boardId: 'board-2' },
+    { id: 'm1', kind: 'resource', resourceId: 'a', page: 1, atSeconds: 0 },
+    { id: 'm2', kind: 'whiteboard', boardId: 'w1', atSeconds: 20 },
+    { id: 'm3', kind: 'resource', resourceId: 'a', page: 1, atSeconds: 30 },
+    { id: 'm4', kind: 'resource', resourceId: 'b', page: 9, atSeconds: 50 },
+  ]
+  const nav = studentStudyNavigation.buildClassStudyNavigation(
+    { teachingTrace: trace }, 'a', [{ page: 1, strokes: [] }],
+  )
+  const target = studentStudyNavigation.resolveClassReplayTarget
+  assert.equal(target(nav, { resourceId: 'a' }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', page: 1 }), 'moment:2')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 0 }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 3 }), 'moment:3')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 44 }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', boardId: 'w1' }), 'moment:1')
+  assert.equal(target({ pages: [{ key: 'page:1' }], moments: [] }, {}), 'page:1')
+})
+
+
+test('PPTX type scales with slide geometry instead of overflowing fixed-pixel boxes', () => {
+  const pptxLayout = readFileSync(new URL('../src/lib/pptxSlideLayout.js', import.meta.url), 'utf8')
+  const docSurface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const canvas = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(pptxLayout, /PPTX_LAYOUT_REFERENCE_WIDTH = 960/)
+  assert.match(pptxLayout, /return .*\+ 'cqw'/)
+  assert.match(docSurface, /containerType: 'inline-size'/)
+  assert.match(docSurface, /fontSize: pptxTextSizeCqw\(element\.fontSize\)/)
+  assert.doesNotMatch(docSurface, /fontSize: Math\.max\(Number\(element\.fontSize/)
+  assert.match(canvas, /contentWidth=\{workspaceContentWidth\}/)
+})
+
+test('student Focus mode gives more space to the lesson with an always-available exit', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /\{!focused \? <header/)
+  assert.match(workspace, /aria-label="Exit focused study view"/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused\(false\)\}/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
+})
+
+
+test('student reader supports page-fit and width-fit without altering ink coordinates', () => {
+  assert.equal(studyViewerSizing.studyFitWidthZoom(1600, 800), 197)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(640, 800), 100)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(3600, 600), 300)
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /aria-label="Fit entire material to viewer"/)
+  assert.match(workspace, /aria-label="Fit material to viewer width"/)
+  assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
+})
+
+
+test('study reader fits the full slide by default with opt-in Width reading', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
+  assert.match(workspace, /fitMode === 'width'\s*\? studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
+  assert.match(workspace, /onClick=\{\(\) => \{ setZoom\(100\); setFitMode\('page'\) \}\}/)
+  assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
+  assert.match(workspace, /aria-label="Current zoom"/)
+  assert.match(workspace, /readingCrop=\{fitMode === 'width'\}/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
+  assert.match(stage, /readerCrop = false/)
+  assert.match(stage, /readerScale = null/)
+  assert.match(stage, /visibleViewport\.zoom \* \(readerScale \|\| \(readerCrop \? 1\.1 : 1\)\)/)
+  assert.match(stage, /\{overlay\}/)
+})
+
+
+test('study canvas crop must not hide teacher ink drawn near any stage boundary', () => {
+  const guard = studyViewerSizing.canCropSavedPresentationInk
+  assert.equal(guard([{ points: [{ x: 500, y: 500 }] }]), true)
+  assert.equal(guard([{ points: [{ x: 10, y: 500 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 990, y: 500 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 500, y: 10 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 500, y: 990 }] }]), false)
+  assert.equal(guard([], 1.1), true)
+})
+
+
+test('Page fit keeps complete teaching stage inside the visible student viewer', () => {
+  const fit = studyViewerSizing.studyFitPageWidth
+  // Wide screen: page stays within the available height, with safe letterbox.
+  assert.equal(Math.round(fit(1300, 500, 16 / 9)), 839)
+  // Tall view: width is the limiting dimension.
+  assert.equal(fit(600, 900, 16 / 9), 572)
+  // A portrait document is fitted by its height, not stretched.
+  assert.equal(Math.round(fit(900, 600, 0.75)), 429)
+  // Tiny views should never force a 260px canvas past available width.
+  assert.equal(fit(200, 120, 16 / 9) <= 172, true)
+  assert.equal(fit(200, 120, 16 / 9) / (16 / 9) <= 92, true)
+
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
+  assert.match(workspace, /const fitAspect = displayedBoard \? 16 \/ 9 : materialBounds\?\.aspectRatio \|\| contentAspect/)
+  assert.match(workspace, /studyFitPageWidth\(/)
+  assert.match(workspace, /aria-pressed=\{fitMode === 'page'\}/)
+  assert.match(workspace, /Show the whole slide, page and saved writing without scrolling/)
+  assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
+})
+
+
+test('student Full Class Memory reuses focused study reader while teacher view keeps reuse tools', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /if \(!teacherView && trace\.length\)/)
+  assert.match(memory, /<StudentClassMemoryView/)
+  assert.match(memory, /<ReuseLessonAcrossClasses/)
+  assert.match(memory, /buildLessonReuseRequest\(memory, classId\)/)
+  assert.match(student, /<StudentStudyWorkspace/)
+  assert.match(student, /fullMemoryMode/)
+  assert.match(student, /backLabel="Class notebook"/)
+  assert.match(student, /buildClassStudyNavigation\(memory, resourceId, memoryPages\)/)
+  assert.match(student, /memory\.resourceArtifacts/)
+  assert.match(student, /'moment:' \+ startingIndex/)
+  assert.match(student, /onNavigate=\{navigate\}/)
+  assert.match(workspace, /!fullMemoryMode && memoryVersions\.length/)
+  assert.match(workspace, /!fullMemoryMode \? \(/)
+  assert.match(workspace, /!fullMemoryMode && navigation\.moments\.length && navigation\.pages\.length/)
+})
+
+test('full lesson class-reader navigation stays in Class Memory and handles board-only sessions', () => {
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  assert.match(student, /firstResource\?\.resourceId \|\| 'class-memory-' \+ memory\.id/)
+  assert.match(student, /view="class"/)
+  assert.match(student, /cleanAllowed=\{false\}/)
+  assert.match(student, /navigation\.moments\.some/)
+  assert.match(student, /setSearchParams\(key\.startsWith\('moment:'\)/)
+  assert.match(student, /\{ replace: true \}/)
+})
+
+
+test('student memory disables competing legacy keyboard/timeline listeners', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /!teacherView \|\| viewMode !== 'showcase'/)
+  assert.match(memory, /!teacherView \|\| viewMode !== 'timeline'/)
+})
+
+
+test('Class Memory replays landscape slides with more screen coverage without shifting annotations', () => {
+  const context = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(context, /materialStageBounds\(/)
+  assert.match(context, /readerBounds=\{readerBounds\}/)
+  assert.match(stage, /visibleViewport\.zoom \* \(readerScale \|\| \(readerCrop \? 1\.1 : 1\)\)/)
+  assert.match(stage, /\{overlay\}/)
+  assert.match(reader, /aria-label="Saved full-screen classroom whiteboard"/)
+  assert.match(reader, /<TeachingTraceOverlay strokes=\{displayedBoard\.strokes \|\| \[\]\}/)
+  assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
+  assert.match(reader, /aria-label="Class pace"/)
+})
+
+
+test('student lesson maximizes real slide area instead of showing a giant empty gray reader', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /<nav className="min-h-0 flex-1 space-y-1 overflow-y-auto/)
+  assert.match(reader, /aria-label="Class pace"/)
+  assert.match(reader, /aria-label="Jump to a teaching moment"/)
+  assert.match(reader, /aria-label="Study navigation"/)
+  assert.match(reader, /className="mb-1 flex min-h-\[43px\]/)
+  assert.doesNotMatch(reader, /mb-2 flex shrink-0 items-center gap-3 rounded-\[9px\]/)
+  assert.match(reader, /!focused && view === 'clean' \? <footer/)
+  assert.match(stage, /readerMode = false/)
+  assert.match(stage, /readerMode[\s\S]*?bg-\[#F8FAFC\]/)
+  assert.match(surface, /readerMode=\{reading\}/)
+  assert.match(reader, /reading readingCrop=\{fitMode === 'width'\}/)
+})
+
+
+test('reader removes nested 900px slide and 1120px canvas ceilings without changing the teacher stage', () => {
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(stage, /focusMode \|\| readerMode \? 'max-w-none '/)
+  assert.match(stage, /'max-w-\[1180px\] '/)
+  assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
+  assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
+  assert.match(surface, /const readerBounds = reading \? stableReaderBounds \|\| materialStageBounds\(/)
+  assert.match(surface, /readerMode=\{reading\}/)
+})
+
+
+
+test('student material-aware bounds enlarge slide without cutting off teacher writing', () => {
+  const crop = materialStage.materialStageBounds
+  const slide = crop(16 / 9, 'slides', [])
+  assert.ok(slide.aspectRatio > 1.7 && slide.aspectRatio < 1.85)
+  assert.ok(slide.xMin >= 0 && slide.xMax <= 1000)
+  assert.ok(slide.xMax - slide.xMin < 860)
+  assert.ok(slide.yMax - slide.yMin < 860)
+  // The complete slide grows by ~20% compared with fitting the padded stage.
+  assert.ok((1000 / (slide.xMax - slide.xMin)) > 1.18)
+  const edgeWriting = crop(16 / 9, 'slides', [
+    { points: [{ x: 4, y: 500 }, { x: 980, y: 970 }] },
+  ])
+  assert.equal(edgeWriting.xMin, 0)
+  assert.ok(edgeWriting.xMax >= 980 && edgeWriting.yMax >= 970)
+  // Portrait PDFs keep their original portrait geometry.
+  const portrait = crop(0.75, 'pdf', [])
+  assert.ok(portrait.aspectRatio < 0.9)
+  assert.ok(portrait.xMax - portrait.xMin < slide.xMax - slide.xMin)
+  // Don't gamble with invalid/unknown stroke coordinates.
+  assert.equal(crop(16 / 9, 'slides', [{ points: [] }]).xMin, 0)
+  assert.equal(crop(16 / 9, 'slides', [{ points: [{ x: -10, y: 500 }] }]).xMax, 1000)
+})
+
+test('Class Memory fits actual material bounds and keeps ink and slide in one stage', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /materialBounds\?\.aspectRatio/)
+  assert.match(reader, /lessonMaterialBounds\(selectedVersion\?\.session, activeResourceId, contentAspect, displayKind\)/)
+  assert.doesNotMatch(reader, /<StudyLessonContext/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
+  assert.match(stage, /readerBounds = null/)
+  assert.match(stage, /readerWindow = readerMode && readerBounds/)
+  assert.match(stage, /width: \(100000 \/ cropWidth\) \+ '%'/)
+  assert.match(stage, /height: \(100000 \/ cropHeight\) \+ '%'/)
+  assert.match(stage, /\{overlay\}/)
+  assert.match(reader, /aria-label="Saved full-screen classroom whiteboard"/)
+})
+
+
+// Stability is product behavior: no shifting when repeating a slide or
+// toggling annotations, even if the first visit has fewer strokes.
+test('repeated saved material uses one crop across all teaching moments', () => {
+  const stable = materialStage.lessonMaterialBounds
+  const memory = {
+    resourceArtifacts: [
+      { resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 120, y: 180 }] }] },
+      { resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 915, y: 812 }] }] },
+      { resourceId: 'deck-2', page: 1,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 3, y: 3 }] }] },
+    ],
+    teachingTrace: [
+      { kind: 'resource', resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 50, y: 500 }] }] },
+      { kind: 'whiteboard', boardId: 'b1', strokes: [{ points: [{ x: 0, y: 0 }] }] },
+    ],
+  }
+  const crop = stable(memory, 'deck-1', 16 / 9, 'slides')
+  assert.ok(crop.xMin <= 50)
+  assert.ok(crop.xMax >= 915)
+  assert.ok(crop.yMax >= 812)
+  assert.ok(crop.xMin > 3) // Do not mix unrelated document ink.
+  assert.deepEqual(crop, stable(memory, 'deck-1', 16 / 9, 'slides'))
+  assert.equal(stable(memory, 'clean', 16 / 9, 'slides'), null)
+  assert.equal(stable(null, 'deck-1', 16 / 9, 'slides'), null)
+  const malformed = { resourceArtifacts: [{
+    resourceId: 'deck-1', strokes: [{ space: 'workspace-v1', points: [{ x: -2, y: 15 }] }],
+  }] }
+  assert.equal(stable(malformed, 'deck-1', 16 / 9, 'slides').xMax, 1000)
+})
+
+test('hiding lesson annotations changes visibility, not presentation size', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact/)
+  assert.match(reader, /stableReaderBounds=\{materialBounds\}/)
+  assert.match(reader, /showWriting=\{showMarks\}/)
+  assert.match(reader, /const \[documentAspects, setDocumentAspects\] = useState\(\{\}\)/)
+  assert.match(surface, /!workspaceStrokes\.length && !\(reading && stableReaderBounds\)/)
+  assert.match(surface, /showWriting && contentStrokes\.length/)
+  assert.match(surface, /showWriting \? <TeachingTraceOverlay strokes=\{workspaceStrokes\}/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
+})
+
+
+test('Page view centers content while custom zoom retains natural scrolling', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /fitMode === 'page' && !fullBoard \? ' flex flex-col justify-center' : ''/)
+  assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
+})
+
+
+test('teacher writing review skips blank visits and uses saved per-moment ink', () => {
+  const trace = [
+    { id: 'plain', kind: 'resource', resourceId: 'deck', page: 1, strokes: [] },
+    { id: 'marked', kind: 'resource', resourceId: 'deck', page: 2, strokes: [{ id: 'ink' }] },
+    { id: 'board', kind: 'whiteboard', boardId: 'b1', strokes: [{ id: 'stroke' }] },
+    { id: 'blank-visit', kind: 'resource', resourceId: 'deck', page: 2, strokes: [] },
+    { id: 'legacy', kind: 'resource', resourceId: 'old', page: 4 },
   ]
   const artifacts = [
-    { momentId: 'marked', resourceId: 'doc', page: 2, strokes: [{ id: 'saved' }] },
-    { resourceId: 'legacy-doc', page: 4, strokes: [{ id: 'legacy-mark' }] },
+    { momentId: 'marked', resourceId: 'deck', page: 2, strokes: [{ id: 'saved' }] },
+    { resourceId: 'old', page: 4, strokes: [{ id: 'legacy-stroke' }] },
   ]
-  const boards = [{ id: 'board-2', strokes: [{ id: 'legacy-board-mark' }] }]
-  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices(trace, artifacts, boards), [1, 2, 4, 5])
-  assert.deepEqual(
-    memoryPresentation.memoryWrittenMomentIndices([
-      { id: 'no-ink', kind: 'whiteboard', boardId: 'board-2', strokes: [] },
-    ], [], boards),
-    [],
-  )
-
-  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
-  assert.match(page, /Review teacher writing/)
-  assert.match(page, /writtenMomentIndices\.find\(\(index\) => index > activeMoment\)/)
-  assert.match(page, /setViewMode\('showcase'\)/)
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices(trace, artifacts, []), [1, 2, 4])
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices([
+    { kind: 'whiteboard', boardId: 'b1', strokes: [] },
+  ], [], [{ id: 'b1', strokes: [{ id: 'final' }] }]), [])
+  const student = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(student, /function reviewNextWrittenMoment\(\)/)
+  assert.match(student, /navigate\('moment:' \+ nextWritten\)/)
+  assert.match(student, /Next written moment/)
+  assert.match(student, /Review teacher writing/)
+  assert.match(teacher, /teacherView && writtenMomentIndices\.length/)
+  assert.match(teacher, /setActiveMoment\(next \?\? writtenMomentIndices\[0\]\)/)
 })

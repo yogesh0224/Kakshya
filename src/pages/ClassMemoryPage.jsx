@@ -20,6 +20,7 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import StudentClassMemoryView from '../components/StudentClassMemoryView'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
   memoryFlowLabel,
@@ -116,7 +117,6 @@ function ClassMemoryPage({ audience = 'student' }) {
   const writtenMomentIndices = memoryWrittenMomentIndices(
     trace, memory?.resourceArtifacts || [], memory?.whiteboards || [],
   )
-
   function reviewNextWrittenMoment() {
     if (!writtenMomentIndices.length) return
     const next = writtenMomentIndices.find((index) => index > activeMoment)
@@ -144,7 +144,7 @@ function ClassMemoryPage({ audience = 'student' }) {
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
 
   useEffect(() => {
-    if (viewMode !== 'showcase' || !trace.length) return undefined
+    if (!teacherView || viewMode !== 'showcase' || !trace.length) return undefined
     function handleKeyDown(e) {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
       if (e.key === 'ArrowLeft') {
@@ -155,10 +155,10 @@ function ClassMemoryPage({ audience = 'student' }) {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [viewMode, trace.length])
+  }, [teacherView, viewMode, trace.length])
 
   useEffect(() => {
-    if (viewMode !== 'timeline' || !trace.length || typeof IntersectionObserver === 'undefined') return undefined
+    if (!teacherView || viewMode !== 'timeline' || !trace.length || typeof IntersectionObserver === 'undefined') return undefined
 
     const nodes = trace
       .map((_, index) => document.getElementById('memory-moment-' + index))
@@ -181,7 +181,7 @@ function ClassMemoryPage({ audience = 'student' }) {
 
     nodes.forEach((node) => observer.observe(node))
     return () => observer.disconnect()
-  }, [viewMode, trace.length])
+  }, [teacherView, viewMode, trace.length])
 
   if (classItem?.serverBacked && !memory && loading) {
     return (
@@ -224,6 +224,21 @@ function ClassMemoryPage({ audience = 'student' }) {
           </div>
         </main>
       </WorkspaceShell>
+    )
+  }
+
+  // Student Class Memory is the same focused, full-height reading experience
+  // as a saved material. Teacher review/reuse controls remain on this page.
+  if (!teacherView && trace.length) {
+    return (
+      <StudentClassMemoryView
+        key={memory.id}
+        classItem={classItem}
+        classId={classId}
+        memory={memory}
+        trace={trace}
+        lessonTitle={lessonTitle}
+      />
     )
   }
 
@@ -351,14 +366,11 @@ function ClassMemoryPage({ audience = 'student' }) {
                     })}
                   </div>
 
-                  {writtenMomentIndices.length ? (
-                    <button
-                      type="button"
-                      onClick={reviewNextWrittenMoment}
-                      title="Jump through the lesson moments containing saved teacher writing"
-                      className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-[8px] border border-brand/30 bg-brand-soft px-2.5 py-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft/70"
-                    >
-                      <PencilLine size={13} strokeWidth={1.9} aria-hidden="true" />
+                  {teacherView && writtenMomentIndices.length ? (
+                    <button type="button" onClick={reviewNextWrittenMoment}
+                      title="Jump through saved moments with teacher writing"
+                      className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-[8px] border border-brand/30 bg-brand-soft px-2.5 py-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft/70">
+                      <PencilLine size={13} aria-hidden="true" />
                       {writtenMomentIndices.includes(activeMoment) ? 'Next written moment' : 'Review teacher writing'}
                       <span className="opacity-75">({writtenMomentIndices.length})</span>
                     </button>

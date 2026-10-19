@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { PresentationWorkspace, presentationContentWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
+import { canCropSavedPresentationInk } from '../lib/studyViewerSizing'
+import { materialStageBounds } from '../lib/materialStageBounds'
 
 function isServerResourceId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -198,6 +200,10 @@ function TeachingReference({ snapshot }) {
 }
 
 function teachingSurfaceWidth(snapshot, { compact, reading }) {
+  // The previous 900px cap kept the real slide small even as we enlarged
+  // the surrounding reader. Only real saved documents get unrestricted
+  // natural width; legacy synthetic layouts retain their narrower format.
+  if (reading && snapshot.format === 'resource-placeholder') return 'max-w-none'
   if (reading) {
     if (snapshot.format === 'teaching-slide') return 'max-w-[920px]'
     if (snapshot.format === 'teaching-note') return 'max-w-[880px]'
@@ -223,6 +229,9 @@ export function TeachingContextSurface({
   overlay = null,
   compact = false,
   reading = false,
+  readingCrop = false,
+  stableReaderBounds = null,
+  showWriting = true,
   className = '',
   onDocumentInfo = null,
 }) {
@@ -231,6 +240,7 @@ export function TeachingContextSurface({
     : buildTeachingContextSnapshot(resource, page)
   const annotationStrokes = strokes || artifact?.strokes || []
   const [workspaceAspectRatio, setWorkspaceAspectRatio] = useState(null)
+  useEffect(() => { setWorkspaceAspectRatio(null) }, [snapshot.resourceId])
   const workspaceStrokes = annotationStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
   const contentStrokes = annotationStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
   const widthClass = teachingSurfaceWidth(snapshot, { compact, reading })
@@ -244,7 +254,10 @@ export function TeachingContextSurface({
           resourceKind={snapshot.resourceKind}
           page={snapshot.page}
           onDocumentInfo={(info) => {
-            if (Number(info?.aspectRatio) > 0) setWorkspaceAspectRatio(Number(info.aspectRatio))
+            if (Number(info?.aspectRatio) > 0) {
+              const ratio = Number(info.aspectRatio)
+              setWorkspaceAspectRatio((previous) => previous === ratio ? previous : ratio)
+            }
             onDocumentInfo?.(info)
           }}
         />
@@ -259,30 +272,42 @@ export function TeachingContextSurface({
       ) : (
         <TeachingNote snapshot={snapshot} />
       )}
-      {contentStrokes.length ? (
+      {showWriting && contentStrokes.length ? (
         <TeachingTraceOverlay strokes={contentStrokes} className="z-20" />
       ) : null}
       {!workspaceStrokes.length ? overlay : null}
     </div>
   )
 
-  if (!workspaceStrokes.length) return surface
+  // A moment without ink may still belong to an annotated document.
+  // Keep its saved class frame and material size stable across all moments.
+  if (!workspaceStrokes.length && !(reading && stableReaderBounds)) return surface
 
   const workspaceContentWidth = presentationContentWidth(
     workspaceAspectRatio,
     snapshot.resourceKind,
   )
 
+  // Student-only reader bounds use the original material geometry and all
+  // stage ink. The same bounds determine the outer reader's Page fit.
+  const readerBounds = reading ? stableReaderBounds || materialStageBounds(
+    workspaceAspectRatio,
+    snapshot.resourceKind,
+    workspaceStrokes,
+  ) : null
+
   return (
     <PresentationWorkspace
       overlay={
         <>
-          <TeachingTraceOverlay strokes={workspaceStrokes} className="z-20" />
+          {showWriting ? <TeachingTraceOverlay strokes={workspaceStrokes} className="z-20" /> : null}
           {overlay}
         </>
       }
-      className={reading ? 'max-w-[1120px]' : ''}
       contentWidth={workspaceContentWidth}
+      readerCrop={reading && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
+      readerBounds={readerBounds}
+      readerMode={reading}
       ariaLabel="Saved presentation workspace"
     >
       {surface}

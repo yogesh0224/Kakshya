@@ -88,23 +88,21 @@ export function memoryMomentCaptureLabel(entry) {
 }
 
 
-// Only saved teacher ink qualifies; do not invent summaries from a page title.
-// Per-visit snapshots take precedence over the final board/resource state.
+// Jump directly to moments that preserve actual teacher writing. Per-visit
+// snapshots win over a resource's later/final marks; blank visits stay blank.
 export function memoryWrittenMomentIndices(trace = [], resourceArtifacts = [], whiteboards = []) {
   return trace.reduce((indices, entry, index) => {
-    if (entry.kind === 'whiteboard') {
+    if (entry?.kind === 'whiteboard') {
       const board = whiteboards.find((item) => String(item.id) === String(entry.boardId))
       const strokes = Array.isArray(entry.strokes) ? entry.strokes : board?.strokes
       if (Array.isArray(strokes) && strokes.length) indices.push(index)
       return indices
     }
-
-    if (entry.kind !== 'resource') return indices
-    const artifact = resourceArtifacts.find((item) =>
-      item.momentId
-        ? item.momentId === entry.id
-        : item.resourceId === entry.resourceId && Number(item.page || 1) === Number(entry.page || 1),
-    )
+    if (entry?.kind !== 'resource') return indices
+    const artifact = resourceArtifacts.find((item) => item.momentId === entry.id)
+      || resourceArtifacts.find((item) => !item.momentId
+        && item.resourceId === entry.resourceId
+        && Number(item.page || 1) === Number(entry.page || 1))
     const strokes = Array.isArray(entry.strokes) ? entry.strokes : artifact?.strokes
     if (Array.isArray(strokes) && strokes.length) indices.push(index)
     return indices

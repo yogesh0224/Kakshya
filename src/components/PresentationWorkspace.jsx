@@ -25,6 +25,10 @@ export function PresentationWorkspace({
   className = '',
   contentClassName = '',
   contentWidth = '86%',
+  readerCrop = false,
+  readerScale = null,
+  readerBounds = null,
+  readerMode = false,
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
@@ -114,33 +118,50 @@ export function PresentationWorkspace({
   }
 
   const visibleViewport = panPreview || normalized
+  const readerWindow = readerMode && readerBounds ? readerBounds : null
+  const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
+  const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
   const transform =
     'translate(' +
     visibleViewport.panX / 10 +
     '%, ' +
     visibleViewport.panY / 10 +
     '%) scale(' +
-    visibleViewport.zoom +
+    (visibleViewport.zoom * (readerScale || (readerCrop ? 1.1 : 1))) +
     ')'
 
   return (
     <div
       className={
-        'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ' +
-        (focusMode ? 'max-w-none ' : 'max-w-[1180px] ') +
+        'relative mx-auto aspect-[16/9] w-full overflow-hidden ' +
+        (readerMode
+          ? 'bg-[#F8FAFC] '
+          : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
+        (focusMode || readerMode ? 'max-w-none ' : 'max-w-[1180px] ') +
         className
       }
       aria-label={ariaLabel}
       onWheel={handleWheel}
       style={{
+        ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) } : {}),
         ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
-        backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
-        backgroundSize: '20px 20px',
+        ...(readerMode ? {} : {
+          backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
+          backgroundSize: '20px 20px',
+        }),
       }}
     >
       <div
         className="absolute inset-0 origin-center"
         style={{
+          ...(readerWindow ? {
+            left: (-readerWindow.xMin / cropWidth * 100) + '%',
+            top: (-readerWindow.yMin / cropHeight * 100) + '%',
+            right: 'auto',
+            bottom: 'auto',
+            width: (100000 / cropWidth) + '%',
+            height: (100000 / cropHeight) + '%',
+          } : {}),
           transform,
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
