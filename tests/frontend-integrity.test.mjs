@@ -2289,3 +2289,15 @@ test('student lesson maximizes real slide area instead of showing a giant empty 
   assert.match(surface, /readerMode=\{reading\}/)
   assert.match(reader, /reading readingCrop=\{fitMode === 'width'\}/)
 })
+
+
+test('reader removes nested 900px slide and 1120px canvas ceilings without changing the teacher stage', () => {
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(stage, /focusMode \|\| readerMode \? 'max-w-none '/)
+  assert.match(stage, /'max-w-\[1180px\] '/)
+  assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
+  assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
+  assert.match(surface, /const safeReaderScale = immersiveScale > 1/)
+  assert.match(surface, /canCropSavedPresentationInk\(workspaceStrokes, immersiveScale\)/)
+})

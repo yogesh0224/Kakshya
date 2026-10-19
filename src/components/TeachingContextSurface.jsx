@@ -199,6 +199,10 @@ function TeachingReference({ snapshot }) {
 }
 
 function teachingSurfaceWidth(snapshot, { compact, reading }) {
+  // The previous 900px cap kept the real slide small even as we enlarged
+  // the surrounding reader. Only real saved documents get unrestricted
+  // natural width; legacy synthetic layouts retain their narrower format.
+  if (reading && snapshot.format === 'resource-placeholder') return 'max-w-none'
   if (reading) {
     if (snapshot.format === 'teaching-slide') return 'max-w-[920px]'
     if (snapshot.format === 'teaching-note') return 'max-w-[880px]'
@@ -294,7 +298,6 @@ export function TeachingContextSurface({
           {overlay}
         </>
       }
-      className={reading ? 'max-w-[1120px]' : ''}
       contentWidth={workspaceContentWidth}
       readerCrop={reading && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
       readerScale={safeReaderScale > 1 ? safeReaderScale : null}

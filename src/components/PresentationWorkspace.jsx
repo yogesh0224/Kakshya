@@ -133,7 +133,7 @@ export function PresentationWorkspace({
         (readerMode
           ? 'bg-[#F8FAFC] '
           : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
-        (focusMode ? 'max-w-none ' : 'max-w-[1180px] ') +
+        (focusMode || readerMode ? 'max-w-none ' : 'max-w-[1180px] ') +
         className
       }
       aria-label={ariaLabel}
