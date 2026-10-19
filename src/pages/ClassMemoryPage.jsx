@@ -133,7 +133,7 @@ function ClassMemoryPage({ audience = 'student' }) {
   const adjacent = memory ? getAdjacentClassMemories(classId, memory.id) : { newer: null, older: null }
 
   useEffect(() => {
-    if (viewMode !== 'showcase' || !trace.length) return undefined
+    if (!teacherView || viewMode !== 'showcase' || !trace.length) return undefined
     function handleKeyDown(e) {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
       if (e.key === 'ArrowLeft') {
@@ -144,10 +144,10 @@ function ClassMemoryPage({ audience = 'student' }) {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [viewMode, trace.length])
+  }, [teacherView, viewMode, trace.length])
 
   useEffect(() => {
-    if (viewMode !== 'timeline' || !trace.length || typeof IntersectionObserver === 'undefined') return undefined
+    if (!teacherView || viewMode !== 'timeline' || !trace.length || typeof IntersectionObserver === 'undefined') return undefined
 
     const nodes = trace
       .map((_, index) => document.getElementById('memory-moment-' + index))
@@ -170,7 +170,7 @@ function ClassMemoryPage({ audience = 'student' }) {
 
     nodes.forEach((node) => observer.observe(node))
     return () => observer.disconnect()
-  }, [viewMode, trace.length])
+  }, [teacherView, viewMode, trace.length])
 
   if (classItem?.serverBacked && !memory && loading) {
     return (
