@@ -2098,11 +2098,37 @@ test('student study workspace puts focused viewer and study navigation in one la
   assert.match(page, /requestedBoard/)
   assert.match(page, /requestedMoment/)
   assert.match(workspace, /aria-label="Study navigation"/)
-  assert.match(workspace, /aria-label="Whiteboards"/)
-  assert.match(workspace, /aria-label="Lesson flow"/)
+  assert.match(workspace, /Class flow/)
+  assert.match(workspace, /Chronological class flow/)
+  assert.match(workspace, /isBoard \? NotebookTabs/)
+  assert.match(workspace, /Jump to a teaching moment/)
+  assert.match(workspace, /h-\[100dvh\]/)
+  assert.match(workspace, /overflow-hidden/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
   assert.match(workspace, /onDocumentPageCount/)
-  assert.match(workspace, /hideSidebar hideTopbar=\{focused\}/)
+  assert.match(workspace, /hideSidebar hideTopbar>/)
   assert.match(workspace, /Hide writing/)
   assert.match(workspace, /onClick=\{\(\) => setFocused/)
   assert.match(shell, /!hideSidebar \? <WorkspaceSidebar/)
+})
+
+
+test('class replay opens the real chronological moment and respects page/board deep links', () => {
+  const trace = [
+    { id: 'm1', kind: 'resource', resourceId: 'a', page: 1, atSeconds: 0 },
+    { id: 'm2', kind: 'whiteboard', boardId: 'w1', atSeconds: 20 },
+    { id: 'm3', kind: 'resource', resourceId: 'a', page: 1, atSeconds: 30 },
+    { id: 'm4', kind: 'resource', resourceId: 'b', page: 9, atSeconds: 50 },
+  ]
+  const nav = studentStudyNavigation.buildClassStudyNavigation(
+    { teachingTrace: trace }, 'a', [{ page: 1, strokes: [] }],
+  )
+  const target = studentStudyNavigation.resolveClassReplayTarget
+  assert.equal(target(nav, { resourceId: 'a' }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', page: 1 }), 'moment:2')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 0 }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 3 }), 'moment:3')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 44 }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', boardId: 'w1' }), 'moment:1')
+  assert.equal(target({ pages: [{ key: 'page:1' }], moments: [] }, {}), 'page:1')
 })

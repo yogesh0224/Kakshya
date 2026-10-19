@@ -3,7 +3,7 @@ import { ArrowLeft, FileText, Presentation } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import StudentStudyWorkspace from '../components/StudentStudyWorkspace'
-import { buildClassStudyNavigation } from '../lib/studentStudyNavigation'
+import { buildClassStudyNavigation, resolveClassReplayTarget } from '../lib/studentStudyNavigation'
 import { getStudentClass, getStudentResource } from '../data/studentExperience'
 import {
   downloadResource,
@@ -173,12 +173,11 @@ function StudentResourcePage() {
     setSelectedSessionId(requestedVersion.session.id)
     setView('class')
     if (requestedPage) setSelectedPage(requestedPage)
-    setStudyTarget(
-      requestedBoard ? 'board:' + requestedBoard
-        : requestedMoment !== null ? 'moment:' + requestedMoment
-          : 'page:' + (requestedPage || requestedVersion.artifacts[0]?.page || 1),
-    )
-  }, [requestedSessionId, requestedPage, requestedBoard, requestedMoment, requestedVersion?.session.id])
+    setStudyTarget(resolveClassReplayTarget(
+      buildClassStudyNavigation(requestedVersion.session, resourceId, requestedVersion.artifacts),
+      { resourceId, page: requestedPage, boardId: requestedBoard, momentIndex: requestedMoment },
+    ))
+  }, [requestedSessionId, requestedPage, requestedBoard, requestedMoment, requestedVersion?.session.id, resourceId])
 
   if (!resource) {
     const loading = resourceLookup.resourceId === resourceId && resourceLookup.loading
@@ -285,12 +284,19 @@ function StudentResourcePage() {
     const page = next.artifacts[0]?.page || 1
     setSelectedSessionId(sessionId)
     setSelectedPage(page)
-    setStudyTarget('page:' + page)
+    setStudyTarget(resolveClassReplayTarget(
+      buildClassStudyNavigation(next.session, resourceId, next.artifacts),
+      { resourceId },
+    ))
     setView('class')
+    const replayKey = resolveClassReplayTarget(
+      buildClassStudyNavigation(next.session, resourceId, next.artifacts),
+      { resourceId },
+    )
     setSearchParams({
       session: sessionId,
       class: resource.classId,
-      page: String(page),
+      ...(replayKey.startsWith('moment:') ? { moment: replayKey.slice(7) } : { page: String(page) }),
     }, { replace: true })
   }
 
@@ -333,7 +339,7 @@ function StudentResourcePage() {
       onClean={useCleanVersion}
       onSelectMemory={selectMemory}
       onClass={() => {
-        if (selectedVersion) selectMemory(selectedVersion.session.id)
+        if (view !== 'class' && selectedVersion) selectMemory(selectedVersion.session.id)
       }}
       onDocumentPageCount={(count) => setCleanPageCount((current) => current === count ? current : count)}
       onDownload={download}
