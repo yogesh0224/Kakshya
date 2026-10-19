@@ -32,7 +32,7 @@ export default function StudentClassMemoryView({ classItem, classId, memory, tra
   )
 
   const requestedMoment = searchParams.get('moment')
-  const hasValidDeepLink = requestedMoment !== null && /^\\d+$/.test(requestedMoment)
+  const hasValidDeepLink = requestedMoment !== null && /^\d+$/.test(requestedMoment)
     && Number(requestedMoment) < navigation.moments.length
   const storedIndex = resumeMomentIndex(
     readStudyProgress(classId), memory.id, navigation.moments.length,
