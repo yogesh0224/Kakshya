@@ -3,6 +3,7 @@ import { TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import { PresentationWorkspace, presentationContentWidth } from './PresentationWorkspace'
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
+import { canCropSavedPresentationInk } from '../lib/studyViewerSizing'
 
 function isServerResourceId(value) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -223,6 +224,7 @@ export function TeachingContextSurface({
   overlay = null,
   compact = false,
   reading = false,
+  readingCrop = false,
   className = '',
   onDocumentInfo = null,
 }) {
@@ -283,6 +285,7 @@ export function TeachingContextSurface({
       }
       className={reading ? 'max-w-[1120px]' : ''}
       contentWidth={workspaceContentWidth}
+      readerCrop={reading && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
       ariaLabel="Saved presentation workspace"
     >
       {surface}

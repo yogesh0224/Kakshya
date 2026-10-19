@@ -93,6 +93,7 @@ export default function StudentStudyWorkspace({
   const [navCollapsed, setNavCollapsed] = useState(false)
   const [showMarks, setShowMarks] = useState(true)
   const [zoom, setZoom] = useState(100)
+  const [fitMode, setFitMode] = useState('width')
   const viewerRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
@@ -123,7 +124,7 @@ export default function StudentStudyWorkspace({
       viewerRef.current.scrollLeft = 0
     }
     activeNavRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [studyTarget, selectedVersion?.session.id, view])
+  }, [studyTarget, selectedVersion?.session.id, view, fitMode])
 
   function handleDocumentInfo(info) {
     const ratio = Number(info?.aspectRatio)
@@ -187,7 +188,15 @@ export default function StudentStudyWorkspace({
     Math.max(260, viewerSize.width - 28),
     Math.max(240, viewerSize.height - 28) * contentAspect,
   )
-  const contentWidth = Math.round(fitWidth * zoom / 100) + 'px'
+  const effectiveZoom = fitMode === 'width'
+    ? studyFitWidthZoom(viewerSize.width, fitWidth)
+    : zoom
+  const contentWidth = Math.round(fitWidth * effectiveZoom / 100) + 'px'
+
+  function adjustZoom(amount) {
+    setZoom(Math.min(300, Math.max(75, effectiveZoom + amount)))
+    setFitMode('custom')
+  }
 
   function switchNavSection(section) {
     if (section === 'lesson') {
@@ -420,28 +429,31 @@ export default function StudentStudyWorkspace({
                       {showMarks ? 'Hide writing' : 'Show writing'}
                     </button>
                   ) : null}
-                  <button type="button" onClick={() => setZoom((value) => Math.max(75, value - 25))}
-                    disabled={zoom <= 75} aria-label="Zoom out"
+                  <button type="button" onClick={() => adjustZoom(-25)}
+                    disabled={effectiveZoom <= 75} aria-label="Zoom out"
                     className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
                     <Minus size={14} />
                   </button>
-                  <button type="button" onClick={() => setZoom(100)} aria-label="Fit entire material to viewer"
+                  <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'}
                     className="focus-ring h-8 min-w-[47px] rounded-[7px] border border-line bg-white px-2 text-[11.5px] font-semibold text-[#526077] hover:bg-subtle"
                     title="Show the entire slide or page">
-                    {zoom === 100 ? 'Page' : zoom + '%'}
+                    Page
                   </button>
-                  <button type="button" onClick={() => setZoom(studyFitWidthZoom(viewerSize.width, fitWidth))}
-                    aria-label="Fit material to viewer width"
+                  <button type="button" onClick={() => setFitMode('width')}
+                    aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'}
                     className="focus-ring h-8 rounded-[7px] border border-line bg-white px-2 text-[11.5px] font-semibold text-[#526077] hover:bg-subtle"
                     title="Make the slide large enough to fill the reading width; scroll within the viewer to read the rest">
                     Width
                   </button>
-                  <button type="button" onClick={() => setZoom((value) => Math.min(300, value + 25))}
-                    disabled={zoom >= 300} aria-label="Zoom in"
+                  <button type="button" onClick={() => adjustZoom(25)}
+                    disabled={effectiveZoom >= 300} aria-label="Zoom in"
                     className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
                     <Plus size={14} />
                   </button>
                   <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+                  <span aria-label="Current zoom" className="hidden min-w-[37px] text-center text-[10px] font-semibold tabular-nums text-muted xl:inline">
+                    {effectiveZoom}%
+                  </span>
                   <button type="button" onClick={() => previous && navigate(previous.key)} disabled={!previous}
                     aria-label="Previous page or lesson moment"
                     className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
@@ -492,7 +504,7 @@ export default function StudentStudyWorkspace({
                   {showingMemory && displayedBoard ? (
                     <MemoryWhiteboard board={displayedBoard} />
                   ) : showingMemory && displayedArtifact ? (
-                    <TeachingContextSurface artifact={displayedArtifact} reading onDocumentInfo={handleDocumentInfo} />
+                    <TeachingContextSurface artifact={displayedArtifact} reading readingCrop={fitMode === 'width'} onDocumentInfo={handleDocumentInfo} />
                   ) : showingMemory ? (
                     <div className="mx-auto max-w-xl rounded-[10px] border border-line bg-white p-10 text-center text-[13px] text-muted">
                       This teaching moment cannot be displayed. Try the full Class Memory for additional context.
@@ -511,7 +523,7 @@ export default function StudentStudyWorkspace({
                         </div>
                       </div>
                     ) : (
-                      <TeachingContextSurface resource={resource} page={selectedPage} reading onDocumentInfo={handleDocumentInfo} />
+                      <TeachingContextSurface resource={resource} page={selectedPage} reading readingCrop={fitMode === 'width'} onDocumentInfo={handleDocumentInfo} />
                     )
                   ) : (
                     <div className="mx-auto grid min-h-[50vh] max-w-xl place-items-center rounded-[10px] bg-white px-5 text-center">

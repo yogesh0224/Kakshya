@@ -2165,3 +2165,31 @@ test('student reader supports page-fit and width-fit without altering ink coordi
   assert.match(workspace, /aria-label="Fit material to viewer width"/)
   assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
 })
+
+
+test('study reader opens at legible width by default while keeping true Page fit', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('width'\)/)
+  assert.match(workspace, /fitMode === 'width'\s*\? studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
+  assert.match(workspace, /onClick=\{\(\) => \{ setZoom\(100\); setFitMode\('page'\) \}\}/)
+  assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
+  assert.match(workspace, /aria-label="Current zoom"/)
+  assert.match(workspace, /readingCrop=\{fitMode === 'width'\}/)
+  assert.match(surface, /readerCrop=\{reading && readingCrop && canCropSavedPresentationInk\(workspaceStrokes\)\}/)
+  assert.match(stage, /readerCrop = false/)
+  assert.match(stage, /visibleViewport\.zoom \* \(readerCrop \? 1\.1 : 1\)/)
+  assert.match(stage, /\{overlay\}/)
+})
+
+
+test('study canvas crop must not hide teacher ink drawn near any stage boundary', () => {
+  const guard = studyViewerSizing.canCropSavedPresentationInk
+  assert.equal(guard([{ points: [{ x: 500, y: 500 }] }]), true)
+  assert.equal(guard([{ points: [{ x: 10, y: 500 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 990, y: 500 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 500, y: 10 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 500, y: 990 }] }]), false)
+  assert.equal(guard([], 1.1), true)
+})
