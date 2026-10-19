@@ -1,0 +1,83 @@
+# One-time maintenance. Delete this workflow file after verifying the cleanup.
+# Only branches linked to the exact merged PRs and verified head SHAs below
+# can be deleted. Draft, abandoned, and default branches are excluded.
+name: Cleanup merged branches once
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cleanup-merged-branches-once.yml
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    if: github.repository == 'yogesh0224/Kakshya'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify merge and delete exactly matched branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deleted=0
+          skipped=0
+          failed=0
+          while IFS='|' read -r number branch expected; do
+            [[ -n "${number}" ]] || continue
+            [[ "${branch}" != "main" ]] || { echo "SKIP protected default branch"; skipped=$((skipped + 1)); continue; }
+
+            if ! pr_json=$(gh api "repos/${REPOSITORY}/pulls/${number}"); then
+              echo "::warning::Cannot inspect PR #${number}, skipping ${branch}"
+              failed=$((failed + 1))
+              continue
+            fi
+            merged_at=$(jq -r '.merged_at // ""' <<< "${pr_json}")
+            head_name=$(jq -r '.head.ref' <<< "${pr_json}")
+            head_sha=$(jq -r '.head.sha' <<< "${pr_json}")
+            if [[ -z "${merged_at}" || "${head_name}" != "${branch}" || "${head_sha}" != "${expected}" ]]; then
+              echo "SKIP ${branch}: PR #${number} not merged, wrong branch or changed head"
+              skipped=$((skipped + 1))
+              continue
+            fi
+
+            if ! branch_json=$(gh api "repos/${REPOSITORY}/branches/${branch}"); then
+              echo "SKIP ${branch}: branch already absent or inaccessible"
+              skipped=$((skipped + 1))
+              continue
+            fi
+            branch_sha=$(jq -r '.commit.sha' <<< "${branch_json}")
+            protected=$(jq -r '.protected' <<< "${branch_json}")
+            if [[ "${branch_sha}" != "${expected}" || "${protected}" != "false" ]]; then
+              echo "SKIP ${branch}: branch SHA changed or protected"
+              skipped=$((skipped + 1))
+              continue
+            fi
+            if gh api -X DELETE "repos/${REPOSITORY}/git/refs/heads/${branch}" >/dev/null; then
+              echo "DELETED ${branch} (merged PR #${number})"
+              deleted=$((deleted + 1))
+            else
+              echo "::error::Could not delete ${branch}"
+              failed=$((failed + 1))
+            fi
+          done <<'MERGED_BRANCHES'
+          94|fix/native-postgres-faster-bootstrap|44ffae18d0244cd9ce3b198e5af53c9500d550af
+          95|feat/class-memory-review-writing|482fae9b45da2251df4e9c15b3ad8002d2046d67
+          96|feat/student-focused-study-workspace|402c9583c028ba8fa522785cb0e006b6293ee596
+          97|fix/student-class-replay-focus|4d27e4b6ff2393183c852da6efc1ead5813f1d81
+          98|fix/pptx-slide-text-focus-fit|512e1e871e66c5d0a3dcd8e884593fb86503a5fe
+          99|fix/student-fill-width-reading-default|0a8181d7afca0ebf3c2aa2ee9343f4c3536e7ace
+          100|fix/default-entire-slide-fit|1516db58a36435e60746316e94befadc50f736e1
+          101|feat/unified-student-class-memory|87538d79c669614a5fe0f7f4467ca4a0da5a986e
+          102|fix/class-memory-immersive-stage|db85c506b6200de372d7f3f32c7d20ac22d40c36
+          103|fix/student-reader-uses-screen|e08cfbe29faea8702e7fc86e42688ab0358818d5
+          104|feat/study-side-lesson-context|0f3ce3d50559c32b5fde982d43eb6ea9bd29e6de
+          105|fix/material-aware-student-memory|3013f61856bf20fe1989c2e3c89322c7cf08998f
+          106|fix/consistent-class-memory-view-size|8a5edddb57018dd1c346467263d0aaac07e9180f
+          MERGED_BRANCHES
+          echo "Result: deleted=${deleted}, skipped=${skipped}, failed=${failed}"
+          [[ "${failed}" -eq 0 ]]
