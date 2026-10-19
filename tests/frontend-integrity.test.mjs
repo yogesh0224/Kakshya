@@ -2297,7 +2297,7 @@ test('reader removes nested 900px slide and 1120px canvas ceilings without chang
   assert.match(stage, /'max-w-\[1180px\] '/)
   assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
   assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
-  assert.match(surface, /const readerBounds = reading \? materialStageBounds\(/)
+  assert.match(surface, /const readerBounds = reading \? stableReaderBounds \|\| materialStageBounds\(/)
   assert.match(surface, /readerMode=\{reading\}/)
 })
 
@@ -2331,7 +2331,7 @@ test('Class Memory fits actual material bounds and keeps ink and slide in one st
   const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
   const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(reader, /materialBounds\?\.aspectRatio/)
-  assert.match(reader, /materialStageBounds\(contentAspect, displayKind, savedWorkspaceStrokes\)/)
+  assert.match(reader, /lessonMaterialBounds\(selectedVersion\?\.session, activeResourceId, contentAspect, displayKind\)/)
   assert.doesNotMatch(reader, /<StudyLessonContext/)
   assert.match(surface, /readerBounds=\{readerBounds\}/)
   assert.match(stage, /readerBounds = null/)
@@ -2340,4 +2340,51 @@ test('Class Memory fits actual material bounds and keeps ink and slide in one st
   assert.match(stage, /height: \(100000 \/ cropHeight\) \+ '%'/)
   assert.match(stage, /\{overlay\}/)
   assert.match(reader, /aria-label="Saved full-screen classroom whiteboard"/)
+})
+
+
+// Stability is product behavior: no shifting when repeating a slide or
+// toggling annotations, even if the first visit has fewer strokes.
+test('repeated saved material uses one crop across all teaching moments', () => {
+  const stable = materialStage.lessonMaterialBounds
+  const memory = {
+    resourceArtifacts: [
+      { resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 120, y: 180 }] }] },
+      { resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 915, y: 812 }] }] },
+      { resourceId: 'deck-2', page: 1,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 3, y: 3 }] }] },
+    ],
+    teachingTrace: [
+      { kind: 'resource', resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 50, y: 500 }] }] },
+      { kind: 'whiteboard', boardId: 'b1', strokes: [{ points: [{ x: 0, y: 0 }] }] },
+    ],
+  }
+  const crop = stable(memory, 'deck-1', 16 / 9, 'slides')
+  assert.ok(crop.xMin <= 50)
+  assert.ok(crop.xMax >= 915)
+  assert.ok(crop.yMax >= 812)
+  assert.ok(crop.xMin > 3) // Do not mix unrelated document ink.
+  assert.deepEqual(crop, stable(memory, 'deck-1', 16 / 9, 'slides'))
+  assert.equal(stable(memory, 'clean', 16 / 9, 'slides'), null)
+  assert.equal(stable(null, 'deck-1', 16 / 9, 'slides'), null)
+  const malformed = { resourceArtifacts: [{
+    resourceId: 'deck-1', strokes: [{ space: 'workspace-v1', points: [{ x: -2, y: 15 }] }],
+  }] }
+  assert.equal(stable(malformed, 'deck-1', 16 / 9, 'slides').xMax, 1000)
+})
+
+test('hiding lesson annotations changes visibility, not presentation size', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact/)
+  assert.match(reader, /stableReaderBounds=\{materialBounds\}/)
+  assert.match(reader, /showWriting=\{showMarks\}/)
+  assert.match(reader, /const \[documentAspects, setDocumentAspects\] = useState\(\{\}\)/)
+  assert.match(surface, /!workspaceStrokes\.length && !\(reading && stableReaderBounds\)/)
+  assert.match(surface, /showWriting && contentStrokes\.length/)
+  assert.match(surface, /showWriting \? <TeachingTraceOverlay strokes=\{workspaceStrokes\}/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
 })

@@ -230,6 +230,8 @@ export function TeachingContextSurface({
   compact = false,
   reading = false,
   readingCrop = false,
+  stableReaderBounds = null,
+  showWriting = true,
   className = '',
   onDocumentInfo = null,
 }) {
@@ -270,14 +272,16 @@ export function TeachingContextSurface({
       ) : (
         <TeachingNote snapshot={snapshot} />
       )}
-      {contentStrokes.length ? (
+      {showWriting && contentStrokes.length ? (
         <TeachingTraceOverlay strokes={contentStrokes} className="z-20" />
       ) : null}
       {!workspaceStrokes.length ? overlay : null}
     </div>
   )
 
-  if (!workspaceStrokes.length) return surface
+  // A moment without ink may still belong to an annotated document.
+  // Keep its saved class frame and material size stable across all moments.
+  if (!workspaceStrokes.length && !(reading && stableReaderBounds)) return surface
 
   const workspaceContentWidth = presentationContentWidth(
     workspaceAspectRatio,
@@ -286,7 +290,7 @@ export function TeachingContextSurface({
 
   // Student-only reader bounds use the original material geometry and all
   // stage ink. The same bounds determine the outer reader's Page fit.
-  const readerBounds = reading ? materialStageBounds(
+  const readerBounds = reading ? stableReaderBounds || materialStageBounds(
     workspaceAspectRatio,
     snapshot.resourceKind,
     workspaceStrokes,
@@ -296,7 +300,7 @@ export function TeachingContextSurface({
     <PresentationWorkspace
       overlay={
         <>
-          <TeachingTraceOverlay strokes={workspaceStrokes} className="z-20" />
+          {showWriting ? <TeachingTraceOverlay strokes={workspaceStrokes} className="z-20" /> : null}
           {overlay}
         </>
       }

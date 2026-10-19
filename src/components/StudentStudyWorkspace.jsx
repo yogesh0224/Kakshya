@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,7 +27,7 @@ import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
-import { materialStageBounds } from '../lib/materialStageBounds'
+import { lessonMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
@@ -102,7 +102,7 @@ export default function StudentStudyWorkspace({
   const viewerRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
-  const [documentAspect, setDocumentAspect] = useState(null)
+  const [documentAspects, setDocumentAspects] = useState({})
   const selectedMomentResourceId = showingResourceFromTarget(studyTarget, navigation, resource.id)
 
   useEffect(() => {
@@ -120,10 +120,6 @@ export default function StudentStudyWorkspace({
   }, [])
 
   useEffect(() => {
-    setDocumentAspect(null)
-  }, [resource.id, selectedMomentResourceId, view])
-
-  useEffect(() => {
     if (viewerRef.current) {
       viewerRef.current.scrollTop = 0
       viewerRef.current.scrollLeft = 0
@@ -133,7 +129,12 @@ export default function StudentStudyWorkspace({
 
   function handleDocumentInfo(info) {
     const ratio = Number(info?.aspectRatio)
-    if (ratio > 0) setDocumentAspect((previous) => previous === ratio ? previous : ratio)
+    if (ratio > 0 && info?.resourceId) {
+      setDocumentAspects((previous) =>
+        previous[String(info.resourceId)] === ratio ? previous
+          : { ...previous, [String(info.resourceId)]: ratio },
+      )
+    }
     if (info?.resourceId && String(info.resourceId) === String(resource.id)) {
       onDocumentPageCount(Math.max(1, Number(info.pageCount || 1)))
     }
@@ -167,8 +168,10 @@ export default function StudentStudyWorkspace({
   const resourceArtifact = selectedMoment?.entry.kind === 'resource'
     ? findStudyMomentArtifact(selectedVersion?.session, selectedMoment.entry)
     : memoryPages.find((artifact) => Number(artifact.page || 1) === selectedPage) || memoryPages[0] || null
+  // Keep the source snapshot intact when writing is hidden. Otherwise
+  // hiding ink changes the document crop and makes the slide jump.
   const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact
-    ? (showMarks ? resourceArtifact : { ...resourceArtifact, strokes: [] })
+    ? resourceArtifact
     : null
   const displayPage = selectedMoment?.entry.kind === 'resource'
     ? Number(selectedMoment.entry.page || 1)
@@ -187,17 +190,19 @@ export default function StudentStudyWorkspace({
   const timelineIndex = showingMemory
     ? navigation.moments.findIndex((item) => item.key === studyTarget)
     : -1
-  const fallbackAspect = displayedBoard || displayKind === 'slides' ? 16 / 9 : displayKind === 'pdf' ? 0.74 : 4 / 3
-  const contentAspect = documentAspect || fallbackAspect
-  // Saved workspace-v1 writing sits on a 16:9 teaching stage, even when
-  // the original PDF page has a portrait aspect ratio. Fit the *actual
-  // stage* to avoid cropping either the page or teacher's annotations.
-  const savedWorkspaceStrokes = (displayedArtifact?.strokes || []).filter(
-    (stroke) => stroke?.space === 'workspace-v1',
-  )
-  const materialBounds = savedWorkspaceStrokes.length
-    ? materialStageBounds(contentAspect, displayKind, savedWorkspaceStrokes)
-    : null
+  const fallbackAspect = displayedBoard || displayKind === 'slides' || displayKind === 'pptx'
+    ? 16 / 9 : displayKind === 'pdf' ? 0.7727 : 4 / 3
+  const activeResourceId = selectedMoment?.entry.kind === 'resource'
+    ? selectedMoment.entry.resourceId : resourceArtifact?.resourceId || resource.id
+  const contentAspect = documentAspects[String(activeResourceId)] || fallbackAspect
+
+  // One stable crop per material for this saved class day, regardless of
+  // which slide or moment is selected or whether writing is displayed.
+  const materialBounds = useMemo(() =>
+    showingMemory && !displayedBoard
+      ? lessonMaterialBounds(selectedVersion?.session, activeResourceId, contentAspect, displayKind)
+      : null,
+  [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId, contentAspect, displayKind])
   const fitAspect = displayedBoard ? 16 / 9 : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
     viewerSize.width,
@@ -547,7 +552,14 @@ export default function StudentStudyWorkspace({
                       </div>
                     ) : <MemoryWhiteboard board={displayedBoard} />
                   ) : showingMemory && displayedArtifact ? (
-                    <TeachingContextSurface artifact={displayedArtifact} reading readingCrop={fitMode === 'width'} onDocumentInfo={handleDocumentInfo} />
+                    <TeachingContextSurface
+                      artifact={displayedArtifact}
+                      reading
+                      readingCrop={fitMode === 'width'}
+                      stableReaderBounds={materialBounds}
+                      showWriting={showMarks}
+                      onDocumentInfo={handleDocumentInfo}
+                    />
                   ) : showingMemory ? (
                     <div className="mx-auto max-w-xl rounded-[10px] border border-line bg-white p-10 text-center text-[13px] text-muted">
                       This teaching moment cannot be displayed. Try the full Class Memory for additional context.
