@@ -52,3 +52,30 @@ export function findStudyMomentArtifact(memory, entry) {
     )
     || null
 }
+
+
+// Follow the class in its saved order by default, preserving any deep link.
+// A slide visited twice must resolve to a real moment, not a fabricated page.
+export function resolveClassReplayTarget(navigation, { resourceId = '', page = 0, boardId = '', momentIndex = null } = {}) {
+  const moments = navigation?.moments || []
+  const requestedIndex = momentIndex === null || momentIndex === '' ? null : Number(momentIndex)
+  if (requestedIndex !== null && Number.isInteger(requestedIndex)
+      && requestedIndex >= 0 && requestedIndex < moments.length) {
+    return moments[requestedIndex].key
+  }
+  if (boardId) {
+    const match = [...moments].reverse().find(
+      (item) => item.entry.kind === 'whiteboard' && String(item.entry.boardId) === String(boardId),
+    )
+    if (match) return match.key
+  }
+  if (Number(page) > 0 && resourceId) {
+    const match = [...moments].reverse().find(
+      (item) => item.entry.kind === 'resource'
+        && String(item.entry.resourceId) === String(resourceId)
+        && Number(item.entry.page || 1) === Number(page),
+    )
+    if (match) return match.key
+  }
+  return moments[0]?.key || navigation?.pages?.[0]?.key || 'page:1'
+}
