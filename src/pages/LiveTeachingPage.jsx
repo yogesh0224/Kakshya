@@ -80,7 +80,7 @@ import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
-import { appendInkSamples, inkStrokePath } from '../lib/inkStroke'
+import { appendInkSamples, inkStrokePath, sanitizeInkPoints } from '../lib/inkStroke'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -662,14 +662,30 @@ function AnnotationLayer({
   }, [])
 
   function pointFromEvent(event, rect) {
+    if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
+    const clientX = typeof event.clientX === 'number' ? event.clientX : null
+    const clientY = typeof event.clientY === 'number' ? event.clientY : null
+    if (clientX === null || clientY === null) return null
+
+    // Reject degenerate zero coordinates dispatched on stylus release / cancel / hover loss
+    if (clientX === 0 && clientY === 0 && (rect.left > 10 || rect.top > 10)) {
+      return null
+    }
+
+    const x = ((clientX - rect.left) / rect.width) * 1000
+    const y = ((clientY - rect.top) / rect.height) * 1000
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    if (x < -80 || x > 1080 || y < -80 || y > 1080) return null
+
     return {
-      x: ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 1000,
-      y: ((event.clientY - rect.top) / Math.max(rect.height, 1)) * 1000,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
     }
   }
 
-  function collectPoints(event) {
-    const rect = event.currentTarget.getBoundingClientRect()
+  function collectPoints(event, targetRect) {
+    const rect = targetRect || event.currentTarget?.getBoundingClientRect?.() || draftRef.current?.rect
+    if (!rect || rect.width <= 0 || rect.height <= 0) return []
     // Browser-provided coalesced PointerEvents retain stylus movements that
     // occurred between render frames; fall back to normal pointer events.
     const native = event.nativeEvent || event
@@ -677,7 +693,12 @@ function AnnotationLayer({
       ? native.getCoalescedEvents()
       : []
     const samples = coalesced?.length ? [...coalesced, event] : [event]
-    return samples.map((sample) => pointFromEvent(sample, rect))
+    const valid = []
+    for (const sample of samples) {
+      const pt = pointFromEvent(sample, rect)
+      if (pt) valid.push(pt)
+    }
+    return valid
   }
 
   function schedulePreview() {
@@ -690,14 +711,19 @@ function AnnotationLayer({
 
   function handlePointerDown(event) {
     if (tool === 'eraser') {
-      onEraseAt(pointFromEvent(event, event.currentTarget.getBoundingClientRect()))
+      const rect = event.currentTarget.getBoundingClientRect()
+      const pt = pointFromEvent(event, rect)
+      if (pt) onEraseAt(pt)
       return
     }
     if (tool !== 'pen' && tool !== 'highlight') return
     if (event.pointerType === 'mouse' && event.button !== 0) return
     if (draftRef.current) return
 
-    const firstPoint = pointFromEvent(event, event.currentTarget.getBoundingClientRect())
+    const rect = event.currentTarget.getBoundingClientRect()
+    const firstPoint = pointFromEvent(event, rect)
+    if (!firstPoint) return
+
     const id = 'stroke-' + Date.now() + '-' + event.pointerId
     event.currentTarget.setPointerCapture?.(event.pointerId)
     const stroke = {
@@ -705,25 +731,31 @@ function AnnotationLayer({
       ...(space ? { space } : {}),
       points: [firstPoint],
     }
-    draftRef.current = { pointerId: event.pointerId, stroke }
+    draftRef.current = { pointerId: event.pointerId, stroke, rect }
     setPreview(stroke)
   }
 
   function handlePointerMove(event) {
     if (tool === 'pointer') {
-      setPointer(pointFromEvent(event, event.currentTarget.getBoundingClientRect()))
+      const rect = event.currentTarget?.getBoundingClientRect?.()
+      const pt = pointFromEvent(event, rect)
+      if (pt) setPointer(pt)
       return
     }
     if (tool === 'eraser' && event.buttons === 1) {
-      onEraseAt(pointFromEvent(event, event.currentTarget.getBoundingClientRect()))
+      const rect = event.currentTarget?.getBoundingClientRect?.()
+      const pt = pointFromEvent(event, rect)
+      if (pt) onEraseAt(pt)
       return
     }
 
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
+    const newPoints = collectPoints(event, draft.rect)
+    if (!newPoints.length) return
     draft.stroke = {
       ...draft.stroke,
-      points: appendInkSamples(draft.stroke.points, collectPoints(event)),
+      points: appendInkSamples(draft.stroke.points, newPoints),
     }
     schedulePreview()
   }
@@ -732,20 +764,33 @@ function AnnotationLayer({
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
 
-    // Include the final up/cancel coordinate, even if no final move arrived.
+    let finalPoints = draft.stroke.points
+    if (event.type !== 'pointercancel' && !(event.clientX === 0 && event.clientY === 0)) {
+      const endPoints = collectPoints(event, draft.rect)
+      if (endPoints.length) {
+        finalPoints = appendInkSamples(draft.stroke.points, endPoints)
+      }
+    }
+
     const stroke = {
       ...draft.stroke,
-      points: appendInkSamples(draft.stroke.points, collectPoints(event)),
+      points: sanitizeInkPoints(finalPoints),
     }
     draftRef.current = null
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current)
       frameRef.current = null
     }
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      } catch {
+        // Pointer capture might already be released
+      }
     }
-    onAddStroke(stroke)
+    if (stroke.points.length > 0) {
+      onAddStroke(stroke)
+    }
     setPreview(null)
   }
 
@@ -2635,8 +2680,19 @@ function LiveTeachingPage() {
     setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
   }
 
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const lenSq = dx * dx + dy * dy
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1)
+    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq
+    t = Math.max(0, Math.min(1, t))
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+  }
+
   function eraseAt(point) {
-    const threshold = 42
+    if (!point || typeof point.x !== 'number' || typeof point.y !== 'number') return
+    const threshold = 44
     setAnnotations((current) => {
       const strokes = current[currentAnnotationKey] || []
       const editable = mode === 'resource'
@@ -2646,13 +2702,22 @@ function LiveTeachingPage() {
       let closestDistance = Infinity
 
       editable.forEach((stroke) => {
-        ;(stroke.points || []).forEach((strokePoint) => {
-          const distance = Math.hypot(strokePoint.x - point.x, strokePoint.y - point.y)
+        const pts = stroke.points || []
+        if (pts.length === 1) {
+          const distance = Math.hypot(pts[0].x - point.x, pts[0].y - point.y)
           if (distance < closestDistance) {
             closestDistance = distance
             closestId = stroke.id
           }
-        })
+        } else {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const distance = distToSegment(point.x, point.y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y)
+            if (distance < closestDistance) {
+              closestDistance = distance
+              closestId = stroke.id
+            }
+          }
+        }
       })
 
       if (!closestId || closestDistance > threshold) return current

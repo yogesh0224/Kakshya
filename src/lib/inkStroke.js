@@ -17,16 +17,48 @@ export function appendInkSamples(previous, samples, minimumDistance = 0.35) {
   return next
 }
 
+export function sanitizeInkPoints(points) {
+  if (!Array.isArray(points) || !points.length) return []
+  const valid = points
+    .filter((p) => Number.isFinite(number(p?.x)) && Number.isFinite(number(p?.y)))
+    .map((p) => ({ x: number(p.x), y: number(p.y) }))
+
+  if (valid.length <= 1) return valid
+
+  // Detect and strip outlier stray release spikes:
+  // When stylus/finger lifts or driver sends (0,0) / off-screen release events,
+  // bogus coordinates map to negative stage space (e.g., shooting towards (-300, -350)).
+  const isStray = (pt, neighbor) => {
+    if (pt.x < -60 || pt.x > 1060 || pt.y < -60 || pt.y > 1060) return true
+    if (neighbor) {
+      const dist = Math.hypot(pt.x - neighbor.x, pt.y - neighbor.y)
+      if (dist > 280 && (pt.x < 10 || pt.y < 10 || pt.x > 990 || pt.y > 990)) return true
+    }
+    return false
+  }
+
+  let start = 0
+  let end = valid.length
+
+  while (end - start > 1 && isStray(valid[end - 1], valid[end - 2])) {
+    end -= 1
+  }
+  while (end - start > 1 && isStray(valid[start], valid[start + 1])) {
+    start += 1
+  }
+
+  const trimmed = valid.slice(start, end).filter((p) => p.x >= -60 && p.x <= 1060 && p.y >= -60 && p.y <= 1060)
+  return trimmed.length > 0 ? trimmed : valid.slice(0, 1)
+}
+
 function coordinate(point) {
   return point.x + ' ' + point.y
 }
 
 export function inkStrokePath(points) {
-  const valid = (Array.isArray(points) ? points : []).filter(
-    (p) => Number.isFinite(number(p?.x)) && Number.isFinite(number(p?.y)),
-  )
-  if (!valid.length) return ''
-  const positions = valid.map((p) => ({ x: number(p.x), y: number(p.y) }))
+  const sanitized = sanitizeInkPoints(points)
+  if (!sanitized.length) return ''
+  const positions = sanitized
   if (positions.length === 1) {
     const p = positions[0]
     // Degenerate line with round caps makes a tap visible as a pen dot.
@@ -48,3 +80,4 @@ export function inkStrokePath(points) {
   }
   return path + ' L ' + coordinate(positions[positions.length - 1])
 }
+

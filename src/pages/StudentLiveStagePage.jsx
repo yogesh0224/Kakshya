@@ -23,6 +23,7 @@ import {
 } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { annotationStrokeStyle } from '../lib/annotationStyles'
+import { inkStrokePath } from '../lib/inkStroke'
 import { hydrateActiveLiveRoom } from '../lib/teachingApi'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 
@@ -79,9 +80,9 @@ function ReadOnlyAnnotations({ strokes = [] }) {
       {strokes.map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
-          <polyline
+          <path
             key={stroke.id}
-            points={(stroke.points || []).map((point) => point.x + ',' + point.y).join(' ')}
+            d={inkStrokePath(stroke.points)}
             fill="none"
             stroke={style.color}
             strokeWidth={style.width}
