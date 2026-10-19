@@ -454,7 +454,7 @@ export default function StudentStudyWorkspace({
                   <span aria-label="Current zoom" className="hidden min-w-[37px] text-center text-[10px] font-semibold tabular-nums text-muted xl:inline">
                     {effectiveZoom}%
                   </span>
-                  <button type="button" onClick={() => previous && navigate(previous.key)} disabled={!previous>
+                  <button type="button" onClick={() => previous && navigate(previous.key)} disabled={!previous}
                     aria-label="Previous page or lesson moment"
                     className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
                     <ChevronLeft size={16} />
