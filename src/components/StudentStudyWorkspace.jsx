@@ -311,7 +311,7 @@ export default function StudentStudyWorkspace({
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-white px-3 py-2.5">
                 <div className="flex min-w-0 items-center gap-2">
                   {!focused ? (
-                    <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(true)}}
+                    <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(window.innerWidth < 1024)}}
                       aria-label="Open study navigation"
                       className={'focus-ring rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed ? 'lg:hidden' : '')}>
                       {navCollapsed ? <PanelLeftOpen size={18} /> : <Menu size={18} />}
