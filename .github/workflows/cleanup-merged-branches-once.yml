@@ -79,6 +79,7 @@ jobs:
           104|feat/study-side-lesson-context|0f3ce3d50559c32b5fde982d43eb6ea9bd29e6de
           105|fix/material-aware-student-memory|3013f61856bf20fe1989c2e3c89322c7cf08998f
           106|fix/consistent-class-memory-view-size|8a5edddb57018dd1c346467263d0aaac07e9180f
+          107|maintenance/cleanup-merged-branches-once|ef0513761d9c258a0eb88ce9d6e9a1538ef50e93
           MERGED_BRANCHES
           echo "Result: deleted=${deleted}, skipped=${skipped}, failed=${failed}"
           [[ "${failed}" -eq 0 ]]
