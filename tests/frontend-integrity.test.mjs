@@ -92,6 +92,7 @@ const teachingRecovery = await import('../src/lib/teachingRecovery.js')
 const lessonReuse = await import('../src/lib/lessonReuse.js')
 const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
 const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
+const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -2131,4 +2132,36 @@ test('class replay opens the real chronological moment and respects page/board d
   assert.equal(target(nav, { resourceId: 'a', momentIndex: 44 }), 'moment:0')
   assert.equal(target(nav, { resourceId: 'a', boardId: 'w1' }), 'moment:1')
   assert.equal(target({ pages: [{ key: 'page:1' }], moments: [] }, {}), 'page:1')
+})
+
+
+test('PPTX type scales with slide geometry instead of overflowing fixed-pixel boxes', () => {
+  const pptxLayout = readFileSync(new URL('../src/lib/pptxSlideLayout.js', import.meta.url), 'utf8')
+  const docSurface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const canvas = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(pptxLayout, /PPTX_LAYOUT_REFERENCE_WIDTH = 960/)
+  assert.match(pptxLayout, /return .*\+ 'cqw'/)
+  assert.match(docSurface, /containerType: 'inline-size'/)
+  assert.match(docSurface, /fontSize: pptxTextSizeCqw\(element\.fontSize\)/)
+  assert.doesNotMatch(docSurface, /fontSize: Math\.max\(Number\(element\.fontSize/)
+  assert.match(canvas, /contentWidth=\{workspaceContentWidth\}/)
+})
+
+test('student Focus mode gives more space to the lesson with an always-available exit', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /\{!focused \? <header/)
+  assert.match(workspace, /aria-label="Exit focused study view"/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused\(false\)\}/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
+})
+
+
+test('student reader supports page-fit and width-fit without altering ink coordinates', () => {
+  assert.equal(studyViewerSizing.studyFitWidthZoom(1600, 800), 197)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(640, 800), 100)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(3600, 600), 300)
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /aria-label="Fit entire material to viewer"/)
+  assert.match(workspace, /aria-label="Fit material to viewer width"/)
+  assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
 })
