@@ -2271,3 +2271,21 @@ test('Class Memory replays landscape slides with more screen coverage without sh
   assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
   assert.match(reader, /!focused && showingMemory && navigation\.moments\.length > 1/)
 })
+
+
+test('student lesson maximizes real slide area instead of showing a giant empty gray reader', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /<nav className="min-h-0 flex-1 space-y-1 overflow-y-auto/)
+  assert.match(reader, /aria-label="Class pace"/)
+  assert.match(reader, /aria-label="Jump to a teaching moment"/)
+  assert.match(reader, /aria-label="Study navigation"/)
+  assert.match(reader, /className="mb-1 flex min-h-\[43px\]/)
+  assert.doesNotMatch(reader, /mb-2 flex shrink-0 items-center gap-3 rounded-\[9px\]/)
+  assert.match(reader, /!focused && view === 'clean' \? <footer/)
+  assert.match(stage, /readerMode = false/)
+  assert.match(stage, /readerMode\s*\? 'bg-\[#F8FAFC\]'/)
+  assert.match(surface, /readerMode=\{reading\}/)
+  assert.match(reader, /reading readingCrop=\{fitMode === 'width'\}/)
+})

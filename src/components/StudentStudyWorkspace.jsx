@@ -265,7 +265,7 @@ export default function StudentStudyWorkspace({
   return (
     <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar>
       <main className="app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC]">
-        {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
+        {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-3">
           {!focused ? (
             <Link to={backTo || '/student/classes/' + resource.classId + '/resources'}
               className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-[#526077] hover:bg-subtle"
@@ -331,10 +331,10 @@ export default function StudentStudyWorkspace({
               ) : null}
 
               <aside aria-label="Study navigation"
-                className={'z-50 border-r border-[#E4EAF2] bg-white ' +
-                  (navOpen ? 'fixed inset-y-0 left-0 w-[280px] max-w-[86vw] overflow-y-auto shadow-2xl ' : 'hidden ') +
-                  (!focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:block lg:h-full lg:overflow-y-auto' : '')}>
-                <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                className={'z-50 min-h-0 flex-col border-r border-[#E4EAF2] bg-white ' +
+                  (navOpen ? 'fixed inset-y-0 left-0 flex w-[280px] max-w-[86vw] overflow-hidden shadow-2xl ' : 'hidden ') +
+                  (!focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:flex lg:h-full lg:overflow-hidden' : '')}>
+                <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2">
                   <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Study navigation</span>
                   <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
                     className="focus-ring hidden rounded-[7px] p-1 text-muted hover:bg-subtle lg:block"
@@ -345,7 +345,7 @@ export default function StudentStudyWorkspace({
                 </div>
 
                 {showingMemory && !fullMemoryMode && navigation.moments.length && navigation.pages.length ? (
-                  <div className="flex gap-1 border-b border-line p-2.5" role="group" aria-label="Study navigation modes">
+                  <div className="flex shrink-0 gap-1 border-b border-line p-2" role="group" aria-label="Study navigation modes">
                     <button type="button" onClick={() => switchNavSection('lesson')}
                       aria-pressed={followingLesson}
                       className={'focus-ring flex-1 rounded-[7px] px-2 py-2 text-[12px] font-semibold ' +
@@ -361,7 +361,7 @@ export default function StudentStudyWorkspace({
                   </div>
                 ) : null}
 
-                <nav className="space-y-1 px-2.5 py-3" aria-label={followingLesson ? 'Chronological class flow' : 'Material pages'}>
+                <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2.5 py-3" aria-label={followingLesson ? 'Chronological class flow' : 'Material pages'}>
                   {followingLesson ? (
                     <>
                       <div className="mb-2 flex items-center justify-between px-2">
@@ -406,14 +406,46 @@ export default function StudentStudyWorkspace({
                     </>
                   )}
                 </nav>
-
+                {showingMemory && navigation.moments.length > 1 ? (
+                  <div className="shrink-0 border-t border-line bg-white px-3 py-2.5" aria-label="Class pace">
+                    {followingLesson ? (
+                      <>
+                        <div className="mb-1.5 flex justify-between text-[11px] font-semibold text-[#526077]">
+                          <span>Class pace</span>
+                          <span className="tabular-nums">{Math.max(0, timelineIndex) + 1} / {navigation.moments.length}{selectedMoment?.time ? ' · ' + selectedMoment.time : ''}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min="0" max={navigation.moments.length - 1} step="1"
+                          value={Math.max(0, timelineIndex)}
+                          onChange={(event) => navigate(navigation.moments[Number(event.target.value)].key)}
+                          aria-label="Jump to a teaching moment"
+                          className="w-full cursor-pointer accent-[#2563EB]"
+                        />
+                      </>
+                    ) : (
+                      <button type="button" onClick={() => switchNavSection('lesson')}
+                        className="focus-ring flex w-full items-center justify-center gap-2 rounded-[7px] bg-brand-soft px-2 py-2 text-[12px] font-semibold text-brand">
+                        <BookOpen size={14} /> Follow the class in order <ArrowRight size={14} />
+                      </button>
+                    )}
+                  </div>
+                ) : null}
+                {showingMemory && !fullMemoryMode ? (
+                  <Link
+                    to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
+                    className="focus-ring flex shrink-0 items-center justify-center gap-1.5 border-t border-line px-3 py-2 text-[11px] font-semibold text-brand hover:bg-brand-soft"
+                  >
+                    <BookOpen size={13} /> Full Class Memory <ArrowRight size={13} />
+                  </Link>
+                ) : null}
               </aside>
             </>
           ) : null}
 
-          <section className="flex h-full min-h-0 min-w-0 flex-col px-2 pb-2 pt-2 sm:px-4" aria-label="Study viewer">
+          <section className="flex h-full min-h-0 min-w-0 flex-col px-1 pb-1 pt-1 sm:px-2" aria-label="Study viewer">
             <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col">
-              <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line bg-white px-3 py-2">
+              <div className="mb-1 flex min-h-[43px] shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-[8px] border border-line bg-white px-2 py-1">
                 <div className="flex min-w-0 items-center gap-2">
                   {(!focused || !navOpen) ? (
                     <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(focused || window.innerWidth < 1024)}}
@@ -423,10 +455,10 @@ export default function StudentStudyWorkspace({
                     </button>
                   ) : null}
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-ink">{focused ? positionLabel : followingLesson ? "Follow the lesson" : "Study material"}</p>
-                    {!focused ? <p className="text-[11px] text-muted">
-                      {viewerName === resource.name ? positionLabel : viewerName + ' · ' + positionLabel}{selectedMoment?.time ? ' · ' + selectedMoment.time : ''}
-                    </p> : null}
+                    <p className="max-w-[300px] truncate text-[12.5px] font-semibold text-ink">
+                      {positionLabel}
+                      {selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
+                    </p>
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -488,28 +520,6 @@ export default function StudentStudyWorkspace({
                 </div>
               </div>
 
-              {!focused && showingMemory && navigation.moments.length > 1 ? (
-                followingLesson ? (
-                  <div className="mb-2 flex shrink-0 items-center gap-3 rounded-[9px] border border-line bg-white px-3 py-2">
-                    <span className="hidden shrink-0 text-[11px] font-semibold text-[#667085] sm:inline">Class pace</span>
-                    <input type="range" min="0" max={navigation.moments.length - 1} step="1"
-                      value={Math.max(0, timelineIndex)}
-                      onChange={(event) => navigate(navigation.moments[Number(event.target.value)].key)}
-                      aria-label="Jump to a teaching moment"
-                      className="min-w-0 flex-1 cursor-pointer accent-[#2563EB]" />
-                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#42516A]">
-                      {timelineIndex + 1} / {navigation.moments.length}
-                      {selectedMoment?.time ? ' · ' + selectedMoment.time : ''}
-                    </span>
-                  </div>
-                ) : (
-                  <button type="button" onClick={() => switchNavSection('lesson')}
-                    className="focus-ring mb-2 flex shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-brand/20 bg-brand-soft px-3 py-2 text-[12px] font-semibold text-brand hover:bg-[#E7EFFD]">
-                    <BookOpen size={14} aria-hidden="true" /> Follow the class in order <ArrowRight size={14} aria-hidden="true" />
-                  </button>
-                )
-              ) : null}
-
               {!online && view === 'clean' ? (
                 <div role="status" className="mb-3 flex items-center gap-2 rounded-[9px] border border-attention/20 bg-attention-soft px-3 py-2 text-[12px] text-[#6E5528]">
                   <WifiOff size={15} />{cached ? 'Offline copy available.' : 'Reconnect to open this material.'}
@@ -519,8 +529,8 @@ export default function StudentStudyWorkspace({
 
               <div ref={viewerRef}
                 className={'min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] ' +
-                  (fullBoard ? 'p-0 ' : 'bg-[#EAEFF5] ') +
-                  (fullBoard ? '' : focused ? 'p-1 sm:p-2' : 'p-2 sm:p-3')}
+                  (fullBoard ? 'p-0 ' : 'bg-[#F8FAFC] ') +
+                  (fullBoard ? '' : 'p-0.5 sm:p-1')}
                 style={fullBoard ? whiteboardBackgroundStyle(displayedBoard.backgroundStyle) : undefined}>
                 <div className="mx-auto transition-[width] duration-150"
                   style={{ width: fullBoard ? '100%' : contentWidth, height: fullBoard ? '100%' : undefined }}>
@@ -570,10 +580,7 @@ export default function StudentStudyWorkspace({
                 </div>
               </div>
 
-              {!focused ? <footer className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 text-[11px] text-[#667085]">
-                <span>{showingMemory
-                  ? 'Read-only lesson record · Teacher writing shown from this class'
-                  : 'Original material, without classroom writing'}</span>
+              {!focused && view === 'clean' ? <footer className="mt-1 flex shrink-0 flex-wrap items-center justify-end gap-2 text-[11px] text-[#667085]">
                 <div className="flex flex-wrap items-center gap-2">
                   {view === 'clean' && downloadable && (
                     <button type="button" onClick={onDownload}
@@ -592,12 +599,6 @@ export default function StudentStudyWorkspace({
                       className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
                       <ExternalLink size={13} /> Original file
                     </a>
-                  ) : null}
-                  {showingMemory && !fullMemoryMode ? (
-                    <Link to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
-                      className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
-                      <BookOpen size={13} /> Full Class Memory <ArrowRight size={13} />
-                    </Link>
                   ) : null}
                 </div>
               </footer> : null}

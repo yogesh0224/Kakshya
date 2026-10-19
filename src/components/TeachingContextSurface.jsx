@@ -298,6 +298,7 @@ export function TeachingContextSurface({
       contentWidth={workspaceContentWidth}
       readerCrop={reading && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
       readerScale={safeReaderScale > 1 ? safeReaderScale : null}
+      readerMode={reading}
       ariaLabel="Saved presentation workspace"
     >
       {surface}
