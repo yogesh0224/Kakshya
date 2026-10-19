@@ -93,6 +93,7 @@ const lessonReuse = await import('../src/lib/lessonReuse.js')
 const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
 const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
 const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
+const lessonContextRail = await import('../src/lib/lessonContextRailLayout.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -2300,4 +2301,27 @@ test('reader removes nested 900px slide and 1120px canvas ceilings without chang
   assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
   assert.match(surface, /const safeReaderScale = immersiveScale > 1/)
   assert.match(surface, /canCropSavedPresentationInk\(workspaceStrokes, immersiveScale\)/)
+})
+
+
+test('student lesson rail occupies spare space without reducing the complete slide', () => {
+  const fit = lessonContextRail.lessonContextRailLayout
+  assert.equal(fit(1200, 1130), null)
+  assert.equal(fit(1600, 1180)?.stageWidth, 1180)
+  assert.equal(fit(1600, 1180)?.railWidth, 234)
+  assert.equal(fit(1600, 1180)?.totalWidth, 1426)
+  assert.equal(fit(1330, 1120), null)
+  assert.equal(fit(1370, 1120)?.totalWidth <= 1370, true)
+  assert.equal(fit(-1, 900), null)
+
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const rail = readFileSync(new URL('../src/components/StudyLessonContext.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /fitMode === 'page' && \(focused \|\| navCollapsed\)/)
+  assert.match(reader, /lessonContextRailLayout\(viewerSize\.width, stageWidth\)/)
+  assert.match(reader, /width: fullBoard \? '100%' : companionLayout \? companionLayout\.totalWidth/)
+  assert.match(reader, /<StudyLessonContext/)
+  assert.match(rail, /aria-label="Lesson context"/)
+  assert.match(rail, /Coming next/)
+  assert.match(rail, /disabled=\{!previous\}/)
+  assert.match(rail, /disabled=\{!next\}/)
 })
