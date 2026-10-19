@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -27,9 +27,10 @@ import { MemoryWhiteboard } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 
-function NavItem({ active, icon: Icon, title, detail, onSelect }) {
+function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
   return (
     <button
+      ref={active ? activeRef : undefined}
       type="button"
       onClick={onSelect}
       aria-current={active ? 'location' : undefined}
@@ -86,6 +87,41 @@ export default function StudentStudyWorkspace({
   const [navCollapsed, setNavCollapsed] = useState(false)
   const [showMarks, setShowMarks] = useState(true)
   const [zoom, setZoom] = useState(100)
+  const viewerRef = useRef(null)
+  const activeNavRef = useRef(null)
+  const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
+  const [documentAspect, setDocumentAspect] = useState(null)
+  const [showLessonGuide, setShowLessonGuide] = useState(true)
+
+  useEffect(() => {
+    const node = viewerRef.current
+    if (!node || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(([entry]) => {
+      const width = Math.floor(entry.contentRect.width)
+      const height = Math.floor(entry.contentRect.height)
+      setViewerSize((size) =>
+        size.width === width && size.height === height ? size : { width, height },
+      )
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (viewerRef.current) {
+      viewerRef.current.scrollTop = 0
+      viewerRef.current.scrollLeft = 0
+    }
+    activeNavRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [studyTarget, selectedVersion?.session.id, view])
+
+  function handleDocumentInfo(info) {
+    const ratio = Number(info?.aspectRatio)
+    if (ratio > 0) setDocumentAspect((previous) => previous === ratio ? previous : ratio)
+    if (info?.resourceId && String(info.resourceId) === String(resource.id)) {
+      onDocumentPageCount(Math.max(1, Number(info.pageCount || 1)))
+    }
+  }
 
   const showingMemory = view === 'class' && Boolean(selectedVersion)
   const selectedMoment = showingMemory
@@ -131,6 +167,32 @@ export default function StudentStudyWorkspace({
   const activeIndex = sequence.findIndex((item) => item.key === studyTarget)
   const previous = activeIndex > 0 ? sequence[activeIndex - 1] : null
   const next = activeIndex >= 0 && activeIndex < sequence.length - 1 ? sequence[activeIndex + 1] : null
+  const followingLesson = showingMemory && studyTarget.startsWith('moment:')
+  const timelineIndex = showingMemory
+    ? navigation.moments.findIndex((item) => item.key === studyTarget)
+    : -1
+  const fallbackAspect = displayedBoard || displayKind === 'slides' ? 16 / 9 : displayKind === 'pdf' ? 0.74 : 4 / 3
+  const contentAspect = documentAspect || fallbackAspect
+  const fitWidth = Math.min(
+    Math.max(260, viewerSize.width - 28),
+    Math.max(240, viewerSize.height - 28) * contentAspect,
+  )
+  const contentWidth = Math.round(fitWidth * zoom / 100) + 'px'
+
+  function switchNavSection(section) {
+    if (section === 'lesson') {
+      const matching = [...navigation.moments].reverse().find(
+        (moment) => moment.entry.kind === 'resource'
+          && String(moment.entry.resourceId) === String(resource.id)
+          && Number(moment.entry.page || 1) === Number(selectedPage),
+      )
+      navigate(matching?.key || navigation.moments[0]?.key || 'page:1')
+    } else {
+      const page = navigation.pages.find((item) => item.page === selectedPage)
+        || navigation.pages[0]
+      if (page) navigate(page.key)
+    }
+  }
 
   function navigate(key) {
     onNavigate(key)
@@ -163,9 +225,9 @@ export default function StudentStudyWorkspace({
     ? (resource.sourceUrl || resource.detail || '') : ''
 
   return (
-    <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar={focused}>
-      <main className="app-page-enter flex min-h-[calc(100vh-72px)] flex-col bg-[#F7F9FC]">
-        <header className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2.5 sm:px-5">
+    <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar>
+      <main className="app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC]">
+        <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
           {!focused ? (
             <Link to={'/student/classes/' + resource.classId + '/resources'}
               className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-[#526077] hover:bg-subtle"
@@ -183,7 +245,7 @@ export default function StudentStudyWorkspace({
             </p>
           </div>
 
-          {memoryVersions.length ? (
+          {!focused && memoryVersions.length ? (
             <div className="inline-flex shrink-0 items-center rounded-[8px] bg-[#EEF2F6] p-0.5"
               role="group" aria-label="Resource version">
               <button type="button" disabled={!cleanAllowed} onClick={onClean} aria-pressed={view === 'clean'}
@@ -199,7 +261,7 @@ export default function StudentStudyWorkspace({
             </div>
           ) : null}
 
-          {showingMemory && memoryVersions.length > 1 ? (
+          {!focused && showingMemory && memoryVersions.length > 1 ? (
             <select aria-label="Class day" value={selectedVersion.session.id}
               onChange={(event) => onSelectMemory(event.target.value)}
               className="focus-ring h-9 min-w-0 max-w-[195px] rounded-[8px] border border-line bg-white px-2 text-[12px] text-[#42516A]">
@@ -208,7 +270,7 @@ export default function StudentStudyWorkspace({
               ))}
             </select>
           ) : null}
-          {showingMemory && memoryVersions.length === 1 ? (
+          {!focused && showingMemory && memoryVersions.length === 1 ? (
             <span className="hidden text-[11px] font-medium text-muted sm:inline">{dateLabel(selectedVersion.session.endedAt)}</span>
           ) : null}
 
@@ -222,18 +284,18 @@ export default function StudentStudyWorkspace({
 
         <div className={'relative min-h-0 flex-1 ' +
           (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[244px_minmax(0,1fr)]' : '')}>
-          {!focused ? (
+          {(!focused || navOpen) ? (
             <>
               {navOpen ? (
                 <button type="button" onClick={() => setNavOpen(false)}
                   aria-label="Close study navigation"
-                  className="fixed inset-0 z-40 bg-[#101828]/40 lg:hidden" />
+                  className="fixed inset-0 z-40 bg-[#101828]/40" />
               ) : null}
 
               <aside aria-label="Study navigation"
                 className={'z-50 border-r border-[#E4EAF2] bg-white ' +
                   (navOpen ? 'fixed inset-y-0 left-0 w-[280px] max-w-[86vw] overflow-y-auto shadow-2xl ' : 'hidden ') +
-                  (!navCollapsed ? 'lg:sticky lg:top-0 lg:block lg:h-[calc(100vh-72px)] lg:overflow-y-auto' : '')}>
+                  (!focused && !navCollapsed ? 'lg:sticky lg:top-0 lg:block lg:h-full lg:overflow-y-auto' : '')}>
                 <div className="flex items-center justify-between border-b border-line px-4 py-3">
                   <span className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#667085]">Study navigation</span>
                   <button type="button" onClick={() => {setNavCollapsed(true);setNavOpen(false)}}
@@ -306,21 +368,21 @@ export default function StudentStudyWorkspace({
             </>
           ) : null}
 
-          <section className="min-w-0 px-2 pb-7 pt-3 sm:px-5" aria-label="Study viewer">
-            <div className="mx-auto w-full max-w-[1460px]">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-white px-3 py-2.5">
+          <section className="flex h-full min-h-0 min-w-0 flex-col px-2 pb-2 pt-2 sm:px-4" aria-label="Study viewer">
+            <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col">
+              <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line bg-white px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
-                  {!focused ? (
-                    <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(window.innerWidth < 1024)}}
+                  {(!focused || !navOpen) ? (
+                    <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(focused || window.innerWidth < 1024)}}
                       aria-label="Open study navigation"
-                      className={'focus-ring rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed ? 'lg:hidden' : '')}>
+                      className={'focus-ring rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed && !focused ? 'lg:hidden' : '')}>
                       {navCollapsed ? <PanelLeftOpen size={18} /> : <Menu size={18} />}
                     </button>
                   ) : null}
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-ink">{viewerName}</p>
+                    <p className="truncate text-[13px] font-semibold text-ink">{followingLesson ? "Follow the lesson" : "Study material"}</p>
                     <p className="text-[11px] text-muted">
-                      {positionLabel}{selectedMoment?.time ? ' · ' + selectedMoment.time + ' into class' : ''}
+                      {viewerName === resource.name ? positionLabel : viewerName + ' · ' + positionLabel}{selectedMoment?.time ? ' · ' + selectedMoment.time : ''}
                     </p>
                   </div>
                 </div>
@@ -371,12 +433,12 @@ export default function StudentStudyWorkspace({
               ) : null}
               {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
 
-              <div className="min-h-[55vh] overflow-auto rounded-[12px] border border-[#E0E6EE] bg-[#EAEFF5] p-2 sm:p-4">
-                <div className="mx-auto transition-[width] duration-150" style={{ width: zoom + '%' }}>
+              <div ref={viewerRef} className="min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] bg-[#EAEFF5] p-2 sm:p-3">
+                <div className="mx-auto transition-[width] duration-150" style={{ width: contentWidth }}>
                   {showingMemory && displayedBoard ? (
                     <MemoryWhiteboard board={displayedBoard} />
                   ) : showingMemory && displayedArtifact ? (
-                    <TeachingContextSurface artifact={displayedArtifact} reading />
+                    <TeachingContextSurface artifact={displayedArtifact} reading onDocumentInfo={handleDocumentInfo} />
                   ) : showingMemory ? (
                     <div className="mx-auto max-w-xl rounded-[10px] border border-line bg-white p-10 text-center text-[13px] text-muted">
                       This teaching moment cannot be displayed. Try the full Class Memory for additional context.
@@ -395,12 +457,7 @@ export default function StudentStudyWorkspace({
                         </div>
                       </div>
                     ) : (
-                      <TeachingContextSurface resource={resource} page={selectedPage} reading
-                        onDocumentInfo={(info) => {
-                          if (String(info?.resourceId) === String(resource.id)) {
-                            onDocumentPageCount(Math.max(1, Number(info.pageCount || 1)))
-                          }
-                        }} />
+                      <TeachingContextSurface resource={resource} page={selectedPage} reading onDocumentInfo={handleDocumentInfo} />
                     )
                   ) : (
                     <div className="mx-auto grid min-h-[50vh] max-w-xl place-items-center rounded-[10px] bg-white px-5 text-center">
@@ -418,7 +475,7 @@ export default function StudentStudyWorkspace({
                 </div>
               </div>
 
-              <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#667085]">
+              {!focused ? <footer className="mt-2 flex shrink-0 flex-wrap items-center justify-between gap-2 text-[11px] text-[#667085]">
                 <span>{showingMemory
                   ? 'Read-only lesson record · Teacher writing shown from this class'
                   : 'Original material, without classroom writing'}</span>
@@ -448,7 +505,7 @@ export default function StudentStudyWorkspace({
                     </Link>
                   ) : null}
                 </div>
-              </footer>
+              </footer> : null}
             </div>
           </section>
         </div>
