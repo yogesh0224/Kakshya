@@ -2057,3 +2057,32 @@ test('refresh bootstrap loads authenticated class data concurrently and splits h
   assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
   assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/'\)/)
 })
+
+
+test('Class Memory quick review navigates only moments with saved teacher writing', () => {
+  const trace = [
+    { id: 'plain', kind: 'resource', resourceId: 'doc', page: 1, strokes: [] },
+    { id: 'marked', kind: 'resource', resourceId: 'doc', page: 2, strokes: [{ id: 'stroke-1' }] },
+    { id: 'board', kind: 'whiteboard', boardId: 'board-1', strokes: [{ id: 'board-mark' }] },
+    { id: 'blank-visit', kind: 'resource', resourceId: 'doc', page: 2, strokes: [] },
+    { id: 'legacy', kind: 'resource', resourceId: 'legacy-doc', page: 4 },
+    { id: 'old-board', kind: 'whiteboard', boardId: 'board-2' },
+  ]
+  const artifacts = [
+    { momentId: 'marked', resourceId: 'doc', page: 2, strokes: [{ id: 'saved' }] },
+    { resourceId: 'legacy-doc', page: 4, strokes: [{ id: 'legacy-mark' }] },
+  ]
+  const boards = [{ id: 'board-2', strokes: [{ id: 'legacy-board-mark' }] }]
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices(trace, artifacts, boards), [1, 2, 4, 5])
+  assert.deepEqual(
+    memoryPresentation.memoryWrittenMomentIndices([
+      { id: 'no-ink', kind: 'whiteboard', boardId: 'board-2', strokes: [] },
+    ], [], boards),
+    [],
+  )
+
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /Review teacher writing/)
+  assert.match(page, /writtenMomentIndices\.find\(\(index\) => index > activeMoment\)/)
+  assert.match(page, /setViewMode\('showcase'\)/)
+})

@@ -86,3 +86,27 @@ export function memoryMomentCaptureLabel(entry) {
   if (entry?.captureStatus === 'legacy-final') return 'Older lesson · final saved annotations shown'
   return ''
 }
+
+
+// Only saved teacher ink qualifies; do not invent summaries from a page title.
+// Per-visit snapshots take precedence over the final board/resource state.
+export function memoryWrittenMomentIndices(trace = [], resourceArtifacts = [], whiteboards = []) {
+  return trace.reduce((indices, entry, index) => {
+    if (entry.kind === 'whiteboard') {
+      const board = whiteboards.find((item) => String(item.id) === String(entry.boardId))
+      const strokes = Array.isArray(entry.strokes) ? entry.strokes : board?.strokes
+      if (Array.isArray(strokes) && strokes.length) indices.push(index)
+      return indices
+    }
+
+    if (entry.kind !== 'resource') return indices
+    const artifact = resourceArtifacts.find((item) =>
+      item.momentId
+        ? item.momentId === entry.id
+        : item.resourceId === entry.resourceId && Number(item.page || 1) === Number(entry.page || 1),
+    )
+    const strokes = Array.isArray(entry.strokes) ? entry.strokes : artifact?.strokes
+    if (Array.isArray(strokes) && strokes.length) indices.push(index)
+    return indices
+  }, [])
+}

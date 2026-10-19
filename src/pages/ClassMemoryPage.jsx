@@ -10,6 +10,7 @@ import {
   Layers,
   List,
   NotebookTabs,
+  PencilLine,
   Presentation,
   Repeat2,
   RefreshCw,
@@ -22,6 +23,7 @@ import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
   memoryFlowLabel,
+  memoryWrittenMomentIndices,
   memoryMomentTimeLabel,
   memoryMomentCaptureLabel,
   memoryPositionLabel,
@@ -111,6 +113,16 @@ function ClassMemoryPage({ audience = 'student' }) {
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
   const [viewMode, setViewMode] = useState('showcase')
+  const writtenMomentIndices = memoryWrittenMomentIndices(
+    trace, memory?.resourceArtifacts || [], memory?.whiteboards || [],
+  )
+
+  function reviewNextWrittenMoment() {
+    if (!writtenMomentIndices.length) return
+    const next = writtenMomentIndices.find((index) => index > activeMoment)
+    setActiveMoment(next ?? writtenMomentIndices[0])
+    setViewMode('showcase')
+  }
 
   const classTitle = classItem?.title || classItem?.name || 'Class'
   const classSubject = classItem?.subject || 'Class memory'
@@ -339,6 +351,18 @@ function ClassMemoryPage({ audience = 'student' }) {
                     })}
                   </div>
 
+                  {writtenMomentIndices.length ? (
+                    <button
+                      type="button"
+                      onClick={reviewNextWrittenMoment}
+                      title="Jump through the lesson moments containing saved teacher writing"
+                      className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-[8px] border border-brand/30 bg-brand-soft px-2.5 py-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft/70"
+                    >
+                      <PencilLine size={13} strokeWidth={1.9} aria-hidden="true" />
+                      {writtenMomentIndices.includes(activeMoment) ? 'Next written moment' : 'Review teacher writing'}
+                      <span className="opacity-75">({writtenMomentIndices.length})</span>
+                    </button>
+                  ) : null}
                   <div className="flex shrink-0 items-center gap-1 rounded-[8px] border border-line bg-subtle p-0.5">
                     <button
                       type="button"
