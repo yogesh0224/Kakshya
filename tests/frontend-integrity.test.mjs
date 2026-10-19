@@ -2234,7 +2234,7 @@ test('student Full Class Memory reuses focused study reader while teacher view k
   assert.match(student, /onNavigate=\{navigate\}/)
   assert.match(workspace, /!fullMemoryMode && memoryVersions\.length/)
   assert.match(workspace, /!fullMemoryMode \? \(/)
-  assert.match(workspace, /navigation\.moments\.length && navigation\.pages\.length/)
+  assert.match(workspace, /!fullMemoryMode && navigation\.moments\.length && navigation\.pages\.length/)
 })
 
 test('full lesson class-reader navigation stays in Class Memory and handles board-only sessions', () => {
@@ -2245,4 +2245,11 @@ test('full lesson class-reader navigation stays in Class Memory and handles boar
   assert.match(student, /navigation\.moments\.some/)
   assert.match(student, /setSearchParams\(key\.startsWith\('moment:'\)/)
   assert.match(student, /\{ replace: true \}/)
+})
+
+
+test('student memory disables competing legacy keyboard/timeline listeners', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /!teacherView \|\| viewMode !== 'showcase'/)
+  assert.match(memory, /!teacherView \|\| viewMode !== 'timeline'/)
 })
