@@ -91,7 +91,6 @@ export default function StudentStudyWorkspace({
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
   const [documentAspect, setDocumentAspect] = useState(null)
-  const [showLessonGuide, setShowLessonGuide] = useState(true)
 
   useEffect(() => {
     const node = viewerRef.current
@@ -188,7 +187,10 @@ export default function StudentStudyWorkspace({
       )
       navigate(matching?.key || navigation.moments[0]?.key || 'page:1')
     } else {
-      const page = navigation.pages.find((item) => item.page === selectedPage)
+      const pageToShow = selectedMoment?.entry.kind === 'resource'
+        && String(selectedMoment.entry.resourceId) === String(resource.id)
+          ? Number(selectedMoment.entry.page || 1) : selectedPage
+      const page = navigation.pages.find((item) => item.page === pageToShow)
         || navigation.pages[0]
       if (page) navigate(page.key)
     }
@@ -306,64 +308,69 @@ export default function StudentStudyWorkspace({
                     aria-label="Close study navigation"><PanelLeftClose size={17} /></button>
                 </div>
 
-                <nav className="space-y-5 px-2.5 py-4">
-                  <section aria-label={showingMemory ? 'Pages used in class' : 'Material pages'}>
-                    <div className="mb-2 flex items-center justify-between px-2.5">
-                      <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">
-                        {resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : 'Pages'}
-                      </h2>
-                      <span className="text-[11px] text-muted">{navigation.pages.length}</span>
-                    </div>
-                    <div className="space-y-0.5">
+                {showingMemory && navigation.moments.length ? (
+                  <div className="flex gap-1 border-b border-line p-2.5" role="group" aria-label="Study navigation modes">
+                    <button type="button" onClick={() => switchNavSection('lesson')}
+                      aria-pressed={followingLesson}
+                      className={'focus-ring flex-1 rounded-[7px] px-2 py-2 text-[12px] font-semibold ' +
+                        (followingLesson ? 'bg-brand text-white shadow-sm' : 'text-[#667085] hover:bg-subtle')}>
+                      Class flow
+                    </button>
+                    <button type="button" onClick={() => switchNavSection('material')}
+                      aria-pressed={!followingLesson}
+                      className={'focus-ring flex-1 rounded-[7px] px-2 py-2 text-[12px] font-semibold ' +
+                        (!followingLesson ? 'bg-brand text-white shadow-sm' : 'text-[#667085] hover:bg-subtle')}>
+                      {resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : 'Pages'}
+                    </button>
+                  </div>
+                ) : null}
+
+                <nav className="space-y-1 px-2.5 py-3" aria-label={followingLesson ? 'Chronological class flow' : 'Material pages'}>
+                  {followingLesson ? (
+                    <>
+                      <div className="mb-2 flex items-center justify-between px-2">
+                        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">As taught in class</span>
+                        <span className="text-[11px] text-muted">{navigation.moments.length} steps</span>
+                      </div>
+                      {navigation.moments.map((item, index) => {
+                        const isBoard = item.entry.kind === 'whiteboard'
+                        const hasWriting = Boolean(item.entry.strokes?.length)
+                        const context = !isBoard && !item.currentResource
+                          ? item.context
+                          : hasWriting ? 'Teacher writing' : isBoard ? 'Whiteboard' : 'Presented'
+                        return (
+                          <NavItem key={item.key} active={studyTarget === item.key}
+                            activeRef={activeNavRef}
+                            icon={isBoard ? NotebookTabs : Presentation}
+                            title={(index + 1) + '. ' + item.label}
+                            detail={(item.time ? item.time + ' · ' : '') + context}
+                            onSelect={() => navigate(item.key)} />
+                        )
+                      })}
+                    </>
+                  ) : (
+                    <>
+                      <div className="mb-2 flex items-center justify-between px-2">
+                        <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">
+                          {resource.type === 'slides' ? 'Material slides' : resource.type === 'image' ? 'Shared image' : 'Material pages'}
+                        </span>
+                        <span className="text-[11px] text-muted">{navigation.pages.length}</span>
+                      </div>
                       {navigation.pages.map((item) => (
                         <NavItem key={item.key} active={studyTarget === item.key}
+                          activeRef={activeNavRef}
                           icon={resource.type === 'slides' ? Presentation : FileText}
-                          title={resource.type === 'slides' ? 'Slide ' + item.page : resource.type === 'image' ? 'Image' : 'Page ' + item.page}
-                          detail={showingMemory ? (item.annotated ? 'Teacher writing' : 'Shown in class') : ''}
+                          title={resource.type === 'slides' ? 'Slide ' + item.page
+                            : resource.type === 'image' ? 'Image' : 'Page ' + item.page}
+                          detail={showingMemory
+                            ? (item.annotated ? 'Contains teacher writing' : 'Shown in class')
+                            : ''}
                           onSelect={() => navigate(item.key)} />
                       ))}
-                    </div>
-                    {showingMemory ? (
-                      <p className="px-2.5 pt-2 text-[11px] leading-4 text-muted">
-                        Pages shown in this lesson. Switch to Clean for the original material.
-                      </p>
-                    ) : null}
-                  </section>
-
-                  {showingMemory && navigation.boards.length ? (
-                    <section aria-label="Whiteboards">
-                      <div className="mb-2 flex items-center justify-between px-2.5">
-                        <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">Whiteboards</h2>
-                        <span className="text-[11px] text-muted">{navigation.boards.length}</span>
-                      </div>
-                      <div className="space-y-0.5">
-                        {navigation.boards.map((item) => (
-                          <NavItem key={item.key} active={studyTarget === item.key}
-                            icon={NotebookTabs} title={item.label} detail="Saved board work"
-                            onSelect={() => navigate(item.key)} />
-                        ))}
-                      </div>
-                    </section>
-                  ) : null}
-
-                  {showingMemory && navigation.moments.length ? (
-                    <section aria-label="Lesson flow">
-                      <div className="mb-2 flex items-center justify-between px-2.5">
-                        <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#667085]">Lesson flow</h2>
-                        <span className="text-[11px] text-muted">{navigation.moments.length}</span>
-                      </div>
-                      <div className="space-y-0.5">
-                        {navigation.moments.map((item) => (
-                          <NavItem key={item.key} active={studyTarget === item.key}
-                            icon={item.entry.kind === 'whiteboard' ? NotebookTabs : Highlighter}
-                            title={(item.time ? item.time + ' · ' : '') + item.label}
-                            detail={item.context}
-                            onSelect={() => navigate(item.key)} />
-                        ))}
-                      </div>
-                    </section>
-                  ) : null}
+                    </>
+                  )}
                 </nav>
+
               </aside>
             </>
           ) : null}
@@ -425,6 +432,28 @@ export default function StudentStudyWorkspace({
                   </button>
                 </div>
               </div>
+
+              {showingMemory && navigation.moments.length > 1 ? (
+                followingLesson ? (
+                  <div className="mb-2 flex shrink-0 items-center gap-3 rounded-[9px] border border-line bg-white px-3 py-2">
+                    <span className="hidden shrink-0 text-[11px] font-semibold text-[#667085] sm:inline">Class pace</span>
+                    <input type="range" min="0" max={navigation.moments.length - 1} step="1"
+                      value={Math.max(0, timelineIndex)}
+                      onChange={(event) => navigate(navigation.moments[Number(event.target.value)].key)}
+                      aria-label="Jump to a teaching moment"
+                      className="min-w-0 flex-1 cursor-pointer accent-[#2563EB]" />
+                    <span className="shrink-0 text-[11px] font-semibold tabular-nums text-[#42516A]">
+                      {timelineIndex + 1} / {navigation.moments.length}
+                      {selectedMoment?.time ? ' · ' + selectedMoment.time : ''}
+                    </span>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => switchNavSection('lesson')}
+                    className="focus-ring mb-2 flex shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-brand/20 bg-brand-soft px-3 py-2 text-[12px] font-semibold text-brand hover:bg-[#E7EFFD]">
+                    <BookOpen size={14} aria-hidden="true" /> Follow the class in order <ArrowRight size={14} aria-hidden="true" />
+                  </button>
+                )
+              ) : null}
 
               {!online && view === 'clean' ? (
                 <div role="status" className="mb-3 flex items-center gap-2 rounded-[9px] border border-attention/20 bg-attention-soft px-3 py-2 text-[12px] text-[#6E5528]">
