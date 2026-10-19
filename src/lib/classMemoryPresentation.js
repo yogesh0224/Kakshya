@@ -86,3 +86,25 @@ export function memoryMomentCaptureLabel(entry) {
   if (entry?.captureStatus === 'legacy-final') return 'Older lesson · final saved annotations shown'
   return ''
 }
+
+
+// Jump directly to moments that preserve actual teacher writing. Per-visit
+// snapshots win over a resource's later/final marks; blank visits stay blank.
+export function memoryWrittenMomentIndices(trace = [], resourceArtifacts = [], whiteboards = []) {
+  return trace.reduce((indices, entry, index) => {
+    if (entry?.kind === 'whiteboard') {
+      const board = whiteboards.find((item) => String(item.id) === String(entry.boardId))
+      const strokes = Array.isArray(entry.strokes) ? entry.strokes : board?.strokes
+      if (Array.isArray(strokes) && strokes.length) indices.push(index)
+      return indices
+    }
+    if (entry?.kind !== 'resource') return indices
+    const artifact = resourceArtifacts.find((item) => item.momentId === entry.id)
+      || resourceArtifacts.find((item) => !item.momentId
+        && item.resourceId === entry.resourceId
+        && Number(item.page || 1) === Number(entry.page || 1))
+    const strokes = Array.isArray(entry.strokes) ? entry.strokes : artifact?.strokes
+    if (Array.isArray(strokes) && strokes.length) indices.push(index)
+    return indices
+  }, [])
+}

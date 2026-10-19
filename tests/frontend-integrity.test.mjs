@@ -2395,3 +2395,30 @@ test('Page view centers content while custom zoom retains natural scrolling', ()
   assert.match(reader, /fitMode === 'page' && !fullBoard \? ' flex flex-col justify-center' : ''/)
   assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
 })
+
+
+test('teacher writing review skips blank visits and uses saved per-moment ink', () => {
+  const trace = [
+    { id: 'plain', kind: 'resource', resourceId: 'deck', page: 1, strokes: [] },
+    { id: 'marked', kind: 'resource', resourceId: 'deck', page: 2, strokes: [{ id: 'ink' }] },
+    { id: 'board', kind: 'whiteboard', boardId: 'b1', strokes: [{ id: 'stroke' }] },
+    { id: 'blank-visit', kind: 'resource', resourceId: 'deck', page: 2, strokes: [] },
+    { id: 'legacy', kind: 'resource', resourceId: 'old', page: 4 },
+  ]
+  const artifacts = [
+    { momentId: 'marked', resourceId: 'deck', page: 2, strokes: [{ id: 'saved' }] },
+    { resourceId: 'old', page: 4, strokes: [{ id: 'legacy-stroke' }] },
+  ]
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices(trace, artifacts, []), [1, 2, 4])
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices([
+    { kind: 'whiteboard', boardId: 'b1', strokes: [] },
+  ], [], [{ id: 'b1', strokes: [{ id: 'final' }] }]), [])
+  const student = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(student, /function reviewNextWrittenMoment\(\)/)
+  assert.match(student, /navigate\('moment:' \+ nextWritten\)/)
+  assert.match(student, /Next written moment/)
+  assert.match(student, /Review teacher writing/)
+  assert.match(teacher, /teacherView && writtenMomentIndices\.length/)
+  assert.match(teacher, /setActiveMoment\(next \?\? writtenMomentIndices\[0\]\)/)
+})

@@ -16,6 +16,7 @@ import {
   NotebookTabs,
   PanelLeftClose,
   PanelLeftOpen,
+  PencilLine,
   Plus,
   Presentation,
   Trash2,
@@ -26,6 +27,7 @@ import WorkspaceShell from './WorkspaceShell'
 import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
+import { memoryWrittenMomentIndices } from '../lib/classMemoryPresentation'
 import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
 import { lessonMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
@@ -184,6 +186,20 @@ export default function StudentStudyWorkspace({
   const timelineIndex = showingMemory
     ? navigation.moments.findIndex((item) => item.key === studyTarget)
     : -1
+  const writtenMomentIndices = showingMemory
+    ? memoryWrittenMomentIndices(
+        navigation.moments.map((moment) => moment.entry),
+        selectedVersion?.session?.resourceArtifacts || [],
+        selectedVersion?.session?.whiteboards || [],
+      )
+    : []
+
+  function reviewNextWrittenMoment() {
+    if (!writtenMomentIndices.length) return
+    const nextWritten = writtenMomentIndices.find((index) => index > timelineIndex)
+      ?? writtenMomentIndices[0]
+    navigate('moment:' + nextWritten)
+  }
   const fallbackAspect = displayedBoard || displayKind === 'slides' || displayKind === 'pptx'
     ? 16 / 9 : displayKind === 'pdf' ? 0.7727 : 4 / 3
   const activeResourceId = selectedMoment?.entry.kind === 'resource'
@@ -411,6 +427,15 @@ export default function StudentStudyWorkspace({
                 </nav>
                 {showingMemory && navigation.moments.length > 1 ? (
                   <div className="shrink-0 border-t border-line bg-white px-3 py-2.5" aria-label="Class pace">
+                    {writtenMomentIndices.length > 0 ? (
+                      <button type="button" onClick={reviewNextWrittenMoment}
+                        className="focus-ring mb-2 flex w-full items-center justify-center gap-1.5 rounded-[7px] border border-brand/20 bg-brand-soft px-2 py-2 text-[11.5px] font-semibold text-brand hover:bg-[#E7EFFD]"
+                        title="Skip unmarked moments and review the teacher's writing">
+                        <PencilLine size={14} aria-hidden="true" />
+                        {writtenMomentIndices.includes(timelineIndex) ? 'Next written moment' : 'Review teacher writing'}
+                        <span className="font-normal opacity-75">({writtenMomentIndices.length})</span>
+                      </button>
+                    ) : null}
                     {followingLesson ? (
                       <>
                         <div className="mb-1.5 flex justify-between text-[11px] font-semibold text-[#526077]">
