@@ -27,6 +27,7 @@ export function PresentationWorkspace({
   contentWidth = '86%',
   readerCrop = false,
   readerScale = null,
+  readerMode = false,
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
@@ -128,16 +129,21 @@ export function PresentationWorkspace({
   return (
     <div
       className={
-        'relative mx-auto aspect-[16/9] w-full overflow-hidden rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ' +
-        (focusMode ? 'max-w-none ' : 'max-w-[1180px] ') +
+        'relative mx-auto aspect-[16/9] w-full overflow-hidden ' +
+        (readerMode
+          ? 'bg-[#F8FAFC] '
+          : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
+        (focusMode || readerMode ? 'max-w-none ' : 'max-w-[1180px] ') +
         className
       }
       aria-label={ariaLabel}
       onWheel={handleWheel}
       style={{
         ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
-        backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
-        backgroundSize: '20px 20px',
+        ...(readerMode ? {} : {
+          backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
+          backgroundSize: '20px 20px',
+        }),
       }}
     >
       <div
