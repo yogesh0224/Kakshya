@@ -52,6 +52,11 @@ function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
   )
 }
 
+function showingResourceFromTarget(target, navigation, fallback) {
+  const selected = navigation.moments?.find((item) => item.key === target)
+  return selected?.entry.kind === 'resource' ? selected.entry.resourceId : fallback
+}
+
 function dateLabel(value) {
   if (!value) return 'Recent class'
   const date = new Date(value)
@@ -91,6 +96,7 @@ export default function StudentStudyWorkspace({
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
   const [documentAspect, setDocumentAspect] = useState(null)
+  const selectedMomentResourceId = showingResourceFromTarget(studyTarget, navigation, resource.id)
 
   useEffect(() => {
     const node = viewerRef.current
@@ -105,6 +111,10 @@ export default function StudentStudyWorkspace({
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
+
+  useEffect(() => {
+    setDocumentAspect(null)
+  }, [resource.id, selectedMomentResourceId, view])
 
   useEffect(() => {
     if (viewerRef.current) {

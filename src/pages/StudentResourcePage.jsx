@@ -339,7 +339,7 @@ function StudentResourcePage() {
       onClean={useCleanVersion}
       onSelectMemory={selectMemory}
       onClass={() => {
-        if (selectedVersion) selectMemory(selectedVersion.session.id)
+        if (view !== 'class' && selectedVersion) selectMemory(selectedVersion.session.id)
       }}
       onDocumentPageCount={(count) => setCleanPageCount((current) => current === count ? current : count)}
       onDownload={download}
