@@ -1,4 +1,5 @@
 import { getAuthSession } from './localAuth'
+import { getMemoryTraceItems } from './localSessions'
 
 // Only non-sensitive navigation coordinates are cached. Never cache lesson
 // content, handwritten strokes, or class membership here. Each account and
@@ -74,6 +75,6 @@ export function resumeMemoryPath(classId, memory, progress) {
   const url = '/student/classes/' + encodeURIComponent(String(classId))
     + '/memory/' + encodeURIComponent(String(memory.id))
   const index = resumeMomentIndex(progress, memory.id,
-    Array.isArray(memory.teachingTrace) ? memory.teachingTrace.length : 0)
+    getMemoryTraceItems(memory).length)
   return progress?.sessionId === String(memory.id) ? url + '?moment=' + index : url
 }
