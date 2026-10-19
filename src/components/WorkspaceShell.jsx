@@ -307,12 +307,12 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace' }) {
   )
 }
 
-function WorkspaceShell({ children, mode = 'default', label = 'Workspace' }) {
+function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false }) {
   return (
     <div className="flex min-h-screen bg-[#F8FAFD]">
-      <WorkspaceSidebar />
+      {!hideSidebar ? <WorkspaceSidebar /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <WorkspaceTopbar mode={mode} label={label} />
+        {!hideTopbar ? <WorkspaceTopbar mode={mode} label={label} /> : null}
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>
