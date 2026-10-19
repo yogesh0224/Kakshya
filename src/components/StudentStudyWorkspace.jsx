@@ -439,7 +439,7 @@ export default function StudentStudyWorkspace({
                     {followingLesson ? (
                       <>
                         <div className="mb-1.5 flex justify-between text-[11px] font-semibold text-[#526077]">
-                          <span>Class pace</span>
+                          <span>Lesson progress</span>
                           <span className="tabular-nums">{Math.max(0, timelineIndex) + 1} / {navigation.moments.length}{selectedMoment?.time ? ' · ' + selectedMoment.time : ''}</span>
                         </div>
                         <input
@@ -450,6 +450,7 @@ export default function StudentStudyWorkspace({
                           aria-label="Jump to a teaching moment"
                           className="w-full cursor-pointer accent-[#2563EB]"
                         />
+                        <p className="mt-1 text-[10px] leading-4 text-muted">Use ← and → to move between moments.</p>
                       </>
                     ) : (
                       <button type="button" onClick={() => switchNavSection('lesson')}

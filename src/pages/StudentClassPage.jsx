@@ -13,7 +13,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass } from '../data/studentExperience'
-import { getLatestClassMemory, getMemoryArtifactCount, subscribeToClassMemories } from '../lib/localSessions'
+import { getClassMemories, getLatestClassMemory, getMemoryArtifactCount, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
+import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { hydrateActiveLiveRoom, hydrateClassMemories } from '../lib/teachingApi'
@@ -60,6 +61,11 @@ function StudentClassPage() {
   const teachingModeMeta = getTeachingMode(teachingMode)
   const resources = item.resources.filter((resource) => resource.access !== 'present-only')
   const latestMemory = getLatestClassMemory(item.id)
+  const savedPosition = readStudyProgress(item.id)
+  const inProgressMemory = getClassMemories(item.id).find(
+    (memory) => memory.id === savedPosition?.sessionId && getMemoryTraceItems(memory).length > 0,
+  )
+  const featuredMemory = inProgressMemory || latestMemory
 
   return (
     <WorkspaceShell>
@@ -145,7 +151,7 @@ function StudentClassPage() {
           </div>
         </section>
 
-        {latestMemory ? (
+        {featuredMemory ? (
           <section className="app-panel-interactive mt-4 overflow-hidden rounded-panel border border-brand/20 bg-brand-soft/30 shadow-panel">
             <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
@@ -153,12 +159,13 @@ function StudentClassPage() {
                   <Sparkles size={19} strokeWidth={1.8} />
                 </span>
                 <div className="min-w-0">
-                  <p className="ui-label text-brand">Last class memory</p>
+                  <p className="ui-label text-brand">{inProgressMemory ? 'Continue learning' : 'Your latest class memory'}</p>
                   <h2 className="mt-1 truncate text-[16px] font-semibold tracking-[-0.015em] text-ink">
-                    {latestMemory.topic || item.subject}
+                    {getReadableMemoryTitle(featuredMemory, item.subject)}
                   </h2>
                   <p className="mt-1 ui-body-sm text-[#42516A]">
-                    {getMemoryArtifactCount(latestMemory)} teaching artifacts · annotations and boards preserved from class
+                    {inProgressMemory ? 'Moment ' + (savedPosition.momentIndex + 1) + ' of ' + getMemoryTraceItems(featuredMemory).length + ' · pick up on this device'
+                      : getMemoryArtifactCount(featuredMemory) + ' teaching artifacts · original materials and teacher writing'}
                   </p>
                 </div>
               </div>
@@ -172,10 +179,10 @@ function StudentClassPage() {
                   Class notebook
                 </Link>
                 <Link
-                  to={'/student/classes/' + item.id + '/memory/' + latestMemory.id}
+                  to={resumeMemoryPath(item.id, featuredMemory, savedPosition)}
                   className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
                 >
-                  Revisit last class
+                  {inProgressMemory ? 'Resume lesson' : 'Study last class'}
                   <ArrowRight size={15.5} strokeWidth={1.8} />
                 </Link>
               </div>

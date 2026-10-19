@@ -94,6 +94,7 @@ const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
 const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
 const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
 const materialStage = await import('../src/lib/materialStageBounds.js')
+const studyProgress = await import('../src/lib/studentStudyProgress.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -1297,8 +1298,9 @@ test('teachers can browse all committed memories and recover from API failures',
   assert.match(history, /function ClassNotebookPage\(\{ audience = 'student' \}\)/)
   assert.match(history, /teacherView \? resolveClassWorkspace\(classId\) : getStudentClass\(classId\)/)
   assert.match(history, /const memories = teacherView \? allMemories/)
-  assert.match(history, /to=\{memoryPath\(latest\.id\)\}/)
-  assert.match(history, /to=\{memoryPath\(memory\.id\)\}/)
+  assert.match(history, /featuredMemory \? memoryPath\(featuredMemory\.id\) : ''/)
+  assert.match(history, /to=\{featuredLink\}/)
+  assert.match(history, /!teacherView \? resumeMemoryPath\(classId, memory, savedPosition\) : memoryPath\(memory\.id\)/)
   assert.match(history, /role="alert"/)
   assert.match(history, /Retry/)
   assert.match(memory, /classHomePath \+ '\/memories'/)
@@ -2421,4 +2423,56 @@ test('teacher writing review skips blank visits and uses saved per-moment ink', 
   assert.match(student, /Review teacher writing/)
   assert.match(teacher, /teacherView && writtenMomentIndices\.length/)
   assert.match(teacher, /setActiveMoment\(next \?\? writtenMomentIndices\[0\]\)/)
+})
+
+
+test('study progress stays account-scoped, rejects invalid positions and never stores lesson content', () => {
+  assert.equal(studyProgress.readStudyProgress('class-1', 'student-a'), null)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', 2, 7, 'student-a'), true)
+  assert.deepEqual(
+    { ...studyProgress.readStudyProgress('class-1', 'student-a'), viewedAt: 0 },
+    { sessionId: 'lesson-1', momentIndex: 2, totalMoments: 7, viewedAt: 0 },
+  )
+  assert.equal(studyProgress.readStudyProgress('class-1', 'student-b'), null)
+  assert.equal(studyProgress.readStudyProgress('class-2', 'student-a'), null)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', 7, 7, 'student-a'), false)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', -1, 7, 'student-a'), false)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', 1, 0, 'student-a'), false)
+  assert.equal(studyProgress.resumeMomentIndex(studyProgress.readStudyProgress('class-1', 'student-a'), 'lesson-1', 7), 2)
+  assert.equal(studyProgress.resumeMomentIndex(studyProgress.readStudyProgress('class-1', 'student-a'), 'other', 7), 0)
+  assert.equal(studyProgress.resumeMomentIndex(studyProgress.readStudyProgress('class-1', 'student-a'), 'lesson-1', 2), 0)
+  assert.equal(
+    studyProgress.resumeMemoryPath('class-1', { id: 'lesson-1', teachingTrace: Array(7).fill({}) },
+      studyProgress.readStudyProgress('class-1', 'student-a')),
+    '/student/classes/class-1/memory/lesson-1?moment=2',
+  )
+  assert.ok(!window.localStorage.getItem('kakshya:student-study-position:v1:student-a:class-1').includes('strokes'))
+})
+
+test('student study experience offers a consistent last-position return path', () => {
+  const view = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const home = readFileSync(new URL('../src/pages/StudentHome.jsx', import.meta.url), 'utf8')
+  const classPage = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : storedIndex/)
+  assert.match(view, /saveStudyProgress\(classId, memory\.id, Number\(studyTarget\.slice\(7\)\), navigation\.moments\.length\)/)
+  assert.match(home, /Pick up where you left off/)
+  assert.match(home, /resumeMemoryPath\(continueLesson\.classItem\.id/)
+  assert.match(classPage, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
+  assert.match(notebook, /Continue where you left off/)
+  assert.match(notebook, /resumeMemoryPath\(classId, featuredMemory, savedPosition\)/)
+  assert.match(notebook, /teacherView \? 'Review this lesson'/)
+})
+
+
+test('student notebook search is clear and never filters teacher lesson history', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(notebook, /const normalizedQuery = !teacherView \? lessonQuery\.trim\(\)\.toLocaleLowerCase\(\) : ''/)
+  assert.match(notebook, /getReadableMemoryTitle\(memory, classItem\?\.subject\)/)
+  assert.match(notebook, /dateLabel\(memory\.endedAt\)/)
+  assert.match(notebook, /const grouped = visibleMemories\.reduce/)
+  assert.match(notebook, /id="student-lesson-search"/)
+  assert.match(notebook, /placeholder="Search lesson titles or class dates"/)
+  assert.match(notebook, /No lessons found/)
+  assert.match(notebook, /setLessonQuery\(''\)/)
 })
