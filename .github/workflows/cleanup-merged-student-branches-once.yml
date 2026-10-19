@@ -1,0 +1,69 @@
+# Temporary maintenance file; remove after the verified cleanup run.
+name: One-time cleanup merged student UI branches
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/cleanup-merged-student-branches-once.yml
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  cleanup:
+    if: github.repository == 'yogesh0224/Kakshya'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify merged PR and exact SHA before deleting
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deleted=0
+          skipped=0
+          failed=0
+          while IFS='|' read -r number branch expected; do
+            [[ -n "${number}" ]] || continue
+            [[ "${branch}" != "main" ]] || exit 2
+            if ! pr_json=$(gh api "repos/${REPOSITORY}/pulls/${number}"); then
+              echo "::error::Unable to verify PR #${number}"
+              failed=$((failed + 1))
+              continue
+            fi
+            merged_at=$(jq -r '.merged_at // ""' <<< "${pr_json}")
+            pr_head=$(jq -r '.head.ref' <<< "${pr_json}")
+            pr_sha=$(jq -r '.head.sha' <<< "${pr_json}")
+            if [[ -z "${merged_at}" || "${pr_head}" != "${branch}" || "${pr_sha}" != "${expected}" ]]; then
+              echo "::error::PR #${number} does not match merged branch ${branch} and expected SHA"
+              failed=$((failed + 1))
+              continue
+            fi
+            if ! branch_json=$(gh api "repos/${REPOSITORY}/branches/${branch}"); then
+              echo "SKIP already absent: ${branch}"
+              skipped=$((skipped + 1))
+              continue
+            fi
+            current_sha=$(jq -r '.commit.sha' <<< "${branch_json}")
+            protected=$(jq -r '.protected' <<< "${branch_json}")
+            if [[ "${current_sha}" != "${expected}" || "${protected}" != "false" ]]; then
+              echo "::error::Branch changed or protected: ${branch}"
+              failed=$((failed + 1))
+              continue
+            fi
+            if gh api -X DELETE "repos/${REPOSITORY}/git/refs/heads/${branch}" >/dev/null; then
+              echo "DELETED ${branch} (PR #${number})"
+              deleted=$((deleted + 1))
+            else
+              echo "::error::Failed to delete ${branch}"
+              failed=$((failed + 1))
+            fi
+          done <<'MERGED_BRANCHES'
+          108|feat/student-continue-learning|b58a74cb7b0f22749f469b65a28019ef9eb90d46
+          109|ux/student-class-learning-overview|8bfbe1b03d2d191424c0b51e1e6a19c171feeaad
+          MERGED_BRANCHES
+          echo "Result: deleted=${deleted}, skipped=${skipped}, failed=${failed}"
+          [[ "${failed}" -eq 0 ]]
