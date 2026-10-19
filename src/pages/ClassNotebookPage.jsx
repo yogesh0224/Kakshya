@@ -23,6 +23,7 @@ import {
 import { hydrateClassMemories } from '../lib/teachingApi'
 import { memoryFlowPreview } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
+import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
 
 function dateKey(value) {
   const date = new Date(value || 0)
@@ -157,7 +158,14 @@ function ClassNotebookPage({ audience = 'student' }) {
 
   if (!classItem) return null
 
+  const savedPosition = !teacherView ? readStudyProgress(classId) : null
+  const inProgressMemory = !teacherView
+    ? memories.find((memory) => memory.id === savedPosition?.sessionId) : null
   const latest = memories[0] || null
+  const featuredMemory = inProgressMemory || latest
+  const featuredLink = featuredMemory && !teacherView
+    ? resumeMemoryPath(classId, featuredMemory, savedPosition)
+    : featuredMemory ? memoryPath(featuredMemory.id) : ''
   const totalMoments = memories.reduce(
     (sum, memory) => sum + getMemoryTraceItems(memory).length,
     0,
@@ -211,45 +219,51 @@ function ClassNotebookPage({ audience = 'student' }) {
           </div>
         ) : null}
 
-        {latest ? (
+        {featuredMemory ? (
           <section className="mt-5 overflow-hidden rounded-[16px] border border-brand/20 bg-white shadow-[0_12px_34px_rgba(16,24,40,0.07)]">
             <div className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 ui-meta">
                   <span className="rounded-full bg-brand-soft px-2.5 py-1 font-semibold text-brand">
-                    {teacherView ? 'Most recent lesson' : 'Continue latest class'}
+                    {teacherView ? 'Most recent lesson' : inProgressMemory ? 'Continue where you left off' : 'Start with the latest class'}
                   </span>
-                  <span className="text-muted">{shortDate(latest.endedAt)}</span>
+                  <span className="text-muted">{shortDate(featuredMemory.endedAt)}</span>
                 </div>
 
                 <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.025em] text-ink">
-                  <span className="break-words">{getReadableMemoryTitle(latest, classItem.subject)}</span>
+                  <span className="break-words">{getReadableMemoryTitle(featuredMemory, classItem.subject)}</span>
                 </h2>
 
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
                   <span className="inline-flex items-center gap-1.5">
                     <Clock3 size={13} strokeWidth={1.8} />
-                    {durationLabel(latest.durationSeconds)}
+                    {durationLabel(featuredMemory.durationSeconds)}
                   </span>
                   <span>
-                    {getMemoryTraceItems(latest).length} teaching{' '}
-                    {getMemoryTraceItems(latest).length === 1 ? 'moment' : 'moments'}
+                    {getMemoryTraceItems(featuredMemory).length} teaching{' '}
+                    {getMemoryTraceItems(featuredMemory).length === 1 ? 'moment' : 'moments'}
                   </span>
-                  {latest.teachingMode ? (
-                    <span>{getTeachingMode(latest.teachingMode).shortLabel}</span>
+                  {featuredMemory.teachingMode ? (
+                    <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
                   ) : null}
                 </p>
 
+                {!teacherView && inProgressMemory ? (
+                  <p className="mt-2 text-[12px] font-medium text-brand">
+                    Ready at moment {savedPosition.momentIndex + 1} of {getMemoryTraceItems(featuredMemory).length} · saved on this device
+                  </p>
+                ) : null}
+
                 <div className="mt-3">
-                  <FlowPreview trace={getMemoryTraceItems(latest)} />
+                  <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
                 </div>
               </div>
 
               <Link
-                to={memoryPath(latest.id)}
+                to={featuredLink}
                 className="ui-control ui-control-md ui-button focus-ring w-fit shrink-0 border-brand bg-brand text-white hover:bg-brand-strong"
               >
-                {teacherView ? 'Review this lesson' : 'Open latest memory'}
+                {teacherView ? 'Review this lesson' : inProgressMemory ? 'Resume lesson' : 'Study latest lesson'}
                 <ArrowRight size={15.5} strokeWidth={1.8} />
               </Link>
             </div>
@@ -288,7 +302,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                       return (
                         <Link
                           key={memory.id}
-                          to={memoryPath(memory.id)}
+                          to={!teacherView ? resumeMemoryPath(classId, memory, savedPosition) : memoryPath(memory.id)}
                           className={
                             'app-row-interactive focus-ring group block px-4 py-4 hover:bg-subtle/55 sm:px-5 ' +
                             (index ? 'border-t border-line' : '')
@@ -317,6 +331,11 @@ function ClassNotebookPage({ audience = 'student' }) {
                                       </>
                                     ) : null}
                                   </p>
+                                  {!teacherView && memory.id === savedPosition?.sessionId ? (
+                                    <p className="mt-1 text-[11px] font-semibold text-brand">
+                                      Moment {savedPosition.momentIndex + 1} of {trace.length} · your last position
+                                    </p>
+                                  ) : null}
                                 </div>
                               </div>
 
@@ -326,7 +345,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                             </div>
 
                             <span className="inline-flex shrink-0 items-center gap-1.5 ui-label font-semibold text-brand">
-                              Open memory
+                              {!teacherView && memory.id === savedPosition?.sessionId ? 'Resume lesson' : 'Open memory'}
                               <ArrowRight
                                 size={14.5}
                                 strokeWidth={1.8}

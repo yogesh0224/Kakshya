@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import StudentStudyWorkspace from './StudentStudyWorkspace'
 import { buildClassStudyNavigation } from '../lib/studentStudyNavigation'
+import { readStudyProgress, resumeMomentIndex, saveStudyProgress } from '../lib/studentStudyProgress'
 
 // The saved session is already loaded and access-checked by ClassMemoryPage.
 // Reuse the student reader so the lesson never jumps back into a tall dashboard.
@@ -30,10 +31,23 @@ export default function StudentClassMemoryView({ classItem, classId, memory, tra
     [memory, resourceId, memoryPages],
   )
 
-  const requestedMoment = Number(searchParams.get('moment') || 0)
-  const startingIndex = Number.isInteger(requestedMoment) && requestedMoment >= 0
-    && requestedMoment < navigation.moments.length ? requestedMoment : 0
+  const requestedMoment = searchParams.get('moment')
+  const hasValidDeepLink = requestedMoment !== null && /^\\d+$/.test(requestedMoment)
+    && Number(requestedMoment) < navigation.moments.length
+  const storedIndex = resumeMomentIndex(
+    readStudyProgress(classId), memory.id, navigation.moments.length,
+  )
+  // Explicit links always win; otherwise resume the student's last visited
+  // teaching moment on this device.
+  const startingIndex = hasValidDeepLink ? Number(requestedMoment) : storedIndex
   const [studyTarget, setStudyTarget] = useState('moment:' + startingIndex)
+  useEffect(() => {
+    if (hasValidDeepLink) setStudyTarget('moment:' + requestedMoment)
+  }, [hasValidDeepLink, requestedMoment])
+  useEffect(() => {
+    if (!studyTarget.startsWith('moment:')) return
+    saveStudyProgress(classId, memory.id, Number(studyTarget.slice(7)), navigation.moments.length)
+  }, [classId, memory.id, studyTarget, navigation.moments.length])
   const [selectedPage, setSelectedPage] = useState(
     () => Number(firstResource?.page || memoryPages[0]?.page || 1),
   )
