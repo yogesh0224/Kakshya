@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileWarning, Loader2 } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
+import { pptxTextSizeCqw } from '../lib/pptxSlideLayout'
 
 function pxPercent(value, total) {
   if (!total) return 0
@@ -25,6 +26,7 @@ function PptxSlide({ preview, page }) {
       className="relative w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
       style={{
         aspectRatio: width + ' / ' + height,
+        containerType: 'inline-size',
         background: slide.background || '#FFFFFF',
       }}
     >
@@ -81,7 +83,7 @@ function PptxSlide({ preview, page }) {
                 overflow: 'hidden',
                 whiteSpace: 'pre-wrap',
                 lineHeight: 1.16,
-                fontSize: Math.max(Number(element.fontSize || 18) * 0.88, 8) + 'px',
+                fontSize: pptxTextSizeCqw(element.fontSize),
                 fontWeight: element.bold ? 700 : 400,
                 fontStyle: element.italic ? 'italic' : 'normal',
                 color: element.color || '#172033',

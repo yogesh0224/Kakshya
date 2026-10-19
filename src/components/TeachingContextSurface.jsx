@@ -282,7 +282,7 @@ export function TeachingContextSurface({
         </>
       }
       className={reading ? 'max-w-[1120px]' : ''}
-      contentWidth={workspaceContentWidth}
+      contentWidth={reading ? '96%' : workspaceContentWidth}
       ariaLabel="Saved presentation workspace"
     >
       {surface}

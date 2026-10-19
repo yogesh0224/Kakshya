@@ -2132,3 +2132,24 @@ test('class replay opens the real chronological moment and respects page/board d
   assert.equal(target(nav, { resourceId: 'a', boardId: 'w1' }), 'moment:1')
   assert.equal(target({ pages: [{ key: 'page:1' }], moments: [] }, {}), 'page:1')
 })
+
+
+test('PPTX type scales with slide geometry instead of overflowing fixed-pixel boxes', () => {
+  const pptxLayout = readFileSync(new URL('../src/lib/pptxSlideLayout.js', import.meta.url), 'utf8')
+  const docSurface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const canvas = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(pptxLayout, /PPTX_LAYOUT_REFERENCE_WIDTH = 960/)
+  assert.match(pptxLayout, /return .*\+ 'cqw'/)
+  assert.match(docSurface, /containerType: 'inline-size'/)
+  assert.match(docSurface, /fontSize: pptxTextSizeCqw\(element\.fontSize\)/)
+  assert.doesNotMatch(docSurface, /fontSize: Math\.max\(Number\(element\.fontSize/)
+  assert.match(canvas, /contentWidth=\{reading \? '96%' : workspaceContentWidth\}/)
+})
+
+test('student Focus mode gives more space to the lesson with an always-available exit', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /\{!focused \? <header/)
+  assert.match(workspace, /aria-label="Exit focused study view"/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused\(false\)\}/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
+})

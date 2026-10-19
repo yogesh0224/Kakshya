@@ -239,7 +239,7 @@ export default function StudentStudyWorkspace({
   return (
     <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar>
       <main className="app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC]">
-        <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
+        {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
           {!focused ? (
             <Link to={'/student/classes/' + resource.classId + '/resources'}
               className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-[#526077] hover:bg-subtle"
@@ -292,7 +292,7 @@ export default function StudentStudyWorkspace({
             {focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
             <span className="hidden sm:inline">{focused ? 'Exit focus' : 'Focus'}</span>
           </button>
-        </header>
+        </header> : null}
 
         <div className={'relative min-h-0 flex-1 ' +
           (!focused && !navCollapsed ? 'lg:grid lg:grid-cols-[244px_minmax(0,1fr)]' : '')}>
@@ -397,13 +397,20 @@ export default function StudentStudyWorkspace({
                     </button>
                   ) : null}
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold text-ink">{followingLesson ? "Follow the lesson" : "Study material"}</p>
-                    <p className="text-[11px] text-muted">
+                    <p className="truncate text-[13px] font-semibold text-ink">{focused ? positionLabel : followingLesson ? "Follow the lesson" : "Study material"}</p>
+                    {!focused ? <p className="text-[11px] text-muted">
                       {viewerName === resource.name ? positionLabel : viewerName + ' · ' + positionLabel}{selectedMoment?.time ? ' · ' + selectedMoment.time : ''}
-                    </p>
+                    </p> : null}
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  {focused ? (
+                    <button type="button" onClick={() => setFocused(false)}
+                      aria-label="Exit focused study view"
+                      className="focus-ring inline-flex h-8 items-center gap-1 rounded-[7px] border border-line bg-white px-2.5 text-[11px] font-semibold text-[#42516A] hover:bg-subtle">
+                      <Minimize2 size={14} aria-hidden="true" /> Exit focus
+                    </button>
+                  ) : null}
                   {showingMemory ? (
                     <button type="button" onClick={() => setShowMarks((value) => !value)}
                       aria-pressed={showMarks}
@@ -472,7 +479,7 @@ export default function StudentStudyWorkspace({
               ) : null}
               {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
 
-              <div ref={viewerRef} className="min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] bg-[#EAEFF5] p-2 sm:p-3">
+              <div ref={viewerRef} className={'min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] bg-[#EAEFF5] ' + (focused ? 'p-1 sm:p-2' : 'p-2 sm:p-3')}>
                 <div className="mx-auto transition-[width] duration-150" style={{ width: contentWidth }}>
                   {showingMemory && displayedBoard ? (
                     <MemoryWhiteboard board={displayedBoard} />
