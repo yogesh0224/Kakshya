@@ -2044,3 +2044,16 @@ test('in-person classroom presents an actionable save retry without hiding exist
   assert.match(live, /stageAckRevisionRef\.current === saveRevisionRef\.current/)
   assert.match(live, /hasUnsavedAnnotations\(latestDraftRef\.current\?\.annotations \|\| \{\}\)/)
 })
+
+
+test('refresh bootstrap loads authenticated class data concurrently and splits heavy routes', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const classesApi = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
+  assert.match(app, /const LiveTeachingPage = lazy\(\(\) => import\('\.\/pages\/LiveTeachingPage'\)\)/)
+  assert.match(app, /const ClassMemoryPage = lazy\(\(\) => import\('\.\/pages\/ClassMemoryPage'\)\)/)
+  assert.match(app, /<Suspense fallback=\{<LoadingWorkspace \/>\}>/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/'\)\.catch\(\(\) => null\)/)
+  assert.match(app, /hydrateClassrooms\(classesRequest\)/)
+  assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
+  assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/'\)/)
+})

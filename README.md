@@ -27,12 +27,19 @@ See [the implementation audit](./docs/mvp/MVP_IMPLEMENTATION_AUDIT_2026-10-04.md
 - Tailwind CSS
 - Lucide React
 
-## Run locally
+## Run locally (PostgreSQL, no Docker)
+
+1. Install PostgreSQL natively and create the database/role, following [the setup tutorial](./docs/development/LOCAL_POSTGRESQL.md).
+2. Copy `backend/.env.example` to `backend/.env` and set the matching local PostgreSQL password.
+3. Install backend dependencies, run Django migrations, and start the Django development server on port 8000.
+4. In a separate terminal run:
 
 ```bash
 npm install
 npm run dev
 ```
+
+Vite forwards `/api` calls to Django at `http://127.0.0.1:8000`. You do **not** need `docker compose` for local development.
 
 ## Production build
 
@@ -74,13 +81,13 @@ Merged branches are not kept as product history; GitHub PRs and the `main` commi
 
 ## Authentication prototype
 
-The frontend authentication contract is implemented, but account/session persistence is still local-only until the backend is connected.
+Django now backs the account/session authentication flow through secure server session cookies. The repository still contains legacy browser-local demo helpers for compatibility; those are not a substitute for Django authorization.
 
 Kakshya uses one neutral account identity. Teachers can still provision managed learner credentials for students who do not yet have an account; existing accounts can be reused across classes without generating another identity. Teaching capability is separate from account identity and is enabled through the teaching-access model.
 
 `/join` and `/join/:code` remain public entry points for class-code discovery, but a student must sign in with teacher-issued credentials before requesting access. The teacher approves or declines that request.
 
-Demo credentials remain available in the local prototype for frontend validation. Passwords, sessions, memberships, teaching entitlement and most classroom state are still browser-local and must be replaced or enforced by production backend services.
+The Django backend implements authentication, classroom memberships, teaching entitlement and persisted in-person classroom records. Some legacy demo state and non-core features still use browser-local adapters; validate teacher/student access against the Django APIs before any external pilot.
 
 
 ## Public / application routing
