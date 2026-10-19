@@ -521,3 +521,127 @@
     transform: scaleX(1);
   }
 }
+
+/* Deliberate finishing motion, with no new UI, assets or layout shift. */
+.landing-v7-hero::before {
+  animation: landing-v7-ambient-a 17s ease-in-out infinite alternate;
+}
+
+.landing-v7-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: min(620px, 85vw);
+  aspect-ratio: 1;
+  bottom: -400px;
+  left: -220px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(59, 174, 141, .11), transparent 68%);
+  pointer-events: none;
+  animation: landing-v7-ambient-b 20s ease-in-out infinite alternate;
+}
+
+.landing-v7-hero-atmosphere {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 33% 28% at 53% 37%, rgba(103, 159, 241, .07), transparent 95%);
+  animation: landing-v7-atmosphere 15s ease-in-out infinite alternate;
+}
+
+.landing-v7-hero-line-accent em {
+  animation: landing-v7-accent-settle 950ms 280ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.landing-v7-nav a {
+  position: relative;
+}
+
+.landing-v7-nav a::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--brand);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 240ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.landing-v7-nav a:hover::after,
+.landing-v7-nav a:focus-visible::after {
+  transform: scaleX(1);
+}
+
+.landing-v7-benefit {
+  transition: border-color 240ms ease, transform 280ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.landing-v7-audience-card {
+  transition: transform 310ms cubic-bezier(.16, 1, .3, 1), border-color 310ms ease, box-shadow 310ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .landing-v7-benefit:hover {
+    border-color: #8db7ef;
+    transform: translateY(-3px);
+  }
+  .landing-v7-audience-card:hover {
+    transform: translateY(-4px);
+    border-color: #cddbec;
+    box-shadow: 0 18px 38px rgba(27, 63, 99, .055);
+  }
+}
+
+.landing-v7.is-motion-ready [data-reveal]:not(.is-visible) {
+  opacity: 0;
+  transform: translateY(17px);
+}
+
+.landing-v7.is-motion-ready [data-reveal].is-visible {
+  animation: landing-v7-scroll-in 680ms cubic-bezier(.16, 1, .3, 1) both;
+}
+
+.landing-v7.is-motion-ready .landing-v7-benefit:nth-child(2).is-visible {
+  animation-delay: 80ms;
+}
+
+.landing-v7.is-motion-ready .landing-v7-benefit:nth-child(3).is-visible {
+  animation-delay: 150ms;
+}
+
+@keyframes landing-v7-scroll-in {
+  from { opacity: 0; transform: translateY(17px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes landing-v7-ambient-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-40px, 26px, 0) scale(1.07); }
+}
+
+@keyframes landing-v7-ambient-b {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(39px, -24px, 0) scale(1.045); }
+}
+
+@keyframes landing-v7-atmosphere {
+  from { opacity: .42; }
+  to { opacity: .85; }
+}
+
+@keyframes landing-v7-accent-settle {
+  from { opacity: .72; transform: translateY(6px) rotate(-1deg) scale(.975); }
+  to { opacity: 1; transform: translateY(0) rotate(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-v7.is-motion-ready [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

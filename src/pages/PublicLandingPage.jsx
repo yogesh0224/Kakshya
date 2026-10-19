@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Menu, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
@@ -29,6 +29,31 @@ const benefits = [
 
 function PublicLandingPage() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const pageRef = useRef(null)
+
+  // Progressive enhancement. The page is readable even without an observer
+  // or JavaScript, and reduced-motion visitors never receive reveal effects.
+  useEffect(() => {
+    const root = pageRef.current
+    if (!root || !('IntersectionObserver' in window)
+      || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return undefined
+    const elements = root.querySelectorAll('[data-reveal]')
+    if (!elements.length) return undefined
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        entry.target.classList.add('is-visible')
+        observer.unobserve(entry.target)
+      }
+    }, { threshold: 0.1, rootMargin: '0px 0px -6% 0px' })
+    root.classList.add('is-motion-ready')
+    elements.forEach((element) => observer.observe(element))
+    return () => {
+      observer.disconnect()
+      root.classList.remove('is-motion-ready')
+    }
+  }, [])
+
   const session = getAuthSession()
   const signedIn = Boolean(session)
   const creationAvailable = canCreateClass(session?.userId)
@@ -41,7 +66,7 @@ function PublicLandingPage() {
   }
 
   return (
-    <div className="landing-v7">
+    <div className="landing-v7" ref={pageRef}>
       <header className="landing-v7-header">
         <div className="landing-v7-shell landing-v7-header-inner">
           <Link to="/" className="landing-v7-logo focus-ring" aria-label="Kakshya home" onClick={closeMenu}>
@@ -87,6 +112,7 @@ function PublicLandingPage() {
 
       <main>
         <section className="landing-v7-hero" aria-labelledby="landing-hero-title">
+          <div className="landing-v7-hero-atmosphere" aria-hidden="true" />
           <div className="landing-v7-shell landing-v7-hero-inner">
             <p className="landing-v7-eyebrow">A better day in the classroom</p>
             <h1 id="landing-hero-title" className="landing-v7-hero-title">
@@ -113,13 +139,13 @@ function PublicLandingPage() {
 
         <section id="why-kakshya" className="landing-v7-section landing-v7-benefits" aria-labelledby="landing-benefits-title">
           <div className="landing-v7-shell">
-            <div className="landing-v7-section-heading">
+            <div className="landing-v7-section-heading" data-reveal>
               <p className="landing-v7-kicker">Why Kakshya</p>
               <h2 id="landing-benefits-title">A little less friction. A lot more focus.</h2>
             </div>
             <div className="landing-v7-benefits-grid">
               {benefits.map((benefit) => (
-                <article className="landing-v7-benefit" key={benefit.number}>
+                <article className="landing-v7-benefit" key={benefit.number} data-reveal>
                   <span className="landing-v7-benefit-number" aria-hidden="true">{benefit.number}</span>
                   <h3>{benefit.title}</h3>
                   <p>{benefit.description}</p>
@@ -131,7 +157,7 @@ function PublicLandingPage() {
 
         <section className="landing-v7-section landing-v7-audience" aria-label="Explore Kakshya">
           <div className="landing-v7-shell landing-v7-audience-grid">
-            <article id="teachers" className="landing-v7-audience-card landing-v7-audience-teacher">
+            <article id="teachers" className="landing-v7-audience-card landing-v7-audience-teacher" data-reveal>
               <p className="landing-v7-kicker">For teachers</p>
               <h2>More room to teach.</h2>
               <p>Stay with your students and the ideas you want to share.</p>
@@ -141,7 +167,7 @@ function PublicLandingPage() {
               </Link>
             </article>
 
-            <article id="students" className="landing-v7-audience-card landing-v7-audience-student">
+            <article id="students" className="landing-v7-audience-card landing-v7-audience-student" data-reveal>
               <p className="landing-v7-kicker">For students</p>
               <h2>More room to learn.</h2>
               <p>Find your place, stay focused, and return when you need to.</p>
