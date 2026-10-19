@@ -2215,3 +2215,41 @@ test('Page fit keeps complete teaching stage inside the visible student viewer',
   assert.match(workspace, /Show the whole slide, page and saved writing without scrolling/)
   assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
 })
+
+
+test('student Full Class Memory reuses focused study reader while teacher view keeps reuse tools', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /if \(!teacherView && trace\.length\)/)
+  assert.match(memory, /<StudentClassMemoryView/)
+  assert.match(memory, /<ReuseLessonAcrossClasses/)
+  assert.match(memory, /buildLessonReuseRequest\(memory, classId\)/)
+  assert.match(student, /<StudentStudyWorkspace/)
+  assert.match(student, /fullMemoryMode/)
+  assert.match(student, /backLabel="Class notebook"/)
+  assert.match(student, /buildClassStudyNavigation\(memory, resourceId, memoryPages\)/)
+  assert.match(student, /memory\.resourceArtifacts/)
+  assert.match(student, /'moment:' \+ startingIndex/)
+  assert.match(student, /onNavigate=\{navigate\}/)
+  assert.match(workspace, /!fullMemoryMode && memoryVersions\.length/)
+  assert.match(workspace, /!fullMemoryMode \? \(/)
+  assert.match(workspace, /!fullMemoryMode && navigation\.moments\.length && navigation\.pages\.length/)
+})
+
+test('full lesson class-reader navigation stays in Class Memory and handles board-only sessions', () => {
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  assert.match(student, /firstResource\?\.resourceId \|\| 'class-memory-' \+ memory\.id/)
+  assert.match(student, /view="class"/)
+  assert.match(student, /cleanAllowed=\{false\}/)
+  assert.match(student, /navigation\.moments\.some/)
+  assert.match(student, /setSearchParams\(key\.startsWith\('moment:'\)/)
+  assert.match(student, /\{ replace: true \}/)
+})
+
+
+test('student memory disables competing legacy keyboard/timeline listeners', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /!teacherView \|\| viewMode !== 'showcase'/)
+  assert.match(memory, /!teacherView \|\| viewMode !== 'timeline'/)
+})
