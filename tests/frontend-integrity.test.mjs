@@ -92,6 +92,7 @@ const teachingRecovery = await import('../src/lib/teachingRecovery.js')
 const lessonReuse = await import('../src/lib/lessonReuse.js')
 const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
 const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
+const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -2152,4 +2153,15 @@ test('student Focus mode gives more space to the lesson with an always-available
   assert.match(workspace, /aria-label="Exit focused study view"/)
   assert.match(workspace, /onClick=\{\(\) => setFocused\(false\)\}/)
   assert.match(workspace, /ref=\{viewerRef\}/)
+})
+
+
+test('student reader supports page-fit and width-fit without altering ink coordinates', () => {
+  assert.equal(studyViewerSizing.studyFitWidthZoom(1600, 800), 197)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(640, 800), 100)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(3600, 600), 300)
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /aria-label="Fit entire material to viewer"/)
+  assert.match(workspace, /aria-label="Fit material to viewer width"/)
+  assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
 })
