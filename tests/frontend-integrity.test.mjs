@@ -2143,7 +2143,7 @@ test('PPTX type scales with slide geometry instead of overflowing fixed-pixel bo
   assert.match(docSurface, /containerType: 'inline-size'/)
   assert.match(docSurface, /fontSize: pptxTextSizeCqw\(element\.fontSize\)/)
   assert.doesNotMatch(docSurface, /fontSize: Math\.max\(Number\(element\.fontSize/)
-  assert.match(canvas, /contentWidth=\{reading \? '96%' : workspaceContentWidth\}/)
+  assert.match(canvas, /contentWidth=\{workspaceContentWidth\}/)
 })
 
 test('student Focus mode gives more space to the lesson with an always-available exit', () => {
