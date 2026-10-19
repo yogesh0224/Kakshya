@@ -2388,3 +2388,10 @@ test('hiding lesson annotations changes visibility, not presentation size', () =
   assert.match(surface, /showWriting \? <TeachingTraceOverlay strokes=\{workspaceStrokes\}/)
   assert.match(surface, /readerBounds=\{readerBounds\}/)
 })
+
+
+test('Page view centers content while custom zoom retains natural scrolling', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /fitMode === 'page' && !fullBoard \? ' flex flex-col justify-center' : ''/)
+  assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
+})
