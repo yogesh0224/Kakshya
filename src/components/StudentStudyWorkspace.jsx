@@ -23,10 +23,11 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from './WorkspaceShell'
-import { MemoryWhiteboard } from './ClassMemoryCanvas'
+import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
+import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
 function NavItem({ active, icon: Icon, title, detail, onSelect, activeRef }) {
   return (
@@ -203,6 +204,10 @@ export default function StudentStudyWorkspace({
     ? studyFitWidthZoom(viewerSize.width, fitWidth)
     : zoom
   const contentWidth = Math.round(fitWidth * effectiveZoom / 100) + 'px'
+  // The teacher's live board spans the entire teaching surface. In the default
+  // student Page mode, replay it in an equally full-sized, read-only surface
+  // instead of nesting a smaller whiteboard card within the viewer.
+  const fullBoard = Boolean(showingMemory && displayedBoard && fitMode === 'page')
 
   function adjustZoom(amount) {
     setZoom(Math.min(300, Math.max(75, effectiveZoom + amount)))
@@ -483,7 +488,7 @@ export default function StudentStudyWorkspace({
                 </div>
               </div>
 
-              {showingMemory && navigation.moments.length > 1 ? (
+              {!focused && showingMemory && navigation.moments.length > 1 ? (
                 followingLesson ? (
                   <div className="mb-2 flex shrink-0 items-center gap-3 rounded-[9px] border border-line bg-white px-3 py-2">
                     <span className="hidden shrink-0 text-[11px] font-semibold text-[#667085] sm:inline">Class pace</span>
@@ -512,10 +517,21 @@ export default function StudentStudyWorkspace({
               ) : null}
               {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
 
-              <div ref={viewerRef} className={'min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] bg-[#EAEFF5] ' + (focused ? 'p-1 sm:p-2' : 'p-2 sm:p-3')}>
-                <div className="mx-auto transition-[width] duration-150" style={{ width: contentWidth }}>
+              <div ref={viewerRef}
+                className={'min-h-0 flex-1 overflow-auto rounded-[12px] border border-[#E0E6EE] ' +
+                  (fullBoard ? 'p-0 ' : 'bg-[#EAEFF5] ') +
+                  (fullBoard ? '' : focused ? 'p-1 sm:p-2' : 'p-2 sm:p-3')}
+                style={fullBoard ? whiteboardBackgroundStyle(displayedBoard.backgroundStyle) : undefined}>
+                <div className="mx-auto transition-[width] duration-150"
+                  style={{ width: fullBoard ? '100%' : contentWidth, height: fullBoard ? '100%' : undefined }}>
                   {showingMemory && displayedBoard ? (
-                    <MemoryWhiteboard board={displayedBoard} />
+                    fullBoard ? (
+                      <div className="relative h-full w-full overflow-hidden"
+                        style={whiteboardBackgroundStyle(displayedBoard.backgroundStyle)}
+                        aria-label="Saved full-screen classroom whiteboard">
+                        <TeachingTraceOverlay strokes={displayedBoard.strokes || []} />
+                      </div>
+                    ) : <MemoryWhiteboard board={displayedBoard} />
                   ) : showingMemory && displayedArtifact ? (
                     <TeachingContextSurface artifact={displayedArtifact} reading readingCrop={fitMode === 'width'} onDocumentInfo={handleDocumentInfo} />
                   ) : showingMemory ? (

@@ -275,6 +275,17 @@ export function TeachingContextSurface({
     snapshot.resourceKind,
   )
 
+  // The teacher's 16:9 stage leaves the actual slide at ~80% of the frame.
+  // In student reading mode only, crop that empty ring *by scaling the entire
+  // stage*, including its annotation overlay. Never crop edge handwriting.
+  // Portrait documents and non-slide assets retain the full original stage.
+  const landscapeSlide = ['slides', 'pptx'].includes(snapshot.resourceKind)
+    && (!workspaceAspectRatio || workspaceAspectRatio >= 1.55)
+  const immersiveScale = reading && landscapeSlide ? 1.2 : 1
+  const safeReaderScale = immersiveScale > 1
+    && canCropSavedPresentationInk(workspaceStrokes, immersiveScale)
+      ? immersiveScale : 1
+
   return (
     <PresentationWorkspace
       overlay={
@@ -286,6 +297,7 @@ export function TeachingContextSurface({
       className={reading ? 'max-w-[1120px]' : ''}
       contentWidth={workspaceContentWidth}
       readerCrop={reading && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
+      readerScale={safeReaderScale > 1 ? safeReaderScale : null}
       ariaLabel="Saved presentation workspace"
     >
       {surface}

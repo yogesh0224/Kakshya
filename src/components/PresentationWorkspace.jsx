@@ -26,6 +26,7 @@ export function PresentationWorkspace({
   contentClassName = '',
   contentWidth = '86%',
   readerCrop = false,
+  readerScale = null,
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
@@ -121,7 +122,7 @@ export function PresentationWorkspace({
     '%, ' +
     visibleViewport.panY / 10 +
     '%) scale(' +
-    (visibleViewport.zoom * (readerCrop ? 1.1 : 1)) +
+    (visibleViewport.zoom * (readerScale || (readerCrop ? 1.1 : 1))) +
     ')'
 
   return (
