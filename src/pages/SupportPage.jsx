@@ -8,6 +8,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { Skeleton } from '../components/SkeletonLoaders'
 import { createSupportCase, fetchSupportCases } from '../lib/supportApi'
 
 const categoryOptions = [
@@ -178,7 +179,22 @@ function SupportPage() {
             </div>
 
             {loading ? (
-              <div className="px-4 py-8 text-[12px] text-muted">Loading your support history…</div>
+              <div className="divide-y divide-line" role="status" aria-label="Loading your support history">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="flex items-start gap-3 p-4">
+                    <Skeleton className="h-9 w-9 shrink-0 rounded-[9px]" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Skeleton className="h-4 w-1/3 rounded-[5px]" />
+                        <Skeleton className="h-5 w-16 rounded-full" />
+                      </div>
+                      <Skeleton className="h-3.5 w-4/5 rounded-[5px]" />
+                      <Skeleton className="h-2.5 w-1/4 rounded-[4px]" />
+                    </div>
+                  </div>
+                ))}
+                <span className="sr-only">Loading your support history…</span>
+              </div>
             ) : cases.length ? (
               <div className="divide-y divide-line">
                 {cases.map((item) => {

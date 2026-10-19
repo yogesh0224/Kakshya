@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { Skeleton } from '../components/SkeletonLoaders'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
@@ -187,10 +188,15 @@ function ClassMemoryPage({ audience = 'student' }) {
     return (
       <WorkspaceShell mode="study" label="Class memory">
         <main role="status" className="app-page-enter ui-container-reading ui-page">
-          <div className="rounded-[16px] border border-line bg-white px-5 py-10 text-center shadow-panel">
-            <NotebookTabs size={25} className="mx-auto text-brand" aria-hidden="true" />
+          <div className="rounded-[16px] border border-line bg-white px-5 py-8 text-center shadow-panel">
+            <NotebookTabs size={25} className="mx-auto text-brand animate-pulse" aria-hidden="true" />
             <h1 className="mt-3 text-[18px] font-semibold text-ink">Opening your saved lesson…</h1>
-            <p className="mt-2 text-[13px] text-muted">Loading the materials, writing and teaching moments.</p>
+            <p className="mt-1.5 text-[13px] text-muted">Loading the materials, writing and teaching moments.</p>
+            <div className="mx-auto mt-6 max-w-sm space-y-2.5">
+              <Skeleton className="h-3.5 w-full rounded-[6px]" />
+              <Skeleton className="mx-auto h-3 w-4/5 rounded-[5px]" />
+              <Skeleton className="mx-auto h-3 w-3/5 rounded-[5px]" />
+            </div>
           </div>
         </main>
       </WorkspaceShell>

@@ -17,6 +17,7 @@ import {
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
+import { Skeleton } from '../components/SkeletonLoaders'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
 import { hydrateClassMemories } from '../lib/teachingApi'
@@ -100,10 +101,17 @@ function TeachingHomeHero({ item, latest, loading }) {
                 Review lesson <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </>
+          ) : loading ? (
+            <div className="mt-2 space-y-2" role="status" aria-label="Loading saved lessons">
+              <Skeleton className="h-5 w-4/5 rounded-[6px]" />
+              <Skeleton className="h-3.5 w-1/2 rounded-[5px]" />
+              <Skeleton className="mt-2.5 h-4 w-28 rounded-[5px]" />
+              <p className="sr-only">Loading saved lessons…</p>
+            </div>
           ) : (
             <>
               <p className="mt-2 text-[14px] font-semibold text-ink">
-                {loading ? 'Loading saved lessons…' : 'No saved lessons yet'}
+                No saved lessons yet
               </p>
               <p className="mt-1 text-[12px] leading-5 text-muted">
                 Finished lessons will appear here. Your teaching work stays accessible after class.
@@ -175,11 +183,25 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
             )
           })}
         </div>
+      ) : loading ? (
+        <div className="divide-y divide-line" role="status" aria-label="Finding your saved lessons">
+          {Array.from({ length: 2 }).map((_, index) => (
+            <div key={index} className="flex items-center gap-3 p-4 sm:p-5">
+              <Skeleton className="h-10 w-10 shrink-0 rounded-[10px]" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-1/2 rounded-[5px]" />
+                <Skeleton className="h-3 w-1/3 rounded-[4px]" />
+              </div>
+              <Skeleton className="h-8 w-20 rounded-[8px]" />
+            </div>
+          ))}
+          <p className="sr-only">Finding your saved lessons…</p>
+        </div>
       ) : (
         <div className="flex items-center gap-3 px-5 py-6 sm:px-6">
           <CalendarDays size={21} className="shrink-0 text-[#98A2B3]" aria-hidden="true" />
           <p className="text-[13px] leading-5 text-muted">
-            {loading ? 'Finding your saved lessons…' : 'No saved lessons in this class yet. When you finish a lesson, its Class Memory will appear here.'}
+            No saved lessons in this class yet. When you finish a lesson, its Class Memory will appear here.
           </p>
         </div>
       )}

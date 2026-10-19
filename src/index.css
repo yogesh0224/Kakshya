@@ -115,6 +115,34 @@
   scrollbar-width: none;
 }
 
+@keyframes ui-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.ui-skeleton {
+  background: linear-gradient(
+    90deg,
+    #e5ebf3 0%,
+    #f3f6fb 50%,
+    #e5ebf3 100%
+  );
+  background-size: 200% 100%;
+  animation: ui-shimmer 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  border-radius: var(--ui-radius-control, 9px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-skeleton {
+    animation: none;
+    background: #e5ebf3;
+  }
+}
+
 html {
   min-width: 320px;
   background: #f4f7fb;

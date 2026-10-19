@@ -35,6 +35,7 @@ const AdminAccountCreatePage = lazy(() => import('./pages/AdminAccountCreatePage
 const AdminUserManagePage = lazy(() => import('./pages/AdminUserManagePage'))
 const AdminSubscriptionsPage = lazy(() => import('./pages/AdminSubscriptionsPage'))
 const SupportPage = lazy(() => import('./pages/SupportPage'))
+import { SkeletonWorkspacePage } from './components/SkeletonLoaders'
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -151,25 +152,7 @@ function RequireStudentClassAccess({ children }) {
 }
 
 function LoadingWorkspace() {
-  return (
-    <div className="min-h-screen bg-[#F8FAFD] px-5 py-7 text-[#344054]" role="status" aria-label="Loading Kakshya">
-      <div className="mx-auto max-w-5xl">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-[#2563EB]/15" aria-hidden="true" />
-          <span className="text-lg font-bold tracking-tight">Kakshya</span>
-        </div>
-        <div className="mt-10 animate-pulse space-y-5" aria-hidden="true">
-          <div className="h-8 w-60 max-w-full rounded-lg bg-[#E2E8F0]" />
-          <div className="h-4 w-96 max-w-full rounded-lg bg-[#E2E8F0]" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="h-40 rounded-xl bg-[#E2E8F0]" />
-            <div className="h-40 rounded-xl bg-[#E2E8F0]" />
-          </div>
-        </div>
-        <p className="mt-5 text-sm text-[#667085]">Loading your classroom workspace…</p>
-      </div>
-    </div>
-  )
+  return <SkeletonWorkspacePage label="Loading your classroom workspace…" />
 }
 
 function AppRoutes() {

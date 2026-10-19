@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, FileText, Presentation } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { Skeleton } from '../components/SkeletonLoaders'
 import StudentStudyWorkspace from '../components/StudentStudyWorkspace'
 import { buildClassStudyNavigation, resolveClassReplayTarget } from '../lib/studentStudyNavigation'
 import { getStudentClass, getStudentResource } from '../data/studentExperience'
@@ -184,10 +185,16 @@ function StudentResourcePage() {
     return (
       <WorkspaceShell>
         <main className="ui-container-reading ui-page text-center">
-          <FileText size={24} strokeWidth={1.7} className="mx-auto text-muted" />
+          <FileText size={24} strokeWidth={1.7} className={'mx-auto ' + (loading ? 'text-brand animate-pulse' : 'text-muted')} />
           <h1 className="mt-2 ui-section-title text-ink">
             {loading ? 'Loading resource…' : 'Resource not found'}
           </h1>
+          {loading ? (
+            <div className="mx-auto mt-5 max-w-sm space-y-2.5">
+              <Skeleton className="h-3.5 w-full rounded-[6px]" />
+              <Skeleton className="mx-auto h-3 w-4/5 rounded-[5px]" />
+            </div>
+          ) : null}
           {!loading && resourceLookup.error ? (
             <p className="mx-auto mt-2 max-w-[420px] ui-body-sm text-danger">{resourceLookup.error}</p>
           ) : null}

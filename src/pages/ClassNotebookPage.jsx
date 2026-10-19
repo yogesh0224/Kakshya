@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { Skeleton, SkeletonCard } from '../components/SkeletonLoaders'
 import { getStudentClass } from '../data/studentExperience'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
@@ -225,8 +226,24 @@ function ClassNotebookPage({ audience = 'student' }) {
           </div>
         ) : null}
         {loading ? (
-          <div role="status" className="mt-5 rounded-2xl border border-line bg-white px-5 py-8 text-[13px] text-muted">
-            Loading past lessons…
+          <div role="status" className="mt-5 space-y-4" aria-label="Loading past lessons">
+            <div className="overflow-hidden rounded-[16px] border border-line bg-white p-6 shadow-panel">
+              <div className="flex flex-wrap items-center gap-2">
+                <Skeleton className="h-5 w-36 rounded-full" />
+                <Skeleton className="h-4 w-20 rounded-[5px]" />
+              </div>
+              <Skeleton className="mt-3 h-6 w-3/5 rounded-[6px]" />
+              <div className="mt-3 flex items-center gap-4">
+                <Skeleton className="h-4 w-24 rounded-[5px]" />
+                <Skeleton className="h-4 w-32 rounded-[5px]" />
+              </div>
+            </div>
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+              <SkeletonCard />
+              <SkeletonCard />
+              <SkeletonCard />
+            </div>
+            <p className="sr-only">Loading past lessons…</p>
           </div>
         ) : null}
 
