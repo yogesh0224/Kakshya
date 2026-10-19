@@ -1,24 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  ExternalLink,
-  FileImage,
-  FileText,
-  Highlighter,
-  NotebookTabs,
-  Presentation,
-  RefreshCw,
-  Trash2,
-  WifiOff,
-} from 'lucide-react'
+import { ArrowLeft, FileText, Presentation } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import StudentStudyWorkspace from '../components/StudentStudyWorkspace'
 import { buildClassStudyNavigation } from '../lib/studentStudyNavigation'
 import { getStudentClass, getStudentResource } from '../data/studentExperience'
@@ -37,28 +20,6 @@ import {
   getResourceMemoryVersions,
   subscribeToClassMemories,
 } from '../lib/localSessions'
-
-function ResourcePreview({ resource }) {
-  return <TeachingContextSurface resource={resource} page={1} />
-}
-
-function formatMemoryDate(value) {
-  if (!value) return 'Recent class'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Recent class'
-  return date.toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
-function memoryLessonLabel(session) {
-  const contextTitle = session?.resourceArtifacts?.find(
-    (artifact) => artifact?.contextSnapshot?.title,
-  )?.contextSnapshot?.title
-
-  return contextTitle || session?.topic || 'Class'
-}
 
 function resourceFromMemory(resourceId, memory, classItem) {
   const artifact = memory?.resourceArtifacts?.find((item) => item.resourceId === resourceId)
@@ -157,11 +118,6 @@ function StudentResourcePage() {
     () => [...(selectedVersion?.artifacts || [])].sort((a, b) => a.page - b.page),
     [selectedVersion],
   )
-
-  const activeArtifact =
-    memoryPages.find((artifact) => artifact.page === selectedPage) ||
-    memoryPages[0] ||
-    null
 
   useEffect(() => {
     function sync() {
