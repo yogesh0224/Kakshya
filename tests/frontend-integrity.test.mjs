@@ -91,6 +91,7 @@ const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js'
 const teachingRecovery = await import('../src/lib/teachingRecovery.js')
 const lessonReuse = await import('../src/lib/lessonReuse.js')
 const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
+const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -2056,4 +2057,52 @@ test('refresh bootstrap loads authenticated class data concurrently and splits h
   assert.match(app, /hydrateClassrooms\(classesRequest\)/)
   assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
   assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/'\)/)
+})
+
+
+test('focused student study navigation preserves pages, whiteboards and visit order', () => {
+  const memory = {
+    teachingTrace: [
+      { id: 'm1', kind: 'resource', resourceId: 'pdf-a', resourceName: 'Handout.pdf', page: 1, atSeconds: 20 },
+      { id: 'm2', kind: 'whiteboard', boardId: 'board-one', boardName: 'Whiteboard 1', atSeconds: 75 },
+      { id: 'm3', kind: 'resource', resourceId: 'slides-b', resourceName: 'Deck.pptx', resourceKind: 'slides', page: 4, atSeconds: 105 },
+      { id: 'm4', kind: 'whiteboard', boardId: 'board-one', boardName: 'Whiteboard 1', atSeconds: 180 },
+      { id: 'hidden', kind: 'screen' },
+    ],
+    resourceArtifacts: [
+      { momentId: 'm1', resourceId: 'pdf-a', page: 1, strokes: [] },
+      { momentId: 'm3', resourceId: 'slides-b', page: 4, strokes: [{ id: 'a' }] },
+    ],
+  }
+  const pages = [{ page: 1, strokes: [] }, { page: 2, strokes: [{ id: 'ink' }] }]
+  const result = studentStudyNavigation.buildClassStudyNavigation(memory, 'pdf-a', pages)
+  assert.deepEqual(result.pages.map((x) => x.key), ['page:1', 'page:2'])
+  assert.equal(result.pages[1].annotated, true)
+  assert.deepEqual(result.boards.map((x) => x.key), ['board:board-one'])
+  assert.deepEqual(result.moments.map((x) => x.key), ['moment:0', 'moment:1', 'moment:2', 'moment:3'])
+  assert.equal(result.moments[1].time, '01:15')
+  assert.equal(result.moments[2].label, 'Slide 4')
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('page:1', result), result.pages)
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('board:board-one', result), result.boards)
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('moment:2', result), result.moments)
+  assert.equal(studentStudyNavigation.findStudyMomentArtifact(memory, memory.teachingTrace[2]).momentId, 'm3')
+  assert.equal(studentStudyNavigation.findStudyMomentArtifact(memory, memory.teachingTrace[1]), null)
+})
+
+test('student study workspace puts focused viewer and study navigation in one layout', () => {
+  const page = readFileSync(new URL('../src/pages/StudentResourcePage.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  assert.match(page, /<StudentStudyWorkspace/)
+  assert.match(page, /subscribeToClassMemories/)
+  assert.match(page, /requestedBoard/)
+  assert.match(page, /requestedMoment/)
+  assert.match(workspace, /aria-label="Study navigation"/)
+  assert.match(workspace, /aria-label="Whiteboards"/)
+  assert.match(workspace, /aria-label="Lesson flow"/)
+  assert.match(workspace, /onDocumentPageCount/)
+  assert.match(workspace, /hideSidebar hideTopbar=\{focused\}/)
+  assert.match(workspace, /Hide writing/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused/)
+  assert.match(shell, /!hideSidebar \? <WorkspaceSidebar/)
 })
