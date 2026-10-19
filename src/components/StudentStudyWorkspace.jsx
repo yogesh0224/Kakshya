@@ -339,7 +339,7 @@ export default function StudentStudyWorkspace({
                     aria-label="Close study navigation"><PanelLeftClose size={17} /></button>
                 </div>
 
-                {showingMemory && navigation.moments.length && navigation.pages.length ? (
+                {showingMemory && !fullMemoryMode && navigation.moments.length && navigation.pages.length ? (
                   <div className="flex gap-1 border-b border-line p-2.5" role="group" aria-label="Study navigation modes">
                     <button type="button" onClick={() => switchNavSection('lesson')}
                       aria-pressed={followingLesson}
