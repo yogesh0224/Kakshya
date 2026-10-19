@@ -87,6 +87,9 @@ export default function StudentStudyWorkspace({
   onDocumentPageCount,
   onDownload,
   onRemoveDownload,
+  fullMemoryMode = false,
+  backTo = null,
+  backLabel = 'Materials',
 }) {
   const [focused, setFocused] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
@@ -259,11 +262,11 @@ export default function StudentStudyWorkspace({
       <main className="app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC]">
         {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
           {!focused ? (
-            <Link to={'/student/classes/' + resource.classId + '/resources'}
+            <Link to={backTo || '/student/classes/' + resource.classId + '/resources'}
               className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] font-semibold text-[#526077] hover:bg-subtle"
-              aria-label="Back to class materials">
+              aria-label={'Back to ' + backLabel.toLowerCase()}>
               <ArrowLeft size={16} aria-hidden="true" />
-              <span className="hidden sm:inline">Materials</span>
+              <span className="hidden sm:inline">{backLabel}</span>
             </Link>
           ) : null}
           {!focused ? <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" /> : null}
@@ -275,7 +278,7 @@ export default function StudentStudyWorkspace({
             </p>
           </div>
 
-          {!focused && memoryVersions.length ? (
+          {!focused && !fullMemoryMode && memoryVersions.length ? (
             <div className="inline-flex shrink-0 items-center rounded-[8px] bg-[#EEF2F6] p-0.5"
               role="group" aria-label="Resource version">
               <button type="button" disabled={!cleanAllowed} onClick={onClean} aria-pressed={view === 'clean'}
@@ -291,7 +294,7 @@ export default function StudentStudyWorkspace({
             </div>
           ) : null}
 
-          {!focused && showingMemory && memoryVersions.length > 1 ? (
+          {!focused && !fullMemoryMode && showingMemory && memoryVersions.length > 1 ? (
             <select aria-label="Class day" value={selectedVersion.session.id}
               onChange={(event) => onSelectMemory(event.target.value)}
               className="focus-ring h-9 min-w-0 max-w-[195px] rounded-[8px] border border-line bg-white px-2 text-[12px] text-[#42516A]">
@@ -336,7 +339,7 @@ export default function StudentStudyWorkspace({
                     aria-label="Close study navigation"><PanelLeftClose size={17} /></button>
                 </div>
 
-                {showingMemory && navigation.moments.length ? (
+                {showingMemory && navigation.moments.length && navigation.pages.length ? (
                   <div className="flex gap-1 border-b border-line p-2.5" role="group" aria-label="Study navigation modes">
                     <button type="button" onClick={() => switchNavSection('lesson')}
                       aria-pressed={followingLesson}
@@ -574,7 +577,7 @@ export default function StudentStudyWorkspace({
                       <ExternalLink size={13} /> Original file
                     </a>
                   ) : null}
-                  {showingMemory ? (
+                  {showingMemory && !fullMemoryMode ? (
                     <Link to={'/student/classes/' + resource.classId + '/memory/' + selectedVersion.session.id}
                       className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
                       <BookOpen size={13} /> Full Class Memory <ArrowRight size={13} />

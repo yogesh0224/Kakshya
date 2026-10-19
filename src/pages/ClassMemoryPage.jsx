@@ -19,6 +19,7 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import { MemoryWhiteboard } from '../components/ClassMemoryCanvas'
 import { ReuseLessonAcrossClasses } from '../components/ReuseLessonAcrossClasses'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import StudentClassMemoryView from '../components/StudentClassMemoryView'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
   memoryFlowLabel,
@@ -212,6 +213,21 @@ function ClassMemoryPage({ audience = 'student' }) {
           </div>
         </main>
       </WorkspaceShell>
+    )
+  }
+
+  // Student Class Memory is the same focused, full-height reading experience
+  // as a saved material. Teacher review/reuse controls remain on this page.
+  if (!teacherView && trace.length) {
+    return (
+      <StudentClassMemoryView
+        key={memory.id}
+        classItem={classItem}
+        classId={classId}
+        memory={memory}
+        trace={trace}
+        lessonTitle={lessonTitle}
+      />
     )
   }
 
