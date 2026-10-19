@@ -1461,7 +1461,7 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /onEraseAt=\{eraseAt\}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(workspace, /focusMode = false/)
-  assert.match(workspace, /focusMode \? 'max-w-none '/)
+  assert.match(workspace, /focusMode \|\| readerMode \? 'max-w-none '/)
   assert.match(workspace, /focusMode \? \{ width: 'min\(100%, 150dvh\)' \}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(live, /focusMode \? 'flex-wrap '/)
