@@ -163,8 +163,9 @@ export function getStudentClass(classId) {
   return getStudentClasses().find((item) => item.id === classId) || null
 }
 
-export function getStudentResource(resourceId) {
+export function getStudentResource(resourceId, preferredClassId = '') {
   for (const classItem of getStudentClasses()) {
+    if (preferredClassId && String(classItem.id) !== String(preferredClassId)) continue
     const resource = getStudentVisibleResources(classItem.id).find((item) => item.id === resourceId)
     if (resource) return { ...resource, classId: classItem.id, classTitle: classItem.title, teacher: classItem.teacher }
   }
