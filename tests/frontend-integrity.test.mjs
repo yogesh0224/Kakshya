@@ -2497,7 +2497,8 @@ test('student class overview removes unscheduled dead space but preserves real s
   assert.match(page, /\{hasSchedule \? \(/)
   assert.doesNotMatch(page, /'Next session'/)
   assert.match(page, /isLive \? \(/)
-  assert.match(page, /return null/)
+  assert.doesNotMatch(page, /if \(!item\) return null/)
+  assert.match(page, /return <StudentClassAccessMessage/)
 })
 
 test('student class overview puts study first, materials immediately below, and no phantom right column', () => {
