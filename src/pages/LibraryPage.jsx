@@ -73,8 +73,12 @@ function TypeBadge({ item }) {
 
 function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
+  // Class IDs, not display names, identify Django destinations. Two
+  // different classes may legitimately have the same title.
   const available = teachingClasses.filter((classItem) =>
-    !(item.classIds || []).includes(String(classItem.id)) && !item.classes.includes(classItem.title))
+    Array.isArray(item.classIds)
+      ? !item.classIds.map(String).includes(String(classItem.id))
+      : !(item.classes || []).includes(classItem.title))
 
   return (
     <div className="app-panel-enter mt-3 rounded-row border border-brand/20 bg-brand-soft/35 p-3">
