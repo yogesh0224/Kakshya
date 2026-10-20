@@ -2476,9 +2476,9 @@ test('student study experience offers a consistent last-position return path', (
 })
 
 
-test('student notebook search is clear and never filters teacher lesson history', () => {
+test('student and teacher notebook filters only visible lesson history', () => {
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
-  assert.match(notebook, /const normalizedQuery = !teacherView \? lessonQuery\.trim\(\)\.toLocaleLowerCase\(\) : ''/)
+  assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)\.toLocaleLowerCase\(\)/)
   assert.match(notebook, /getReadableMemoryTitle\(memory, classItem\?\.subject\)/)
   assert.match(notebook, /dateLabel\(memory\.endedAt\)/)
   assert.match(notebook, /const grouped = visibleMemories\.reduce/)
