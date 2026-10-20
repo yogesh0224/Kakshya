@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Building2,
@@ -71,6 +71,7 @@ function CreateClassPage() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const creatingRef = useRef(false)
 
   const scheduleComplete = Boolean(days && time)
   const schedulePartial = Boolean(days || time) && !scheduleComplete
@@ -82,7 +83,7 @@ function CreateClassPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (busy) return
+    if (creatingRef.current || busy) return
     const trimmedName = name.trim()
 
     if (!trimmedName) {
@@ -96,6 +97,7 @@ function CreateClassPage() {
       return
     }
 
+    creatingRef.current = true
     setBusy(true)
     setError('')
     try {
@@ -114,6 +116,7 @@ function CreateClassPage() {
     } catch {
       setError('Could not reach Kakshya. Check your connection and try again.')
     } finally {
+      creatingRef.current = false
       setBusy(false)
     }
   }
