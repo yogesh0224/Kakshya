@@ -2509,7 +2509,7 @@ test('student class overview puts study first, materials immediately below, and 
   assert.match(page, /getReadableMemoryTitle\(featuredMemory, item\.subject\)/)
   assert.match(page, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
   assert.match(page, /aria-labelledby="class-materials-title"/)
-  assert.match(page, /item\.announcement \? 'xl:grid-cols/)
+  assert.match(page, /announcement \? 'xl:grid-cols/)
   assert.match(page, /getStudentVisibleResources\(item\.id\)/)
   assert.match(page, /readableStudentMaterialName\(resource\.name\)/)
   assert.match(page, /min-h-\[64px\]/)
