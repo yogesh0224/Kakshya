@@ -56,6 +56,11 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
               </p>
 
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+                {item.operationalStatus && item.operationalStatus !== 'active' ? (
+                  <span role="status" className="rounded-full bg-attention-soft px-2 py-0.5 font-semibold text-attention-strong">
+                    {item.operationalStatus === 'archived' ? 'Archived' : 'Teaching paused'}
+                  </span>
+                ) : null}
                 <span className="inline-flex items-center gap-1.5">
                   <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
                   {item.students} students
@@ -75,7 +80,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
             </div>
           </div>
 
-          {showActions ? (
+          {showActions && (!item.operationalStatus || item.operationalStatus === 'active') ? (
             <Link
               to={basePath + '/start'}
               className="ui-control ui-control-md ui-button ui-priority-action focus-ring"

@@ -16,6 +16,7 @@ import {
   UsersRound,
   Video,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
@@ -26,6 +27,8 @@ import { getCreatedClasses } from '../lib/localClasses'
 import { getAuthSession } from '../lib/localAuth'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
+import { getLatestClassMemory, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
+import { hydrateClassMemories } from '../lib/teachingApi'
 
 function resolveClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
@@ -63,7 +66,8 @@ function ClassIcon({ item, mode, compact = false }) {
 }
 
 function statusLabel(item) {
-  if (item.archived) return 'Archived'
+  if (item.operationalStatus === 'suspended') return 'Paused'
+  if (item.archived || item.operationalStatus === 'archived') return 'Archived'
   if (item.state === 'live') return 'Live now'
   if (item.state === 'setup') return 'Setup needed'
   if (item.state === 'noSchedule') return 'Ready'
@@ -73,7 +77,7 @@ function statusLabel(item) {
 function StatusPill({ item }) {
   const label = statusLabel(item)
 
-  const tone = item.archived
+  const tone = item.archived || item.operationalStatus === 'archived' || item.operationalStatus === 'suspended'
     ? 'bg-[#F2F4F7] text-muted'
     : item.state === 'live'
       ? 'bg-success-soft text-success-strong'
@@ -81,7 +85,7 @@ function StatusPill({ item }) {
         ? 'bg-attention-soft text-attention-strong'
         : 'bg-brand-soft text-brand'
 
-  const dot = item.archived
+  const dot = item.archived || item.operationalStatus === 'archived' || item.operationalStatus === 'suspended'
     ? 'bg-[#98A2B3]'
     : item.state === 'live'
       ? 'bg-success'
@@ -110,13 +114,16 @@ function activityDetail(item, mode) {
   return item.nextLabel || item.nextTopic || 'Ready when you are'
 }
 
-function chooseFocus(teaching, learning) {
-  const candidates = [
-    ...learning.filter((item) => !item.archived).map((item) => ({ item, mode: 'learning' })),
-    ...teaching.filter((item) => !item.archived).map((item) => ({ item, mode: 'teaching' })),
-  ]
-
-  const priority = { live: 0, upcoming: 1, setup: 2, noSchedule: 3 }
+export function chooseFocus(teaching, learning) {
+  const eligible = (item) => !item.archived &&
+    (!item.operationalStatus || item.operationalStatus === 'active')
+  const priority = { live: 0, noSchedule: 1, upcoming: 2, setup: 3 }
+  // For a teacher, show the next *teaching* action before unrelated learning.
+  // Neither a fixed timetable nor a class fixture proves a live session.
+  const candidates = teaching.filter(eligible).map((item) => ({ item, mode: 'teaching' }))
+  if (!candidates.length) {
+    candidates.push(...learning.filter(eligible).map((item) => ({ item, mode: 'learning' })))
+  }
   return candidates.sort((a, b) => (priority[a.item.state] ?? 4) - (priority[b.item.state] ?? 4))[0] || null
 }
 
@@ -140,17 +147,17 @@ function collectMaterials(learning) {
   return resources.slice(0, 4)
 }
 
-function FocusPanel({ focus, creationAvailable }) {
+function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoading = false, memoryError = '' }) {
   if (!focus) {
     return (
       <section className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-        <div className="flex min-h-[116px] items-center justify-between gap-5">
+        <div className="flex min-h-[116px] flex-wrap items-center justify-between gap-5">
           <div>
             <p className="text-[12px] font-medium text-muted">Start here</p>
             <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">Your Kakshya workspace is ready</h2>
             <p className="mt-1 text-[12px] leading-5 text-muted">Join a class to learn, or create one to teach.</p>
           </div>
-          <div className="hidden gap-2 sm:flex">
+          <div className="flex flex-wrap gap-2">
             <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
               <Plus size={14.5} strokeWidth={2} />
               {creationAvailable ? 'Create class' : 'Teach on Kakshya'}
@@ -169,11 +176,9 @@ function FocusPanel({ focus, creationAvailable }) {
   const learning = mode === 'learning'
   const live = item.state === 'live'
   const classHref = learning ? '/student/classes/' + item.id : '/classes/' + item.id
-  const primaryHref = live
-    ? learning
-      ? '/student/classes/' + item.id + '/join'
-      : '/classes/' + item.id + '/live'
-    : classHref
+  const primaryHref = learning
+    ? live ? '/student/classes/' + item.id + '/join' : classHref
+    : live && !item.serverBacked ? '/classes/' + item.id + '/live' : '/classes/' + item.id + '/start'
 
   return (
     <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
@@ -183,7 +188,7 @@ function FocusPanel({ focus, creationAvailable }) {
             ? <Radio size={16} strokeWidth={1.9} className="text-success" aria-hidden="true" />
             : <CalendarDays size={16} strokeWidth={1.9} className="text-brand" aria-hidden="true" />}
           <p className="text-[12px] font-semibold text-ink">
-            {live ? 'Happening now' : learning ? 'Up next' : 'Next teaching space'}
+            {live && !item.serverBacked ? 'Happening now' : learning ? 'Continue learning' : 'Your next teaching action'}
           </p>
         </div>
         <span className="text-[12px] font-medium text-muted">{learning ? 'Learning' : 'Teaching'}</span>
@@ -218,8 +223,17 @@ function FocusPanel({ focus, creationAvailable }) {
             className={'focus-ring inline-flex h-10 items-center justify-center gap-2 rounded-control px-4 text-[12px] font-semibold text-white ' + (live ? 'ui-priority-action ui-priority-action--live' : 'bg-brand hover:bg-brand-strong')}
           >
             {live ? <Video size={16} strokeWidth={2} /> : <ArrowRight size={15} strokeWidth={2} />}
-            {live ? (learning ? 'Join live class' : 'Open live class') : 'Open class'}
+            {learning ? live ? 'Join live class' : 'Open class'
+              : live && !item.serverBacked ? 'Open live class' : 'Prepare to teach'}
           </Link>
+          {!learning && latestMemory ? (
+            <Link to={'/classes/' + item.id + '/memory/' + latestMemory.id}
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-subtle">
+              Review: {getReadableMemoryTitle(latestMemory, item.subject)}
+            </Link>
+          ) : null}
+          {!learning && memoryLoading ? <span role="status" className="text-[12px] text-muted">Checking saved lessons…</span> : null}
+          {!learning && memoryError ? <span role="status" className="text-[12px] text-muted">Saved lessons unavailable</span> : null}
         </div>
       </div>
     </section>
@@ -505,6 +519,34 @@ function WorkspaceHome() {
   const learning = getLearningClassIds(session?.userId).map(resolveClass).filter(Boolean)
   const focus = chooseFocus(teaching, learning)
   const creationAvailable = canCreateClass(session?.userId)
+  const [memoryRevision, setMemoryRevision] = useState(0)
+  const [memoryLoading, setMemoryLoading] = useState(false)
+  const [memoryError, setMemoryError] = useState('')
+  const focusedClassId = focus?.mode === 'teaching' ? focus.item.id : ''
+  const focusedServerClass = Boolean(focusedClassId && focus.item.serverBacked)
+
+  useEffect(() => subscribeToClassMemories(() => setMemoryRevision((revision) => revision + 1)), [])
+
+  useEffect(() => {
+    if (!focusedClassId || !focusedServerClass) {
+      setMemoryLoading(false)
+      setMemoryError('')
+      return undefined
+    }
+    let active = true
+    setMemoryLoading(true)
+    setMemoryError('')
+    hydrateClassMemories(focusedClassId).then((result) => {
+      if (!active) return
+      setMemoryLoading(false)
+      setMemoryError(result.ok ? '' : result.error || 'Could not load saved lessons.')
+    })
+    return () => { active = false }
+  }, [focusedClassId, focusedServerClass])
+
+  const latestMemory = focusedClassId && (!focusedServerClass || (!memoryLoading && !memoryError))
+    ? getLatestClassMemory(focusedClassId) : null
+  void memoryRevision
 
   const primaryMode = focus?.mode || (learning.length ? 'learning' : teaching.length ? 'teaching' : 'learning')
   const primarySource = primaryMode === 'teaching' ? teaching : learning
@@ -543,11 +585,15 @@ function WorkspaceHome() {
         </section>
 
         <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
-          {directory.status === 'loading' && !teaching.length && !learning.length ? (
-            <section role="status" className="rounded-panel border border-line bg-white p-6 text-[13px] text-muted shadow-panel">
-              Fetching your teaching and learning classes…
+          {session?.authSource === 'django' &&
+            directory.status !== 'ready' && !teaching.length && !learning.length ? (
+            <section role={directory.status === 'error' ? 'alert' : 'status'} className="rounded-panel border border-line bg-white p-6 text-[13px] text-muted shadow-panel">
+              {directory.status === 'error'
+                ? 'Could not verify your classes. Use Retry classes above; this is not an empty workspace.'
+                : 'Fetching your teaching and learning classes…'}
             </section>
-          ) : <FocusPanel focus={focus} creationAvailable={creationAvailable} />}
+          ) : <FocusPanel focus={focus} creationAvailable={creationAvailable}
+            latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError} />}
           <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
@@ -556,7 +602,7 @@ function WorkspaceHome() {
             <PrimaryContextPanel mode={primaryMode} items={primaryItems} />
 
             <div className="space-y-3.5">
-              {learning.length ? <MaterialsPanel learning={learning} /> : null}
+              {learning.length && primaryMode === 'teaching' ? <MaterialsPanel learning={learning} /> : null}
               <SecondaryContextPanel
                 mode={secondaryMode}
                 items={secondaryItems}
