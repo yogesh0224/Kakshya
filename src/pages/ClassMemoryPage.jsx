@@ -71,8 +71,10 @@ function ClassMemoryPage({ audience = 'student' }) {
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
   const [, setMemoryRevision] = useState(0)
-  const [loading, setLoading] = useState(Boolean(classItem?.serverBacked && !getClassMemory(classId, sessionId)))
+  const [loading, setLoading] = useState(Boolean(classItem?.serverBacked))
   const [loadError, setLoadError] = useState('')
+  const [verifiedMemoryKey, setVerifiedMemoryKey] = useState('')
+  const memoryKey = classId + ':' + sessionId
 
   useEffect(() => {
     if (!classItem?.serverBacked) return undefined
@@ -80,38 +82,56 @@ function ClassMemoryPage({ audience = 'student' }) {
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    async function load() {
-      if (!getClassMemory(classId, sessionId)) setLoading(true)
+    setLoading(true)
+    setLoadError('')
+    setVerifiedMemoryKey('')
+
+    async function verifySavedMemory() {
+      // Existing browser snapshots do not prove permission to read this
+      // lesson. Confirm the exact class + memory ID from Django first.
       const list = await hydrateClassMemories(classId)
+      let verified = Boolean(list.ok && list.memories?.some((item) =>
+        item.id === sessionId && item.classId === classId))
       let detail = null
-      if (!getClassMemory(classId, sessionId)) {
+      if (!verified && list.ok) {
         detail = await fetchServerMemory(sessionId)
+        verified = Boolean(detail?.ok && detail.memory?.id === sessionId &&
+          detail.memory?.classId === classId)
       }
       if (!active) return
       setLoading(false)
-      setLoadError(getClassMemory(classId, sessionId)
-        ? ''
-        : detail?.error || list.error || 'This lesson could not be loaded.')
+      setVerifiedMemoryKey(verified ? memoryKey : '')
+      setLoadError(verified ? '' : detail?.error || list.error ||
+        'This saved lesson is not accessible from your account.')
     }
-    load()
+    void verifySavedMemory()
     return () => {
       active = false
       unsubscribe()
     }
-  }, [classId, sessionId, classItem?.serverBacked])
+  }, [classId, sessionId, classItem?.serverBacked, memoryKey])
 
   async function retryLoading() {
     setLoading(true)
     setLoadError('')
+    setVerifiedMemoryKey('')
     const list = await hydrateClassMemories(classId)
-    const detail = getClassMemory(classId, sessionId) ? null : await fetchServerMemory(sessionId)
+    let verified = Boolean(list.ok && list.memories?.some((item) =>
+      item.id === sessionId && item.classId === classId))
+    let detail = null
+    if (!verified && list.ok) {
+      detail = await fetchServerMemory(sessionId)
+      verified = Boolean(detail?.ok && detail.memory?.id === sessionId &&
+        detail.memory?.classId === classId)
+    }
     setLoading(false)
-    setLoadError(getClassMemory(classId, sessionId)
-      ? ''
-      : detail?.error || list.error || 'This lesson could not be loaded.')
+    setVerifiedMemoryKey(verified ? memoryKey : '')
+    setLoadError(verified ? '' : detail?.error || list.error ||
+      'This saved lesson is not accessible from your account.')
   }
 
-  const memory = getClassMemory(classId, sessionId)
+  const memory = classItem?.serverBacked && verifiedMemoryKey !== memoryKey
+    ? null : getClassMemory(classId, sessionId)
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
   const [viewMode, setViewMode] = useState('showcase')
