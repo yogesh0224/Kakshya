@@ -294,7 +294,8 @@ function StudentLiveStagePage() {
 
   // Live Audio Mesh: voice transmission across students and teacher
   useEffect(() => {
-    if (!classId || !session?.userId) return undefined
+    // In-person Follow Class is read-only: never auto-start an audio mesh.
+    if (!classId || !session?.userId || classroom) return undefined
 
     const mesh = getOrCreateLiveAudioMesh(classId)
     mesh.joinRoom({
@@ -324,7 +325,7 @@ function StudentLiveStagePage() {
       unregPeers()
       destroyLiveAudioMesh(classId)
     }
-  }, [classId, session?.userId])
+  }, [classId, session?.userId, classroom])
 
   async function toggleStudentMicrophone() {
     const mesh = getOrCreateLiveAudioMesh(classId)
@@ -411,20 +412,21 @@ function StudentLiveStagePage() {
     }
   }, [roomState?.participantSignals, roomState?.questions, session?.userId])
 
+  const classResources = item?.resources || []
   const fallbackResource = useMemo(
     () =>
-      item.resources[0] || {
+      classResources[0] || {
         id: 'live-resource',
         name: roomState?.resource?.name || 'Live class material',
         type: roomState?.resource?.kind || 'pdf',
         total: roomState?.resource?.total || 1,
       },
-    [item.resources, roomState?.resource],
+    [classResources, roomState?.resource],
   )
 
   const activeResource = useMemo(() => {
     if (!roomState?.resource) return fallbackResource
-    const matched = item.resources.find((resource) => resource.id === roomState.resource.id)
+    const matched = classResources.find((resource) => resource.id === roomState.resource.id)
     return {
       ...(matched || {}),
       id: roomState.resource.id,
@@ -432,7 +434,7 @@ function StudentLiveStagePage() {
       type: roomState.resource.kind || matched?.type || 'pdf',
       total: roomState.resource.total || matched?.total || 1,
     }
-  }, [fallbackResource, item.resources, roomState?.resource])
+  }, [fallbackResource, classResources, roomState?.resource])
 
   const mode = roomState?.status === 'live' ? roomState.mode || 'resource' : 'resource'
   const page = roomState?.status === 'live' ? roomState.page || 1 : 1
