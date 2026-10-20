@@ -3302,3 +3302,92 @@ test('mobile navigation is a trapped and accessible dialog with focus restored o
   assert.match(endDialog, /event\.key === 'Escape' && !saving/)
   assert.match(endDialog, /cancelRef\.current\?\.focus\(\)/)
 })
+
+test('teaching access never offers cached Django approval when status check failed', () => {
+  const page = readFileSync(new URL('../src/pages/TeachingAccessPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const verified = !isDjango \|\|/)
+  assert.match(page, /check\.userId === userId && check\.status === 'ready'/)
+  assert.match(page, /const teachingEnabled = verified && hasTeachingAccess\(userId\)/)
+  assert.match(page, /const creationAvailable = teachingEnabled && canCreateClass\(userId\)/)
+  assert.match(page, /const liveAvailable = teachingEnabled && canStartTeachingSession\(userId\)/)
+  assert.match(page, /Checking server permissions/)
+  assert.match(page, /Previously cached teaching access does not authorize/)
+  assert.match(page, /Retry eligibility check/)
+  assert.match(page, /document\.hidden \|\| refreshing\.current/)
+  assert.match(page, /window\.setInterval\(refresh, 30000\)/)
+  assert.match(page, /<ApprovedState creationAvailable=\{creationAvailable\}/)
+  assert.match(page, /Teaching is paused/)
+  assert.match(page, /Your account stays in learning mode until/)
+  assert.match(page, /if \(submitting\) return/)
+})
+
+test('coalesced classroom requests only share in-flight same-account same-class reads', async () => {
+  const { coalesceClassroomRead } = await import('../src/lib/classroomRequestCoalescer.js')
+  const { resetClassroomTimings, getClassroomTimingSummary, recordClassroomTiming } =
+    await import('../src/lib/classroomPerformance.js')
+  resetClassroomTimings()
+  let resolveFirst
+  let count = 0
+  const pending = () => {
+    count++
+    return new Promise((resolve) => { resolveFirst = resolve })
+  }
+  const first = coalesceClassroomRead('active-session-request', 'same-class', pending)
+  const second = coalesceClassroomRead('active-session-request', 'same-class', pending)
+  assert.equal(first, second, 'same pending request should be shared')
+  await Promise.resolve()
+  assert.equal(count, 1)
+  const independent = coalesceClassroomRead('active-session-request', 'different-class', async () => ({ ok: true }))
+  assert.notEqual(independent, first)
+  resolveFirst({ ok: true, session: { id: 's-1' } })
+  assert.deepEqual(await first, await second)
+  await independent
+  const third = await coalesceClassroomRead('active-session-request', 'same-class', async () => {
+    count++
+    return { ok: false, forbidden: true }
+  })
+  assert.equal(count, 2)
+  assert.equal(third.forbidden, true)
+  assert.equal(recordClassroomTiming('student-stage-ready', 325, true)?.durationMs, 325)
+  assert.equal(recordClassroomTiming('invalid-user-id-or-class', 325), null)
+  const stats = getClassroomTimingSummary()
+  const active = stats.find((item) => item.label === 'active-session-request')
+  assert.equal(active.count, 3)
+  assert.equal(active.failures, 1)
+  assert.ok(stats.find((item) => item.label === 'student-stage-ready').p50Ms === 325)
+  resetClassroomTimings()
+})
+
+test('classroom poll intervals pause hidden tabs and stop duplicate class and stage requests', () => {
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  const files = readFileSync(new URL('../src/lib/classResourcesApi.js', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/pages/StudentLiveStagePage.jsx', import.meta.url), 'utf8')
+  const guide = readFileSync(new URL('../docs/classroom-reliability-qa.md', import.meta.url), 'utf8')
+  assert.match(api, /coalesceClassroomRead\('active-session-request', classId/)
+  assert.match(api, /coalesceClassroomRead\('class-memories-request', classId/)
+  assert.match(files, /coalesceClassroomRead\('class-materials-request', classId/)
+  assert.match(student, /if \(document\.hidden \|\| checking\) return/)
+  assert.match(student, /window\.setInterval\(refreshAnnouncement, 30000\)/)
+  assert.match(student, /window\.setInterval\(refreshResources, 45000\)/)
+  assert.match(student, /recordClassroomTiming\('student-class-ready'/)
+  assert.match(stage, /window\.setInterval\(checkTeacherStage, 5000\)/)
+  assert.match(stage, /recordClassroomTiming\('student-stage-ready'/)
+  assert.match(stage, /window\.requestAnimationFrame/)
+  assert.match(stage, /if \(document\.hidden \|\| !sessionVerified/)
+  assert.match(stage, /document\.addEventListener\('visibilitychange', publishPresence\)/)
+  assert.match(guide, /p50\/p95/)
+  assert.match(guide, /PR #67/)
+})
+
+test('not-found links recover by active role without assuming class membership', async () => {
+  const { describeMissingRoute } = await import('../src/pages/NotFoundPage.jsx')
+  assert.equal(describeMissingRoute('/student/classes/missing/unknown', true).backTo, '/student/classes')
+  assert.equal(describeMissingRoute('/classes/missing/start/unknown', true).backTo, '/classes?view=teaching')
+  assert.equal(describeMissingRoute('/bad-link', true).backTo, '/classes')
+  assert.equal(describeMissingRoute('/student/classes/missing', false).backTo, '/auth/login')
+  const page = readFileSync(new URL('../src/pages/NotFoundPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /role="alert"/)
+  assert.match(page, /A missing page does not grant class access/)
+  assert.match(page, /pathname=\{location\.pathname\}/)
+})
