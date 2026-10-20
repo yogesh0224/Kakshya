@@ -54,14 +54,17 @@ function SupportPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const [historyError, setHistoryError] = useState('')
+  const [historyVerified, setHistoryVerified] = useState(false)
 
   async function loadCases() {
     try {
       const payload = await fetchSupportCases()
       setCases(payload.results || [])
-      setError('')
+      setHistoryVerified(true)
+      setHistoryError('')
     } catch (err) {
-      setError(err.message)
+      setHistoryError(err.message || 'Could not load your support history.')
     } finally {
       setLoading(false)
     }
@@ -73,16 +76,18 @@ function SupportPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (submitting) return
     setSubmitting(true)
     setError('')
     setSuccess('')
 
     try {
       const created = await createSupportCase({ category, subject, message })
-      setCases((current) => [created, ...current])
+      if (created?.id) setCases((current) => [created, ...current.filter((item) => item.id !== created.id)])
       setSubject('')
       setMessage('')
-      setSuccess('Support request sent. The Kakshya team can now review it.')
+      setSuccess('Support request accepted by Kakshya. Check the status in your support history.')
+      await loadCases()
     } catch (err) {
       setError(err.message)
     } finally {
@@ -158,8 +163,8 @@ function SupportPage() {
                 <span className="mt-1 block text-right text-[10px] text-muted">{message.length}/5000</span>
               </label>
 
-              {error ? <p className="ui-field-error">{error}</p> : null}
-              {success ? <p className="rounded-[9px] bg-success-soft px-3 py-2 text-[11px] font-medium text-success-strong">{success}</p> : null}
+              {error ? <p role="alert" className="ui-field-error">{error}</p> : null}
+              {success ? <p role="status" className="rounded-[9px] bg-success-soft px-3 py-2 text-[11px] font-medium text-success-strong">{success}</p> : null}
 
               <button
                 type="submit"
@@ -195,7 +200,14 @@ function SupportPage() {
                 ))}
                 <span className="sr-only">Loading your support history…</span>
               </div>
-            ) : cases.length ? (
+            ) : historyError ? (
+              <div role="alert" className="p-5 text-center">
+                <p className="ui-body-sm text-danger">Could not verify support history: {historyError}</p>
+                <button type="button" onClick={() => { setLoading(true); void loadCases() }}
+                  className="ui-control ui-control-md ui-button focus-ring mt-3 bg-white text-brand">Retry support history</button>
+                {cases.length ? <p className="mt-2 ui-meta text-muted">Previously loaded cases are hidden until the service responds.</p> : null}
+              </div>
+            ) : historyVerified && cases.length ? (
               <div className="divide-y divide-line">
                 {cases.map((item) => {
                   const StatusIcon = statusIcon(item.status)
@@ -233,11 +245,13 @@ function SupportPage() {
                   )
                 })}
               </div>
-            ) : (
+            ) : historyVerified ? (
               <div className="px-4 py-10 text-center">
                 <p className="text-[13px] font-semibold text-ink">No support cases yet</p>
                 <p className="mt-1 text-[12px] text-muted">New requests and their resolution history will appear here.</p>
               </div>
+            ) : (
+              <p role="status" className="p-4 ui-body-sm text-muted">Checking support history…</p>
             )}
           </section>
         </div>
