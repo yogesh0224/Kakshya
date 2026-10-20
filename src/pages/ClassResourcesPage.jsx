@@ -117,7 +117,7 @@ function VisibilityBadge({ item }) {
   )
 }
 
-function ResourceRow({ item, classId, canEdit = false, busy = false, onVisibility, onRemove }) {
+function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = false, onVisibility, onRemove }) {
   return (
     <div className="app-row-interactive grid gap-3 border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1.3fr)_minmax(180px,.75fr)_140px_auto] sm:items-center">
       <div className="flex min-w-0 items-center gap-3">
@@ -154,11 +154,13 @@ function ResourceRow({ item, classId, canEdit = false, busy = false, onVisibilit
             </button>
           </>
         ) : null}
-        <Link to={'/classes/' + classId + '/start'}
-          className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft">
-          <Presentation size={14.5} strokeWidth={1.8} />
-          Use in class
-        </Link>
+        {canTeach ? (
+          <Link to={'/classes/' + classId + '/start'}
+            className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft">
+            <Presentation size={14.5} strokeWidth={1.8} />
+            Use in class
+          </Link>
+        ) : null}
       </div>
     </div>
   )
@@ -386,6 +388,7 @@ function ClassResourcesPage() {
               {filtered.map((resource) => (
                 <ResourceRow key={resource.id} item={resource} classId={item.id}
                   canEdit={item.serverBacked && item.operationalStatus === 'active'}
+                  canTeach={!item.operationalStatus || item.operationalStatus === 'active'}
                   busy={busyResourceId === resource.id || Boolean(busyResourceId)}
                   onVisibility={updateVisibility} onRemove={removeResource} />
               ))}
