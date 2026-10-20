@@ -15,9 +15,12 @@ function publishServer(state) {
 
 export function getNotificationLoadState() {
   const session = getAuthSession()
-  return session?.authSource === 'django' && session.userId === serverState.userId
-    ? { status: serverState.status, error: serverState.error }
-    : { status: 'idle', error: '' }
+  if (session?.authSource !== 'django') return { status: 'idle', error: '' }
+  if (session.userId !== serverState.userId || serverState.status === 'idle') {
+    // An unverified initial notification fetch is not a confirmed empty list.
+    return { status: 'loading', error: '' }
+  }
+  return { status: serverState.status, error: serverState.error }
 }
 
 export async function hydrateAccountNotifications() {
