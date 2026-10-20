@@ -46,11 +46,23 @@ function SharedMaterialsPage() {
     loading: true, error: '', verifiedClassIds: [],
   })
   const [offlineStates, setOfflineStates] = useState({})
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine)
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [classFilter, setClassFilter] = useState('all')
   const classIds = getLearningClassIds(session?.userId)
   const classKey = classIds.join('|')
+
+  useEffect(() => {
+    function sync() { setOnline(navigator.onLine) }
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -246,7 +258,7 @@ function SharedMaterialsPage() {
                 const offlineReady = offlineState === 'downloaded' || offlineState === 'update-available'
                 const materialHref = '/student/resources/' + encodeURIComponent(resource.id) +
                   '?class=' + encodeURIComponent(resource.classId)
-                const offlineUnavailable = !navigator.onLine && !offlineReady
+                const offlineUnavailable = !online && !offlineReady
 
                 return (
                   <div
@@ -285,7 +297,7 @@ function SharedMaterialsPage() {
                           : offlineState === 'update-available' ? 'Saved · update available'
                             : offlineState === 'unavailable' ? 'Saved file missing'
                               : offlineState === undefined ? 'Checking offline file…'
-                                : !navigator.onLine ? 'Unavailable offline' : 'Online only'}
+                                : !online ? 'Unavailable offline' : 'Online only'}
                       </span>
                     </div>
 
