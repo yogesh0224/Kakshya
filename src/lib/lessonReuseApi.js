@@ -26,6 +26,28 @@ export async function fetchLessonReuseDestinations(sourceClassId) {
   }
 }
 
+export async function fetchLessonReusePreview({ memoryId, targetClassId, shareWithStudents = false }) {
+  if (!memoryId || !targetClassId) {
+    return { ok: false, error: 'Choose a saved lesson and a destination class.' }
+  }
+  const visibility = shareWithStudents ? 'class-visible' : 'teacher-private'
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/classes/' + encodeURIComponent(targetClassId) +
+      '/reuse-memory/' + encodeURIComponent(memoryId) +
+      '/?visibility=' + encodeURIComponent(visibility),
+    )
+    if (!response.ok || !payload?.preview ||
+        payload.destination_class_id !== targetClassId ||
+        !Array.isArray(payload.resources) || !Array.isArray(payload.skipped_items)) {
+      return { ok: false, error: failureMessage(payload, 'Could not verify the copy preview.') }
+    }
+    return { ok: true, preview: payload }
+  } catch {
+    return { ok: false, error: 'Could not reach Django to preview the material copy.' }
+  }
+}
+
 export async function copyLessonMaterialsToClass({ memoryId, targetClassId, shareWithStudents = false }) {
   if (!memoryId || !targetClassId) {
     return { ok: false, error: 'Choose a past lesson and destination class.' }
@@ -48,7 +70,7 @@ export async function copyLessonMaterialsToClass({ memoryId, targetClassId, shar
     }
     const refreshed = await hydrateClassResources(targetClassId)
     if (!refreshed.ok) {
-      return { ok: false, error: 'Materials were copied, but the destination class did not refresh. Retry the action safely.' }
+      return { ok: false, copied: true, result: payload, error: 'Materials were copied in Django, but the destination did not refresh. Open the destination class and retry loading its materials; do not copy again.' }
     }
     return {
       ok: true,
