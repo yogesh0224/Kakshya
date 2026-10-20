@@ -10,6 +10,8 @@ import {
   downloadResource,
   getDownloadState,
   getOfflineFileUrl,
+  openVerifiedOfflineFile,
+  verifyOfflineResource,
   removeResourceDownload,
 } from '../lib/localDownloads'
 import { getAuthSession } from '../lib/localAuth'
@@ -50,11 +52,12 @@ function StudentResourcePage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const authSession = getAuthSession()
   const requestedSessionId = searchParams.get('session') || ''
+  const requestedClassId = searchParams.get('class') || ''
   const requestedPage = Number(searchParams.get('page') || 0)
   const requestedBoard = searchParams.get('board') || ''
   const requestedMoment = searchParams.get('moment')
 
-  const cleanResource = getStudentResource(resourceId)
+  const cleanResource = getStudentResource(resourceId, requestedClassId)
   const serverResourceId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(resourceId || '')
   const foundMemory = requestedSessionId ? findClassMemory(requestedSessionId) : null
   const requestedMemory =
@@ -106,6 +109,8 @@ function StudentResourcePage() {
       ? getDownloadState(resource)
       : { state: 'not-downloaded' },
   )
+  const [offlineFileUrl, setOfflineFileUrl] = useState('')
+  const [offlineRevision, setOfflineRevision] = useState(0)
   const [message, setMessage] = useState('')
   const [resourceRetry, setResourceRetry] = useState(0)
   const [resourceLookup, setResourceLookup] = useState(() => ({
@@ -188,6 +193,33 @@ function StudentResourcePage() {
     ))
   }, [requestedSessionId, requestedPage, requestedBoard, requestedMoment, requestedVersion?.session.id, resourceId])
 
+  useEffect(() => {
+    if (!resource || resource.access !== 'downloadable') return undefined
+    let active = true
+    let blobUrl = ''
+    setDownloadState({ state: 'checking', download: null })
+    setOfflineFileUrl('')
+    async function checkCache() {
+      const status = await verifyOfflineResource(resource)
+      if (!active) return
+      setDownloadState(status)
+      if (!['downloaded', 'update-available'].includes(status.state)) return
+      const opened = await openVerifiedOfflineFile(resource)
+      if (!opened.ok) {
+        if (active) setDownloadState({ state: 'unavailable', download: status.download })
+        return
+      }
+      blobUrl = opened.url
+      if (active) setOfflineFileUrl(blobUrl)
+      else URL.revokeObjectURL(blobUrl)
+    }
+    void checkCache()
+    return () => {
+      active = false
+      if (blobUrl) URL.revokeObjectURL(blobUrl)
+    }
+  }, [resource?.id, resource?.classId, resource?.downloadUrl, resource?.version, resource?.access, offlineRevision])
+
   if (!resource || (verifyCleanFile && (resourceLookup.resourceId !== resourceId || !resourceLookup.verified))) {
     const currentLookup = resourceLookup.resourceId === resourceId ? resourceLookup : null
     const loading = verifyCleanFile && (!currentLookup || currentLookup.loading)
@@ -252,11 +284,14 @@ function StudentResourcePage() {
     )
   }
 
-  const cached = downloadState.state === 'downloaded' || downloadState.state === 'update-available'
+  const cached = Boolean(offlineFileUrl) &&
+    (downloadState.state === 'downloaded' || downloadState.state === 'update-available')
+  // An offline file opens from its verified CacheStorage bytes. The in-app
+  // document preview may require network services; never fake its readiness.
   const canOpenClean = cleanAllowed && (online || cached)
   const downloadable = resource.access === 'downloadable'
   const cachedFileUrl = downloadable ? getOfflineFileUrl(resource) : ''
-  const fileUrl = downloadable ? (online ? resource.downloadUrl : cachedFileUrl) : ''
+  const fileUrl = downloadable ? (online ? resource.downloadUrl : offlineFileUrl) : ''
   const showingMemory = view === 'class' && Boolean(selectedVersion)
   const navigation = showingMemory
     ? buildClassStudyNavigation(selectedVersion.session, resourceId, memoryPages)
@@ -279,7 +314,7 @@ function StudentResourcePage() {
       setMessage(
         result.reason === 'storage-full'
           ? 'Not enough offline storage. Remove another downloaded file and try again.'
-          : ['network-error', 'fetch-failed'].includes(result.reason)
+          : ['network-error', 'fetch-failed', 'invalid-file', 'empty-file'].includes(result.reason)
             ? 'The file could not be downloaded. Check your connection and try again.'
             : result.reason === 'cache-unavailable'
               ? 'Offline file storage is not available in this browser.'
@@ -288,14 +323,18 @@ function StudentResourcePage() {
       return
     }
 
-    setDownloadState(getDownloadState(resource))
-    setMessage(result.updated ? 'Offline copy updated.' : 'Saved for offline use.')
+    setOfflineRevision((count) => count + 1)
+    setMessage(result.updated ? 'Offline file updated. Open the saved copy to check it.' : 'File saved in this browser. Open the saved copy to check it.')
   }
 
   async function remove() {
-    await removeResourceDownload(resource.id)
-    setDownloadState(getDownloadState(resource))
-    setMessage('Offline copy removed. The resource is still available online.')
+    const removed = await removeResourceDownload(resource.id)
+    if (!removed) {
+      setMessage('Could not remove the offline copy. Check browser storage and retry.')
+      return
+    }
+    setOfflineRevision((count) => count + 1)
+    setMessage('Offline copy removed. The resource is still available online when permitted.')
   }
 
   function useCleanVersion() {
@@ -353,6 +392,7 @@ function StudentResourcePage() {
       canOpenClean={canOpenClean}
       downloadable={downloadable}
       fileUrl={fileUrl}
+      offlineFileUrl={offlineFileUrl}
       cached={cached}
       online={online}
       message={message}
