@@ -515,6 +515,43 @@ class EndTeachingSessionView(APIView):
 class ClassMemoryReuseView(APIView):
     """Copy teacher-owned file and link references, never the past teaching state."""
 
+    def get(self, request, class_id, memory_id):
+        """Authorization-matched, read-only preview before a copy is confirmed."""
+        if not has_teaching_entitlement(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        destination = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, destination):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if not classroom_accepts_changes(destination):
+            return Response(
+                {"detail": "The destination class is not active."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        memory = get_object_or_404(
+            ClassMemory.objects.select_related("classroom"), id=memory_id,
+        )
+        if not active_teacher_membership(request.user, memory.classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if memory.classroom_id == destination.id:
+            return Response(
+                {"detail": "Choose a different class."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        visibility = request.query_params.get(
+            "visibility", Resource.Visibility.TEACHER_PRIVATE,
+        )
+        if visibility not in (
+            Resource.Visibility.TEACHER_PRIVATE, Resource.Visibility.CLASS_VISIBLE,
+        ):
+            return Response(
+                {"detail": "Choose private or shared visibility."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(reuse_class_memory_materials(
+            memory=memory, destination=destination, teacher=request.user,
+            visibility=visibility, preview_only=True,
+        ))
+
     def post(self, request, class_id, memory_id):
         if not has_teaching_entitlement(request.user):
             return Response(
