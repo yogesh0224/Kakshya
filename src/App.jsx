@@ -253,7 +253,10 @@ function App() {
     // present private cached classes until /auth/me confirmed identity.
     const cachedIdentity = getAuthSession()
     const classesRequest = cachedIdentity?.authSource === 'django'
-      ? requestKakshya('/api/classes/', { timeoutMs: 15000 }).catch(() => null)
+      ? requestKakshya('/api/classes/', { timeoutMs: 15000 }).catch(() => ({
+          response: { ok: false, status: 0 },
+          payload: { detail: 'Kakshya could not reach your classrooms. Please retry.' },
+        }))
       : null
 
     hydrateAuthentication()
