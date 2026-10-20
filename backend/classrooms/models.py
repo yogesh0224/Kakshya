@@ -223,3 +223,23 @@ class ClassAnnouncement(models.Model):
 
     def __str__(self):
         return f"{self.classroom_id}: {self.text[:32]}"
+
+
+class ClassNotificationRead(models.Model):
+    """Read state keyed by stable, permission-checked classroom event IDs."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="class_notification_reads",
+    )
+    event_id = models.CharField(max_length=160)
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "event_id"],
+                name="uniq_user_class_notification_event",
+            ),
+        ]
