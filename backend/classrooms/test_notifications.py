@@ -75,8 +75,10 @@ class RealNotificationsApiTests(APITestCase):
         )
         events = self.items(self.student)
         ids = {item["id"] for item in events}
-        self.assertIn("resource:" + str(visible.id), ids)
-        self.assertNotIn("resource:" + str(hidden.id), ids)
+        shared = next(item for item in events if item["kind"] == "resource")
+        self.assertTrue(shared["id"].startswith("resource:" + str(visible.id) + ":"))
+        self.assertEqual(shared["target"], f"/student/resources/{visible.id}")
+        self.assertFalse(any(item["kind"] == "resource" and str(hidden.id) in item["id"] for item in events))
         self.assertIn("live:" + str(live.id), ids)
         live.status = TeachingSession.Status.ENDED
         live.ended_at = timezone.now()
@@ -97,6 +99,85 @@ class RealNotificationsApiTests(APITestCase):
         self.assertEqual(self.client_as(self.outsider).patch(
             self.url, {"ids": [event_id]}, format="json",
         ).status_code, 403)
+
+    def test_private_resource_becomes_visible_and_resharing_creates_new_unread_event(self):
+        teacher = self.client_as(self.teacher)
+        created = teacher.post(
+            f"/api/classes/{self.classroom.id}/resources/",
+            {
+                "name": "Lab handout", "kind": "link",
+                "source_url": "https://example.com/handout",
+                "visibility": "teacher-private",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, 201)
+        resource_id = created.data["id"]
+        detail_url = f"/api/resources/{resource_id}/"
+        self.assertFalse(any(item["kind"] == "resource" for item in self.items(self.student)))
+
+        # This must use the time of sharing, not the old private-upload time.
+        visible = teacher.patch(detail_url, {"visibility": "class-visible"}, format="json")
+        self.assertEqual(visible.status_code, 200)
+        first = next(item for item in self.items(self.student) if item["kind"] == "resource")
+        self.assertEqual(first["target"], f"/student/resources/{resource_id}")
+        self.assertEqual(first["time"], Resource.objects.get(id=resource_id).shared_at.isoformat())
+        self.assertTrue(first["unread"])
+
+        acknowledged = self.client_as(self.student).patch(
+            self.url, {"ids": [first["id"]]}, format="json",
+        )
+        self.assertEqual(acknowledged.status_code, 200)
+        self.assertFalse(next(item for item in self.items(self.student) if item["kind"] == "resource")["unread"])
+
+        # Updating an already shared record is not a new share.
+        unchanged = teacher.patch(detail_url, {"visibility": "class-visible"}, format="json")
+        self.assertEqual(unchanged.status_code, 200)
+        self.assertEqual(next(item for item in self.items(self.student) if item["kind"] == "resource")["id"], first["id"])
+
+        hidden = teacher.patch(detail_url, {"visibility": "teacher-private"}, format="json")
+        self.assertEqual(hidden.status_code, 200)
+        self.assertFalse(any(item["kind"] == "resource" for item in self.items(self.student)))
+        self.assertEqual(
+            self.client_as(self.student).patch(
+                self.url, {"ids": [first["id"]]}, format="json",
+            ).status_code, 403,
+        )
+
+        reopened = teacher.patch(detail_url, {"visibility": "class-visible"}, format="json")
+        self.assertEqual(reopened.status_code, 200)
+        second = next(item for item in self.items(self.student) if item["kind"] == "resource")
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertTrue(second["unread"])
+        self.assertEqual(
+            self.client_as(self.outsider).patch(
+                self.url, {"ids": [second["id"]]}, format="json",
+            ).status_code, 403,
+        )
+
+    def test_sharing_new_resource_has_stable_timestamp_and_no_false_reshares(self):
+        teacher = self.client_as(self.teacher)
+        posted = teacher.post(
+            f"/api/classes/{self.classroom.id}/resources/",
+            {
+                "name": "Unit two", "kind": "link",
+                "source_url": "https://example.com/unit-two",
+                "visibility": "class-visible",
+            },
+            format="json",
+        )
+        self.assertEqual(posted.status_code, 201)
+        resource_id = posted.data["id"]
+        first = next(item for item in self.items(self.student) if item["kind"] == "resource")
+        self.assertIn(str(resource_id), first["id"])
+        self.assertEqual(first["time"], Resource.objects.get(id=resource_id).shared_at.isoformat())
+        renamed = teacher.patch(
+            f"/api/resources/{resource_id}/", {"name": "Unit two updated"}, format="json",
+        )
+        self.assertEqual(renamed.status_code, 200)
+        after = next(item for item in self.items(self.student) if item["kind"] == "resource")
+        self.assertEqual(after["id"], first["id"])
+        self.assertEqual(after["time"], first["time"])
 
     def test_invalid_and_unauthorized_receipts_never_partially_write(self):
         post = ClassAnnouncement.objects.create(
