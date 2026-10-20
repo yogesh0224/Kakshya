@@ -91,6 +91,7 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility, pr
                 asset=source.asset,
                 source_url=source.source_url,
             )
+        if created:
             created_count += 1
 
         # A pre-existing destination resource remains untouched, particularly
@@ -99,7 +100,7 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility, pr
         items.append({
             "source_resource_id": resource_id,
             "id": str(existing.id) if existing else None,
-            "name": existing.name,
+            "name": existing.name if existing else source.name,
             "visibility": existing.visibility if existing else visibility,
             "created": created,
             "action": "will-copy" if preview_only and created else "already-present" if preview_only else "copied" if created else "existing",
