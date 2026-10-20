@@ -379,6 +379,8 @@ class MeView(APIView):
                 validate_email(email)
             except DjangoValidationError:
                 return Response({"detail": "Enter a valid email address.", "field": "email"}, status=400)
+        if "current_password" in request.data and not isinstance(request.data["current_password"], str):
+            return Response({"detail": "Current password is invalid.", "field": "current_password"}, status=400)
         changed_email = (user.email or "").lower() != email
         if changed_email:
             if not user.check_password(str(request.data.get("current_password", ""))):
