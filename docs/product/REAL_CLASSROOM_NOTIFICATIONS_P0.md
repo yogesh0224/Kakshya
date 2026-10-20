@@ -4,11 +4,17 @@
 
 This change builds on **P0 #114** classroom announcements (PR #160).
 It requires `classrooms/0006_class_announcements` and adds
-`classrooms/0007_notification_reads`.
+`classrooms/0007_notification_reads` and `classrooms/0008_resource_shared_at`.
 
 - Django lists actual **pending join requests** to eligible teachers.
 - Students receive **approved join requests**, newly shared class-visible
   resources, **real teacher announcements** and **active in-person lessons**.
+- Resource events use the actual time a resource becomes class-visible, not the
+  time a file was first uploaded privately. Hiding and re-sharing a resource
+  produces a new unread event; editing an already shared resource does not.
+  Events open the specific shared material.
+- The `classrooms/0008_resource_shared_at` migration backfills the first
+  share time for existing visible resources.
 - The feed is constructed from persisted classroom records. A teacher's
   own announcement is not a notification for them.
 - No seeded/demo notifications appear for genuine Django accounts.
@@ -26,8 +32,11 @@ It requires `classrooms/0006_class_announcements` and adds
 3. Teacher and student in separate browsers: create a request and approve;
    student should see approval notification.
 4. Post a class announcement (#114); student gets a real announcement event.
-5. Share a class-visible PDF/link; student gets a material notification,
-   but never teacher-private materials.
+5. Share a class-visible PDF/link; student gets a material notification
+   linking to that material, but never teacher-private materials. Upload a
+   teacher-private item first, change it to class-visible and verify the
+   student receives a fresh unread update. Hide and re-share it to verify
+   another unread update; renaming it while visible must not trigger one.
 6. Start an in-person class; active students see its notification, which
    disappears when the lesson ends.
 7. Mark a notification read and refresh/sign in on another device;
