@@ -2958,6 +2958,7 @@ test('class and Library sharing uses real Django confirmation and never claims a
   assert.match(library, /multiple/)
   assert.match(library, /visibilityHint\(visibility\)/)
   assert.match(library, /onShare\(classItem, visibility\)/)
+  assert.match(library, /item\.classIds\.map\(String\)\.includes\(String\(classItem\.id\)\)/)
   assert.match(library, /window\.confirm\(/)
   assert.match(library, /event\.key === 'Escape'/)
   assert.match(library, /controls\[controls\.length - 1\]\.focus\(\)/)
