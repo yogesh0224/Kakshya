@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Bell,
   ChevronDown,
@@ -71,7 +71,7 @@ function DesktopRail({ student, t }) {
   )
 }
 
-function StudentTopbar({ student, dateLabel, onSearch, unreadCount, t, accountOpen, onAccountToggle, onSignOut }) {
+function StudentTopbar({ student, dateLabel, onSearch, unreadCount, t, accountOpen, onAccountToggle, onSignOut, accountMenuRef }) {
   return (
     <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
       <div className="lg:hidden">
@@ -98,41 +98,44 @@ function StudentTopbar({ student, dateLabel, onSearch, unreadCount, t, accountOp
           <Bell size={18} strokeWidth={1.8} />
           {unreadCount ? <span className="absolute right-[4px] top-[3px] h-2 w-2 rounded-full bg-danger" /> : null}
         </Link>
-        <div className="relative ml-1">
+        <div ref={accountMenuRef} className="relative ml-1">
           <button
             type="button"
             onClick={onAccountToggle}
             aria-expanded={accountOpen}
-            className="focus-ring flex items-center gap-1 rounded-full"
+            className="focus-ring flex items-center gap-1.5 rounded-full p-0.5 transition-colors hover:bg-subtle"
             aria-label={'Open account menu for ' + student.name}
           >
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-live-chrome text-[10px] font-semibold text-white">
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-live-chrome text-[12px] font-semibold text-white shadow-xs">
               {student.initials}
             </span>
             <ChevronDown size={14} className="hidden text-muted sm:block" aria-hidden="true" />
           </button>
 
           {accountOpen ? (
-            <div className="absolute right-0 top-[44px] z-50 w-[205px] overflow-hidden rounded-[10px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
-              <div className="px-2.5 py-2">
-                <p className="truncate text-[10px] font-semibold text-ink">{student.name}</p>
-                <p className="mt-0.5 text-[10.5px] text-muted">Kakshya account</p>
+            <div className="absolute right-0 top-[46px] z-50 w-[220px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_16px_42px_rgba(16,24,40,0.16)]">
+              <div className="border-b border-line px-3 py-2.5">
+                <p className="truncate text-[13px] font-semibold text-ink">{student.name}</p>
+                <p className="mt-0.5 text-[11.5px] text-muted">Kakshya student account</p>
               </div>
-              <Link
-                to="/settings/profile"
-                className="focus-ring flex h-9 items-center gap-2 rounded-[7px] px-2.5 text-[10.5px] font-medium text-[#42516A] hover:bg-subtle"
-              >
-                <Settings size={14} strokeWidth={1.8} aria-hidden="true" />
-                Account settings
-              </Link>
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="focus-ring flex h-9 w-full items-center gap-2 rounded-[7px] px-2.5 text-left text-[10.5px] font-medium text-danger hover:bg-danger-soft"
-              >
-                <LogOut size={14} strokeWidth={1.8} aria-hidden="true" />
-                Sign out
-              </button>
+              <div className="pt-1">
+                <Link
+                  to="/settings/profile"
+                  onClick={() => onAccountToggle()}
+                  className="focus-ring flex h-9 items-center gap-2.5 rounded-[8px] px-2.5 text-[12.5px] font-medium text-[#42516A] transition-colors hover:bg-subtle"
+                >
+                  <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Account settings
+                </Link>
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="focus-ring flex h-9 w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-[12.5px] font-medium text-danger transition-colors hover:bg-danger-soft"
+                >
+                  <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Sign out
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
@@ -174,8 +177,20 @@ function StudentShell({ student, dateLabel, children }) {
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('student'))
   const [profile, setProfile] = useState(() => getUserProfile('account'))
+  const accountMenuRef = useRef(null)
   const session = getAuthSession()
   const sessionName = session?.name || ''
+
+  useEffect(() => {
+    if (!accountOpen) return undefined
+    const handlePointerDown = (event) => {
+      if (!accountMenuRef.current?.contains(event.target)) {
+        setAccountOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [accountOpen])
 
   useEffect(() => {
     function handleShortcut(event) {
@@ -237,6 +252,7 @@ function StudentShell({ student, dateLabel, children }) {
           unreadCount={unreadCount}
           t={t}
           accountOpen={accountOpen}
+          accountMenuRef={accountMenuRef}
           onAccountToggle={() => setAccountOpen((value) => !value)}
           onSignOut={() => {
             logout()
