@@ -1,3 +1,4 @@
+from .notification_api import RealNotificationsView
 from django.urls import path
 
 from .views import (
@@ -20,6 +21,7 @@ from .views import (
 
 
 urlpatterns = [
+    path("notifications/", RealNotificationsView.as_view(), name="real-class-notifications"),
     path("classes/", ClassListCreateView.as_view(), name="class-list-create"),
     path("classes/lookup/", ClassLookupView.as_view(), name="class-lookup"),
     path("classes/<uuid:class_id>/", ClassDetailView.as_view(), name="class-detail"),
