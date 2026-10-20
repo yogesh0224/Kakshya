@@ -37,6 +37,7 @@ const AdminUserManagePage = lazy(() => import('./pages/AdminUserManagePage'))
 const AdminSubscriptionsPage = lazy(() => import('./pages/AdminSubscriptionsPage'))
 const SupportPage = lazy(() => import('./pages/SupportPage'))
 import { SkeletonWorkspacePage } from './components/SkeletonLoaders'
+import { Loader2, WifiOff } from 'lucide-react'
 import {
   AccountLoginPage,
   AccountRegisterPage,
@@ -44,7 +45,7 @@ import {
   ManagedPasswordChangePage,
   ResetPasswordPage,
 } from './pages/AuthPages'
-import { getAuthSession } from './lib/localAuth'
+import { clearAuthenticatedSession, getAuthSession } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { replaceServerClasses } from './lib/localClasses'
 import { replaceServerMembershipsForUser } from './lib/localMemberships'
@@ -389,6 +390,16 @@ function App() {
   const [authReady, setAuthReady] = useState(false)
   const [authUnavailable, setAuthUnavailable] = useState(false)
   const [authAttempt, setAuthAttempt] = useState(0)
+  const [retrying, setRetrying] = useState(false)
+
+  // Auto-retry connection every 3 seconds if Django is restarting or momentarily offline
+  useEffect(() => {
+    if (!authUnavailable) return undefined
+    const interval = setInterval(() => {
+      setAuthAttempt((count) => count + 1)
+    }, 3000)
+    return () => clearInterval(interval)
+  }, [authUnavailable])
 
   useEffect(() => {
     let active = true
@@ -407,6 +418,7 @@ function App() {
     hydrateAuthentication()
       .then((result) => {
         if (!active) return
+        setRetrying(false)
         if (result.unavailable) {
           setAuthUnavailable(true)
           return
@@ -428,22 +440,64 @@ function App() {
         setAuthReady(true)
       })
       .catch(() => {
-        if (active) setAuthUnavailable(true)
+        if (active) {
+          setRetrying(false)
+          setAuthUnavailable(true)
+        }
       })
     return () => { active = false }
   }, [authAttempt])
 
+  function handleManualRetry() {
+    setRetrying(true)
+    setAuthAttempt((count) => count + 1)
+  }
+
+  function handleSignOut() {
+    clearAuthenticatedSession()
+    window.location.href = '/auth/login'
+  }
+
   if (authUnavailable) {
     return (
-      <div role="alert" className="mx-auto mt-20 max-w-[480px] rounded-xl border border-line bg-white p-6 text-center shadow-sm">
-        <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
-        <p className="mt-2 text-[13px] text-muted">
-          Check that Django is running. Your local classroom data has not been cleared.
-        </p>
-        <button type="button" onClick={() => setAuthAttempt((count) => count + 1)}
-          className="focus-ring mt-4 rounded-lg bg-brand px-4 py-2 text-[13px] font-semibold text-white">
-          Retry connection
-        </button>
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
+        <div role="alert" className="w-full max-w-[460px] rounded-2xl border border-line bg-white p-7 text-center shadow-[0_12px_40px_rgba(16,24,40,0.08)]">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-danger-soft text-danger">
+            <WifiOff size={22} strokeWidth={2} aria-hidden="true" />
+          </div>
+          <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+            Check that Django is running. Your local classroom data has not been cleared.
+          </p>
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-medium text-brand">
+            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            <span>Auto-reconnecting to classroom service…</span>
+          </div>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={handleManualRetry}
+              disabled={retrying}
+              className="focus-ring inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-75"
+            >
+              {retrying ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  <span>Connecting…</span>
+                </>
+              ) : (
+                'Retry connection'
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="focus-ring inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-4 text-[13px] font-medium text-ink hover:bg-subtle"
+            >
+              Sign in again
+            </button>
+          </div>
+        </div>
       </div>
     )
   }
