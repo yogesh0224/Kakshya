@@ -117,6 +117,9 @@ export async function hydrateClassResources(classId) {
       }
       return {
         ok: false,
+        status: response.status,
+        forbidden: response.status === 403,
+        missing: response.status === 404,
         error: apiError(payload, 'Could not load class resources.'),
       }
     }

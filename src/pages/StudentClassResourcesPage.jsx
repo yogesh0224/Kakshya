@@ -29,6 +29,10 @@ function StudentClassResourcesPage() {
   const { classId } = useParams()
   const [resourceRevision, setResourceRevision] = useState(0)
   const [resourceError, setResourceError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [verifiedClassId, setVerifiedClassId] = useState('')
+  const [accessRevoked, setAccessRevoked] = useState(false)
+  const [retryCount, setRetryCount] = useState(0)
   const item = getStudentClass(classId)
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   const [query, setQuery] = useState('')
@@ -43,10 +47,27 @@ function StudentClassResourcesPage() {
       setResourceRevision((current) => current + 1)
     })
 
+    let checking = false
+    if (item?.serverBacked) {
+      setLoading(true)
+      setVerifiedClassId('')
+      setAccessRevoked(false)
+      setResourceError('')
+    }
     async function refreshResources() {
-      if (!item?.serverBacked || document.hidden) return
-      const result = await hydrateClassResources(classId)
-      if (active) setResourceError(result.ok ? '' : result.error)
+      if (!item?.serverBacked || document.hidden || checking) return
+      checking = true
+      setLoading(true)
+      try {
+        const result = await hydrateClassResources(classId)
+        if (!active) return
+        setLoading(false)
+        setResourceError(result.ok ? '' : result.error || 'Could not verify shared resources.')
+        setAccessRevoked(Boolean(result.forbidden || result.missing))
+        // Stale previously visible resources are not clickable when permission
+        // checking fails. A 403 must never expose previous cached downloads.
+        setVerifiedClassId(result.ok ? classId : '')
+      } finally { checking = false }
     }
     void refreshResources()
     const timer = window.setInterval(refreshResources, 45000)
@@ -58,7 +79,7 @@ function StudentClassResourcesPage() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshResources)
     }
-  }, [classId, item?.serverBacked])
+  }, [classId, item?.serverBacked, retryCount])
 
   useEffect(() => {
     function sync() {
@@ -73,7 +94,9 @@ function StudentClassResourcesPage() {
     }
   }, [])
 
-  const filtered = resources.filter((resource) => {
+  const verified = !item?.serverBacked || (verifiedClassId === classId && !loading && !resourceError)
+  const verifiedResources = verified ? resources : []
+  const filtered = verifiedResources.filter((resource) => {
     const term = query.trim().toLowerCase()
     return !term || [resource.name, resource.meta, resource.type]
       .filter(Boolean)
@@ -104,13 +127,20 @@ function StudentClassResourcesPage() {
           <p className="ui-label text-muted">Learning</p>
           <h1 className="mt-1 ui-page-title text-ink">Resources</h1>
           <p className="mt-1 ui-body text-muted">
-            Open what your teacher shared and keep approved files available offline.
+            Only materials shared with this class appear here. Teacher-private and present-only files are not offered for download.
           </p>
         </div>
 
+        {item?.serverBacked && loading ? (
+          <p role="status" className="mt-4 ui-body-sm text-muted">Checking your current access to class materials…</p>
+        ) : null}
         {resourceError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
-            {resourceError}
+            <p>{accessRevoked
+              ? 'Your class materials are no longer accessible. Ask your teacher if your membership changed.'
+              : 'Could not verify current resource access. Previously saved links are hidden until access is confirmed.'}</p>
+            <button type="button" onClick={() => setRetryCount((count) => count + 1)}
+              className="focus-ring mt-2 font-semibold underline">Retry shared materials</button>
           </div>
         ) : null}
 
@@ -149,7 +179,11 @@ function StudentClassResourcesPage() {
             </div>
           </div>
 
-          {filtered.length ? (
+          {item?.serverBacked && !verified ? (
+            <div role="status" className="px-5 py-10 text-center ui-body-sm text-muted">
+              {accessRevoked ? 'Class material access was removed.' : loading ? 'Verifying shared materials…' : 'Shared materials unavailable. Retry above.'}
+            </div>
+          ) : filtered.length ? (
             <div className="divide-y divide-line">
               {filtered.map((resource) => {
                 const Icon = iconFor(resource)
@@ -188,19 +222,19 @@ function StudentClassResourcesPage() {
                     <span className="ml-[56px] sm:ml-0">
                       {downloadState.state === 'downloaded' ? (
                         <span className="inline-flex rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
-                          Offline ready
+                          Offline ready · last downloaded
                         </span>
                       ) : downloadState.state === 'update-available' ? (
                         <span className="inline-flex rounded-full bg-attention-soft px-2.5 py-1 ui-meta font-semibold text-attention-strong">
-                          Update available
+                          Update available · cached copy may be stale
                         </span>
                       ) : resource.access === 'downloadable' ? (
                         <span className="inline-flex items-center gap-1.5 ui-meta font-medium text-[#42516A]">
                           <Download size={13} strokeWidth={1.8} />
-                          Downloadable
+                          View and download
                         </span>
                       ) : (
-                        <span className="ui-meta text-muted">View in Kakshya</span>
+                        <span className="ui-meta text-muted">View in Kakshya · not downloadable</span>
                       )}
                     </span>
 
@@ -213,10 +247,10 @@ function StudentClassResourcesPage() {
             <div className="px-5 py-10 text-center">
               <FileText size={22} strokeWidth={1.8} className="mx-auto text-muted" />
               <p className="mt-2 ui-label text-ink">
-                {resources.length ? 'No resources match your search' : 'No shared resources yet'}
+                {verifiedResources.length ? 'No resources match your search' : 'No shared resources yet'}
               </p>
               <p className="mt-1 ui-meta text-muted">
-                {resources.length ? 'Try another search.' : 'Material your teacher shares will appear here.'}
+                {verifiedResources.length ? 'Try another search.' : 'Material your teacher shares will appear here.'}
               </p>
             </div>
           )}

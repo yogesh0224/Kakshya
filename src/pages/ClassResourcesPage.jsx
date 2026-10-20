@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Eye,
   FileImage,
@@ -6,6 +6,7 @@ import {
   Link2,
   Lock,
   Presentation,
+  Plus,
   Search,
   UsersRound,
 } from 'lucide-react'
@@ -13,8 +14,10 @@ import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { hydrateClassResources } from '../lib/classResourcesApi'
+import { deleteServerResource, hydrateClassResources, updateServerResourceVisibility } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
+import ClassMaterialComposer from '../components/ClassMaterialComposer'
+import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 
 const filters = [
   ['all', 'All'],
@@ -114,7 +117,7 @@ function VisibilityBadge({ item }) {
   )
 }
 
-function ResourceRow({ item, classId }) {
+function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = false, onVisibility, onRemove }) {
   return (
     <div className="app-row-interactive grid gap-3 border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1.3fr)_minmax(180px,.75fr)_140px_auto] sm:items-center">
       <div className="flex min-w-0 items-center gap-3">
@@ -134,13 +137,31 @@ function ResourceRow({ item, classId }) {
         <VisibilityBadge item={item} />
       </div>
 
-      <Link
-        to={'/classes/' + classId + '/start'}
-        className="ui-control ui-control-sm ui-button focus-ring ml-[56px] bg-white text-brand hover:bg-brand-soft sm:ml-0"
-      >
-        <Presentation size={14.5} strokeWidth={1.8} />
-        Use in class
-      </Link>
+      <div className="ml-[56px] flex flex-wrap gap-2 sm:ml-0">
+        {canEdit ? (
+          <>
+            <label className="sr-only" htmlFor={'visibility-' + item.id}>Student visibility for {item.name}</label>
+            <select id={'visibility-' + item.id} aria-label={'Student visibility for ' + item.name}
+              value={item.visibility || 'teacher-private'} disabled={busy}
+              onChange={(event) => onVisibility(item, event.target.value)}
+              className="ui-control ui-control-sm focus-ring max-w-full border-line bg-white text-ink">
+              {resourceVisibilityOptions.map((option) =>
+                <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+            <button type="button" disabled={busy} onClick={() => onRemove(item)}
+              className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-danger">
+              {busy ? 'Saving…' : 'Remove'}
+            </button>
+          </>
+        ) : null}
+        {canTeach ? (
+          <Link to={'/classes/' + classId + '/start'}
+            className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft">
+            <Presentation size={14.5} strokeWidth={1.8} />
+            Use in class
+          </Link>
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -148,6 +169,13 @@ function ResourceRow({ item, classId }) {
 function ClassResourcesPage() {
   const { classId } = useParams()
   const [resourceError, setResourceError] = useState('')
+  const [resourceLoading, setResourceLoading] = useState(false)
+  const [verifiedClassId, setVerifiedClassId] = useState('')
+  const [resourceRetry, setResourceRetry] = useState(0)
+  const [composerOpen, setComposerOpen] = useState(false)
+  const [busyResourceId, setBusyResourceId] = useState('')
+  const busyRef = useRef(false)
+  const [notice, setNotice] = useState('')
   const [, setResourceRevision] = useState(0)
   const item = resolveClassWorkspace(classId)
 
@@ -158,8 +186,14 @@ function ClassResourcesPage() {
     })
 
     if (item.serverBacked) {
+      setResourceLoading(true)
+      setResourceError('')
+      setVerifiedClassId('')
       hydrateClassResources(classId).then((result) => {
-        if (active) setResourceError(result.ok ? '' : result.error)
+        if (!active) return
+        setResourceLoading(false)
+        setResourceError(result.ok ? '' : result.error || 'Could not load class resources.')
+        if (result.ok) setVerifiedClassId(classId)
       })
     }
 
@@ -167,8 +201,9 @@ function ClassResourcesPage() {
       active = false
       unsubscribe()
     }
-  }, [classId, item.serverBacked])
-  const resources = item.resources?.length
+  }, [classId, item.serverBacked, resourceRetry])
+  const resources = (item.serverBacked && (resourceLoading || resourceError || verifiedClassId !== classId))
+    ? [] : item.resources?.length
     ? item.resources.map((source) => {
         const preset = fallbackResources.find((resource) => resource.id === source.id)
         return preset
@@ -184,6 +219,32 @@ function ClassResourcesPage() {
     : item.id === 'dbms-tuition'
       ? fallbackResources
       : []
+
+  async function updateVisibility(resource, visibility) {
+    if (busyRef.current || visibility === resource.visibility) return
+    if (!window.confirm('Change ' + resource.name + ' for ' + item.name + '? ' + visibilityHint(visibility))) return
+    busyRef.current = true
+    setBusyResourceId(resource.id)
+    setResourceError('')
+    try {
+      const result = await updateServerResourceVisibility(item.id, resource.id, visibility)
+      if (!result.ok) setResourceError(result.error || 'Could not update visibility.')
+      else setNotice(resource.name + ' visibility updated to ' +
+        (resourceVisibilityOptions.find((opt) => opt.value === visibility)?.label || visibility) + '.')
+    } finally { busyRef.current = false; setBusyResourceId('') }
+  }
+
+  async function removeResource(resource) {
+    if (busyRef.current || !window.confirm('Remove ' + resource.name + ' from this class? The Library file will remain.')) return
+    busyRef.current = true
+    setBusyResourceId(resource.id)
+    setResourceError('')
+    try {
+      const result = await deleteServerResource(item.id, resource.id)
+      if (!result.ok) setResourceError(result.error || 'Could not remove this resource.')
+      else setNotice(resource.name + ' removed from this class.')
+    } finally { busyRef.current = false; setBusyResourceId('') }
+  }
 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -221,20 +282,43 @@ function ClassResourcesPage() {
             </p>
           </div>
 
-          <Link
-            to="/library"
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            <FileText size={15.5} strokeWidth={1.8} />
-            Open My Library
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {item.serverBacked && item.operationalStatus === 'active' ? (
+              <button type="button" onClick={() => setComposerOpen((value) => !value)}
+                aria-expanded={composerOpen} aria-controls="class-resource-composer"
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white">
+                <Plus size={16} /> Add class material
+              </button>
+            ) : null}
+            <Link to="/library"
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand">
+              <FileText size={15.5} /> My Library
+            </Link>
+          </div>
         </div>
 
+        {composerOpen ? (
+          <div id="class-resource-composer">
+            <ClassMaterialComposer classItem={item} onClose={() => setComposerOpen(false)}
+              onAdded={(resource) => {
+                setComposerOpen(false)
+                setNotice(resource.name + ' added to this class.')
+              }} />
+          </div>
+        ) : null}
+        {notice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{notice}</p> : null}
         {resourceError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
             {resourceError}
+            <button type="button" className="focus-ring ml-2 font-semibold underline"
+              onClick={() => setResourceRetry((count) => count + 1)}>Retry resources</button>
           </div>
         ) : null}
+        {item.serverBacked && resourceLoading ? <p role="status" className="mt-3 ui-body-sm text-muted">Loading class materials…</p> : null}
+        {item.serverBacked && item.operationalStatus !== 'active' ?
+          <p role="status" className="mt-3 ui-body-sm text-attention-strong">
+            This class is {item.operationalStatus}. Materials cannot be changed right now.
+          </p> : null}
 
         <div className="mt-4 flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-full bg-success-soft px-3 py-1.5 ui-meta font-semibold text-success-strong">
@@ -295,10 +379,18 @@ function ClassResourcesPage() {
             </div>
           </div>
 
-          {filtered.length ? (
+          {item.serverBacked && (resourceLoading || resourceError || verifiedClassId !== classId) ? (
+            <div role="status" className="px-5 py-10 ui-body-sm text-muted">
+              {resourceError ? 'Class materials could not be verified.' : 'Checking the class materials…'}
+            </div>
+          ) : filtered.length ? (
             <div>
               {filtered.map((resource) => (
-                <ResourceRow key={resource.id} item={resource} classId={item.id} />
+                <ResourceRow key={resource.id} item={resource} classId={item.id}
+                  canEdit={item.serverBacked && item.operationalStatus === 'active'}
+                  canTeach={!item.operationalStatus || item.operationalStatus === 'active'}
+                  busy={busyResourceId === resource.id || Boolean(busyResourceId)}
+                  onVisibility={updateVisibility} onRemove={removeResource} />
               ))}
             </div>
           ) : (

@@ -64,6 +64,7 @@ function StudentResourcePage() {
   const requestedClass = requestedMemory ? getStudentClass(requestedMemory.classId) : null
   const memoryResource = resourceFromMemory(resourceId, requestedMemory, requestedClass)
   const resource = cleanResource || memoryResource
+  const verifyCleanFile = serverResourceId && !memoryResource
 
   const canUseClassMemory = Boolean(
     resource?.classId && canStudentAccessClass(authSession?.userId, resource.classId),
@@ -106,9 +107,13 @@ function StudentResourcePage() {
       : { state: 'not-downloaded' },
   )
   const [message, setMessage] = useState('')
+  const [resourceRetry, setResourceRetry] = useState(0)
   const [resourceLookup, setResourceLookup] = useState(() => ({
     resourceId,
-    loading: serverResourceId && !cleanResource,
+    loading: verifyCleanFile,
+    verified: false,
+    forbidden: false,
+    notFound: false,
     error: '',
   }))
 
@@ -134,26 +139,29 @@ function StudentResourcePage() {
   }, [])
 
   useEffect(() => {
-    if (cleanResource || !serverResourceId) {
-      setResourceLookup({ resourceId, loading: false, error: '' })
+    if (!verifyCleanFile) {
+      setResourceLookup({ resourceId, loading: false, verified: false, error: '' })
       return undefined
     }
 
     let active = true
-    setResourceLookup({ resourceId, loading: true, error: '' })
+    // A cached result is not proof that an enrolled student still has
+    // permission. The Django resource-detail endpoint checks membership and
+    // current visibility on every fresh page visit.
+    setResourceLookup({ resourceId, loading: true, verified: false, error: '' })
     fetchServerResource(resourceId).then((result) => {
       if (!active) return
       setResourceLookup({
         resourceId,
         loading: false,
-        error: result.ok ? '' : result.error,
+        verified: Boolean(result.ok),
+        forbidden: Boolean(result.forbidden),
+        notFound: Boolean(result.notFound),
+        error: result.ok ? '' : result.error || 'Cannot verify access to this resource.',
       })
     })
-
-    return () => {
-      active = false
-    }
-  }, [resourceId, serverResourceId, Boolean(cleanResource)])
+    return () => { active = false }
+  }, [resourceId, verifyCleanFile, resourceRetry])
 
   useEffect(() => {
     if (!canUseClassMemory || !resource?.classId) return undefined
@@ -180,14 +188,17 @@ function StudentResourcePage() {
     ))
   }, [requestedSessionId, requestedPage, requestedBoard, requestedMoment, requestedVersion?.session.id, resourceId])
 
-  if (!resource) {
-    const loading = resourceLookup.resourceId === resourceId && resourceLookup.loading
+  if (!resource || (verifyCleanFile && (resourceLookup.resourceId !== resourceId || !resourceLookup.verified))) {
+    const currentLookup = resourceLookup.resourceId === resourceId ? resourceLookup : null
+    const loading = verifyCleanFile && (!currentLookup || currentLookup.loading)
+    const forbidden = currentLookup?.forbidden
+    const missing = currentLookup?.notFound
     return (
       <WorkspaceShell>
         <main className="ui-container-reading ui-page text-center">
           <FileText size={24} strokeWidth={1.7} className={'mx-auto ' + (loading ? 'text-brand animate-pulse' : 'text-muted')} />
           <h1 className="mt-2 ui-section-title text-ink">
-            {loading ? 'Loading resource…' : 'Resource not found'}
+            {loading ? 'Verifying resource access…' : forbidden ? 'Resource access denied' : missing ? 'Resource not found' : currentLookup?.error ? 'Could not verify resource' : 'Resource not found'}
           </h1>
           {loading ? (
             <div className="mx-auto mt-5 max-w-sm space-y-2.5">
@@ -195,8 +206,18 @@ function StudentResourcePage() {
               <Skeleton className="mx-auto h-3 w-4/5 rounded-[5px]" />
             </div>
           ) : null}
-          {!loading && resourceLookup.error ? (
-            <p className="mx-auto mt-2 max-w-[420px] ui-body-sm text-danger">{resourceLookup.error}</p>
+          {!loading && currentLookup?.error ? (
+            <p role="alert" className="mx-auto mt-2 max-w-[420px] ui-body-sm text-danger">
+              {forbidden ? 'You can no longer open this material. Ask your teacher about access.'
+                : missing ? 'This material was removed or the link is outdated.'
+                  : currentLookup.error}
+            </p>
+          ) : null}
+          {!loading && verifyCleanFile ? (
+            <button type="button" onClick={() => setResourceRetry((count) => count + 1)}
+              className="ui-control ui-control-md ui-button focus-ring mt-3 border-brand bg-white text-brand">
+              Retry verifying resource
+            </button>
           ) : null}
           {!loading ? (
             <Link to="/student/classes" className="focus-ring mt-3 inline-flex rounded-[7px] ui-label text-brand hover:underline">

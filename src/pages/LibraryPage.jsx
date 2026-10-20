@@ -22,6 +22,8 @@ import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource } from '../lib/classResourcesApi'
 import { fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
+import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
 const filters = [
   ['all', 'All'],
@@ -70,7 +72,13 @@ function TypeBadge({ item }) {
 }
 
 function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '' }) {
-  const available = teachingClasses.filter((classItem) => !item.classes.includes(classItem.title))
+  const [visibility, setVisibility] = useState('teacher-private')
+  // Class IDs, not display names, identify Django destinations. Two
+  // different classes may legitimately have the same title.
+  const available = teachingClasses.filter((classItem) =>
+    Array.isArray(item.classIds)
+      ? !item.classIds.map(String).includes(String(classItem.id))
+      : !(item.classes || []).includes(classItem.title))
 
   return (
     <div className="app-panel-enter mt-3 rounded-row border border-brand/20 bg-brand-soft/35 p-3">
@@ -78,7 +86,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
         <div>
           <p className="ui-label text-ink">Share to a teaching class</p>
           <p className="mt-0.5 ui-meta text-muted">
-            The resource stays in My Library and can be reused elsewhere.
+            Select who can access this file before attaching it to a specific class.
           </p>
         </div>
         <button
@@ -91,17 +99,26 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
         </button>
       </div>
 
+      <label className="mt-3 block">
+        <span className="ui-field-label">Student visibility after sharing</span>
+        <select value={visibility} onChange={(event) => setVisibility(event.target.value)}
+          className="ui-control ui-control-md focus-ring w-full">
+          {resourceVisibilityOptions.map((option) =>
+            <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <span role="status" className="ui-field-help">{visibilityHint(visibility)}</span>
+      </label>
       {available.length ? (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {available.map((classItem) => (
             <button
               key={classItem.id}
               type="button"
-              onClick={() => onShare(classItem)}
+              onClick={() => onShare(classItem, visibility)}
               disabled={Boolean(sharingClassId)}
               className="focus-ring flex min-h-[44px] items-center justify-between rounded-control border border-line bg-white px-3 text-left ui-label text-[#42516A] hover:border-brand/25 hover:bg-brand-soft disabled:cursor-wait disabled:opacity-50"
             >
-              <span className="truncate">{classItem.title}</span>
+              <span className="truncate">{classItem.title} · {sharingClassId === classItem.id ? 'Sharing…' : 'Attach'}</span>
               <Plus size={14} strokeWidth={2} className="shrink-0 text-brand" />
             </button>
           ))}
@@ -198,6 +215,19 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-link-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+          if (event.key !== 'Tab') return
+          const controls = [...event.currentTarget.querySelectorAll('input:not([disabled]), button:not([disabled])')]
+          if (!controls.length) return
+          if (event.shiftKey && document.activeElement === controls[0]) {
+            event.preventDefault()
+            controls[controls.length - 1].focus()
+          } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+            event.preventDefault()
+            controls[0].focus()
+          }
+        }}
         className="live-sheet-enter w-full max-w-[460px] rounded-panel border border-line bg-surface p-5 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
       >
         <p className="ui-label text-muted">Library resource</p>
@@ -253,6 +283,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
 
 function LibraryPage() {
   const fileInputRef = useRef(null)
+  const linkButtonRef = useRef(null)
   const session = getAuthSession()
   const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
@@ -265,6 +296,10 @@ function LibraryPage() {
   const [libraryError, setLibraryError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [sharingKey, setSharingKey] = useState('')
+  const [uploadProgress, setUploadProgress] = useState('')
+  const [shareNotice, setShareNotice] = useState('')
+  const uploadLock = useRef(false)
+  const shareLock = useRef(false)
 
   useEffect(() => {
     if (session?.authSource !== 'django') return undefined
@@ -321,52 +356,69 @@ function LibraryPage() {
   }, [resources, query, filter])
 
   async function handleUpload(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const selected = [...(event.target.files || [])]
+    if (!selected.length || uploadLock.current) return
+    event.target.value = ''
 
     if (session?.authSource === 'django') {
-      setLibraryError('')
+      uploadLock.current = true
       setUploading(true)
-      const result = await uploadLibraryAsset(file)
-      setUploading(false)
-      event.target.value = ''
-
-      if (!result.ok) {
-        setLibraryError(result.error || 'Could not upload this resource.')
-        return
+      setLibraryError('')
+      setUploadProgress('')
+      const errors = []
+      const additions = []
+      const knownNames = resources.filter((item) => item.serverAsset).map((item) => item.name)
+      try {
+        for (const [index, file] of selected.entries()) {
+          setUploadProgress('Uploading ' + (index + 1) + ' of ' + selected.length + ': ' + file.name)
+          const validation = validateLibraryUpload(file, knownNames)
+          if (validation) { errors.push(file.name + ': ' + validation); continue }
+          const result = await uploadLibraryAsset(file)
+          if (!result.ok || !result.asset) {
+            errors.push(file.name + ': ' + (result.error || 'Upload failed.'))
+            continue
+          }
+          additions.push(result.asset)
+          knownNames.push(result.asset.name)
+        }
+        if (additions.length) {
+          setResources((current) => [
+            ...additions,
+            ...current.filter((item) => !additions.some((asset) => asset.id === item.id)),
+          ])
+          setShareId(additions[additions.length - 1].id)
+          setFilter('all')
+        }
+        setShareNotice(additions.length
+          ? additions.length + ' file(s) saved in My Library. Select a class and its visibility to share.'
+          : '')
+        if (errors.length) setLibraryError(errors.join(' | '))
+      } finally {
+        uploadLock.current = false
+        setUploading(false)
+        setUploadProgress('')
       }
-
-      setResources((current) => [
-        result.asset,
-        ...current.filter((item) => item.id !== result.asset.id),
-      ])
-      setShareId(result.asset.id)
-      setFilter('all')
       return
     }
 
+    // Local demo mode persists only Library metadata, never claims a server upload.
+    const file = selected[0]
+    const validation = validateLibraryUpload(file, resources.map((item) => item.name))
+    if (validation) { setLibraryError(validation); return }
+    setLibraryError('')
     const extension = file.name.split('.').pop()?.toLowerCase()
-    const type = ['ppt', 'pptx'].includes(extension)
+    const type = extension === 'pptx'
       ? 'slides'
       : ['png', 'jpg', 'jpeg', 'webp'].includes(extension)
-        ? 'image'
-        : 'pdf'
-
-    const typeLabel = type === 'slides' ? 'PPTX' : type === 'image' ? 'Image' : 'PDF'
+        ? 'image' : 'pdf'
     const uploaded = {
       id: 'local-' + Date.now(),
-      name: file.name,
-      type,
-      typeLabel,
+      name: file.name, type,
+      typeLabel: type === 'slides' ? 'PPTX' : type === 'image' ? 'Image' : 'PDF',
       size: file.size ? Math.max(file.size / 1024 / 1024, 0.1).toFixed(1) + ' MB' : 'Local file',
-      subject: 'Unassigned',
-      lastUsed: 'Not used yet',
-      usedInLive: false,
-      classes: [],
-      added: 'Today',
-      detail: 'New upload',
+      subject: 'Unassigned', lastUsed: 'Not used yet', usedInLive: false,
+      classes: [], added: 'Today', detail: 'Demo-only file metadata',
     }
-
     setResources((current) => {
       const next = [uploaded, ...current]
       saveLibraryResources(next, session?.userId)
@@ -374,13 +426,17 @@ function LibraryPage() {
     })
     setShareId(uploaded.id)
     setFilter('all')
-    event.target.value = ''
+    setShareNotice('Demo-only file entry saved. The actual bytes were not uploaded.')
   }
 
   function handleAddLink() {
     const name = linkTitle.trim()
     const url = linkUrl.trim()
-    if (!name || !url) return
+    if (!name || !/^https?:\/\/\S+$/i.test(url)) {
+      setLibraryError('Enter a title and a valid https:// or http:// link.')
+      return
+    }
+    setLibraryError('')
 
     const linked = {
       id: 'link-' + Date.now(),
@@ -406,41 +462,44 @@ function LibraryPage() {
     setLinkTitle('')
     setLinkUrl('')
     setLinkOpen(false)
+    linkButtonRef.current?.focus()
   }
 
-  async function shareResourceToClass(resourceId, classItem) {
+  async function shareResourceToClass(resourceId, classItem, visibility) {
     const resource = resources.find((item) => item.id === resourceId)
-    if (!resource || !classItem?.id) return
-
+    if (!resource || !classItem?.id || shareLock.current) return
+    if (!window.confirm('Attach ' + resource.name + ' to ' + classItem.title + '? ' + visibilityHint(visibility))) return
+    shareLock.current = true
     setShareError('')
+    setShareNotice('')
     const key = resourceId + ':' + classItem.id
     setSharingKey(key)
-
-    const result = classItem.serverBacked
-      ? await createClassResource(classItem.id, resource, 'class-visible')
-      : shareResourceWithClass(classItem.id, resource, 'class-visible')
-
-    setSharingKey('')
-    if (!result.ok) {
-      setShareError(result.error || 'Could not share this resource.')
-      return
-    }
-
-    setResources((current) => {
-      const next = current.map((item) =>
-        item.id === resourceId && !item.classes.includes(classItem.title)
-          ? { ...item, classes: [...item.classes, classItem.title] }
-          : item,
-      )
-      if (!resource.serverAsset) {
-        saveLibraryResources(
-          next.filter((item) => !item.serverAsset),
-          session?.userId,
-        )
+    try {
+      const result = classItem.serverBacked
+        ? await createClassResource(classItem.id, resource, visibility)
+        : shareResourceWithClass(classItem.id, resource, visibility)
+      if (!result.ok) {
+        setShareError(result.error || 'Could not share this resource.')
+        return
       }
-      return next
-    })
-    setShareId('')
+      setResources((current) => {
+        const next = current.map((item) =>
+          item.id === resourceId
+            ? { ...item,
+                classes: [...new Set([...(item.classes || []), classItem.title])],
+                classIds: [...new Set([...(item.classIds || []), String(classItem.id)])] }
+            : item)
+        if (!resource.serverAsset) {
+          saveLibraryResources(next.filter((item) => !item.serverAsset), session?.userId)
+        }
+        return next
+      })
+      setShareNotice(resource.name + ' attached to ' + classItem.title + '. ' + visibilityHint(visibility))
+      setShareId('')
+    } finally {
+      shareLock.current = false
+      setSharingKey('')
+    }
   }
 
   return (
@@ -457,6 +516,7 @@ function LibraryPage() {
 
           <div className="flex flex-wrap gap-2">
             <button
+              ref={linkButtonRef}
               type="button"
               onClick={() => setLinkOpen(true)}
               className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
@@ -471,18 +531,21 @@ function LibraryPage() {
               className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-55"
             >
               <Plus size={16} strokeWidth={2} />
-              {uploading ? 'Uploading…' : 'Upload resource'}
+              {uploading ? 'Uploading…' : 'Upload files'}
             </button>
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.ppt,.pptx,.png,.jpg,.jpeg,.webp"
+              accept=".pdf,.pptx,.png,.jpg,.jpeg,.webp"
+              multiple
               onChange={handleUpload}
               className="hidden"
             />
           </div>
         </div>
 
+        {uploadProgress ? <p role="status" className="mt-3 ui-body-sm text-muted">{uploadProgress}</p> : null}
+        {shareNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{shareNotice}</p> : null}
         {shareError || libraryError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
             {shareError || libraryError}
@@ -551,7 +614,7 @@ function LibraryPage() {
                   shareOpen={shareId === item.id}
                   teachingClasses={teachingClasses}
                   onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
-                  onShare={(classItem) => shareResourceToClass(item.id, classItem)}
+                  onShare={(classItem, visibility) => shareResourceToClass(item.id, classItem, visibility)}
                   sharingClassId={sharingKey.startsWith(item.id + ':') ? sharingKey.slice(item.id.length + 1) : ''}
                 />
               ))}
@@ -594,6 +657,7 @@ function LibraryPage() {
           setLinkOpen(false)
           setLinkTitle('')
           setLinkUrl('')
+          linkButtonRef.current?.focus()
         }}
         onAdd={handleAddLink}
       />
