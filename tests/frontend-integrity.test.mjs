@@ -3381,13 +3381,14 @@ test('classroom poll intervals pause hidden tabs and stop duplicate class and st
 })
 
 test('not-found links recover by active role without assuming class membership', async () => {
-  const { describeMissingRoute } = await import('../src/pages/NotFoundPage.jsx')
+  const { describeMissingRoute } = await import('../src/lib/missingRouteRecovery.js')
   assert.equal(describeMissingRoute('/student/classes/missing/unknown', true).backTo, '/student/classes')
   assert.equal(describeMissingRoute('/classes/missing/start/unknown', true).backTo, '/classes?view=teaching')
   assert.equal(describeMissingRoute('/bad-link', true).backTo, '/classes')
   assert.equal(describeMissingRoute('/student/classes/missing', false).backTo, '/auth/login')
   const page = readFileSync(new URL('../src/pages/NotFoundPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /role="alert"/)
-  assert.match(page, /A missing page does not grant class access/)
+  const helper = readFileSync(new URL('../src/lib/missingRouteRecovery.js', import.meta.url), 'utf8')
+  assert.match(helper, /A missing page does not grant class access/)
   assert.match(page, /pathname=\{location\.pathname\}/)
 })
