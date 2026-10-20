@@ -9,6 +9,8 @@ import {
 } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentClass } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
@@ -104,6 +106,7 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
 }
 
 function UnifiedClassesPage() {
+  const directory = useClassroomDirectory()
   const session = getAuthSession()
   const [params, setParams] = useSearchParams()
   const [query, setQuery] = useState('')
@@ -136,7 +139,7 @@ function UnifiedClassesPage() {
       }))
 
     return [...teaching, ...learning]
-  }, [session?.userId, teachingEnabled])
+  }, [session?.userId, teachingEnabled, directory.revision])
 
   const counts = {
     all: rows.length,
@@ -165,6 +168,7 @@ function UnifiedClassesPage() {
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-standard ui-page">
+        <ClassroomLoadNotice directory={directory} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="ui-label text-muted">Workspace</p>
