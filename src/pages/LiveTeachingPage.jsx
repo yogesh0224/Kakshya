@@ -71,6 +71,8 @@ import {
   saveTeachingRecoveryCopy,
 } from '../lib/teachingConflictRecovery'
 import { TeachingConflictRecoveryPanel } from '../components/TeachingConflictRecoveryPanel'
+import EndTeachingSessionDialog from '../components/EndTeachingSessionDialog'
+import TeachingSaveIndicator from '../components/TeachingSaveIndicator'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
@@ -370,37 +372,7 @@ function LiveTopBar({
           </span>
         ) : null}
 
-        <span
-          role="status"
-          title={
-            memorySaveState === 'error'
-              ? 'Kakshya could not save the current teaching progress.'
-              : memorySaveState === 'saving'
-                ? 'Saving the current teaching progress.'
-                : 'Current teaching progress is saved.'
-          }
-          className={
-            'hidden min-w-[116px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-medium md:inline-flex ' +
-            (memorySaveState === 'error'
-              ? 'border border-danger/20 bg-danger-soft text-danger'
-              : memorySaveState === 'saving'
-                ? 'bg-[#F2F4F7] text-[#475467]'
-                : 'bg-success-soft text-success-strong')
-          }
-        >
-          {memorySaveState === 'error' ? (
-            <CircleAlert size={13} strokeWidth={1.9} aria-hidden="true" />
-          ) : memorySaveState === 'saving' ? (
-            <Loader2 size={13} strokeWidth={1.9} className="" aria-hidden="true" />
-          ) : (
-            <CheckCircle2 size={13} strokeWidth={1.9} aria-hidden="true" />
-          )}
-          {memorySaveState === 'error'
-            ? 'Memory save issue'
-            : memorySaveState === 'saving'
-              ? 'Saving…'
-              : 'Saved'}
-        </span>
+        <TeachingSaveIndicator state={memorySaveState} />
 
         {!classroom ? (
           <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
@@ -1419,50 +1391,6 @@ function ControlDock({
   )
 }
 
-function EndClassModal({ open, elapsed, resourcesUsed, participantCount, error, onCancel, onEnd }) {
-  if (!open) return null
-
-  return (
-    <div className="live-overlay-enter fixed inset-0 z-[80] grid place-items-center bg-black/60 px-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="end-class-title" className="live-sheet-enter w-full max-w-[430px] rounded-[14px] border border-line bg-white p-4 shadow-[0_24px_70px_rgba(0,0,0,0.3)]">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-danger">End teaching session</p>
-        <h2 id="end-class-title" className="mt-1 text-[20px] font-semibold tracking-[-0.02em] text-ink">Finish this teaching session?</h2>
-        <p className="mt-1 text-[12px] leading-4 text-muted">Kakshya saves the Class Memory before closing this teaching session.</p>
-
-        {error ? (
-          <p role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] font-medium text-danger">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
-            <p className="text-[13px] font-semibold text-ink tabular-nums">{formatDuration(elapsed)}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Duration</p>
-          </div>
-          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
-            <p className="text-[13px] font-semibold text-ink">{participantCount}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Following</p>
-          </div>
-          <div className="rounded-control bg-subtle px-3 py-2.5 text-center">
-            <p className="text-[13px] font-semibold text-ink">{resourcesUsed}</p>
-            <p className="mt-0.5 text-[12px] text-muted">Resources</p>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-[1fr_130px] gap-2">
-          <button type="button" onClick={onEnd} className="focus-ring h-10 rounded-control bg-danger text-[12px] font-semibold text-white hover:bg-danger-strong">
-            End & review
-          </button>
-          <button type="button" onClick={onCancel} className="focus-ring h-10 rounded-control border border-line text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-            Keep teaching
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 function LiveTeachingPage() {
   const { classId } = useParams()
   const navigate = useNavigate()
@@ -1595,6 +1523,7 @@ function LiveTeachingPage() {
   const [railTab, setRailTab] = useState('participants')
   const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
   const [endOpen, setEndOpen] = useState(false)
+  const [endSaving, setEndSaving] = useState(false)
   const localStreamRef = useRef(null)
   const teacherVideoRef = useRef(null)
   const [, setMediaError] = useState('')
@@ -3024,6 +2953,7 @@ function LiveTeachingPage() {
     }
     if (endingRef.current) return
     endingRef.current = true
+    setEndSaving(true)
     setEndError('')
 
     const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
@@ -3117,6 +3047,7 @@ function LiveTeachingPage() {
           'Keep this tab open and return to the active teaching tab.',
         )
         endingRef.current = false
+        setEndSaving(false)
         return
       }
       if (annotationRevisionGuard.isConflicted()) {
@@ -3126,6 +3057,7 @@ function LiveTeachingPage() {
           'Your local marks have been retained; do not end the class from this tab.',
         )
         endingRef.current = false
+        setEndSaving(false)
         return
       }
 
@@ -3154,6 +3086,7 @@ function LiveTeachingPage() {
           'Kakshya could not finish saving the teaching sequence. Keep the class open and try again.',
         )
         endingRef.current = false
+        setEndSaving(false)
         return
       }
 
@@ -3192,6 +3125,7 @@ function LiveTeachingPage() {
           'Kakshya could not finish saving the annotations. Keep the class open and try again.',
         )
         endingRef.current = false
+        setEndSaving(false)
         return
       }
 
@@ -3220,6 +3154,7 @@ function LiveTeachingPage() {
         setMemorySaveState('error')
         setEndError((finalStage.error ? finalStage.error + ' ' : '') + 'Kakshya could not save the final teaching position. Keep the class open and try again.')
         endingRef.current = false
+        setEndSaving(false)
         return
       }
 
@@ -3230,6 +3165,7 @@ function LiveTeachingPage() {
         setMemorySaveState('error')
         setEndError(ended.error || 'Kakshya could not commit this Class Memory. Keep the class open and try again.')
         endingRef.current = false
+        setEndSaving(false)
         return
       }
 
@@ -3263,6 +3199,7 @@ function LiveTeachingPage() {
     if (!savedSession) {
       setEndError('Kakshya could not save this class memory. Keep the class open and try again.')
       endingRef.current = false
+        setEndSaving(false)
       return
     }
 
@@ -3374,15 +3311,7 @@ function LiveTeachingPage() {
                 className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
                 <Keyboard size={16} aria-hidden="true" />
               </button>
-              <span
-                role={memorySaveState === 'error' ? 'alert' : 'status'}
-                className={'inline-flex min-w-[64px] items-center justify-center gap-1 text-[11px] font-semibold ' +
-                  (memorySaveState === 'error' ? 'text-danger' : 'text-muted')}
-              >
-                {memorySaveState === 'error' ? (
-                  <><CircleAlert size={14} aria-hidden="true" /> Save issue</>
-                ) : memorySaveState === 'saving' ? 'Saving…' : 'Saved'}
-              </span>
+              <TeachingSaveIndicator state={memorySaveState} compact />
               <button type="button" onClick={exitPresentationFocus}
                 aria-label="Exit presentation focus"
                 className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-ink hover:bg-subtle">
@@ -3718,13 +3647,15 @@ function LiveTeachingPage() {
 
       <ShortcutsHelpModal open={classroomTeaching && shortcutsOpen}
         onClose={() => setShortcutsOpen(false)} />
-      <EndClassModal
+      <EndTeachingSessionDialog
         open={endOpen}
-        elapsed={elapsed}
+        elapsedLabel={formatDuration(elapsed)}
+        saving={endSaving}
         resourcesUsed={usedIds.size}
         participantCount={participants.length}
         error={endError}
         onCancel={() => {
+          if (endSaving) return
           setEndError('')
           setEndOpen(false)
         }}

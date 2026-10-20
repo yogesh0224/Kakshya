@@ -109,12 +109,16 @@ function StartSummary({
   selectedCount,
   excludedCount,
   phase,
+  resourcesVerified,
+  blockedClass,
   onEnter,
 }) {
   const mode = getTeachingMode(teachingMode)
   const blockers = [
     !isTeachingModeAvailable(teachingMode) ? 'Online and Hybrid teaching are coming soon' : null,
     mode.requiresLiveConnection && !providerReady ? 'Connect the online classroom' : null,
+    blockedClass ? 'This class is paused or archived; teaching cannot start.' : null,
+    !resourcesVerified ? 'Confirm class materials before starting. Retry the fetch below.' : null,
   ].filter(Boolean)
   const micMutedWarning = mode.requiresMicrophone && !microphone ? 'Microphone is muted (you can unmute during session)' : null
   const canEnter = blockers.length === 0 && phase === 'preflight'
@@ -200,6 +204,11 @@ function LivePreflightPage() {
   const location = useLocation()
   const session = getAuthSession()
   const [, setResourceRevision] = useState(0)
+  const [resourcesLoading, setResourcesLoading] = useState(false)
+  const [resourcesError, setResourcesError] = useState('')
+  const [verifiedClassId, setVerifiedClassId] = useState('')
+  const [resourceRetry, setResourceRetry] = useState(0)
+  const startLock = useRef(false)
   const item = resolveClassWorkspace(classId)
 
   useEffect(() => {
@@ -209,14 +218,22 @@ function LivePreflightPage() {
     })
 
     if (item.serverBacked) {
-      hydrateClassResources(classId)
+      setResourcesLoading(true)
+      setResourcesError('')
+      setVerifiedClassId('')
+      hydrateClassResources(classId).then((result) => {
+        if (!active) return
+        setResourcesLoading(false)
+        setResourcesError(result.ok ? '' : result.error || 'Could not verify available class resources.')
+        setVerifiedClassId(result.ok ? classId : '')
+      })
     }
 
     return () => {
       active = false
       unsubscribe()
     }
-  }, [classId, item.serverBacked])
+  }, [classId, item.serverBacked, resourceRetry])
   const liveDefaults = useMemo(() => getPreferences('account').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const classSummary = useMemo(
@@ -392,6 +409,10 @@ function LivePreflightPage() {
   ).length
 
   const mode = getTeachingMode(teachingMode)
+  const resourcesVerified = !item.serverBacked ||
+    (verifiedClassId === classId && !resourcesLoading && !resourcesError)
+  const blockedClass = Boolean(item.operationalStatus &&
+    item.operationalStatus !== 'active')
   const continueFrom = latestSession
     ? latestSession.lastResourceName +
       (latestSession.lastPosition
@@ -422,7 +443,9 @@ function LivePreflightPage() {
   }
 
   async function enterClass() {
-    if (phase !== 'preflight') return
+    if (startLock.current || phase !== 'preflight') return
+    if (blockedClass) { setStartError('This class is paused or archived. Return to your class overview.'); return }
+    if (!resourcesVerified) { setStartError('Class materials are not verified yet. Retry loading resources.'); return }
     if (!isTeachingModeAvailable(teachingMode)) {
       setStartError('Online and Hybrid teaching are coming soon. Choose In classroom.')
       return
@@ -435,9 +458,11 @@ function LivePreflightPage() {
       streamRef.current = null
     }
 
+    startLock.current = true
     setStartError('')
     setPhase('joining')
 
+    try {
     let serverSession = null
     if (item.serverBacked) {
       const started = await startServerTeachingSession(item.id, teachingMode)
@@ -485,6 +510,12 @@ function LivePreflightPage() {
         serverBacked: Boolean(serverSession),
       },
     })
+    } catch {
+      setStartError('Teaching could not start. Check your connection and try again.')
+      setPhase('preflight')
+    } finally {
+      startLock.current = false
+    }
   }
 
   return (
@@ -526,6 +557,24 @@ function LivePreflightPage() {
           <p className="mt-3 text-[12px] font-medium text-[#526077]">Previously taught: {continueFrom}</p>
         ) : null}
 
+        {item.serverBacked && resourcesLoading ? (
+          <p role="status" className="mt-4 ui-body-sm text-muted">Checking authorized class materials…</p>
+        ) : null}
+        {resourcesError ? (
+          <div role="alert" className="mt-4 flex flex-wrap items-center gap-2 rounded-[10px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] text-danger">
+            <span>{resourcesError} Your previous material choices are not confirmed.</span>
+            <button type="button" onClick={() => setResourceRetry((value) => value + 1)}
+              className="focus-ring font-semibold underline">Retry class materials</button>
+            <Link to={'/classes/' + item.id + '/resources'} className="focus-ring font-semibold underline">
+              Manage materials
+            </Link>
+          </div>
+        ) : null}
+        {blockedClass ? (
+          <p role="alert" className="mt-4 ui-body-sm text-attention-strong">
+            This class is {item.operationalStatus}; teaching cannot start until it is active.
+          </p>
+        ) : null}
         {startError ? (
           <div role="alert" className="mt-4 rounded-[10px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] text-danger">
             {startError}
@@ -546,7 +595,11 @@ function LivePreflightPage() {
                 Manage materials
               </Link>
             </div>
-            {resources.length ? (
+            {item.serverBacked && !resourcesVerified ? (
+              <p role="status" className="px-5 py-8 text-[12px] text-muted">
+                {resourcesError ? 'Class materials unavailable. Retry or manage the class above.' : 'Checking materials against your class access…'}
+              </p>
+            ) : resources.length ? (
               <div className="max-h-[440px] overflow-y-auto px-5">
                 {resources.map((resource) => (
                   <ResourceRow
@@ -579,6 +632,8 @@ function LivePreflightPage() {
             selectedCount={selectedResources.length}
             excludedCount={selectedMemoryExcludedCount}
             phase={phase}
+            resourcesVerified={resourcesVerified}
+            blockedClass={blockedClass}
             onEnter={enterClass}
           />
         </div>
