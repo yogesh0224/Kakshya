@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Bell,
   ChevronDown,
-  ClipboardList,
-  Download,
+  FileText,
   Home,
   LogOut,
   Layers3,
@@ -21,8 +20,7 @@ import { getAuthSession, logout } from '../lib/localAuth'
 const navItems = [
   { labelKey: 'nav.home', icon: Home, to: '/app' },
   { labelKey: 'nav.classes', icon: Layers3, to: '/student/classes' },
-  { labelKey: 'nav.tasks', icon: ClipboardList, to: '/student/assignments' },
-  { labelKey: 'nav.downloads', icon: Download, to: '/student/downloads' },
+  { labelKey: 'nav.materials', icon: FileText, to: '/materials' },
 ]
 
 function DesktopRail({ student, t }) {

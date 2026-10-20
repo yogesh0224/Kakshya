@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
-  FileText,
   Layers3,
   Search,
   X,
@@ -9,8 +8,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { classesPage } from '../data/classesPage'
 import { libraryData } from '../data/libraryData'
-import { getStudentClasses } from '../data/studentExperience'
-import { getAssignments } from '../lib/localAssignments'
+import { getStudentClasses, getStudentVisibleResources } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getLibraryResources } from '../lib/localLibrary'
 
@@ -33,22 +31,13 @@ function buildTeacherItems() {
     icon: BookOpen,
   }))
 
-  const assignmentItems = getAssignments().map((item) => ({
-    id: 'assignment-' + item.id,
-    type: 'Assignment',
-    title: item.title,
-    detail: classesPage.classes.find((classItem) => classItem.id === item.classId)?.title || 'Class assignment',
-    target: '/classes/' + item.classId + '/assignments',
-    icon: FileText,
-  }))
-
-  return [...classItems, ...resourceItems, ...assignmentItems]
+  // Only link to supported classes and material destinations. The old
+  // local-only assignments screens are not mounted in the active app.
+  return [...classItems, ...resourceItems]
 }
 
 function buildStudentItems() {
   const classes = getStudentClasses()
-  const classIds = new Set(classes.map((item) => item.id))
-
   const classItems = classes.map((item) => ({
     id: 'student-class-' + item.id,
     type: 'Class',
@@ -59,8 +48,7 @@ function buildStudentItems() {
   }))
 
   const resourceItems = classes.flatMap((classItem) =>
-    classItem.resources
-      .filter((resource) => resource.access !== 'present-only')
+    getStudentVisibleResources(classItem.id)
       .map((resource) => ({
         id: 'student-resource-' + resource.id,
         type: 'Resource',
@@ -71,18 +59,7 @@ function buildStudentItems() {
       })),
   )
 
-  const assignmentItems = getAssignments()
-    .filter((item) => classIds.has(item.classId))
-    .map((item) => ({
-    id: 'student-assignment-' + item.id,
-    type: 'Task',
-    title: item.title,
-    detail: classes.find((classItem) => classItem.id === item.classId)?.title || 'Assignment',
-    target: '/student/assignments/' + item.id,
-    icon: FileText,
-  }))
-
-  return [...classItems, ...resourceItems, ...assignmentItems]
+  return [...classItems, ...resourceItems]
 }
 
 function GlobalSearchDialog({ open, role = 'teacher', onClose }) {
@@ -151,7 +128,7 @@ function GlobalSearchDialog({ open, role = 'teacher', onClose }) {
             ref={inputRef}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={role === 'student' ? 'Search classes, resources and tasks…' : 'Search classes, resources and assignments…'}
+            placeholder="Search classes and materials…"
             className="h-12 min-w-0 flex-1 bg-transparent text-[12px] text-ink outline-none placeholder:text-muted"
             aria-label="Search Kakshya"
           />
@@ -197,7 +174,7 @@ function GlobalSearchDialog({ open, role = 'teacher', onClose }) {
             <div className="px-4 py-10 text-center">
               <Search size={22} strokeWidth={1.7} className="mx-auto text-muted" aria-hidden="true" />
               <p className="mt-2 text-[10.5px] font-semibold text-ink">No results found</p>
-              <p className="mt-1 text-[9px] text-muted">Try a class name, resource title or assignment.</p>
+              <p className="mt-1 text-[9px] text-muted">Try a class name or shared material.</p>
             </div>
           )}
         </div>
