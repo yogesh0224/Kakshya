@@ -58,6 +58,7 @@ import { studentClassAccessState } from './lib/studentClassAccess'
 import StudentClassAccessMessage from './components/StudentClassAccessMessage'
 import { getStudentClass } from './data/studentExperience'
 import WorkspaceShell from './components/WorkspaceShell'
+import RouteStatusPanel from './components/RouteStatusPanel'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -145,28 +146,12 @@ function TeacherClassAccessMessage({ state, error = '', onRetry }) {
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-reading ui-page">
-        <section role={state === 'loading' ? 'status' : 'alert'}
-          aria-busy={state === 'loading'}
-          className="rounded-panel border border-line bg-surface p-6 text-center shadow-panel sm:p-8">
-          <h1 className="ui-section-title text-ink">{title}</h1>
-          <p className="mx-auto mt-2 max-w-[460px] ui-body-sm text-muted">{description}</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {(state === 'unavailable' || state === 'missing' || state === 'denied') ? (
-              <button type="button" onClick={onRetry}
-                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
-                Retry class access
-              </button>
-            ) : null}
-            <Link to="/classes"
-              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
-              Back to classes
-            </Link>
-            <Link to="/app"
-              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
-              Workspace
-            </Link>
-          </div>
-        </section>
+        <RouteStatusPanel
+          state={state} title={title} description={description}
+          onRetry={['unavailable', 'missing', 'denied'].includes(state) ? onRetry : undefined}
+          retryLabel="Retry class access"
+          backTo="/classes" backLabel="Back to classes"
+        />
       </main>
     </WorkspaceShell>
   )
