@@ -65,3 +65,35 @@ Keep PR draft until CI and teacher/student local acceptance pass.
 - Test this whole stack against `main` in CI; keep this PR dependent on
   #160 until the user validates and merges #160. Then retarget onto
   main and reconfirm tests before merging #162.
+
+## Student-material visibility regression follow-up (2026-10-20)
+
+The initial notification PR did not ensure the **student-facing material pages**
+fetched class resources from Django. In particular:
+
+- `StudentClassPage` showed a cached in-browser resource list and did not
+  hydrate its own class materials.
+- The combined `SharedMaterialsPage` neither loaded resources from the
+  server nor subscribed to updates. Its memoized material list stayed stale.
+- The dedicated `StudentClassResourcesPage` hydrated once, but did not
+  refresh when the teacher shared a new resource while the page remained open.
+
+The student overview, class resource list and combined Materials page now
+request the authorized Django class-resource endpoint and refresh on return to
+the tab and approximately every 45 seconds while visible. The screens report
+fetch errors rather than silently declaring there are no materials. Student
+material lookup also filters out teacher-private and presentation-only items.
+
+**Important:** All features here are implemented on a feature branch, not
+deployed until they reach the branch the local app runs. Running
+`git pull origin main` against an unmerged feature branch will not install
+these changes. Pull the PR branch for local QA or merge reviewed PRs in order.
+
+This PR is temporarily based on `main` to exercise complete stacked CI,
+including its prerequisite announcement changes from #160. Once #160 lands,
+recheck that the diff and migration ordering remain valid before #162 merges.
+
+Local acceptance now includes three checks in the student's *second browser*:
+after a teacher shares a real class-visible material, it appears in (1) the
+class overview, (2) the class resource list, (3) aggregate Materials, and (4)
+the real notification feed, with no private material exposure.
