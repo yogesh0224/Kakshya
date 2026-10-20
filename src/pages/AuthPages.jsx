@@ -11,6 +11,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import AuthShell from '../components/AuthShell'
 import {
   changeKakshyaPassword,
@@ -178,6 +179,9 @@ export function AccountLoginPage() {
       setError(result.error)
       return
     }
+    // Login/register already verified this identity. Load class memberships
+    // without holding the navigation spinner until every class query finishes.
+    void refreshClassroomDirectory()
     navigate(location.state?.from || '/app', { replace: true })
   }
 
@@ -261,6 +265,9 @@ export function AccountRegisterPage() {
       setError(result.error)
       return
     }
+    // Login/register already verified this identity. Load class memberships
+    // without holding the navigation spinner until every class query finishes.
+    void refreshClassroomDirectory()
     navigate(location.state?.from || '/app', { replace: true })
   }
 
