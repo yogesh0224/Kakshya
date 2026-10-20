@@ -4,6 +4,7 @@ function normalized(item) {
   if (!item || typeof item.text !== 'string' || !item.id) return null
   return {
     id: item.id,
+    classId: item.class_id,
     text: item.text,
     author: item.posted_by_name || 'Teacher',
     posted: item.created_at ? new Date(item.created_at).toLocaleString() : '',
