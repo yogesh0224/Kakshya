@@ -5,7 +5,6 @@ import { getAuthSession } from './localAuth'
 import { canStudentAccessClass, getTeachingClassIds } from './localMemberships'
 import { hasTeachingAccess } from './localTeachingAccess'
 
-const SERVER_EVENT = 'kakshya:real-notifications-changed'
 let serverState = { userId: '', status: 'idle', error: '', items: [] }
 let pending = null
 
