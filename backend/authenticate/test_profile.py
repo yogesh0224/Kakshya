@@ -27,7 +27,7 @@ class AccountProfileTests(APITestCase):
         self.assertEqual(response.data["institution"], "School A")
         self.assertFalse(response.data["is_staff"])
         reader = APIClient()
-        reader.force_authenticate(user=self.user)
+        reader.force_authenticate(user=User.objects.get(pk=self.user.pk))
         current = reader.get("/api/auth/me/")
         self.assertEqual(current.data["name"], "New Teacher")
         self.assertEqual(current.data["phone"], "+977-9800000000")
