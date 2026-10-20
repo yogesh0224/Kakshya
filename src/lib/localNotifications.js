@@ -1,8 +1,76 @@
+import { requestKakshya } from './authenticateApi'
 import { notificationSeed } from '../data/notificationData'
 import { getPreferences } from './localSettings'
 import { getAuthSession } from './localAuth'
 import { canStudentAccessClass, getTeachingClassIds } from './localMemberships'
 import { hasTeachingAccess } from './localTeachingAccess'
+
+const SERVER_EVENT = 'kakshya:real-notifications-changed'
+let serverState = { userId: '', status: 'idle', error: '', items: [] }
+let pending = null
+
+function publishServer(state) {
+  serverState = state
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENT_NAME))
+}
+
+export function getNotificationLoadState() {
+  const session = getAuthSession()
+  return session?.authSource === 'django' && session.userId === serverState.userId
+    ? { status: serverState.status, error: serverState.error }
+    : { status: 'idle', error: '' }
+}
+
+export async function hydrateAccountNotifications() {
+  const session = getAuthSession()
+  if (session?.authSource !== 'django' || !session.userId) return { ok: true }
+  const userId = session.userId
+  if (pending?.userId === userId) return pending.promise
+  const previous = serverState.userId === userId ? serverState.items : []
+  publishServer({ userId, status: 'loading', error: '', items: previous })
+  const promise = (async () => {
+    try {
+      const { response, payload } = await requestKakshya('/api/notifications/', { timeoutMs: 12000 })
+      if (!response.ok || !Array.isArray(payload?.notifications)) {
+        throw new Error(payload?.detail || 'Could not load classroom notifications.')
+      }
+      if (getAuthSession()?.userId === userId) {
+        publishServer({ userId, status: 'ready', error: '', items: payload.notifications })
+      }
+      return { ok: true }
+    } catch (error) {
+      const message = error?.message || 'Could not reach the notification service.'
+      if (getAuthSession()?.userId === userId) {
+        publishServer({ userId, status: 'error', error: message, items: previous })
+      }
+      return { ok: false, error: message }
+    } finally {
+      if (pending?.userId === userId) pending = null
+    }
+  })()
+  pending = { userId, promise }
+  return promise
+}
+
+async function acknowledgeRealNotifications(ids) {
+  if (!ids.length) return { ok: true }
+  const session = getAuthSession()
+  if (!session?.userId) return { ok: false, error: 'Sign in to manage notifications.' }
+  try {
+    const { response, payload } = await requestKakshya('/api/notifications/', {
+      method: 'PATCH', csrf: true, body: { ids },
+    })
+    if (!response.ok || !Array.isArray(payload?.notifications)) {
+      return { ok: false, error: payload?.detail || 'Read state could not be saved.' }
+    }
+    if (getAuthSession()?.userId === session.userId) {
+      publishServer({ userId: session.userId, status: 'ready', error: '', items: payload.notifications })
+    }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: 'Could not save your notification status. Try again.' }
+  }
+}
 
 const STORAGE_KEY = 'kakshya:notifications:v1'
 const EVENT_NAME = 'kakshya:notifications-changed'
@@ -44,6 +112,14 @@ export function getNotifications(role = 'account') {
   const scope = notificationScope(role)
   const state = readState()
   const session = getAuthSession()
+  if (role === 'account' && session?.authSource === 'django') {
+    if (!session.userId || serverState.userId !== session.userId) return []
+    const prefs = getPreferences('account').notifications
+    return serverState.items.filter((item) => matchesPreferences(item, prefs)).map((item) => ({
+      ...item,
+      time: item.time ? new Date(item.time).toLocaleString() : '',
+    }))
+  }
   const seen = new Set(state[scope] || [])
   const preferences = getPreferences(role === 'account' ? 'account' : role).notifications
 
@@ -97,6 +173,9 @@ export function getUnreadNotificationCount(role = 'account') {
 }
 
 export function markNotificationRead(role = 'account', notificationId) {
+  if (role === 'account' && getAuthSession()?.authSource === 'django') {
+    return acknowledgeRealNotifications([notificationId])
+  }
   const state = readState()
   const scope = notificationScope(role)
   const next = new Set(state[scope] || [])
@@ -105,6 +184,9 @@ export function markNotificationRead(role = 'account', notificationId) {
 }
 
 export function markAllNotificationsRead(role = 'account') {
+  if (role === 'account' && getAuthSession()?.authSource === 'django') {
+    return acknowledgeRealNotifications(getNotifications(role).filter((item) => item.unread).map((item) => item.id))
+  }
   const state = readState()
   const scope = notificationScope(role)
   const ids = getNotifications(role).map((item) => item.id)
