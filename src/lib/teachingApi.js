@@ -519,7 +519,8 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
   }
 }
 
-export async function hydrateClassMemories(classId) {
+export function hydrateClassMemories(classId) {
+  return coalesceClassroomRead('class-memories-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/memories/',
@@ -534,6 +535,7 @@ export async function hydrateClassMemories(classId) {
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
+  })
 }
 
 export async function fetchServerMemory(memoryId) {
