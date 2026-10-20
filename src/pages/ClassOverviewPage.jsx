@@ -22,6 +22,7 @@ import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
 import { hydrateClassMemories } from '../lib/teachingApi'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
+import { fetchLatestClassAnnouncement, postClassAnnouncement } from '../lib/classAnnouncementsApi'
 import {
   getLatestClassAnnouncement,
   saveClassAnnouncement,
@@ -209,17 +210,19 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
   )
 }
 
-function AnnouncementCard({ announcement, onPost }) {
+function AnnouncementCard({ announcement, onPost, busy = false, loading = false, error = '', onRetry }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     const clean = text.trim()
-    if (!clean) return
-    onPost(clean)
-    setText('')
-    setEditing(false)
+    if (!clean || busy) return
+    const result = await onPost(clean)
+    if (result?.ok) {
+      setText('')
+      setEditing(false)
+    }
   }
 
   return (
@@ -234,10 +237,16 @@ function AnnouncementCard({ announcement, onPost }) {
           onClick={() => setEditing((value) => !value)}
           className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
         >
-          {editing ? 'Cancel' : announcement ? 'Update' : 'Post'}
+          {editing ? 'Cancel' : announcement ? 'Post new' : 'Post'}
         </button>
       </div>
 
+      {error ? (
+        <div role="alert" className="mt-3 flex flex-wrap gap-2 text-[12px] text-danger">
+          <span>{error}</span>
+          {onRetry ? <button type="button" onClick={onRetry} className="focus-ring font-semibold underline">Retry loading</button> : null}
+        </div>
+      ) : null}
       {editing ? (
         <form onSubmit={submit} className="mt-3">
           <textarea
@@ -253,18 +262,22 @@ function AnnouncementCard({ announcement, onPost }) {
             <span className="text-[12px] text-muted">{text.length}/280</span>
             <button
               type="submit"
-              disabled={!text.trim()}
+              disabled={!text.trim() || busy}
               className="ui-control ui-control-sm ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-40"
             >
-              Post
+              {busy ? 'Posting…' : 'Post'}
             </button>
           </div>
         </form>
       ) : announcement ? (
         <div className="mt-3 rounded-row bg-[#F8FAFD] px-3.5 py-3">
           <p className="text-[12.5px] leading-[18px] text-[#33415D]">{announcement.text}</p>
-          <p className="mt-1.5 text-[12px] text-muted">{announcement.posted}</p>
+          <p className="mt-1.5 text-[12px] text-muted">
+            {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
+          </p>
         </div>
+      ) : loading ? (
+        <p role="status" className="mt-3 text-[12px] text-muted">Loading the latest class announcement…</p>
       ) : (
         <p className="mt-3 text-[12px] text-muted">No announcement posted.</p>
       )}
@@ -373,18 +386,34 @@ function ClassOverviewPage() {
   const { classId } = useParams()
   const item = resolveClassWorkspace(classId)
   const [announcement, setAnnouncement] = useState(
-    () => getLatestClassAnnouncement(item.id) || item.announcement,
+    () => item.serverBacked ? null : getLatestClassAnnouncement(item.id) || item.announcement,
   )
+  const [announcementError, setAnnouncementError] = useState('')
+  const [announcementBusy, setAnnouncementBusy] = useState(false)
+  const [announcementLoading, setAnnouncementLoading] = useState(Boolean(item.serverBacked))
+  const [announcementRefresh, setAnnouncementRefresh] = useState(0)
   const [, setMemoryRevision] = useState(0)
   const [memoryLoading, setMemoryLoading] = useState(Boolean(item.serverBacked))
   const [memoryError, setMemoryError] = useState('')
 
   useEffect(() => {
-    function syncAnnouncement() {
-      setAnnouncement(getLatestClassAnnouncement(item.id) || item.announcement)
+    let active = true
+    if (!item.serverBacked) {
+      const sync = () => setAnnouncement(getLatestClassAnnouncement(item.id) || item.announcement)
+      sync()
+      return subscribeToAnnouncementChanges(sync)
     }
-    return subscribeToAnnouncementChanges(syncAnnouncement)
-  }, [item.id, item.announcement])
+    setAnnouncement(null)
+    setAnnouncementError('')
+    setAnnouncementLoading(true)
+    fetchLatestClassAnnouncement(item.id).then((result) => {
+      if (!active) return
+      setAnnouncementLoading(false)
+      if (result.ok) setAnnouncement(result.announcement)
+      else setAnnouncementError(result.error)
+    })
+    return () => { active = false }
+  }, [item.id, item.serverBacked, announcementRefresh])
 
   useEffect(() => {
     let active = true
@@ -417,9 +446,19 @@ function ClassOverviewPage() {
   // Even an older memory with zero replayable moments remains discoverable.
   const memories = getClassMemories(item.id)
 
-  function postAnnouncement(text) {
-    const next = saveClassAnnouncement(item.id, text)
-    if (next) setAnnouncement(next)
+  async function postAnnouncement(text) {
+    if (!item.serverBacked) {
+      const next = saveClassAnnouncement(item.id, text)
+      if (next) setAnnouncement(next)
+      return { ok: Boolean(next) }
+    }
+    setAnnouncementBusy(true)
+    setAnnouncementError('')
+    const result = await postClassAnnouncement(item.id, text)
+    if (result.ok) setAnnouncement(result.announcement)
+    else setAnnouncementError(result.error)
+    setAnnouncementBusy(false)
+    return result
   }
 
   return (
@@ -450,7 +489,11 @@ function ClassOverviewPage() {
                 error={memoryError}
                 onRetry={retryMemories}
               />
-              <AnnouncementCard announcement={announcement} onPost={postAnnouncement} />
+              <AnnouncementCard
+                announcement={item.serverBacked && announcement?.classId !== item.id ? null : announcement}
+                onPost={postAnnouncement}
+                busy={announcementBusy} loading={announcementLoading} error={announcementError}
+                onRetry={() => setAnnouncementRefresh((count) => count + 1)} />
             </div>
             <div className="space-y-5">
               <ResourcesCard item={item} />
