@@ -61,10 +61,17 @@ function NotificationsPage() {
   )
 
   async function openNotification(item) {
+    if (busy) return
     if (item.unread) {
+      setBusy(true)
+      setActionError('')
       const result = await markNotificationRead('account', item.id)
+      setBusy(false)
       if (result?.ok === false) {
+        // Keep the error on screen rather than navigating away and
+        // giving the impression that the read receipt was persisted.
         setActionError(result.error || 'Could not mark the notification as read.')
+        return
       }
     }
     navigate(item.target)
@@ -153,7 +160,8 @@ function NotificationsPage() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => openNotification(item)}
+                    onClick={() => { void openNotification(item) }}
+                    disabled={busy}
                     className={
                       'app-row-interactive focus-ring group grid w-full gap-3 px-4 py-4 text-left transition-colors sm:grid-cols-[auto_minmax(0,1fr)_110px_20px] sm:items-center ' +
                       (item.unread
@@ -206,6 +214,11 @@ function NotificationsPage() {
             </div>
           ) : loadState.status === 'loading' && !items.length ? (
             <p role="status" className="px-5 py-11 text-center text-[12px] text-muted">Loading your classroom updates…</p>
+          ) : loadState.status === 'error' && !items.length ? (
+            <div role="status" className="px-5 py-11 text-center">
+              <p className="text-[13px] font-semibold text-ink">Classroom updates are unavailable</p>
+              <p className="mt-2 text-[12px] text-muted">Check your connection, then retry above. We cannot confirm whether you have new notifications.</p>
+            </div>
           ) : (
             <div className="px-5 py-11 text-center">
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-success-soft text-success">
