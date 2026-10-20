@@ -118,11 +118,22 @@ function ClassMemoryPage({ audience = 'student' }) {
   const writtenMomentIndices = memoryWrittenMomentIndices(
     trace, memory?.resourceArtifacts || [], memory?.whiteboards || [],
   )
+  function jumpToMoment(index, nextView = viewMode) {
+    if (!trace.length) return
+    const next = Math.max(0, Math.min(trace.length - 1, Number(index) || 0))
+    setActiveMoment(next)
+    if (nextView === 'timeline') {
+      document.getElementById('memory-moment-' + next)?.scrollIntoView({
+        behavior: 'smooth', block: 'start',
+      })
+    }
+  }
+
   function reviewNextWrittenMoment() {
     if (!writtenMomentIndices.length) return
     const next = writtenMomentIndices.find((index) => index > activeMoment)
-    setActiveMoment(next ?? writtenMomentIndices[0])
     setViewMode('showcase')
+    setActiveMoment(next ?? writtenMomentIndices[0])
   }
 
   const classTitle = classItem?.title || classItem?.name || 'Class'
@@ -147,7 +158,8 @@ function ClassMemoryPage({ audience = 'student' }) {
   useEffect(() => {
     if (!teacherView || viewMode !== 'showcase' || !trace.length) return undefined
     function handleKeyDown(e) {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target?.tagName) ||
+          e.target?.isContentEditable || e.altKey || e.ctrlKey || e.metaKey) return
       if (e.key === 'ArrowLeft') {
         setActiveMoment((c) => Math.max(0, c - 1))
       } else if (e.key === 'ArrowRight') {
@@ -337,76 +349,60 @@ function ClassMemoryPage({ audience = 'student' }) {
         {trace.length ? (
           <>
             {trace.length > 1 ? (
-              <div className="sticky top-[60px] z-30 my-4 rounded-[12px] border border-line bg-surface/95 px-3 py-2.5 shadow-xs backdrop-blur-md">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
-                    <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
-                      Lesson flow
-                    </span>
-                    {trace.map((entry, index) => {
-                      const active = activeMoment === index
-                      return (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          onClick={() => setActiveMoment(index)}
-                          aria-current={active ? 'step' : undefined}
-                          className={
-                            'focus-ring flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ' +
-                            (active
-                              ? 'bg-brand text-white shadow-xs'
-                              : 'text-[#475467] hover:bg-subtle hover:text-ink')
-                          }
-                        >
-                          <span
-                            className={
-                              'grid h-4 w-4 place-items-center rounded-full text-[10px] font-bold ' +
-                              (active ? 'bg-white/20 text-white' : 'bg-[#E4E7EC] text-muted')
-                            }
-                          >
-                            {index + 1}
-                          </span>
-                          <span>{memoryFlowLabel(entry, index, trace)}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-
+              <nav aria-label="Saved lesson moment navigation"
+                className="sticky top-[60px] z-30 my-4 rounded-[12px] border border-line bg-surface/95 px-3 py-2.5 shadow-xs backdrop-blur-md">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="review-moment-select" className="shrink-0 ui-meta font-semibold text-muted">
+                    Moment {activeMoment + 1} of {trace.length}
+                  </label>
+                  <select id="review-moment-select" value={activeMoment}
+                    onChange={(event) => jumpToMoment(Number(event.target.value))}
+                    className="focus-ring min-h-10 min-w-0 flex-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:max-w-[360px]"
+                    aria-label="Jump to saved teaching moment">
+                    {trace.map((entry, index) => (
+                      <option key={entry.id} value={index}>
+                        {index + 1}. {memoryFlowLabel(entry, index, trace)}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={() => jumpToMoment(activeMoment - 1)}
+                    disabled={activeMoment === 0} aria-label="Previous saved moment"
+                    className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand disabled:opacity-40">
+                    <ChevronLeft size={15} aria-hidden="true" /> Prev
+                  </button>
+                  <button type="button" onClick={() => jumpToMoment(activeMoment + 1)}
+                    disabled={activeMoment >= trace.length - 1} aria-label="Next saved moment"
+                    className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand disabled:opacity-40">
+                    Next <ChevronRight size={15} aria-hidden="true" />
+                  </button>
                   {teacherView && writtenMomentIndices.length ? (
                     <button type="button" onClick={reviewNextWrittenMoment}
-                      title="Jump through saved moments with teacher writing"
-                      className="focus-ring inline-flex min-h-8 items-center gap-1.5 rounded-[8px] border border-brand/30 bg-brand-soft px-2.5 py-1 text-[11.5px] font-semibold text-brand hover:bg-brand-soft/70">
-                      <PencilLine size={13} aria-hidden="true" />
-                      {writtenMomentIndices.includes(activeMoment) ? 'Next written moment' : 'Review teacher writing'}
-                      <span className="opacity-75">({writtenMomentIndices.length})</span>
+                      aria-label="Jump to next moment containing teacher writing"
+                      className="ui-control ui-control-sm ui-button focus-ring border-brand/30 bg-brand-soft text-brand">
+                      <PencilLine size={14} aria-hidden="true" />
+                      Next writing ({writtenMomentIndices.length})
                     </button>
                   ) : null}
-                  <div className="flex shrink-0 items-center gap-1 rounded-[8px] border border-line bg-subtle p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('showcase')}
-                      className={
-                        'focus-ring flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-all ' +
-                        (viewMode === 'showcase' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink')
-                      }
-                    >
-                      <Layers size={13} strokeWidth={2} />
-                      Showcase
+                  <div role="group" aria-label="Lesson review layout"
+                    className="ml-auto flex shrink-0 rounded-[8px] border border-line bg-subtle p-0.5">
+                    <button type="button" onClick={() => setViewMode('showcase')}
+                      aria-pressed={viewMode === 'showcase'}
+                      className={'focus-ring flex min-h-9 items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-semibold ' +
+                        (viewMode === 'showcase' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink')}>
+                      <Layers size={13} aria-hidden="true" /> Showcase
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('timeline')}
-                      className={
-                        'focus-ring flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-all ' +
-                        (viewMode === 'timeline' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink')
-                      }
-                    >
-                      <List size={13} strokeWidth={2} />
-                      Timeline
+                    <button type="button" onClick={() => { setViewMode('timeline') }}
+                      aria-pressed={viewMode === 'timeline'}
+                      className={'focus-ring flex min-h-9 items-center gap-1 rounded-[6px] px-2.5 text-[12px] font-semibold ' +
+                        (viewMode === 'timeline' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink')}>
+                      <List size={13} aria-hidden="true" /> Timeline
                     </button>
                   </div>
                 </div>
-              </div>
+                <p className="mt-1.5 ui-meta text-muted">
+                  Teaching order and saved handwriting are preserved. Choose a moment to revisit its original context.
+                </p>
+              </nav>
             ) : null}
 
             {viewMode === 'showcase' ? (
