@@ -2650,3 +2650,16 @@ test('startup routes never await the slow class list before showing verified das
   assert.match(classes, /directory\.revision/)
   assert.match(studentClasses, /<ClassroomLoadNotice directory=\{directory\}/)
 })
+
+test('Django profile UI requires server save and authenticates email changes', () => {
+  const settingsPage = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  const localAuth = readFileSync(new URL('../src/lib/localAuth.js', import.meta.url), 'utf8')
+  assert.match(settingsPage, /await updateKakshyaProfile\(/)
+  assert.match(settingsPage, /currentPassword/)
+  assert.match(settingsPage, /emailChanged/)
+  assert.match(settingsPage, /if \(!result.ok\)/)
+  assert.match(api, /method: 'PATCH', csrf: true/)
+  assert.match(api, /return \{ ok: true, session: acceptServerIdentity\(payload\) \}/)
+  assert.match(localAuth, /phone: String\(user.phone \|\| ''\)/)
+})
