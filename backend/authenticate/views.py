@@ -10,7 +10,7 @@ from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.middleware.csrf import get_token
 from django.utils import timezone
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
@@ -398,5 +398,14 @@ class MeView(APIView):
         user.email = email or None
         user.phone = phone
         user.institution = institution
-        user.save(update_fields=["display_name", "email", "phone", "institution"])
+        try:
+            # Nested atomic block keeps the outer transaction usable if a
+            # concurrent account claims the email after our uniqueness check.
+            with transaction.atomic():
+                user.save(update_fields=["display_name", "email", "phone", "institution"])
+        except IntegrityError:
+            return Response(
+                {"detail": "That email is already used by another account.", "field": "email"},
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(serialize_user(user))
