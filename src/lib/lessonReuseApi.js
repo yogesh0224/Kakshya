@@ -48,7 +48,7 @@ export async function copyLessonMaterialsToClass({ memoryId, targetClassId, shar
     }
     const refreshed = await hydrateClassResources(targetClassId)
     if (!refreshed.ok) {
-      return { ok: false, error: 'Materials were copied, but the destination class did not refresh. Retry the action safely.' }
+      return { ok: false, copied: true, error: 'Django copied the materials but the refreshed list is unavailable. Open the destination class to inspect before trying again; repeating may create duplicates.' }
     }
     return {
       ok: true,

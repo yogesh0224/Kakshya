@@ -150,7 +150,7 @@ function ClassNotebookPage({ audience = 'student' }) {
   // no replayable moments. Preserve the student's original filtering.
   const memories = teacherView ? allMemories : allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
   const incompleteMemoryCount = allMemories.length - memories.length
-  const normalizedQuery = !teacherView ? lessonQuery.trim().toLocaleLowerCase() : ''
+  const normalizedQuery = lessonQuery.trim().toLocaleLowerCase()
   const visibleMemories = normalizedQuery
     ? memories.filter((memory) => [
         getReadableMemoryTitle(memory, classItem?.subject),
@@ -298,10 +298,10 @@ function ClassNotebookPage({ audience = 'student' }) {
           </section>
         ) : null}
 
-        {memories.length && !teacherView ? (
+        {memories.length ? (
           <div className="mt-6">
             <label htmlFor="student-lesson-search" className="mb-2 block text-[12px] font-semibold text-[#526077]">
-              Find a past lesson
+              {teacherView ? 'Filter saved lessons' : 'Find a past lesson'}
             </label>
             <div className="flex max-w-[520px] items-center gap-2 rounded-[10px] border border-line bg-white px-3 focus-within:border-brand">
               <Search size={17} className="shrink-0 text-muted" aria-hidden="true" />
@@ -388,13 +388,15 @@ function ClassNotebookPage({ audience = 'student' }) {
                                 </div>
                               </div>
 
-                              <div className="ml-12 mt-3">
-                                <FlowPreview trace={trace} compact />
-                              </div>
+                              {trace.length ? (
+                                <div className="ml-12 mt-3"><FlowPreview trace={trace} compact /></div>
+                              ) : (
+                                <p className="ml-12 mt-2 ui-meta text-muted">No replayable moments · lesson record still available</p>
+                              )}
                             </div>
 
                             <span className="inline-flex shrink-0 items-center gap-1.5 ui-label font-semibold text-brand">
-                              {!teacherView && memory.id === savedPosition?.sessionId ? 'Resume lesson' : 'Open memory'}
+                              {!teacherView && memory.id === savedPosition?.sessionId ? 'Resume lesson' : teacherView ? 'Review lesson' : 'Open memory'}
                               <ArrowRight
                                 size={14.5}
                                 strokeWidth={1.8}

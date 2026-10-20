@@ -2476,9 +2476,9 @@ test('student study experience offers a consistent last-position return path', (
 })
 
 
-test('student notebook search is clear and never filters teacher lesson history', () => {
+test('student and teacher notebook filters only visible lesson history', () => {
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
-  assert.match(notebook, /const normalizedQuery = !teacherView \? lessonQuery\.trim\(\)\.toLocaleLowerCase\(\) : ''/)
+  assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)\.toLocaleLowerCase\(\)/)
   assert.match(notebook, /getReadableMemoryTitle\(memory, classItem\?\.subject\)/)
   assert.match(notebook, /dateLabel\(memory\.endedAt\)/)
   assert.match(notebook, /const grouped = visibleMemories\.reduce/)
@@ -3054,4 +3054,23 @@ test('summary only celebrates a verified Django Class Memory and supports retry'
   assert.match(p, /Review Class Memory/)
   assert.match(p, /Go to class/)
   assert.match(p, /This local demonstration is not a server-confirmed lesson/)
+})
+
+test('past lessons, chronology and cross-class reuse offer truthful review actions', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const reuse = readFileSync(new URL('../src/components/ReuseLessonAcrossClasses.jsx', import.meta.url), 'utf8')
+  const reuseApi = readFileSync(new URL('../src/lib/lessonReuseApi.js', import.meta.url), 'utf8')
+  assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)/)
+  assert.match(notebook, /Review lesson/)
+  assert.match(notebook, /No replayable moments · lesson record still available/)
+  assert.match(memory, /Teaching moments in chronological order/)
+  assert.match(memory, /aria-label=\{'Moment ' \+ \(index \+ 1\)/)
+  assert.match(memory, /Review teacher writing/)
+  assert.match(reuse, /This copies material references only/)
+  assert.match(reuse, /New material references: \{share/)
+  assert.match(reuse, /submitLock\.current = true/)
+  assert.match(reuse, /Already-attached files retain their existing visibility/)
+  assert.match(reuseApi, /copied: true/)
+  assert.match(reuseApi, /repeating may create duplicates/)
 })
