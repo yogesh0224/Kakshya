@@ -52,6 +52,9 @@ import { refreshClassroomDirectory } from './lib/classroomStartup'
 import { useClassroomDirectory } from './lib/useClassroomDirectory'
 import { resolveClassWorkspace } from './lib/classWorkspace'
 import { teacherClassAccessState } from './lib/teacherClassAccess'
+import { studentClassAccessState } from './lib/studentClassAccess'
+import StudentClassAccessMessage from './components/StudentClassAccessMessage'
+import { getStudentClass } from './data/studentExperience'
 import WorkspaceShell from './components/WorkspaceShell'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
@@ -233,10 +236,65 @@ function RedirectClassOverview() {
 function RequireStudentClassAccess({ children }) {
   const { classId } = useParams()
   const session = getAuthSession()
+  const directory = useClassroomDirectory()
+  const [probe, setProbe] = useState({ key: '', status: 'idle' })
+  const isDjango = session?.authSource === 'django'
+  const canLearn = Boolean(session?.userId && canStudentAccessClass(session.userId, classId))
+  const classItem = getStudentClass(classId)
+  const key = String(session?.userId || '') + ':' + classId
+
+  useEffect(() => {
+    // Do not redirect a valid deep link before the server class list has
+    // finished loading, including when changing accounts in this browser.
+    if (isDjango && (directory.status === 'idle' || directory.userId !== session.userId)) {
+      void refreshClassroomDirectory()
+    }
+  }, [isDjango, directory.status, directory.userId, session?.userId])
+
+  useEffect(() => {
+    if (!isDjango || directory.status !== 'ready' || directory.userId !== session.userId ||
+        (canLearn && classItem)) return undefined
+
+    let active = true
+    setProbe({ key, status: 'loading' })
+    requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/', { timeoutMs: 12000 })
+      .then(({ response, payload }) => {
+        if (!active) return
+        let status = 'unavailable'
+        if (response.status === 404) status = 'missing'
+        else if (response.status === 403 || response.status === 401) status = 'denied'
+        else if (response.ok) {
+          if (payload?.membership_role === 'student' && payload?.operational_status === 'archived') status = 'archived'
+          else if (payload?.membership_role === 'student' && payload?.operational_status !== 'active') status = 'paused'
+          // An authorized class absent from the confirmed class directory
+          // needs another load; never invent class details from a fixture.
+          else if (payload?.membership_role === 'student') status = 'unavailable'
+          else status = 'denied'
+        }
+        setProbe({ key, status })
+      })
+      .catch(() => { if (active) setProbe({ key, status: 'unavailable' }) })
+    return () => { active = false }
+  }, [isDjango, directory.status, directory.userId, session?.userId, canLearn, classItem?.id, classId, key])
 
   if (!session) return <Navigate to="/auth/login" replace />
-  if (!canStudentAccessClass(session.userId, classId)) return <Navigate to="/app" replace />
-
+  const status = studentClassAccessState({
+    isDjango,
+    directoryStatus: directory.status,
+    directoryUserId: directory.userId,
+    sessionUserId: session.userId,
+    canLearn, classFound: Boolean(classItem),
+    operationalStatus: classItem?.operationalStatus || '',
+    probeStatus: probe.key === key ? probe.status : 'idle',
+  })
+  if (status !== 'ready') {
+    return <StudentClassAccessMessage state={status} error={directory.error}
+      canRetry={isDjango}
+      onRetry={() => {
+        setProbe({ key: '', status: 'idle' })
+        void refreshClassroomDirectory()
+      }} />
+  }
   return children
 }
 
