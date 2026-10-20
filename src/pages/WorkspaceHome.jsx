@@ -566,7 +566,7 @@ function WorkspaceHome() {
               />
             </div>
           </div>
-        ) : (
+        ) : directory.status === 'loading' ? null : (
           <div className="app-stagger mt-3.5 grid gap-3.5 md:grid-cols-2">
             <SecondaryContextPanel
               mode="learning"
