@@ -109,6 +109,10 @@ function StudentClassesPage() {
               })}
             </div>
           </section>
+        ) : directory.status === 'loading' ? (
+          <div role="status" className="mt-5 rounded-panel border border-line bg-surface px-5 py-10 text-center text-[13px] text-muted shadow-panel">
+            Fetching your joined classes…
+          </div>
         ) : (
           <div className="mt-5 rounded-panel border border-line bg-surface px-5 py-10 text-center shadow-panel">
             <BookOpen size={25} strokeWidth={1.7} className="mx-auto text-muted" />
