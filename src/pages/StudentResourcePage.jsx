@@ -9,7 +9,6 @@ import { getStudentClass, getStudentResource } from '../data/studentExperience'
 import {
   downloadResource,
   getDownloadState,
-  getOfflineFileUrl,
   openVerifiedOfflineFile,
   verifyOfflineResource,
   removeResourceDownload,
@@ -290,7 +289,6 @@ function StudentResourcePage() {
   // document preview may require network services; never fake its readiness.
   const canOpenClean = cleanAllowed && (online || cached)
   const downloadable = resource.access === 'downloadable'
-  const cachedFileUrl = downloadable ? getOfflineFileUrl(resource) : ''
   const fileUrl = downloadable ? (online ? resource.downloadUrl : offlineFileUrl) : ''
   const showingMemory = view === 'class' && Boolean(selectedVersion)
   const navigation = showingMemory
