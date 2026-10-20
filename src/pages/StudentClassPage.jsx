@@ -44,12 +44,19 @@ export default function StudentClassPage() {
   const directory = useClassroomDirectory()
   const item = getStudentClass(classId)
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+  const [liveStatus, setLiveStatus] = useState({ classId: '', verified: false, error: '' })
   const [, setMemoryRevision] = useState(0)
+  const [memoryState, setMemoryState] = useState({
+    classId: '', loading: Boolean(item?.serverBacked), verified: false, error: '',
+  })
+  const [memoryRetry, setMemoryRetry] = useState(0)
   const [serverAnnouncement, setServerAnnouncement] = useState(null)
   const [announcementError, setAnnouncementError] = useState('')
   const [announcementRefresh, setAnnouncementRefresh] = useState(0)
   const [resourceRefresh, setResourceRefresh] = useState(0)
-  const [resourceState, setResourceState] = useState({ loading: Boolean(item?.serverBacked), error: '' })
+  const [resourceState, setResourceState] = useState({
+    classId: '', loading: Boolean(item?.serverBacked), error: '', verified: false,
+  })
   const [, setResourceRevision] = useState(0)
 
   useEffect(() => {
@@ -61,25 +68,62 @@ export default function StudentClassPage() {
 
   useEffect(() => {
     if (!item?.serverBacked) return undefined
-    hydrateActiveLiveRoom(classId)
-    const timer = window.setInterval(() => hydrateActiveLiveRoom(classId), 3000)
-    return () => window.clearInterval(timer)
+    let active = true
+    let checking = false
+    setLiveStatus({ classId, verified: false, error: '' })
+    async function checkLive() {
+      if (document.hidden || checking) return
+      checking = true
+      try {
+        const result = await hydrateActiveLiveRoom(classId)
+        if (!active) return
+        setLiveStatus({
+          classId,
+          verified: Boolean(result.ok || result.notFound),
+          error: result.ok || result.notFound ? '' : result.error || 'Live status unavailable.',
+        })
+      } finally { checking = false }
+    }
+    void checkLive()
+    const timer = window.setInterval(checkLive, 12000)
+    document.addEventListener('visibilitychange', checkLive)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', checkLive)
+    }
   }, [classId, item?.serverBacked])
 
   useEffect(() => {
     if (!item?.serverBacked) return undefined
     let active = true
+    let checking = false
+    setMemoryState({ classId, loading: true, verified: false, error: '' })
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
-    hydrateClassMemories(classId)
-    const timer = window.setInterval(() => hydrateClassMemories(classId), 8000)
+    async function refreshMemories() {
+      if (document.hidden || checking) return
+      checking = true
+      try {
+        const result = await hydrateClassMemories(classId)
+        if (!active) return
+        setMemoryState({
+          classId, loading: false, verified: Boolean(result.ok),
+          error: result.ok ? '' : result.error || 'Could not verify saved lessons.',
+        })
+      } finally { checking = false }
+    }
+    void refreshMemories()
+    const timer = window.setInterval(refreshMemories, 30000)
+    document.addEventListener('visibilitychange', refreshMemories)
     return () => {
       active = false
       unsubscribe()
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshMemories)
     }
-  }, [classId, item?.serverBacked])
+  }, [classId, item?.serverBacked, memoryRetry])
 
   useEffect(() => {
     if (!item?.serverBacked) return undefined
@@ -116,9 +160,12 @@ export default function StudentClassPage() {
     async function refreshResources() {
       if (document.hidden) return
       const result = await hydrateClassResources(classId)
-      if (active) setResourceState({ loading: false, error: result.ok ? '' : result.error })
+      if (active) setResourceState({
+        classId, loading: false, verified: Boolean(result.ok),
+        error: result.ok ? '' : result.error || 'Could not verify class materials.',
+      })
     }
-    setResourceState({ loading: true, error: '' })
+    setResourceState({ classId, loading: true, verified: false, error: '' })
     void refreshResources()
     const timer = window.setInterval(refreshResources, 45000)
     document.addEventListener('visibilitychange', refreshResources)
@@ -142,12 +189,17 @@ export default function StudentClassPage() {
   const announcement = item.serverBacked
     ? (serverAnnouncement?.classId === item.id ? serverAnnouncement : null)
     : (item.announcement ? { text: item.announcement } : null)
-  const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
+  const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId) &&
+    (!item.serverBacked || (liveStatus.classId === item.id && liveStatus.verified))
   const teachingMode = roomState?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
   const teachingModeMeta = getTeachingMode(teachingMode)
-  const resources = getStudentVisibleResources(item.id)
-  const memories = getClassMemories(item.id).filter(
+  const resourcesVerified = !item.serverBacked ||
+    (resourceState.classId === item.id && resourceState.verified && !resourceState.error)
+  const resources = resourcesVerified ? getStudentVisibleResources(item.id) : []
+  const memoriesVerified = !item.serverBacked ||
+    (memoryState.classId === item.id && memoryState.verified && !memoryState.error)
+  const memories = (memoriesVerified ? getClassMemories(item.id) : []).filter(
     (memory) => getMemoryTraceItems(memory).length > 0,
   )
   const savedPosition = readStudyProgress(item.id)
@@ -214,6 +266,24 @@ export default function StudentClassPage() {
             <span className="font-semibold">Next class</span>
             <span aria-hidden="true">·</span>
             <span>{item.nextLabel}</span>
+          </p>
+        ) : null}
+
+        {item.serverBacked && !memoriesVerified ? (
+          <div role={memoryState.error ? 'alert' : 'status'}
+            className="mt-4 rounded-[12px] border border-line bg-white px-4 py-3 ui-body-sm text-muted">
+            {memoryState.error
+              ? 'Saved lessons could not be verified: ' + memoryState.error
+              : 'Checking your latest saved Class Memory…'}
+            {memoryState.error ? (
+              <button type="button" onClick={() => setMemoryRetry((count) => count + 1)}
+                className="focus-ring ml-2 font-semibold text-brand underline">Retry lessons</button>
+            ) : null}
+          </div>
+        ) : null}
+        {item.serverBacked && liveStatus.error ? (
+          <p role="alert" className="mt-3 ui-body-sm text-muted">
+            Live teaching status is unavailable. Reopen Follow Class to check when you're connected.
           </p>
         ) : null}
 
