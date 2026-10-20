@@ -38,9 +38,10 @@ def memory_resource_ids(snapshot):
 
 
 @transaction.atomic
-def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
+def reuse_class_memory_materials(*, memory, destination, teacher, visibility, preview_only=False):
     # Lock destination to serialize repeated clicks and concurrent imports.
-    destination = Classroom.objects.select_for_update().get(pk=destination.pk)
+    if not preview_only:
+        destination = Classroom.objects.select_for_update().get(pk=destination.pk)
     source_ids = memory_resource_ids(memory.snapshot)
     source_by_id = {
         str(resource.pk): resource
@@ -52,14 +53,19 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
     items = []
     created_count = 0
     skipped = 0
+    skipped_items = []
     for resource_id in source_ids:
         source = source_by_id.get(resource_id)
         if source is None or source.uploaded_by_id != teacher.pk:
             skipped += 1
+            if preview_only:
+                skipped_items.append({"source_resource_id": resource_id, "reason": "Not available or not owned by you"})
             continue
         if source.kind == Resource.Kind.LINK:
             if not source.source_url:
                 skipped += 1
+                if preview_only:
+                    skipped_items.append({"source_resource_id": resource_id, "name": source.name, "reason": "Missing reference URL"})
                 continue
             existing = destination.resources.filter(
                 kind=Resource.Kind.LINK,
@@ -70,10 +76,12 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
             existing = destination.resources.filter(asset_id=source.asset_id).first()
         else:
             skipped += 1
+            if preview_only:
+                skipped_items.append({"source_resource_id": resource_id, "name": source.name, "reason": "File cannot be reused"})
             continue
 
         created = existing is None
-        if created:
+        if created and not preview_only:
             existing = Resource.objects.create(
                 classroom=destination,
                 uploaded_by=teacher,
@@ -90,18 +98,21 @@ def reuse_class_memory_materials(*, memory, destination, teacher, visibility):
         # previously private materials when the teacher changes the option.
         items.append({
             "source_resource_id": resource_id,
-            "id": str(existing.id),
+            "id": str(existing.id) if existing else None,
             "name": existing.name,
-            "visibility": existing.visibility,
+            "visibility": existing.visibility if existing else visibility,
             "created": created,
+            "action": "will-copy" if preview_only and created else "already-present" if preview_only else "copied" if created else "existing",
         })
     return {
         "source_memory_id": str(memory.pk),
         "destination_class_id": str(destination.pk),
-        "resource_ids": [item["id"] for item in items],
+        "resource_ids": [item["id"] for item in items if item["id"]],
         "resources": items,
         "created_count": created_count,
         "existing_count": len(items) - created_count,
         "skipped_count": skipped,
         "requested_count": len(source_ids),
+        "preview": preview_only,
+        "skipped_items": skipped_items if preview_only else [],
     }
