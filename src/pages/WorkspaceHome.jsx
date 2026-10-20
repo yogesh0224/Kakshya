@@ -510,6 +510,7 @@ function WorkspaceHome() {
   const [memoryRevision, setMemoryRevision] = useState(0)
   const [memoryLoading, setMemoryLoading] = useState(false)
   const [memoryError, setMemoryError] = useState('')
+  const [verifiedMemoryClassId, setVerifiedMemoryClassId] = useState('')
   const focusedClassId = focus?.mode === 'teaching' ? focus.item.id : ''
   const focusedServerClass = Boolean(focusedClassId && focus.item.serverBacked)
 
@@ -519,20 +520,23 @@ function WorkspaceHome() {
     if (!focusedClassId || !focusedServerClass) {
       setMemoryLoading(false)
       setMemoryError('')
+      setVerifiedMemoryClassId('')
       return undefined
     }
     let active = true
     setMemoryLoading(true)
     setMemoryError('')
+    setVerifiedMemoryClassId('')
     hydrateClassMemories(focusedClassId).then((result) => {
       if (!active) return
       setMemoryLoading(false)
       setMemoryError(result.ok ? '' : result.error || 'Could not load saved lessons.')
+      if (result.ok) setVerifiedMemoryClassId(focusedClassId)
     })
     return () => { active = false }
   }, [focusedClassId, focusedServerClass])
 
-  const latestMemory = focusedClassId && (!focusedServerClass || (!memoryLoading && !memoryError))
+  const latestMemory = focusedClassId && (!focusedServerClass || (verifiedMemoryClassId === focusedClassId && !memoryLoading && !memoryError))
     ? getLatestClassMemory(focusedClassId) : null
   void memoryRevision
 
