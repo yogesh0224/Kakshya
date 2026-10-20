@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 def generate_class_code():
@@ -192,6 +193,23 @@ class Resource(models.Model):
     )
     source_url = models.URLField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Timestamp of the most recent transition into student-visible sharing.
+    # An old private upload must not look like a newly shared resource.
+    shared_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
+
+    def save(self, *args, **kwargs):
+        if self.visibility == self.Visibility.CLASS_VISIBLE:
+            already_visible = (
+                not self._state.adding
+                and type(self).objects.filter(
+                    pk=self.pk, visibility=self.Visibility.CLASS_VISIBLE,
+                ).exists()
+            )
+            if not already_visible:
+                self.shared_at = timezone.now()
+                if kwargs.get("update_fields") is not None:
+                    kwargs["update_fields"] = set(kwargs["update_fields"]) | {"shared_at"}
+        return super().save(*args, **kwargs)
 
     class Meta:
         constraints = [
