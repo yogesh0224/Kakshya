@@ -100,7 +100,7 @@ function ReadOnlyAnnotations({ strokes = [] }) {
 function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
   return (
     <div
-      className="relative mx-auto aspect-[16/9] w-full max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
+      className="relative mx-auto aspect-[16/9] w-full min-w-0 max-w-[900px] overflow-hidden rounded-[8px] bg-white shadow-[0_18px_55px_rgba(16,24,40,0.18)]"
       style={{
         backgroundImage:
           'linear-gradient(#eef2f7 1px, transparent 1px), linear-gradient(90deg, #eef2f7 1px, transparent 1px)',
@@ -117,7 +117,7 @@ function WhiteboardFollowStage({ name = 'Whiteboard', overlay }) {
 
 function ScreenFollowStage() {
   return (
-    <div className="mx-auto flex h-full min-h-[500px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
+    <div className="mx-auto flex h-full min-h-[220px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_18px_55px_rgba(16,24,40,0.22)]">
       <div className="text-center">
         <Laptop size={44} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
         <p className="mt-4 text-[16px] font-semibold text-white">Teacher is sharing their screen</p>
@@ -239,6 +239,8 @@ function StudentLiveStagePage() {
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [activeSpeakers, setActiveSpeakers] = useState([])
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
+  const [serverStatus, setServerStatus] = useState({ classId: '', phase: 'checking', sessionId: '', error: '' })
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -250,15 +252,42 @@ function StudentLiveStagePage() {
   useEffect(() => {
     if (!item?.serverBacked) return undefined
 
-    hydrateActiveLiveRoom(classId)
-    const timer = window.setInterval(() => hydrateActiveLiveRoom(classId), 1000)
-    return () => window.clearInterval(timer)
-  }, [classId, item?.serverBacked])
+    let active = true
+    let checking = false
+    setServerStatus({ classId, phase: 'checking', sessionId: '', error: '' })
+    async function checkTeacherStage() {
+      if (document.hidden || checking) return
+      checking = true
+      try {
+        const result = await hydrateActiveLiveRoom(classId)
+        if (!active) return
+        if (result.forbidden) {
+          setServerStatus({ classId, phase: 'denied', sessionId: '', error: result.error || 'Teaching access denied.' })
+        } else if (result.ok && result.session?.id) {
+          setServerStatus({ classId, phase: 'live', sessionId: result.session.id, error: '' })
+        } else if (result.ok || result.notFound) {
+          setServerStatus({ classId, phase: 'ended', sessionId: '', error: '' })
+        } else {
+          setServerStatus({ classId, phase: 'unavailable', sessionId: '', error: result.error || 'Connection to teaching was lost.' })
+        }
+      } finally { checking = false }
+    }
+    void checkTeacherStage()
+    const timer = window.setInterval(checkTeacherStage, 5000)
+    document.addEventListener('visibilitychange', checkTeacherStage)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', checkTeacherStage)
+    }
+  }, [classId, item?.serverBacked, retryCount])
 
-  const liveSessionId =
-    roomState?.status === 'live'
-      ? roomState.liveSessionId || location.state?.liveSessionId || ''
-      : location.state?.liveSessionId || ''
+  const liveSessionId = roomState?.status === 'live'
+    ? roomState.liveSessionId || location.state?.liveSessionId || ''
+    : ''
+  const sessionVerified = !item?.serverBacked ||
+    (serverStatus.classId === classId && serverStatus.phase === 'live' &&
+      serverStatus.sessionId === liveSessionId)
   const teachingMode = roomState?.teachingMode || location.state?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
   const teachingModeMeta = getTeachingMode(teachingMode)
@@ -440,17 +469,33 @@ function StudentLiveStagePage() {
     navigate(item?.id ? '/student/classes/' + item.id : '/student/classes')
   }
 
-  if (roomState?.status !== 'live' || !liveSessionId) {
+  if (!item || roomState?.status !== 'live' || !liveSessionId ||
+      (item.serverBacked && !sessionVerified)) {
     return (
       <div className="grid min-h-screen place-items-center bg-[#F4F7FB] px-4">
         <section className="w-full max-w-[460px] rounded-panel border border-line bg-white p-5 text-center shadow-panel">
-          <p className="ui-label text-muted">{roomState?.status === 'ended' ? 'Class finished' : 'Teaching session'}</p>
+          <p role={serverStatus.phase === 'unavailable' || serverStatus.phase === 'denied' ? 'alert' : 'status'}
+            className="ui-label text-muted">
+            {serverStatus.phase === 'unavailable' ? 'Connection lost' :
+              serverStatus.phase === 'denied' ? 'Class access unavailable' :
+                roomState?.status === 'ended' || serverStatus.phase === 'ended' ? 'Class finished' : 'Teaching session'}
+          </p>
           <h1 className="mt-1 ui-section-title text-ink">
-            {roomState?.status === 'ended' ? 'This live class has ended.' : 'The teacher is not live yet.'}
+            {serverStatus.phase === 'checking' && item?.serverBacked ? 'Checking teacher connection…'
+              : serverStatus.phase === 'denied' ? 'You cannot follow this class.'
+                : serverStatus.phase === 'unavailable' ? 'The live stage could not be verified.'
+                  : roomState?.status === 'ended' || serverStatus.phase === 'ended' ? 'This live class has ended.'
+                    : 'The teacher is not live yet.'}
           </h1>
           <p className="mt-2 ui-body-sm text-muted">
-            Return to the class page and follow again when an active teaching session is available.
+            {serverStatus.error || 'Return to the class page or retry when the teacher is ready.'}
           </p>
+          {item?.serverBacked && ['unavailable', 'ended', 'denied'].includes(serverStatus.phase) ? (
+            <button type="button" onClick={() => setRetryCount((count) => count + 1)}
+              className="ui-control ui-control-md ui-button focus-ring mt-3 border-line bg-white text-brand">
+              Retry live connection
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={leaveClass}
@@ -537,18 +582,18 @@ function StudentLiveStagePage() {
               </span>
             ) : null}
             <TeacherPresence teacher={classTeacher} />
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[12px] font-semibold text-success-strong">
+            <span role="status" className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 text-[12px] font-semibold text-success-strong">
               <span className="live-follow-dot h-1.5 w-1.5 rounded-full bg-success" />
               Following
             </span>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 p-2 sm:p-3">
+        <div className="min-h-0 flex-1 p-1.5 sm:p-3">
           <div className="h-full min-h-0 overflow-auto rounded-[10px] bg-[#DDE4EE]">
             <div
               key={mode + ':' + (activeResource?.id || 'none') + ':' + page}
-              className="live-stage-swap relative flex min-h-full items-start justify-center p-2 sm:p-3"
+              className="live-stage-swap relative flex min-h-full min-w-0 items-start justify-center p-1 sm:p-3"
             >
               {mode === 'whiteboard' ? (
                 <WhiteboardFollowStage
