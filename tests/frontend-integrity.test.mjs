@@ -3302,3 +3302,34 @@ test('mobile navigation is a trapped and accessible dialog with focus restored o
   assert.match(endDialog, /event\.key === 'Escape' && !saving/)
   assert.match(endDialog, /cancelRef\.current\?\.focus\(\)/)
 })
+
+test('settings disclose device-local preferences and locale rather than claiming synchronization', () => {
+  const page = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /Preferences save in this browser for this account/)
+  assert.match(page, /not synced to another device/)
+  assert.match(page, /Language preferences saved in this browser/)
+  assert.match(page, /Class codes and verification codes remain in Latin characters/)
+})
+
+test('support distinguishes failed history retrieval from an empty account and permits retry', () => {
+  const page = readFileSync(new URL('../src/pages/SupportPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const \[historyError, setHistoryError\]/)
+  assert.match(page, /const \[historyVerified, setHistoryVerified\]/)
+  assert.match(page, /setHistoryError\(err\.message/)
+  assert.match(page, /role="alert" className="p-5 text-center"/)
+  assert.match(page, /Retry support history/)
+  assert.match(page, /Previously loaded cases are hidden/)
+  assert.match(page, /role="status" className="rounded-\[9px\] bg-success-soft/)
+  assert.match(page, /if \(submitting\) return/)
+})
+
+test('unknown teacher and student links navigate to role-appropriate classes without demo fallback', () => {
+  const page = readFileSync(new URL('../src/pages/NotFoundPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /useLocation\(\)/)
+  assert.match(page, /const classLink =/)
+  assert.match(page, /classLink \? 'This class or saved lesson link is unavailable/)
+  assert.match(page, /authenticated && studentLink \? '\/student\/classes'/)
+  assert.match(page, /authenticated \? '\/classes' : '\/auth\/login'/)
+  assert.match(page, /<AuthShell/)
+  assert.match(page, /<WorkspaceShell>/)
+})
