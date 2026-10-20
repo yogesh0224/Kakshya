@@ -84,6 +84,50 @@ class CrossClassLessonReuseTests(APITestCase):
         )
         return item
 
+
+    def test_preview_reveals_copy_existing_and_skipped_without_writing(self):
+        url = self.url + "?visibility=class-visible"
+        preview = self.client.get(url)
+        self.assertEqual(preview.status_code, status.HTTP_200_OK)
+        self.assertTrue(preview.data["preview"])
+        self.assertEqual(preview.data["requested_count"], 3)
+        self.assertEqual(preview.data["created_count"], 2)
+        self.assertEqual(preview.data["existing_count"], 0)
+        self.assertEqual(preview.data["skipped_count"], 1)
+        self.assertEqual(len(preview.data["skipped_items"]), 1)
+        self.assertEqual(
+            {item["name"] for item in preview.data["resources"]},
+            {"Fractions.pdf", "Reference"},
+        )
+        self.assertTrue(all(item["action"] == "will-copy" for item in preview.data["resources"]))
+        self.assertTrue(all(item["visibility"] == "class-visible" for item in preview.data["resources"]))
+        self.assertEqual(self.target.resources.count(), 0)
+        self.assertEqual(ClassMemory.objects.count(), 1)
+        self.assertEqual(TeachingSession.objects.count(), 1)
+
+        copied = self.client.post(self.url, {}, format="json")
+        self.assertEqual(copied.status_code, status.HTTP_200_OK)
+        second = self.client.get(self.url + "?visibility=class-visible")
+        self.assertEqual(second.data["created_count"], 0)
+        self.assertEqual(second.data["existing_count"], 2)
+        self.assertTrue(all(item["action"] == "already-present" for item in second.data["resources"]))
+        self.assertTrue(all(item["visibility"] == "teacher-private" for item in second.data["resources"]))
+
+    def test_preview_respects_teacher_permissions_and_class_status(self):
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(self.url).status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_login(self.other_teacher)
+        self.assertEqual(self.client.get(self.url).status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_login(self.teacher)
+        self.assertEqual(
+            self.client.get(self.url + "?visibility=present-only").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.target.operational_status = Classroom.OperationalStatus.SUSPENDED
+        self.target.save(update_fields=["operational_status"])
+        self.assertEqual(self.client.get(self.url).status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(self.target.resources.count(), 0)
+
     def test_reuse_files_and_links_privately_with_original_memory_untouched(self):
         response = self.client.post(self.url, {}, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
