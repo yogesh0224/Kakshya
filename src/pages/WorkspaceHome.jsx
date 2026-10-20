@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentVisibleResources } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
@@ -493,6 +495,7 @@ function workspaceGreetingCopy({ teaching, learning, teachingEnabled }) {
 }
 
 function WorkspaceHome() {
+  const directory = useClassroomDirectory()
   const session = getAuthSession()
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
@@ -517,6 +520,7 @@ function WorkspaceHome() {
   return (
     <WorkspaceShell>
       <div className="app-page-enter ui-container-workspace ui-page">
+        <ClassroomLoadNotice directory={directory} compact />
         <section className="workspace-greeting relative mb-5 overflow-hidden rounded-[20px] px-4 py-7 text-center sm:py-8">
           <span className="workspace-greeting-orb workspace-greeting-orb-a" aria-hidden="true" />
           <span className="workspace-greeting-orb workspace-greeting-orb-b" aria-hidden="true" />
