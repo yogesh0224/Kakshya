@@ -2731,3 +2731,31 @@ test('Django profile UI requires server save and authenticates email changes', (
   assert.match(api, /return \{ ok: true, session: acceptServerIdentity\(payload\) \}/)
   assert.match(localAuth, /phone: String\(user.phone \|\| ''\)/)
 })
+
+test('teacher class guard never renders a different demo class for an unknown ID', async () => {
+  const workspace = await import('../src/lib/classWorkspace.js')
+  const { teacherClassAccessState } = await import('../src/lib/teacherClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/lib/classWorkspace.js', import.meta.url), 'utf8')
+
+  assert.equal(workspace.resolveClassWorkspace('unknown-teacher-class-117'), null)
+  assert.doesNotMatch(source, /if \(!summary\) return withSessionMemory\(classOverviewData\['dbms-tuition'\]\)/)
+  assert.match(app, /teacherClassAccessState\(/)
+  assert.match(app, /useClassroomDirectory\(/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/'/)
+  assert.match(app, /Retry class access/)
+  assert.match(app, /Back to classes/)
+  assert.match(app, /status === 'ready'/)
+
+  const django = { isDjango: true, sessionUserId: 'teacher117', directoryUserId: 'teacher117' }
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'loading' }), 'loading')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'error', classFound: true, canManage: true }), 'unavailable')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'missing' }), 'missing')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, probeStatus: 'denied' }), 'denied')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'archived' }), 'archived')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canManage: true, operationalStatus: 'paused' }), 'paused')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canManage: true, operationalStatus: 'active' }), 'ready')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', directoryUserId: 'other-user', classFound: true, canManage: true }), 'loading')
+  assert.equal(teacherClassAccessState({ classFound: false }), 'missing')
+  assert.equal(teacherClassAccessState({ classFound: true, canManage: false }), 'denied')
+})
