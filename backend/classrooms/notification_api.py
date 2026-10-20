@@ -20,10 +20,10 @@ def real_classroom_events(user):
     all_ids = list(set(teacher_ids + student_ids))
     events = []
 
-    def add(kind, prefix, record, title, detail, target, moment):
+    def add(kind, prefix, record, title, detail, target, moment, event_id=None):
         if moment:
             events.append({
-                "id": prefix + str(record.id),
+                "id": event_id or prefix + str(record.id),
                 "kind": kind,
                 "title": title,
                 "detail": detail,
@@ -61,11 +61,14 @@ def real_classroom_events(user):
     for resource in Resource.objects.filter(
         classroom_id__in=student_ids,
         visibility=Resource.Visibility.CLASS_VISIBLE,
-    ).select_related("classroom").order_by("-created_at")[:60]:
+        shared_at__isnull=False,
+    ).select_related("classroom").order_by("-shared_at")[:60]:
         add("resource", "resource:", resource,
             "Material shared in " + resource.classroom.name,
             resource.name,
-            f"/student/classes/{resource.classroom_id}/resources", resource.created_at)
+            f"/student/resources/{resource.id}", resource.shared_at,
+            event_id=f"resource:{resource.id}:{resource.shared_at.isoformat()}",
+        )
 
     for session in TeachingSession.objects.filter(
         classroom_id__in=student_ids, mode=TeachingSession.Mode.CLASSROOM,
