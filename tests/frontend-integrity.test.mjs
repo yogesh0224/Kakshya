@@ -2059,10 +2059,11 @@ test('refresh bootstrap loads authenticated class data concurrently and splits h
   assert.match(app, /const LiveTeachingPage = lazy\(\(\) => import\('\.\/pages\/LiveTeachingPage'\)\)/)
   assert.match(app, /const ClassMemoryPage = lazy\(\(\) => import\('\.\/pages\/ClassMemoryPage'\)\)/)
   assert.match(app, /<Suspense fallback=\{<LoadingWorkspace \/>\}>/)
-  assert.match(app, /requestKakshya\('\/api\/classes\/'\)\.catch\(\(\) => null\)/)
-  assert.match(app, /hydrateClassrooms\(classesRequest\)/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)\.catch\(\(\) => null\)/)
+  assert.match(app, /void refreshClassroomDirectory\(/)
+  assert.doesNotMatch(app, /hydrateClassrooms\(classesRequest\)/)
   assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
-  assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/'\)/)
+  assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)/)
 })
 
 
