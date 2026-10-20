@@ -1,0 +1,114 @@
+from django.db import transaction
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from teaching.models import TeachingSession
+from .models import (
+    ClassAnnouncement, ClassJoinRequest, ClassMembership,
+    ClassNotificationRead, Classroom, Resource,
+)
+
+
+def real_classroom_events(user):
+    """Only events from currently accessible classes; never seeded or guessed."""
+    members = ClassMembership.objects.filter(
+        user=user, status=ClassMembership.Status.ACTIVE,
+    ).exclude(classroom__operational_status=Classroom.OperationalStatus.ARCHIVED)
+    teacher_ids = list(members.filter(role=ClassMembership.Role.TEACHER).values_list("classroom_id", flat=True))
+    student_ids = list(members.filter(role=ClassMembership.Role.STUDENT).values_list("classroom_id", flat=True))
+    all_ids = list(set(teacher_ids + student_ids))
+    events = []
+
+    def add(kind, prefix, record, title, detail, target, moment, event_id=None):
+        if moment:
+            events.append({
+                "id": event_id or prefix + str(record.id),
+                "kind": kind,
+                "title": title,
+                "detail": detail,
+                "time": moment.isoformat(),
+                "target": target,
+                "sort_key": moment,
+            })
+
+    for request in ClassJoinRequest.objects.filter(
+        classroom_id__in=teacher_ids, status=ClassJoinRequest.Status.PENDING,
+    ).select_related("classroom", "user").order_by("-requested_at")[:60]:
+        name = request.user.display_name or request.user.username
+        add("students", "join:", request, "Student requested to join " + request.classroom.name,
+            name + " is waiting for class approval.",
+            f"/classes/{request.classroom_id}/students", request.requested_at)
+
+    for request in ClassJoinRequest.objects.filter(
+        user=user, classroom_id__in=student_ids, status=ClassJoinRequest.Status.APPROVED,
+    ).select_related("classroom").order_by("-resolved_at")[:60]:
+        add("class", "approved:", request, "You joined " + request.classroom.name,
+            "Your teacher approved your class request.",
+            f"/student/classes/{request.classroom_id}", request.resolved_at)
+
+    for announcement in ClassAnnouncement.objects.filter(
+        classroom_id__in=all_ids,
+    ).exclude(posted_by=user).select_related("classroom", "posted_by").order_by("-created_at")[:60]:
+        to_student = announcement.classroom_id in student_ids
+        add("announcement", "announcement:", announcement,
+            "New announcement in " + announcement.classroom.name,
+            announcement.text,
+            (f"/student/classes/{announcement.classroom_id}" if to_student
+             else f"/classes/{announcement.classroom_id}"),
+            announcement.created_at)
+
+    for resource in Resource.objects.filter(
+        classroom_id__in=student_ids,
+        visibility=Resource.Visibility.CLASS_VISIBLE,
+        shared_at__isnull=False,
+    ).select_related("classroom").order_by("-shared_at")[:60]:
+        add("resource", "resource:", resource,
+            "Material shared in " + resource.classroom.name,
+            resource.name,
+            f"/student/resources/{resource.id}", resource.shared_at,
+            event_id=f"resource:{resource.id}:{resource.shared_at.isoformat()}",
+        )
+
+    for session in TeachingSession.objects.filter(
+        classroom_id__in=student_ids, mode=TeachingSession.Mode.CLASSROOM,
+        status=TeachingSession.Status.ACTIVE,
+    ).select_related("classroom").order_by("-started_at")[:60]:
+        add("live", "live:", session,
+            session.classroom.name + " is teaching now",
+            "Your teacher started the in-person class.",
+            f"/student/classes/{session.classroom_id}/join", session.started_at)
+
+    events.sort(key=lambda item: (item["sort_key"], item["id"]), reverse=True)
+    result = events[:50]
+    read_keys = set(ClassNotificationRead.objects.filter(
+        user=user, event_id__in=[item["id"] for item in result],
+    ).values_list("event_id", flat=True))
+    for item in result:
+        item.pop("sort_key", None)
+        item["unread"] = item["id"] not in read_keys
+    return result
+
+
+class RealNotificationsView(APIView):
+    def get(self, request):
+        return Response({"notifications": real_classroom_events(request.user)})
+
+    @transaction.atomic
+    def patch(self, request):
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or len(ids) > 50 or any(
+            not isinstance(value, str) or not value or len(value) > 160 for value in ids
+        ):
+            return Response({"detail": "Provide at most 50 notification IDs."}, status=400)
+        allowed = {item["id"] for item in real_classroom_events(request.user)}
+        if not set(ids).issubset(allowed):
+            return Response(
+                {"detail": "Some notifications are no longer accessible. Refresh first."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        for event_id in set(ids):
+            ClassNotificationRead.objects.get_or_create(
+                user=request.user, event_id=event_id,
+            )
+        return Response({"notifications": real_classroom_events(request.user)})

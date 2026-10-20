@@ -26,6 +26,9 @@ import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
 import { hydrateActiveLiveRoom, hydrateClassMemories } from '../lib/teachingApi'
 import { hasUpcomingStudentClass, readableStudentMaterialName } from '../lib/studentClassOverview'
+import { fetchLatestClassAnnouncement } from '../lib/classAnnouncementsApi'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 
 function resourceIcon(resource) {
   if (resource.type === 'slides' || resource.type === 'pptx') return Presentation
@@ -38,6 +41,12 @@ export default function StudentClassPage() {
   const item = getStudentClass(classId)
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
   const [, setMemoryRevision] = useState(0)
+  const [serverAnnouncement, setServerAnnouncement] = useState(null)
+  const [announcementError, setAnnouncementError] = useState('')
+  const [announcementRefresh, setAnnouncementRefresh] = useState(0)
+  const [resourceRefresh, setResourceRefresh] = useState(0)
+  const [resourceState, setResourceState] = useState({ loading: Boolean(item?.serverBacked), error: '' })
+  const [, setResourceRevision] = useState(0)
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -68,10 +77,62 @@ export default function StudentClassPage() {
     }
   }, [classId, item?.serverBacked])
 
+  useEffect(() => {
+    if (!item?.serverBacked) return undefined
+    let active = true
+    setServerAnnouncement(null)
+    setAnnouncementError('')
+    // Keep the page current when a teacher posts while the student is
+    // already studying it, without polling in a background browser tab.
+    async function refreshAnnouncement() {
+      if (document.hidden) return
+      const result = await fetchLatestClassAnnouncement(classId)
+      if (!active) return
+      if (result.ok) {
+        setServerAnnouncement(result.announcement)
+        setAnnouncementError('')
+      } else setAnnouncementError(result.error)
+    }
+    void refreshAnnouncement()
+    const timer = window.setInterval(refreshAnnouncement, 30000)
+    document.addEventListener('visibilitychange', refreshAnnouncement)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshAnnouncement)
+    }
+  }, [classId, item?.serverBacked, announcementRefresh])
+
+  useEffect(() => {
+    if (!item?.serverBacked) return undefined
+    let active = true
+    const unsubscribe = subscribeToClassResourceChanges(() => {
+      if (active) setResourceRevision((value) => value + 1)
+    })
+    async function refreshResources() {
+      if (document.hidden) return
+      const result = await hydrateClassResources(classId)
+      if (active) setResourceState({ loading: false, error: result.ok ? '' : result.error })
+    }
+    setResourceState({ loading: true, error: '' })
+    void refreshResources()
+    const timer = window.setInterval(refreshResources, 45000)
+    document.addEventListener('visibilitychange', refreshResources)
+    return () => {
+      active = false
+      unsubscribe()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshResources)
+    }
+  }, [classId, item?.serverBacked, resourceRefresh])
+
   // Class access is already checked by the route. Do not render a stale or
   // nonexistent class page while the enrolled-class list is being hydrated.
   if (!item) return null
 
+  const announcement = item.serverBacked
+    ? (serverAnnouncement?.classId === item.id ? serverAnnouncement : null)
+    : (item.announcement ? { text: item.announcement } : null)
   const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
   const teachingMode = roomState?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
@@ -178,8 +239,15 @@ export default function StudentClassPage() {
           </section>
         ) : null}
 
+        {resourceState.error ? (
+          <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
+            Could not refresh class materials: {resourceState.error}{' '}
+            <button type="button" onClick={() => setResourceRefresh((value) => value + 1)}
+              className="focus-ring font-semibold underline">Retry</button>
+          </div>
+        ) : null}
         <div className={'mt-4 grid items-start gap-4 ' +
-          (item.announcement ? 'xl:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]' : '')}>
+          (announcement ? 'xl:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]' : '')}>
           <section aria-labelledby="class-materials-title"
             className="min-w-0 overflow-hidden rounded-[13px] border border-line bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
@@ -188,7 +256,7 @@ export default function StudentClassPage() {
                   Learning materials
                 </h2>
                 <p className="mt-0.5 text-[11.5px] text-[#667085]">
-                  {resources.length ? 'Open a file and study at your own pace' : 'Shared files will appear here'}
+                  {resources.length ? 'Open a file and study at your own pace' : resourceState.loading ? 'Checking shared files…' : resourceState.error ? 'Unable to verify shared files' : 'Shared files will appear here'}
                 </p>
               </div>
               {resources.length ? (
@@ -227,19 +295,34 @@ export default function StudentClassPage() {
               </div>
             ) : (
               <div className="px-4 py-7 text-[12.5px] text-[#667085] sm:px-5">
-                Your teacher has not shared any materials with this class yet.
+                {resourceState.loading
+                  ? 'Checking the latest materials shared by your teacher…'
+                  : resourceState.error
+                    ? 'Could not verify shared class materials. Retry above.'
+                    : 'Your teacher has not shared any materials with this class yet.'}
               </div>
             )}
           </section>
 
-          {item.announcement ? (
+          {announcementError ? (
+            <div role="alert" className="rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
+              {announcementError}{' '}
+              <button type="button" onClick={() => setAnnouncementRefresh((x) => x + 1)} className="focus-ring font-semibold underline">Retry</button>
+            </div>
+          ) : null}
+          {announcement ? (
             <aside aria-label="Class announcement"
               className="rounded-[13px] border border-line bg-white p-4 sm:p-5">
               <div className="flex items-center gap-2">
                 <Bell size={17} className="text-[#B45309]" aria-hidden="true" />
                 <h2 className="text-[14px] font-semibold text-ink">From your teacher</h2>
               </div>
-              <p className="mt-3 break-words text-[12.5px] leading-6 text-[#526077]">{item.announcement}</p>
+              <p className="mt-3 break-words text-[12.5px] leading-6 text-[#526077]">{announcement.text}</p>
+              {announcement.author || announcement.posted ? (
+                <p className="mt-2 text-[11px] text-muted">
+                  {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
             </aside>
           ) : null}
         </div>

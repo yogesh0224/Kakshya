@@ -11,6 +11,8 @@ import { useNavigate } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import {
   getNotifications,
+  getNotificationLoadState,
+  hydrateAccountNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   subscribeToNotificationChanges,
@@ -29,10 +31,18 @@ function NotificationsPage() {
   const navigate = useNavigate()
   const [filter, setFilter] = useState('all')
   const [items, setItems] = useState(() => getNotifications('account'))
+  const [loadState, setLoadState] = useState(() => getNotificationLoadState())
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    const refresh = () => setItems(getNotifications('account'))
+    const refresh = () => {
+      setItems(getNotifications('account'))
+      setLoadState(getNotificationLoadState())
+    }
     refresh()
+    void hydrateAccountNotifications()
+
     const unsubscribeNotifications = subscribeToNotificationChanges(refresh)
     const unsubscribeSettings = subscribeToSettingsChanges((event) => {
       if (!event.detail?.role || event.detail.role === 'account') refresh()
@@ -50,9 +60,30 @@ function NotificationsPage() {
     [filter, items],
   )
 
-  function openNotification(item) {
-    if (item.unread) markNotificationRead('account', item.id)
+  async function openNotification(item) {
+    if (busy) return
+    if (item.unread) {
+      setBusy(true)
+      setActionError('')
+      const result = await markNotificationRead('account', item.id)
+      setBusy(false)
+      if (result?.ok === false) {
+        // Keep the error on screen rather than navigating away and
+        // giving the impression that the read receipt was persisted.
+        setActionError(result.error || 'Could not mark the notification as read.')
+        return
+      }
+    }
     navigate(item.target)
+  }
+
+  async function markAll() {
+    if (busy || !unreadCount) return
+    setBusy(true)
+    setActionError('')
+    const result = await markAllNotificationsRead('account')
+    if (result?.ok === false) setActionError(result.error || 'Could not save notification status.')
+    setBusy(false)
   }
 
   return (
@@ -69,8 +100,8 @@ function NotificationsPage() {
 
           <button
             type="button"
-            onClick={() => markAllNotificationsRead('account')}
-            disabled={!unreadCount}
+            onClick={markAll}
+            disabled={!unreadCount || busy}
             className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle disabled:cursor-not-allowed disabled:text-muted"
           >
             <CheckCheck size={15} strokeWidth={1.9} aria-hidden="true" />
@@ -78,6 +109,16 @@ function NotificationsPage() {
           </button>
         </div>
 
+        {loadState.status === 'loading' ? (
+          <p role="status" className="mt-4 text-[12px] text-muted">Checking actual classroom updates…</p>
+        ) : null}
+        {loadState.error || actionError ? (
+          <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
+            <span>{actionError || loadState.error}</span>
+            <button type="button" onClick={() => { setActionError(''); void hydrateAccountNotifications() }}
+              className="focus-ring font-semibold underline">Retry notifications</button>
+          </div>
+        ) : null}
         <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
           <div className="flex min-h-[58px] flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -119,7 +160,8 @@ function NotificationsPage() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => openNotification(item)}
+                    onClick={() => { void openNotification(item) }}
+                    disabled={busy}
                     className={
                       'app-row-interactive focus-ring group grid w-full gap-3 px-4 py-4 text-left transition-colors sm:grid-cols-[auto_minmax(0,1fr)_110px_20px] sm:items-center ' +
                       (item.unread
@@ -169,6 +211,13 @@ function NotificationsPage() {
                   </button>
                 )
               })}
+            </div>
+          ) : loadState.status === 'loading' && !items.length ? (
+            <p role="status" className="px-5 py-11 text-center text-[12px] text-muted">Loading your classroom updates…</p>
+          ) : loadState.status === 'error' && !items.length ? (
+            <div role="status" className="px-5 py-11 text-center">
+              <p className="text-[13px] font-semibold text-ink">Classroom updates are unavailable</p>
+              <p className="mt-2 text-[12px] text-muted">Check your connection, then retry above. We cannot confirm whether you have new notifications.</p>
             </div>
           ) : (
             <div className="px-5 py-11 text-center">

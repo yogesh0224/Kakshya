@@ -1,8 +1,10 @@
+from .notification_api import RealNotificationsView
 from django.urls import path
 
 from .views import (
     ApproveClassJoinRequestView,
     ClassDetailView,
+    ClassAnnouncementListCreateView,
     ClassJoinRequestListCreateView,
     ClassListCreateView,
     ClassLookupView,
@@ -19,9 +21,11 @@ from .views import (
 
 
 urlpatterns = [
+    path("notifications/", RealNotificationsView.as_view(), name="real-class-notifications"),
     path("classes/", ClassListCreateView.as_view(), name="class-list-create"),
     path("classes/lookup/", ClassLookupView.as_view(), name="class-lookup"),
     path("classes/<uuid:class_id>/", ClassDetailView.as_view(), name="class-detail"),
+    path("classes/<uuid:class_id>/announcements/", ClassAnnouncementListCreateView.as_view(), name="class-announcements"),
     path("classes/<uuid:class_id>/memberships/", MembershipListCreateView.as_view(), name="class-memberships"),
     path(
         "classes/<uuid:class_id>/memberships/<uuid:membership_id>/",

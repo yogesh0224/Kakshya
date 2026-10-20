@@ -163,7 +163,7 @@ export function getStudentClass(classId) {
 
 export function getStudentResource(resourceId) {
   for (const classItem of getStudentClasses()) {
-    const resource = classItem.resources.find((item) => item.id === resourceId)
+    const resource = getStudentVisibleResources(classItem.id).find((item) => item.id === resourceId)
     if (resource) return { ...resource, classId: classItem.id, classTitle: classItem.title, teacher: classItem.teacher }
   }
 
@@ -172,5 +172,13 @@ export function getStudentResource(resourceId) {
 
 export function getStudentVisibleResources(classId) {
   const classItem = getStudentClass(classId)
-  return (classItem?.resources || []).filter((resource) => resource.access !== 'present-only')
+  const resources = classItem?.resources || []
+  if (classItem?.serverBacked && getAuthSession()?.authSource === 'django') {
+    // Never show private/present-only resources cached from another role in a
+    // real student's learning interface; Django remains the access authority.
+    return resources.filter((resource) => resource.visibility === 'class-visible')
+  }
+  return resources.filter((resource) =>
+    resource.access !== 'present-only' && resource.visibility !== 'teacher-private',
+  )
 }

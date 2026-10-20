@@ -43,15 +43,20 @@ function StudentClassResourcesPage() {
       setResourceRevision((current) => current + 1)
     })
 
-    if (item?.serverBacked) {
-      hydrateClassResources(classId).then((result) => {
-        if (active) setResourceError(result.ok ? '' : result.error)
-      })
+    async function refreshResources() {
+      if (!item?.serverBacked || document.hidden) return
+      const result = await hydrateClassResources(classId)
+      if (active) setResourceError(result.ok ? '' : result.error)
     }
+    void refreshResources()
+    const timer = window.setInterval(refreshResources, 45000)
+    document.addEventListener('visibilitychange', refreshResources)
 
     return () => {
       active = false
       unsubscribe()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshResources)
     }
   }, [classId, item?.serverBacked])
 
