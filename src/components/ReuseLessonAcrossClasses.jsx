@@ -179,10 +179,17 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
                       </ul>
                     ) : null}
                     {preview.skipped_items.length ? (
-                      <p className="mt-2 ui-body-sm text-attention-strong">
-                        {skippedCount} material(s) cannot be reused (unavailable, not yours, or invalid references).
-                        Their contents will not be copied.
-                      </p>
+                      <div className="mt-3 border-t border-line pt-2 text-[12px] text-attention-strong">
+                        <p className="font-semibold">{skippedCount} material(s) will be skipped:</p>
+                        <ul className="mt-1 list-inside list-disc space-y-1">
+                          {preview.skipped_items.map((skipped) => (
+                            <li key={skipped.source_resource_id}>
+                              {skipped.name || 'Unavailable or unowned source file'} — {skipped.reason}
+                            </li>
+                          ))}
+                        </ul>
+                        <p className="mt-1">Skipped files and original handwriting will not be copied.</p>
+                      </div>
                     ) : null}
                   </>
                 )}
