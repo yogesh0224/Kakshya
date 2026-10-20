@@ -1054,7 +1054,10 @@ test('in-person presenter gives the teaching stage priority without removing too
   assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
   assert.match(presenter, /onPresent=\{showPresentation\}/)
   assert.match(presenter, /onWhiteboard=\{showWhiteboard\}/)
-  assert.match(presenter, /min-w-\[116px\] shrink-0 items-center justify-center/)
+  assert.match(presenter, /<TeachingSaveIndicator state=\{memorySaveState\} \/>/)
+  const saveBadge = readFileSync(new URL('../src/components/TeachingSaveIndicator.jsx', import.meta.url), 'utf8')
+  assert.match(saveBadge, /shrink-0 items-center justify-center/)
+  assert.match(saveBadge, /Save issue — changes may not be committed/)
 })
 
 test('in-person image reading view remains separate from saved annotation canvas', () => {
