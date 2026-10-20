@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -322,16 +322,16 @@ function TeachingAccessPage() {
     userId: '', status: isDjango ? 'checking' : 'ready',
   })
   const [retryCount, setRetryCount] = useState(0)
-  const refreshing = useRef(false)
 
   useEffect(() => {
     if (!isDjango) return undefined
     let active = true
+    let refreshing = false
     setCheck({ userId, status: 'checking' })
     setServerStatusError('')
     async function refresh() {
-      if (document.hidden || refreshing.current) return
-      refreshing.current = true
+      if (document.hidden || refreshing) return
+      refreshing = true
       try {
         const nextAccess = await fetchServerTeachingAccess()
         if (!active) return
@@ -342,7 +342,7 @@ function TeachingAccessPage() {
         if (!active) return
         setCheck({ userId, status: 'error' })
         setServerStatusError(error.message || 'Could not verify teaching eligibility.')
-      } finally { refreshing.current = false }
+      } finally { refreshing = false }
     }
 
     void refresh()
