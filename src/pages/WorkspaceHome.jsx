@@ -29,6 +29,7 @@ import { getLearningClassIds, getTeachingClassIds } from '../lib/localMembership
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getLatestClassMemory, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
 import { hydrateClassMemories } from '../lib/teachingApi'
+import { chooseFocus } from '../lib/teacherHomePriority'
 
 function resolveClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
@@ -112,19 +113,6 @@ function activityDetail(item, mode) {
   if (item.state === 'setup') return item.setupMessage || 'Finish class setup'
   if (item.archived) return item.archivedLabel || 'Archived class'
   return item.nextLabel || item.nextTopic || 'Ready when you are'
-}
-
-export function chooseFocus(teaching, learning) {
-  const eligible = (item) => !item.archived &&
-    (!item.operationalStatus || item.operationalStatus === 'active')
-  const priority = { live: 0, noSchedule: 1, upcoming: 2, setup: 3 }
-  // For a teacher, show the next *teaching* action before unrelated learning.
-  // Neither a fixed timetable nor a class fixture proves a live session.
-  const candidates = teaching.filter(eligible).map((item) => ({ item, mode: 'teaching' }))
-  if (!candidates.length) {
-    candidates.push(...learning.filter(eligible).map((item) => ({ item, mode: 'learning' })))
-  }
-  return candidates.sort((a, b) => (priority[a.item.state] ?? 4) - (priority[b.item.state] ?? 4))[0] || null
 }
 
 function collectMaterials(learning) {
