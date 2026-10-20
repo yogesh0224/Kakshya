@@ -2672,6 +2672,7 @@ test('Django accounts never receive fabricated notification seed activity', asyn
   })
   assert.deepEqual(notifications.getNotifications('account'), [])
   assert.equal(notifications.getUnreadNotificationCount('account'), 0)
+  assert.equal(notifications.getNotificationLoadState().status, 'loading')
   assert.equal(typeof notifications.hydrateAccountNotifications, 'function')
   assert.equal(typeof notifications.getNotificationLoadState, 'function')
 })
