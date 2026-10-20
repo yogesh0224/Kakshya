@@ -301,6 +301,10 @@ function UnifiedClassesPage() {
                 )
               })}
             </div>
+          ) : directory.status === 'loading' && !rows.length ? (
+            <div role="status" className="px-5 py-10 text-center text-[13px] text-muted">
+              Fetching your joined and teaching classes…
+            </div>
           ) : (
             <EmptyClasses
               view={view}
