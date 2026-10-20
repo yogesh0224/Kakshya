@@ -474,78 +474,86 @@ export default function StudentStudyWorkspace({
 
           <section className="flex h-full min-h-0 min-w-0 flex-col px-1 pb-1 pt-1 sm:px-2" aria-label="Study viewer">
             <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col">
-              <div className="mb-1 flex min-h-[43px] shrink-0 flex-wrap items-center justify-between gap-1.5 rounded-[8px] border border-line bg-white px-2 py-1">
-                <div className="flex min-w-0 items-center gap-2">
-                  {(!focused || !navOpen) ? (
-                    <button type="button" onClick={() => {setNavCollapsed(false);setNavOpen(focused || window.innerWidth < 1024)}}
-                      aria-label="Open study navigation"
-                      className={'focus-ring rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed && !focused ? 'lg:hidden' : '')}>
-                      {navCollapsed ? <PanelLeftOpen size={18} /> : <Menu size={18} />}
-                    </button>
-                  ) : null}
-                  <div className="min-w-0">
-                    <p className="max-w-[300px] truncate text-[12.5px] font-semibold text-ink">
+              {/* Keep lesson position and previous/next usable at phone widths;
+                  secondary fit, zoom and marks controls collapse independently. */}
+              <div className="mb-1 grid shrink-0 gap-2 rounded-[8px] border border-line bg-white px-2 py-2">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    {(!focused || !navOpen) ? (
+                      <button type="button" onClick={() => { setNavCollapsed(false); setNavOpen(focused || window.innerWidth < 1024) }}
+                        aria-label="Open study navigation"
+                        className={'focus-ring shrink-0 rounded-[7px] p-1.5 text-[#526077] hover:bg-subtle ' + (!navCollapsed && !focused ? 'lg:hidden' : '')}>
+                        {navCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+                      </button>
+                    ) : null}
+                    <p className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink" title={positionLabel}>
                       {positionLabel}
                       {selectedMoment?.time ? <span className="ml-1.5 font-normal text-muted">· {selectedMoment.time}</span> : null}
                     </p>
                   </div>
+                  <nav aria-label="Lesson page and moment controls" className="flex shrink-0 items-center gap-1">
+                    <button type="button" onClick={() => previous && navigate(previous.key)} disabled={!previous}
+                      aria-label="Previous page or lesson moment"
+                      className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
+                      <ChevronLeft size={16} aria-hidden="true" />
+                    </button>
+                    <span aria-label="Position in lesson" className="min-w-[42px] text-center text-[11.5px] font-medium tabular-nums text-[#526077]">
+                      {sequence.length ? (activeIndex < 0 ? 1 : activeIndex + 1) + '/' + sequence.length : '—'}
+                    </span>
+                    <button type="button" onClick={() => next && navigate(next.key)} disabled={!next}
+                      aria-label="Next page or lesson moment"
+                      className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </button>
+                  </nav>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <details className="group min-w-0">
+                    <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
+                      Reading options · {effectiveZoom}% <span className="ml-1 text-muted">▾</span>
+                    </summary>
+                    <div role="group" aria-label="Fit, zoom and saved handwriting options"
+                      className="mt-2 flex max-w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-line bg-subtle p-2">
+                      {showingMemory ? (
+                        <button type="button" onClick={() => setShowMarks((value) => !value)}
+                          aria-pressed={showMarks}
+                          className={'focus-ring min-h-9 rounded-[7px] border px-2.5 text-[11.5px] font-semibold ' +
+                            (showMarks ? 'border-brand/20 bg-brand-soft text-brand' : 'border-line bg-white text-muted')}>
+                          {showMarks ? 'Hide writing' : 'Show writing'}
+                        </button>
+                      ) : null}
+                      <button type="button" onClick={() => adjustZoom(-25)}
+                        disabled={effectiveZoom <= 75} aria-label="Zoom out"
+                        className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] disabled:opacity-30">
+                        <Minus size={14} aria-hidden="true" />
+                      </button>
+                      <button type="button" onClick={() => { setZoom(100); setFitMode('page') }}
+                        aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'}
+                        className={'focus-ring min-h-9 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
+                          (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
+                        Entire page
+                      </button>
+                      <button type="button" onClick={() => setFitMode('width')}
+                        aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'}
+                        title="Zoom for reading; scroll inside the viewer to reach the edges"
+                        className={'focus-ring min-h-9 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
+                          (fitMode === 'width' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
+                        Width
+                      </button>
+                      <button type="button" onClick={() => adjustZoom(25)}
+                        disabled={effectiveZoom >= 300} aria-label="Zoom in"
+                        className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] disabled:opacity-30">
+                        <Plus size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </details>
                   {focused ? (
                     <button type="button" onClick={() => setFocused(false)}
                       aria-label="Exit focused study view"
-                      className="focus-ring inline-flex h-8 items-center gap-1 rounded-[7px] border border-line bg-white px-2.5 text-[11px] font-semibold text-[#42516A] hover:bg-subtle">
+                      className="focus-ring inline-flex min-h-9 items-center gap-1 rounded-[7px] border border-line bg-white px-3 text-[11px] font-semibold text-[#42516A]">
                       <Minimize2 size={14} aria-hidden="true" /> Exit focus
                     </button>
                   ) : null}
-                  {showingMemory ? (
-                    <button type="button" onClick={() => setShowMarks((value) => !value)}
-                      aria-pressed={showMarks}
-                      className={'focus-ring h-8 rounded-[7px] border px-2.5 text-[11.5px] font-semibold ' +
-                        (showMarks ? 'border-brand/20 bg-brand-soft text-brand' : 'border-line text-muted hover:bg-subtle')}>
-                      {showMarks ? 'Hide writing' : 'Show writing'}
-                    </button>
-                  ) : null}
-                  <button type="button" onClick={() => adjustZoom(-25)}
-                    disabled={effectiveZoom <= 75} aria-label="Zoom out"
-                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
-                    <Minus size={14} />
-                  </button>
-                  <button type="button" onClick={() => { setZoom(100); setFitMode('page') }} aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'}
-                    className={'focus-ring h-8 min-w-[47px] rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
-                      (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077] hover:bg-subtle')}
-                    title="Show the whole slide, page and saved writing without scrolling">
-                    Page
-                  </button>
-                  <button type="button" onClick={() => setFitMode('width')}
-                    aria-label="Fit material to viewer width" aria-pressed={fitMode === 'width'}
-                    className={'focus-ring h-8 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
-                      (fitMode === 'width' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077] hover:bg-subtle')}
-                    title="Zoom in for reading; scroll inside the viewer to see the whole slide">
-                    Width
-                  </button>
-                  <button type="button" onClick={() => adjustZoom(25)}
-                    disabled={effectiveZoom >= 300} aria-label="Zoom in"
-                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
-                    <Plus size={14} />
-                  </button>
-                  <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
-                  <span aria-label="Current zoom" className="hidden min-w-[37px] text-center text-[10px] font-semibold tabular-nums text-muted xl:inline">
-                    {effectiveZoom}%
-                  </span>
-                  <button type="button" onClick={() => previous && navigate(previous.key)} disabled={!previous}
-                    aria-label="Previous page or lesson moment"
-                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
-                    <ChevronLeft size={16} />
-                  </button>
-                  <span className="min-w-[44px] text-center text-[11.5px] font-medium text-[#526077]">
-                    {sequence.length ? (activeIndex < 0 ? 1 : activeIndex + 1) + '/' + sequence.length : '—'}
-                  </span>
-                  <button type="button" onClick={() => next && navigate(next.key)} disabled={!next}
-                    aria-label="Next page or lesson moment"
-                    className="focus-ring grid h-8 w-8 place-items-center rounded-[7px] border border-line bg-white text-[#526077] hover:bg-subtle disabled:opacity-30">
-                    <ChevronRight size={16} />
-                  </button>
                 </div>
               </div>
 
