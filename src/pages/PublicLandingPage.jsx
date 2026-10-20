@@ -1,26 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  Accessibility,
   ArrowRight,
   BookOpen,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Compass,
   FileText,
-  Hand,
-  Highlighter,
-  Layers,
+  Layers3,
+  NotebookTabs,
+  PenLine,
   Menu,
-  MousePointer2,
-  Pencil,
-  Presentation,
-  ShieldCheck,
+  Plus,
+  Repeat2,
+  School,
   Sparkles,
-  Users,
-  Wifi,
+  UsersRound,
+  Video,
   X,
-  Zap,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
@@ -29,782 +23,633 @@ import { getLearningClassIds } from '../lib/localMemberships'
 import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
-// A calm, benefit-led welcome. Specific teaching mechanics belong in the
-// product, not in an oversized marketing feature inventory.
-const benefits = [
-  {
-    number: '01',
-    title: 'Stay in your flow.',
-    description: 'Spend more time on the class in front of you, not on switching screens.',
-    badge: 'Zero disruption',
-    tags: ['Unified slide stage', 'Instant handwriting', 'No screen switching'],
-  },
-  {
-    number: '02',
-    title: 'Keep everyone in step.',
-    description: 'A simpler space for teachers and students to find their way.',
-    badge: 'Synchronized live',
-    tags: ['Live synchronized stage', 'Real-time questions', 'Inclusive reading view'],
-  },
-  {
-    number: '03',
-    title: 'Pick up with ease.',
-    description: 'Make it easier to return to learning whenever you are ready.',
-    badge: 'Permanent archive',
-    tags: ['Organized by topic', 'Searchable notes', 'One-click return'],
-  },
+const features = [
+  { label: 'Classroom or online', icon: School, tone: 'blue' },
+  { label: 'Slides & PDFs', icon: FileText, tone: 'green' },
+  { label: 'Teacher writing', icon: PenLine, tone: 'violet' },
+  { label: 'Class Memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
-const demoSlides = [
-  {
-    title: 'Orthopaedic Diseases — Joint Anatomy',
-    subtitle: 'Common Conditions, Clinical Features & Diagnostics',
-    badge: 'Module 04 · Clinical Pathology',
-    keyIdea: 'Articular cartilage degeneration leads to joint space narrowing and subchondral sclerosis.',
-    notes: [
-      'Cartilage breakdown over weight-bearing surfaces',
-      'Osteophyte formation along joint margins',
-      'Progressive stiffness with morning aggravation',
-    ],
-  },
-  {
-    title: 'Diagnostic Imaging & Pathophysiology',
-    subtitle: 'Radiographic Grading and Biomarkers',
-    badge: 'Module 04 · Imaging Series',
-    keyIdea: 'Kellgren-Lawrence grading standardizes severity from grade 0 (normal) to grade 4 (severe).',
-    notes: [
-      'Weight-bearing AP radiographs remain primary standard',
-      'MRI reveals early bone marrow lesions',
-      'Joint aspiration confirms non-inflammatory fluid',
-    ],
-  },
-  {
-    title: 'Intervention & Rehabilitation Protocol',
-    subtitle: 'Targeted Management & Surgical Pathways',
-    badge: 'Module 04 · Therapeutic Protocols',
-    keyIdea: 'Early multimodal therapy delays progression and preserves functional range of motion.',
-    notes: [
-      'Isometric quad strengthening & low-impact conditioning',
-      'Targeted intra-articular therapies when indicated',
-      'Arthroplasty reserved for end-stage structural loss',
-    ],
-  },
+const steps = [
+  { number: '1', label: 'Prepare materials', icon: Plus, tone: 'blue' },
+  { number: '2', label: 'Teach your way', icon: Video, tone: 'violet' },
+  { number: '3', label: 'Students continue', icon: BookOpen, tone: 'green' },
 ]
 
-const demoBoards = [
-  { id: 'grid', label: 'Grid pattern', color: '#155EEF', desc: 'Mathematical & diagram plotting' },
-  { id: 'ruled', label: 'Ruled paper', color: '#7F56D9', desc: 'Step-by-step lecture notes' },
-  { id: 'dark', label: 'Dark slate', color: '#53B1FD', desc: 'Low-glare high contrast' },
-  { id: 'plain', label: 'Clean paper', color: '#12B76A', desc: 'Unconstrained sketchpad' },
+const teacherItems = [
+  { label: 'Create classes', icon: Plus, tone: 'blue' },
+  { label: 'Reuse resources', icon: Layers3, tone: 'green' },
+  { label: 'Teach your way', icon: Video, tone: 'violet' },
+  { label: 'Keep class memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
-const faqs = [
-  {
-    question: 'How does Kakshya keep classroom sessions in flow?',
-    answer: 'Everything happens on a single focused teaching stage. Teachers move between slide presentations, digital whiteboards, and reference notes without losing their place or switching windows.',
-  },
-  {
-    question: 'What presentation formats are supported?',
-    answer: 'Upload and present PowerPoint presentations (PPTX), PDF lecture notes, clinical images, or teach directly on freeform multi-sheet digital whiteboards.',
-  },
-  {
-    question: 'How responsive is digital inking and annotation?',
-    answer: 'Digital pens and highlighters render smooth quadratic curves at display refresh rate. Handwriting is captured faithfully without delay or jagged straight lines.',
-  },
-  {
-    question: 'Can students access classroom notes after class?',
-    answer: 'Yes. Students can revisit every annotated slide, diagram, and whiteboard sheet in their class workspace anytime, on any device.',
-  },
+const studentItems = [
+  { label: 'Join a class', icon: UsersRound, tone: 'blue' },
+  { label: 'Access resources', icon: BookOpen, tone: 'green' },
+  { label: 'Follow class', icon: Video, tone: 'violet' },
+  { label: 'Revisit the lesson', icon: Repeat2, tone: 'orange' },
 ]
 
-function PublicLandingPage() {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const pageRef = useRef(null)
+const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
+const EASE_SMOOTH = 'cubic-bezier(0.16, 1, 0.3, 1)'
 
-  // Interactive showcase state
-  const [previewMode, setPreviewMode] = useState('slides') // 'slides' | 'whiteboard' | 'student'
-  const [activeSlideIndex, setActiveSlideIndex] = useState(0)
-  const [highlightActive, setHighlightActive] = useState(true)
-  const [selectedTool, setSelectedTool] = useState('pen')
-  const [activeBoardStyle, setActiveBoardStyle] = useState('grid')
-  const [inkColor, setInkColor] = useState('#155EEF')
-  const [studentFitMode, setStudentFitMode] = useState('page')
-  const [openFaq, setOpenFaq] = useState(0)
+function toneClass(tone) {
+  return `landing-v6-tone-${tone}`
+}
 
-  // Progressive enhancement. The page is readable even without an observer
-  // or JavaScript, and reduced-motion visitors never receive reveal effects.
+function animateElement(element, keyframes, options) {
+  if (!element?.animate) return null
+  return element.animate(keyframes, {
+    fill: 'forwards',
+    ...options,
+  })
+}
+
+function usePremiumLandingMotion(heroRef) {
   useEffect(() => {
-    const root = pageRef.current
-    if (!root || !('IntersectionObserver' in window)
-      || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return undefined
-    const elements = root.querySelectorAll('[data-reveal]')
-    if (!elements.length) return undefined
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        entry.target.classList.add('is-visible')
-        observer.unobserve(entry.target)
-      }
-    }, { threshold: 0.05, rootMargin: '100px 0px 100px 0px' })
-    root.classList.add('is-motion-ready')
-    elements.forEach((element) => {
-      observer.observe(element)
-      const rect = element.getBoundingClientRect()
-      if (rect.top < window.innerHeight + 80) {
-        element.classList.add('is-visible')
-      }
-    })
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+    if (reduced) {
+      document.querySelectorAll('[data-motion-hidden]').forEach((node) => {
+        node.style.opacity = '1'
+        node.style.transform = 'none'
+        node.style.clipPath = 'none'
+        node.style.filter = 'none'
+      })
+      document.querySelectorAll('[data-orbit-path]').forEach((path) => {
+        path.style.strokeDashoffset = '0'
+      })
+      return undefined
+    }
+
+    const hero = heroRef.current
+    if (hero) {
+      const eyebrow = hero.querySelector('[data-hero-eyebrow]')
+      const titleLines = Array.from(hero.querySelectorAll('[data-hero-line]'))
+      const underline = hero.querySelector('[data-hero-underline]')
+      const actions = hero.querySelector('[data-hero-actions]')
+      const note = hero.querySelector('[data-hero-note]')
+      const code = hero.querySelector('[data-hero-code]')
+      const orbitPaths = Array.from(hero.querySelectorAll('[data-orbit-path]'))
+      const orbitCards = Array.from(hero.querySelectorAll('[data-orbit-card]'))
+      const orbitDots = Array.from(hero.querySelectorAll('[data-orbit-dot]'))
+
+      animateElement(
+        eyebrow,
+        [
+          { opacity: 0, transform: 'translateY(10px)', filter: 'blur(6px)', letterSpacing: '.34em' },
+          { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)', letterSpacing: '.28em' },
+        ],
+        { duration: 520, delay: 80, easing: EASE_OUT },
+      )
+
+      titleLines.forEach((line, index) => {
+        animateElement(
+          line,
+          [
+            { opacity: 0, transform: 'translateY(105%)', filter: 'blur(8px)' },
+            { opacity: 1, transform: 'translateY(0)', filter: 'blur(0)' },
+          ],
+          { duration: 760, delay: 150 + index * 105, easing: EASE_OUT },
+        )
+      })
+
+      animateElement(
+        underline,
+        [
+          { transform: 'scaleX(0)', opacity: .25 },
+          { transform: 'scaleX(1)', opacity: 1 },
+        ],
+        { duration: 640, delay: 650, easing: EASE_OUT },
+      )
+
+      animateElement(
+        note,
+        [
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 500, delay: 390, easing: EASE_OUT },
+      )
+
+      animateElement(
+        actions,
+        [
+          { opacity: 0, transform: 'translateY(18px) scale(.985)' },
+          { opacity: 1, transform: 'translateY(0) scale(1)' },
+        ],
+        { duration: 560, delay: 440, easing: EASE_OUT },
+      )
+
+      animateElement(
+        code,
+        [
+          { opacity: 0, transform: 'translateY(10px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 460, delay: 540, easing: EASE_OUT },
+      )
+
+      orbitPaths.forEach((path, index) => {
+        const length = path.getTotalLength?.() || 900
+        path.style.strokeDasharray = String(length)
+        path.style.strokeDashoffset = String(length)
+        animateElement(
+          path,
+          [
+            { strokeDashoffset: length, opacity: .15 },
+            { strokeDashoffset: 0, opacity: 1 },
+          ],
+          { duration: 1100, delay: 220 + index * 80, easing: EASE_SMOOTH },
+        )
+      })
+
+      orbitCards.forEach((card, index) => {
+        const side = card.dataset.side === 'left' ? -1 : 1
+        animateElement(
+          card,
+          [
+            {
+              opacity: 0,
+              transform: `translate3d(${side * 18}px, 12px, 0) scale(.94) rotate(${side * -1.4}deg)`,
+              filter: 'blur(4px)',
+            },
+            {
+              opacity: 1,
+              transform: 'translate3d(0,0,0) scale(1) rotate(0deg)',
+              filter: 'blur(0)',
+            },
+          ],
+          { duration: 720, delay: 360 + index * 95, easing: EASE_OUT },
+        )
+      })
+
+      orbitDots.forEach((dot, index) => {
+        animateElement(
+          dot,
+          [
+            { opacity: 0, transform: 'scale(.2)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: 420, delay: 740 + index * 70, easing: EASE_OUT },
+        )
+      })
+    }
+
+    const sections = Array.from(document.querySelectorAll('[data-motion-section]'))
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return
+
+          const section = entry.target
+          section.classList.add('is-motion-visible')
+          const items = Array.from(section.querySelectorAll('[data-motion-item]'))
+
+          items.forEach((item, index) => {
+            const kind = item.dataset.motionKind || 'rise'
+            let frames
+
+            if (kind === 'heading') {
+              frames = [
+                { opacity: 0, transform: 'translateY(18px)', clipPath: 'inset(0 0 20% 0)', filter: 'blur(3px)' },
+                { opacity: 1, transform: 'translateY(0)', clipPath: 'inset(0 0 0 0)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'left') {
+              frames = [
+                { opacity: 0, transform: 'translateX(-18px) scale(.995)', filter: 'blur(2px)' },
+                { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'right') {
+              frames = [
+                { opacity: 0, transform: 'translateX(18px) scale(.995)', filter: 'blur(2px)' },
+                { opacity: 1, transform: 'translateX(0) scale(1)', filter: 'blur(0)' },
+              ]
+            } else if (kind === 'scale') {
+              frames = [
+                { opacity: 0, transform: 'translateY(9px) scale(.97)' },
+                { opacity: 1, transform: 'translateY(0) scale(1)' },
+              ]
+            } else {
+              frames = [
+                { opacity: 0, transform: 'translateY(16px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+              ]
+            }
+
+            animateElement(item, frames, {
+              duration: kind === 'heading' ? 760 : 620,
+              delay: Number(item.dataset.motionDelay || index * 80),
+              easing: EASE_OUT,
+            })
+          })
+
+          observer.unobserve(section)
+        })
+      },
+      { threshold: .18, rootMargin: '0px 0px -8% 0px' },
+    )
+
+    sections.forEach((section) => observer.observe(section))
+
+    const pointerTarget = heroRef.current
+    let frame = null
+
+    const updateParallax = (event) => {
+      if (!pointerTarget) return
+      if (frame) cancelAnimationFrame(frame)
+
+      frame = requestAnimationFrame(() => {
+        const rect = pointerTarget.getBoundingClientRect()
+        const x = (event.clientX - rect.left) / rect.width - .5
+        const y = (event.clientY - rect.top) / rect.height - .5
+        pointerTarget.style.setProperty('--hero-x', `${(x * 6).toFixed(2)}px`)
+        pointerTarget.style.setProperty('--hero-y', `${(y * 4).toFixed(2)}px`)
+      })
+    }
+
+    const resetParallax = () => {
+      if (!pointerTarget) return
+      pointerTarget.style.setProperty('--hero-x', '0px')
+      pointerTarget.style.setProperty('--hero-y', '0px')
+    }
+
+    pointerTarget?.addEventListener('pointermove', updateParallax)
+    pointerTarget?.addEventListener('pointerleave', resetParallax)
+
     return () => {
       observer.disconnect()
-      root.classList.remove('is-motion-ready')
+      if (frame) cancelAnimationFrame(frame)
+      pointerTarget?.removeEventListener('pointermove', updateParallax)
+      pointerTarget?.removeEventListener('pointerleave', resetParallax)
     }
-  }, [])
+  }, [heroRef])
+}
+
+function LandingHeader({ signedIn, workspaceHref }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  return (
+    <header className="landing-v6-header">
+      <div className="landing-v6-shell landing-v6-header-inner">
+        <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-xl">
+          <BrandMark />
+        </Link>
+
+        <nav className="landing-v6-nav" aria-label="Public navigation">
+          <a href="#how-it-works">How it works</a>
+          <a href="#teachers">For teachers</a>
+          <a href="#students">For students</a>
+        </nav>
+
+        <div className="landing-v6-header-actions">
+          {!signedIn ? (
+            <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">
+              Sign in
+            </Link>
+          ) : null}
+          <Link
+            to={signedIn ? workspaceHref : '/auth/register'}
+            className="landing-v6-btn landing-v6-btn-primary focus-ring"
+          >
+            {signedIn ? 'Open workspace' : 'Get started'}
+            <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <button
+          type="button"
+          className="landing-v6-menu-button focus-ring"
+          aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((value) => !value)}
+        >
+          {menuOpen ? <X size={20} /> : <Menu size={20} />}
+        </button>
+      </div>
+
+      {menuOpen ? (
+        <div className="landing-v6-mobile-menu">
+          <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
+          <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
+          <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
+          <div className="landing-v6-mobile-actions">
+            {!signedIn ? (
+              <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
+            ) : null}
+            <Link
+              to={signedIn ? workspaceHref : '/auth/register'}
+              className="landing-v6-btn landing-v6-btn-primary focus-ring"
+            >
+              {signedIn ? 'Workspace' : 'Get started'}
+            </Link>
+          </div>
+        </div>
+      ) : null}
+    </header>
+  )
+}
+
+function OrbitCard({ icon: Icon, label, tone, side, className }) {
+  return (
+    <div
+      data-motion-hidden
+      data-orbit-card
+      data-side={side}
+      className={`landing-v6-orbit-card ${toneClass(tone)} ${className}`}
+      aria-hidden="true"
+    >
+      <Icon size={30} strokeWidth={1.9} />
+      <span>{label}</span>
+    </div>
+  )
+}
+
+function HeroOrbit({ side }) {
+  const isLeft = side === 'left'
+
+  return (
+    <div className={`landing-v6-orbit landing-v6-orbit-${side}`} aria-hidden="true">
+      <svg className="landing-v6-orbit-svg" viewBox="0 0 360 360" fill="none">
+        <ellipse
+          data-orbit-path
+          className="landing-v6-orbit-path"
+          cx="180"
+          cy="180"
+          rx="148"
+          ry="108"
+          transform={isLeft ? 'rotate(15 180 180)' : 'rotate(-15 180 180)'}
+        />
+      </svg>
+
+      <span data-motion-hidden data-orbit-dot className="landing-v6-orbit-dot landing-v6-dot-a" />
+      <span data-motion-hidden data-orbit-dot className="landing-v6-orbit-dot landing-v6-dot-b" />
+
+      {isLeft ? (
+        <>
+          <OrbitCard side="left" className="landing-v6-card-a" icon={School} label="Teaching" tone="blue" />
+          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Materials" tone="green" />
+        </>
+      ) : (
+        <>
+          <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" />
+          <OrbitCard side="right" className="landing-v6-card-b" icon={NotebookTabs} label="Class Memory" tone="orange" />
+        </>
+      )}
+    </div>
+  )
+}
+
+function FeatureStrip() {
+  return (
+    <div className="landing-v6-feature-strip" data-motion-section>
+      {features.map(({ label, icon: Icon, tone }, index) => (
+        <div
+          data-motion-hidden
+          data-motion-item
+          data-motion-kind="scale"
+          data-motion-delay={index * 85}
+          className="landing-v6-feature"
+          key={label}
+        >
+          <span className={`landing-v6-feature-icon ${toneClass(tone)}`}>
+            <Icon size={22} strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <span>{label}</span>
+          <i className={toneClass(tone)} aria-hidden="true" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function StepCard({ number, label, icon: Icon, tone, index }) {
+  return (
+    <article
+      data-motion-hidden
+      data-motion-item
+      data-motion-kind="rise"
+      data-motion-delay={index * 110}
+      className="landing-v6-step"
+    >
+      <span className={`landing-v6-step-number ${toneClass(tone)}`}>{number}</span>
+      <span className={`landing-v6-step-icon ${toneClass(tone)}`}>
+        <Icon size={25} strokeWidth={1.9} aria-hidden="true" />
+      </span>
+      <div>
+        <h3>{label}</h3>
+        <div className="landing-v6-step-lines" aria-hidden="true">
+          <span />
+          <span />
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function ActionGrid({ items }) {
+  return (
+    <div className="landing-v6-action-grid">
+      {items.map(({ label, icon: Icon, tone }) => (
+        <div className="landing-v6-action-item" key={label}>
+          <span className={`landing-v6-action-icon ${toneClass(tone)}`}>
+            <Icon size={21} strokeWidth={1.9} aria-hidden="true" />
+          </span>
+          <span>{label}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PublicLandingPage() {
+  const heroRef = useRef(null)
+  usePremiumLandingMotion(heroRef)
 
   const session = getAuthSession()
   const signedIn = Boolean(session)
+  const workspaceHref = '/app'
   const creationAvailable = canCreateClass(session?.userId)
   const teacherHref = signedIn ? (creationAvailable ? '/classes/new' : '/teach') : '/auth/register'
   const hasLearningClasses = signedIn && getLearningClassIds(session?.userId).length > 0
   const studentHref = hasLearningClasses ? '/classes?view=learning' : '/join'
 
-  function closeMenu() {
-    setMenuOpen(false)
-  }
-
-  const currentSlide = demoSlides[activeSlideIndex]
-
   return (
-    <div className="landing-v7" ref={pageRef}>
-      <header className="landing-v7-header">
-        <div className="landing-v7-shell landing-v7-header-inner">
-          <Link to="/" className="landing-v7-logo focus-ring" aria-label="Kakshya home" onClick={closeMenu}>
-            <BrandMark />
-          </Link>
-
-          <nav className="landing-v7-nav" aria-label="Public navigation">
-            <a href="#why-kakshya">Why Kakshya</a>
-            <a href="#teachers">For teachers</a>
-            <a href="#students">For students</a>
-            <a href="#showcase">Interactive stage</a>
-            <a href="#faq">FAQ</a>
-          </nav>
-
-          <div className="landing-v7-header-actions">
-            {!signedIn ? <Link to="/auth/login" className="landing-v7-sign-in focus-ring">Sign in</Link> : null}
-            <Link to={signedIn ? '/app' : '/auth/register'} className="landing-v7-button landing-v7-button-dark focus-ring">
-              {signedIn ? 'Open workspace' : 'Get started'}
-              <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
-            </Link>
-          </div>
-
-          <button
-            type="button"
-            className="landing-v7-mobile-toggle focus-ring"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
-            aria-expanded={menuOpen}
-            aria-controls="landing-mobile-menu"
-          >
-            {menuOpen ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
-          </button>
-        </div>
-
-        <div id="landing-mobile-menu" className={'landing-v7-mobile-menu ' + (menuOpen ? 'is-open' : '')} hidden={!menuOpen}>
-          <a href="#why-kakshya" onClick={closeMenu}>Why Kakshya</a>
-          <a href="#teachers" onClick={closeMenu}>For teachers</a>
-          <a href="#students" onClick={closeMenu}>For students</a>
-          <a href="#showcase" onClick={closeMenu}>Interactive stage</a>
-          <a href="#faq" onClick={closeMenu}>FAQ</a>
-          {!signedIn ? <Link to="/auth/login" onClick={closeMenu}>Sign in</Link> : null}
-          <Link to={signedIn ? '/app' : '/auth/register'} onClick={closeMenu}>
-            {signedIn ? 'Open workspace' : 'Get started'} <ArrowRight size={15} aria-hidden="true" />
-          </Link>
-        </div>
-      </header>
+    <div className="landing-v6">
+      <LandingHeader signedIn={signedIn} workspaceHref={workspaceHref} />
 
       <main>
-        {/* HERO SECTION */}
-        <section className="landing-v7-hero" aria-labelledby="landing-hero-title">
-          <div className="landing-v7-hero-atmosphere" aria-hidden="true" />
-          <div className="landing-v7-shell landing-v7-hero-inner">
-            <div className="landing-v7-pill-badge">
-              <span className="landing-v7-pulse-dot" aria-hidden="true" />
-              <p className="landing-v7-eyebrow">A better day in the classroom</p>
-            </div>
+        <section ref={heroRef} className="landing-v6-hero">
+          <div className="landing-v6-shell landing-v6-hero-inner">
+            <HeroOrbit side="left" />
+            <HeroOrbit side="right" />
 
-            <h1 id="landing-hero-title" className="landing-v7-hero-title">
-              <span className="landing-v7-hero-line">Make every class</span>
-              <span className="landing-v7-hero-line landing-v7-hero-line-accent">
-                <em>count.</em>
-              </span>
-            </h1>
+            <div className="landing-v6-hero-copy">
+              <p data-motion-hidden data-hero-eyebrow className="landing-v6-eyebrow">Teach · Connect · Continue</p>
 
-            <p className="landing-v7-hero-subtitle">
-              Less juggling. More teaching, learning, and finding your flow.
-            </p>
-
-            <div className="landing-v7-hero-actions">
-              <Link to={teacherHref} className="landing-v7-button landing-v7-button-primary landing-v7-button-large focus-ring">
-                {signedIn && creationAvailable ? 'Create a class' : signedIn ? 'Request teaching access' : 'Get started'}
-                <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
-              </Link>
-              <Link to={studentHref} className="landing-v7-button landing-v7-button-secondary landing-v7-button-large focus-ring">
-                {hasLearningClasses ? 'Open your classes' : 'Join a class'}
-              </Link>
-            </div>
-
-            <p className="landing-v7-hero-footnote">Made for teachers. Comfortable for students.</p>
-
-            {/* INTERACTIVE CLASSROOM STAGE SHOWCASE */}
-            <div id="showcase" className="landing-v7-showcase-container" data-reveal>
-              <div className="landing-v7-showcase-window">
-                {/* Showcase Top Bar */}
-                <div className="landing-v7-showcase-topbar">
-                  <div className="landing-v7-showcase-dots" aria-hidden="true">
-                    <span className="dot dot-red" />
-                    <span className="dot dot-amber" />
-                    <span className="dot dot-green" />
-                  </div>
-
-                  <div className="landing-v7-showcase-tabs" role="tablist" aria-label="Interactive demo modes">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={previewMode === 'slides'}
-                      onClick={() => setPreviewMode('slides')}
-                      className={'landing-v7-mode-tab ' + (previewMode === 'slides' ? 'is-active' : '')}
-                    >
-                      <Presentation size={14} aria-hidden="true" />
-                      <span>Presentation Stage</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={previewMode === 'whiteboard'}
-                      onClick={() => setPreviewMode('whiteboard')}
-                      className={'landing-v7-mode-tab ' + (previewMode === 'whiteboard' ? 'is-active' : '')}
-                    >
-                      <Pencil size={14} aria-hidden="true" />
-                      <span>Digital Board</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={previewMode === 'student'}
-                      onClick={() => setPreviewMode('student')}
-                      className={'landing-v7-mode-tab ' + (previewMode === 'student' ? 'is-active' : '')}
-                    >
-                      <BookOpen size={14} aria-hidden="true" />
-                      <span>Student View</span>
-                    </button>
-                  </div>
-
-                  <div className="landing-v7-showcase-status">
-                    <span className="live-status-pill">
-                      <span className="live-pulse" /> LIVE CLASS
-                    </span>
-                  </div>
-                </div>
-
-                {/* Showcase Toolbar */}
-                <div className="landing-v7-showcase-toolbar">
-                  <div className="landing-v7-toolbar-tools">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTool('pointer')}
-                      className={'toolbar-tool ' + (selectedTool === 'pointer' ? 'active' : '')}
-                      title="Pointer"
-                    >
-                      <MousePointer2 size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTool('pen')}
-                      className={'toolbar-tool ' + (selectedTool === 'pen' ? 'active' : '')}
-                      title="Pen tool"
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTool('highlight')}
-                      className={'toolbar-tool ' + (selectedTool === 'highlight' ? 'active' : '')}
-                      title="Highlighter"
-                    >
-                      <Highlighter size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTool('eraser')}
-                      className={'toolbar-tool ' + (selectedTool === 'eraser' ? 'active' : '')}
-                      title="Eraser"
-                    >
-                      <Hand size={15} />
-                    </button>
-                  </div>
-
-                  <div className="landing-v7-toolbar-center">
-                    {previewMode === 'slides' ? (
-                      <div className="landing-v7-slide-nav">
-                        <button
-                          type="button"
-                          onClick={() => setActiveSlideIndex((i) => Math.max(0, i - 1))}
-                          disabled={activeSlideIndex === 0}
-                          className="slide-nav-btn"
-                          aria-label="Previous slide"
-                        >
-                          ‹
-                        </button>
-                        <span className="slide-nav-counter">Slide {activeSlideIndex + 1} of {demoSlides.length}</span>
-                        <button
-                          type="button"
-                          onClick={() => setActiveSlideIndex((i) => Math.min(demoSlides.length - 1, i + 1))}
-                          disabled={activeSlideIndex === demoSlides.length - 1}
-                          className="slide-nav-btn"
-                          aria-label="Next slide"
-                        >
-                          ›
-                        </button>
-                      </div>
-                    ) : previewMode === 'whiteboard' ? (
-                      <div className="landing-v7-board-selector">
-                        {demoBoards.map((b) => (
-                          <button
-                            key={b.id}
-                            type="button"
-                            onClick={() => setActiveBoardStyle(b.id)}
-                            className={'board-pill ' + (activeBoardStyle === b.id ? 'active' : '')}
-                          >
-                            {b.label}
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="landing-v7-fit-selector">
-                        <button
-                          type="button"
-                          onClick={() => setStudentFitMode('page')}
-                          className={'fit-pill ' + (studentFitMode === 'page' ? 'active' : '')}
-                        >
-                          Fit Page
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setStudentFitMode('width')}
-                          className={'fit-pill ' + (studentFitMode === 'width' ? 'active' : '')}
-                        >
-                          Fit Width
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="landing-v7-toolbar-colors">
-                    {['#155EEF', '#7F56D9', '#12B76A', '#F04438'].map((col) => (
-                      <button
-                        key={col}
-                        type="button"
-                        onClick={() => setInkColor(col)}
-                        style={{ backgroundColor: col }}
-                        className={'color-dot ' + (inkColor === col ? 'selected' : '')}
-                        aria-label={'Choose color ' + col}
-                      />
-                    ))}
-                    {previewMode === 'slides' ? (
-                      <button
-                        type="button"
-                        onClick={() => setHighlightActive((h) => !h)}
-                        className={'highlight-toggle-btn ' + (highlightActive ? 'active' : '')}
-                      >
-                        <Sparkles size={13} aria-hidden="true" />
-                        <span>{highlightActive ? 'Highlight active' : 'Click to highlight'}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* Showcase Screen Canvas */}
-                <div
-                  className={'landing-v7-showcase-canvas ' + ('board-' + activeBoardStyle) + (previewMode === 'whiteboard' ? ' is-board-mode' : '')}
-                  style={previewMode === 'whiteboard' && activeBoardStyle === 'dark' ? { backgroundColor: '#101828' } : {}}
-                >
-                  {previewMode === 'slides' ? (
-                    <div className="slide-content-frame">
-                      <div className="slide-accent-strip" />
-                      <div className="slide-inner-body">
-                        <div className="slide-header-row">
-                          <div>
-                            <span className="slide-eyebrow-badge">{currentSlide.badge}</span>
-                            <h3 className="slide-main-title">{currentSlide.title}</h3>
-                            <p className="slide-subtitle-text">{currentSlide.subtitle}</p>
-                          </div>
-                          <div className="slide-badge-box">
-                            <span className="badge-kicker">Key principle</span>
-                            <p className="badge-text">{currentSlide.keyIdea}</p>
-                          </div>
-                        </div>
-
-                        {/* Interactive diagram area with responsive ink drawing */}
-                        <div className="slide-diagram-grid">
-                          <div className="diagram-canvas-card">
-                            <div className="diagram-header">
-                              <span className="diagram-label">Structural Anatomy</span>
-                              <span className="diagram-sublabel">Transverse View</span>
-                            </div>
-                            <div className="diagram-svg-holder">
-                              <svg viewBox="0 0 400 180" className="anatomical-svg" aria-label="Joint diagram">
-                                <circle cx="200" cy="90" r="65" fill="#F0F4FA" stroke="#D0DCEB" strokeWidth="2" />
-                                <ellipse cx="200" cy="90" rx="48" ry="32" fill="#E0EAFF" stroke="#84ADFF" strokeWidth="2.5" />
-                                <path d="M 160 90 Q 200 65 240 90" fill="none" stroke="#2E90FA" strokeWidth="3" strokeLinecap="round" />
-                                <circle cx="160" cy="90" r="5" fill="#155EEF" />
-                                <circle cx="240" cy="90" r="5" fill="#155EEF" />
-                                <text x="200" y="52" textAnchor="middle" fontSize="11" fontWeight="700" fill="#1E3A8A">Articular Cartilage</text>
-                                <text x="200" y="140" textAnchor="middle" fontSize="11" fontWeight="600" fill="#4B5563">Subchondral Plate</text>
-
-                                {/* Animated digital pen stroke annotation */}
-                                {highlightActive ? (
-                                  <g className="interactive-stroke-group">
-                                    <path
-                                      d="M 130 90 Q 150 40 200 42 Q 250 44 265 92 Q 250 142 195 138 Q 145 135 135 95"
-                                      fill="none"
-                                      stroke={inkColor}
-                                      strokeWidth="4"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      opacity="0.85"
-                                      className="animated-ink-path"
-                                    />
-                                    <text x="275" y="85" fontSize="12" fontWeight="700" fill={inkColor} className="annotated-label">
-                                      Critical target
-                                    </text>
-                                  </g>
-                                ) : null}
-                              </svg>
-                            </div>
-                          </div>
-
-                          <div className="diagram-notes-card">
-                            <span className="notes-heading">Clinical observations</span>
-                            <ul className="notes-list">
-                              {currentSlide.notes.map((note, idx) => (
-                                <li key={idx} className="note-item">
-                                  <span className="note-bullet" style={{ backgroundColor: inkColor }} />
-                                  <span>{note}</span>
-                                </li>
-                              ))}
-                            </ul>
-                            <div className="live-teacher-badge">
-                              <span className="teacher-avatar">SA</span>
-                              <span className="teacher-info">
-                                <strong>Prof. Suresh Adhikari</strong>
-                                <small>Live annotation active</small>
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ) : previewMode === 'whiteboard' ? (
-                    <div className="board-content-frame">
-                      <div className="board-interactive-header">
-                        <span className="board-title-pill">Sheet 01 · Orthopaedics Freeform</span>
-                        <span className="board-hint">Click colors & styles above to customize teaching canvas</span>
-                      </div>
-                      <div className="board-drawing-area">
-                        <svg viewBox="0 0 600 240" className="whiteboard-svg" aria-label="Whiteboard canvas">
-                          {/* Board sample math & anatomy sketches */}
-                          <path
-                            d="M 60 70 Q 120 40 180 85 T 300 70"
-                            fill="none"
-                            stroke={inkColor}
-                            strokeWidth="3.5"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                          <text x="70" y="45" fontSize="14" fontWeight="700" fill={activeBoardStyle === 'dark' ? '#E0EAFF' : '#101828'}>
-                            Stress Distribution: σ = F / A
-                          </text>
-
-                          <rect x="360" y="40" width="180" height="90" rx="10" fill={activeBoardStyle === 'dark' ? '#1E293B' : '#F0F6FE'} stroke={inkColor} strokeWidth="2.5" />
-                          <text x="450" y="75" textAnchor="middle" fontSize="13" fontWeight="700" fill={activeBoardStyle === 'dark' ? '#93C5FD' : '#155EEF'}>
-                            Load-bearing Phase
-                          </text>
-                          <text x="450" y="100" textAnchor="middle" fontSize="11" fill={activeBoardStyle === 'dark' ? '#CBD5E1' : '#475467'}>
-                            Max contact stress: 3.2 MPa
-                          </text>
-
-                          <path
-                            d="M 80 180 Q 200 130 320 180 T 520 170"
-                            fill="none"
-                            stroke={inkColor}
-                            strokeWidth="4"
-                            strokeLinecap="round"
-                            opacity="0.9"
-                          />
-                          <circle cx="200" cy="155" r="7" fill={inkColor} />
-                          <text x="215" y="160" fontSize="12" fontWeight="700" fill={activeBoardStyle === 'dark' ? '#F8FAFC' : '#11233D'}>
-                            Peak load amplitude
-                          </text>
-                        </svg>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="student-content-frame">
-                      <div className="student-top-banner">
-                        <span className="student-sync-badge">
-                          <span className="pulse-dot-green" />
-                          <span>Synced with instructor presentation (Slide 1/14)</span>
-                        </span>
-                        <span className="student-time">Class duration: 24:18</span>
-                      </div>
-
-                      <div className="student-viewer-box">
-                        <div className="student-slide-preview">
-                          <div className="student-slide-header">
-                            <span className="student-slide-tag">ORTHOPAEDICS · LIVE STAGE</span>
-                            <h4>Common Conditions, Clinical Features & Diagnostics</h4>
-                          </div>
-                          <p className="student-preview-body">
-                            Students experience full-fidelity lecture presentation, clear handwriting annotations, and continuous focus without audio distortion or disjointed screens.
-                          </p>
-                          <div className="student-action-row">
-                            <button type="button" className="student-action-btn">
-                              <CheckCircle2 size={14} className="text-success" />
-                              <span>Notes captured in class notebook</span>
-                            </button>
-                            <span className="student-participants-badge">
-                              <Users size={13} />
-                              <span>28 students attending</span>
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* TRUST & FLOW STATS BAR */}
-            <div className="landing-v7-stats-grid" data-reveal>
-              <div className="landing-v7-stat-card">
-                <span className="stat-icon-wrap icon-blue">
-                  <Zap size={18} strokeWidth={2.2} />
+              <h1 aria-label="A calmer way to teach.">
+                <span className="landing-v6-title-mask">
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">A calmer way</span>
                 </span>
-                <div className="stat-content">
-                  <strong>Zero-lag inking</strong>
-                  <p>Display-rate curves with precision smoothing</p>
-                </div>
-              </div>
-              <div className="landing-v7-stat-card">
-                <span className="stat-icon-wrap icon-purple">
-                  <ShieldCheck size={18} strokeWidth={2.2} />
+                <span className="landing-v6-title-mask">
+                  <span data-motion-hidden data-hero-line className="landing-v6-title-line">
+                    to <span className="landing-v6-title-accent">teach.</span>
+                  </span>
                 </span>
-                <div className="stat-content">
-                  <strong>Guarded stage</strong>
-                  <p>Never lose a teaching stroke or document moment</p>
-                </div>
+              </h1>
+
+              <span
+                data-motion-hidden
+                data-hero-underline
+                className="landing-v6-hero-underline"
+                aria-hidden="true"
+              />
+
+              <p data-motion-hidden data-hero-note className="landing-v6-hero-note">
+                Teach in the room, online, or both. Kakshya keeps the lesson connected to the student notebook.
+              </p>
+
+              <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
+                <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary landing-v6-btn-large focus-ring">
+                  {signedIn && creationAvailable ? 'Create a class' : 'Teach on Kakshya'}
+                  <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
+                </Link>
+
+                <Link to={studentHref} className="landing-v6-btn landing-v6-btn-ghost landing-v6-btn-large focus-ring">
+                  {hasLearningClasses ? 'Open your classes' : 'Join a class'}
+                  <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
+                </Link>
               </div>
-              <div className="landing-v7-stat-card">
-                <span className="stat-icon-wrap icon-emerald">
-                  <BookOpen size={18} strokeWidth={2.2} />
-                </span>
-                <div className="stat-content">
-                  <strong>Continuous notes</strong>
-                  <p>Everything revisited by topic and session</p>
-                </div>
-              </div>
-              <div className="landing-v7-stat-card">
-                <span className="stat-icon-wrap icon-amber">
-                  <Clock size={18} strokeWidth={2.2} />
-                </span>
-                <div className="stat-content">
-                  <strong>One-click start</strong>
-                  <p>Instant in-person projection and smart board sync</p>
-                </div>
-              </div>
+
+              {!signedIn ? (
+                <Link data-motion-hidden data-hero-code to="/join" className="landing-v6-code-link focus-ring">
+                  Have a class code?
+                  <span>Join here</span>
+                  <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
+                </Link>
+              ) : null}
             </div>
+          </div>
+
+          <div className="landing-v6-shell">
+            <FeatureStrip />
           </div>
         </section>
 
-        {/* WHY KAKSHYA SECTION */}
-        <section id="why-kakshya" className="landing-v7-section landing-v7-benefits" aria-labelledby="landing-benefits-title">
-          <div className="landing-v7-shell">
-            <div className="landing-v7-section-heading" data-reveal>
-              <div className="kicker-pill">
-                <Sparkles size={13} className="text-brand" />
-                <p className="landing-v7-kicker">Why Kakshya</p>
-              </div>
-              <h2 id="landing-benefits-title">A little less friction. A lot more focus.</h2>
-              <p className="section-subtext">Designed with teachers who know what it feels like to teach real classrooms every single day.</p>
+        <section
+          id="how-it-works"
+          data-motion-section
+          className="landing-v6-section landing-v6-how scroll-mt-20"
+        >
+          <div className="landing-v6-shell">
+            <div
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="heading"
+              className="landing-v6-section-heading"
+            >
+              <p className="landing-v6-kicker">How Kakshya works</p>
+              <h2>Prepare. Teach. Continue.</h2>
+              <p>One simple rhythm for every class.</p>
             </div>
 
-            <div className="landing-v7-benefits-grid">
-              {benefits.map((benefit, i) => (
-                <article className="landing-v7-benefit" key={benefit.number} data-reveal>
-                  <div className="benefit-header-row">
-                    <span className="landing-v7-benefit-number" aria-hidden="true">{benefit.number}</span>
-                    <span className="benefit-pill-badge">{benefit.badge}</span>
-                  </div>
-                  <h3>{benefit.title}</h3>
-                  <p>{benefit.description}</p>
-                  <div className="benefit-tag-list">
-                    {benefit.tags.map((tag) => (
-                      <span key={tag} className="benefit-feature-tag">
-                        <CheckCircle2 size={12} className="tag-check" />
-                        <span>{tag}</span>
-                      </span>
-                    ))}
-                  </div>
-                </article>
+            <div className="landing-v6-steps">
+              {steps.map((step, index) => (
+                <StepCard key={step.label} {...step} index={index} />
               ))}
             </div>
           </div>
         </section>
 
-        {/* AUDIENCE EXPERIENCE CARDS */}
-        <section className="landing-v7-section landing-v7-audience" aria-label="Explore Kakshya">
-          <div className="landing-v7-shell landing-v7-audience-grid">
-            <article id="teachers" className="landing-v7-audience-card landing-v7-audience-teacher" data-reveal>
-              <div className="audience-pill-row">
-                <span className="audience-role-pill teacher-role">
-                  <Presentation size={13} />
-                  <span>Educator Experience</span>
-                </span>
-              </div>
-              <p className="landing-v7-kicker">For teachers</p>
-              <h2>More room to teach.</h2>
-              <p>Stay with your students and the ideas you want to share.</p>
-
-              <div className="audience-feature-checklist">
-                <div className="check-point">
-                  <span className="point-dot" />
-                  <span>Bring PPTX, PDF, and notes into one uninterrupted workspace</span>
-                </div>
-                <div className="check-point">
-                  <span className="point-dot" />
-                  <span>Fluid handwriting with sub-pixel round cap pen tracking</span>
-                </div>
-                <div className="check-point">
-                  <span className="point-dot" />
-                  <span>Automatic background synchronization without modal interruptions</span>
-                </div>
-              </div>
-
-              <Link to={teacherHref} className="landing-v7-text-link focus-ring">
-                <span>{signedIn && creationAvailable ? 'Create a class' : signedIn ? 'Request teaching access' : 'Explore teaching'}</span>
-                <ArrowRight size={17} aria-hidden="true" />
+        <section
+          data-motion-section
+          className="landing-v6-section landing-v6-role-section"
+        >
+          <div className="landing-v6-shell landing-v6-role-grid">
+            <article
+              id="teachers"
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="left"
+              className="landing-v6-role-card landing-v6-role-teacher scroll-mt-20"
+            >
+              <p className="landing-v6-kicker">For teachers</p>
+              <h2>Prepare. Teach. Preserve.</h2>
+              <ActionGrid items={teacherItems} />
+              <Link to={teacherHref} className="landing-v6-btn landing-v6-btn-primary focus-ring">
+                {signedIn && creationAvailable ? 'Create a class' : 'Teach on Kakshya'}
+                <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
 
-            <article id="students" className="landing-v7-audience-card landing-v7-audience-student" data-reveal>
-              <div className="audience-pill-row">
-                <span className="audience-role-pill student-role">
-                  <BookOpen size={13} />
-                  <span>Student Experience</span>
-                </span>
-              </div>
-              <p className="landing-v7-kicker">For students</p>
-              <h2>More room to learn.</h2>
-              <p>Find your place, stay focused, and return when you need to.</p>
-
-              <div className="audience-feature-checklist">
-                <div className="check-point">
-                  <span className="point-dot student-dot" />
-                  <span>Full-width distraction-free viewing with custom zoom</span>
-                </div>
-                <div className="check-point">
-                  <span className="point-dot student-dot" />
-                  <span>Every whiteboard and slide preserved with teacher handwriting</span>
-                </div>
-                <div className="check-point">
-                  <span className="point-dot student-dot" />
-                  <span>Immediate return path to your exact last learning position</span>
-                </div>
-              </div>
-
-              <Link to={studentHref} className="landing-v7-text-link focus-ring">
-                <span>{hasLearningClasses ? 'Open your classes' : 'Join a class'}</span>
-                <ArrowRight size={17} aria-hidden="true" />
+            <article
+              id="students"
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="right"
+              data-motion-delay="100"
+              className="landing-v6-role-card landing-v6-role-student scroll-mt-20"
+            >
+              <p className="landing-v6-kicker landing-v6-kicker-green">For students</p>
+              <h2>Join. Follow. Revisit.</h2>
+              <ActionGrid items={studentItems} />
+              <Link to={studentHref} className="landing-v6-btn landing-v6-btn-green focus-ring">
+                {hasLearningClasses ? 'Open your classes' : 'Join a class'}
+                <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
               </Link>
             </article>
           </div>
         </section>
 
-        {/* FREQUENTLY ASKED QUESTIONS ACCORDION */}
-        <section id="faq" className="landing-v7-section landing-v7-faq" aria-labelledby="landing-faq-title">
-          <div className="landing-v7-shell">
-            <div className="landing-v7-section-heading landing-v7-faq-header" data-reveal>
-              <div className="kicker-pill">
-                <Compass size={13} className="text-brand" />
-                <p className="landing-v7-kicker">Classroom Q&amp;A</p>
-              </div>
-              <h2 id="landing-faq-title">Common questions about Kakshya</h2>
-            </div>
+        <section data-motion-section className="landing-v6-commitment">
+          <div className="landing-v6-shell">
+            <p
+              data-motion-hidden
+              data-motion-item
+              data-motion-kind="heading"
+              className="landing-v6-kicker"
+            >
+              Built with care
+            </p>
 
-            <div className="landing-v7-faq-accordion" data-reveal>
-              {faqs.map((faq, idx) => {
-                const isOpen = openFaq === idx
-                return (
-                  <div key={idx} className={'faq-accordion-item ' + (isOpen ? 'is-open' : '')}>
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                      aria-expanded={isOpen}
-                      className="faq-question-btn focus-ring"
-                    >
-                      <span className="faq-question-text">{faq.question}</span>
-                      <ChevronDown size={18} className={'faq-chevron ' + (isOpen ? 'rotated' : '')} aria-hidden="true" />
-                    </button>
-                    {isOpen ? (
-                      <div className="faq-answer-body">
-                        <p>{faq.answer}</p>
-                      </div>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* FINAL CALL TO ACTION BANNER */}
-        <section className="landing-v7-cta-section" data-reveal>
-          <div className="landing-v7-shell">
-            <div className="landing-v7-cta-box">
-              <span className="cta-sparkle-pill">
-                <Sparkles size={14} className="text-brand" />
-                <span>Ready for a better teaching day</span>
-              </span>
-              <h2>Start teaching with clarity.</h2>
-              <p>Experience a classroom workspace that keeps up with your natural flow.</p>
-              <div className="cta-button-row">
-                <Link to={teacherHref} className="landing-v7-button landing-v7-button-primary landing-v7-button-large focus-ring">
-                  <span>{signedIn ? 'Open workspace' : 'Get started free'}</span>
-                  <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
-                </Link>
-                <Link to={studentHref} className="landing-v7-button landing-v7-button-secondary landing-v7-button-large focus-ring">
-                  <span>Join as student</span>
-                </Link>
-              </div>
+            <div className="landing-v6-commitment-row">
+              {[
+                { label: 'Accessible', icon: Accessibility, tone: 'green' },
+                { label: 'Student-friendly', icon: UsersRound, tone: 'blue' },
+                { label: 'Simple by design', icon: Sparkles, tone: 'violet' },
+              ].map(({ label, icon: Icon, tone }, index) => (
+                <div
+                  key={label}
+                  data-motion-hidden
+                  data-motion-item
+                  data-motion-kind="scale"
+                  data-motion-delay={120 + index * 85}
+                >
+                  <span className={`landing-v6-commitment-icon ${toneClass(tone)}`}>
+                    <Icon size={19} />
+                  </span>
+                  {label}
+                </div>
+              ))}
             </div>
           </div>
         </section>
       </main>
 
-      <footer className="landing-v7-footer">
-        <div className="landing-v7-shell landing-v7-footer-inner">
-          <div className="landing-v7-footer-brand">
+      <footer className="landing-v6-footer">
+        <div className="landing-v6-shell landing-v6-footer-inner">
+          <div>
             <BrandMark />
-            <span>Made for better days in class.</span>
+            <p>Teaching and learning, kept connected.</p>
           </div>
+
           <nav aria-label="Footer navigation">
-            <a href="#why-kakshya">Why Kakshya</a>
+            <a href="#how-it-works">How it works</a>
             <a href="#teachers">Teachers</a>
             <a href="#students">Students</a>
-            <a href="#faq">FAQ</a>
           </nav>
-          <small>© 2026 Kakshya</small>
+
+          <span>© 2026 Kakshya</span>
         </div>
       </footer>
     </div>
