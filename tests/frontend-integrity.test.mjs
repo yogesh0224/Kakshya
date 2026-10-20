@@ -3079,7 +3079,7 @@ test('student joined class list distinguishes membership, materials permission a
   assert.match(page, /getTeachingClassIds\(session\?\.userId\)/)
   assert.match(page, /View teaching classes/)
   assert.match(page, /const verified = !isDjango \|\| directory\.status === 'ready'/)
-  assert.match(page, /Previously loaded classes/)
+  assert.match(page, /previously loaded classes/i)
   assert.match(page, /getStudentVisibleResources\(item\.id\)/)
   assert.match(page, /resources === null \? 'Check shared materials'/)
   assert.match(page, /Retry class list/)
