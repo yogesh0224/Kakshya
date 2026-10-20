@@ -263,6 +263,73 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(classes.data[0]["id"], str(classroom.id))
         self.assertEqual(classes.data[0]["membership_role"], ClassMembership.Role.STUDENT)
 
+    def test_join_status_is_private_and_refusal_requires_explicit_retry(self):
+        classroom = self.create_classroom()
+        base = f"/api/classes/{classroom.id}/join-requests/"
+        mine = base + "mine/"
+
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(mine).data["status"], "none")
+        posted = self.client.post(base, {"method": "Class code"}, format="json")
+        self.assertEqual(posted.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(self.client.get(mine).data["status"], "pending")
+        again = self.client.post(base, {"method": "Invite link"}, format="json")
+        self.assertEqual(again.status_code, status.HTTP_200_OK)
+        self.assertTrue(again.data["already_requested"])
+
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(mine).data["status"], "approved")
+        rejected = self.client.post(
+            base + str(posted.data["id"]) + "/decline/", {}, format="json",
+        )
+        self.assertEqual(rejected.status_code, status.HTTP_200_OK)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(mine).data["status"], "declined")
+        refused = self.client.post(base, {"method": "Class code"}, format="json")
+        self.assertEqual(refused.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(refused.data["request_status"], "declined")
+        self.assertEqual(self.client.get(mine).data["status"], "declined")
+        retry = self.client.post(
+            base, {"method": "Class code", "retry_declined": True}, format="json",
+        )
+        self.assertEqual(retry.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(mine).data["status"], "pending")
+
+        self.client.force_login(self.teacher)
+        approved = self.client.post(
+            base + str(posted.data["id"]) + "/approve/", {}, format="json",
+        )
+        self.assertEqual(approved.status_code, status.HTTP_200_OK)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(mine).data["status"], "approved")
+        self.assertEqual(self.client.get(mine).data["membership_role"], "student")
+        # The applicant's own endpoint exposes no other student identity.
+        self.assertNotIn("email", self.client.get(mine).data)
+        self.client.logout()
+        self.assertIn(self.client.get(mine).status_code, (401, 403))
+
+    def test_join_status_reports_paused_membership_not_active(self):
+        classroom = self.create_classroom()
+        membership = ClassMembership.objects.create(
+            classroom=classroom, user=self.student,
+            role=ClassMembership.Role.STUDENT, status=ClassMembership.Status.PAUSED,
+        )
+        self.client.force_login(self.student)
+        path = f"/api/classes/{classroom.id}/join-requests/mine/"
+        self.assertEqual(self.client.get(path).data["status"], "paused")
+        denied = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/",
+            {"method": "Class code"}, format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(denied.data["request_status"], "paused")
+        self.assertFalse(ClassJoinRequest.objects.filter(
+            classroom=classroom, user=self.student,
+        ).exists())
+        membership.status = ClassMembership.Status.ACTIVE
+        membership.save(update_fields=["status"])
+        self.assertEqual(self.client.get(path).data["status"], "approved")
+
     def test_teacher_can_add_and_remove_existing_account_membership(self):
         classroom = self.create_classroom()
         self.client.force_login(self.teacher)

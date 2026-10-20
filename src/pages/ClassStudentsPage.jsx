@@ -142,14 +142,14 @@ function InvitePanel({ item, onAddStudent }) {
   )
 }
 
-function PendingRequests({ requests, onApprove, onDecline }) {
+function PendingRequests({ requests, onApprove, onDecline, busyRequestId = '', loading = false }) {
   return (
     <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div>
           <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Join requests</h3>
           <p className="mt-0.5 text-[12px] text-muted">
-            {requests.length ? requests.length + ' waiting' : 'Nothing waiting'}
+            {loading ? 'Refreshing requests…' : requests.length ? requests.length + ' awaiting approval' : 'Nothing waiting'}
           </p>
         </div>
         {requests.length ? (
@@ -175,18 +175,20 @@ function PendingRequests({ requests, onApprove, onDecline }) {
                 <button
                   type="button"
                   onClick={() => onApprove(request)}
+                  disabled={Boolean(busyRequestId)}
                   className="ui-control ui-control-sm ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong"
                 >
                   <Check size={13} strokeWidth={2} />
-                  Approve
+                  {busyRequestId === request.id ? 'Updating…' : 'Approve'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDecline(request.id)}
+                  disabled={Boolean(busyRequestId)}
                   className="ui-control ui-control-sm ui-button focus-ring flex-1 bg-white text-[#526077] hover:bg-subtle"
                 >
                   <X size={13} strokeWidth={2} />
-                  Decline
+                  {busyRequestId === request.id ? 'Updating…' : 'Decline'}
                 </button>
               </div>
             </div>
@@ -291,7 +293,7 @@ function membershipToRoster(item) {
         })
       : 'Today',
     method: item.method || 'Class code',
-    status: account?.active === false ? 'Paused' : 'Active',
+    status: item.status === 'paused' || account?.active === false ? 'Paused' : 'Active',
     managedAccess: item.source !== 'server' && Boolean(account?.provisionedByTeacher),
     serverBacked: item.source === 'server',
   }
@@ -342,6 +344,10 @@ function ClassStudentsPage() {
   const [addStudentOpen, setAddStudentOpen] = useState(false)
   const [manageStudent, setManageStudent] = useState(null)
   const [serverError, setServerError] = useState('')
+  const [serverNotice, setServerNotice] = useState('')
+  const [rosterLoading, setRosterLoading] = useState(Boolean(item.serverBacked))
+  const [busyRequestId, setBusyRequestId] = useState('')
+  const [busyStudentId, setBusyStudentId] = useState('')
 
   useEffect(() => {
     let active = true
@@ -354,13 +360,19 @@ function ClassStudentsPage() {
 
     if (item.serverBacked) {
       setServerError('')
+      setRosterLoading(true)
       hydrateClassAccess(item.id)
         .then((result) => {
           if (active && !result.ok) {
             setServerError('Kakshya could not refresh this class roster. Try again.')
           }
         })
-        .finally(syncMemberships)
+        .finally(() => {
+          if (active) {
+            setRosterLoading(false)
+            syncMemberships()
+          }
+        })
     } else {
       syncMemberships()
     }
@@ -384,10 +396,14 @@ function ClassStudentsPage() {
   }, [query, roster])
 
   async function approveRequest(request) {
+    if (busyRequestId) return
     if (request.source === 'server') {
+      setBusyRequestId(request.id)
       setServerError('')
       const result = await approveClassJoinRequest(item.id, request.id)
       if (!result.ok) setServerError(result.error)
+      else setServerNotice(request.name + ' was admitted to the class.')
+      setBusyRequestId('')
       return
     }
 
@@ -404,11 +420,15 @@ function ClassStudentsPage() {
   }
 
   async function declineRequest(requestId) {
+    if (busyRequestId) return
     const request = requests.find((entry) => entry.id === requestId)
     if (request?.source === 'server') {
+      setBusyRequestId(requestId)
       setServerError('')
       const result = await declineClassJoinRequest(item.id, requestId)
       if (!result.ok) setServerError(result.error)
+      else setServerNotice(request.name + '’s request was declined.')
+      setBusyRequestId('')
       return
     }
     removeJoinRequest(requestId)
@@ -430,14 +450,18 @@ function ClassStudentsPage() {
   }
 
   async function removeStudent(studentId) {
+    if (busyStudentId) return
     const student = roster.find((entry) => entry.id === studentId)
     if (!student?.membershipId) return
+    if (!window.confirm('Remove ' + student.name + ' from this class? Their class access will end.')) return
+    setBusyStudentId(studentId)
 
     if (student.serverBacked) {
       setServerError('')
       const result = await removeClassMembership(item.id, student.membershipId)
       if (!result.ok) {
         setServerError(result.error)
+        setBusyStudentId('')
         return
       }
     } else {
@@ -445,11 +469,13 @@ function ClassStudentsPage() {
     }
 
     setRoster((current) => current.filter((entry) => entry.id !== studentId))
+    setServerNotice(student.name + ' was removed from the class.')
+    setBusyStudentId('')
   }
 
   return (
     <WorkspaceShell>
-      <ClassWorkspaceHeader item={{ ...item, students: roster.length }} />
+      <ClassWorkspaceHeader item={{ ...item, students: roster.filter((student) => student.status === 'Active').length }} />
 
       <div className="app-page-enter ui-container-wide ui-page">
         <div>
@@ -463,17 +489,24 @@ function ClassStudentsPage() {
         </div>
 
         {serverError ? (
-          <p role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 ui-label text-danger">
+          <div role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 ui-label text-danger">
             {serverError}
-          </p>
+            <button type="button" onClick={() => {
+              setRosterLoading(true)
+              void hydrateClassAccess(item.id).then((result) => {
+                setServerError(result.ok ? '' : 'Could not refresh the class roster.')
+              }).finally(() => setRosterLoading(false))
+            }} className="focus-ring ml-2 font-semibold underline">Retry roster</button>
+          </div>
         ) : null}
+        {serverNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{serverNotice}</p> : null}
 
-        <div className={'mt-3.5 grid gap-3.5 ' + (requests.length ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
+        <div className={'mt-3.5 grid gap-3.5 ' + (item.serverBacked || requests.length ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Roster</h3>
-                <p className="mt-0.5 text-[12px] text-muted">{roster.length} enrolled</p>
+                <p className="mt-0.5 text-[12px] text-muted">{roster.filter((student) => student.status === 'Active').length} active learners{rosterLoading ? ' · Refreshing…' : ''}</p>
               </div>
 
               <label className="relative w-full sm:w-[300px]">
@@ -511,10 +544,12 @@ function ClassStudentsPage() {
             )}
           </section>
 
-          {requests.length ? (
+          {item.serverBacked || requests.length ? (
             <div className="xl:sticky xl:top-[84px]">
               <PendingRequests
                 requests={requests}
+                loading={rosterLoading}
+                busyRequestId={busyRequestId}
                 onApprove={approveRequest}
                 onDecline={declineRequest}
               />

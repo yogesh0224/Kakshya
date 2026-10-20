@@ -317,6 +317,16 @@ class ClassJoinRequestListCreateView(APIView):
                 status=status.HTTP_200_OK,
             )
 
+        existing_membership = ClassMembership.objects.filter(
+            classroom=classroom, user=request.user,
+        ).only("status").first()
+        if existing_membership and existing_membership.status == ClassMembership.Status.PAUSED:
+            return Response(
+                {"detail": "Your class membership is paused. Contact your teacher.",
+                 "request_status": "paused"},
+                status=status.HTTP_409_CONFLICT,
+            )
+
         method = str(request.data.get("method", "Class code")).strip()[:40] or "Class code"
         join_request = ClassJoinRequest.objects.filter(
             classroom=classroom,
@@ -325,6 +335,21 @@ class ClassJoinRequestListCreateView(APIView):
         already_requested = bool(
             join_request and join_request.status == ClassJoinRequest.Status.PENDING
         )
+        # A declined applicant must explicitly choose to request again;
+        # otherwise viewing an invite must not silently revive that request.
+        if (join_request and join_request.status == ClassJoinRequest.Status.DECLINED
+                and request.data.get("retry_declined") is not True):
+            return Response(
+                {"detail": "Your request was declined. You can choose to request again.",
+                 "request_status": ClassJoinRequest.Status.DECLINED},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if join_request and join_request.status == ClassJoinRequest.Status.APPROVED:
+            return Response(
+                {"detail": "The request was already approved. Refresh your class membership.",
+                 "request_status": ClassJoinRequest.Status.APPROVED},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         if join_request:
             join_request.method = method
@@ -354,6 +379,34 @@ class ClassJoinRequestListCreateView(APIView):
             payload,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class MyClassJoinRequestView(APIView):
+    """Current user's join state, never the teacher's request queue."""
+
+    def get(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        membership = ClassMembership.objects.filter(
+            classroom=classroom, user=request.user,
+        ).only("role", "status").first()
+        if membership and membership.status == ClassMembership.Status.ACTIVE:
+            return Response({
+                "status": "approved",
+                "membership_role": membership.role,
+            })
+        if membership and membership.status == ClassMembership.Status.PAUSED:
+            return Response({"status": "paused"})
+
+        join_request = ClassJoinRequest.objects.filter(
+            classroom=classroom, user=request.user,
+        ).only("status", "requested_at", "resolved_at").first()
+        if not join_request:
+            return Response({"status": "none"})
+        return Response({
+            "status": join_request.status,
+            "requested_at": join_request.requested_at,
+            "resolved_at": join_request.resolved_at,
+        })
 
 
 class ApproveClassJoinRequestView(APIView):

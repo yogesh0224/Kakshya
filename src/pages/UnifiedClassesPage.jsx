@@ -10,7 +10,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
-import { useClassroomDirectory } from '../lib/useClassroomDirectory'
+import { useClassroomDirectory, retryClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentClass } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
@@ -37,7 +37,10 @@ function rolePresentation(role) {
 }
 
 function statePresentation(item) {
-  if (item.archived) {
+  if (item.operationalStatus === 'suspended') {
+    return { label: 'Paused by administrator', tone: 'text-attention-strong', dot: 'bg-attention' }
+  }
+  if (item.archived || item.operationalStatus === 'archived') {
     return { label: 'Archived', tone: 'text-muted', dot: 'bg-[#98A2B3]' }
   }
   if (item.state === 'live') {
@@ -249,6 +252,8 @@ function UnifiedClassesPage() {
               </h2>
               <p className="mt-0.5 ui-meta text-muted">
                 {filtered.length} {filtered.length === 1 ? 'class' : 'classes'} shown
+                {session?.authSource === 'django' && directory.status === 'loading' ? ' · Verifying access…' : ''}
+                {session?.authSource === 'django' && directory.status === 'error' ? ' · Last confirmed list' : ''}
               </p>
             </div>
           </div>
@@ -301,7 +306,15 @@ function UnifiedClassesPage() {
                 )
               })}
             </div>
-          ) : directory.status === 'loading' && !rows.length ? (
+          ) : session?.authSource === 'django' && directory.status === 'error' ? (
+            <div role="alert" className="px-5 py-10 text-center">
+              <p className="ui-body-sm text-muted">Could not verify your class list. This is not confirmation that you have no classes.</p>
+              <button type="button" onClick={() => { void retryClassroomDirectory() }}
+                className="ui-control ui-control-md ui-button focus-ring mt-3 border-brand bg-brand text-white hover:bg-brand-strong">
+                Retry loading classes
+              </button>
+            </div>
+          ) : session?.authSource === 'django' && directory.status !== 'ready' && !rows.length ? (
             <div role="status" className="px-5 py-10 text-center text-[13px] text-muted">
               Fetching your joined and teaching classes…
             </div>

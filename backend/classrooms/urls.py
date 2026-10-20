@@ -6,6 +6,7 @@ from .views import (
     ClassDetailView,
     ClassAnnouncementListCreateView,
     ClassJoinRequestListCreateView,
+    MyClassJoinRequestView,
     ClassListCreateView,
     ClassLookupView,
     DeclineClassJoinRequestView,
@@ -26,6 +27,7 @@ urlpatterns = [
     path("classes/lookup/", ClassLookupView.as_view(), name="class-lookup"),
     path("classes/<uuid:class_id>/", ClassDetailView.as_view(), name="class-detail"),
     path("classes/<uuid:class_id>/announcements/", ClassAnnouncementListCreateView.as_view(), name="class-announcements"),
+    path("classes/<uuid:class_id>/join-requests/mine/", MyClassJoinRequestView.as_view(), name="my-class-join-request"),
     path("classes/<uuid:class_id>/memberships/", MembershipListCreateView.as_view(), name="class-memberships"),
     path(
         "classes/<uuid:class_id>/memberships/<uuid:membership_id>/",
