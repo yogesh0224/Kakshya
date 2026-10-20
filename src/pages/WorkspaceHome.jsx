@@ -543,7 +543,11 @@ function WorkspaceHome() {
         </section>
 
         <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
-          <FocusPanel focus={focus} creationAvailable={creationAvailable} />
+          {directory.status === 'loading' && !teaching.length && !learning.length ? (
+            <section role="status" className="rounded-panel border border-line bg-white p-6 text-[13px] text-muted shadow-panel">
+              Fetching your teaching and learning classes…
+            </section>
+          ) : <FocusPanel focus={focus} creationAvailable={creationAvailable} />}
           <WorkspaceSummary teaching={teaching} learning={learning} />
         </div>
 
