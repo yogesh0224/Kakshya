@@ -259,7 +259,7 @@ function PreferencesSettings({ role }) {
 
   return (
     <div>
-      <p className="mb-3 ui-meta text-muted">Changes save automatically.</p>
+      <p className="mb-3 ui-meta text-muted">Preferences save in this browser for this account. They are not synced to another device.</p>
 
       <div className="space-y-4">
       <PreferenceGroup
@@ -343,7 +343,7 @@ function LanguageSettings({ role }) {
 
   function apply() {
     saveLocaleSettings(role, locale)
-    setMessage(locale.language === 'ne' ? 'भाषा र क्षेत्रीय ढाँचा लागू गरियो।' : 'Language preferences applied.')
+    setMessage(locale.language === 'ne' ? 'यो ब्राउजरमा भाषा सेटिङ सुरक्षित भयो।' : 'Language preferences saved in this browser.')
   }
 
   return (
@@ -358,7 +358,7 @@ function LanguageSettings({ role }) {
           <div>
             <h2 className="ui-panel-title text-ink">{t('settings.language')}</h2>
             <p className="mt-1 ui-body-sm text-muted">
-              Choose the interface language and how times and numerals appear.
+              Choose the interface language and how times and numerals appear. These language preferences are saved in this browser for this account, not synced to other devices.
             </p>
           </div>
         </div>
