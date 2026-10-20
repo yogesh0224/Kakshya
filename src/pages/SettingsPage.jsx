@@ -8,7 +8,8 @@ import {
   Video,
 } from 'lucide-react'
 import SettingsShell from '../components/SettingsShell'
-import { updateCurrentAccountProfile } from '../lib/localAuth'
+import { getAuthSession, updateCurrentAccountProfile } from '../lib/localAuth'
+import { updateKakshyaProfile } from '../lib/authenticateApi'
 import { formatLocalePreview, useLocale } from '../lib/localization'
 import {
   getLocaleSettings,
@@ -91,42 +92,40 @@ function ProfileSettings({ role }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
 
-  function save(event) {
+  const [busy, setBusy] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [confirmedEmail, setConfirmedEmail] = useState(() => getAuthSession()?.email || initial.email)
+  const isDjango = role === 'account' && getAuthSession()?.authSource === 'django'
+  const emailChanged = isDjango && email.trim().toLowerCase() !== String(confirmedEmail || '').toLowerCase()
+
+  async function save(event) {
     event.preventDefault()
+    if (busy) return
     setMessage('')
     setError('')
-
-    if (!name.trim()) {
-      setError('Enter your name before saving.')
-      return
-    }
-
-    if (role === 'account') {
-      const result = updateCurrentAccountProfile({
-        name: name.trim(),
-        email: email.trim(),
-      })
-
-      if (!result.ok) {
-        setError(result.error)
+    if (!name.trim()) { setError('Enter your name before saving.'); return }
+    setBusy(true)
+    try {
+      if (isDjango) {
+        const result = await updateKakshyaProfile({
+          name: name.trim(), email: email.trim(), phone: phone.trim(),
+          institution: institution.trim(), currentPassword,
+        })
+        if (!result.ok) { setError(result.error); return }
+        setConfirmedEmail(result.session.email)
+        setCurrentPassword('')
+        setMessage('Saved to your Kakshya account. Changes will appear on other devices.')
         return
       }
-
-      saveProfile('account', {
-        phone: phone.trim(),
-        institution: institution.trim(),
-      })
-      setMessage('Profile saved.')
-      return
-    }
-
-    saveProfile(role, {
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      institution: institution.trim(),
-    })
-    setMessage('Profile saved.')
+      if (role === 'account') {
+        const result = updateCurrentAccountProfile({ name: name.trim(), email: email.trim() })
+        if (!result.ok) { setError(result.error); return }
+        saveProfile('account', { phone: phone.trim(), institution: institution.trim() })
+      } else {
+        saveProfile(role, { name: name.trim(), email: email.trim(), phone: phone.trim(), institution: institution.trim() })
+      }
+      setMessage('Profile saved on this device.')
+    } finally { setBusy(false) }
   }
 
   return (
@@ -191,13 +190,23 @@ function ProfileSettings({ role }) {
           </label>
         </div>
 
+        {emailChanged ? (
+          <label className="mt-4 block max-w-[420px]">
+            <span className="ui-field-label">Current password to change email *</span>
+            <input type="password" autoComplete="current-password" value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              className="ui-control ui-control-md focus-ring w-full" required />
+            <span className="ui-field-help">Changing the sign-in email requires your current password.</span>
+          </label>
+        ) : null}
+        {isDjango ? <p className="mt-3 text-[12px] text-muted">Name, email, phone and institution are synced to your Kakshya account. Language and display preferences remain device-specific.</p> : null}
         <div className="mt-5 flex justify-end border-t border-line pt-4">
           <button
             type="submit"
-            disabled={!name.trim()}
+            disabled={!name.trim() || busy || (emailChanged && !currentPassword)}
             className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted"
           >
-            {t('settings.saveChanges')}
+            {busy ? 'Saving…' : t('settings.saveChanges')}
           </button>
         </div>
       </section>
