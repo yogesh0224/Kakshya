@@ -24,6 +24,7 @@ import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
+import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -35,17 +36,19 @@ function initialsFromName(name) {
     .toUpperCase()
 }
 
-function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
+function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
+  drawerRef, closeButtonRef }) {
+  const location = useLocation()
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
 
   const navItems = [
-    { label: 'Home', icon: Home, to: '/app', end: true },
-    { label: 'Classes', icon: BookOpen, to: '/classes' },
-    ...(learningCount ? [{ label: 'Materials', icon: FileText, to: '/materials' }] : []),
+    { label: WORKSPACE_TERMS.home, icon: Home, to: '/app', end: true },
+    { label: WORKSPACE_TERMS.classes, icon: BookOpen, to: '/classes' },
+    ...(learningCount ? [{ label: WORKSPACE_TERMS.sharedMaterials, icon: FileText, to: '/materials' }] : []),
     ...(teachingEnabled
-      ? [{ label: 'My Library', icon: FolderOpen, to: '/library' }]
+      ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : [{ label: 'Teach on Kakshya', icon: GraduationCap, to: '/teach' }]),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
@@ -69,7 +72,8 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
               className={({ isActive }) =>
                 [
                   'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors',
-                  isActive
+                  isActive || (to === '/classes' && location.pathname.startsWith('/student/classes')) ||
+                    (to === '/settings/profile' && location.pathname.startsWith('/settings/'))
                     ? 'bg-brand-soft text-brand font-semibold shadow-xs'
                     : 'text-[#475467] hover:bg-subtle hover:text-ink',
                 ].join(' ')
@@ -98,7 +102,29 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
       </aside>
 
       {mobileOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
+        <div id="workspace-mobile-navigation" ref={drawerRef} className="fixed inset-0 z-50 lg:hidden"
+          role="dialog" aria-modal="true" aria-label="Navigation menu"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              onCloseMobile()
+              return
+            }
+            if (event.key !== 'Tab') return
+            const controls = [...drawerRef.current.querySelectorAll(
+              'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            )].filter((node) => node.getClientRects().length)
+            if (!controls.length) return
+            const first = controls[0]
+            const last = controls[controls.length - 1]
+            if (event.shiftKey && (document.activeElement === first || !drawerRef.current.contains(document.activeElement))) {
+              event.preventDefault()
+              last.focus()
+            } else if (!event.shiftKey && (document.activeElement === last || !drawerRef.current.contains(document.activeElement))) {
+              event.preventDefault()
+              first.focus()
+            }
+          }}>
           <div
             className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
             onClick={onCloseMobile}
@@ -111,9 +137,10 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
               </Link>
               <button
                 type="button"
+                ref={closeButtonRef}
                 onClick={onCloseMobile}
                 aria-label="Close navigation menu"
-                className="focus-ring grid h-8 w-8 place-items-center rounded-[8px] text-[#475467] hover:bg-subtle hover:text-ink"
+                className="focus-ring grid h-10 w-10 place-items-center rounded-[8px] text-[#475467] hover:bg-subtle hover:text-ink"
               >
                 <X size={18} strokeWidth={2} />
               </button>
@@ -129,7 +156,8 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
                   className={({ isActive }) =>
                     [
                       'ui-transition focus-ring flex h-11 w-full items-center gap-3 rounded-[9px] px-3.5 text-left text-[14px] font-medium transition-colors',
-                      isActive
+                      isActive || (to === '/classes' && location.pathname.startsWith('/student/classes')) ||
+                        (to === '/settings/profile' && location.pathname.startsWith('/settings/'))
                         ? 'bg-brand-soft text-brand font-semibold shadow-xs'
                         : 'text-[#475467] hover:bg-subtle hover:text-ink',
                     ].join(' ')
@@ -163,7 +191,8 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
   )
 }
 
-function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false, onToggleMobileNav = () => {} }) {
+function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false,
+  onToggleMobileNav = () => {}, mobileMenuButtonRef }) {
   useClassroomDirectory()
   const navigate = useNavigate()
   const location = useLocation()
@@ -171,6 +200,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   const [accountOpen, setAccountOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('account'))
   const accountRef = useRef(null)
+  const accountButtonRef = useRef(null)
   const initials = initialsFromName(session?.name)
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
@@ -220,7 +250,10 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
     }
 
     function handleKey(event) {
-      if (event.key === 'Escape') setAccountOpen(false)
+      if (event.key === 'Escape') {
+        setAccountOpen(false)
+        accountButtonRef.current?.focus()
+      }
     }
 
     document.addEventListener('pointerdown', handlePointer)
@@ -243,7 +276,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
       <div className="flex items-center gap-2.5 lg:hidden">
         <button
           type="button"
+          ref={mobileMenuButtonRef}
           onClick={onToggleMobileNav}
+          aria-controls="workspace-mobile-navigation"
           aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={mobileNavOpen}
           className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line bg-surface text-[#475467] hover:bg-subtle hover:text-ink"
@@ -326,7 +361,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
         <div ref={accountRef} className="relative ml-1">
           <button
             type="button"
+            ref={accountButtonRef}
             onClick={() => setAccountOpen((value) => !value)}
+            aria-controls="workspace-account-menu"
             aria-expanded={accountOpen}
             aria-label={'Open account menu for ' + (session?.name || 'account')}
             className="focus-ring flex min-h-9 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
@@ -342,7 +379,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
           </button>
 
           {accountOpen ? (
-            <div className="app-panel-enter absolute right-0 top-[48px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+            <div id="workspace-account-menu" className="app-panel-enter absolute right-0 top-[48px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
               <div className="px-3 py-2.5">
                 <p className="truncate text-[13px] font-semibold text-ink">{session?.name}</p>
                 <p className="mt-0.5 truncate ui-meta text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
@@ -405,15 +442,32 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
 
 function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false }) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const mobileMenuButtonRef = useRef(null)
+  const drawerRef = useRef(null)
+  const closeButtonRef = useRef(null)
   const location = useLocation()
 
   useEffect(() => {
     setMobileOpen(false)
   }, [location.pathname])
 
+  useEffect(() => {
+    if (!mobileOpen) return undefined
+    const previous = document.activeElement
+    const originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButtonRef.current?.focus()
+    return () => {
+      document.body.style.overflow = originalOverflow
+      if (previous?.isConnected) previous.focus()
+      else mobileMenuButtonRef.current?.focus()
+    }
+  }, [mobileOpen])
+
   return (
     <div className="flex min-h-screen bg-[#F8FAFD]">
-      {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} /> : null}
+      {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
+        drawerRef={drawerRef} closeButtonRef={closeButtonRef} /> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         {!hideTopbar ? (
           <WorkspaceTopbar
@@ -421,6 +475,7 @@ function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideS
             label={label}
             mobileNavOpen={mobileOpen}
             onToggleMobileNav={() => setMobileOpen((open) => !open)}
+            mobileMenuButtonRef={mobileMenuButtonRef}
           />
         ) : null}
         <main className="min-w-0 flex-1">{children}</main>
