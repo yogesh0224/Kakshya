@@ -66,6 +66,83 @@ class AccountProfileTests(APITestCase):
         self.assertFalse(self.user.is_staff)
         self.assertEqual(self.user.username, "teacher115")
 
+    def test_saved_profile_is_readable_after_real_password_login(self):
+        changed = self.client.patch(
+            "/api/auth/me/",
+            {"name": "Renamed Teacher", "phone": "9841234567", "institution": "Test College"},
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200)
+
+        # Use a separate authenticated cookie session instead of the test-only
+        # force_authenticate shortcut used by the other API permission checks.
+        browser_two = APIClient()
+        self.assertTrue(browser_two.login(
+            username="teacher115", password="Strong-Pass-115!",
+        ))
+        profile = browser_two.get("/api/auth/me/")
+        self.assertEqual(profile.status_code, 200)
+        self.assertEqual(profile.data["name"], "Renamed Teacher")
+        self.assertEqual(profile.data["phone"], "9841234567")
+        self.assertEqual(profile.data["institution"], "Test College")
+        self.assertEqual(profile.data["email"], "teacher115@example.com")
+
+    def test_managed_learner_can_update_ordinary_details_without_elevating_account(self):
+        learner = User.objects.create_user(
+            username="managed115", display_name="Managed Learner",
+            email=None, password="Temporary-115!",
+            must_change_password=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=learner)
+        response = client.patch(
+            "/api/auth/me/",
+            {"name": "Learner Updated", "phone": "+977 9800011155",
+             "institution": "Learning Center"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["email"], None)
+        self.assertTrue(response.data["must_change_password"])
+        self.assertFalse(response.data["teaching_enabled"])
+        denied = client.patch(
+            "/api/auth/me/", {"must_change_password": False}, format="json",
+        )
+        self.assertEqual(denied.status_code, 400)
+        learner.refresh_from_db()
+        self.assertEqual(learner.display_name, "Learner Updated")
+        self.assertTrue(learner.must_change_password)
+        self.assertFalse(learner.is_staff)
+
+        # A managed learner's new sign-in email is also password-protected.
+        self.assertEqual(client.patch(
+            "/api/auth/me/", {"email": "learner115@example.com"}, format="json",
+        ).status_code, 400)
+        updated = client.patch(
+            "/api/auth/me/",
+            {"email": "learner115@example.com", "current_password": "Temporary-115!"},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data["email"], "learner115@example.com")
+
+    def test_unique_email_race_reports_email_error_and_rolls_back(self):
+        from unittest.mock import patch
+        from django.db import IntegrityError
+
+        with patch("authenticate.views.User.save", side_effect=IntegrityError("duplicate key")):
+            response = self.client.patch(
+                "/api/auth/me/",
+                {"name": "Not Persisted", "email": "race115@example.com",
+                 "current_password": "Strong-Pass-115!"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.data["field"], "email")
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.display_name, "Original Name")
+        self.assertEqual(self.user.email, "teacher115@example.com")
+
     def test_unauthenticated_cannot_patch_profile(self):
         client = APIClient()
         self.assertIn(client.patch(
