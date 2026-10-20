@@ -44,7 +44,7 @@ function isCsrfFailure(response, payload) {
   )
 }
 
-async function performKakshyaRequest(path, { method, body, csrf }) {
+async function performKakshyaRequest(path, { method, body, csrf, timeoutMs }) {
   const headers = { Accept: 'application/json' }
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
 
@@ -56,27 +56,34 @@ async function performKakshyaRequest(path, { method, body, csrf }) {
     headers['X-CSRFToken'] = await ensureCsrfToken()
   }
 
-  const response = await fetch(path, {
-    method,
-    credentials: 'include',
-    headers,
-    body:
-      body === undefined
-        ? undefined
-        : isFormData
-          ? body
-          : JSON.stringify(body),
-  })
-  const payload = await readPayload(response)
-  return { response, payload }
+  const controller = timeoutMs ? new AbortController() : null
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
+  try {
+    const response = await fetch(path, {
+      method,
+      credentials: 'include',
+      headers,
+      ...(controller ? { signal: controller.signal } : {}),
+      body:
+        body === undefined
+          ? undefined
+          : isFormData
+            ? body
+            : JSON.stringify(body),
+    })
+    const payload = await readPayload(response)
+    return { response, payload }
+  } finally {
+    if (timer !== null) clearTimeout(timer)
+  }
 }
 
-export async function requestKakshya(path, { method = 'GET', body, csrf = false } = {}) {
-  let result = await performKakshyaRequest(path, { method, body, csrf })
+export async function requestKakshya(path, { method = 'GET', body, csrf = false, timeoutMs = 0 } = {}) {
+  let result = await performKakshyaRequest(path, { method, body, csrf, timeoutMs })
 
   if (csrf && isCsrfFailure(result.response, result.payload)) {
     csrfToken = ''
-    result = await performKakshyaRequest(path, { method, body, csrf })
+    result = await performKakshyaRequest(path, { method, body, csrf, timeoutMs })
   }
 
   return result
@@ -84,16 +91,20 @@ export async function requestKakshya(path, { method = 'GET', body, csrf = false 
 
 export async function hydrateAuthentication() {
   try {
-    const { response, payload } = await requestKakshya('/api/auth/me/')
-    if (!response.ok || !payload?.id) {
+    const { response, payload } = await requestKakshya('/api/auth/me/', { timeoutMs: 12000 })
+    if (response.status === 401 || response.status === 403 || (response.ok && !payload?.id)) {
       clearAuthenticatedSession()
       return { ok: false, authenticated: false }
+    }
+    if (!response.ok) {
+      // A slow or failing backend does not prove that the cookie expired.
+      // Keep the local account and show an explicit Retry verification state.
+      return { ok: false, authenticated: false, unavailable: true }
     }
 
     const session = acceptServerIdentity(payload)
     return { ok: true, authenticated: true, session }
   } catch {
-    clearAuthenticatedSession()
     return { ok: false, authenticated: false, unavailable: true }
   }
 }

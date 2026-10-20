@@ -80,6 +80,7 @@ const teachingApi = await import('../src/lib/teachingApi.js')
 const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
 const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
+const classroomStartup = await import('../src/lib/classroomStartup.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const teachingSaveRetry = await import('../src/lib/teachingSaveRetry.js')
@@ -2058,10 +2059,12 @@ test('refresh bootstrap loads authenticated class data concurrently and splits h
   assert.match(app, /const LiveTeachingPage = lazy\(\(\) => import\('\.\/pages\/LiveTeachingPage'\)\)/)
   assert.match(app, /const ClassMemoryPage = lazy\(\(\) => import\('\.\/pages\/ClassMemoryPage'\)\)/)
   assert.match(app, /<Suspense fallback=\{<LoadingWorkspace \/>\}>/)
-  assert.match(app, /requestKakshya\('\/api\/classes\/'\)\.catch\(\(\) => null\)/)
-  assert.match(app, /hydrateClassrooms\(classesRequest\)/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)\.catch\(/)
+  assert.match(app, /response: \{ ok: false, status: 0 \}/)
+  assert.match(app, /void refreshClassroomDirectory\(/)
+  assert.doesNotMatch(app, /hydrateClassrooms\(classesRequest\)/)
   assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
-  assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/'\)/)
+  assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)/)
 })
 
 
@@ -2568,4 +2571,82 @@ test('landing motion remains light, progressive and reduced-motion safe', () => 
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
   assert.match(css, /opacity: 1 !important/)
   assert.doesNotMatch(page, /<HeroOrbit|<FeatureStrip|<ActionGrid|<LessonMemoryStory/)
+})
+
+test('slow Django class hydration does not hide the authenticated app or existing classes', async () => {
+  auth.acceptServerIdentity({
+    id: 'teacher-startup', name: 'Teacher', teaching_enabled: true,
+    email: 'teacher@example.com',
+  })
+  classroomsApi.normalizeServerClass({ id: 'abc', name: 'Sample' })
+  const initialPayload = [{
+    id: 'class-a', name: 'Chemistry', membership_role: 'teacher',
+    is_creator: true, student_count: 2,
+  }, {
+    id: 'class-b', name: 'Physics', membership_role: 'student',
+    is_creator: false,
+  }]
+  await classroomsApi.hydrateClassrooms(Promise.resolve({
+    response: { ok: true, status: 200 }, payload: initialPayload,
+  }))
+  assert.equal(memberships.getTeachingClassIds('teacher-startup').length, 1)
+  assert.equal(memberships.getLearningClassIds('teacher-startup').length, 1)
+
+  classroomStartup.resetClassroomLoadState()
+  let resolveRequest
+  const delayedResponse = new Promise((resolve) => { resolveRequest = resolve })
+  const refresh = classroomStartup.refreshClassroomDirectory(delayedResponse)
+  assert.equal(classroomStartup.getClassroomLoadState().status, 'loading')
+  assert.equal(memberships.getLearningClassIds('teacher-startup').length, 1)
+  assert.equal(memberships.getTeachingClassIds('teacher-startup').length, 1)
+  resolveRequest({
+    response: { ok: true, status: 200 },
+    payload: [...initialPayload, {
+      id: 'class-c', name: 'Mathematics', membership_role: 'student', student_count: 0,
+    }],
+  })
+  const result = await refresh
+  assert.equal(result.ok, true)
+  assert.equal(classroomStartup.getClassroomLoadState().status, 'ready')
+  assert.equal(memberships.getLearningClassIds('teacher-startup').length, 2)
+  assert.equal(memberships.getTeachingClassIds('teacher-startup').length, 1)
+})
+
+test('a failed or timed-out class refresh preserves the last confirmed membership cache', async () => {
+  auth.acceptServerIdentity({ id: 'student-slow', name: 'Student', teaching_enabled: false })
+  const payload = [{ id: 'class-1', name: 'English', membership_role: 'student' }]
+  await classroomsApi.hydrateClassrooms(Promise.resolve({
+    response: { ok: true, status: 200 }, payload,
+  }))
+  const failure = await classroomStartup.refreshClassroomDirectory(Promise.reject(
+    new Error('backend temporarily unreachable'),
+  ))
+  assert.equal(failure.ok, false)
+  assert.equal(classroomStartup.getClassroomLoadState().status, 'error')
+  assert.deepEqual(memberships.getLearningClassIds('student-slow'), ['class-1'])
+  assert.equal(classroomsApi.normalizeServerClass(payload[0]).title, 'English')
+
+  const serverFailure = await classroomsApi.hydrateClassrooms(Promise.resolve({
+    response: { ok: false, status: 503 },
+    payload: { detail: 'Database is restarting.' },
+  }))
+  assert.equal(serverFailure.ok, false)
+  assert.deepEqual(memberships.getLearningClassIds('student-slow'), ['class-1'])
+})
+
+test('startup routes never await the slow class list before showing verified dashboard', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const home = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
+  const classes = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  const studentClasses = readFileSync(new URL('../src/pages/StudentClassesPage.jsx', import.meta.url), 'utf8')
+  const authApi = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  assert.match(app, /void refreshClassroomDirectory\(/)
+  assert.doesNotMatch(app, /result\.authenticated \? hydrateClassrooms\(/)
+  assert.match(app, /setAuthReady\(true\)/)
+  assert.match(app, /could not verify your session/)
+  assert.match(app, /const PublicLandingPage = lazy\(/)
+  assert.match(authApi, /timeoutMs: 12000/)
+  assert.match(home, /useClassroomDirectory\(\)/)
+  assert.match(classes, /directory\.revision/)
+  assert.match(studentClasses, /<ClassroomLoadNotice directory=\{directory\}/)
 })

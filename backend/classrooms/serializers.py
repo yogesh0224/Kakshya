@@ -50,6 +50,8 @@ class ClassroomSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         if not request or not request.user.is_authenticated:
             return None
+        if hasattr(obj, "_current_membership_role"):
+            return obj._current_membership_role
         membership = obj.memberships.filter(
             user=request.user,
             status=ClassMembership.Status.ACTIVE,
@@ -65,6 +67,8 @@ class ClassroomSerializer(serializers.ModelSerializer):
         )
 
     def get_student_count(self, obj):
+        if hasattr(obj, "_active_student_count"):
+            return obj._active_student_count
         return obj.memberships.filter(
             role=ClassMembership.Role.STUDENT,
             status=ClassMembership.Status.ACTIVE,

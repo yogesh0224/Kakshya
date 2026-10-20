@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import PublicLandingPage from './pages/PublicLandingPage'
+const PublicLandingPage = lazy(() => import('./pages/PublicLandingPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
 const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
@@ -45,7 +45,9 @@ import {
 } from './pages/AuthPages'
 import { getAuthSession } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
-import { hydrateClassrooms } from './lib/classroomsApi'
+import { replaceServerClasses } from './lib/localClasses'
+import { replaceServerMembershipsForUser } from './lib/localMemberships'
+import { refreshClassroomDirectory } from './lib/classroomStartup'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -240,31 +242,67 @@ function AppRoutes() {
 
 function App() {
   const [authReady, setAuthReady] = useState(false)
+  const [authUnavailable, setAuthUnavailable] = useState(false)
+  const [authAttempt, setAuthAttempt] = useState(0)
 
   useEffect(() => {
     let active = true
-    // On a refresh, the existing Django cookie permits a class-list request
-    // in parallel with /auth/me/. Apply it only after auth has verified identity.
-    // Avoid an unhandled rejection if the classes request fails first.
+    setAuthReady(false)
+    setAuthUnavailable(false)
+    // Start fetching the classes while verifying the cookie, but never
+    // present private cached classes until /auth/me confirmed identity.
     const cachedIdentity = getAuthSession()
     const classesRequest = cachedIdentity?.authSource === 'django'
-      ? requestKakshya('/api/classes/').catch(() => null)
+      ? requestKakshya('/api/classes/', { timeoutMs: 15000 }).catch(() => ({
+          response: { ok: false, status: 0 },
+          payload: { detail: 'Kakshya could not reach your classrooms. Please retry.' },
+        }))
       : null
 
     hydrateAuthentication()
-      .then((result) => (result.authenticated ? hydrateClassrooms(classesRequest) : null))
-      .finally(() => {
-        if (active) setAuthReady(true)
+      .then((result) => {
+        if (!active) return
+        if (result.unavailable) {
+          setAuthUnavailable(true)
+          return
+        }
+        if (result.authenticated) {
+          if (cachedIdentity?.userId && cachedIdentity.userId !== result.session.userId) {
+            // Avoid showing account A's cached class names under account B.
+            replaceServerClasses([])
+            replaceServerMembershipsForUser({
+              userId: cachedIdentity.userId, classrooms: [],
+            })
+          }
+          // Do not block the entire router waiting for /api/classes/.
+          // Cached records (for this verified identity) can paint immediately.
+          void refreshClassroomDirectory(
+            cachedIdentity?.userId === result.session.userId ? classesRequest : null,
+          )
+        }
+        setAuthReady(true)
       })
-    return () => {
-      active = false
-    }
-  }, [])
+      .catch(() => {
+        if (active) setAuthUnavailable(true)
+      })
+    return () => { active = false }
+  }, [authAttempt])
 
-  if (!authReady) {
-    return <LoadingWorkspace />
+  if (authUnavailable) {
+    return (
+      <div role="alert" className="mx-auto mt-20 max-w-[480px] rounded-xl border border-line bg-white p-6 text-center shadow-sm">
+        <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
+        <p className="mt-2 text-[13px] text-muted">
+          Check that Django is running. Your local classroom data has not been cleared.
+        </p>
+        <button type="button" onClick={() => setAuthAttempt((count) => count + 1)}
+          className="focus-ring mt-4 rounded-lg bg-brand px-4 py-2 text-[13px] font-semibold text-white">
+          Retry connection
+        </button>
+      </div>
+    )
   }
-
+  if (!authReady) return <LoadingWorkspace />
   return <AppRoutes />
 }
 

@@ -3,6 +3,7 @@ import re
 import zipfile
 
 from django.db import transaction
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -72,12 +73,29 @@ def normalize_class_code(value):
 
 class ClassListCreateView(APIView):
     def get(self, request):
-        classrooms = Classroom.objects.filter(
-            memberships__user=request.user,
-            memberships__status=ClassMembership.Status.ACTIVE,
-        ).exclude(
-            operational_status=Classroom.OperationalStatus.ARCHIVED,
-        ).select_related("created_by").distinct()
+        # The dashboard is loaded on every refresh. Use one database query
+        # rather than extra role/count queries for every teaching or joined
+        # class in ClassroomSerializer (2N+1, even on small class lists).
+        membership_role = ClassMembership.objects.filter(
+            classroom_id=OuterRef("pk"),
+            user=request.user,
+            status=ClassMembership.Status.ACTIVE,
+        ).values("role")[:1]
+        classrooms = (
+            Classroom.objects
+            .annotate(_current_membership_role=Subquery(membership_role))
+            .filter(_current_membership_role__isnull=False)
+            .exclude(operational_status=Classroom.OperationalStatus.ARCHIVED)
+            .select_related("created_by")
+            .annotate(_active_student_count=Count(
+                "memberships",
+                filter=Q(
+                    memberships__role=ClassMembership.Role.STUDENT,
+                    memberships__status=ClassMembership.Status.ACTIVE,
+                ),
+                distinct=True,
+            ))
+        )
         return Response(
             ClassroomSerializer(
                 classrooms,

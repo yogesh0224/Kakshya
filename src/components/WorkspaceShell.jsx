@@ -20,6 +20,7 @@ import BrandMark from './BrandMark'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { logoutFromKakshya } from '../lib/authenticateApi'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
@@ -163,6 +164,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {} }) {
 }
 
 function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false, onToggleMobileNav = () => {} }) {
+  useClassroomDirectory()
   const navigate = useNavigate()
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())

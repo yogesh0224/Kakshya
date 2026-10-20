@@ -78,20 +78,25 @@ export async function hydrateClassrooms(prefetchedRequest = null) {
   }
 
   try {
-    const { response, payload } = await (prefetchedRequest || requestKakshya('/api/classes/'))
+    const { response, payload } = await (prefetchedRequest || requestKakshya('/api/classes/', { timeoutMs: 15000 }))
     if (!response.ok || !Array.isArray(payload)) {
-      replaceServerClasses([])
-      replaceServerMembershipsForUser({
-        userId: session.userId,
-        userName: session.name,
-        classrooms: [],
-      })
+      // An outage is not an empty classroom. Never erase cached teaching and
+      // learning membership data just because a request timed out or got 5xx.
+      if ([401, 403].includes(response.status) && getAuthSession()?.userId === session.userId) {
+        replaceServerClasses([])
+        replaceServerMembershipsForUser({
+          userId: session.userId, userName: session.name, classrooms: [],
+        })
+      }
       return {
         ok: false,
         error: apiError(payload, 'Kakshya could not load your classes.'),
       }
     }
 
+    if (getAuthSession()?.userId !== session.userId) {
+      return { ok: false, error: 'Your account changed while loading classes.' }
+    }
     const classes = payload.map(normalizeServerClass).filter(Boolean)
     replaceServerClasses(classes)
     replaceServerMembershipsForUser({
@@ -101,15 +106,10 @@ export async function hydrateClassrooms(prefetchedRequest = null) {
     })
     return { ok: true, classes }
   } catch {
-    replaceServerClasses([])
-    replaceServerMembershipsForUser({
-      userId: session.userId,
-      userName: session.name,
-      classrooms: [],
-    })
+    // Preserve last confirmed classes on transient network failures.
     return {
       ok: false,
-      error: 'Kakshya could not reach the classroom service.',
+      error: 'Kakshya could not reach the classroom service. Your previously loaded classes are kept.',
     }
   }
 }

@@ -3,7 +3,9 @@ import tempfile
 import zipfile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 from pypdf import PdfWriter
@@ -190,6 +192,35 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(student_response.data[0]["membership_role"], "student")
         self.assertFalse(student_response.data[0]["is_creator"])
         self.assertEqual(student_response.data[0]["teacher_name"], "Teacher")
+
+    def test_class_list_queries_do_not_grow_with_number_of_classes(self):
+        # On every browser refresh /api/classes/ must stay a bounded query,
+        # rather than issuing two serializer queries per joined class.
+        for index in range(12):
+            classroom = Classroom.objects.create(
+                name=f"Course {index}", created_by=self.teacher,
+            )
+            ClassMembership.objects.create(
+                classroom=classroom, user=self.teacher,
+                role=ClassMembership.Role.TEACHER,
+            )
+            ClassMembership.objects.create(
+                classroom=classroom, user=self.student,
+                role=ClassMembership.Role.STUDENT,
+            )
+        self.client.force_login(self.teacher)
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/api/classes/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 12)
+        self.assertTrue(all(
+            classroom["membership_role"] == "teacher" and classroom["student_count"] == 1
+            for classroom in response.data
+        ))
+        self.assertLessEqual(
+            len(queries), 5,
+            f"Class listing should be batched, not N+1: {len(queries)} queries",
+        )
 
     def test_lookup_join_request_and_approval_flow(self):
         classroom = self.create_classroom()
