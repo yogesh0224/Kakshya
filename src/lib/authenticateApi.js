@@ -244,3 +244,24 @@ export async function logoutFromKakshya() {
     csrfToken = ''
   }
 }
+
+export async function updateKakshyaProfile({ name, email, phone, institution, currentPassword = '' }) {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/me/', {
+      method: 'PATCH', csrf: true,
+      body: {
+        name, email, phone, institution,
+        ...(currentPassword ? { current_password: currentPassword } : {}),
+      },
+    })
+    if (!response.ok || !payload?.id) {
+      return {
+        ok: false, field: payload?.field || '',
+        error: errorMessage(payload, 'Your profile could not be saved.'),
+      }
+    }
+    return { ok: true, session: acceptServerIdentity(payload) }
+  } catch {
+    return { ok: false, error: 'Cannot reach Django. Your changes were not saved; please retry.' }
+  }
+}
