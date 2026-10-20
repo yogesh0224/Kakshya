@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   FileImage,
@@ -11,6 +11,9 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import { getStudentClass, getStudentVisibleResources } from '../data/studentExperience'
 import { getAuthSession } from '../lib/localAuth'
 import { getLearningClassIds } from '../lib/localMemberships'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { subscribeToClassResourceChanges } from '../lib/localClassResources'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 
 const typeFilters = [
   ['all', 'All'],
@@ -32,18 +35,56 @@ function typeLabel(resource) {
 }
 
 function SharedMaterialsPage() {
+  useClassroomDirectory()
   const session = getAuthSession()
+  const [revision, setRevision] = useState(0)
+  const [materialStatus, setMaterialStatus] = useState({ loading: true, error: '' })
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [classFilter, setClassFilter] = useState('all')
   const classIds = getLearningClassIds(session?.userId)
+  const classKey = classIds.join('|')
+
+  useEffect(() => {
+    let active = true
+    const unsubscribe = subscribeToClassResourceChanges(() => {
+      if (active) setRevision((value) => value + 1)
+    })
+    const serverIds = classKey.split('|').filter(Boolean).filter((id) => getStudentClass(id)?.serverBacked)
+
+    async function refreshMaterials() {
+      if (document.hidden) return
+      if (!serverIds.length) {
+        if (active) setMaterialStatus({ loading: false, error: '' })
+        return
+      }
+      const results = await Promise.all(serverIds.map((id) => hydrateClassResources(id)))
+      if (!active) return
+      const failure = results.find((result) => !result.ok)
+      setMaterialStatus({
+        loading: false,
+        error: failure?.error || '',
+      })
+    }
+
+    setMaterialStatus({ loading: serverIds.length > 0, error: '' })
+    void refreshMaterials()
+    const timer = window.setInterval(refreshMaterials, 45000)
+    document.addEventListener('visibilitychange', refreshMaterials)
+    return () => {
+      active = false
+      unsubscribe()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshMaterials)
+    }
+  }, [classKey, session?.userId])
 
   const classes = useMemo(
     () =>
       classIds
         .map((classId) => getStudentClass(classId))
         .filter(Boolean),
-    [classIds.join('|')],
+    [classKey, revision],
   )
 
   const materials = useMemo(() => {
@@ -64,7 +105,7 @@ function SharedMaterialsPage() {
       if (classCompare !== 0) return classCompare
       return String(a.name).localeCompare(String(b.name))
     })
-  }, [classes])
+  }, [classes, revision])
 
   const filtered = materials.filter((item) => {
     const needle = query.trim().toLowerCase()
@@ -101,6 +142,13 @@ function SharedMaterialsPage() {
           </Link>
         </div>
 
+        {materialStatus.error ? (
+          <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
+            Could not refresh shared materials: {materialStatus.error}
+            <button type="button" onClick={() => { setRevision((value) => value + 1); }}
+              className="focus-ring ml-2 font-semibold underline">Refresh view</button>
+          </div>
+        ) : null}
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
           <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_220px] lg:items-center">
             <label className="relative block">
@@ -218,12 +266,16 @@ function SharedMaterialsPage() {
                 <FileText size={22} strokeWidth={1.8} />
               </span>
               <h2 className="mt-3 ui-panel-title text-ink">
-                {materials.length ? 'No materials match these filters' : 'No shared materials yet'}
+                {materials.length ? 'No materials match these filters' : materialStatus.loading ? 'Checking shared materials…' : materialStatus.error ? 'Shared materials unavailable' : 'No shared materials yet'}
               </h2>
               <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
                 {materials.length
                   ? 'Try a different search, class, or file type.'
-                  : 'Resources shared in your learning classes will appear here automatically.'}
+                  : materialStatus.loading
+                    ? 'Loading the latest materials from your classrooms.'
+                    : materialStatus.error
+                      ? 'Django could not confirm the current materials. Try again when connected.'
+                      : 'Resources shared in your learning classes will appear here automatically.'}
               </p>
               {!materials.length ? (
                 <Link
