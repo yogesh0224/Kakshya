@@ -2959,6 +2959,10 @@ test('class and Library sharing uses real Django confirmation and never claims a
   assert.match(library, /visibilityHint\(visibility\)/)
   assert.match(library, /onShare\(classItem, visibility\)/)
   assert.match(library, /window\.confirm\(/)
+  assert.match(library, /event\.key === 'Escape'/)
+  assert.match(library, /controls\[controls\.length - 1\]\.focus\(\)/)
+  assert.match(library, /linkButtonRef\.current\?\.focus\(\)/)
+  assert.match(library, /valid https:\/\//)
   assert.doesNotMatch(library, /accept="\.pdf,\.ppt,\.pptx/)
   assert.match(api, /forbidden: response\.status === 403/)
 })
@@ -2975,4 +2979,18 @@ test('student materials must verify Django permissions, honor revocation and exp
   assert.match(page, /cached copy may be stale/)
   assert.match(page, /View in Kakshya · not downloadable/)
   assert.match(source, /resource\.visibility === 'class-visible'/)
+})
+
+test('cached Django student resource reader rechecks permission before opening a file', () => {
+  const src = readFileSync(new URL('../src/pages/StudentResourcePage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /verifyCleanFile = serverResourceId && !memoryResource/)
+  assert.match(src, /fetchServerResource\(resourceId\)/)
+  assert.match(src, /verified: Boolean\(result\.ok\)/)
+  assert.match(src, /forbidden: Boolean\(result\.forbidden\)/)
+  assert.match(src, /Resource access denied/)
+  assert.match(src, /Retry verifying resource/)
+  assert.match(src, /!resourceLookup\.verified/)
+  // A saved Class Memory moment can still be read as a snapshot; it must not
+  // turn into permission to fetch the current clean file.
+  assert.match(src, /cleanResource \|\| memoryResource/)
 })
