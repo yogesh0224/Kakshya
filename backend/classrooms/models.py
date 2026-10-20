@@ -202,3 +202,24 @@ class Resource(models.Model):
             ),
         ]
         ordering = ["created_at"]
+
+
+class ClassAnnouncement(models.Model):
+    """Immutable post visible to active classroom members; never browser-only."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        Classroom, on_delete=models.CASCADE, related_name="announcements",
+    )
+    posted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="posted_class_announcements",
+    )
+    text = models.CharField(max_length=280)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.classroom_id}: {self.text[:32]}"
