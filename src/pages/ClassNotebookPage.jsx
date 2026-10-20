@@ -27,8 +27,12 @@ import { memoryFlowPreview } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
 
+function lessonDate(memory) {
+  return memory?.endedAt || memory?.createdAt || ''
+}
+
 function dateKey(value) {
-  const date = new Date(value || 0)
+  const date = value ? new Date(value) : new Date(NaN)
   if (Number.isNaN(date.getTime())) return 'unknown'
   return [
     date.getFullYear(),
@@ -38,7 +42,7 @@ function dateKey(value) {
 }
 
 function dateLabel(value) {
-  const date = new Date(value || 0)
+  const date = value ? new Date(value) : new Date(NaN)
   if (Number.isNaN(date.getTime())) return 'Earlier class'
   return date.toLocaleDateString(undefined, {
     weekday: 'long',
@@ -49,13 +53,13 @@ function dateLabel(value) {
 }
 
 function shortDate(value) {
-  const date = new Date(value || 0)
+  const date = value ? new Date(value) : new Date(NaN)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
 
 function timeLabel(value) {
-  const date = new Date(value || 0)
+  const date = value ? new Date(value) : new Date(NaN)
   if (Number.isNaN(date.getTime())) return ''
   return date.toLocaleTimeString(undefined, {
     hour: 'numeric',
@@ -64,8 +68,8 @@ function timeLabel(value) {
 }
 
 function durationLabel(seconds) {
-  const minutes = Math.max(1, Math.round(Number(seconds || 0) / 60))
-  return minutes + ' min'
+  if (seconds == null || !Number.isFinite(Number(seconds))) return 'Duration not recorded'
+  return Math.round(Math.max(0, Number(seconds)) / 60) + ' min'
 }
 
 function FlowPreview({ trace, compact = false }) {
@@ -157,8 +161,8 @@ function ClassNotebookPage({ audience = 'student' }) {
   // Teachers keep zero-moment records, sorted newest first for long histories.
   const memories = !verified ? [] : teacherView
     ? [...allMemories].sort((a, b) =>
-        new Date(b.endedAt || b.createdAt || 0).getTime() -
-        new Date(a.endedAt || a.createdAt || 0).getTime())
+        new Date(lessonDate(b) || 0).getTime() -
+        new Date(lessonDate(a) || 0).getTime())
     : allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
   const incompleteMemoryCount = allMemories.length - memories.length
   const normalizedQuery = !teacherView ? lessonQuery.trim().toLocaleLowerCase() : ''
@@ -170,12 +174,12 @@ function ClassNotebookPage({ audience = 'student' }) {
       ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedQuery)))
     : memories
 
-  const totalClassDays = new Set(memories.map((memory) => dateKey(memory.endedAt))).size
+  const totalClassDays = new Set(memories.map((memory) => dateKey(lessonDate(memory)))).size
   const grouped = visibleMemories.reduce((groups, memory) => {
-    const key = dateKey(memory.endedAt)
+    const key = dateKey(lessonDate(memory))
     const current = groups.find((group) => group.key === key)
     if (current) current.memories.push(memory)
-    else groups.push({ key, date: memory.endedAt, memories: [memory] })
+    else groups.push({ key, date: lessonDate(memory), memories: [memory] })
     return groups
   }, [])
 
@@ -266,7 +270,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                   <span className="rounded-full bg-brand-soft px-2.5 py-1 font-semibold text-brand">
                     {teacherView ? 'Most recent lesson' : inProgressMemory ? 'Continue where you left off' : 'Start with the latest class'}
                   </span>
-                  <span className="text-muted">{shortDate(featuredMemory.endedAt)}</span>
+                  <span className="text-muted">{shortDate(lessonDate(featuredMemory))}</span>
                 </div>
 
                 <h2 className="mt-2 text-[20px] font-semibold tracking-[-0.025em] text-ink">
@@ -381,7 +385,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                                     {getReadableMemoryTitle(memory, classItem.subject)}
                                   </h4>
                                   <p className="mt-0.5 ui-meta text-muted">
-                                    {timeLabel(memory.endedAt)}
+                                    {timeLabel(lessonDate(memory))}
                                     <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
                                     {durationLabel(memory.durationSeconds)}
                                     <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
