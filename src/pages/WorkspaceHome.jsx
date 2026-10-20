@@ -182,20 +182,24 @@ function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoadi
         <span className="text-[12px] font-medium text-muted">{learning ? 'Learning' : 'Teaching'}</span>
       </div>
 
-      <div className="grid gap-4 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-        <div className="flex min-w-0 items-center gap-3.5">
+      {/* Keep class identity full width: a long review title must never
+          shrink the class name into a few characters. */}
+      <div className="grid min-w-0 gap-4 p-4">
+        <div className="flex min-w-0 items-start gap-3.5">
           <ClassIcon item={item} mode={mode} />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="truncate text-[19px] font-semibold tracking-[-0.025em] text-ink">{item.title}</h2>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              <h2 className="min-w-0 break-words text-[19px] font-semibold leading-snug tracking-[-0.025em] text-ink">
+                {item.title}
+              </h2>
               <StatusPill item={item} />
             </div>
-            <p className="mt-1 truncate text-[12px] text-muted">{item.context} · {item.subject}</p>
+            <p className="mt-1 break-words text-[12px] text-muted">{item.context} · {item.subject}</p>
             <p className="mt-2 text-[12px] font-medium text-[#42516A]">{activityDetail(item, mode)}</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 md:justify-end">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
           {learning ? (
             <Link
               to={'/student/classes/' + item.id + '/resources'}
@@ -216,8 +220,9 @@ function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoadi
           </Link>
           {!learning && latestMemory ? (
             <Link to={'/classes/' + item.id + '/memory/' + latestMemory.id}
-              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-subtle">
-              Review: {getReadableMemoryTitle(latestMemory, item.subject)}
+              title={'Review: ' + getReadableMemoryTitle(latestMemory, item.subject)}
+              className="focus-ring inline-flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-subtle sm:max-w-[28rem]">
+              <span className="min-w-0 truncate">Review: {getReadableMemoryTitle(latestMemory, item.subject)}</span>
             </Link>
           ) : null}
           {!learning && memoryLoading ? <span role="status" className="text-[12px] text-muted">Checking saved lessons…</span> : null}
