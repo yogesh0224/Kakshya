@@ -77,19 +77,34 @@ export default function StudentClassPage() {
     let active = true
     setServerAnnouncement(null)
     setAnnouncementError('')
-    fetchLatestClassAnnouncement(classId).then((result) => {
+    // Keep the page current when a teacher posts while the student is
+    // already studying it, without polling in a background browser tab.
+    async function refreshAnnouncement() {
+      if (document.hidden) return
+      const result = await fetchLatestClassAnnouncement(classId)
       if (!active) return
-      if (result.ok) setServerAnnouncement(result.announcement)
-      else setAnnouncementError(result.error)
-    })
-    return () => { active = false }
+      if (result.ok) {
+        setServerAnnouncement(result.announcement)
+        setAnnouncementError('')
+      } else setAnnouncementError(result.error)
+    }
+    void refreshAnnouncement()
+    const timer = window.setInterval(refreshAnnouncement, 30000)
+    document.addEventListener('visibilitychange', refreshAnnouncement)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshAnnouncement)
+    }
   }, [classId, item?.serverBacked, announcementRefresh])
 
   // Class access is already checked by the route. Do not render a stale or
   // nonexistent class page while the enrolled-class list is being hydrated.
   if (!item) return null
 
-  const announcement = item.serverBacked ? serverAnnouncement : (item.announcement ? { text: item.announcement } : null)
+  const announcement = item.serverBacked
+    ? (serverAnnouncement?.classId === item.id ? serverAnnouncement : null)
+    : (item.announcement ? { text: item.announcement } : null)
   const isLive = roomState?.status === 'live' && Boolean(roomState?.liveSessionId)
   const teachingMode = roomState?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
@@ -264,6 +279,11 @@ export default function StudentClassPage() {
                 <h2 className="text-[14px] font-semibold text-ink">From your teacher</h2>
               </div>
               <p className="mt-3 break-words text-[12.5px] leading-6 text-[#526077]">{announcement.text}</p>
+              {announcement.author || announcement.posted ? (
+                <p className="mt-2 text-[11px] text-muted">
+                  {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
             </aside>
           ) : null}
         </div>
