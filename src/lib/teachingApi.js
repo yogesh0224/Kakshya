@@ -227,6 +227,7 @@ export async function fetchActiveTeachingSession(classId) {
       return {
         ok: false,
         notFound: response.status === 404,
+        forbidden: response.status === 401 || response.status === 403,
         error: apiError(payload, 'No active teaching session is available.'),
       }
     }
