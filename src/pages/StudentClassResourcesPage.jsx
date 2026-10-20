@@ -15,7 +15,7 @@ import {
   getStudentClass,
   getStudentVisibleResources,
 } from '../data/studentExperience'
-import { getDownloadState } from '../lib/localDownloads'
+import { verifyOfflineResource } from '../lib/localDownloads'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 
@@ -33,6 +33,7 @@ function StudentClassResourcesPage() {
   const [verifiedClassId, setVerifiedClassId] = useState('')
   const [accessRevoked, setAccessRevoked] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
+  const [offlineStates, setOfflineStates] = useState({})
   const item = getStudentClass(classId)
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   const [query, setQuery] = useState('')
@@ -80,6 +81,17 @@ function StudentClassResourcesPage() {
       document.removeEventListener('visibilitychange', refreshResources)
     }
   }, [classId, item?.serverBacked, retryCount])
+
+  useEffect(() => {
+    let active = true
+    Promise.all(resources.map(async (resource) => ({
+      id: resource.id,
+      state: (await verifyOfflineResource(resource)).state,
+    }))).then((statuses) => {
+      if (active) setOfflineStates(Object.fromEntries(statuses.map((entry) => [entry.id, entry.state])))
+    })
+    return () => { active = false }
+  }, [resources])
 
   useEffect(() => {
     function sync() {
@@ -187,8 +199,8 @@ function StudentClassResourcesPage() {
             <div className="divide-y divide-line">
               {filtered.map((resource) => {
                 const Icon = iconFor(resource)
-                const downloadState = getDownloadState(resource)
-                const availableOffline = downloadState.state === 'downloaded' || downloadState.state === 'update-available'
+                const offlineState = offlineStates[resource.id]
+                const availableOffline = offlineState === 'downloaded' || offlineState === 'update-available'
                 const disabledOffline = !online && !availableOffline
 
                 return (
@@ -220,14 +232,18 @@ function StudentClassResourcesPage() {
                     </span>
 
                     <span className="ml-[56px] sm:ml-0">
-                      {downloadState.state === 'downloaded' ? (
+                      {offlineState === 'downloaded' ? (
                         <span className="inline-flex rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
                           Offline ready · last downloaded
                         </span>
-                      ) : downloadState.state === 'update-available' ? (
+                      ) : offlineState === 'update-available' ? (
                         <span className="inline-flex rounded-full bg-attention-soft px-2.5 py-1 ui-meta font-semibold text-attention-strong">
                           Update available · cached copy may be stale
                         </span>
+                      ) : offlineState === 'unavailable' ? (
+                        <span className="ui-meta font-semibold text-attention-strong">Saved file missing · download again</span>
+                      ) : offlineState === undefined ? (
+                        <span className="ui-meta text-muted">Checking offline file…</span>
                       ) : resource.access === 'downloadable' ? (
                         <span className="inline-flex items-center gap-1.5 ui-meta font-medium text-[#42516A]">
                           <Download size={13} strokeWidth={1.8} />
