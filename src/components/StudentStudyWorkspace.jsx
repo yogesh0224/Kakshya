@@ -69,6 +69,7 @@ export default function StudentStudyWorkspace({
   canOpenClean,
   downloadable,
   fileUrl,
+  offlineFileUrl = '',
   cached,
   online,
   message,
@@ -560,7 +561,13 @@ export default function StudentStudyWorkspace({
 
               {!online && view === 'clean' ? (
                 <div role="status" className="mb-3 flex items-center gap-2 rounded-[9px] border border-attention/20 bg-attention-soft px-3 py-2 text-[12px] text-[#6E5528]">
-                  <WifiOff size={15} />{cached ? 'Offline copy available.' : 'Reconnect to open this material.'}
+                  <WifiOff size={15} aria-hidden="true" />
+                  {cached ? 'Saved file bytes are available on this device. The in-app preview may need a connection.' :
+                    'This file is not available offline. Reconnect and try again.'}
+                  {cached && offlineFileUrl ? (
+                    <a href={offlineFileUrl} target="_blank" rel="noreferrer"
+                      className="focus-ring ml-auto font-semibold underline">Open saved copy</a>
+                  ) : null}
                 </div>
               ) : null}
               {message ? <div role="status" className="mb-3 rounded-[9px] bg-brand-soft px-3 py-2 text-[12px] text-brand">{message}</div> : null}
@@ -640,7 +647,13 @@ export default function StudentStudyWorkspace({
                       <Trash2 size={14} />
                     </button>
                   ) : null}
-                  {view === 'clean' && downloadable && fileUrl ? (
+                  {view === 'clean' && downloadable && offlineFileUrl ? (
+                    <a href={offlineFileUrl} target="_blank" rel="noreferrer"
+                      className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
+                      <ExternalLink size={13} aria-hidden="true" /> Open saved copy
+                    </a>
+                  ) : null}
+                  {view === 'clean' && downloadable && fileUrl && online ? (
                     <a href={fileUrl} target="_blank" rel="noreferrer"
                       className="focus-ring inline-flex items-center gap-1 font-semibold text-brand hover:underline">
                       <ExternalLink size={13} /> Original file

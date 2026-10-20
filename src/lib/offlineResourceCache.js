@@ -16,6 +16,11 @@ export async function cacheResourceFile(url) {
   try {
     const response = await fetch(url, { cache: 'no-store', credentials: 'include' })
     if (!response.ok) return { ok: false, reason: 'fetch-failed' }
+    if (response.headers.get('content-type')?.includes('text/html')) {
+      return { ok: false, reason: 'invalid-file' }
+    }
+    const bytes = await response.clone().blob()
+    if (bytes.size === 0) return { ok: false, reason: 'empty-file' }
 
     const cache = await caches.open(RESOURCE_CACHE_NAME)
     await cache.put(url, response.clone())
@@ -53,4 +58,17 @@ export async function ensureSeedOfflineFiles() {
       }
     }),
   )
+}
+
+export async function readCachedResourceFile(url) {
+  if (!url || !supportsOfflineFileCache()) return null
+  try {
+    const cache = await caches.open(RESOURCE_CACHE_NAME)
+    const response = await cache.match(url)
+    if (!response?.ok) return null
+    const blob = await response.blob()
+    return blob.size ? blob : null
+  } catch {
+    return null
+  }
 }

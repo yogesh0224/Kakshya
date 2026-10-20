@@ -13,6 +13,7 @@ import { getAuthSession } from '../lib/localAuth'
 import { getLearningClassIds } from '../lib/localMemberships'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
+import { verifyOfflineResource } from '../lib/localDownloads'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 
 const typeFilters = [
@@ -35,11 +36,18 @@ function typeLabel(resource) {
 }
 
 function SharedMaterialsPage() {
-  useClassroomDirectory()
+  const directory = useClassroomDirectory()
   const session = getAuthSession()
+  const directoryVerified = session?.authSource !== 'django' ||
+    (directory.status === 'ready' && directory.userId === session?.userId)
   const [revision, setRevision] = useState(0)
   const [reload, setReload] = useState(0)
-  const [materialStatus, setMaterialStatus] = useState({ loading: true, error: '' })
+  const [materialStatus, setMaterialStatus] = useState({
+    loading: true, error: '', verifiedClassIds: [],
+  })
+  const [offlineStates, setOfflineStates] = useState({})
+  const [online, setOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine)
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [classFilter, setClassFilter] = useState('all')
@@ -47,28 +55,46 @@ function SharedMaterialsPage() {
   const classKey = classIds.join('|')
 
   useEffect(() => {
+    function sync() { setOnline(navigator.onLine) }
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+    }
+  }, [])
+
+  useEffect(() => {
     let active = true
     const unsubscribe = subscribeToClassResourceChanges(() => {
       if (active) setRevision((value) => value + 1)
     })
-    const serverIds = classKey.split('|').filter(Boolean).filter((id) => getStudentClass(id)?.serverBacked)
-
+    const serverIds = classKey.split('|').filter(Boolean)
+      .filter((id) => getStudentClass(id)?.serverBacked)
+    let checking = false
     async function refreshMaterials() {
-      if (document.hidden) return
-      if (!serverIds.length) {
-        if (active) setMaterialStatus({ loading: false, error: '' })
-        return
-      }
-      const results = await Promise.all(serverIds.map((id) => hydrateClassResources(id)))
-      if (!active) return
-      const failure = results.find((result) => !result.ok)
-      setMaterialStatus({
-        loading: false,
-        error: failure?.error || '',
-      })
+      if (document.hidden || checking) return
+      checking = true
+      setMaterialStatus({ loading: serverIds.length > 0, error: '', verifiedClassIds: [] })
+      try {
+        if (!serverIds.length) {
+          if (active) setMaterialStatus({ loading: false, error: '', verifiedClassIds: [] })
+          return
+        }
+        const results = await Promise.all(serverIds.map((id) => hydrateClassResources(id)))
+        if (!active) return
+        const failures = results.filter((result) => !result.ok)
+        setMaterialStatus({
+          loading: false,
+          error: failures.length
+            ? failures.length + ' class material list(s) could not be verified. Unconfirmed links are hidden.'
+            : '',
+          verifiedClassIds: serverIds.filter((id, index) => results[index].ok),
+        })
+      } finally { checking = false }
     }
 
-    setMaterialStatus({ loading: serverIds.length > 0, error: '' })
+    setMaterialStatus({ loading: serverIds.length > 0, error: '', verifiedClassIds: [] })
     void refreshMaterials()
     const timer = window.setInterval(refreshMaterials, 45000)
     document.addEventListener('visibilitychange', refreshMaterials)
@@ -81,17 +107,17 @@ function SharedMaterialsPage() {
   }, [classKey, session?.userId, reload])
 
   const classes = useMemo(
-    () =>
-      classIds
-        .map((classId) => getStudentClass(classId))
-        .filter(Boolean),
-    [classKey, revision],
+    () => directoryVerified
+      ? classIds.map((classId) => getStudentClass(classId)).filter(Boolean)
+      : [],
+    [classKey, revision, directoryVerified],
   )
 
   const materials = useMemo(() => {
     const rows = []
 
     classes.forEach((classItem) => {
+      if (classItem.serverBacked && !materialStatus.verifiedClassIds.includes(classItem.id)) return
       getStudentVisibleResources(classItem.id).forEach((resource) => {
         rows.push({
           ...resource,
@@ -106,7 +132,20 @@ function SharedMaterialsPage() {
       if (classCompare !== 0) return classCompare
       return String(a.name).localeCompare(String(b.name))
     })
-  }, [classes, revision])
+  }, [classes, revision, materialStatus.verifiedClassIds])
+
+  useEffect(() => {
+    let active = true
+    async function checkFiles() {
+      const result = await Promise.all(materials.map(async (resource) => ({
+        key: resource.classId + ':' + resource.id,
+        status: await verifyOfflineResource(resource),
+      })))
+      if (active) setOfflineStates(Object.fromEntries(result.map((entry) => [entry.key, entry.status.state])))
+    }
+    void checkFiles()
+    return () => { active = false }
+  }, [materials])
 
   const filtered = materials.filter((item) => {
     const needle = query.trim().toLowerCase()
@@ -145,7 +184,7 @@ function SharedMaterialsPage() {
 
         {materialStatus.error ? (
           <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
-            Could not refresh shared materials: {materialStatus.error}
+            Could not verify all shared materials: {materialStatus.error}
             <button type="button" onClick={() => setReload((value) => value + 1)}
               className="focus-ring ml-2 font-semibold underline">Retry loading</button>
           </div>
@@ -215,6 +254,11 @@ function SharedMaterialsPage() {
             <div className="divide-y divide-line">
               {filtered.map((resource) => {
                 const Icon = iconFor(resource)
+                const offlineState = offlineStates[resource.classId + ':' + resource.id]
+                const offlineReady = offlineState === 'downloaded' || offlineState === 'update-available'
+                const materialHref = '/student/resources/' + encodeURIComponent(resource.id) +
+                  '?class=' + encodeURIComponent(resource.classId)
+                const offlineUnavailable = !online && !offlineReady
 
                 return (
                   <div
@@ -222,7 +266,9 @@ function SharedMaterialsPage() {
                     className="app-row-interactive grid gap-3 px-4 py-3.5 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1fr)_190px_110px_auto] sm:items-center"
                   >
                     <Link
-                      to={'/student/resources/' + resource.id}
+                      to={offlineUnavailable ? '#' : materialHref}
+                      onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
+                      aria-disabled={offlineUnavailable}
                       className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]"
                     >
                       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
@@ -233,7 +279,7 @@ function SharedMaterialsPage() {
                           {resource.name}
                         </span>
                         <span className="mt-0.5 block truncate ui-meta text-muted">
-                          {resource.meta || typeLabel(resource)}
+                          From {resource.classTitle} · {resource.meta || typeLabel(resource)}
                         </span>
                       </span>
                     </Link>
@@ -246,13 +292,19 @@ function SharedMaterialsPage() {
                     </Link>
 
                     <div className="ml-[56px] sm:ml-0">
-                      <span className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
-                        {typeLabel(resource)}
+                      <span role="status" className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
+                        {offlineState === 'downloaded' ? 'Saved on this device'
+                          : offlineState === 'update-available' ? 'Saved · update available'
+                            : offlineState === 'unavailable' ? 'Saved file missing'
+                              : offlineState === undefined ? 'Checking offline file…'
+                                : !online ? 'Unavailable offline' : 'Online only'}
                       </span>
                     </div>
 
                     <Link
-                      to={'/student/resources/' + resource.id}
+                      to={offlineUnavailable ? '#' : materialHref}
+                      onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
+                      aria-disabled={offlineUnavailable}
                       className="ui-control ui-control-sm ui-button focus-ring ml-[56px] border-line bg-white text-brand hover:bg-brand-soft sm:ml-0"
                     >
                       Open
@@ -267,18 +319,20 @@ function SharedMaterialsPage() {
                 <FileText size={22} strokeWidth={1.8} />
               </span>
               <h2 className="mt-3 ui-panel-title text-ink">
-                {materials.length ? 'No materials match these filters' : materialStatus.loading ? 'Checking shared materials…' : materialStatus.error ? 'Shared materials unavailable' : 'No shared materials yet'}
+                {materials.length ? 'No materials match these filters' :
+                  !directoryVerified || materialStatus.loading ? 'Checking shared materials…'
+                    : materialStatus.error ? 'Shared materials unavailable' : 'No shared materials yet'}
               </h2>
               <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
                 {materials.length
                   ? 'Try a different search, class, or file type.'
-                  : materialStatus.loading
-                    ? 'Loading the latest materials from your classrooms.'
+                  : !directoryVerified || materialStatus.loading
+                    ? 'Loading and verifying your joined classes and shared files.'
                     : materialStatus.error
                       ? 'Django could not confirm the current materials. Try again when connected.'
                       : 'Resources shared in your learning classes will appear here automatically.'}
               </p>
-              {!materials.length ? (
+              {!materials.length && directoryVerified && !materialStatus.loading && !materialStatus.error ? (
                 <Link
                   to="/join"
                   className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"

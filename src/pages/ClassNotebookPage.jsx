@@ -25,7 +25,7 @@ import {
 import { hydrateClassMemories } from '../lib/teachingApi'
 import { memoryFlowPreview } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
-import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
+import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
 
 function dateKey(value) {
   const date = new Date(value || 0)
@@ -113,6 +113,7 @@ function ClassNotebookPage({ audience = 'student' }) {
   const memoryPath = (memoryId) => classHome + '/memory/' + memoryId
   const [loading, setLoading] = useState(Boolean(classItem?.serverBacked))
   const [loadError, setLoadError] = useState('')
+  const [verifiedClassId, setVerifiedClassId] = useState('')
   const [lessonQuery, setLessonQuery] = useState('')
   const [, setMemoryRevision] = useState(0)
 
@@ -123,10 +124,13 @@ function ClassNotebookPage({ audience = 'student' }) {
     })
     if (classItem?.serverBacked) {
       setLoading(true)
+      setLoadError('')
+      setVerifiedClassId('')
       hydrateClassMemories(classId).then((result) => {
         if (!active) return
         setLoading(false)
         setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
+        setVerifiedClassId(result.ok ? classId : '')
       })
     } else {
       setLoading(false)
@@ -140,16 +144,22 @@ function ClassNotebookPage({ audience = 'student' }) {
   async function retryLoading() {
     setLoading(true)
     setLoadError('')
+    setVerifiedClassId('')
     const result = await hydrateClassMemories(classId)
     setLoading(false)
     setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
+    setVerifiedClassId(result.ok ? classId : '')
   }
 
-  const allMemories = getClassMemories(classId)
-  // Teachers can revisit every committed lesson, even an older session with
-  // no replayable moments. Preserve the student's original filtering.
-  const memories = teacherView ? allMemories : allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
-  const incompleteMemoryCount = allMemories.length - memories.length
+  const memoriesVerified = !classItem?.serverBacked ||
+    (verifiedClassId === classId && !loading && !loadError)
+  // A failed membership check is not proof of an empty notebook. Never show
+  // browser-cached Django Class Memory as if it were verified.
+  const allMemories = memoriesVerified ? getClassMemories(classId) : []
+  // Older zero-moment records are part of lesson history, not invisible data.
+  const memories = allMemories
+  const playableMemories = memories.filter((memory) => getMemoryTraceItems(memory).length > 0)
+  const incompleteMemoryCount = memories.length - playableMemories.length
   const normalizedQuery = lessonQuery.trim().toLocaleLowerCase()
   const visibleMemories = normalizedQuery
     ? memories.filter((memory) => [
@@ -172,8 +182,8 @@ function ClassNotebookPage({ audience = 'student' }) {
 
   const savedPosition = !teacherView ? readStudyProgress(classId) : null
   const inProgressMemory = !teacherView
-    ? memories.find((memory) => memory.id === savedPosition?.sessionId) : null
-  const latest = memories[0] || null
+    ? playableMemories.find((memory) => memory.id === savedPosition?.sessionId) : null
+  const latest = !teacherView ? playableMemories[0] || null : memories[0] || null
   const featuredMemory = inProgressMemory || latest
   const featuredLink = featuredMemory && !teacherView
     ? resumeMemoryPath(classId, featuredMemory, savedPosition)
@@ -278,7 +288,7 @@ function ClassNotebookPage({ audience = 'student' }) {
 
                 {!teacherView && inProgressMemory ? (
                   <p className="mt-2 text-[12px] font-medium text-brand">
-                    Ready at moment {savedPosition.momentIndex + 1} of {getMemoryTraceItems(featuredMemory).length} · saved on this device
+                    Ready at moment {resumeMomentIndex(savedPosition, featuredMemory.id, getMemoryTraceItems(featuredMemory).length) + 1} of {getMemoryTraceItems(featuredMemory).length} · saved on this device
                   </p>
                 ) : null}
 
@@ -382,7 +392,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                                   </p>
                                   {!teacherView && memory.id === savedPosition?.sessionId ? (
                                     <p className="mt-1 text-[11px] font-semibold text-brand">
-                                      Moment {savedPosition.momentIndex + 1} of {trace.length} · your last position
+                                      Moment {resumeMomentIndex(savedPosition, memory.id, trace.length) + 1} of {trace.length} · saved on this device
                                     </p>
                                   ) : null}
                                 </div>
@@ -442,7 +452,7 @@ function ClassNotebookPage({ audience = 'student' }) {
 
         {!teacherView && incompleteMemoryCount ? (
           <p className="mt-5 border-t border-line pt-4 ui-meta leading-5 text-muted">
-            {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no preserved teaching moments and {incompleteMemoryCount === 1 ? 'is' : 'are'} hidden from this learning history.
+            {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no replayable teaching moments. They remain in the chronology, but cannot replay handwriting.
           </p>
         ) : null}
       </main>
