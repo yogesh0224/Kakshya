@@ -7,8 +7,10 @@ from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.mail import send_mail
+from django.core.validators import validate_email
 from django.middleware.csrf import get_token
 from django.utils import timezone
+from django.db import transaction
 from django.utils.decorators import method_decorator
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
@@ -31,6 +33,8 @@ def serialize_user(user):
         "email": user.email,
         "username": user.username,
         "name": user.display_name,
+        "phone": user.phone,
+        "institution": user.institution,
         "teaching_enabled": teaching_enabled,
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
@@ -341,3 +345,56 @@ class LogoutView(APIView):
 class MeView(APIView):
     def get(self, request):
         return Response(serialize_user(request.user))
+
+    @transaction.atomic
+    def patch(self, request):
+        # Only explicit account-owned fields may be changed. Staff flags,
+        # username, teaching access and managed password state stay protected.
+        permitted = {"name", "email", "phone", "institution", "current_password"}
+        if not isinstance(request.data, dict) or set(request.data) - permitted:
+            return Response(
+                {"detail": "Only profile fields can be updated."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        name = request.data.get("name", user.display_name)
+        email = request.data.get("email", user.email or "")
+        phone = request.data.get("phone", user.phone)
+        institution = request.data.get("institution", user.institution)
+        fields = {"name": (name, 150), "email": (email, 254),
+                  "phone": (phone, 80), "institution": (institution, 180)}
+        for field, (value, limit) in fields.items():
+            if not isinstance(value, str) or len(value.strip()) > limit:
+                return Response(
+                    {"detail": f"{field.replace('_', ' ').title()} is invalid or too long.", "field": field},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        name, email, phone, institution = (
+            name.strip(), email.strip().lower(), phone.strip(), institution.strip(),
+        )
+        if not name:
+            return Response({"detail": "Name is required.", "field": "name"}, status=400)
+        if email:
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                return Response({"detail": "Enter a valid email address.", "field": "email"}, status=400)
+        changed_email = (user.email or "").lower() != email
+        if changed_email:
+            if not user.check_password(str(request.data.get("current_password", ""))):
+                return Response(
+                    {"detail": "Enter your current password to change the sign-in email.",
+                     "field": "current_password"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if email and User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+                return Response(
+                    {"detail": "That email is already used by another account.", "field": "email"},
+                    status=status.HTTP_409_CONFLICT,
+                )
+        user.display_name = name
+        user.email = email or None
+        user.phone = phone
+        user.institution = institution
+        user.save(update_fields=["display_name", "email", "phone", "institution"])
+        return Response(serialize_user(user))
