@@ -317,6 +317,16 @@ class ClassJoinRequestListCreateView(APIView):
                 status=status.HTTP_200_OK,
             )
 
+        existing_membership = ClassMembership.objects.filter(
+            classroom=classroom, user=request.user,
+        ).only("status").first()
+        if existing_membership and existing_membership.status == ClassMembership.Status.PAUSED:
+            return Response(
+                {"detail": "Your class membership is paused. Contact your teacher.",
+                 "request_status": "paused"},
+                status=status.HTTP_409_CONFLICT,
+            )
+
         method = str(request.data.get("method", "Class code")).strip()[:40] or "Class code"
         join_request = ClassJoinRequest.objects.filter(
             classroom=classroom,

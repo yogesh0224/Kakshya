@@ -2856,3 +2856,14 @@ test('class membership batch keeps join statuses, roster actions and mixed-role 
   assert.match(classes, /retryClassroomDirectory\(\)/)
   assert.match(classes, /Last confirmed list/)
 })
+
+test('paused membership blocks re-request and shows a non-actionable pause state', () => {
+  const page = readFileSync(new URL('../src/pages/JoinClassPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../backend/classrooms/views.py', import.meta.url), 'utf8')
+  assert.match(page, /Class membership paused/)
+  assert.match(page, /setRequestState\('paused'\)/)
+  assert.match(page, /const declined = requestState === 'declined'/)
+  assert.match(page, /\{declined \? \(/)
+  assert.match(api, /existing_membership\.status == ClassMembership\.Status\.PAUSED/)
+  assert.match(api, /"request_status": "paused"/)
+})

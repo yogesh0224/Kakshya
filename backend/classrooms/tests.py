@@ -317,6 +317,15 @@ class ClassroomApiTests(APITestCase):
         self.client.force_login(self.student)
         path = f"/api/classes/{classroom.id}/join-requests/mine/"
         self.assertEqual(self.client.get(path).data["status"], "paused")
+        denied = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/",
+            {"method": "Class code"}, format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(denied.data["request_status"], "paused")
+        self.assertFalse(ClassJoinRequest.objects.filter(
+            classroom=classroom, user=self.student,
+        ).exists())
         membership.status = ClassMembership.Status.ACTIVE
         membership.save(update_fields=["status"])
         self.assertEqual(self.client.get(path).data["status"], "approved")

@@ -131,7 +131,7 @@ function JoinClassPage() {
       if (!active || !result.ok) return
       if (result.status === 'pending') setRequestState('existing')
       else if (result.status === 'declined') setRequestState('declined')
-      else if (result.status === 'paused') setApprovalError('Your class membership is paused. Contact your teacher.')
+      else if (result.status === 'paused') setRequestState('paused')
       else if (result.status === 'approved') {
         void hydrateClassrooms().then((sync) => {
           if (!active) return
@@ -168,7 +168,7 @@ function JoinClassPage() {
         if (result.status === 'declined') {
           setRequestState('declined')
         } else if (result.status === 'paused') {
-          setApprovalError('Your membership is paused. Contact the class teacher.')
+          setRequestState('paused')
         } else if (result.status === 'approved') {
           // Refresh once upon confirmed approval, not every poll cycle.
           const sync = await hydrateClassrooms()
@@ -271,7 +271,7 @@ function JoinClassPage() {
       setBusy(false)
 
       if (!result.ok) {
-        if (result.requestStatus === 'declined') setRequestState('declined')
+        if (['declined', 'paused'].includes(result.requestStatus)) setRequestState(result.requestStatus)
         setError(result.error)
         return
       }
@@ -313,22 +313,27 @@ function JoinClassPage() {
 
   if (requestState && classItem) {
     const declined = requestState === 'declined'
+    const paused = requestState === 'paused'
     return (
       <JoinShell
         session={authSession}
-        title={declined ? 'Request declined' : requestState === 'existing' ? 'Request already sent' : 'Request sent'}
-        subtitle={declined
-          ? 'Your teacher declined this join request. You can request again if appropriate.'
-          : 'Kakshya checks the request while this tab is open and will open the class after approval.'}
+        title={paused ? 'Class membership paused' : declined ? 'Request declined' : requestState === 'existing' ? 'Request already sent' : 'Request sent'}
+        subtitle={paused
+          ? 'Your class membership is paused. Contact your teacher for help.'
+          : declined
+            ? 'Your teacher declined this join request. You can request again if appropriate.'
+            : 'Kakshya checks the request while this tab is open and will open the class after approval.'}
       >
         <ClassSummary classItem={classItem} />
         <div className="mt-4">
           <StateMessage
-            tone={declined ? 'danger' : 'brand'}
-            title={declined ? 'Not approved' : 'Waiting for teacher approval'}
-            detail={declined
-              ? 'Your access has not been granted. Contact the teacher if you need help.'
-              : 'Request recorded by Kakshya. Keep studying elsewhere while the teacher reviews it.'}
+            tone={declined || paused ? 'danger' : 'brand'}
+            title={paused ? 'Access temporarily paused' : declined ? 'Not approved' : 'Waiting for teacher approval'}
+            detail={paused
+              ? 'Your teacher needs to restore access before you can join.'
+              : declined
+                ? 'Your access has not been granted. Contact the teacher if you need help.'
+                : 'Request recorded by Kakshya. Keep studying elsewhere while the teacher reviews it.'}
           />
         </div>
         {error || approvalError ? (
