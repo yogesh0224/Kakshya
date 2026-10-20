@@ -2793,3 +2793,38 @@ test('student class deep links show real loading, denied and missing states inst
   assert.equal(studentClassAccessState({ classFound: false }), 'missing')
   assert.equal(studentClassAccessState({ classFound: true, canLearn: false }), 'denied')
 })
+
+// Retired local-only assignments must not appear in active search or navigation.
+// Keep old bookmarked URLs safe and honest, without reviving submission screens.
+test('retired assignment routes show a truthful landing state with working alternatives', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
+  const studentShell = readFileSync(new URL('../src/components/StudentShell.jsx', import.meta.url), 'utf8')
+  const studentHome = readFileSync(new URL('../src/pages/StudentHome.jsx', import.meta.url), 'utf8')
+  const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
+  const language = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
+
+  assert.match(app, /path="\/classes\/:classId\/assignments"[\s\S]*?<RetiredAssignmentsPage audience="teacher"/)
+  assert.match(app, /path="\/student\/assignments"[\s\S]*?<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/assignments\/:assignmentId"[\s\S]*?<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/downloads"[\s\S]*?<Navigate to="\/materials"/)
+  assert.doesNotMatch(app, /<ClassAssignmentsPage|<StudentAssignmentsPage|<StudentAssignmentSubmissionPage/)
+
+  assert.doesNotMatch(search, /getAssignments|assignmentItems|\/student\/assignments|\/assignments['"]/)
+  assert.match(search, /getStudentVisibleResources\(classItem\.id\)/)
+  assert.match(search, /Search classes and materials/)
+  assert.doesNotMatch(search, /Search classes, resources and tasks|Try a class name, resource title or assignment/)
+
+  assert.doesNotMatch(studentShell, /nav\.tasks|\/student\/assignments|\/student\/downloads/)
+  assert.match(studentShell, /nav\.materials.*to: '\/materials'/)
+  assert.match(language, /'nav\.materials': 'Materials'/)
+  assert.match(language, /'nav\.materials': 'सामग्री'/)
+  assert.doesNotMatch(studentHome, /getAssignments|dueAssignment|\/student\/assignments|Open assignment/)
+
+  assert.match(retired, /Assignments are not available here/)
+  assert.match(retired, /No work can be submitted from this page/)
+  assert.match(retired, /classHref/)
+  assert.match(retired, /to="\/materials"/)
+  assert.match(retired, /to="\/app"/)
+  assert.match(retired, /focus-ring/)
+});

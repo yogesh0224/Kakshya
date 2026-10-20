@@ -2,7 +2,6 @@ import {
   ArrowRight,
   BookOpen,
   Clock3,
-  FileText,
   Radio,
   RotateCcw,
   UsersRound,
@@ -11,7 +10,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import StudentShell from '../components/StudentShell'
 import { getStudentClasses, studentExperience } from '../data/studentExperience'
-import { getAssignmentStudentState, getAssignments } from '../lib/localAssignments'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
 import { readStudyProgress, resumeMemoryPath } from '../lib/studentStudyProgress'
 
@@ -26,16 +24,8 @@ function StudentHome() {
     )
     return memory ? { classItem, progress, memory } : null
   }).filter(Boolean).sort((a, b) => b.progress.viewedAt - a.progress.viewedAt)[0] || null
-  const classIds = new Set(classes.map((item) => item.id))
   const liveClass = classes.find((item) => item.state === 'live')
   const upcoming = classes.find((item) => item.state === 'upcoming')
-  const dueAssignment = getAssignments()
-    .filter((assignment) => classIds.has(assignment.classId))
-    .filter((assignment) => !['submitted', 'past'].includes(getAssignmentStudentState(assignment)))
-    .sort((a, b) => new Date(a.dueAt) - new Date(b.dueAt))[0]
-  const dueClass = dueAssignment
-    ? classes.find((item) => item.id === dueAssignment.classId)
-    : null
   const announcementUpdates = classes
     .filter((item) => item.announcement)
     .slice(0, 3)
@@ -184,24 +174,7 @@ function StudentHome() {
           )}
         </section>
 
-        <section className="mt-5 grid gap-3 md:grid-cols-2">
-          {dueAssignment ? (
-            <div className="rounded-panel border border-line bg-surface p-4 shadow-panel">
-              <div className="flex items-center gap-2">
-                <FileText size={17} strokeWidth={1.8} className="text-attention" aria-hidden="true" />
-                <h2 className="text-[13px] font-semibold text-ink">Due soon</h2>
-              </div>
-              <p className="mt-3 text-[11.5px] font-semibold text-ink">{dueAssignment.title}</p>
-              <p className="mt-1 text-[9.8px] text-muted">{dueClass?.title || 'Class'} · Due {dueAssignment.dueLabel}</p>
-              <Link
-                to={'/student/assignments/' + dueAssignment.id}
-                className="focus-ring mt-3 inline-flex h-9 items-center rounded-control border border-line px-3 text-[10px] font-semibold text-brand hover:bg-subtle"
-              >
-                Open assignment
-              </Link>
-            </div>
-          ) : null}
-
+        <section className="mt-5">
           <div className="rounded-panel border border-line bg-surface p-4 shadow-panel">
             <div className="flex items-center gap-2">
               <UsersRound size={17} strokeWidth={1.8} className="text-brand" aria-hidden="true" />
