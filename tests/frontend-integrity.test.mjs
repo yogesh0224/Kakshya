@@ -3047,3 +3047,18 @@ test('past lessons, chronology and cross-class reuse offer truthful review actio
   assert.match(reuseApi, /copied: true/)
   assert.match(reuseApi, /repeating may create duplicates/)
 })
+
+test('workspace next-action card keeps class details readable beside long lesson review titles', () => {
+  const source = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
+  // Old md:grid-cols-[minmax(0,1fr)_auto] let the long Review link consume
+  // the entire card, crushing "OOP" into "O…" despite plenty of screen width.
+  assert.doesNotMatch(source, /md:grid-cols-\[minmax\(0,1fr\)_auto\]/)
+  assert.match(source, /grid min-w-0 gap-4 p-4/)
+  assert.match(source, /<h2 className="min-w-0 break-words text-\[19px\]/)
+  assert.match(source, /flex-1/)
+  assert.match(source, /border-t border-line pt-3/)
+  assert.match(source, /sm:max-w-\[28rem\]/)
+  assert.match(source, /<span className="min-w-0 truncate">Review:/)
+  assert.match(source, /to=\{primaryHref\}/)
+  assert.match(source, /\/memory\/' \+ latestMemory\.id/)
+})
