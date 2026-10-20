@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Building2,
@@ -30,7 +30,7 @@ const scheduleTimes = [
   { value: '7:30 PM – 8:30 PM', label: '7:30 PM – 8:30 PM' },
 ]
 
-function SelectField({ id, value, onChange, icon: Icon, children }) {
+function SelectField({ id, value, onChange, icon: Icon, invalid = false, describedBy = '', children }) {
   return (
     <div className="relative">
       {Icon ? (
@@ -45,6 +45,8 @@ function SelectField({ id, value, onChange, icon: Icon, children }) {
         id={id}
         value={value}
         onChange={onChange}
+        aria-invalid={invalid}
+        aria-describedby={describedBy || undefined}
         className={'ui-control ui-control-md ui-control-trailing focus-ring w-full appearance-none ' + (Icon ? 'ui-control-leading' : '')}
       >
         {children}
@@ -69,6 +71,7 @@ function CreateClassPage() {
   const [moreOpen, setMoreOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const creatingRef = useRef(false)
 
   const scheduleComplete = Boolean(days && time)
   const schedulePartial = Boolean(days || time) && !scheduleComplete
@@ -80,6 +83,7 @@ function CreateClassPage() {
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (creatingRef.current || busy) return
     const trimmedName = name.trim()
 
     if (!trimmedName) {
@@ -93,23 +97,28 @@ function CreateClassPage() {
       return
     }
 
+    creatingRef.current = true
     setBusy(true)
     setError('')
-    const result = await createClass({
-      name: trimmedName,
-      subject,
-      institution: institution.trim(),
-      scheduleDays: days,
-      scheduleTime: time,
-    })
-    setBusy(false)
-
-    if (!result.ok) {
-      setError(result.error)
-      return
+    try {
+      const result = await createClass({
+        name: trimmedName,
+        subject,
+        institution: institution.trim(),
+        scheduleDays: days,
+        scheduleTime: time,
+      })
+      if (!result.ok || !result.classItem?.id) {
+        setError(result.error || 'Kakshya did not confirm that your class was created. Please try again.')
+        return
+      }
+      navigate('/classes/' + result.classItem.id, { replace: true })
+    } catch {
+      setError('Could not reach Kakshya. Check your connection and try again.')
+    } finally {
+      creatingRef.current = false
+      setBusy(false)
     }
-
-    navigate('/classes/' + result.classItem.id)
   }
 
   return (
@@ -211,6 +220,8 @@ function CreateClassPage() {
                   <SelectField
                     id="schedule-days"
                     value={days}
+                    invalid={schedulePartial}
+                    describedBy="schedule-validation"
                     onChange={(event) => {
                       setDays(event.target.value)
                       if (error) setError('')
@@ -225,6 +236,8 @@ function CreateClassPage() {
                   <SelectField
                     id="schedule-time"
                     value={time}
+                    invalid={schedulePartial}
+                    describedBy="schedule-validation"
                     onChange={(event) => {
                       setTime(event.target.value)
                       if (error) setError('')
@@ -236,7 +249,12 @@ function CreateClassPage() {
                     ))}
                   </SelectField>
                 </div>
-                <p className="ui-field-help">Leave both empty if the class does not follow a fixed schedule.</p>
+                <p id="schedule-validation" role={schedulePartial ? 'alert' : undefined}
+                  className={schedulePartial ? 'ui-field-error mt-2' : 'ui-field-help'}>
+                  {schedulePartial
+                    ? 'Choose both schedule days and a time, or clear both.'
+                    : 'Leave both empty if the class does not follow a fixed schedule.'}
+                </p>
               </div>
             </div>
           ) : null}
@@ -257,7 +275,8 @@ function CreateClassPage() {
               </button>
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || !name.trim() || schedulePartial}
+                aria-busy={busy}
                 className="ui-control ui-control-md ui-button focus-ring flex-1 border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
               >
                 <Plus size={16} strokeWidth={2} />

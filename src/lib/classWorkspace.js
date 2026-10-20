@@ -58,8 +58,10 @@ export function resolveClassWorkspace(classId) {
     id: summary.id,
     name: summary.title,
     subject: summary.subject || 'Not specified',
-    institution: summary.context || 'Not specified',
+    institution: summary.institution || summary.context || 'Not specified',
     students: summary.students || 0,
+    operationalStatus: summary.operationalStatus || 'active',
+    archived: Boolean(summary.archived),
     classCode: summary.joinCode || '—',
     nextClass: summary.nextLabel
       ? {
@@ -72,7 +74,7 @@ export function resolveClassWorkspace(classId) {
     announcement: null,
     resources: getClassResources(
       summary.id,
-      libraryData.resources.filter((resource) => resource.classes?.includes(summary.title)),
+      summary.serverBacked ? [] : libraryData.resources.filter((resource) => resource.classes?.includes(summary.title)),
     ),
     studentsPreview: [],
     recentActivity: [],

@@ -21,6 +21,8 @@ import { Skeleton } from '../components/SkeletonLoaders'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
 import { hydrateClassMemories } from '../lib/teachingApi'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { getClassResources, subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
 import { fetchLatestClassAnnouncement, postClassAnnouncement } from '../lib/classAnnouncementsApi'
 import {
@@ -52,7 +54,7 @@ function shortLessonDate(value) {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function TeachingHomeHero({ item, latest, loading }) {
+function TeachingHomeHero({ item, latest, loading, error = '' }) {
   const memoryPath = '/classes/' + item.id + '/memories'
   return (
     <section className="rounded-[18px] border border-[#DFE5EF] bg-white shadow-[0_6px_22px_rgba(18,39,79,0.04)]">
@@ -71,11 +73,17 @@ function TeachingHomeHero({ item, latest, loading }) {
             Open your teaching desk, review what you explained, or build on a previous lesson.
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
-            <Link to={'/classes/' + item.id + '/start'}
-              className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand-strong">
-              <Play size={15} fill="currentColor" aria-hidden="true" />
-              Start teaching
-            </Link>
+            {!item.operationalStatus || item.operationalStatus === 'active' ? (
+              <Link to={'/classes/' + item.id + '/start'}
+                className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand-strong">
+                <Play size={15} fill="currentColor" aria-hidden="true" />
+                Prepare to teach
+              </Link>
+            ) : (
+              <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
+                Teaching unavailable · {item.operationalStatus}
+              </span>
+            )}
             <Link to={memoryPath}
               className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-[#344054] hover:bg-subtle">
               <NotebookTabs size={15} aria-hidden="true" />
@@ -89,7 +97,11 @@ function TeachingHomeHero({ item, latest, loading }) {
             <Clock3 size={14} aria-hidden="true" />
             Latest saved lesson
           </div>
-          {latest ? (
+          {error ? (
+            <p role="alert" className="mt-3 text-[12px] text-danger">
+              Could not verify the latest saved lesson. Open Past lessons to retry.
+            </p>
+          ) : latest ? (
             <>
               <h3 className="mt-2 line-clamp-2 break-words text-[16px] font-semibold leading-6 text-ink">
                 {getReadableMemoryTitle(latest, item.subject)}
@@ -285,15 +297,16 @@ function AnnouncementCard({ announcement, onPost, busy = false, loading = false,
   )
 }
 
-function ResourcesCard({ item }) {
-  const resources = item.resources || []
+function ResourcesCard({ item, resources = [], loading = false, error = '', onRetry }) {
 
   return (
     <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-ink">Recent resources</h2>
-          <p className="mt-0.5 text-[12px] text-muted">{resources.length} in this class</p>
+          <p className="mt-0.5 text-[12px] text-muted">
+            {loading ? 'Checking class materials…' : error ? 'Materials unavailable' : resources.length + ' in this class'}
+          </p>
         </div>
         <Link
           to={'/classes/' + item.id + '/resources'}
@@ -303,7 +316,14 @@ function ResourcesCard({ item }) {
         </Link>
       </div>
 
-      {resources.length ? (
+      {error ? (
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-danger">
+          <span>{error}</span>
+          <button type="button" onClick={onRetry} className="focus-ring font-semibold underline">Retry resources</button>
+        </div>
+      ) : loading ? (
+        <p role="status" className="mt-3 text-[12px] text-muted">Loading class resources…</p>
+      ) : resources.length ? (
         <div className="mt-2 divide-y divide-line">
           {resources.slice(0, 3).map((resource) => (
             <Link
@@ -395,6 +415,10 @@ function ClassOverviewPage() {
   const [, setMemoryRevision] = useState(0)
   const [memoryLoading, setMemoryLoading] = useState(Boolean(item.serverBacked))
   const [memoryError, setMemoryError] = useState('')
+  const [resourceRevision, setResourceRevision] = useState(0)
+  const [resourceLoading, setResourceLoading] = useState(Boolean(item.serverBacked))
+  const [resourceError, setResourceError] = useState('')
+  const [resourceRetry, setResourceRetry] = useState(0)
 
   useEffect(() => {
     let active = true
@@ -436,6 +460,26 @@ function ClassOverviewPage() {
     }
   }, [item.id, item.serverBacked])
 
+  useEffect(() => {
+    let active = true
+    const unsubscribe = subscribeToClassResourceChanges(() => {
+      if (active) setResourceRevision((value) => value + 1)
+    })
+    if (!item.serverBacked) {
+      setResourceLoading(false)
+      setResourceError('')
+    } else {
+      setResourceLoading(true)
+      setResourceError('')
+      hydrateClassResources(item.id).then((result) => {
+        if (!active) return
+        setResourceLoading(false)
+        setResourceError(result.ok ? '' : result.error || 'Unable to load class materials.')
+      })
+    }
+    return () => { active = false; unsubscribe() }
+  }, [item.id, item.serverBacked, resourceRetry])
+
   async function retryMemories() {
     setMemoryLoading(true)
     const result = await hydrateClassMemories(item.id)
@@ -445,6 +489,10 @@ function ClassOverviewPage() {
 
   // Even an older memory with zero replayable moments remains discoverable.
   const memories = getClassMemories(item.id)
+  // Django resources are shown only once the permission-checked GET succeeds.
+  const resources = !item.serverBacked || (!resourceLoading && !resourceError)
+    ? getClassResources(item.id, item.serverBacked ? [] : item.resources || []) : []
+  void resourceRevision
 
   async function postAnnouncement(text) {
     if (!item.serverBacked) {
@@ -478,7 +526,9 @@ function ClassOverviewPage() {
         ) : null}
 
         <div className="space-y-5">
-          <TeachingHomeHero item={item} latest={memories[0] || null} loading={memoryLoading} />
+          <TeachingHomeHero item={item}
+            latest={!memoryError && !memoryLoading ? memories[0] || null : null}
+            loading={memoryLoading} error={memoryError} />
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(290px,.75fr)] xl:items-start">
             <div className="space-y-5">
@@ -496,7 +546,9 @@ function ClassOverviewPage() {
                 onRetry={() => setAnnouncementRefresh((count) => count + 1)} />
             </div>
             <div className="space-y-5">
-              <ResourcesCard item={item} />
+              <ResourcesCard item={item} resources={resources}
+                loading={resourceLoading} error={resourceError}
+                onRetry={() => setResourceRetry((count) => count + 1)} />
               <ClassAccessCard item={item} />
             </div>
           </div>
