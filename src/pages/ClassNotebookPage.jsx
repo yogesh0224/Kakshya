@@ -113,6 +113,7 @@ function ClassNotebookPage({ audience = 'student' }) {
   const memoryPath = (memoryId) => classHome + '/memory/' + memoryId
   const [loading, setLoading] = useState(Boolean(classItem?.serverBacked))
   const [loadError, setLoadError] = useState('')
+  const [verifiedClassId, setVerifiedClassId] = useState('')
   const [lessonQuery, setLessonQuery] = useState('')
   const [, setMemoryRevision] = useState(0)
 
@@ -123,10 +124,13 @@ function ClassNotebookPage({ audience = 'student' }) {
     })
     if (classItem?.serverBacked) {
       setLoading(true)
+      setVerifiedClassId('')
+      setLoadError('')
       hydrateClassMemories(classId).then((result) => {
         if (!active) return
         setLoading(false)
         setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
+        setVerifiedClassId(result.ok ? classId : '')
       })
     } else {
       setLoading(false)
@@ -140,15 +144,22 @@ function ClassNotebookPage({ audience = 'student' }) {
   async function retryLoading() {
     setLoading(true)
     setLoadError('')
+    setVerifiedClassId('')
     const result = await hydrateClassMemories(classId)
     setLoading(false)
     setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
+    setVerifiedClassId(result.ok ? classId : '')
   }
 
   const allMemories = getClassMemories(classId)
-  // Teachers can revisit every committed lesson, even an older session with
-  // no replayable moments. Preserve the student's original filtering.
-  const memories = teacherView ? allMemories : allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
+  const verified = !classItem?.serverBacked || (verifiedClassId === classId && !loading && !loadError)
+  // Do not substitute browser-cached memory for a failed Django directory.
+  // Teachers keep zero-moment records, sorted newest first for long histories.
+  const memories = !verified ? [] : teacherView
+    ? [...allMemories].sort((a, b) =>
+        new Date(b.endedAt || b.createdAt || 0).getTime() -
+        new Date(a.endedAt || a.createdAt || 0).getTime())
+    : allMemories.filter((memory) => getMemoryTraceItems(memory).length > 0)
   const incompleteMemoryCount = allMemories.length - memories.length
   const normalizedQuery = !teacherView ? lessonQuery.trim().toLocaleLowerCase() : ''
   const visibleMemories = normalizedQuery
@@ -282,9 +293,11 @@ function ClassNotebookPage({ audience = 'student' }) {
                   </p>
                 ) : null}
 
-                <div className="mt-3">
-                  <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
-                </div>
+                {!teacherView ? (
+                  <div className="mt-3">
+                    <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
+                  </div>
+                ) : null}
               </div>
 
               <Link
@@ -372,7 +385,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                                     <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
                                     {durationLabel(memory.durationSeconds)}
                                     <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                    {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
+                                    {trace.length ? trace.length + (trace.length === 1 ? ' moment' : ' moments') : 'No replayable moments'}
                                     {memory.teachingMode ? (
                                       <>
                                         <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
@@ -388,13 +401,16 @@ function ClassNotebookPage({ audience = 'student' }) {
                                 </div>
                               </div>
 
-                              <div className="ml-12 mt-3">
-                                <FlowPreview trace={trace} compact />
-                              </div>
+                              {!teacherView ? (
+                                <div className="ml-12 mt-3">
+                                  <FlowPreview trace={trace} compact />
+                                </div>
+                              ) : null}
                             </div>
 
                             <span className="inline-flex shrink-0 items-center gap-1.5 ui-label font-semibold text-brand">
-                              {!teacherView && memory.id === savedPosition?.sessionId ? 'Resume lesson' : 'Open memory'}
+                              {!teacherView && memory.id === savedPosition?.sessionId
+                                ? 'Resume lesson' : teacherView ? 'Review lesson' : 'Open memory'}
                               <ArrowRight
                                 size={14.5}
                                 strokeWidth={1.8}
