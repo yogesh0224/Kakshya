@@ -2497,7 +2497,8 @@ test('student class overview removes unscheduled dead space but preserves real s
   assert.match(page, /\{hasSchedule \? \(/)
   assert.doesNotMatch(page, /'Next session'/)
   assert.match(page, /isLive \? \(/)
-  assert.match(page, /return null/)
+  assert.doesNotMatch(page, /if \(!item\) return null/)
+  assert.match(page, /return <StudentClassAccessMessage/)
 })
 
 test('student class overview puts study first, materials immediately below, and no phantom right column', () => {
@@ -2758,4 +2759,37 @@ test('teacher class guard never renders a different demo class for an unknown ID
   assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', directoryUserId: 'other-user', classFound: true, canManage: true }), 'loading')
   assert.equal(teacherClassAccessState({ classFound: false }), 'missing')
   assert.equal(teacherClassAccessState({ classFound: true, canManage: false }), 'denied')
+})
+
+test('student class deep links show real loading, denied and missing states instead of blank pages', async () => {
+  const { studentClassAccessState } = await import('../src/lib/studentClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const message = readFileSync(new URL('../src/components/StudentClassAccessMessage.jsx', import.meta.url), 'utf8')
+
+  assert.match(app, /studentClassAccessState\(/)
+  assert.match(app, /useClassroomDirectory\(/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/'/)
+  assert.match(app, /if \(status !== 'ready'\)/)
+  assert.match(app, /setProbe\(\{ key: '', status: 'idle' \}\)/)
+  assert.match(page, /if \(!item\) \{/)
+  assert.doesNotMatch(page, /if \(!item\) return null/)
+  assert.match(page, /StudentClassAccessMessage/)
+  assert.match(message, /Back to your classes/)
+  assert.match(message, /Retry class access/)
+  assert.match(message, /aria-busy=\{state === 'loading'\}/)
+
+  const django = { isDjango: true, sessionUserId: 'student118', directoryUserId: 'student118' }
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'idle', classFound: true, canLearn: true }), 'loading')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'loading', classFound: true, canLearn: true }), 'loading')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'error', classFound: true, canLearn: true }), 'unavailable')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canLearn: true, operationalStatus: 'active' }), 'ready')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'missing' }), 'missing')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, probeStatus: 'denied' }), 'denied')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'archived' }), 'archived')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canLearn: true, operationalStatus: 'paused' }), 'paused')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, canLearn: true, probeStatus: 'unavailable' }), 'unavailable')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', directoryUserId: 'other-student', classFound: true, canLearn: true }), 'loading')
+  assert.equal(studentClassAccessState({ classFound: false }), 'missing')
+  assert.equal(studentClassAccessState({ classFound: true, canLearn: false }), 'denied')
 })

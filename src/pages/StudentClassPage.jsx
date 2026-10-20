@@ -14,6 +14,9 @@ import {
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import StudentClassAccessMessage from '../components/StudentClassAccessMessage'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
+import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { getStudentClass, getStudentVisibleResources } from '../data/studentExperience'
 import {
   getClassMemories,
@@ -38,6 +41,7 @@ function resourceIcon(resource) {
 
 export default function StudentClassPage() {
   const { classId } = useParams()
+  const directory = useClassroomDirectory()
   const item = getStudentClass(classId)
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
   const [, setMemoryRevision] = useState(0)
@@ -126,9 +130,14 @@ export default function StudentClassPage() {
     }
   }, [classId, item?.serverBacked, resourceRefresh])
 
-  // Class access is already checked by the route. Do not render a stale or
-  // nonexistent class page while the enrolled-class list is being hydrated.
-  if (!item) return null
+  // A direct mount or a late directory update must never produce an empty
+  // screen. The route guard is the authority; this is a defensive fallback.
+  if (!item) {
+    const state = directory.status === 'loading' || directory.status === 'idle'
+      ? 'loading' : directory.status === 'error' ? 'unavailable' : 'missing'
+    return <StudentClassAccessMessage state={state} error={directory.error}
+      onRetry={() => { void refreshClassroomDirectory() }} />
+  }
 
   const announcement = item.serverBacked
     ? (serverAnnouncement?.classId === item.id ? serverAnnouncement : null)
