@@ -529,6 +529,7 @@ export default function StudentStudyWorkspace({
                       </button>
                       <button type="button" onClick={() => { setZoom(100); setFitMode('page') }}
                         aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'}
+                        title="Show the whole slide, page and saved writing without scrolling"
                         className={'focus-ring min-h-9 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
                           (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
                         Entire page
