@@ -2667,3 +2667,53 @@ test('real classroom announcement UI waits for Django confirmation', () => {
   assert.match(api, /method: 'POST', csrf: true/)
   assert.match(api, /timeoutMs: 12000/)
 })
+
+test('Django accounts never receive fabricated notification seed activity', async () => {
+  const notifications = await import('../src/lib/localNotifications.js')
+  auth.acceptServerIdentity({
+    id: 'account116', name: 'Teacher', email: 'account116@example.com',
+    teaching_enabled: true,
+  })
+  assert.deepEqual(notifications.getNotifications('account'), [])
+  assert.equal(notifications.getUnreadNotificationCount('account'), 0)
+  assert.equal(notifications.getNotificationLoadState().status, 'loading')
+  assert.equal(typeof notifications.hydrateAccountNotifications, 'function')
+  assert.equal(typeof notifications.getNotificationLoadState, 'function')
+})
+
+test('real notifications page and bell use server-confirmed account events and read state', () => {
+  const api = readFileSync(new URL('../src/lib/localNotifications.js', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/NotificationsPage.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const backend = readFileSync(new URL('../backend/classrooms/notification_api.py', import.meta.url), 'utf8')
+  assert.match(api, /requestKakshya\('\/api\/notifications\/'/)
+  assert.match(api, /method: 'PATCH', csrf: true, body: \{ ids \}/)
+  assert.match(api, /session\?\.authSource === 'django'/)
+  assert.match(page, /Retry notifications/)
+  assert.match(page, /Classroom updates are unavailable/)
+  assert.match(page, /setActionError\(result\.error \|\| 'Could not mark the notification as read\.'\)/)
+  assert.match(page, /return\s*\}\s*\}\s*navigate\(item\.target\)/)
+  assert.match(page, /await markAllNotificationsRead/)
+  assert.match(shell, /hydrateAccountNotifications\(\)/)
+  assert.match(backend, /ClassNotificationRead\.objects\.get_or_create/)
+  assert.match(backend, /ClassMembership\.objects\.filter/)
+  assert.match(backend, /ClassAnnouncement\.objects\.filter/)
+})
+
+test('students load fresh Django materials instead of trusting stale browser-only data', () => {
+  const overview = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const allMaterials = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const perClass = readFileSync(new URL('../src/pages/StudentClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/data/studentExperience.js', import.meta.url), 'utf8')
+  for (const page of [overview, allMaterials, perClass]) {
+    assert.match(page, /hydrateClassResources\(/)
+    assert.match(page, /subscribeToClassResourceChanges\(/)
+    assert.match(page, /visibilitychange/)
+    assert.match(page, /45000/)
+  }
+  assert.match(allMaterials, /\[classes, revision\]/)
+  assert.match(allMaterials, /setMaterialStatus\(\{\s*loading: false,\s*error:/)
+  assert.match(overview, /resourceState\.error/)
+  assert.match(source, /resource\.visibility === 'class-visible'/)
+  assert.match(source, /getStudentVisibleResources\(classItem\.id\)\.find/)
+})

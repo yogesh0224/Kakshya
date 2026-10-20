@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 def generate_class_code():
@@ -192,6 +193,23 @@ class Resource(models.Model):
     )
     source_url = models.URLField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Timestamp of the most recent transition into student-visible sharing.
+    # An old private upload must not look like a newly shared resource.
+    shared_at = models.DateTimeField(null=True, blank=True, db_index=True, editable=False)
+
+    def save(self, *args, **kwargs):
+        if self.visibility == self.Visibility.CLASS_VISIBLE:
+            already_visible = (
+                not self._state.adding
+                and type(self).objects.filter(
+                    pk=self.pk, visibility=self.Visibility.CLASS_VISIBLE,
+                ).exists()
+            )
+            if not already_visible:
+                self.shared_at = timezone.now()
+                if kwargs.get("update_fields") is not None:
+                    kwargs["update_fields"] = set(kwargs["update_fields"]) | {"shared_at"}
+        return super().save(*args, **kwargs)
 
     class Meta:
         constraints = [
@@ -223,3 +241,23 @@ class ClassAnnouncement(models.Model):
 
     def __str__(self):
         return f"{self.classroom_id}: {self.text[:32]}"
+
+
+class ClassNotificationRead(models.Model):
+    """Read state keyed by stable, permission-checked classroom event IDs."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="class_notification_reads",
+    )
+    event_id = models.CharField(max_length=160)
+    read_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "event_id"],
+                name="uniq_user_class_notification_event",
+            ),
+        ]

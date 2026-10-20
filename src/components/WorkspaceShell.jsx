@@ -22,7 +22,7 @@ import { logoutFromKakshya } from '../lib/authenticateApi'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
-import { getUnreadNotificationCount, subscribeToNotificationChanges } from '../lib/localNotifications'
+import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 
 function initialsFromName(name) {
@@ -198,6 +198,19 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
       unsubscribeSettings()
     }
   }, [])
+
+  useEffect(() => {
+    if (session?.authSource !== 'django' || !session.userId) return undefined
+    const refresh = () => { if (!document.hidden) void hydrateAccountNotifications() }
+    void hydrateAccountNotifications()
+    // No false "live" promise: ordinary event feed refreshes while visible.
+    const timer = window.setInterval(refresh, 45000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [session?.userId, session?.authSource])
 
   useEffect(() => {
     if (!accountOpen) return undefined
