@@ -211,6 +211,19 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-link-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+          if (event.key !== 'Tab') return
+          const controls = [...event.currentTarget.querySelectorAll('input:not([disabled]), button:not([disabled])')]
+          if (!controls.length) return
+          if (event.shiftKey && document.activeElement === controls[0]) {
+            event.preventDefault()
+            controls[controls.length - 1].focus()
+          } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+            event.preventDefault()
+            controls[0].focus()
+          }
+        }}
         className="live-sheet-enter w-full max-w-[460px] rounded-panel border border-line bg-surface p-5 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
       >
         <p className="ui-label text-muted">Library resource</p>
@@ -266,6 +279,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
 
 function LibraryPage() {
   const fileInputRef = useRef(null)
+  const linkButtonRef = useRef(null)
   const session = getAuthSession()
   const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
@@ -414,7 +428,11 @@ function LibraryPage() {
   function handleAddLink() {
     const name = linkTitle.trim()
     const url = linkUrl.trim()
-    if (!name || !url) return
+    if (!name || !/^https?:\/\/\S+$/i.test(url)) {
+      setLibraryError('Enter a title and a valid https:// or http:// link.')
+      return
+    }
+    setLibraryError('')
 
     const linked = {
       id: 'link-' + Date.now(),
@@ -440,6 +458,7 @@ function LibraryPage() {
     setLinkTitle('')
     setLinkUrl('')
     setLinkOpen(false)
+    linkButtonRef.current?.focus()
   }
 
   async function shareResourceToClass(resourceId, classItem, visibility) {
@@ -493,6 +512,7 @@ function LibraryPage() {
 
           <div className="flex flex-wrap gap-2">
             <button
+              ref={linkButtonRef}
               type="button"
               onClick={() => setLinkOpen(true)}
               className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
@@ -633,6 +653,7 @@ function LibraryPage() {
           setLinkOpen(false)
           setLinkTitle('')
           setLinkUrl('')
+          linkButtonRef.current?.focus()
         }}
         onAdd={handleAddLink}
       />
