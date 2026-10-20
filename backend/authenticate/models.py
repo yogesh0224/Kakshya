@@ -10,6 +10,8 @@ class User(AbstractUser):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField(unique=True, null=True, blank=True)
     display_name = models.CharField(max_length=150)
+    phone = models.CharField(max_length=80, blank=True)
+    institution = models.CharField(max_length=180, blank=True)
     must_change_password = models.BooleanField(default=False)
 
     def __str__(self):
