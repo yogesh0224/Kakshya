@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import PublicLandingPage from './pages/PublicLandingPage'
+const PublicLandingPage = lazy(() => import('./pages/PublicLandingPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
 const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
