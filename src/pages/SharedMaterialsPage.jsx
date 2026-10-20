@@ -38,6 +38,7 @@ function SharedMaterialsPage() {
   useClassroomDirectory()
   const session = getAuthSession()
   const [revision, setRevision] = useState(0)
+  const [reload, setReload] = useState(0)
   const [materialStatus, setMaterialStatus] = useState({ loading: true, error: '' })
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -77,7 +78,7 @@ function SharedMaterialsPage() {
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refreshMaterials)
     }
-  }, [classKey, session?.userId])
+  }, [classKey, session?.userId, reload])
 
   const classes = useMemo(
     () =>
@@ -145,8 +146,8 @@ function SharedMaterialsPage() {
         {materialStatus.error ? (
           <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
             Could not refresh shared materials: {materialStatus.error}
-            <button type="button" onClick={() => { setRevision((value) => value + 1); }}
-              className="focus-ring ml-2 font-semibold underline">Refresh view</button>
+            <button type="button" onClick={() => setReload((value) => value + 1)}
+              className="focus-ring ml-2 font-semibold underline">Retry loading</button>
           </div>
         ) : null}
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
