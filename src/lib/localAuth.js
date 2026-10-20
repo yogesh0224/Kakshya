@@ -168,6 +168,8 @@ export function acceptServerIdentity(user) {
     userId: String(user.id),
     name: String(user.name || '').trim() || user.email || user.username || 'Kakshya user',
     email: String(user.email || ''),
+    phone: String(user.phone || ''),
+    institution: String(user.institution || ''),
     username: String(user.username || ''),
     teachingEnabled: Boolean(user.teaching_enabled),
     isStaff: Boolean(user.is_staff),
@@ -182,6 +184,8 @@ export function acceptServerIdentity(user) {
   saveProfile('account', {
     name: session.name,
     email: session.email,
+    phone: session.phone,
+    institution: session.institution,
     emailVerified: Boolean(session.email),
   })
   applyDocumentSettings('account')
