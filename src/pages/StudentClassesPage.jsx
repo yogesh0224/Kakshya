@@ -7,11 +7,14 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { getStudentClasses } from '../data/studentExperience'
 
 const stateOrder = { live: 0, upcoming: 1, recent: 2, noSchedule: 3 }
 
 function StudentClassesPage() {
+  const directory = useClassroomDirectory()
   const classes = [...getStudentClasses()].sort(
     (a, b) => (stateOrder[a.state] ?? 4) - (stateOrder[b.state] ?? 4),
   )
@@ -19,6 +22,7 @@ function StudentClassesPage() {
   return (
     <WorkspaceShell>
       <div className="app-page-enter ui-container-standard ui-page">
+        <ClassroomLoadNotice directory={directory} />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[12.5px] font-medium leading-4 text-muted">Learning</p>
