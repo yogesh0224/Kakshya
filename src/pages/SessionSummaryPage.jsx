@@ -1,117 +1,163 @@
-import {
-  Check,
-  Clock3,
-  FileText,
-  Monitor,
-  NotebookTabs,
-} from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { AlertCircle, CheckCircle2, Clock3, FileText, Monitor, NotebookTabs } from 'lucide-react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getLatestClassMemory, getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getTeachingMode } from '../lib/teachingSessionMode'
+import { hydrateClassMemories } from '../lib/teachingApi'
 
 function formatDuration(seconds) {
-  const total = Number(seconds || 0)
+  const total = Math.max(0, Number(seconds || 0))
   const minutes = Math.floor(total / 60)
-  const remaining = total % 60
+  const remaining = Math.floor(total % 60)
   return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
 }
 
-function SessionSummaryPage() {
+export default function SessionSummaryPage() {
   const { classId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const item = resolveClassWorkspace(classId)
-  const latestSession = getLatestClassSession(classId)
-  const latestMemory = getLatestClassMemory(classId)
-  const source = location.state?.classId ? location.state : latestMemory || latestSession || {}
-  const teachingMode = getTeachingMode(source.teachingMode || 'online')
-  const memoryId = source.memoryVersion ? source.id : latestSession?.memoryVersion ? latestSession.id : null
 
-  const summary = {
-    elapsed: source.durationSeconds || source.elapsed || 0,
-    resourcesUsed: source.resourcesUsed || 0,
-    liveFollowerCount: Number(source.liveFollowerCount ?? source.participantCount ?? 0),
-    lastResource: source.lastResourceName || source.lastResource || 'Class resource',
-    lastPosition: source.lastPosition || null,
-    memoryArtifactCount: getMemoryArtifactCount(source),
-  }
+  // A cached session is not confirmation that Django saved this lesson.
+  // Revalidate the exact memory ID from a successful end-session response.
+  const routeMemory = location.state?.classId === classId &&
+    location.state?.memoryVersion && location.state?.id ? location.state : null
+  const [verification, setVerification] = useState({
+    classId: '', status: item.serverBacked ? 'loading' : 'ready', memory: null, error: '',
+  })
+  const [retryCount, setRetryCount] = useState(0)
 
+  useEffect(() => {
+    if (!item.serverBacked) return undefined
+    let active = true
+    setVerification({ classId, status: 'loading', memory: null, error: '' })
+    hydrateClassMemories(classId).then((result) => {
+      if (!active) return
+      if (!result.ok) {
+        setVerification({
+          classId, status: 'error', memory: null,
+          error: result.error || 'Could not verify this lesson with Django.',
+        })
+        return
+      }
+      const candidate = routeMemory
+        ? result.memories.find((memory) => memory.id === routeMemory.id)
+        : result.memories[0]
+      setVerification({
+        classId, status: candidate ? 'ready' : 'missing', memory: candidate || null,
+        error: candidate ? '' : routeMemory
+          ? 'This lesson was not found in the class history. Retry or return to class.'
+          : 'There is no server-confirmed saved lesson for this class yet.',
+      })
+    })
+    return () => { active = false }
+  }, [classId, item.serverBacked, routeMemory?.id, retryCount])
+
+  const verifiedServer = verification.classId === classId && verification.status === 'ready'
+  const source = item.serverBacked
+    ? verifiedServer ? verification.memory : null
+    : routeMemory || getLatestClassMemory(classId) || getLatestClassSession(classId)
+  const saved = Boolean(source?.memoryVersion && (!item.serverBacked || verifiedServer))
+  const teachingMode = getTeachingMode(source?.teachingMode || 'classroom')
+  const elapsed = source?.durationSeconds || source?.elapsed || 0
   const metrics = [
-    { label: 'Duration', value: formatDuration(summary.elapsed), icon: Clock3 },
+    { label: 'Duration', value: formatDuration(elapsed), icon: Clock3 },
     { label: 'Mode', value: teachingMode.shortLabel, icon: Monitor },
-    { label: 'Resources', value: summary.resourcesUsed, icon: FileText },
+    { label: 'Resources', value: Number(source?.resourcesUsed || 0), icon: FileText },
   ]
+  const savedAt = source?.endedAt || source?.createdAt || ''
+  const savedDate = savedAt && Number.isFinite(new Date(savedAt).getTime())
+    ? new Date(savedAt).toLocaleString() : ''
 
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-reading ui-page">
-        <section className="app-panel-interactive rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
+        <section className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-success-soft text-success">
-              <Check size={21} strokeWidth={2.1} aria-hidden="true" />
+            <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-full ' +
+              (saved ? 'bg-success-soft text-success' : 'bg-attention-soft text-attention')}>
+              {saved ? <CheckCircle2 size={22} aria-hidden="true" /> : <AlertCircle size={22} aria-hidden="true" />}
             </span>
-            <div>
-              <p className="ui-label text-success-strong">Teaching session finished</p>
+            <div className="min-w-0">
+              <p className={'ui-label ' + (saved ? 'text-success-strong' : 'text-attention-strong')}>
+                {saved
+                  ? item.serverBacked ? 'Class Memory confirmed in Django' : 'Demo lesson saved locally'
+                  : item.serverBacked && verification.status === 'loading'
+                    ? 'Checking lesson save…' : 'Lesson save not confirmed'}
+              </p>
               <h1 className="mt-1 ui-page-title text-ink">{item.name}</h1>
               <p className="mt-1 ui-body text-muted">
-                The class memory is preserved for enrolled students, and your teaching position is ready for next time.
+                {saved
+                  ? item.serverBacked
+                    ? 'Django confirmed this Class Memory. Enrolled students can review the permitted lesson content.'
+                    : 'This local demonstration is not a server-confirmed lesson for other accounts.'
+                  : 'Do not assume this lesson was saved. Check the result below before leaving this page.'}
               </p>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-3 divide-x divide-line rounded-row border border-line bg-[#FBFCFE]">
-            {metrics.map(({ label, value, icon: Icon }) => (
-              <div key={label} className="px-3 py-4 text-center sm:px-4">
-                <Icon size={16} strokeWidth={1.8} className="mx-auto text-brand" aria-hidden="true" />
-                <p className="mt-2 text-[17px] font-semibold tracking-[-0.02em] text-ink tabular-nums sm:text-[19px]">{value}</p>
-                <p className="mt-0.5 ui-meta text-muted">{label}</p>
+          {item.serverBacked && !saved ? (
+            <div role={verification.status === 'loading' ? 'status' : 'alert'}
+              className="mt-4 rounded-row border border-attention/25 bg-attention-soft px-4 py-3 ui-body-sm text-attention-strong">
+              {verification.status === 'loading'
+                ? 'Checking the saved lesson against your class history…'
+                : verification.error || 'Unable to verify the saved Class Memory.'}
+              {verification.status !== 'loading' ? (
+                <button type="button" onClick={() => setRetryCount((count) => count + 1)}
+                  className="focus-ring ml-3 font-semibold underline">Retry checking the save</button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {saved ? (
+            <>
+              <p role="status" className="mt-4 ui-body-sm text-success-strong">
+                {savedDate ? 'Saved ' + savedDate + ' · ' : ''}Lesson ID: {source.id}
+              </p>
+              <div className="mt-5 grid grid-cols-3 divide-x divide-line rounded-row border border-line bg-[#FBFCFE]">
+                {metrics.map(({ label, value, icon: Icon }) => (
+                  <div key={label} className="px-3 py-4 text-center sm:px-4">
+                    <Icon size={16} strokeWidth={1.8} className="mx-auto text-brand" aria-hidden="true" />
+                    <p className="mt-2 text-[17px] font-semibold tabular-nums text-ink sm:text-[19px]">{value}</p>
+                    <p className="mt-0.5 ui-meta text-muted">{label}</p>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          {summary.liveFollowerCount ? (
-            <p className="mt-3 ui-meta text-muted">
-              {summary.liveFollowerCount} student{summary.liveFollowerCount === 1 ? '' : 's'} followed this session live in Kakshya. This is not used as physical attendance.
-            </p>
+              {Number(source.liveFollowerCount || 0) > 0 ? (
+                <p className="mt-3 ui-meta text-muted">
+                  {source.liveFollowerCount} students followed this session in Kakshya. This is not physical attendance.
+                </p>
+              ) : null}
+
+              <div className="mt-4 rounded-row border border-success/20 bg-success-soft/45 p-4">
+                <p className="ui-label text-success-strong">Added to the class notebook</p>
+                <p className="mt-1 ui-body-sm text-[#426A55]">
+                  {getMemoryArtifactCount(source)} teaching artifacts preserved with material context, writing and whiteboards.
+                </p>
+              </div>
+              <div className="mt-4 rounded-row border border-brand/20 bg-brand-soft/40 p-4">
+                <p className="ui-label text-brand">Continue next time</p>
+                <p className="mt-1.5 ui-section-title text-ink">{source.lastResourceName || 'Class lesson'}</p>
+                <p className="mt-1 ui-body-sm text-[#42516A]">
+                  {source.lastPosition ? 'Last position: page or slide ' + source.lastPosition + '.' : 'Return to your class to prepare the next lesson.'}
+                </p>
+              </div>
+            </>
           ) : null}
-
-          {source.memoryVersion ? (
-            <div className="mt-4 rounded-row border border-success/20 bg-success-soft/45 p-4">
-              <p className="ui-label text-success-strong">Added to the class notebook</p>
-              <p className="mt-1 ui-body-sm text-[#426A55]">
-                {summary.memoryArtifactCount} teaching artifact{summary.memoryArtifactCount === 1 ? '' : 's'} saved as today’s classroom copy, keeping the material context, teacher writing, and whiteboards together.
-              </p>
-            </div>
-          ) : null}
-
-          <div className="mt-4 rounded-row border border-brand/20 bg-brand-soft/40 p-4">
-            <p className="ui-label text-brand">Continue next time</p>
-            <p className="mt-1.5 text-[16px] font-semibold tracking-[-0.015em] text-ink">{summary.lastResource}</p>
-            <p className="mt-1 ui-body-sm text-[#42516A]">
-              {summary.lastPosition
-                ? 'Resume from page / slide ' + summary.lastPosition + '.'
-                : 'Resume from the last teaching stage.'}
-            </p>
-          </div>
 
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => navigate('/classes/' + item.id)}
-              className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
-            >
-              Return to class
+            <button type="button" onClick={() => navigate('/classes/' + item.id)}
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand">
+              Go to class
             </button>
-            {memoryId ? (
-              <button
-                type="button"
-                onClick={() => navigate('/classes/' + item.id + '/memory/' + memoryId)}
-                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
-              >
-                <NotebookTabs size={15} strokeWidth={1.8} />
-                View Class Memory
+            {saved && source.id ? (
+              <button type="button" onClick={() => navigate('/classes/' + item.id + '/memory/' + source.id)}
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+                <NotebookTabs size={15} strokeWidth={1.8} aria-hidden="true" />
+                Review Class Memory
               </button>
             ) : null}
           </div>
@@ -120,5 +166,3 @@ function SessionSummaryPage() {
     </WorkspaceShell>
   )
 }
-
-export default SessionSummaryPage
