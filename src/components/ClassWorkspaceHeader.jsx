@@ -18,27 +18,31 @@ const tabs = [
 function ClassWorkspaceHeader({ item, showActions = true }) {
   const basePath = '/classes/' + item.id
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState('')
 
   async function copyClassCode() {
+    if (!item.classCode) return
     try {
       await navigator.clipboard.writeText(item.classCode)
+      setCopyError('')
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1400)
     } catch {
       setCopied(false)
+      setCopyError('Could not copy the code. Select it manually instead.')
     }
   }
 
   return (
     <section className="border-b border-line bg-white">
       <div className="ui-container-wide pt-4">
-        <div className="flex items-center gap-2 text-[12px] text-muted">
-          <Link to="/classes" className="focus-ring rounded-[6px] hover:text-brand">
+        <nav aria-label="Class breadcrumb" className="flex min-w-0 items-center gap-2 text-[12px] text-muted">
+          <Link to="/classes" className="focus-ring shrink-0 rounded-[6px] hover:text-brand">
             Classes
           </Link>
           <span aria-hidden="true">›</span>
-          <span className="truncate font-medium text-[#42516A]">{item.name}</span>
-        </div>
+          <span aria-current="page" className="min-w-0 truncate font-medium text-[#42516A]">{item.name}</span>
+        </nav>
 
         <div className="mt-3 flex flex-col gap-3 pb-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 items-center gap-3">
@@ -47,11 +51,11 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
             </span>
 
             <div className="min-w-0">
-              <h1 className="truncate text-[24px] font-semibold leading-[30px] tracking-[-0.035em] text-ink">
+              <h1 className="break-words text-[24px] font-semibold leading-[30px] tracking-[-0.035em] text-ink">
                 {item.name}
               </h1>
 
-              <p className="mt-0.5 truncate text-[12.5px] text-muted">
+              <p className="mt-0.5 break-words text-[12.5px] text-muted">
                 {item.subject} · {item.institution}
               </p>
 
@@ -65,7 +69,7 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                   <UsersRound size={13.5} strokeWidth={1.8} aria-hidden="true" />
                   {item.students} students
                 </span>
-                <button
+                {item.classCode ? <button
                   type="button"
                   onClick={copyClassCode}
                   className="focus-ring inline-flex items-center gap-1.5 rounded-[6px] hover:text-brand"
@@ -75,7 +79,9 @@ function ClassWorkspaceHeader({ item, showActions = true }) {
                   {copied
                     ? <Check size={13} strokeWidth={2} className="text-success" aria-hidden="true" />
                     : <Copy size={13} strokeWidth={1.8} aria-hidden="true" />}
-                </button>
+                </button> : <span>Class code unavailable</span>}
+                {copied ? <span role="status" className="font-semibold text-success-strong">Class code copied</span> : null}
+                {copyError ? <span role="alert" className="font-semibold text-danger">{copyError}</span> : null}
               </div>
             </div>
           </div>
