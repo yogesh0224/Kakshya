@@ -2745,7 +2745,7 @@ test('teacher class guard never renders a different demo class for an unknown ID
   assert.match(app, /requestKakshya\('\/api\/classes\/'/)
   assert.match(app, /Retry class access/)
   assert.match(app, /Back to classes/)
-  assert.match(app, /status === 'ready'/)
+  assert.match(app, /if \(status !== 'ready'\)/)
 
   const django = { isDjango: true, sessionUserId: 'teacher117', directoryUserId: 'teacher117' }
   assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'loading' }), 'loading')
