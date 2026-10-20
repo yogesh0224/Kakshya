@@ -2650,3 +2650,16 @@ test('startup routes never await the slow class list before showing verified das
   assert.match(classes, /directory\.revision/)
   assert.match(studentClasses, /<ClassroomLoadNotice directory=\{directory\}/)
 })
+
+test('real classroom announcement UI waits for Django confirmation', () => {
+  const teacher = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classAnnouncementsApi.js', import.meta.url), 'utf8')
+  assert.match(teacher, /postClassAnnouncement\(item.id, text\)/)
+  assert.match(teacher, /if \(result\?\.ok\)/)
+  assert.match(teacher, /setAnnouncement\(result.announcement\)/)
+  assert.match(student, /fetchLatestClassAnnouncement\(classId\)/)
+  assert.match(student, /item.serverBacked \? serverAnnouncement/)
+  assert.match(api, /method: 'POST', csrf: true/)
+  assert.match(api, /timeoutMs: 12000/)
+})
