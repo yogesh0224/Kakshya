@@ -18,6 +18,7 @@ import {
 import { getAuthSession } from '../lib/localAuth'
 import {
   hydrateClassrooms,
+  fetchMyClassJoinStatus,
   lookupClassByCode,
   requestServerClassJoin,
 } from '../lib/classroomsApi'
@@ -112,6 +113,7 @@ function JoinClassPage() {
   const [classItem, setClassItem] = useState(initialLocalClass)
   const [error, setError] = useState('')
   const [requestState, setRequestState] = useState('')
+  const [approvalError, setApprovalError] = useState('')
   const [busy, setBusy] = useState(() => Boolean(routeCode && !initialLocalClass))
 
   const cameFromInviteLink = Boolean(routeCode)
@@ -121,34 +123,76 @@ function JoinClassPage() {
   const existingRole = cachedRole || classItem?.membershipRole || null
 
   useEffect(() => {
-    if (!requestState || !classItem?.serverBacked || !authSession?.userId) return undefined
+    if (!classItem?.serverBacked || !authSession?.userId) return undefined
+    let active = true
+    // Recover the actual request status when an invite is re-opened in a new
+    // tab or after login. Never claim a request was sent based on browser data.
+    fetchMyClassJoinStatus(classItem.id).then((result) => {
+      if (!active || !result.ok) return
+      if (result.status === 'pending') setRequestState('existing')
+      else if (result.status === 'declined') setRequestState('declined')
+      else if (result.status === 'paused') setApprovalError('Your class membership is paused. Contact your teacher.')
+      else if (result.status === 'approved') {
+        void hydrateClassrooms().then((sync) => {
+          if (!active) return
+          if (!sync.ok) {
+            setApprovalError(sync.error || 'Could not refresh your approved class.')
+            return
+          }
+          const role = getClassRole(authSession.userId, classItem.id)
+          if (role === 'student') navigate('/student/classes/' + classItem.id, { replace: true })
+          else if (['owner', 'teacher'].includes(role)) navigate('/classes/' + classItem.id, { replace: true })
+        })
+      }
+    })
+    return () => { active = false }
+  }, [classItem?.id, classItem?.serverBacked, authSession?.userId, navigate])
+
+  useEffect(() => {
+    if (!['sent', 'existing'].includes(requestState) || !classItem?.serverBacked ||
+        !authSession?.userId) return undefined
 
     let active = true
+    let checking = false
     async function checkApproval() {
-      const result = await hydrateClassrooms()
-      if (!active || !result.ok) return
-
-      const role = getClassRole(authSession.userId, classItem.id)
-      if (role === 'student') {
-        navigate('/student/classes/' + classItem.id, { replace: true })
-      } else if (['owner', 'teacher'].includes(role)) {
-        navigate('/classes/' + classItem.id, { replace: true })
-      }
+      if (document.hidden || checking) return
+      checking = true
+      try {
+        const result = await fetchMyClassJoinStatus(classItem.id)
+        if (!active) return
+        if (!result.ok) {
+          setApprovalError(result.error || 'Could not check your request status.')
+          return
+        }
+        setApprovalError('')
+        if (result.status === 'declined') {
+          setRequestState('declined')
+        } else if (result.status === 'paused') {
+          setApprovalError('Your membership is paused. Contact the class teacher.')
+        } else if (result.status === 'approved') {
+          // Refresh once upon confirmed approval, not every poll cycle.
+          const sync = await hydrateClassrooms()
+          if (!active) return
+          if (!sync.ok) {
+            setApprovalError(sync.error || 'Approval confirmed, but class access could not refresh.')
+            return
+          }
+          const role = getClassRole(authSession.userId, classItem.id)
+          if (role === 'student') navigate('/student/classes/' + classItem.id, { replace: true })
+          else if (['owner', 'teacher'].includes(role)) navigate('/classes/' + classItem.id, { replace: true })
+        }
+      } finally { checking = false }
     }
 
     void checkApproval()
-    const timer = window.setInterval(checkApproval, 8000)
+    const timer = window.setInterval(checkApproval, 12000)
+    document.addEventListener('visibilitychange', checkApproval)
     return () => {
       active = false
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', checkApproval)
     }
-  }, [
-    requestState,
-    classItem?.id,
-    classItem?.serverBacked,
-    authSession?.userId,
-    navigate,
-  ])
+  }, [requestState, classItem?.id, classItem?.serverBacked, authSession?.userId, navigate])
 
   useEffect(() => {
     if (!routeCode || initialLocalClass) return undefined
@@ -191,7 +235,7 @@ function JoinClassPage() {
 
   async function continueWithCode(event) {
     event.preventDefault()
-    if (!code.trim()) return
+    if (!code.trim() || busy) return
 
     setBusy(true)
     setError('')
@@ -211,9 +255,9 @@ function JoinClassPage() {
     setStep('confirm')
   }
 
-  async function join(event) {
+  async function join(event, retryDeclined = false) {
     event.preventDefault()
-    if (!authSession?.userId || !classItem) return
+    if (!authSession?.userId || !classItem || busy) return
 
     setBusy(true)
     setError('')
@@ -222,10 +266,12 @@ function JoinClassPage() {
       const result = await requestServerClassJoin({
         classId: classItem.id,
         method: cameFromInviteLink ? 'Invite link' : 'Class code',
+        retryDeclined,
       })
       setBusy(false)
 
       if (!result.ok) {
+        if (result.requestStatus === 'declined') setRequestState('declined')
         setError(result.error)
         return
       }
@@ -266,26 +312,36 @@ function JoinClassPage() {
   }
 
   if (requestState && classItem) {
+    const declined = requestState === 'declined'
     return (
       <JoinShell
         session={authSession}
-        title={requestState === 'existing' ? 'Request already sent' : 'Request sent'}
-        subtitle="Kakshya will keep checking while you wait and open the class after a teacher approves it."
+        title={declined ? 'Request declined' : requestState === 'existing' ? 'Request already sent' : 'Request sent'}
+        subtitle={declined
+          ? 'Your teacher declined this join request. You can request again if appropriate.'
+          : 'Kakshya checks the request while this tab is open and will open the class after approval.'}
       >
         <ClassSummary classItem={classItem} />
-
         <div className="mt-4">
           <StateMessage
-            tone="success"
-            title={requestState === 'existing' ? 'Still waiting for approval' : 'Waiting for approval'}
-            detail="You can keep using Kakshya while the request is pending. There is no need to submit it again."
+            tone={declined ? 'danger' : 'brand'}
+            title={declined ? 'Not approved' : 'Waiting for teacher approval'}
+            detail={declined
+              ? 'Your access has not been granted. Contact the teacher if you need help.'
+              : 'Request recorded by Kakshya. Keep studying elsewhere while the teacher reviews it.'}
           />
         </div>
-
-        <Link
-          to="/app"
-          className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
-        >
+        {error || approvalError ? (
+          <p role="alert" className="mt-3 ui-body-sm text-danger">{error || approvalError}</p>
+        ) : null}
+        {declined ? (
+          <button type="button" disabled={busy} onClick={(event) => { void join(event, true) }}
+            className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-60">
+            {busy ? 'Requesting again…' : 'Request again'}
+          </button>
+        ) : null}
+        <Link to="/app"
+          className="ui-control ui-control-md ui-button focus-ring mt-3 w-full border-line bg-white text-brand hover:bg-brand-soft">
           Return to workspace
         </Link>
       </JoinShell>
