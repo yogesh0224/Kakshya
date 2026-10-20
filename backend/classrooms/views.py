@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from authenticate.models import User
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes
-from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .serializers import (
     AddMembershipSerializer,
@@ -155,6 +155,48 @@ class ClassLookupView(APIView):
                 context={"request": request},
             ).data
         )
+
+
+class ClassAnnouncementListCreateView(APIView):
+    """Latest class post; append-only history so posting never rewrites the past."""
+
+    @staticmethod
+    def serialize(item):
+        return {
+            "id": str(item.id),
+            "class_id": str(item.classroom_id),
+            "text": item.text,
+            "posted_by": str(item.posted_by_id),
+            "posted_by_name": item.posted_by.display_name or item.posted_by.username,
+            "created_at": item.created_at,
+        }
+
+    def get(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        latest = (ClassAnnouncement.objects.filter(classroom=classroom)
+                  .select_related("posted_by").first())
+        return Response({"announcement": self.serialize(latest) if latest else None})
+
+    @transaction.atomic
+    def post(self, request, class_id):
+        classroom = get_object_or_404(Classroom, id=class_id)
+        if not active_teacher_membership(request.user, classroom):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        blocked = class_write_blocked(classroom)
+        if blocked:
+            return blocked
+        value = request.data.get("text")
+        if not isinstance(value, str) or not value.strip() or len(value.strip()) > 280:
+            return Response(
+                {"detail": "Announcement must have 1 to 280 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        post = ClassAnnouncement.objects.create(
+            classroom=classroom, posted_by=request.user, text=value.strip(),
+        )
+        return Response(self.serialize(post), status=status.HTTP_201_CREATED)
 
 
 class ClassDetailView(APIView):
