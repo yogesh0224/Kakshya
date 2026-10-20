@@ -2692,8 +2692,9 @@ test('students load fresh Django materials instead of trusting stale browser-onl
     assert.match(page, /visibilitychange/)
     assert.match(page, /45000/)
   }
-  assert.match(allMaterials, /\[classes, revision\]/)
-  assert.match(allMaterials, /setMaterialStatus\(\{\s*loading: false,\s*error:/)
+  assert.match(allMaterials, /\[classes, revision, materialStatus\.verifiedClassIds\]/)
+  assert.match(allMaterials, /verifiedClassIds: serverIds\.filter/)
+  assert.match(allMaterials, /loading: false,\s*error:/)
   assert.match(overview, /resourceState\.error/)
   assert.match(source, /resource\.visibility === 'class-visible'/)
   assert.match(source, /getStudentVisibleResources\(classItem\.id\)\.find/)
