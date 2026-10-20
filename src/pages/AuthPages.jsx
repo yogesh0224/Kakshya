@@ -293,7 +293,7 @@ export function AccountRegisterPage() {
         />
 
         <ErrorMessage>{error}</ErrorMessage>
-        <PrimaryButton disabled={busy}>
+        <PrimaryButton disabled={busy || !name.trim() || !email.trim() || !password}>
           {busy ? 'Creating account…' : 'Create account'}
         </PrimaryButton>
       </form>

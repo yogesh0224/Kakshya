@@ -1,3 +1,8 @@
+/**
+ * @deprecated ARCHIVED DEMO-ERA UI
+ * This legacy assignment submission view is unrouted and retired.
+ * Active route: /student/assignments/:assignmentId -> RetiredAssignmentsPage.jsx
+ */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,

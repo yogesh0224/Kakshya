@@ -1,3 +1,7 @@
+/**
+ * @deprecated ARCHIVED DEMO-ERA UI
+ * This standalone teacher home view is unrouted and superseded by WorkspaceHome.jsx and UnifiedClassesPage.jsx.
+ */
 import {
   BookOpen,
   CalendarDays,

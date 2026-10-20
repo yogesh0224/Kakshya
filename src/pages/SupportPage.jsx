@@ -104,7 +104,7 @@ function SupportPage() {
             </div>
           </div>
           <p className="mt-2 max-w-[700px] text-[13px] leading-5 text-muted">
-            Send an issue to the Kakshya team and follow its status here. Your support history stays attached to your account.
+            Send an issue to the Kakshya team and follow its status here. Support requests are typically acknowledged within 1 business day, and case history stays attached to your Kakshya account across all devices.
           </p>
         </section>
 

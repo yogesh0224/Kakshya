@@ -52,6 +52,8 @@ function AdminUserManagePage() {
   }
 
   async function patchAccess(patch) {
+    if (patch.teaching_enabled === false && !window.confirm('Disable teaching privileges for ' + (user?.name || user?.username) + '?')) return
+    if (patch.is_active === false && !window.confirm('Deactivate account for ' + (user?.name || user?.username) + '? This user will no longer be able to sign in.')) return
     setBusy(true)
     setError('')
     try {

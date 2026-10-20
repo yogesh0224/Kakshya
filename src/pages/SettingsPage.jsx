@@ -432,7 +432,7 @@ function LanguageSettings({ role }) {
         </div>
 
         <p className="mt-3 ui-meta text-muted">
-          Class codes and verification codes remain in Latin characters for clarity.
+          Language and display preferences are stored locally per device/browser. Profile details (name, email, phone, institution) synchronize across devices via your Kakshya account. Class codes and verification codes remain in Latin characters for clarity.
         </p>
 
         <div className="mt-5 flex justify-end border-t border-line pt-4">

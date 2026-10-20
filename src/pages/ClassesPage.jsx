@@ -1,3 +1,7 @@
+/**
+ * @deprecated ARCHIVED DEMO-ERA UI
+ * This pre-unification classes page is unrouted and superseded by UnifiedClassesPage.jsx (/classes).
+ */
 import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import {

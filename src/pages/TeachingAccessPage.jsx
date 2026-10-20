@@ -197,11 +197,19 @@ function RequestedState() {
           <CheckCircle2 size={21} strokeWidth={1.9} />
         </span>
         <div className="min-w-0">
-          <p className="ui-label text-success-strong">Request received</p>
+          <p className="ui-label text-success-strong">Request received · In review</p>
           <h2 className="mt-1 ui-section-title text-ink">We’ll coordinate your teaching trial.</h2>
           <p className="mt-1 max-w-[620px] ui-body-sm text-muted">
-            Your account stays in learning mode until the Kakshya team activates teaching access.
+            Teaching requests are typically reviewed within 1 business day. While under review, your account remains in learning mode.
           </p>
+          <div className="mt-3 rounded-[10px] bg-subtle p-3 text-[12.5px] leading-relaxed text-[#42516A]">
+            <p className="font-semibold text-ink">What this means for your account:</p>
+            <ul className="mt-1 list-disc space-y-1 pl-4 text-muted">
+              <li>Your enrolled classes, notes, study materials, and lesson replays are 100% active.</li>
+              <li>Only class creation and live classroom hosting are waiting for teacher activation.</li>
+              <li>Once approved, you will receive two free trial live classes to test the whiteboard with students.</li>
+            </ul>
+          </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
               <BookOpen size={15} strokeWidth={1.8} />
@@ -209,6 +217,9 @@ function RequestedState() {
             </Link>
             <Link to="/app" className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
               Home
+            </Link>
+            <Link to="/support" className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
+              Support
             </Link>
           </div>
         </div>
@@ -222,7 +233,11 @@ function DeclinedState() {
     <div className="mb-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3">
       <p className="text-[12px] font-semibold text-attention-strong">Previous request not approved</p>
       <p className="mt-1 text-[12px] leading-5 text-[#6B5B2A]">
-        You can update your teaching details and submit a new request for review.
+        Your previous teaching request was not approved with the details provided. Your enrolled learning classes remain completely unaffected. You can update your teaching context and subjects below and submit a new request, or contact{' '}
+        <Link to="/support" className="font-semibold underline hover:text-ink">
+          Support
+        </Link>{' '}
+        if you believe this was an error.
       </p>
     </div>
   )
@@ -313,7 +328,10 @@ function TeachingAccessPage() {
     if (session?.authSource !== 'django') return undefined
 
     let active = true
+    let checking = false
     const refresh = () => {
+      if (document.hidden || checking) return
+      checking = true
       fetchServerTeachingAccess()
         .then((nextAccess) => {
           if (!active) return
@@ -323,14 +341,19 @@ function TeachingAccessPage() {
         .catch((err) => {
           if (active) setServerStatusError(err.message)
         })
+        .finally(() => {
+          checking = false
+        })
     }
 
     refresh()
-    const timer = window.setInterval(refresh, 8000)
+    const timer = window.setInterval(refresh, 25000)
+    document.addEventListener('visibilitychange', refresh)
 
     return () => {
       active = false
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
     }
   }, [session?.authSource, session?.userId])
   const teachingEnabled = hasTeachingAccess(session?.userId)
@@ -392,12 +415,17 @@ function TeachingAccessPage() {
               <div>
                 <h2 className="ui-panel-title text-ink">Teaching is paused</h2>
                 <p className="mt-1 ui-body-sm text-muted">
-                  Your learning access is unchanged. The Kakshya team can reactivate teaching when you’re ready.
+                  Teaching privileges are currently paused for this account. Your learning access, joined classes, study materials, and notes remain completely safe and accessible.
                 </p>
-                <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring mt-4 bg-white text-[#42516A] hover:bg-subtle">
-                  <BookOpen size={15} strokeWidth={1.8} />
-                  Back to classes
-                </Link>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+                    <BookOpen size={15} strokeWidth={1.8} />
+                    Back to classes
+                  </Link>
+                  <Link to="/support" className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
+                    Contact support
+                  </Link>
+                </div>
               </div>
             </div>
           </section>

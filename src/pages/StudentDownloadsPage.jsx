@@ -1,3 +1,7 @@
+/**
+ * @deprecated ARCHIVED DEMO-ERA UI
+ * This standalone student downloads page is unrouted and superseded by SharedMaterialsPage.jsx (/materials).
+ */
 import { useEffect, useMemo, useState } from 'react'
 import {
   ExternalLink,

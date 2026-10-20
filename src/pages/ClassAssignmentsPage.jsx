@@ -1,3 +1,8 @@
+/**
+ * @deprecated ARCHIVED DEMO-ERA UI
+ * This legacy assignment view is unrouted and retired in the Django-backed Kakshya stack.
+ * Active route: /classes/:classId/assignments -> RetiredAssignmentsPage.jsx
+ */
 import { useMemo, useState } from 'react'
 import {
   CalendarClock,

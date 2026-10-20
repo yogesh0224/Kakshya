@@ -251,9 +251,14 @@ function StudentResourcePage() {
             </button>
           ) : null}
           {!loading ? (
-            <Link to="/student/classes" className="focus-ring mt-3 inline-flex rounded-[7px] ui-label text-brand hover:underline">
-              Back to classes
-            </Link>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <Link to="/student/classes" className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
+                Back to classes
+              </Link>
+              <Link to="/materials" className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
+                Shared materials
+              </Link>
+            </div>
           ) : null}
         </main>
       </WorkspaceShell>

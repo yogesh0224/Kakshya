@@ -53,6 +53,8 @@ function AdminClassesPage() {
   async function applyModeration(event) {
     event.preventDefault()
     if (!moderationTarget || !reason.trim()) return
+    const actionLabel = moderationStatus === 'suspended' ? 'suspend' : moderationStatus === 'archived' ? 'archive' : 'activate'
+    if (!window.confirm(`Are you sure you want to ${actionLabel} "${moderationTarget.name}"?`)) return
     setBusy(true)
     setError('')
     try {

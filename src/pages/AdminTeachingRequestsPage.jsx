@@ -42,6 +42,7 @@ function AdminTeachingRequestsPage() {
 
   async function resolve(item, decision) {
     if (decision === 'declined' && !window.confirm('Decline the teaching request from ' + item.user.name + '?')) return
+    if (decision === 'approved' && !window.confirm('Approve teaching access for ' + item.user.name + '?')) return
 
     setBusyId(item.id)
     setError('')

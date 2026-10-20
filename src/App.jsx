@@ -67,6 +67,13 @@ function ScrollToTop() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      try {
+        performance.mark('kakshya:route:' + pathname)
+      } catch {
+        // Safe fallback if performance marking is unavailable
+      }
+    }
   }, [pathname])
 
   return null

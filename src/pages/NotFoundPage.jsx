@@ -1,4 +1,4 @@
-import { ArrowLeft, Home, SearchX } from 'lucide-react'
+import { ArrowLeft, FileText, Home, SearchX } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import WorkspaceShell from '../components/WorkspaceShell'
@@ -13,13 +13,13 @@ function NotFoundContent({ authenticated }) {
       {authenticated ? (
         <>
           <h1 className="mt-3 ui-section-title text-ink">Page not found</h1>
-          <p className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
-            This link may be outdated, incomplete, or no longer available.
+          <p className="mx-auto mt-1.5 max-w-[460px] ui-body-sm text-muted">
+            This link may be outdated, incomplete, or from an unconfirmed classroom. You can return to your verified workspace, open your classes, or browse shared materials.
           </p>
         </>
       ) : null}
 
-      <div className={authenticated ? 'mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center' : 'mt-4 flex flex-col gap-2'}>
+      <div className={authenticated ? 'mt-5 flex flex-wrap justify-center gap-2' : 'mt-4 flex flex-col gap-2'}>
         <Link
           to={authenticated ? '/app' : '/'}
           className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
@@ -34,6 +34,15 @@ function NotFoundContent({ authenticated }) {
           <ArrowLeft size={15} strokeWidth={1.8} aria-hidden="true" />
           {authenticated ? 'Open classes' : 'Sign in'}
         </Link>
+        {authenticated ? (
+          <Link
+            to="/materials"
+            className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle"
+          >
+            <FileText size={15} strokeWidth={1.8} aria-hidden="true" />
+            Shared materials
+          </Link>
+        ) : null}
       </div>
     </div>
   )

@@ -1,3 +1,8 @@
+/**
+ * @deprecated ARCHIVED DEMO-ERA UI
+ * This legacy student assignment list is unrouted and retired.
+ * Active route: /student/assignments -> RetiredAssignmentsPage.jsx
+ */
 import {
   CalendarClock,
   CheckCircle2,

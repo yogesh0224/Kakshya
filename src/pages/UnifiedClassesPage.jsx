@@ -66,6 +66,7 @@ function statePresentation(item) {
 function EmptyClasses({ view, creationAvailable, teachingStatus }) {
   const teaching = view === 'teaching'
   const learning = view === 'learning'
+  const isSuspended = teachingStatus === 'suspended'
 
   return (
     <div className="px-5 py-12 text-center">
@@ -73,15 +74,23 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
         {teaching ? <GraduationCap size={22} strokeWidth={1.8} /> : <BookOpen size={22} strokeWidth={1.8} />}
       </span>
       <h2 className="mt-3 ui-panel-title text-ink">
-        {teaching ? 'No teaching classes yet' : learning ? 'No learning classes yet' : 'No classes yet'}
+        {teaching
+          ? isSuspended
+            ? 'Teaching privileges are paused'
+            : 'No teaching classes yet'
+          : learning
+            ? 'No learning classes yet'
+            : 'No classes yet'}
       </h2>
       <p className="mx-auto mt-1.5 max-w-[460px] ui-body-sm text-muted">
         {teaching
-          ? teachingStatus === 'requested'
-            ? 'Your teaching request is under review. You can keep learning while we review it.'
-            : creationAvailable
-              ? 'Create a class when you are ready to bring learners in.'
-              : 'Request teaching access to start creating and running classes.'
+          ? isSuspended
+            ? 'Your teaching access is currently paused. Your learning classes and materials are completely unaffected.'
+            : teachingStatus === 'requested'
+              ? 'Your teaching request is under review. You can keep learning while we review it.'
+              : creationAvailable
+                ? 'Create a class when you are ready to bring learners in.'
+                : 'Request teaching access to start creating and running classes.'
           : learning
             ? 'Join a class with a code or invitation link.'
             : 'Join a class to learn, or start teacher onboarding when you want to teach.'}
@@ -96,11 +105,17 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
         ) : null}
         {!learning ? (
           <Link
-            to={creationAvailable ? '/classes/new' : '/teach'}
+            to={isSuspended ? '/support' : creationAvailable ? '/classes/new' : '/teach'}
             className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-brand-soft"
           >
-            {creationAvailable ? <Plus size={15.5} strokeWidth={2} /> : <GraduationCap size={15.5} strokeWidth={1.8} />}
-            {creationAvailable ? 'Create class' : teachingStatus === 'requested' ? 'View teaching request' : 'Teach on Kakshya'}
+            {creationAvailable && !isSuspended ? <Plus size={15.5} strokeWidth={2} /> : <GraduationCap size={15.5} strokeWidth={1.8} />}
+            {isSuspended
+              ? 'Contact support'
+              : creationAvailable
+                ? 'Create class'
+                : teachingStatus === 'requested'
+                  ? 'View teaching request'
+                  : 'Teach on Kakshya'}
           </Link>
         ) : null}
       </div>
