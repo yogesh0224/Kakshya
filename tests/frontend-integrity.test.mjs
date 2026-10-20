@@ -2509,7 +2509,7 @@ test('student class overview puts study first, materials immediately below, and 
   assert.match(page, /getReadableMemoryTitle\(featuredMemory, item\.subject\)/)
   assert.match(page, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
   assert.match(page, /aria-labelledby="class-materials-title"/)
-  assert.match(page, /item\.announcement \? 'xl:grid-cols/)
+  assert.match(page, /announcement \? 'xl:grid-cols/)
   assert.match(page, /getStudentVisibleResources\(item\.id\)/)
   assert.match(page, /readableStudentMaterialName\(resource\.name\)/)
   assert.match(page, /min-h-\[64px\]/)
@@ -2662,4 +2662,32 @@ test('real classroom announcement UI waits for Django confirmation', () => {
   assert.match(student, /item.serverBacked \? serverAnnouncement/)
   assert.match(api, /method: 'POST', csrf: true/)
   assert.match(api, /timeoutMs: 12000/)
+})
+
+test('Django accounts never receive fabricated notification seed activity', async () => {
+  const notifications = await import('../src/lib/localNotifications.js')
+  auth.acceptServerIdentity({
+    id: 'account116', name: 'Teacher', email: 'account116@example.com',
+    teaching_enabled: true,
+  })
+  assert.deepEqual(notifications.getNotifications('account'), [])
+  assert.equal(notifications.getUnreadNotificationCount('account'), 0)
+  assert.equal(typeof notifications.hydrateAccountNotifications, 'function')
+  assert.equal(typeof notifications.getNotificationLoadState, 'function')
+})
+
+test('real notifications page and bell use server-confirmed account events and read state', () => {
+  const api = readFileSync(new URL('../src/lib/localNotifications.js', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/NotificationsPage.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const backend = readFileSync(new URL('../backend/classrooms/notification_api.py', import.meta.url), 'utf8')
+  assert.match(api, /requestKakshya\('\/api\/notifications\/'/)
+  assert.match(api, /method: 'PATCH', csrf: true, body: \{ ids \}/)
+  assert.match(api, /session\?\.authSource === 'django'/)
+  assert.match(page, /Retry notifications/)
+  assert.match(page, /await markAllNotificationsRead/)
+  assert.match(shell, /hydrateAccountNotifications\(\)/)
+  assert.match(backend, /ClassNotificationRead\.objects\.get_or_create/)
+  assert.match(backend, /ClassMembership\.objects\.filter/)
+  assert.match(backend, /ClassAnnouncement\.objects\.filter/)
 })
