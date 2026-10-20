@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Copy, Layers, Loader2 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -15,6 +15,8 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
   const [targetId, setTargetId] = useState('')
   const [share, setShare] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const submitLock = useRef(false)
 
   useEffect(() => {
     if (!open || !sourceClassId || !memoryId) return undefined
@@ -38,19 +40,28 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
   }, [open, sourceClassId, memoryId])
 
   async function reuse() {
-    if (saving || !targetId) return
+    if (submitLock.current || saving || !targetId) return
+    submitLock.current = true
     setSaving(true)
     setError('')
-    const result = await copyLessonMaterialsToClass({
-      memoryId,
-      targetClassId: targetId,
-      shareWithStudents: share,
-    })
-    setSaving(false)
+    let result
+    try {
+      result = await copyLessonMaterialsToClass({
+        memoryId,
+        targetClassId: targetId,
+        shareWithStudents: share,
+      })
+    } catch {
+      result = { ok: false, error: 'Unable to reach Kakshya. Check the connection before retrying.' }
+    } finally {
+      submitLock.current = false
+      setSaving(false)
+    }
     if (!result.ok) {
       setError(result.error)
       return
     }
+    setNotice('Django confirmed ' + result.result.resource_ids.length + ' destination material references.')
     if (!result.result.resource_ids.length) {
       setError(
         'No materials could be copied. The source files may be unavailable or belong to a different teacher.',
@@ -80,7 +91,7 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
               <p className="text-[13px] font-semibold text-ink">Prepare another batch</p>
               <p className="mt-1 text-[12px] leading-5 text-muted">
                 Attach this lesson's files and reference links to a different class you teach.
-                Previous handwriting, whiteboards and Class Memory stay in this class.
+                Previous handwriting, whiteboards and Class Memory stay in this class. This copies material references only; it does not copy annotations or grant students access by default.
               </p>
             </div>
           </div>
@@ -101,6 +112,11 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
                   <option key={item.id} value={item.id}>{item.name}</option>
                 ))}
               </select>
+              <p role="status" className="mt-3 rounded-control bg-brand-soft px-3 py-2 text-[12px] text-brand">
+                Destination: {classes.find((entry) => entry.id === targetId)?.name || 'Select a class'}.
+                New material references: {share ? 'visible to enrolled students' : 'teacher-private'}.
+                Already-attached files retain their existing visibility. Unavailable or unauthorized source materials are skipped by Django.
+              </p>
               <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-[12px] leading-5 text-ink">
                 <input type="checkbox" checked={share}
                   onChange={(event) => setShare(event.target.checked)}
@@ -112,7 +128,8 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
                   </span>
                 </span>
               </label>
-              <button type="button" onClick={reuse} disabled={saving || !targetId}
+              <button type="button" onClick={reuse} disabled={saving || loading || !targetId}
+                aria-busy={saving}
                 className="focus-ring mt-4 inline-flex min-h-10 items-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50">
                 {saving ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <ArrowRight size={15} aria-hidden="true" />}
                 {saving ? 'Preparing destination…' : 'Copy materials and prepare class'}
@@ -123,6 +140,7 @@ export function ReuseLessonAcrossClasses({ sourceClassId, memoryId }) {
               You do not have another active class yet. Create one to reuse these materials.
             </p>
           ) : null}
+          {notice ? <p role="status" className="mt-3 text-[12px] font-semibold text-brand">{notice}</p> : null}
           {error ? <p role="alert" className="mt-3 text-[12px] font-semibold text-danger">{error}</p> : null}
         </section>
       ) : null}

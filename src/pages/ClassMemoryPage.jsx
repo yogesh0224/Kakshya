@@ -337,9 +337,10 @@ function ClassMemoryPage({ audience = 'student' }) {
         {trace.length ? (
           <>
             {trace.length > 1 ? (
-              <div className="sticky top-[60px] z-30 my-4 rounded-[12px] border border-line bg-surface/95 px-3 py-2.5 shadow-xs backdrop-blur-md">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+              <div className="my-4 rounded-[12px] border border-line bg-surface px-3 py-2.5 shadow-xs">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div role="group" aria-label="Teaching moments in chronological order"
+                    className="no-scrollbar flex min-w-0 w-full flex-1 items-center gap-1.5 overflow-x-auto py-1 sm:w-auto">
                     <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
                       Lesson flow
                     </span>
@@ -351,6 +352,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                           type="button"
                           onClick={() => setActiveMoment(index)}
                           aria-current={active ? 'step' : undefined}
+                          aria-label={'Moment ' + (index + 1) + ' of ' + trace.length + ': ' + memoryFlowLabel(entry, index, trace)}
                           className={
                             'focus-ring flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors ' +
                             (active
@@ -372,6 +374,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                     })}
                   </div>
 
+                  <div className="flex flex-wrap items-center gap-2">
                   {teacherView && writtenMomentIndices.length ? (
                     <button type="button" onClick={reviewNextWrittenMoment}
                       title="Jump through saved moments with teacher writing"
@@ -404,6 +407,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                       <List size={13} strokeWidth={2} />
                       Timeline
                     </button>
+                  </div>
                   </div>
                 </div>
               </div>
