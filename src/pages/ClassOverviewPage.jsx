@@ -210,7 +210,7 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
   )
 }
 
-function AnnouncementCard({ announcement, onPost, busy = false, error = '', onRetry }) {
+function AnnouncementCard({ announcement, onPost, busy = false, loading = false, error = '', onRetry }) {
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState('')
 
@@ -272,8 +272,12 @@ function AnnouncementCard({ announcement, onPost, busy = false, error = '', onRe
       ) : announcement ? (
         <div className="mt-3 rounded-row bg-[#F8FAFD] px-3.5 py-3">
           <p className="text-[12.5px] leading-[18px] text-[#33415D]">{announcement.text}</p>
-          <p className="mt-1.5 text-[12px] text-muted">{announcement.posted}</p>
+          <p className="mt-1.5 text-[12px] text-muted">
+            {[announcement.author, announcement.posted].filter(Boolean).join(' · ')}
+          </p>
         </div>
+      ) : loading ? (
+        <p role="status" className="mt-3 text-[12px] text-muted">Loading the latest class announcement…</p>
       ) : (
         <p className="mt-3 text-[12px] text-muted">No announcement posted.</p>
       )}
@@ -386,6 +390,7 @@ function ClassOverviewPage() {
   )
   const [announcementError, setAnnouncementError] = useState('')
   const [announcementBusy, setAnnouncementBusy] = useState(false)
+  const [announcementLoading, setAnnouncementLoading] = useState(Boolean(item.serverBacked))
   const [announcementRefresh, setAnnouncementRefresh] = useState(0)
   const [, setMemoryRevision] = useState(0)
   const [memoryLoading, setMemoryLoading] = useState(Boolean(item.serverBacked))
@@ -400,8 +405,10 @@ function ClassOverviewPage() {
     }
     setAnnouncement(null)
     setAnnouncementError('')
+    setAnnouncementLoading(true)
     fetchLatestClassAnnouncement(item.id).then((result) => {
       if (!active) return
+      setAnnouncementLoading(false)
       if (result.ok) setAnnouncement(result.announcement)
       else setAnnouncementError(result.error)
     })
@@ -482,8 +489,10 @@ function ClassOverviewPage() {
                 error={memoryError}
                 onRetry={retryMemories}
               />
-              <AnnouncementCard announcement={announcement} onPost={postAnnouncement}
-                busy={announcementBusy} error={announcementError}
+              <AnnouncementCard
+                announcement={item.serverBacked && announcement?.classId !== item.id ? null : announcement}
+                onPost={postAnnouncement}
+                busy={announcementBusy} loading={announcementLoading} error={announcementError}
                 onRetry={() => setAnnouncementRefresh((count) => count + 1)} />
             </div>
             <div className="space-y-5">
