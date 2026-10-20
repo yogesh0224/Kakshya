@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
+  ChevronRight,
   FileImage,
   FileText,
+  FolderOpen,
+  Layers3,
   Presentation,
+  School,
   Search,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -161,6 +165,48 @@ function SharedMaterialsPage() {
     return textMatch && typeMatch && classMatch
   })
 
+  // Group materials by class for a dedicated, structured class-wise layout
+  const classGroups = useMemo(() => {
+    const relevantClasses = classFilter === 'all'
+      ? classes
+      : classes.filter((c) => c.id === classFilter)
+
+    const groups = []
+    const processedClassIds = new Set()
+
+    relevantClasses.forEach((classItem) => {
+      processedClassIds.add(classItem.id)
+      const classMaterials = filtered.filter((item) => item.classId === classItem.id)
+      if (classMaterials.length > 0) {
+        groups.push({
+          classItem,
+          classId: classItem.id,
+          classTitle: classItem.title,
+          subject: classItem.subject || '',
+          institution: classItem.institution || '',
+          materials: classMaterials,
+        })
+      }
+    })
+
+    // Handle any materials that belong to classes outside the current directory list
+    filtered.forEach((item) => {
+      if (!processedClassIds.has(item.classId)) {
+        processedClassIds.add(item.classId)
+        groups.push({
+          classItem: { id: item.classId, title: item.classTitle },
+          classId: item.classId,
+          classTitle: item.classTitle,
+          subject: '',
+          institution: '',
+          materials: filtered.filter((m) => m.classId === item.classId),
+        })
+      }
+    })
+
+    return groups
+  }, [classes, filtered, classFilter])
+
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-standard ui-page">
@@ -169,7 +215,7 @@ function SharedMaterialsPage() {
             <p className="ui-label text-muted">Learning</p>
             <h1 className="mt-1 ui-page-title text-ink">Materials</h1>
             <p className="mt-1 ui-body text-muted">
-              Find everything your classes have shared with you.
+              Find everything your classes have shared with you, organized class by class.
             </p>
           </div>
 
@@ -189,6 +235,8 @@ function SharedMaterialsPage() {
               className="focus-ring ml-2 font-semibold underline">Retry loading</button>
           </div>
         ) : null}
+
+        {/* Filter & Search Bar */}
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
           <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_220px] lg:items-center">
             <label className="relative block">
@@ -227,7 +275,7 @@ function SharedMaterialsPage() {
                 aria-pressed={typeFilter === key}
                 onClick={() => setTypeFilter(key)}
                 className={
-                  'focus-ring rounded-full border px-3 py-2 ui-label transition-colors ' +
+                  'focus-ring rounded-full border px-3 py-1.5 ui-label transition-colors ' +
                   (typeFilter === key
                     ? 'border-brand bg-brand-soft text-brand'
                     : 'border-line bg-white text-muted hover:bg-subtle hover:text-ink')
@@ -237,83 +285,205 @@ function SharedMaterialsPage() {
               </button>
             ))}
           </div>
+
+          {/* Quick Class Navigator Pills */}
+          {classes.length > 1 ? (
+            <div className="mt-3.5 border-t border-line/70 pt-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  Class filter
+                </span>
+                {classFilter !== 'all' ? (
+                  <button
+                    type="button"
+                    onClick={() => setClassFilter('all')}
+                    className="focus-ring text-[11.5px] font-medium text-brand hover:underline"
+                  >
+                    Reset to all classes
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Class selection tabs">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={classFilter === 'all'}
+                  onClick={() => setClassFilter('all')}
+                  className={
+                    'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-colors ' +
+                    (classFilter === 'all'
+                      ? 'border-brand bg-brand-soft text-brand font-semibold shadow-xs'
+                      : 'border-line bg-white text-[#42516A] hover:bg-subtle hover:text-ink')
+                  }
+                >
+                  <Layers3 size={13} aria-hidden="true" />
+                  <span>All classes</span>
+                  <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[10.5px]">
+                    {materials.length}
+                  </span>
+                </button>
+                {classes.map((c) => {
+                  const count = materials.filter((m) => m.classId === c.id).length
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={classFilter === c.id}
+                      onClick={() => setClassFilter(c.id)}
+                      className={
+                        'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-colors ' +
+                        (classFilter === c.id
+                          ? 'border-brand bg-brand-soft text-brand font-semibold shadow-xs'
+                          : 'border-line bg-white text-[#42516A] hover:bg-subtle hover:text-ink')
+                      }
+                    >
+                      <School size={13} aria-hidden="true" />
+                      <span className="max-w-[150px] truncate">{c.title}</span>
+                      <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[10.5px]">
+                        {count}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ) : null}
         </section>
 
-        <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
-            <div>
-              <h2 className="ui-panel-title text-ink">Shared with you</h2>
-              <p className="mt-0.5 ui-meta text-muted">
-                {filtered.length} {filtered.length === 1 ? 'material' : 'materials'}
-                {classFilter !== 'all' ? ' in this class' : ''}
-              </p>
-            </div>
+        {/* Section Header */}
+        <div className="mt-5 flex min-h-[44px] items-center justify-between gap-3 px-1">
+          <div>
+            <h2 className="ui-panel-title text-ink">Shared with you</h2>
+            <p className="mt-0.5 ui-meta text-muted">
+              {filtered.length} {filtered.length === 1 ? 'material' : 'materials'}
+              {classFilter !== 'all' ? ' in this class' : classGroups.length > 0 ? ` across ${classGroups.length} ${classGroups.length === 1 ? 'class' : 'classes'}` : ''}
+            </p>
           </div>
+        </div>
 
-          {filtered.length ? (
-            <div className="divide-y divide-line">
-              {filtered.map((resource) => {
-                const Icon = iconFor(resource)
-                const offlineState = offlineStates[resource.classId + ':' + resource.id]
-                const offlineReady = offlineState === 'downloaded' || offlineState === 'update-available'
-                const materialHref = '/student/resources/' + encodeURIComponent(resource.id) +
-                  '?class=' + encodeURIComponent(resource.classId)
-                const offlineUnavailable = !online && !offlineReady
-
-                return (
-                  <div
-                    key={resource.classId + ':' + resource.id}
-                    className="app-row-interactive grid gap-3 px-4 py-3.5 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1fr)_190px_110px_auto] sm:items-center"
-                  >
-                    <Link
-                      to={offlineUnavailable ? '#' : materialHref}
-                      onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
-                      aria-disabled={offlineUnavailable}
-                      className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]"
-                    >
-                      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
-                        <Icon size={19} strokeWidth={1.8} />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[14px] font-semibold text-ink group-hover:text-brand">
-                          {resource.name}
-                        </span>
-                        <span className="mt-0.5 block truncate ui-meta text-muted">
-                          From {resource.classTitle} · {resource.meta || typeLabel(resource)}
-                        </span>
-                      </span>
-                    </Link>
-
-                    <Link
-                      to={'/student/classes/' + resource.classId}
-                      className="focus-ring ml-[56px] truncate rounded-[6px] ui-label text-[#42516A] hover:text-brand sm:ml-0"
-                    >
-                      {resource.classTitle}
-                    </Link>
-
-                    <div className="ml-[56px] sm:ml-0">
-                      <span role="status" className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
-                        {offlineState === 'downloaded' ? 'Saved on this device'
-                          : offlineState === 'update-available' ? 'Saved · update available'
-                            : offlineState === 'unavailable' ? 'Saved file missing'
-                              : offlineState === undefined ? 'Checking offline file…'
-                                : !online ? 'Unavailable offline' : 'Online only'}
-                      </span>
+        {/* Class-wise Content */}
+        {classGroups.length ? (
+          <div className="mt-3 space-y-4">
+            {classGroups.map((group) => (
+              <section
+                key={group.classId}
+                aria-label={`Materials for ${group.classTitle}`}
+                className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel"
+              >
+                {/* Class Group Header */}
+                <div className="flex flex-col gap-2.5 border-b border-line bg-subtle/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand shadow-xs">
+                      <School size={18} strokeWidth={1.8} aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Link
+                          to={'/student/classes/' + group.classId}
+                          className="focus-ring rounded-[6px] text-[15px] font-semibold text-ink hover:text-brand transition-colors truncate"
+                        >
+                          {group.classTitle}
+                        </Link>
+                        {group.subject ? (
+                          <span className="inline-flex rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted border border-line">
+                            {group.subject}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-[12px] text-muted truncate">
+                        {group.institution ? `${group.institution} · ` : ''}
+                        {group.materials.length} {group.materials.length === 1 ? 'material' : 'materials'} in this class
+                      </p>
                     </div>
+                  </div>
 
+                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
                     <Link
-                      to={offlineUnavailable ? '#' : materialHref}
-                      onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
-                      aria-disabled={offlineUnavailable}
-                      className="ui-control ui-control-sm ui-button focus-ring ml-[56px] border-line bg-white text-brand hover:bg-brand-soft sm:ml-0"
+                      to={'/student/classes/' + group.classId + '/resources'}
+                      className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-line bg-white px-2.5 text-[12px] font-medium text-[#42516A] hover:bg-subtle hover:text-ink transition-colors"
                     >
-                      Open
+                      <FolderOpen size={14} strokeWidth={1.8} aria-hidden="true" />
+                      <span>Class files</span>
+                    </Link>
+                    <Link
+                      to={'/student/classes/' + group.classId}
+                      className="focus-ring inline-flex h-8 items-center gap-1 rounded-[7px] border border-brand/20 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft/80 transition-colors"
+                    >
+                      <span>Open class</span>
+                      <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
                     </Link>
                   </div>
-                )
-              })}
-            </div>
-          ) : (
+                </div>
+
+                {/* Materials List for this Class */}
+                <div className="divide-y divide-line">
+                  {group.materials.map((resource) => {
+                    const Icon = iconFor(resource)
+                    const offlineState = offlineStates[resource.classId + ':' + resource.id]
+                    const offlineReady = offlineState === 'downloaded' || offlineState === 'update-available'
+                    const materialHref = '/student/resources/' + encodeURIComponent(resource.id) +
+                      '?class=' + encodeURIComponent(resource.classId)
+                    const offlineUnavailable = !online && !offlineReady
+
+                    return (
+                      <div
+                        key={resource.classId + ':' + resource.id}
+                        className="app-row-interactive grid gap-3 px-4 py-3.5 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1fr)_190px_110px_auto] sm:items-center"
+                      >
+                        <Link
+                          to={offlineUnavailable ? '#' : materialHref}
+                          onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
+                          aria-disabled={offlineUnavailable}
+                          className="focus-ring group flex min-w-0 items-center gap-3 rounded-[8px]"
+                        >
+                          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[11px] bg-brand-soft text-brand">
+                            <Icon size={19} strokeWidth={1.8} />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-[14px] font-semibold text-ink group-hover:text-brand">
+                              {resource.name}
+                            </span>
+                            <span className="mt-0.5 block truncate ui-meta text-muted">
+                              From {resource.classTitle} · {resource.meta || typeLabel(resource)}
+                            </span>
+                          </span>
+                        </Link>
+
+                        <Link
+                          to={'/student/classes/' + resource.classId}
+                          className="focus-ring ml-[56px] truncate rounded-[6px] ui-label text-[#42516A] hover:text-brand sm:ml-0"
+                        >
+                          {resource.classTitle}
+                        </Link>
+
+                        <div className="ml-[56px] sm:ml-0">
+                          <span role="status" className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
+                            {offlineState === 'downloaded' ? 'Saved on this device'
+                              : offlineState === 'update-available' ? 'Saved · update available'
+                                : offlineState === 'unavailable' ? 'Saved file missing'
+                                  : offlineState === undefined ? 'Checking offline file…'
+                                    : !online ? 'Unavailable offline' : 'Online only'}
+                          </span>
+                        </div>
+
+                        <Link
+                          to={offlineUnavailable ? '#' : materialHref}
+                          onClick={(event) => { if (offlineUnavailable) event.preventDefault() }}
+                          aria-disabled={offlineUnavailable}
+                          className="ui-control ui-control-sm ui-button focus-ring ml-[56px] border-line bg-white text-brand hover:bg-brand-soft sm:ml-0"
+                        >
+                          Open
+                        </Link>
+                      </div>
+                    )
+                  })}
+                </div>
+              </section>
+            ))}
+          </div>
+        ) : (
+          <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
             <div className="px-5 py-11 text-center">
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-[12px] bg-brand-soft text-brand">
                 <FileText size={22} strokeWidth={1.8} />
@@ -342,8 +512,8 @@ function SharedMaterialsPage() {
                 </Link>
               ) : null}
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </main>
     </WorkspaceShell>
   )
