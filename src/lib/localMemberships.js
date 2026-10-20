@@ -413,6 +413,7 @@ export function replaceServerClassMemberships(classId, items = []) {
     role: item.role || 'student',
     method: 'Kakshya account',
     joinedAt: item.joined_at || '',
+    status: item.status || 'active',
     source: 'server',
     email: item.email || '',
   })).filter((item) => item.userId)
@@ -436,6 +437,7 @@ export function upsertServerMembership({ classId, membership, currentUserId = ''
         : membership.role || 'student',
     method: 'Kakshya account',
     joinedAt: membership.joined_at || membership.joinedAt || '',
+    status: membership.status || 'active',
     source: 'server',
     email: membership.email || '',
   })

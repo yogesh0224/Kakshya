@@ -192,20 +192,21 @@ export async function lookupClassByCode(code) {
   }
 }
 
-export async function requestServerClassJoin({ classId, method = 'Class code' }) {
+export async function requestServerClassJoin({ classId, method = 'Class code', retryDeclined = false }) {
   try {
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/join-requests/',
       {
         method: 'POST',
         csrf: true,
-        body: { method },
+        body: { method, retry_declined: retryDeclined },
       },
     )
 
     if (!response.ok) {
       return {
         ok: false,
+        requestStatus: payload?.request_status || '',
         error: apiError(payload, 'Kakshya could not send this join request.'),
       }
     }
@@ -222,6 +223,25 @@ export async function requestServerClassJoin({ classId, method = 'Class code' })
       ok: false,
       error: 'Kakshya could not reach the classroom service.',
     }
+  }
+}
+
+export async function fetchMyClassJoinStatus(classId) {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/classes/' + encodeURIComponent(classId) + '/join-requests/mine/',
+      { timeoutMs: 12000 },
+    )
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not check your join request.') }
+    }
+    return {
+      ok: true,
+      status: payload?.status || 'none',
+      membershipRole: uiRole(payload?.membership_role),
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service to check approval.' }
   }
 }
 
