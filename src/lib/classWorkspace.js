@@ -50,7 +50,9 @@ export function resolveClassWorkspace(classId) {
 
   const summary = [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId)
 
-  if (!summary) return withSessionMemory(classOverviewData['dbms-tuition'])
+  // A stale or unknown class ID must never show an unrelated demo classroom.
+  // Route guards handle unavailable/forbidden/missing states before rendering.
+  if (!summary) return null
 
   return withSessionMemory({
     id: summary.id,
