@@ -43,3 +43,16 @@ polls while visible; it is not an instant delivery guarantee. No
 out-of-scope Online/Hybrid communications features were added.
 
 Keep PR draft until CI and teacher/student local acceptance pass.
+
+## Integration review notes (2026-10-20)
+
+- On notification-click, the UI waits for a server-confirmed read
+  acknowledgement before navigating. If it fails, the visible error remains
+  on the notification page and the unread state stays intact.
+- When Django is unavailable and no events have ever been loaded,
+  show an explicit unavailability state rather than `No notifications yet`.
+- Announcement author/time, foreground updates and classroom identity guards
+  from the #114 review are carried into this stacked branch.
+- Test this whole stack against `main` in CI; keep this PR dependent on
+  #160 until the user validates and merges #160. Then retarget onto
+  main and reconfirm tests before merging #162.
