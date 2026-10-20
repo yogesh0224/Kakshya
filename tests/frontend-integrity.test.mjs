@@ -2699,3 +2699,21 @@ test('real notifications page and bell use server-confirmed account events and r
   assert.match(backend, /ClassMembership\.objects\.filter/)
   assert.match(backend, /ClassAnnouncement\.objects\.filter/)
 })
+
+test('students load fresh Django materials instead of trusting stale browser-only data', () => {
+  const overview = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const allMaterials = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const perClass = readFileSync(new URL('../src/pages/StudentClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/data/studentExperience.js', import.meta.url), 'utf8')
+  for (const page of [overview, allMaterials, perClass]) {
+    assert.match(page, /hydrateClassResources\(/)
+    assert.match(page, /subscribeToClassResourceChanges\(/)
+    assert.match(page, /visibilitychange/)
+    assert.match(page, /45000/)
+  }
+  assert.match(allMaterials, /\[classes, revision\]/)
+  assert.match(allMaterials, /setMaterialStatus\(\{\s*loading: false,\s*error:/)
+  assert.match(overview, /resourceState\.error/)
+  assert.match(source, /resource\.visibility === 'class-visible'/)
+  assert.match(source, /getStudentVisibleResources\(classItem\.id\)\.find/)
+})
