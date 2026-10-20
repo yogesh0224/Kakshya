@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 const PublicLandingPage = lazy(() => import('./pages/PublicLandingPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
@@ -48,6 +49,10 @@ import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { replaceServerClasses } from './lib/localClasses'
 import { replaceServerMembershipsForUser } from './lib/localMemberships'
 import { refreshClassroomDirectory } from './lib/classroomStartup'
+import { useClassroomDirectory } from './lib/useClassroomDirectory'
+import { resolveClassWorkspace } from './lib/classWorkspace'
+import { teacherClassAccessState } from './lib/teacherClassAccess'
+import WorkspaceShell from './components/WorkspaceShell'
 import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
@@ -122,13 +127,95 @@ function RequireActiveTeachingSession({ children }) {
   return children
 }
 
+function TeacherClassAccessMessage({ state, error = '', onRetry }) {
+  const details = {
+    loading: ['Checking class access', 'Loading your latest teaching classes…'],
+    missing: ['Class not found', 'This class link is outdated, incorrect or refers to a deleted class.'],
+    denied: ['Class access denied', 'This class is not available to your current teaching account.'],
+    archived: ['Class archived', 'This class is archived and is not available as an active teaching workspace.'],
+    paused: ['Class temporarily paused', 'Teaching actions are unavailable while this class is paused.'],
+    unavailable: ['Could not verify class access', error || 'Kakshya cannot reach the classroom service. Your class access has not been verified.'],
+  }
+  const [title, description] = details[state] || details.unavailable
+  return (
+    <WorkspaceShell>
+      <main className="app-page-enter ui-container-reading ui-page">
+        <section role={state === 'loading' ? 'status' : 'alert'}
+          aria-busy={state === 'loading'}
+          className="rounded-panel border border-line bg-surface p-6 text-center shadow-panel sm:p-8">
+          <h1 className="ui-section-title text-ink">{title}</h1>
+          <p className="mx-auto mt-2 max-w-[460px] ui-body-sm text-muted">{description}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {(state === 'unavailable' || state === 'missing' || state === 'denied') ? (
+              <button type="button" onClick={onRetry}
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+                Retry class access
+              </button>
+            ) : null}
+            <Link to="/classes"
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
+              Back to classes
+            </Link>
+            <Link to="/app"
+              className="ui-control ui-control-md ui-button focus-ring border-line bg-white text-brand hover:bg-subtle">
+              Workspace
+            </Link>
+          </div>
+        </section>
+      </main>
+    </WorkspaceShell>
+  )
+}
+
 function RequireTeachingClassAccess({ children }) {
   const { classId } = useParams()
   const session = getAuthSession()
+  const directory = useClassroomDirectory()
+  const [probe, setProbe] = useState({ key: '', status: 'idle' })
+  const isDjango = session?.authSource === 'django'
+  const canManage = Boolean(session?.userId && canManageClass(session.userId, classId))
+  const classItem = resolveClassWorkspace(classId)
+  const key = String(session?.userId || '') + ':' + classId
+
+  useEffect(() => {
+    if (isDjango && directory.status === 'idle') void refreshClassroomDirectory()
+  }, [isDjango, directory.status])
+
+  useEffect(() => {
+    if (!isDjango || canManage || directory.status !== 'ready' || directory.userId !== session.userId) {
+      return undefined
+    }
+    let active = true
+    setProbe({ key, status: 'loading' })
+    requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/', { timeoutMs: 12000 })
+      .then(({ response, payload }) => {
+        if (!active) return
+        let status = 'unavailable'
+        if (response.status === 404) status = 'missing'
+        else if (response.status === 403 || response.status === 401) status = 'denied'
+        else if (response.ok) {
+          if (payload?.membership_role === 'teacher' && payload?.operational_status === 'archived') status = 'archived'
+          else if (payload?.membership_role === 'teacher' && payload?.operational_status !== 'active') status = 'paused'
+          else status = 'denied'
+        }
+        setProbe({ key, status })
+      })
+      .catch(() => { if (active) setProbe({ key, status: 'unavailable' }) })
+    return () => { active = false }
+  }, [isDjango, canManage, directory.status, directory.userId, session?.userId, classId, key])
 
   if (!session) return <Navigate to="/auth/login" replace />
-  if (!canManageClass(session.userId, classId)) return <Navigate to="/app" replace />
-
+  const status = teacherClassAccessState({
+    isDjango, directoryStatus: directory.status,
+    directoryUserId: directory.userId, sessionUserId: session.userId,
+    canManage, classFound: Boolean(classItem),
+    operationalStatus: classItem?.operationalStatus || '',
+    probeStatus: probe.key === key ? probe.status : 'idle',
+  })
+  if (status !== 'ready') {
+    return <TeacherClassAccessMessage state={status} error={directory.error}
+      onRetry={() => { setProbe({ key: '', status: 'idle' }); void refreshClassroomDirectory() }} />
+  }
   return children
 }
 
