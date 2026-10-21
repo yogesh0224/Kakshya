@@ -314,6 +314,7 @@ function LiveTopBar({
   materialsOpen = true,
   onToggleMaterials,
   onFocus,
+  focusButtonRef,
   onPresent,
   onWhiteboard,
   onShowShortcuts,
@@ -358,7 +359,8 @@ function LiveTopBar({
               onShowShortcuts={onShowShortcuts}
               stageMode={stageMode}
             />
-            <button type="button" onClick={onFocus}
+            <button type="button" ref={focusButtonRef} onClick={onFocus}
+              aria-label="Enter presentation focus"
               className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
               title="Enter distraction-free presentation focus">
               <Maximize2 size={15} aria-hidden="true" /> Focus
@@ -1469,6 +1471,9 @@ function LiveTeachingPage() {
   const [presentationFocus, setPresentationFocus] = useState(false)
   const focusRootRef = useRef(null)
   const focusMaterialSelectRef = useRef(null)
+  const focusEnterButtonRef = useRef(null)
+  const focusExitButtonRef = useRef(null)
+  const focusRestorePendingRef = useRef(false)
   const ownedFullscreenRef = useRef(false)
   const showShortcutHelp = useCallback(() => setShortcutsOpen(true), [])
 
@@ -1490,6 +1495,7 @@ function LiveTeachingPage() {
   }
 
   function exitPresentationFocus() {
+    focusRestorePendingRef.current = true
     setPresentationFocus(false)
     ownedFullscreenRef.current = false
     if (document.fullscreenElement === focusRootRef.current) {
@@ -1500,13 +1506,26 @@ function LiveTeachingPage() {
   useEffect(() => {
     function syncFullscreenExit() {
       if (ownedFullscreenRef.current && document.fullscreenElement !== focusRootRef.current) {
-        ownedFullscreenRef.current = false
-        setPresentationFocus(false)
+        exitPresentationFocus()
       }
     }
     document.addEventListener('fullscreenchange', syncFullscreenExit)
     return () => document.removeEventListener('fullscreenchange', syncFullscreenExit)
   }, [])
+  // Moving from the normal header to the focus header unmounts the active
+  // button. Give keyboard users a predictable focus target in either mode.
+  useEffect(() => {
+    if (!presentationFocus && !focusRestorePendingRef.current) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      if (presentationFocus) focusExitButtonRef.current?.focus()
+      else if (focusRestorePendingRef.current) {
+        focusRestorePendingRef.current = false
+        focusEnterButtonRef.current?.focus()
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [presentationFocus])
+
   // These callbacks are stable across one-second timer updates so the
   // memoized header controls do not repaint or restart visual transitions.
   const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
@@ -3312,7 +3331,7 @@ function LiveTeachingPage() {
                 <Keyboard size={16} aria-hidden="true" />
               </button>
               <TeachingSaveIndicator state={memorySaveState} compact />
-              <button type="button" onClick={exitPresentationFocus}
+              <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
                 aria-label="Exit presentation focus"
                 className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-ink hover:bg-subtle">
                 <Minimize2 size={15} aria-hidden="true" />
@@ -3335,6 +3354,7 @@ function LiveTeachingPage() {
           materialsOpen={materialsOpen}
           onToggleMaterials={toggleMaterials}
           onFocus={enterPresentationFocus}
+          focusButtonRef={focusEnterButtonRef}
           onPresent={showPresentation}
           onWhiteboard={showWhiteboard}
           onShowShortcuts={showShortcutHelp}
