@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileWarning, Loader2 } from 'lucide-react'
+import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
 import { pptxTextSizeCqw } from '../lib/pptxSlideLayout'
 
@@ -168,12 +168,13 @@ export function ResourceDocumentSurface({
   reading = false,
 }) {
   const [state, setState] = useState({ loading: true, preview: null, error: '' })
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
     let active = true
     setState({ loading: true, preview: null, error: '' })
 
-    fetchResourcePreview(resourceId).then((result) => {
+    fetchResourcePreview(resourceId, { refresh: retryCount > 0 }).then((result) => {
       if (!active) return
       if (!result.ok || !result.preview) {
         setState({
@@ -190,7 +191,7 @@ export function ResourceDocumentSurface({
     return () => {
       active = false
     }
-  }, [resourceId])
+  }, [resourceId, retryCount])
 
   const info = useMemo(() => {
     if (!state.preview) return null
@@ -235,11 +236,15 @@ export function ResourceDocumentSurface({
 
   if (!state.preview) {
     return (
-      <div className="grid min-h-[320px] w-full place-items-center rounded-[10px] border border-dashed border-line bg-white px-6 text-center">
+      <div className="relative z-30 pointer-events-auto grid min-h-[320px] w-full place-items-center rounded-[10px] border border-dashed border-line bg-white px-6 text-center">
         <div>
           <FileWarning size={24} className="mx-auto text-attention-strong" />
           <p className="mt-3 text-[13px] font-semibold text-ink">Document preview unavailable</p>
-          <p className="mt-1 max-w-[480px] text-[12px] leading-5 text-muted">{state.error}</p>
+          <p role="alert" className="mt-1 max-w-[480px] text-[12px] leading-5 text-muted">{state.error}</p>
+          <button type="button" onClick={() => setRetryCount((count) => count + 1)}
+            className="focus-ring mx-auto mt-4 inline-flex min-h-10 items-center gap-2 rounded-[8px] border border-line bg-white px-4 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+            <RefreshCw size={15} aria-hidden="true" /> Retry document preview
+          </button>
         </div>
       </div>
     )
