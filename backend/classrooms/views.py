@@ -646,6 +646,13 @@ class ResourceFileView(APIView):
             content_type=content_type or "application/octet-stream",
         )
         response["Cache-Control"] = "private, no-store"
+        # Django's XFrameOptionsMiddleware defaults to DENY. The teaching
+        # desk embeds this authorized file URL in a same-origin PDF iframe;
+        # Firefox honors DENY and otherwise displays a blocked-page warning.
+        # Permit only inline PDFs to be framed by our *own* origin. Keep
+        # download responses, other assets and all unrelated views protected.
+        if resource.kind == Resource.Kind.PDF and request.query_params.get("download") != "1":
+            response["X-Frame-Options"] = "SAMEORIGIN"
         return response
 
 def resource_for_member_or_403(request, resource_id):
