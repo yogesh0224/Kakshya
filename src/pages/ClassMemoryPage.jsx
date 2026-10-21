@@ -43,6 +43,11 @@ import {
   subscribeToClassMemories,
 } from '../lib/localSessions'
 import { fetchServerMemory, hydrateClassMemories } from '../lib/teachingApi'
+import {
+  listTeacherMemoryBookmarks,
+  saveTeacherMemoryBookmark,
+  removeTeacherMemoryBookmark,
+} from '../lib/memoryBookmarksApi'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
 
@@ -136,6 +141,56 @@ function ClassMemoryPage({ audience = 'student' }) {
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
   const [viewMode, setViewMode] = useState('showcase')
+  const [topicBookmarks, setTopicBookmarks] = useState([])
+  const [topicLabel, setTopicLabel] = useState('')
+  const [bookmarkError, setBookmarkError] = useState('')
+  const [bookmarkLoading, setBookmarkLoading] = useState(false)
+  const [bookmarkBusy, setBookmarkBusy] = useState(false)
+
+  useEffect(() => {
+    if (!teacherView || !classItem?.serverBacked || verifiedMemoryKey !== memoryKey) {
+      setTopicBookmarks([])
+      setBookmarkError('')
+      return undefined
+    }
+    let active = true
+    setBookmarkLoading(true)
+    void listTeacherMemoryBookmarks(sessionId).then((result) => {
+      if (!active) return
+      setBookmarkLoading(false)
+      setTopicBookmarks(result.ok ? result.bookmarks : [])
+      setBookmarkError(result.ok ? '' : result.error)
+    })
+    return () => { active = false }
+  }, [teacherView, classItem?.serverBacked, verifiedMemoryKey, memoryKey, sessionId])
+
+  async function saveTopicMarker() {
+    if (bookmarkBusy || !topicLabel.trim() || !trace.length || !memory?.serverBacked) return
+    setBookmarkBusy(true)
+    setBookmarkError('')
+    const result = await saveTeacherMemoryBookmark(memory.id, activeMoment, topicLabel.trim())
+    setBookmarkBusy(false)
+    if (!result.ok) {
+      setBookmarkError(result.error)
+      return
+    }
+    setTopicBookmarks((current) => [
+      ...current.filter((item) => item.moment_index !== result.bookmark.moment_index),
+      result.bookmark,
+    ].sort((a, b) => a.moment_index - b.moment_index))
+    setTopicLabel('')
+  }
+
+  async function deleteTopicMarker(bookmark) {
+    if (bookmarkBusy || !memory?.serverBacked) return
+    setBookmarkBusy(true)
+    setBookmarkError('')
+    const result = await removeTeacherMemoryBookmark(memory.id, bookmark.id)
+    setBookmarkBusy(false)
+    if (result.ok) setTopicBookmarks((current) => current.filter((item) => item.id !== bookmark.id))
+    else setBookmarkError(result.error)
+  }
+
   const writtenMomentIndices = memoryWrittenMomentIndices(
     trace, memory?.resourceArtifacts || [], memory?.whiteboards || [],
   )
@@ -394,6 +449,53 @@ function ClassMemoryPage({ audience = 'student' }) {
             </div>
           ) : null}
         </header>
+
+        {teacherView && memory?.serverBacked && trace.length ? (
+          <section aria-label="Teacher moment bookmarks"
+            className="mt-4 rounded-[12px] border border-line bg-white px-4 py-4 shadow-xs sm:px-5">
+            <h2 className="text-[15px] font-semibold text-ink">Teaching bookmarks</h2>
+            <p className="mt-1 text-[12px] text-muted">
+              Mark an explanation for your next review. These notes are private to teachers
+              and never change the saved teaching record.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label htmlFor="teaching-bookmark-label" className="sr-only">Bookmark topic</label>
+              <input id="teaching-bookmark-label" type="text" maxLength={120}
+                value={topicLabel} onChange={(event) => setTopicLabel(event.target.value)}
+                placeholder={'Topic for moment ' + (activeMoment + 1)}
+                className="focus-ring min-h-10 min-w-0 flex-1 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink"
+              />
+              <button type="button" onClick={saveTopicMarker}
+                disabled={bookmarkBusy || !topicLabel.trim()}
+                className="focus-ring min-h-10 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white disabled:opacity-40">
+                Save bookmark for moment {activeMoment + 1}
+              </button>
+            </div>
+            {bookmarkError ? <p role="alert" className="mt-2 text-[12px] text-danger">{bookmarkError}</p> : null}
+            {bookmarkLoading ? <p role="status" className="mt-2 text-[12px] text-muted">Loading bookmarks…</p> : null}
+            {topicBookmarks.length ? (
+              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Saved teaching bookmarks">
+                {topicBookmarks.map((bookmark) => (
+                  <li key={bookmark.id} className="flex items-center gap-1 rounded-[8px] border border-line bg-subtle p-1">
+                    <button type="button" onClick={() => {
+                      setActiveMoment(bookmark.moment_index)
+                      setViewMode('showcase')
+                    }}
+                      className="focus-ring min-h-9 rounded-[6px] px-2 text-left text-[12px] font-medium text-brand">
+                      {bookmark.label} · moment {bookmark.moment_index + 1}
+                    </button>
+                    <button type="button" disabled={bookmarkBusy}
+                      onClick={() => deleteTopicMarker(bookmark)}
+                      aria-label={'Remove bookmark ' + bookmark.label}
+                      className="focus-ring min-h-9 rounded-[6px] px-2 text-[12px] text-muted hover:text-danger">
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ) : null}
 
         {trace.length ? (
           <>
