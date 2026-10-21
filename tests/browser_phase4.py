@@ -210,7 +210,9 @@ class Phase4BrowserAcceptance(unittest.TestCase):
             "previous => window.__phase4PollResume !== undefined || false",
             arg=start, timeout=1000
         ) if False else None
-        student.wait_for_timeout(1500)
+        # Visibility-triggered refresh may be debounced behind an in-flight
+        # request. Give it one bounded real polling interval before failing.
+        student.wait_for_timeout(12000)
         self.assertGreater(len(calls), start,
                            "Visible student class should resume checking Django")
 

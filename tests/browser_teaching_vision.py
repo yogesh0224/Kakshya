@@ -197,7 +197,10 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                            full_page=True, animations="disabled")
 
         learner.goto(BASE + f"/classes/{source_id}/memories")
-        self.assertNotIn(f"/classes/{source_id}/memories", learner.url)
+        # React route guards deliberately render their denied state without
+        # requiring a URL redirect. Check data isolation, not the address bar.
+        expect(learner.get_by_role("heading", name="Past lessons")).to_have_count(0, timeout=12000)
+        expect(learner.get_by_text("Chemical reactions saved lesson")).to_have_count(0)
 
     def test_02_selected_material_order_can_be_changed_before_new_lesson(self):
         teacher = self.page(768)
@@ -232,7 +235,13 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.get_by_text("Teach again with these materials").click()
         teacher.wait_for_url(re.compile(f"/classes/{class_id}/start"), timeout=20000)
         order = teacher.get_by_role("list", name="Selected material teaching order")
-        expect(order).to_be_visible(timeout=20000)
+        try:
+            expect(order).to_be_visible(timeout=20000)
+        except AssertionError:
+            raise AssertionError(
+                "Ordered preflight missing. URL: " + teacher.url +
+                " Screen: " + teacher.locator("body").inner_text()[:4500]
+            )
         rows = order.locator("li")
         expect(rows).to_have_count(2)
         self.assertIn("Second reference", rows.nth(0).inner_text())
