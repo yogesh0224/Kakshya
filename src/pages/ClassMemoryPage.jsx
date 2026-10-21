@@ -25,6 +25,7 @@ import StudentClassMemoryView from '../components/StudentClassMemoryView'
 import { resolveTeachingContextSnapshot } from '../lib/classMemoryContext'
 import {
   memoryFlowLabel,
+  lastTeachingPositionLabel,
   memoryWrittenMomentIndices,
   memoryMomentTimeLabel,
   memoryMomentCaptureLabel,
@@ -334,6 +335,23 @@ function ClassMemoryPage({ audience = 'student' }) {
               ? 'Review the material pages, annotations, and whiteboard moments you saved during this lesson. You can return here at any time.'
               : 'Materials, teacher marks, and board work preserved in the order they were taught.'}
           </p>
+          {teacherView && lastTeachingPositionLabel(trace) ? (
+            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[10px] bg-subtle px-3 py-2.5">
+              <p className="min-w-0 flex-1 break-words text-[12px] font-medium text-ink">
+                Last taught: {lastTeachingPositionLabel(trace)}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveMoment(trace.length - 1)
+                  setViewMode('showcase')
+                }}
+                className="focus-ring inline-flex min-h-9 shrink-0 items-center rounded-[8px] border border-line bg-white px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              >
+                View final taught moment
+              </button>
+            </div>
+          ) : null}
           {reuseRequest ? (
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Link

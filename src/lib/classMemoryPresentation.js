@@ -108,3 +108,16 @@ export function memoryWrittenMomentIndices(trace = [], resourceArtifacts = [], w
     return indices
   }, [])
 }
+
+/**
+ * The teacher's authoritative last visited page or whiteboard in this
+ * immutable lesson trace. Never infer learning or alter old memory snapshots.
+ */
+export function lastTeachingPositionLabel(trace = []) {
+  if (!Array.isArray(trace) || !trace.length) return ''
+  const last = trace[trace.length - 1]
+  if (!last || (last.kind !== 'resource' && last.kind !== 'whiteboard')) return ''
+  const position = memoryFlowLabel(last, trace.length - 1, trace)
+  const name = last.kind === 'resource' ? String(last.resourceName || '').trim() : ''
+  return name ? name + ' · ' + position : position
+}
