@@ -3,7 +3,7 @@ export function validateEmail(value) {
   const email = String(value || '').trim()
   if (!email) return 'Enter your email address.'
   // Avoid relying only on browser-native validation for keyboard or test clients.
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return 'Enter a valid email address.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'Enter a valid email address.'
   return ''
 }
 
