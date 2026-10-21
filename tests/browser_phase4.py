@@ -67,11 +67,15 @@ class Phase4BrowserAcceptance(unittest.TestCase):
         teacher = self.new_page()
         learner = self.new_page(390)
         operator = self.new_page()
-        self.sign_in(teacher, "ci-teacher@example.test")
+        self.sign_in(teacher, "ci-revocable-teacher@example.test")
         self.sign_in(learner, "ci-learner@example.test")
         self.sign_in(operator, "ci-phase4-operator@example.test")
         teacher_info = self.expect_api(teacher, "GET", "/api/auth/me/", 200)
         teacher_id = teacher_info["id"]
+        # Restore even when an assertion fails so no shared browser fixture is
+        # poisoned for later test cases in the suite.
+        self.addCleanup(lambda: self.api(operator, "PATCH",
+            f"/api/admin/users/{teacher_id}/", {"teaching_enabled": True}))
         self.assertTrue(self.expect_api(
             teacher, "GET", "/api/auth/teaching-access/", 200)["teaching_enabled"])
         self.assertFalse(self.expect_api(
