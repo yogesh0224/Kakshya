@@ -119,7 +119,13 @@ class LiveInkProjectorRegression(unittest.TestCase):
             "client_key":"projector-ink-moment",
         })
 
-        teacher.goto(BASE+f"/classes/{cls['id']}/live")
+        # The live route is guarded by a locally started teaching session;
+        # arrive via the real preflight rather than bypassing its contract.
+        teacher.goto(BASE+f"/classes/{cls['id']}/start")
+        start=teacher.get_by_role("button",name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
+        start.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{cls['id']}/live"),timeout=20000)
         surface=teacher.locator('svg[aria-label="Presentation annotation layer"]')
         expect(surface).to_be_visible(timeout=20000)
         pen=teacher.get_by_role("button",name="Pen",exact=True)
