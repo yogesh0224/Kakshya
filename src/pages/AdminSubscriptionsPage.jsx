@@ -129,6 +129,8 @@ function AdminSubscriptionsPage() {
   }
 
   async function removeTeacher(institutionId, membershipId) {
+    if (busy) return
+    if (!window.confirm('Remove this teacher from the institution? Their institution-sponsored teaching access may change. The membership record will be updated.')) return
     setBusy(true)
     setError('')
     try {
@@ -142,6 +144,12 @@ function AdminSubscriptionsPage() {
   }
 
   async function changeSubscription(item, patch) {
+    if (busy) return
+    const nextStatus = patch.status
+    if (nextStatus && nextStatus !== item.status &&
+      !window.confirm(`Change subscription for ${item.target_name || item.name || 'this account'} from ${item.status} to ${nextStatus}? Pausing, canceling or expiring a subscription can remove teaching privileges. Continue?`)) return
+    if (patch.teacher_seats !== undefined && Number(patch.teacher_seats) < Number(item.teacher_seats) &&
+      !window.confirm('Reduce teacher seat capacity? Existing institution teachers may lose covered seats. Continue?')) return
     setBusy(true)
     setError('')
     try {
@@ -159,7 +167,7 @@ function AdminSubscriptionsPage() {
       title="Institutions & subscriptions"
       description="Manage independent-teacher and institution subscription records, institution teacher rosters, seat capacity, and lifecycle state."
     >
-      {error ? <div className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+      {error ? <div role="alert" className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
 
       <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
         <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">

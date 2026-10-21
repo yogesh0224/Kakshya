@@ -3457,3 +3457,17 @@ test('public/mobile keyboard navigation and auth forms preserve honest failure/r
   assert.match(api, /could not reach the authentication service/)
   assert.match(api, /csrfToken = ''/)
 })
+
+test('admin staff operations require confirmation before impactful subscription, roster and support changes', () => {
+  const subs = readFileSync(new URL('../src/pages/AdminSubscriptionsPage.jsx', import.meta.url), 'utf8')
+  const cases = readFileSync(new URL('../src/pages/AdminSupportCasesPage.jsx', import.meta.url), 'utf8')
+  const requests = readFileSync(new URL('../src/pages/AdminTeachingRequestsPage.jsx', import.meta.url), 'utf8')
+  const users = readFileSync(new URL('../src/pages/AdminUserManagePage.jsx', import.meta.url), 'utf8')
+  assert.match(subs, /Remove this teacher from the institution/)
+  assert.match(subs, /Pausing, canceling or expiring a subscription/)
+  assert.match(subs, /Reduce teacher seat capacity/)
+  assert.match(cases, /Mark this support case resolved/)
+  assert.match(requests, /This enables teacher-only class operations/)
+  assert.match(users, /if \(busy\) return/)
+  assert.match(cases, /role="alert"/)
+})
