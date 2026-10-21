@@ -1,0 +1,113 @@
+"""Teacher-only moment bookmarks are durable without modifying lesson history."""
+import os
+import re
+import unittest
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
+PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
+
+
+class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def page(self, width):
+        context=self.browser.new_context(viewport={"width":width,"height":850})
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    def sign_in(self, page, identity):
+        page.goto(BASE+"/auth/login")
+        page.locator('input[autocomplete="username"]').fill(identity)
+        page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url(re.compile(r"/app(?:$|[?#])"),timeout=20000)
+
+    def api(self, page, method, path, payload=None):
+        return page.evaluate(
+            """async ({method,path,payload}) => {
+              const headers={Accept:'application/json'};
+              if(method!=='GET') {
+                const csrf=await fetch('/api/auth/csrf/',{credentials:'include'});
+                if(!csrf.ok) throw Error('CSRF missing');
+                headers['X-CSRFToken']=(await csrf.json()).csrfToken;
+              }
+              if(payload!==null) headers['Content-Type']='application/json';
+              const res=await fetch(path,{method,credentials:'include',headers,
+                 ...(payload===null?{}:{body:JSON.stringify(payload)})});
+              let data=null;try{data=await res.json()}catch{}
+              return {status:res.status,data};
+            }""",{"method":method,"path":path,"payload":payload})
+
+    def require(self, page, method, path, status, payload=None):
+        result=self.api(page,method,path,payload)
+        self.assertEqual(result["status"],status,f"{method} {path}: {result}")
+        return result["data"]
+
+    def test_01_saved_teacher_topic_marker_persists_and_is_private(self):
+        teacher=self.page(1440)
+        learner=self.page(390)
+        self.sign_in(teacher,"ci-teacher@example.test")
+        self.sign_in(learner,"ci-learner@example.test")
+        cls=self.require(teacher,"POST","/api/classes/",201,{
+            "name":"Teacher authored topic markers","subject":"Arithmetic",
+        })
+        cid=cls["id"]
+        room=f"/api/classes/{cid}/"
+        self.require(teacher,"POST",room+"memberships/",201,{
+            "email":"ci-learner@example.test","role":"student",
+        })
+        first=self.require(teacher,"POST",room+"resources/",201,{
+            "name":"Number line","kind":"link","source_url":"https://example.com/one",
+            "visibility":"class-visible",
+        })
+        second=self.require(teacher,"POST",room+"resources/",201,{
+            "name":"Fractions","kind":"link","source_url":"https://example.com/two",
+            "visibility":"class-visible",
+        })
+        session=self.require(teacher,"POST",room+"teaching-sessions/",201,{
+            "mode":"classroom",
+        })
+        stage=f"/api/teaching-sessions/{session['id']}/"
+        for index, item in enumerate((first,second)):
+            self.require(teacher,"POST",stage+"moments/",201,{
+                "kind":"resource","resource_id":item["id"],"resource_position":1,
+                "client_key":f"bookmark-{index}",
+            })
+        memory=self.require(teacher,"POST",stage+"end/",201,{
+            "title":"Teaching fractions",
+        })
+        mid=memory["id"]
+        original=self.require(teacher,"GET",f"/api/memories/{mid}/",200)["snapshot"]
+        teacher.goto(BASE+f"/classes/{cid}/memory/{mid}")
+        region=teacher.get_by_role("region",name="Teacher moment bookmarks")
+        expect(region).to_be_visible(timeout=20000)
+        chips=teacher.get_by_role("group",name="Teaching moments in chronological order")
+        chips.locator('button[data-moment-index="1"]').click()
+        region.get_by_role("textbox",name="Bookmark topic").fill("Fractions need a second look")
+        region.get_by_role("button",name="Save bookmark for moment 2").click()
+        saved=region.get_by_role("button",name="Fractions need a second look · moment 2")
+        expect(saved).to_be_visible(timeout=20000)
+        self.assertEqual(self.api(learner,"GET",
+            f"/api/memories/{mid}/bookmarks/")["status"],403)
+        teacher.reload()
+        expect(saved).to_be_visible(timeout=20000)
+        chips.locator('button[data-moment-index="0"]').click()
+        saved.click()
+        self.assertEqual(chips.locator('button[data-moment-index="1"]')
+                         .get_attribute("aria-current"),"step")
+        self.assertEqual(self.require(teacher,"GET",f"/api/memories/{mid}/",200)
+                         ["snapshot"],original)
+        region.get_by_role("button",name="Remove bookmark Fractions need a second look").click()
+        expect(saved).to_have_count(0,timeout=20000)
+        self.assertEqual(self.require(teacher,"GET",
+            f"/api/memories/{mid}/bookmarks/",200),[])

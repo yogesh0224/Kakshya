@@ -192,3 +192,27 @@ class ClassMemory(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class ClassMemoryBookmark(models.Model):
+    """Teacher-authored navigation only; the committed lesson is immutable."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    memory = models.ForeignKey(
+        ClassMemory, on_delete=models.CASCADE, related_name="teacher_bookmarks",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="class_memory_bookmarks",
+    )
+    moment_index = models.PositiveIntegerField()
+    label = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["moment_index", "created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["memory", "moment_index"],
+                name="uniq_memory_bookmark_moment",
+            ),
+        ]
