@@ -1259,7 +1259,7 @@ test('teacher-only Class Memory reuse opens a fresh preflight and honors explici
   assert.match(memoryPage, /state=\{\{ lessonReuse: reuseRequest \}\}/)
   assert.match(memoryPage, /Teach again with these materials/)
   assert.match(preflight, /resolveLessonReuseSelection\(/)
-  assert.match(preflight, /reuseInitializedRef/)
+  assert.match(preflight, /selectionEditedRef/)\n  assert.match(preflight, /if \(!selectionEditedRef\.current\) return reuseSelection\.selectedIds/)\n  assert.match(preflight, /selectionEditedRef\.current = true/)
   assert.match(preflight, /if \(reuseSelection && started\.resumed\)/)
   assert.match(preflight, /End it before starting a new lesson from Class Memory/)
   assert.match(preflight, /reuseSelection\.selectedIds/)
