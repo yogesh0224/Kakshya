@@ -136,5 +136,89 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         self.assertEqual(before["snapshot"], after["snapshot"])
 
 
+    def test_revisited_moments_preserve_order_and_private_class_boundary(self):
+        teacher = self.new_page(1440)
+        learner = self.new_page(390)
+        outsider = self.new_page(768)
+        self.login(teacher, "ci-teacher@example.test")
+        self.login(learner, "ci-learner@example.test")
+        self.login(outsider, "ci-outsider@example.test")
+        cls = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Revisit chronology", "subject": "Physics",
+        })
+        class_id = cls["id"]
+        room = f"/api/classes/{class_id}/"
+        self.require(teacher, "POST", room + "memberships/", 201, {
+            "email": "ci-learner@example.test", "role": "student",
+        })
+        link = self.require(teacher, "POST", room + "resources/", 201, {
+            "name": "Wave reference", "kind": "link",
+            "source_url": "https://example.com/waves",
+            "visibility": "class-visible",
+        })
+        session = self.require(teacher, "POST", room + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        board = self.require(teacher, "POST", stage + "whiteboards/", 201, {
+            "name": "Wave sketch", "client_key": "wave-board",
+        })
+        moments = [
+            {"kind": "resource", "resource_id": link["id"], "resource_position": 1},
+            {"kind": "whiteboard", "whiteboard_id": board["id"]},
+            {"kind": "resource", "resource_id": link["id"], "resource_position": 1},
+            {"kind": "whiteboard", "whiteboard_id": board["id"]},
+        ]
+        for index, moment in enumerate(moments):
+            self.require(teacher, "POST", stage + "moments/", 201, {
+                **moment, "client_key": f"revisit-{index}",
+            })
+        ink = [{"id": "revisit-stroke", "points": [
+            {"x": 100, "y": 200}, {"x": 250, "y": 350},
+        ]}]
+        self.require(teacher, "PUT", stage + "annotations/", 200, {
+            "target_kind": "whiteboard", "whiteboard_id": board["id"],
+            "expected_revision": 0, "strokes": ink,
+        })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {
+            "title": "Four-moment wave lesson",
+        })
+        key = f"/api/memories/{memory['id']}/"
+        stored = self.require(teacher, "GET", key, 200)["snapshot"]
+        self.assertEqual(len(stored["trace"]), 4)
+        self.assertEqual([item["kind"] for item in stored["trace"]],
+                         ["resource", "whiteboard", "resource", "whiteboard"])
+        self.assertEqual(stored["annotations"][0]["strokes"], ink)
+        self.assertEqual(self.api(outsider, "GET", key)["status"], 403)
+
+        # The teacher owns the chronology chips; students use the
+        # read-only Class Memory reader with its own keyboard navigation.
+        teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
+        group = teacher.get_by_role("group", name="Teaching moments in chronological order")
+        expect(group).to_be_visible(timeout=20000)
+        chips = group.locator("button[data-moment-index]")
+        expect(chips).to_have_count(4)
+        self.assertIn("again", chips.nth(2).inner_text().lower())
+        self.assertIn("again", chips.nth(3).inner_text().lower())
+        chips.first.focus()
+        chips.first.press("End")
+        expect(chips.last).to_be_focused()
+        self.assertEqual(chips.last.get_attribute("aria-current"), "step")
+        teacher.reload()
+        expect(group).to_be_visible(timeout=20000)
+        chips.nth(2).click()
+        self.assertEqual(chips.nth(2).get_attribute("aria-current"), "step")
+
+        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+        reader = learner.get_by_role("main", name="Class Memory reader")
+        expect(reader).to_be_visible(timeout=20000)
+        reader.focus()
+        reader.press("End")
+        learner.wait_for_url(re.compile(r"[?]moment=3(?:$|&)"), timeout=12000)
+        learner.keyboard.press("Home")
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
+        self.assertEqual(self.require(teacher, "GET", key, 200)["snapshot"], stored)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
