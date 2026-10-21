@@ -118,7 +118,18 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         })
         before = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.check_moment_keyboard(teacher, f"/classes/{class_id}/memory/{memory['id']}")
-        self.check_moment_keyboard(learner, f"/student/classes/{class_id}/memory/{memory['id']}")
+        # Student Class Memory deliberately renders a focused StudyWorkspace,
+        # not the teacher's moment-chip group. Verify its native reader keys.
+        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+        expect(learner.locator("main").first).to_be_visible(timeout=20000)
+        learner.keyboard.press("End")
+        learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
+        learner.keyboard.press("Home")
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
+        learner.keyboard.press("ArrowRight")
+        learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
+        learner.keyboard.press("ArrowLeft")
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
         after = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.assertEqual(before["snapshot"], after["snapshot"])
 

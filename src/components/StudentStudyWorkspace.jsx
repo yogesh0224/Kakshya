@@ -266,6 +266,19 @@ export default function StudentStudyWorkspace({
       }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       if (event.target?.closest?.('input, textarea, select, button, [contenteditable="true"]')) return
+      // The full Class Memory reader uses the same first/last shortcut as
+      // the teacher's chronology. Ordinary resource readers keep native
+      // Home/End scrolling, and inputs/buttons retain their own key behavior.
+      if (fullMemoryMode && navigation.moments.length && event.key === 'Home') {
+        event.preventDefault()
+        onNavigate(navigation.moments[0].key)
+        return
+      }
+      if (fullMemoryMode && navigation.moments.length && event.key === 'End') {
+        event.preventDefault()
+        onNavigate(navigation.moments[navigation.moments.length - 1].key)
+        return
+      }
       if (event.key === 'ArrowLeft' && previous) {
         event.preventDefault()
         onNavigate(previous.key)
@@ -277,7 +290,7 @@ export default function StudentStudyWorkspace({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [previous?.key, next?.key, onNavigate])
+  }, [previous?.key, next?.key, onNavigate, fullMemoryMode, navigation.moments])
 
   const externalUrl = resource.type === 'link'
     ? (resource.sourceUrl || resource.detail || '') : ''
