@@ -14,6 +14,7 @@ case "$remote" in
 esac
 candidates=(
   chore/audited-branch-cleanup-20261021
+  chore/cleanup-stale-branches-verified-20261021
   chore/retire-dormant-ui-150-20261021
   feat/batch-past-lessons-memory-reuse-131-132-133
   feat/batch-settings-support-stale-links-152-154
@@ -35,6 +36,7 @@ candidates=(
   test/classroom-hydration-browser-regression-149-20261021
   test/dense-pdf-pptx-vision-74-20261021
   test/extended-memory-revisits-75-20261021
+  test/offline-ink-saved-refresh-20261021
   test/offline-save-two-tab-149-74-80-20261021
   test/real-browser-roles-149-20261021
   test/vision-resilience-dense-memory-200-201-202-20261021
@@ -44,7 +46,7 @@ existing=()
 expected_heads=()
 for branch in "${candidates[@]}"; do
   case "$branch" in
-    main|master|chore/cleanup-stale-branches-verified-20261021)
+    main|master)
       echo "Refusing protected branch $branch" >&2; exit 1 ;;
   esac
   # Capture the exact remote SHA. Ref deletion will fail closed if anyone
