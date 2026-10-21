@@ -190,6 +190,8 @@ function ClassResourcesPage() {
   const [composerOpen, setComposerOpen] = useState(false)
   const [busyResourceId, setBusyResourceId] = useState('')
   const busyRef = useRef(false)
+  const modalRef = useRef(null)
+  const returnFocusRef = useRef(null)
   const [notice, setNotice] = useState('')
   const [editingResource, setEditingResource] = useState(null)
   const [renameName, setRenameName] = useState('')
@@ -208,13 +210,36 @@ function ClassResourcesPage() {
 
   useEffect(() => {
     if (!editingResource && !previewResource) return undefined
-    function handleEscape(event) {
-      if (event.key !== 'Escape') return
-      if (previewResource) setPreviewResource(null)
-      else setEditingResource(null)
+    function handleDialogKeys(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (previewResource) setPreviewResource(null)
+        else setEditingResource(null)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const buttons = [...(modalRef.current?.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ) || [])].filter((node) => node.getClientRects().length > 0)
+      if (!buttons.length) return
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
     }
-    window.addEventListener('keydown', handleEscape)
-    return () => window.removeEventListener('keydown', handleEscape)
+    window.addEventListener('keydown', handleDialogKeys)
+    return () => window.removeEventListener('keydown', handleDialogKeys)
+  }, [editingResource, previewResource])
+
+  useEffect(() => {
+    if (editingResource || previewResource || !returnFocusRef.current) return undefined
+    const frame = window.requestAnimationFrame(() => returnFocusRef.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
   }, [editingResource, previewResource])
 
   useEffect(() => {
@@ -273,12 +298,14 @@ function ClassResourcesPage() {
   }
 
   function openRename(resource) {
+    returnFocusRef.current = document.activeElement
     setRenameName(resource.name)
     setRenameError('')
     setEditingResource(resource)
   }
 
   function openPreview(resource) {
+    returnFocusRef.current = document.activeElement
     setPreviewPage(1)
     setPreviewPageCount(1)
     setPreviewResource(resource)
@@ -473,7 +500,7 @@ function ClassResourcesPage() {
         </section>
         {editingResource ? (
           <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 px-4">
-            <form role="dialog" aria-modal="true" aria-label="Rename class material"
+            <form ref={modalRef} role="dialog" aria-modal="true" aria-label="Rename class material"
               onSubmit={submitRename}
               className="w-full max-w-[480px] rounded-[14px] bg-white p-5 shadow-xl">
               <h3 className="ui-panel-title text-ink">Rename class material</h3>
@@ -501,7 +528,7 @@ function ClassResourcesPage() {
 
         {previewResource ? (
           <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-2 sm:p-5">
-            <section role="dialog" aria-modal="true" aria-label={'Preview ' + previewResource.name}
+            <section ref={modalRef} role="dialog" aria-modal="true" aria-label={'Preview ' + previewResource.name}
               className="flex max-h-[94dvh] w-full max-w-[1024px] flex-col overflow-hidden rounded-[12px] bg-white shadow-xl">
               <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line p-3 sm:px-5">
                 <h3 className="min-w-0 truncate ui-panel-title text-ink">{previewResource.name}</h3>
