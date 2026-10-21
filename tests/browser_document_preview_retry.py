@@ -87,3 +87,7 @@ class ResourcePreviewRetryAcceptance(unittest.TestCase):
         self.assertGreaterEqual(len(requests), 2,
             "Manual retry must bypass the previous preview cache")
         self.assertEqual(teacher.get_by_text("Document preview unavailable").count(), 0)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
