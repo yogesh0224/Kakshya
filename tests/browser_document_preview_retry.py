@@ -64,9 +64,13 @@ class ResourcePreviewRetryAcceptance(unittest.TestCase):
             "source_url": "https://example.com/atlas",
             "visibility": "class-visible",
         })
-        required("POST", f"/api/classes/{class_id}/teaching-sessions/", 201, {
-            "mode": "classroom",
-        })
+        # Use the real preflight to hydrate the newly added material and pass
+        # its selected ID into the live teaching desk, rather than opening a
+        # blank, unprepared live route.
+        teacher.goto(BASE + f"/classes/{class_id}/start")
+        expect(teacher.get_by_text("Atlas teaching reference").first).to_be_visible(timeout=20000)
+        start = teacher.get_by_role("button", name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
 
         path = f"**/api/resources/{item['id']}/preview/"
         requests = []
@@ -78,7 +82,8 @@ class ResourcePreviewRetryAcceptance(unittest.TestCase):
             else:
                 route.continue_()
         teacher.route(path, fail_until_retry)
-        teacher.goto(BASE + f"/classes/{class_id}/live")
+        start.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
         expect(teacher.get_by_text("Document preview unavailable")).to_be_visible(timeout=25000)
         expect(teacher.get_by_role("alert").filter(
             has_text="Preview temporarily unavailable")).to_be_visible()
