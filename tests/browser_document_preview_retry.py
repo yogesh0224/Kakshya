@@ -86,6 +86,11 @@ class ResourcePreviewRetryAcceptance(unittest.TestCase):
         # blank, unprepared live route.
         teacher.goto(BASE + f"/classes/{class_id}/start")
         expect(teacher.get_by_text("Atlas teaching image").first).to_be_visible(timeout=20000)
+        item_button = teacher.get_by_role("button", name=re.compile(r"Atlas teaching image"))
+        expect(item_button).to_be_visible(timeout=20000)
+        if item_button.get_attribute("aria-pressed") != "true":
+            item_button.click()
+        self.assertEqual(item_button.get_attribute("aria-pressed"), "true")
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
 
