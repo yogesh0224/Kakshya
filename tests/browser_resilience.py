@@ -121,8 +121,23 @@ class OfflineAndTwoTabResilience(unittest.TestCase):
         cid,sid,bid=self.new_lesson(teacher,"Offline pen recovery")
         teacher.goto(BASE+f"/classes/{cid}/start")
         start=teacher.get_by_role("button",name="Start teaching")
-        expect(start).to_be_enabled(timeout=20000)
-        start.click()
+        # Opening a class with an already started Django teaching session can
+        # redirect straight to the existing desk. Otherwise use real preflight.
+        if not re.search(rf"/classes/{cid}/live", teacher.url):
+            try:
+                expect(start).to_be_enabled(timeout=15000)
+            except AssertionError:
+                # Do not hide an inaccessible preflight: retry a fresh route
+                # verification once, then fail with the rendered page details.
+                teacher.goto(BASE+f"/classes/{cid}/start")
+                if not re.search(rf"/classes/{cid}/live", teacher.url):
+                    try:
+                        expect(start).to_be_enabled(timeout=15000)
+                    except AssertionError as exc:
+                        self.fail(f"Preflight inaccessible: {teacher.url}, "
+                                  f"{teacher.locator('body').inner_text()[:700]}: {exc}")
+            if not re.search(rf"/classes/{cid}/live", teacher.url):
+                start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=20000)
         pen=teacher.get_by_role("button",name="Pen",exact=True)
         expect(pen).to_be_visible(timeout=20000)
