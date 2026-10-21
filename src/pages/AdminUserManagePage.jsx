@@ -52,6 +52,7 @@ function AdminUserManagePage() {
   }
 
   async function patchAccess(patch) {
+    if (busy) return
     if (patch.teaching_enabled === false && !window.confirm('Disable teaching privileges for ' + (user?.name || user?.username) + '?')) return
     if (patch.is_active === false && !window.confirm('Deactivate account for ' + (user?.name || user?.username) + '? This user will no longer be able to sign in.')) return
     setBusy(true)
@@ -67,6 +68,7 @@ function AdminUserManagePage() {
   }
 
   async function resetPassword() {
+    if (busy) return
     if (!window.confirm('Issue a new temporary password? Existing signed-in sessions for this account will stop working.')) return
     setBusy(true)
     setError('')
