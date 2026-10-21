@@ -793,6 +793,49 @@ class ClassroomApiTests(APITestCase):
         self.assertTrue(Resource.objects.filter(id=resource.id).exists())
         self.assertIn("Class Memory", response.data["detail"])
 
+    def test_renamed_class_resource_preserves_saved_memory_and_member_permissions(self):
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.student,
+            role=ClassMembership.Role.STUDENT,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher,
+            name="Original geometry reference", kind=Resource.Kind.LINK,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+            source_url="https://example.com/geometry",
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        snapshot = {"trace": [{"kind": "resource", "resourceId": str(resource.id),
+                              "resourceName": resource.name}]}
+        memory = ClassMemory.objects.create(
+            classroom=classroom, session=session,
+            committed_by=self.teacher, title="Original lesson",
+            snapshot=snapshot,
+        )
+        url = f"/api/resources/{resource.id}/"
+        self.client.force_login(self.student)
+        denied = self.client.patch(url, {"name": "Student overwrite"}, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_login(self.teacher)
+        renamed = self.client.patch(url, {"name": "Coordinate proof"}, format="json")
+        self.assertEqual(renamed.status_code, status.HTTP_200_OK)
+        self.assertEqual(renamed.data["name"], "Coordinate proof")
+        resource.refresh_from_db()
+        memory.refresh_from_db()
+        self.assertEqual(resource.name, "Coordinate proof")
+        self.assertEqual(resource.source_url, "https://example.com/geometry")
+        self.assertEqual(memory.snapshot, snapshot)
+
+        self.client.force_login(self.student)
+        visible = self.client.get(url)
+        self.assertEqual(visible.status_code, status.HTTP_200_OK)
+        self.assertEqual(visible.data["name"], "Coordinate proof")
+
     def test_library_rejects_legacy_ppt_upload(self):
         self.client.force_login(self.teacher)
         response = self.client.post(

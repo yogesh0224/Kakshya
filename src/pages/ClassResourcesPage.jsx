@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Eye,
   FileImage,
@@ -7,6 +7,10 @@ import {
   Lock,
   Presentation,
   Plus,
+  Pencil,
+  ChevronLeft,
+  ChevronRight,
+  X,
   Search,
   UsersRound,
 } from 'lucide-react'
@@ -14,9 +18,10 @@ import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { deleteServerResource, hydrateClassResources, updateServerResourceVisibility } from '../lib/classResourcesApi'
+import { deleteServerResource, hydrateClassResources, renameServerClassResource, updateServerResourceVisibility } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import ClassMaterialComposer from '../components/ClassMaterialComposer'
+import ResourceDocumentSurface from '../components/ResourceDocumentSurface'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 
 const filters = [
@@ -117,7 +122,7 @@ function VisibilityBadge({ item }) {
   )
 }
 
-function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = false, onVisibility, onRemove }) {
+function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = false, onVisibility, onRemove, onRename, onPreview }) {
   return (
     <div className="app-row-interactive grid gap-3 border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1.3fr)_minmax(180px,.75fr)_140px_auto] sm:items-center">
       <div className="flex min-w-0 items-center gap-3">
@@ -148,11 +153,21 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
               {resourceVisibilityOptions.map((option) =>
                 <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
+            <button type="button" disabled={busy} onClick={() => onRename(item)}
+              className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-ink">
+              <Pencil size={13.5} aria-hidden="true" /> Rename
+            </button>
             <button type="button" disabled={busy} onClick={() => onRemove(item)}
               className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-danger">
               {busy ? 'Saving…' : 'Remove'}
             </button>
           </>
+        ) : null}
+        {item.serverBacked && item.type !== 'link' ? (
+          <button type="button" onClick={() => onPreview(item)}
+            className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand">
+            <Eye size={14} aria-hidden="true" /> Preview
+          </button>
         ) : null}
         {canTeach ? (
           <Link to={'/classes/' + classId + '/start'}
@@ -175,9 +190,57 @@ function ClassResourcesPage() {
   const [composerOpen, setComposerOpen] = useState(false)
   const [busyResourceId, setBusyResourceId] = useState('')
   const busyRef = useRef(false)
+  const modalRef = useRef(null)
+  const returnFocusRef = useRef(null)
   const [notice, setNotice] = useState('')
+  const [editingResource, setEditingResource] = useState(null)
+  const [renameName, setRenameName] = useState('')
+  const [renameError, setRenameError] = useState('')
+  const [previewResource, setPreviewResource] = useState(null)
+  const [previewPage, setPreviewPage] = useState(1)
+  const [previewPageCount, setPreviewPageCount] = useState(1)
+  const handlePreviewInfo = useCallback((info) => setPreviewPageCount(info.pageCount || 1), [])
   const [, setResourceRevision] = useState(0)
   const item = resolveClassWorkspace(classId)
+
+  useEffect(() => {
+    setEditingResource(null)
+    setPreviewResource(null)
+  }, [classId])
+
+  useEffect(() => {
+    if (!editingResource && !previewResource) return undefined
+    function handleDialogKeys(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        if (previewResource) setPreviewResource(null)
+        else setEditingResource(null)
+        return
+      }
+      if (event.key !== 'Tab') return
+      const buttons = [...(modalRef.current?.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      ) || [])].filter((node) => node.getClientRects().length > 0)
+      if (!buttons.length) return
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', handleDialogKeys)
+    return () => window.removeEventListener('keydown', handleDialogKeys)
+  }, [editingResource, previewResource])
+
+  useEffect(() => {
+    if (editingResource || previewResource || !returnFocusRef.current) return undefined
+    const frame = window.requestAnimationFrame(() => returnFocusRef.current?.focus())
+    return () => window.cancelAnimationFrame(frame)
+  }, [editingResource, previewResource])
 
   useEffect(() => {
     let active = true
@@ -232,6 +295,39 @@ function ClassResourcesPage() {
       else setNotice(resource.name + ' visibility updated to ' +
         (resourceVisibilityOptions.find((opt) => opt.value === visibility)?.label || visibility) + '.')
     } finally { busyRef.current = false; setBusyResourceId('') }
+  }
+
+  function openRename(resource) {
+    returnFocusRef.current = document.activeElement
+    setRenameName(resource.name)
+    setRenameError('')
+    setEditingResource(resource)
+  }
+
+  function openPreview(resource) {
+    returnFocusRef.current = document.activeElement
+    setPreviewPage(1)
+    setPreviewPageCount(1)
+    setPreviewResource(resource)
+  }
+
+  async function submitRename(event) {
+    event.preventDefault()
+    if (!editingResource || busyRef.current) return
+    busyRef.current = true
+    setBusyResourceId(editingResource.id)
+    setRenameError('')
+    try {
+      const result = await renameServerClassResource(item.id, editingResource.id, renameName)
+      if (!result.ok) setRenameError(result.error || 'Could not rename this class material.')
+      else {
+        setNotice('Renamed class material to ' + result.resource.name + '.')
+        setEditingResource(null)
+      }
+    } finally {
+      busyRef.current = false
+      setBusyResourceId('')
+    }
   }
 
   async function removeResource(resource) {
@@ -390,7 +486,8 @@ function ClassResourcesPage() {
                   canEdit={item.serverBacked && item.operationalStatus === 'active'}
                   canTeach={!item.operationalStatus || item.operationalStatus === 'active'}
                   busy={busyResourceId === resource.id || Boolean(busyResourceId)}
-                  onVisibility={updateVisibility} onRemove={removeResource} />
+                  onVisibility={updateVisibility} onRemove={removeResource}
+                  onRename={openRename} onPreview={openPreview} />
               ))}
             </div>
           ) : (
@@ -401,6 +498,71 @@ function ClassResourcesPage() {
             </div>
           )}
         </section>
+        {editingResource ? (
+          <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 px-4">
+            <form ref={modalRef} role="dialog" aria-modal="true" aria-label="Rename class material"
+              onSubmit={submitRename}
+              className="w-full max-w-[480px] rounded-[14px] bg-white p-5 shadow-xl">
+              <h3 className="ui-panel-title text-ink">Rename class material</h3>
+              <p className="mt-2 ui-body-sm text-muted">
+                This changes the class-specific label, not the uploaded file or saved lesson.
+              </p>
+              <label htmlFor="class-material-rename" className="mt-4 block ui-label text-ink">Material name</label>
+              <input id="class-material-rename" autoFocus required maxLength={180}
+                disabled={Boolean(busyResourceId)}
+                value={renameName} onChange={(event) => setRenameName(event.target.value)}
+                className="ui-control ui-control-md focus-ring mt-1 w-full" />
+              {renameError ? <p role="alert" className="mt-2 ui-body-sm text-danger">{renameError}</p> : null}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" onClick={() => setEditingResource(null)}
+                  disabled={Boolean(busyResourceId)}
+                  className="ui-control ui-control-sm ui-button border-line">Cancel</button>
+                <button type="submit" disabled={Boolean(busyResourceId) || !renameName.trim()}
+                  className="ui-control ui-control-sm ui-button bg-brand text-white disabled:opacity-40">
+                  {busyResourceId ? 'Saving…' : 'Save name'}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : null}
+
+        {previewResource ? (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-2 sm:p-5">
+            <section ref={modalRef} role="dialog" aria-modal="true" aria-label={'Preview ' + previewResource.name}
+              className="flex max-h-[94dvh] w-full max-w-[1024px] flex-col overflow-hidden rounded-[12px] bg-white shadow-xl">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line p-3 sm:px-5">
+                <h3 className="min-w-0 truncate ui-panel-title text-ink">{previewResource.name}</h3>
+                <button type="button" autoFocus onClick={() => setPreviewResource(null)}
+                  aria-label="Close class material preview" className="focus-ring rounded-[8px] border border-line p-2">
+                  <X size={17} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto bg-subtle p-3 sm:p-5">
+                <ResourceDocumentSurface key={previewResource.id} resourceId={previewResource.id}
+                  resourceName={previewResource.name} resourceKind={previewResource.type}
+                  page={previewPage} onDocumentInfo={handlePreviewInfo} />
+              </div>
+              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line p-3">
+                <span className="ui-meta text-muted">Preview only — no lesson started</span>
+                <div className="flex items-center gap-2">
+                  <button type="button" disabled={previewPage <= 1}
+                    aria-label="Previous preview page"
+                    onClick={() => setPreviewPage((value) => Math.max(1, value - 1))}
+                    className="focus-ring rounded-[7px] border border-line p-2 disabled:opacity-40">
+                    <ChevronLeft size={17} aria-hidden="true" />
+                  </button>
+                  <span className="ui-meta tabular-nums">{previewPage} / {previewPageCount}</span>
+                  <button type="button" disabled={previewPage >= previewPageCount}
+                    aria-label="Next preview page"
+                    onClick={() => setPreviewPage((value) => Math.min(previewPageCount, value + 1))}
+                    className="focus-ring rounded-[7px] border border-line p-2 disabled:opacity-40">
+                    <ChevronRight size={17} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </section>
+          </div>
+        ) : null}
       </main>
     </WorkspaceShell>
   )

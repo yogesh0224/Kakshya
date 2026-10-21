@@ -3621,3 +3621,20 @@ test('server classroom ink waits for Django hydration before accepting strokes',
   assert.match(live, /Restoring the lesson and saved handwriting from Django/)
   assert.match(live, /setServerHydrated\(true\)/)
 })
+
+
+test('class materials provide teacher-only rename with accurate save/error and authorized previews', () => {
+  const page = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classResourcesApi.js', import.meta.url), 'utf8')
+  assert.match(api, /export async function renameServerClassResource/)
+  assert.match(api, /method: 'PATCH', csrf: true, body: \{ name: trimmed \}/)
+  assert.match(api, /upsertServerClassResource\(classId \|\| resource\.classId, resource\)/)
+  assert.match(page, /canEdit \? \(/)
+  assert.match(page, /onClick=\{\(\) => onRename\(item\)\}/)
+  assert.match(page, /role="dialog" aria-modal="true" aria-label="Rename class material"/)
+  assert.match(page, /\{renameError \? <p role="alert"/)
+  assert.match(page, /resourceId=\{previewResource\.id\}/)
+  assert.match(page, /onDocumentInfo=\{handlePreviewInfo\}/)
+  assert.match(page, /aria-label="Close class material preview"/)
+  assert.match(page, /item\.serverBacked && item\.type !== 'link'/)
+})
