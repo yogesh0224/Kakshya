@@ -208,6 +208,28 @@ export async function createClassResource(classId, resource, visibility = 'class
   }
 }
 
+export async function renameServerClassResource(classId, resourceId, name) {
+  const trimmed = typeof name === 'string' ? name.trim() : ''
+  if (!trimmed || trimmed.length > 180) {
+    return { ok: false, error: 'Use a resource name between 1 and 180 characters.' }
+  }
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/resources/' + encodeURIComponent(resourceId) + '/',
+      { method: 'PATCH', csrf: true, body: { name: trimmed } },
+    )
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not rename this class material.') }
+    }
+    const resource = normalizeServerResource(payload)
+    if (!resource) return { ok: false, error: 'The server returned an invalid class material.' }
+    upsertServerClassResource(classId || resource.classId, resource)
+    return { ok: true, resource }
+  } catch {
+    return { ok: false, error: 'Could not connect to rename this class material.' }
+  }
+}
+
 export async function updateServerResourceVisibility(classId, resourceId, visibility) {
   try {
     const { response, payload } = await requestKakshya(
