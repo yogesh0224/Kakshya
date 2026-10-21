@@ -108,9 +108,22 @@ class PdfAndWhiteboardVisitAcceptance(unittest.TestCase):
             expect(start).to_be_enabled(timeout=20000)
             start.click()
         page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=20000)
-        page.get_by_role("button",name="Present",exact=True).click()
+        # Present changes mode, but does not choose an uploaded resource.
+        # Wait for Django's class resource list and explicitly select the
+        # correct PDF in the real teaching materials rail.
+        resource_button=page.get_by_role("button",name=re.compile(r"Two-page class PDF"))
+        try:
+            expect(resource_button).to_be_visible(timeout=30000)
+        except AssertionError as exc:
+            self.fail(f"Resource did not hydrate in teaching materials: "
+                      f"url={page.url}, body={page.locator('body').inner_text()[:1800]}; {exc}")
+        resource_button.click()
         iframe=page.locator('iframe[title="Two-page class PDF page 1"]')
-        expect(iframe).to_be_visible(timeout=30000)
+        try:
+            expect(iframe).to_be_visible(timeout=30000)
+        except AssertionError as exc:
+            self.fail(f"Selected real PDF, but iframe did not render: "
+                      f"url={page.url}, body={page.locator('body').inner_text()[:1800]}; {exc}")
         next_page=page.get_by_role("button",name="Next page")
         expect(next_page).to_be_enabled(timeout=20000)
 
