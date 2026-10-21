@@ -81,12 +81,12 @@ class OfflineAndTwoTabResilience(unittest.TestCase):
         stage_second=self.require(second,"GET",api+"state/",200)
         self.assertEqual(stage_first["revision"],stage_second["revision"])
         original=stage_first["revision"]
-        win=self.require(first,"PATCH",api+"stage/",200,{
+        win=self.require(first,"PATCH",api+"state/",200,{
             "expected_revision":original,
             "current_stage":{"mode":"whiteboard","board":{"id":bid,"name":"Resilience board"}},
         })
         self.assertEqual(win["revision"],original+1)
-        lost=self.require(second,"PATCH",api+"stage/",409,{
+        lost=self.require(second,"PATCH",api+"state/",409,{
             "expected_revision":original,
             "current_stage":{"mode":"whiteboard","board":{"id":bid,"name":"Stale overwrite"}},
         })
