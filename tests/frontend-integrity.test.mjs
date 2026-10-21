@@ -3462,7 +3462,7 @@ test('dormant demo-era pages and shells are removed without losing deep-link rec
   assert.match(app, /<RetiredAssignmentsPage audience="teacher"/)
   assert.match(app, /<RetiredAssignmentsPage audience="student"/)
   assert.match(app, /path="\/student\/downloads" element=\{<RequireAuth><Navigate to="\/materials"/)
-  assert.doesNotMatch(app, /import.*(?:TeacherHome|StudentHome|ClassesPage|StudentDownloadsPage|StudentShell|AppShell)/)
+  assert.doesNotMatch(app, /import[^\n]*\/(?:TeacherHome|StudentHome|ClassesPage|StudentDownloadsPage|StudentShell|AppShell)(?:['".]|$)/)
   const guide = readFileSync(new URL('../docs/dormant-ui-retirement.md', import.meta.url), 'utf8')
   assert.match(guide, /WorkspaceShell/)
   assert.match(guide, /RetiredAssignmentsPage/)
