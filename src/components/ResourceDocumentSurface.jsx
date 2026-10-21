@@ -236,7 +236,7 @@ export function ResourceDocumentSurface({
 
   if (!state.preview) {
     return (
-      <div className="grid min-h-[320px] w-full place-items-center rounded-[10px] border border-dashed border-line bg-white px-6 text-center">
+      <div className="relative z-30 pointer-events-auto grid min-h-[320px] w-full place-items-center rounded-[10px] border border-dashed border-line bg-white px-6 text-center">
         <div>
           <FileWarning size={24} className="mx-auto text-attention-strong" />
           <p className="mt-3 text-[13px] font-semibold text-ink">Document preview unavailable</p>
