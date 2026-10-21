@@ -172,3 +172,69 @@ class OfflineAndTwoTabResilience(unittest.TestCase):
         mem=self.require(teacher,"POST",api+"end/",201,{"title":"Offline recovery verified"})
         saved=self.require(teacher,"GET",f"/api/memories/{mem['id']}/",200)
         self.assertEqual(saved["snapshot"]["annotations"][0]["strokes"],strokes)
+
+
+    def test_03_live_canvas_blocks_ink_until_existing_server_marks_are_restored(self):
+        """The real React teaching canvas must not expose a writable SVG before hydration."""
+        teacher=self.page()
+        self.login(teacher)
+        cid,sid,bid=self.new_lesson(teacher,"Delayed annotation hydration")
+        api=f"/api/teaching-sessions/{sid}/"
+        prior=[{"id":"persisted-before-page-open","tool":"pen","color":"#111827",
+                "width":3,"opacity":0.95,
+                "points":[{"x":120,"y":160},{"x":310,"y":390}]}]
+        self.require(teacher,"PUT",api+"annotations/",200,{
+            "target_kind":"whiteboard","whiteboard_id":bid,
+            "expected_revision":0,"strokes":prior,
+        })
+
+        # Delay exactly the first browser-side annotations GET. Browser routes
+        # use the real backend once released; never mock stored pen data.
+        # This executes before React loads, including when preflight redirects.
+        target=f"/api/teaching-sessions/{sid}/annotations/"
+        teacher.add_init_script(script="""
+          (() => {
+            const target = TARGET_PLACEHOLDER;
+            const nativeFetch = window.fetch.bind(window);
+            let held = false;
+            window.__inkHydrationPending = false;
+            window.__releaseInkHydration = null;
+            window.fetch = (input, options) => {
+              const url = typeof input === 'string' ? input : input?.url || '';
+              const method = String(options?.method || 'GET').toUpperCase();
+              if (!held && method === 'GET' && url.includes(target)) {
+                held = true;
+                window.__inkHydrationPending = true;
+                return new Promise((resolve, reject) => {
+                  window.__releaseInkHydration = () => {
+                    nativeFetch(input, options).then(resolve, reject);
+                  };
+                });
+              }
+              return nativeFetch(input, options);
+            };
+          })();
+        """.replace("TARGET_PLACEHOLDER",repr(target).replace("'",'"')))
+
+        teacher.goto(BASE+f"/classes/{cid}/start")
+        start=teacher.get_by_role("button",name="Start teaching")
+        if not re.search(rf"/classes/{cid}/live", teacher.url):
+            expect(start).to_be_enabled(timeout=20000)
+            start.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=20000)
+        teacher.wait_for_function("window.__inkHydrationPending === true",timeout=20000)
+        expect(teacher.get_by_text(
+            "Restoring the lesson and saved handwriting from Django."
+        )).to_be_visible(timeout=15000)
+        surface=teacher.locator('svg[aria-label="Presentation annotation layer"]')
+        expect(surface).to_have_count(0,timeout=5000)
+
+        # Release actual Django response and verify prior handwriting appears,
+        # with no pre-hydration empty write replacing it.
+        teacher.evaluate("window.__releaseInkHydration()")
+        expect(surface).to_be_visible(timeout=20000)
+        expect(surface.locator("path")).to_have_count(1,timeout=20000)
+        docs=self.require(teacher,"GET",api+"annotations/",200)
+        matches=[d for d in docs if d.get("whiteboard_id")==bid]
+        self.assertEqual(len(matches),1)
+        self.assertEqual(matches[0]["strokes"],prior)
