@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Hand,
   Laptop,
@@ -25,6 +25,7 @@ import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode
 import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { inkStrokePath } from '../lib/inkStroke'
 import { hydrateActiveLiveRoom } from '../lib/teachingApi'
+import { recordClassroomTiming } from '../lib/classroomPerformance'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 
 function ResourceFollowStage({
@@ -241,6 +242,11 @@ function StudentLiveStagePage() {
   const [roomState, setRoomState] = useState(() => getLiveRoomState(classId))
   const [serverStatus, setServerStatus] = useState({ classId: '', phase: 'checking', sessionId: '', error: '' })
   const [retryCount, setRetryCount] = useState(0)
+  const stageReadyTiming = useRef({ classId, at: performance.now(), recorded: false })
+
+  useEffect(() => {
+    stageReadyTiming.current = { classId, at: performance.now(), recorded: false }
+  }, [classId])
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -288,6 +294,17 @@ function StudentLiveStagePage() {
   const sessionVerified = !item?.serverBacked ||
     (serverStatus.classId === classId && serverStatus.phase === 'live' &&
       serverStatus.sessionId === liveSessionId)
+
+  useEffect(() => {
+    if (!sessionVerified || roomState?.status !== 'live' || !liveSessionId) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      const sample = stageReadyTiming.current
+      if (sample.classId !== classId || sample.recorded) return
+      sample.recorded = true
+      recordClassroomTiming('student-stage-ready', performance.now() - sample.at, true)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [classId, liveSessionId, sessionVerified, roomState?.status])
   const teachingMode = roomState?.teachingMode || location.state?.teachingMode || 'online'
   const classroom = isClassroomTeaching(teachingMode)
   const teachingModeMeta = getTeachingMode(teachingMode)
@@ -362,6 +379,7 @@ function StudentLiveStagePage() {
       .toUpperCase()
 
     function publishPresence() {
+      if (document.hidden || !sessionVerified || roomState?.status !== 'live') return
       updateLiveParticipantSignal(classId, session.userId, {
         name: session.name || 'Student',
         initials,
@@ -372,11 +390,13 @@ function StudentLiveStagePage() {
 
     publishPresence()
     const timer = window.setInterval(publishPresence, 3000)
+    document.addEventListener('visibilitychange', publishPresence)
 
     return () => {
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', publishPresence)
     }
-  }, [classId, liveSessionId, session?.userId, session?.name, handRaised, micOn])
+  }, [classId, liveSessionId, session?.userId, session?.name, handRaised, micOn, sessionVerified, roomState?.status])
 
   useEffect(() => {
     return () => {

@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import {
   removeServerClassResource,
   replaceServerClassResources,
@@ -104,9 +105,9 @@ export function normalizeServerResource(payload) {
   }
 }
 
-export async function hydrateClassResources(classId) {
-  if (!classId) return { ok: false, error: 'Class is required.' }
-
+export function hydrateClassResources(classId) {
+  if (!classId) return Promise.resolve({ ok: false, error: 'Class is required.' })
+  return coalesceClassroomRead('class-materials-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/resources/',
@@ -130,6 +131,7 @@ export async function hydrateClassResources(classId) {
   } catch {
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
+  })
 }
 
 export async function fetchServerResource(resourceId) {

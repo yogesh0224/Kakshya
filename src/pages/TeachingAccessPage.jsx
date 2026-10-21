@@ -75,6 +75,7 @@ function RequestForm({ session, onRequested }) {
 
   async function submit(event) {
     event.preventDefault()
+    if (submitting) return
     setError('')
     setSubmitting(true)
 
@@ -200,16 +201,8 @@ function RequestedState() {
           <p className="ui-label text-success-strong">Request received · In review</p>
           <h2 className="mt-1 ui-section-title text-ink">We’ll coordinate your teaching trial.</h2>
           <p className="mt-1 max-w-[620px] ui-body-sm text-muted">
-            Teaching requests are typically reviewed within 1 business day. While under review, your account remains in learning mode.
+            Your account stays in learning mode until the Kakshya team activates teaching access. You can still use your enrolled learning classes while the request is reviewed.
           </p>
-          <div className="mt-3 rounded-[10px] bg-subtle p-3 text-[12.5px] leading-relaxed text-[#42516A]">
-            <p className="font-semibold text-ink">What this means for your account:</p>
-            <ul className="mt-1 list-disc space-y-1 pl-4 text-muted">
-              <li>Your enrolled classes, notes, study materials, and lesson replays are 100% active.</li>
-              <li>Only class creation and live classroom hosting are waiting for teacher activation.</li>
-              <li>Once approved, you will receive two free trial live classes to test the whiteboard with students.</li>
-            </ul>
-          </div>
           <div className="mt-4 flex flex-wrap gap-2">
             <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
               <BookOpen size={15} strokeWidth={1.8} />
@@ -233,11 +226,7 @@ function DeclinedState() {
     <div className="mb-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3">
       <p className="text-[12px] font-semibold text-attention-strong">Previous request not approved</p>
       <p className="mt-1 text-[12px] leading-5 text-[#6B5B2A]">
-        Your previous teaching request was not approved with the details provided. Your enrolled learning classes remain completely unaffected. You can update your teaching context and subjects below and submit a new request, or contact{' '}
-        <Link to="/support" className="font-semibold underline hover:text-ink">
-          Support
-        </Link>{' '}
-        if you believe this was an error.
+        You can update your teaching details and submit a new request for review, or contact Kakshya support for help.
       </p>
     </div>
   )
@@ -289,7 +278,7 @@ function TrialState({ access, creationAvailable, liveAvailable }) {
   )
 }
 
-function ApprovedState() {
+function ApprovedState({ creationAvailable }) {
   return (
     <section className="app-panel-enter rounded-panel border border-success/25 bg-surface p-5 shadow-panel">
       <div className="flex items-start gap-3">
@@ -303,10 +292,17 @@ function ApprovedState() {
             Create classes, prepare reusable resources, and run live sessions.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Link to="/classes/new" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
-              <Plus size={15.5} strokeWidth={2} />
-              Create class
-            </Link>
+            {creationAvailable ? (
+              <Link to="/classes/new" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+                <Plus size={15.5} strokeWidth={2} />
+                Create class
+              </Link>
+            ) : (
+              <Link to="/classes?view=teaching" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
+                <BookOpen size={15.5} strokeWidth={2} />
+                View teaching classes
+              </Link>
+            )}
             <Link to="/library" className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
               <Library size={15} strokeWidth={1.8} />
               My Library
@@ -320,47 +316,55 @@ function ApprovedState() {
 
 function TeachingAccessPage() {
   const session = getAuthSession()
-  const initialAccess = useMemo(() => getTeachingAccess(session?.userId), [session?.userId])
+  const userId = session?.userId || ''
+  const isDjango = session?.authSource === 'django'
+  const initialAccess = useMemo(() => getTeachingAccess(userId), [userId])
   const [access, setAccess] = useState(initialAccess)
   const [serverStatusError, setServerStatusError] = useState('')
+  const [check, setCheck] = useState({
+    userId: '', status: isDjango ? 'checking' : 'ready',
+  })
+  const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
-    if (session?.authSource !== 'django') return undefined
-
+    if (!isDjango) return undefined
     let active = true
-    let checking = false
-    const refresh = () => {
-      if (document.hidden || checking) return
-      checking = true
-      fetchServerTeachingAccess()
-        .then((nextAccess) => {
-          if (!active) return
-          setAccess(nextAccess)
-          setServerStatusError('')
-        })
-        .catch((err) => {
-          if (active) setServerStatusError(err.message)
-        })
-        .finally(() => {
-          checking = false
-        })
+    let refreshing = false
+    setCheck({ userId, status: 'checking' })
+    setServerStatusError('')
+    async function refresh() {
+      if (document.hidden || refreshing) return
+      refreshing = true
+      try {
+        const nextAccess = await fetchServerTeachingAccess()
+        if (!active) return
+        setAccess(nextAccess)
+        setCheck({ userId, status: 'ready' })
+        setServerStatusError('')
+      } catch (error) {
+        if (!active) return
+        setCheck({ userId, status: 'error' })
+        setServerStatusError(error.message || 'Could not verify teaching eligibility.')
+      } finally { refreshing = false }
     }
 
-    refresh()
-    const timer = window.setInterval(refresh, 25000)
+    void refresh()
+    const timer = window.setInterval(refresh, 30000)
     document.addEventListener('visibilitychange', refresh)
-
     return () => {
       active = false
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [session?.authSource, session?.userId])
-  const teachingEnabled = hasTeachingAccess(session?.userId)
-  const creationAvailable = canCreateClass(session?.userId)
-  const liveAvailable = canStartTeachingSession(session?.userId)
+  }, [isDjango, userId, retryCount])
 
-  const status = access.status || 'none'
+  const verified = !isDjango ||
+    (check.userId === userId && check.status === 'ready' && !serverStatusError)
+  const teachingEnabled = verified && hasTeachingAccess(userId) &&
+    (!isDjango || Boolean(access.teachingEnabled))
+  const creationAvailable = teachingEnabled && canCreateClass(userId)
+  const liveAvailable = teachingEnabled && canStartTeachingSession(userId)
+  const status = verified ? access.status || 'none' : 'unverified'
 
   return (
     <WorkspaceShell>
@@ -368,7 +372,7 @@ function TeachingAccessPage() {
         <div className="flex flex-wrap items-center gap-2">
           <p className="ui-label text-muted">Teaching</p>
           <span className="inline-flex rounded-full border border-line bg-white px-2.5 py-1 ui-meta font-semibold text-[#42516A]">
-            {getTeachingAccessStatusLabel(access)}
+            {verified ? getTeachingAccessStatusLabel(access) : 'Checking server permissions'}
           </span>
         </div>
         <h1 className="mt-1 ui-page-title text-ink">Teach on Kakshya.</h1>
@@ -376,9 +380,17 @@ function TeachingAccessPage() {
           Apply once, try two real live classes, then continue only if Kakshya fits your teaching.
         </p>
 
-        {serverStatusError ? (
-          <div className="mt-4 rounded-[12px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">
-            {serverStatusError}
+        {!verified ? (
+          <div role={check.status === 'error' ? 'alert' : 'status'} aria-busy={check.status !== 'error'}
+            className="mt-4 rounded-[12px] border border-attention/25 bg-attention-soft px-4 py-3 text-[12px] font-medium text-attention-strong">
+            {serverStatusError || 'Checking current teaching eligibility with Django…'}
+            {check.status === 'error' ? (
+              <button type="button" onClick={() => setRetryCount((count) => count + 1)}
+                className="focus-ring ml-2 min-h-10 font-semibold underline">Retry eligibility check</button>
+            ) : null}
+            <p className="mt-1 font-normal">
+              Previously cached teaching access does not authorize creating or starting classes.
+            </p>
           </div>
         ) : null}
 
@@ -386,7 +398,10 @@ function TeachingAccessPage() {
           <div className="mt-5">
             {status === 'declined' ? <DeclinedState /> : null}
             <div className="app-stagger grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,.65fr)] lg:items-start">
-              <RequestForm session={session} onRequested={setAccess} />
+              <RequestForm session={session} onRequested={(next) => {
+                setAccess(next)
+                if (isDjango) setCheck({ userId, status: 'ready' })
+              }} />
               <ProcessTimeline />
             </div>
           </div>
@@ -404,7 +419,7 @@ function TeachingAccessPage() {
           </div>
         ) : null}
 
-        {status === 'approved' && teachingEnabled ? <div className="mt-5"><ApprovedState /></div> : null}
+        {status === 'approved' && teachingEnabled ? <div className="mt-5"><ApprovedState creationAvailable={creationAvailable} /></div> : null}
 
         {status === 'suspended' || (status === 'approved' && !teachingEnabled) ? (
           <section className="app-panel-enter mt-5 rounded-panel border border-attention/25 bg-surface p-5 shadow-panel">
@@ -415,17 +430,12 @@ function TeachingAccessPage() {
               <div>
                 <h2 className="ui-panel-title text-ink">Teaching is paused</h2>
                 <p className="mt-1 ui-body-sm text-muted">
-                  Teaching privileges are currently paused for this account. Your learning access, joined classes, study materials, and notes remain completely safe and accessible.
+                  Teaching privileges are paused. Your learning classes and materials remain available; contact support for reactivation guidance.
                 </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong">
-                    <BookOpen size={15} strokeWidth={1.8} />
-                    Back to classes
-                  </Link>
-                  <Link to="/support" className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
-                    Contact support
-                  </Link>
-                </div>
+                <Link to="/classes" className="ui-control ui-control-md ui-button focus-ring mt-4 bg-white text-[#42516A] hover:bg-subtle">
+                  <BookOpen size={15} strokeWidth={1.8} />
+                  Back to classes
+                </Link>
               </div>
             </div>
           </section>
