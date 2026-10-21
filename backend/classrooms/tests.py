@@ -629,6 +629,23 @@ class ClassroomApiTests(APITestCase):
             f"/api/resources/{resource.id}/file/",
         )
 
+        # Firefox must be allowed to embed a teacher/student-authorized
+        # PDF under the same Vite origin. Django defaults to DENY otherwise.
+        inline = self.client.get(response.data["file_url"])
+        self.assertEqual(inline.status_code, status.HTTP_200_OK)
+        self.assertEqual(inline["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(inline["Content-Type"], "application/pdf")
+        self.assertTrue(inline["Content-Disposition"].startswith("inline"))
+        self.assertEqual(inline["Cache-Control"], "private, no-store")
+        close_file_response(inline)
+
+        # Explicit downloads must not become embeddable documents.
+        download = self.client.get(response.data["file_url"] + "?download=1")
+        self.assertEqual(download.status_code, status.HTTP_200_OK)
+        self.assertEqual(download["X-Frame-Options"], "DENY")
+        self.assertTrue(download["Content-Disposition"].startswith("attachment"))
+        close_file_response(download)
+
     def test_pptx_preview_reports_real_slide_count_and_content(self):
         classroom = self.create_classroom()
         ClassMembership.objects.create(
@@ -702,6 +719,10 @@ class ClassroomApiTests(APITestCase):
         self.client.force_login(self.student)
         response = self.client.get(f"/api/resources/{resource.id}/preview/")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        # Same-origin embedding is not an authorization bypass.
+        forbidden_file = self.client.get(f"/api/resources/{resource.id}/file/")
+        self.assertEqual(forbidden_file.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(forbidden_file["X-Frame-Options"], "DENY")
 
     def test_present_only_preview_is_available_only_while_presented_live(self):
         classroom = self.create_classroom()

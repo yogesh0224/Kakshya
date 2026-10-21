@@ -50,12 +50,12 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - name: Install frontend and backend plus Chromium
+      - name: Install frontend and backend plus Chromium and Firefox
         run: |
           npm ci --no-audit --no-fund
           pip install -r backend/requirements.txt
           pip install "playwright==1.56.0"
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium firefox
       - name: Verify Django announcement, notification and staff authorization contracts
         run: python backend/manage.py test classrooms.test_announcements classrooms.test_notifications operations.tests authenticate.tests teaching.test_memory_bookmarks --noinput
       - name: Initialize Django with isolated role fixtures
@@ -76,7 +76,7 @@ jobs:
           cat /tmp/kakshya-django.log
           cat /tmp/kakshya-vite.log
           exit 1
-      - name: Run all actual Chromium browser test cases and fail on zero tests
+      - name: Run all actual Chromium and Firefox browser test cases and fail on zero tests
         run: |
           python tests/run_browser_suite.py
       - name: Upload browser screenshots and logs

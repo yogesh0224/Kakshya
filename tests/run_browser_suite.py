@@ -9,10 +9,10 @@ import unittest
 
 suite = unittest.defaultTestLoader.discover("tests", pattern="browser_*.py")
 count = suite.countTestCases()
-if count < 24:
-    print(f"Browser suite discovery returned only {count} tests (expected >=24).", file=sys.stderr)
+if count < 25:
+    print(f"Browser suite discovery returned only {count} tests (expected >=25).", file=sys.stderr)
     sys.exit(2)
 
-print(f"Running {count} real Chromium unittest cases.", flush=True)
+print(f"Running {count} real Chromium and Firefox unittest cases.", flush=True)
 result = unittest.TextTestRunner(verbosity=2).run(suite)
 sys.exit(0 if result.wasSuccessful() else 1)
