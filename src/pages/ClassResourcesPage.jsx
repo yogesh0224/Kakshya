@@ -193,6 +193,7 @@ function ClassResourcesPage() {
   const [notice, setNotice] = useState('')
   const [editingResource, setEditingResource] = useState(null)
   const [renameName, setRenameName] = useState('')
+  const [renameError, setRenameError] = useState('')
   const [previewResource, setPreviewResource] = useState(null)
   const [previewPage, setPreviewPage] = useState(1)
   const [previewPageCount, setPreviewPageCount] = useState(1)
@@ -273,8 +274,8 @@ function ClassResourcesPage() {
 
   function openRename(resource) {
     setRenameName(resource.name)
+    setRenameError('')
     setEditingResource(resource)
-    setResourceError('')
   }
 
   function openPreview(resource) {
@@ -288,10 +289,10 @@ function ClassResourcesPage() {
     if (!editingResource || busyRef.current) return
     busyRef.current = true
     setBusyResourceId(editingResource.id)
-    setResourceError('')
+    setRenameError('')
     try {
       const result = await renameServerClassResource(item.id, editingResource.id, renameName)
-      if (!result.ok) setResourceError(result.error || 'Could not rename this class material.')
+      if (!result.ok) setRenameError(result.error || 'Could not rename this class material.')
       else {
         setNotice('Renamed class material to ' + result.resource.name + '.')
         setEditingResource(null)
@@ -481,8 +482,10 @@ function ClassResourcesPage() {
               </p>
               <label htmlFor="class-material-rename" className="mt-4 block ui-label text-ink">Material name</label>
               <input id="class-material-rename" autoFocus required maxLength={180}
+                disabled={Boolean(busyResourceId)}
                 value={renameName} onChange={(event) => setRenameName(event.target.value)}
                 className="ui-control ui-control-md focus-ring mt-1 w-full" />
+              {renameError ? <p role="alert" className="mt-2 ui-body-sm text-danger">{renameError}</p> : null}
               <div className="mt-4 flex justify-end gap-2">
                 <button type="button" onClick={() => setEditingResource(null)}
                   disabled={Boolean(busyResourceId)}
