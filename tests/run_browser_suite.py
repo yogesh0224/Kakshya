@@ -9,8 +9,8 @@ import unittest
 
 suite = unittest.defaultTestLoader.discover("tests", pattern="browser_*.py")
 count = suite.countTestCases()
-if count < 26:
-    print(f"Browser suite discovery returned only {count} tests (expected >=26).", file=sys.stderr)
+if count < 27:
+    print(f"Browser suite discovery returned only {count} tests (expected >=27).", file=sys.stderr)
     sys.exit(2)
 
 print(f"Running {count} real Chromium and Firefox unittest cases.", flush=True)
