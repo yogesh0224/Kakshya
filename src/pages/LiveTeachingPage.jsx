@@ -3286,8 +3286,11 @@ function LiveTeachingPage() {
     changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
     undoCurrentAnnotation, redoCurrentAnnotation])
 
+  // A server-backed desk is not ready for ink until Django annotations
+  // and any browser recovery checkpoint have been reconciled. Showing the
+  // SVG early lets a gesture be overwritten by hydration a moment later.
   const stageAnnotationLayer =
-    mode !== 'screen' ? (
+    mode !== 'screen' && (!serverBacked || serverHydrated) ? (
       <AnnotationLayer
         tool={activeTool}
         color={activeTool === 'highlight' ? highlightColor : penColor}
@@ -3503,6 +3506,12 @@ function LiveTeachingPage() {
                 </>
               )}
             </div>
+          ) : null}
+
+          {serverBacked && !serverHydrated && memorySaveState !== 'error' ? (
+            <p role="status" className="mx-3 mt-3 rounded-[8px] border border-line bg-white px-3 py-2 text-[12px] font-medium text-[#475467]">
+              Restoring the lesson and saved handwriting from Django. Drawing will be available after loading.
+            </p>
           ) : null}
 
           {connectionState !== 'stable' ? (
