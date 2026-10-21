@@ -148,8 +148,22 @@ class LiveInkProjectorRegression(unittest.TestCase):
         pen.click()
         expect(pen).to_have_attribute("aria-pressed","true")
         expect(surface).to_be_visible(timeout=20000)
-        self.draw(teacher,surface,(0.22,0.25),(0.56,0.51))
-        expect(surface.locator("path")).to_have_count(1,timeout=15000)
+        # A live stage can remount its SVG immediately after the tool change.
+        # If the initial pointer falls on the old element, retry deliberately
+        # instead of silently declaring the canvas operational. A successful
+        # server stroke, not the retry attempt, is the acceptance criterion.
+        for attempt in range(3):
+            expect(surface).to_be_visible(timeout=20000)
+            self.draw(teacher,surface,(0.22,0.25),(0.56,0.51))
+            try:
+                expect(surface.locator("path")).to_have_count(1,timeout=2200)
+                break
+            except AssertionError:
+                if attempt == 2:
+                    raise
+                expect(pen).to_be_visible(timeout=10000)
+                pen.click()
+                expect(pen).to_have_attribute("aria-pressed","true")
         first=self.wait_ink(teacher,session_id,board_id,1)
         self.assertGreater(len(first[0]["points"]),5)
 

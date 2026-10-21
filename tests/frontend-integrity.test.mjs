@@ -3583,3 +3583,16 @@ test('teacher and student Class Memory moment navigation supports keyboard histo
   assert.match(page, /aria-pressed=\{viewMode === 'showcase'\}/)
   assert.match(page, /aria-pressed=\{viewMode === 'timeline'\}/)
 })
+
+
+test('teacher-authored moment notes are separate from immutable Class Memory and private', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/memoryBookmarksApi.js', import.meta.url), 'utf8')
+  assert.match(page, /Teacher moment bookmarks/)
+  assert.match(page, /teacherView && memory\?\.serverBacked && trace\.length/)
+  assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
+  assert.match(page, /setActiveMoment\(bookmark\.moment_index\)/)
+  assert.match(page, /Remove bookmark/)
+  assert.match(api, /method: 'POST', csrf: true/)
+  assert.match(api, /method: 'DELETE', csrf: true/)
+})

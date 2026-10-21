@@ -4,6 +4,8 @@ from .views import (
     ActiveTeachingSessionView,
     AnnotationDocumentView,
     ClassMemoryDetailView,
+    TeacherMemoryBookmarksView,
+    TeacherMemoryBookmarkDetailView,
     ClassMemoryListView,
     ClassMemoryReuseView,
     EndTeachingSessionView,
@@ -70,5 +72,15 @@ urlpatterns = [
         "memories/<uuid:memory_id>/",
         ClassMemoryDetailView.as_view(),
         name="class-memory-detail",
+    ),
+    path(
+        "memories/<uuid:memory_id>/bookmarks/",
+        TeacherMemoryBookmarksView.as_view(),
+        name="teacher-memory-bookmarks",
+    ),
+    path(
+        "memories/<uuid:memory_id>/bookmarks/<uuid:bookmark_id>/",
+        TeacherMemoryBookmarkDetailView.as_view(),
+        name="teacher-memory-bookmark-detail",
     ),
 ]

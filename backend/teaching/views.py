@@ -12,6 +12,7 @@ from .access import student_annotations, student_memory_snapshot, student_moment
 from .models import (
     AnnotationDocument,
     ClassMemory,
+    ClassMemoryBookmark,
     TeachingMoment,
     TeachingSession,
     WhiteboardSheet,
@@ -579,3 +580,71 @@ class ClassMemoryDetailView(APIView):
         if payload is None:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(payload)
+
+
+def bookmark_memory_or_forbidden(request, memory_id):
+    memory = get_object_or_404(
+        ClassMemory.objects.select_related("classroom"), id=memory_id,
+    )
+    if not active_teacher_membership(request.user, memory.classroom):
+        return memory, Response(status=status.HTTP_403_FORBIDDEN)
+    return memory, None
+
+
+def serialize_bookmark(bookmark):
+    return {
+        "id": str(bookmark.id),
+        "moment_index": bookmark.moment_index,
+        "label": bookmark.label,
+        "created_at": bookmark.created_at.isoformat(),
+    }
+
+
+class TeacherMemoryBookmarksView(APIView):
+    """Teacher private metadata only, never part of an immutable memory snapshot."""
+
+    def get(self, request, memory_id):
+        memory, denied = bookmark_memory_or_forbidden(request, memory_id)
+        if denied:
+            return denied
+        return Response([
+            serialize_bookmark(item) for item in memory.teacher_bookmarks.all()
+        ])
+
+    def post(self, request, memory_id):
+        memory, denied = bookmark_memory_or_forbidden(request, memory_id)
+        if denied:
+            return denied
+        position = request.data.get("moment_index")
+        trace = (memory.snapshot or {}).get("trace") or []
+        if type(position) is not int or not 0 <= position < len(trace):
+            return Response(
+                {"detail": "Select an existing teaching moment."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        label = request.data.get("label")
+        if not isinstance(label, str) or not label.strip() or len(label.strip()) > 120:
+            return Response(
+                {"detail": "Use a topic label between 1 and 120 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        bookmark, created = ClassMemoryBookmark.objects.update_or_create(
+            memory=memory, moment_index=position,
+            defaults={"created_by": request.user, "label": label.strip()},
+        )
+        return Response(
+            serialize_bookmark(bookmark),
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class TeacherMemoryBookmarkDetailView(APIView):
+    def delete(self, request, memory_id, bookmark_id):
+        memory, denied = bookmark_memory_or_forbidden(request, memory_id)
+        if denied:
+            return denied
+        bookmark = get_object_or_404(
+            ClassMemoryBookmark, id=bookmark_id, memory=memory,
+        )
+        bookmark.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
