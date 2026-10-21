@@ -45,8 +45,17 @@ class KakshyaBrowserSmoke(unittest.TestCase):
         for width in (390, 768, 1440):
             with self.subTest(width=width):
                 page = self.new_page(width)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(BASE, wait_until="domcontentloaded")
-                expect(page.locator("h1").first).to_be_visible(timeout=20000)
+                try:
+                    expect(page.locator("h1").first).to_be_visible(timeout=20000)
+                except AssertionError:
+                    page.screenshot(path=str(ARTIFACTS / f"failure-landing-{width}.png"), full_page=True)
+                    print("PUBLIC LANDING FAILURE:", width, "URL:", page.url,
+                          "BODY:", page.locator("body").inner_text()[:1600],
+                          "PAGE ERRORS:", errors, flush=True)
+                    raise
                 self.assertEqual(page.locator("h1").count(), 1)
                 self.assertEqual(page.locator('img:not([alt])').count(), 0)
                 page.screenshot(path=str(ARTIFACTS / f"landing-{width}.png"), full_page=True, animations="disabled")
