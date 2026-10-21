@@ -73,6 +73,36 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
             "visibility":"teacher-private",
         })
         rid=resource["id"]
+
+        # Join the same class as a real learner. Membership alone must not
+        # authorize the preview of an explicitly teacher-private upload.
+        learner_context=self.browser.new_context(viewport={"width":390,"height":844})
+        self.addCleanup(learner_context.close)
+        learner=learner_context.new_page()
+        learner.goto(BASE + "/auth/login")
+        learner.locator('input[autocomplete="username"]').fill("ci-learner@example.test")
+        learner.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+        learner.locator('button[type="submit"]').click()
+        learner.wait_for_url(re.compile(r"/app(?:$|[?#])"),timeout=20000)
+        joined=learner.evaluate("""async cid => {
+          const csrf=(await (await fetch('/api/auth/csrf/',{
+            credentials:'include'})).json()).csrfToken;
+          const res=await fetch('/api/classes/'+cid+'/join-requests/',{
+            method:'POST',credentials:'include',
+            headers:{'Content-Type':'application/json','X-CSRFToken':csrf},
+            body:JSON.stringify({method:'Class code'}),
+          });
+          return {status:res.status,data:await res.json()};
+        }""",cid)
+        self.assertEqual(joined["status"],201,joined)
+        require("POST",f"/api/classes/{cid}/join-requests/{joined['data']['id']}/approve/",200,{})
+        private_preview=learner.request.get(BASE+f"/api/resources/{rid}/preview/")
+        self.assertIn(private_preview.status,(403,404),
+            "Enrolled learners must not preview teacher-private resources")
+        private_details=learner.request.get(BASE+f"/api/resources/{rid}/")
+        self.assertIn(private_details.status,(403,404),
+            "Enrolled learners must not fetch teacher-private resource metadata")
+
         page.goto(BASE+f"/classes/{cid}/resources")
         row=page.locator("div.app-row-interactive").filter(has_text="Geometry classroom sketch")
         expect(row).to_be_visible(timeout=20000)
