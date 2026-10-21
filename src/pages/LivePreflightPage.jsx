@@ -4,6 +4,8 @@ import {
   BookOpenText,
   Check,
   Copy,
+  ArrowUp,
+  ArrowDown,
   FileText,
   Layers,
   NotebookTabs,
@@ -28,7 +30,7 @@ import { subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { isResourceEligibleForClassMemory } from '../lib/classMemoryContext'
 import { getTeachingMode, isTeachingModeAvailable } from '../lib/teachingSessionMode'
 import { startServerTeachingSession } from '../lib/teachingApi'
-import { resolveLessonReuseSelection } from '../lib/lessonReuse'
+import { resolveLessonReuseSelection, moveSelectedLessonResource } from '../lib/lessonReuse'
 
 function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = false }) {
   return (
@@ -404,6 +406,9 @@ function LivePreflightPage() {
   const [startError, setStartError] = useState('')
   const [codeCopied, setCodeCopied] = useState(false)
 
+  const selectedInOrder = selectedResources
+    .map((id) => resources.find((resource) => resource.id === id))
+    .filter(Boolean)
   const selectedMemoryExcludedCount = resources.filter(
     (resource) => selectedResources.includes(resource.id) && !resource.memoryEligible,
   ).length
@@ -440,6 +445,10 @@ function LivePreflightPage() {
         ? current.filter((id) => id !== resourceId)
         : [...current, resourceId],
     )
+  }
+
+  function moveResource(resourceId, direction) {
+    setSelectedResources((current) => moveSelectedLessonResource(current, resourceId, direction))
   }
 
   async function enterClass() {
@@ -617,9 +626,35 @@ function LivePreflightPage() {
                 <p className="mt-1 text-[12px] text-muted">Start with a blank whiteboard or add a resource.</p>
               </div>
             )}
+            {resourcesVerified && selectedInOrder.length > 1 ? (
+              <div className="border-t border-line px-5 py-4">
+                <h3 className="text-[13px] font-semibold text-ink">Teaching material order</h3>
+                <p className="mt-1 text-[12px] text-muted">
+                  Resources open in this order in your new lesson. Reorder them without changing the previous Class Memory.
+                </p>
+                <ol aria-label="Selected material teaching order" className="mt-3 space-y-2">
+                  {selectedInOrder.map((resource, index) => (
+                    <li key={resource.id} className="flex min-w-0 items-center gap-2 rounded-[8px] border border-line bg-white px-3 py-2">
+                      <span className="w-6 shrink-0 text-center text-[12px] font-semibold text-brand">{index + 1}</span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{resource.name}</span>
+                      <button type="button" onClick={() => moveResource(resource.id, 'up')}
+                        disabled={index === 0} aria-label={'Move ' + resource.name + ' earlier'}
+                        className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-35">
+                        <ArrowUp size={15} aria-hidden="true" />
+                      </button>
+                      <button type="button" onClick={() => moveResource(resource.id, 'down')}
+                        disabled={index === selectedInOrder.length - 1} aria-label={'Move ' + resource.name + ' later'}
+                        className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-35">
+                        <ArrowDown size={15} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : null}
             <div className="border-t border-line bg-[#FAFBFD] px-5 py-3 text-[12px] text-[#526077]">
               {selectedResources.length
-                ? 'Selected materials open in the teaching desk. You can change them before starting.'
+                ? 'Selected materials open in the teaching desk in the order above. You can change them before starting.'
                 : 'No materials selected — start directly on a whiteboard.'}
             </div>
           </section>
