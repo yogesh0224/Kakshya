@@ -166,9 +166,26 @@ class OfflineAndTwoTabResilience(unittest.TestCase):
             teacher.wait_for_timeout(300)
         self.assertEqual(len(strokes),1)
         self.assertGreater(len(strokes[0]["points"]),4)
+        # Annotations reaching Django is not the same as the entire stage
+        # being acknowledged. Only assert the post-refresh saved contract
+        # after the UI truthfully reports that *both* saves completed.
+        expect(teacher.locator('[aria-label="Current lesson changes saved."]').first).to_be_visible(
+            timeout=22000)
         teacher.reload()
-        expect(teacher.locator('svg[aria-label="Presentation annotation layer"] path')).to_have_count(
-            1,timeout=22000)
+        try:
+            expect(teacher.locator('svg[aria-label="Presentation annotation layer"] path')).to_have_count(
+                1,timeout=22000)
+        except AssertionError as exc:
+            # Preserve backend/UI evidence for genuine restored-stage failures.
+            # Never silently retry drawing or pass with an empty canvas.
+            state=self.api(teacher,"GET",api+"state/")
+            documents=self.api(teacher,"GET",api+"annotations/")
+            alerts=teacher.get_by_role("alert").all_inner_texts()
+            statuses=teacher.get_by_role("status").all_inner_texts()
+            self.fail(
+                f"UI reported Saved but reload lost displayed ink; "
+                f"state={state}, annotations={documents}, "
+                f"alerts={alerts}, statuses={statuses}, url={teacher.url}; {exc}")
         mem=self.require(teacher,"POST",api+"end/",201,{"title":"Offline recovery verified"})
         saved=self.require(teacher,"GET",f"/api/memories/{mem['id']}/",200)
         self.assertEqual(saved["snapshot"]["annotations"][0]["strokes"],strokes)
