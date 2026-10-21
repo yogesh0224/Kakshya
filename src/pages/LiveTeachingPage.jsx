@@ -226,6 +226,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
   onWhiteboard,
   onShowShortcuts,
   stageMode,
+  navigationDisabled = false,
 }) {
   return (
     <div className="hidden shrink-0 items-center gap-1 rounded-[9px] border border-[#E4E9F1] bg-[#F6F8FC] p-1 lg:flex" aria-label="Teaching workspace">
@@ -241,6 +242,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
       <button
         type="button"
         onClick={onPresent}
+        disabled={navigationDisabled}
         aria-pressed={stageMode === 'resource'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
           (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
@@ -250,6 +252,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
       <button
         type="button"
         onClick={onWhiteboard}
+        disabled={navigationDisabled}
         aria-pressed={stageMode === 'whiteboard'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
           (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
@@ -319,6 +322,7 @@ function LiveTopBar({
   onWhiteboard,
   onShowShortcuts,
   stageMode,
+  navigationDisabled = false,
 }) {
   const classroom = isClassroomTeaching(teachingMode)
   const modeMeta = getTeachingMode(teachingMode)
@@ -358,6 +362,7 @@ function LiveTopBar({
               onWhiteboard={onWhiteboard}
               onShowShortcuts={onShowShortcuts}
               stageMode={stageMode}
+              navigationDisabled={navigationDisabled}
             />
             <button type="button" ref={focusButtonRef} onClick={onFocus}
               aria-label="Enter presentation focus"
@@ -412,6 +417,7 @@ function DeskRail({
   onAddWhiteboard,
   onAddResource,
   mode,
+  navigationDisabled = false,
 }) {
   return (
     <aside className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
@@ -427,6 +433,7 @@ function DeskRail({
               key={resource.id}
               type="button"
               onClick={() => onSelect(resource.id)}
+              disabled={navigationDisabled}
               title={resource.name}
               className={
                 'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
@@ -468,6 +475,7 @@ function DeskRail({
             <button
               type="button"
               onClick={onAddWhiteboard}
+              disabled={navigationDisabled}
               className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
             >
               + New sheet
@@ -482,6 +490,7 @@ function DeskRail({
                   key={board.id}
                   type="button"
                   onClick={() => onWhiteboard(board.id)}
+                  disabled={navigationDisabled}
                   className={
                     'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
                     (active
@@ -508,6 +517,7 @@ function DeskRail({
       <button
         type="button"
         onClick={onAddResource}
+        disabled={navigationDisabled}
         className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-[#BFCDE5] text-[12px] font-semibold text-brand hover:bg-brand-soft"
       >
         + Add resource
@@ -2320,6 +2330,7 @@ function LiveTeachingPage() {
     }
   }, [item.id, liveSessionId, serverBacked])
 
+  const stageNavigationReady = !serverBacked || serverHydrated
   const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
   const page = activeResource ? positions[activeResource.id] || 1 : 1
 
@@ -2741,6 +2752,9 @@ function LiveTeachingPage() {
   }
 
   function selectResource(resourceId) {
+    // Server restoration is authoritative. Do not allow early navigation
+    // to be silently overwritten by the asynchronous hydrate response.
+    if (serverBacked && !serverHydrated) return
     setImageReading(false)
     setActiveId(resourceId)
     setMode('resource')
@@ -2748,6 +2762,7 @@ function LiveTeachingPage() {
   }
 
   function openWhiteboard(boardId = activeBoardId) {
+    if (serverBacked && !serverHydrated) return
     setImageReading(false)
     setActiveBoardId(boardId)
     setMode('whiteboard')
@@ -2790,6 +2805,7 @@ function LiveTeachingPage() {
   }
 
   async function addWhiteboard() {
+    if (serverBacked && !serverHydrated) return
     const number = boards.length + 1
     const name = 'Whiteboard ' + number
 
@@ -2824,6 +2840,7 @@ function LiveTeachingPage() {
   }
 
   function changeBoard(delta) {
+    if (serverBacked && !serverHydrated) return
     const index = Math.max(boards.findIndex((board) => board.id === activeBoardId), 0)
     const nextIndex = Math.min(Math.max(index + delta, 0), boards.length - 1)
     const nextBoard = boards[nextIndex]
@@ -2831,7 +2848,7 @@ function LiveTeachingPage() {
   }
 
   function changePage(delta) {
-    if (!activeResource) return
+    if ((serverBacked && !serverHydrated) || !activeResource) return
     setPositions((current) => {
       const next = Math.min(Math.max((current[activeResource.id] || 1) + delta, 1), activeResource.total)
       return { ...current, [activeResource.id]: next }
@@ -3319,7 +3336,7 @@ function LiveTeachingPage() {
                   aria-label="Choose teaching material"
                   value={mode === 'resource' ? activeId : ''}
                   onChange={(event) => selectResource(event.target.value)}
-                  disabled={!resources.length}
+                  disabled={!stageNavigationReady || !resources.length}
                   className="focus-ring h-9 w-[132px] max-w-[38vw] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[200px]"
                 >
                   <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
@@ -3328,7 +3345,7 @@ function LiveTeachingPage() {
                   ))}
                 </select>
               </label>
-              <button type="button" onClick={showWhiteboard} aria-pressed={mode === 'whiteboard'}
+              <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
                 className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
                   (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
                 <Pencil size={14} aria-hidden="true" />
@@ -3368,6 +3385,7 @@ function LiveTeachingPage() {
           onWhiteboard={showWhiteboard}
           onShowShortcuts={showShortcutHelp}
           stageMode={mode}
+          navigationDisabled={!stageNavigationReady}
         />}
 
         {serverBacked && serverHydrated && memorySaveState === 'error' &&
@@ -3404,6 +3422,7 @@ function LiveTeachingPage() {
           onAddWhiteboard={addWhiteboard}
           onAddResource={() => setResourceModalOpen(true)}
           mode={mode}
+          navigationDisabled={!stageNavigationReady}
         /> : null}
 
         <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA] ' +
@@ -3668,7 +3687,7 @@ function LiveTeachingPage() {
         communicationEnabled={!classroomTeaching}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
-        onPresent={() => setMode('resource')}
+        onPresent={() => { if (stageNavigationReady) setMode('resource') }}
         onWhiteboard={() => openWhiteboard()}
       />
       </div> : null}
