@@ -21,18 +21,25 @@ function AdminAuditPage() {
   const [query, setQuery] = useState('')
   const [payload, setPayload] = useState({ count: 0, results: [] })
   const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let active = true
+    setLoading(true)
     const timer = setTimeout(() => {
       fetchAdminAudit({ query })
         .then((next) => {
           if (!active) return
           setPayload(next)
           setError('')
+          setLoading(false)
         })
         .catch((err) => {
-          if (active) setError(err.message)
+          if (active) {
+            setError(err.message)
+            setLoading(false)
+          }
         })
     }, 180)
 
@@ -40,7 +47,7 @@ function AdminAuditPage() {
       active = false
       clearTimeout(timer)
     }
-  }, [query])
+  }, [query, refreshKey])
 
   return (
     <AdminShell
@@ -60,14 +67,21 @@ function AdminAuditPage() {
           </label>
         </div>
 
-        {error ? <div className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+        {error ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">
+          Could not verify the audit log: {error}
+          <button type="button" onClick={() => setRefreshKey((n) => n + 1)} className="focus-ring ml-2 underline">Retry audit log</button>
+        </div> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
           <p className="text-[11px] font-medium text-muted">{payload.count} audit event{payload.count === 1 ? '' : 's'}</p>
           <p className="text-[10px] text-muted">Showing newest 300</p>
         </div>
 
-        {payload.results.length ? (
+        {loading ? (
+          <p role="status" className="px-4 py-10 text-center text-[12px] text-muted">Loading audit events…</p>
+        ) : error ? (
+          <p className="px-4 py-10 text-center text-[12px] text-muted">Audit history is unavailable; a failed request does not mean there are no events.</p>
+        ) : payload.results.length ? (
           <div className="divide-y divide-line">
             {payload.results.map((event) => (
               <article key={event.id} className="flex gap-3 px-4 py-3.5">

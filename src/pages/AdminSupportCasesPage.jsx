@@ -61,6 +61,10 @@ function AdminSupportCasesPage() {
 
   async function updateCase(item, status) {
     if (busyId) return
+    if (status === 'resolved' && !(notes[item.id] || '').trim()) {
+      setError('Add a resolution note before resolving this support case.')
+      return
+    }
     if (status === 'resolved' && !window.confirm('Mark this support case resolved? The user will see the resolution note and updated case status.')) return
     setBusyId(item.id)
     setError('')
