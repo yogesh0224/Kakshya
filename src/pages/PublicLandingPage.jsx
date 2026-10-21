@@ -151,7 +151,15 @@ function usePremiumLandingMotion(heroRef) {
       )
 
       orbitPaths.forEach((path, index) => {
-        const length = path.getTotalLength?.() || 900
+        let length = 900
+        try {
+          // Responsive breakpoints hide decorative SVGs. In Chromium,
+          // measuring a non-rendered SVG path throws and must not break the page.
+          if (!path.getClientRects().length) return
+          length = path.getTotalLength?.() || 900
+        } catch {
+          return
+        }
         path.style.strokeDasharray = String(length)
         path.style.strokeDashoffset = String(length)
         animateElement(
