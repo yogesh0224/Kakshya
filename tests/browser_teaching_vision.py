@@ -129,12 +129,17 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.goto(BASE + f"/classes/{source_id}/memories")
         expect(teacher.get_by_role("heading", name="Past lessons")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible()
+        expect(teacher.get_by_text("Last taught:", exact=False).first).to_be_visible()
         teacher.screenshot(path=str(ARTIFACTS / "vision-past-lessons-1440.png"),
                            full_page=True, animations="disabled")
         teacher.reload()
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
         teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}")
         expect(teacher.get_by_text("Teach again with these materials")).to_be_visible(timeout=20000)
+        jump = teacher.get_by_role("button", name="View final taught moment")
+        expect(jump).to_be_visible()
+        jump.click()
+        expect(teacher.get_by_text("Moment 2 of 2").first).to_be_visible()
         teacher.screenshot(path=str(ARTIFACTS / "vision-memory-review-1440.png"),
                            full_page=True, animations="disabled")
         teacher.get_by_text("Teach again with these materials").click()

@@ -23,7 +23,7 @@ import {
   subscribeToClassMemories,
 } from '../lib/localSessions'
 import { hydrateClassMemories } from '../lib/teachingApi'
-import { memoryFlowPreview } from '../lib/classMemoryPresentation'
+import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
 
@@ -295,6 +295,11 @@ function ClassNotebookPage({ audience = 'student' }) {
                 <div className="mt-3">
                   <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
                 </div>
+                {teacherView && lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory)) ? (
+                  <p className="mt-3 max-w-full break-words text-[12px] font-medium text-[#526077]">
+                    Last taught: {lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory))}
+                  </p>
+                ) : null}
               </div>
 
               <Link
@@ -399,7 +404,14 @@ function ClassNotebookPage({ audience = 'student' }) {
                               </div>
 
                               {trace.length ? (
-                                <div className="ml-12 mt-3"><FlowPreview trace={trace} compact /></div>
+                                <div className="ml-12 mt-3">
+                                  <FlowPreview trace={trace} compact />
+                                  {teacherView && lastTeachingPositionLabel(trace) ? (
+                                    <p className="mt-2 break-words text-[11px] font-medium text-muted">
+                                      Last taught: {lastTeachingPositionLabel(trace)}
+                                    </p>
+                                  ) : null}
+                                </div>
                               ) : (
                                 <p className="ml-12 mt-2 ui-meta text-muted">No replayable moments · lesson record still available</p>
                               )}
