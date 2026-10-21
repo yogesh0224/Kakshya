@@ -84,6 +84,33 @@ class AuthApiTests(APITestCase):
         self.assertEqual(current.status_code, status.HTTP_200_OK)
         self.assertEqual(current.data["application"]["subjects"], "Mathematics, Physics")
 
+    def test_revoked_managed_teacher_without_application_shows_paused_not_apply_again(self):
+        teacher = User.objects.create_user(
+            username="managed-paused-teacher",
+            email="paused-teacher@example.test",
+            display_name="Managed Teacher",
+            password="Correct-Horse-71!",
+        )
+        entitlement = TeachingEntitlement.objects.create(user=teacher, enabled=True)
+        self.client.force_authenticate(teacher)
+        active = self.client.get("/api/auth/teaching-access/")
+        self.assertEqual(active.status_code, status.HTTP_200_OK)
+        self.assertEqual(active.data["status"], "approved")
+        self.assertTrue(active.data["teaching_enabled"])
+
+        entitlement.enabled = False
+        entitlement.save(update_fields=["enabled"])
+        paused = self.client.get("/api/auth/teaching-access/")
+        self.assertEqual(paused.status_code, status.HTTP_200_OK)
+        self.assertEqual(paused.data["status"], "suspended")
+        self.assertFalse(paused.data["teaching_enabled"])
+        rejected = self.client.post("/api/auth/teaching-access/", {
+            "teaching_context": "School / college", "subjects": "Chemistry"
+        }, format="json")
+        self.assertEqual(rejected.status_code, status.HTTP_409_CONFLICT)
+        self.assertIn("paused", rejected.data["detail"])
+        self.assertEqual(TeachingAccessRequest.objects.filter(user=teacher).count(), 0)
+
     def test_temporary_password_blocks_product_api_until_changed(self):
         user = User.objects.create_user(
             username="managed-student",

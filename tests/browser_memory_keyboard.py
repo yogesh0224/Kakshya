@@ -118,9 +118,23 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         })
         before = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.check_moment_keyboard(teacher, f"/classes/{class_id}/memory/{memory['id']}")
-        self.check_moment_keyboard(learner, f"/student/classes/{class_id}/memory/{memory['id']}")
+        # Student Class Memory deliberately renders a focused StudyWorkspace,
+        # not the teacher's moment-chip group. Verify its native reader keys.
+        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+        reader = learner.get_by_role("main", name="Class Memory reader")
+        expect(reader).to_be_visible(timeout=20000)
+        reader.focus()
+        reader.press("End")
+        learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
+        learner.keyboard.press("Home")
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
+        learner.keyboard.press("ArrowRight")
+        learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
+        learner.keyboard.press("ArrowLeft")
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
         after = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.assertEqual(before["snapshot"], after["snapshot"])
+
 
     def test_revisited_moments_preserve_order_and_private_class_boundary(self):
         teacher = self.new_page(1440)
@@ -177,24 +191,34 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         self.assertEqual(stored["annotations"][0]["strokes"], ink)
         self.assertEqual(self.api(outsider, "GET", key)["status"], 403)
 
-        for page, url in (
-            (teacher, f"/classes/{class_id}/memory/{memory['id']}"),
-            (learner, f"/student/classes/{class_id}/memory/{memory['id']}"),
-        ):
-            page.goto(BASE + url)
-            group = page.get_by_role("group", name="Teaching moments in chronological order")
-            expect(group).to_be_visible(timeout=20000)
-            chips = group.locator("button[data-moment-index]")
-            expect(chips).to_have_count(4)
-            self.assertIn("again", chips.nth(2).inner_text().lower())
-            self.assertIn("again", chips.nth(3).inner_text().lower())
-            chips.first.focus()
-            chips.first.press("End")
-            expect(chips.last).to_be_focused()
-            self.assertEqual(chips.last.get_attribute("aria-current"), "step")
-            page.reload()
-            expect(group).to_be_visible(timeout=20000)
-            chips = group.locator("button[data-moment-index]")
-            chips.nth(2).click()
-            self.assertEqual(chips.nth(2).get_attribute("aria-current"), "step")
+        # The teacher owns the chronology chips; students use the
+        # read-only Class Memory reader with its own keyboard navigation.
+        teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
+        group = teacher.get_by_role("group", name="Teaching moments in chronological order")
+        expect(group).to_be_visible(timeout=20000)
+        chips = group.locator("button[data-moment-index]")
+        expect(chips).to_have_count(4)
+        self.assertIn("again", chips.nth(2).inner_text().lower())
+        self.assertIn("again", chips.nth(3).inner_text().lower())
+        chips.first.focus()
+        chips.first.press("End")
+        expect(chips.last).to_be_focused()
+        self.assertEqual(chips.last.get_attribute("aria-current"), "step")
+        teacher.reload()
+        expect(group).to_be_visible(timeout=20000)
+        chips.nth(2).click()
+        self.assertEqual(chips.nth(2).get_attribute("aria-current"), "step")
+
+        learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+        reader = learner.get_by_role("main", name="Class Memory reader")
+        expect(reader).to_be_visible(timeout=20000)
+        reader.focus()
+        reader.press("End")
+        learner.wait_for_url(re.compile(r"[?]moment=3(?:$|&)"), timeout=12000)
+        learner.keyboard.press("Home")
+        learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
         self.assertEqual(self.require(teacher, "GET", key, 200)["snapshot"], stored)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -172,3 +172,7 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
             "offline": False, "latency": 0,
             "downloadThroughput": -1, "uploadThroughput": -1,
         })
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

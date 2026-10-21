@@ -45,11 +45,12 @@ def serialize_user(user):
 
 def serialize_teaching_access(user):
     request_record = TeachingAccessRequest.objects.filter(user=user).first()
-    entitlement_enabled = TeachingEntitlement.objects.filter(user=user, enabled=True).exists()
+    entitlement = TeachingEntitlement.objects.filter(user=user).first()
+    entitlement_enabled = bool(entitlement and entitlement.enabled)
 
     if entitlement_enabled:
         status_value = "approved"
-    elif request_record and request_record.status == TeachingAccessRequest.Status.APPROVED:
+    elif entitlement or (request_record and request_record.status == TeachingAccessRequest.Status.APPROVED):
         status_value = "suspended"
     elif request_record and request_record.status == TeachingAccessRequest.Status.PENDING:
         status_value = "requested"
@@ -284,11 +285,12 @@ class TeachingAccessView(APIView):
         return Response(serialize_teaching_access(request.user))
 
     def post(self, request):
-        if TeachingEntitlement.objects.filter(user=request.user, enabled=True).exists():
+        existing_entitlement = TeachingEntitlement.objects.filter(user=request.user).first()
+        if existing_entitlement and existing_entitlement.enabled:
             return Response(serialize_teaching_access(request.user))
 
         current = TeachingAccessRequest.objects.filter(user=request.user).first()
-        if current and current.status == TeachingAccessRequest.Status.APPROVED:
+        if existing_entitlement or (current and current.status == TeachingAccessRequest.Status.APPROVED):
             return Response(
                 {"detail": "Teaching access is currently paused. Contact Kakshya support to reactivate it."},
                 status=status.HTTP_409_CONFLICT,

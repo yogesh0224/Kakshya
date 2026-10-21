@@ -80,8 +80,23 @@ class LiveInkProjectorRegression(unittest.TestCase):
         self.fail(f"Expected {count} persisted whiteboard strokes, last documents: {data}")
 
     def draw(self, page, surface, a, b):
-        rect=surface.bounding_box()
-        self.assertTrue(rect and rect["width"]>100 and rect["height"]>100)
+        # React replaces the stage SVG while server hydration and pen-tool
+        # selection settle. Wait for a *real* visible drawing surface before
+        # issuing pointer events; never treat a missing canvas as success.
+        rect=None
+        for _ in range(20):
+            try:
+                rect=surface.bounding_box(timeout=900)
+            except Exception:
+                rect=None
+            if rect and rect["width"]>100 and rect["height"]>100:
+                break
+            page.wait_for_timeout(200)
+        self.assertTrue(
+            rect and rect["width"]>100 and rect["height"]>100,
+            f"Teaching annotation surface never stabilized at {page.url}: "
+            + page.locator("body").inner_text()[:600],
+        )
         x1=rect["x"]+rect["width"]*a[0]
         y1=rect["y"]+rect["height"]*a[1]
         x2=rect["x"]+rect["width"]*b[0]
@@ -119,13 +134,20 @@ class LiveInkProjectorRegression(unittest.TestCase):
             "client_key":"projector-ink-moment",
         })
 
-        teacher.goto(BASE+f"/classes/{cls['id']}/live")
+        # The live route is guarded by a locally started teaching session;
+        # arrive via the real preflight rather than bypassing its contract.
+        teacher.goto(BASE+f"/classes/{cls['id']}/start")
+        start=teacher.get_by_role("button",name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
+        start.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{cls['id']}/live"),timeout=20000)
         surface=teacher.locator('svg[aria-label="Presentation annotation layer"]')
         expect(surface).to_be_visible(timeout=20000)
         pen=teacher.get_by_role("button",name="Pen",exact=True)
         expect(pen).to_be_visible(timeout=15000)
         pen.click()
         expect(pen).to_have_attribute("aria-pressed","true")
+        expect(surface).to_be_visible(timeout=20000)
         self.draw(teacher,surface,(0.22,0.25),(0.56,0.51))
         expect(surface.locator("path")).to_have_count(1,timeout=15000)
         first=self.wait_ink(teacher,session_id,board_id,1)
