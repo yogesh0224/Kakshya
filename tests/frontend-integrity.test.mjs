@@ -3638,3 +3638,14 @@ test('class materials provide teacher-only rename with accurate save/error and a
   assert.match(page, /aria-label="Close class material preview"/)
   assert.match(page, /item\.serverBacked && item\.type !== 'link'/)
 })
+
+
+test('Django-backed teaching navigation is disabled until the authoritative lesson is restored', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const stageNavigationReady = !serverBacked \|\| serverHydrated/)
+  assert.match(live, /navigationDisabled=\{!stageNavigationReady\}/)
+  assert.match(live, /disabled=\{navigationDisabled\}/)
+  assert.match(live, /function selectResource\(resourceId\) \{\s+\/\/[^\n]*\n[^\n]*\n\s+if \(serverBacked && !serverHydrated\) return/)
+  assert.match(live, /function openWhiteboard\(boardId = activeBoardId\) \{\s+if \(serverBacked && !serverHydrated\) return/)
+  assert.match(live, /disabled=\{!stageNavigationReady \|\| !resources\.length\}/)
+})
