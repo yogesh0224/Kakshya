@@ -1,0 +1,170 @@
+"""Actual teacher mouse/pen workflow regression for in-person projector ink.
+
+Chromium draws through the real React SVG, undo/redo and focus mode; Django
+must preserve exactly the visible strokes in the finished Class Memory.
+Hardware stylus/projector testing remains manual.
+"""
+import os
+import re
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
+PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
+ARTIFACTS = Path(os.environ.get("KAKSHYA_BROWSER_ARTIFACTS", "artifacts/browser"))
+ARTIFACTS.mkdir(parents=True, exist_ok=True)
+
+
+class LiveInkProjectorRegression(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def page(self, width=1440):
+        context = self.browser.new_context(viewport={"width": width, "height": 900})
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    def login(self, page, user):
+        page.goto(BASE + "/auth/login")
+        page.locator('input[autocomplete="username"]').fill(user)
+        page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+
+    def api(self, page, method, path, payload=None):
+        return page.evaluate(
+            """async ({method,path,payload}) => {
+              const headers = {Accept:'application/json'};
+              if (method !== 'GET') {
+                const csrf = await fetch('/api/auth/csrf/', {credentials:'include'});
+                if (!csrf.ok) throw new Error('CSRF preflight failed');
+                headers['X-CSRFToken'] = (await csrf.json()).csrfToken;
+              }
+              if (payload !== null) headers['Content-Type'] = 'application/json';
+              const response = await fetch(path, {
+                method, credentials:'include', headers,
+                ...(payload === null ? {} : {body:JSON.stringify(payload)})
+              });
+              let data=null;
+              try {data=await response.json();} catch {}
+              return {status:response.status,data};
+            }""",
+            {"method":method,"path":path,"payload":payload}
+        )
+
+    def require(self, page, method, path, expected, payload=None):
+        response=self.api(page,method,path,payload)
+        self.assertEqual(response["status"], expected, f"{method} {path}: {response}")
+        return response["data"]
+
+    def wait_ink(self, page, session_id, board_id, count):
+        path=f"/api/teaching-sessions/{session_id}/annotations/"
+        for _ in range(28):
+            data=self.require(page,"GET",path,200)
+            matches=[doc for doc in data
+                     if doc.get("target_kind")=="whiteboard"
+                     and str(doc.get("whiteboard_id"))==str(board_id)]
+            strokes=matches[0]["strokes"] if matches else []
+            if len(strokes)==count:
+                return strokes
+            page.wait_for_timeout(400)
+        self.fail(f"Expected {count} persisted whiteboard strokes, last documents: {data}")
+
+    def draw(self, page, surface, a, b):
+        rect=surface.bounding_box()
+        self.assertTrue(rect and rect["width"]>100 and rect["height"]>100)
+        x1=rect["x"]+rect["width"]*a[0]
+        y1=rect["y"]+rect["height"]*a[1]
+        x2=rect["x"]+rect["width"]*b[0]
+        y2=rect["y"]+rect["height"]*b[1]
+        page.mouse.move(x1,y1)
+        page.mouse.down()
+        page.mouse.move(x2,y2,steps=14)
+        page.mouse.up()
+
+    def test_teacher_draw_undo_redo_focus_and_persist_exact_memory(self):
+        teacher=self.page()
+        student=self.page(390)
+        outsider=self.page()
+        self.login(teacher,"ci-teacher@example.test")
+        self.login(student,"ci-learner@example.test")
+        self.login(outsider,"ci-outsider@example.test")
+        cls=self.require(teacher,"POST","/api/classes/",201,{
+            "name":"Actual ink projector regression", "subject":"Geometry",
+        })
+        room=f"/api/classes/{cls['id']}/"
+        self.require(teacher,"POST",room+"memberships/",201,{
+            "email":"ci-learner@example.test","role":"student",
+        })
+        session=self.require(teacher,"POST",room+"teaching-sessions/",201,{
+            "mode":"classroom",
+        })
+        session_id=session["id"]
+        stage=f"/api/teaching-sessions/{session_id}/"
+        board=self.require(teacher,"POST",stage+"whiteboards/",201,{
+            "name":"Projector pen board","client_key":"projector-ink-board",
+        })
+        board_id=board["id"]
+        self.require(teacher,"POST",stage+"moments/",201,{
+            "kind":"whiteboard","whiteboard_id":board_id,
+            "client_key":"projector-ink-moment",
+        })
+
+        teacher.goto(BASE+f"/classes/{cls['id']}/live")
+        surface=teacher.locator('svg[aria-label="Presentation annotation layer"]')
+        expect(surface).to_be_visible(timeout=20000)
+        pen=teacher.get_by_role("button",name="Pen",exact=True)
+        expect(pen).to_be_visible(timeout=15000)
+        pen.click()
+        expect(pen).to_have_attribute("aria-pressed","true")
+        self.draw(teacher,surface,(0.22,0.25),(0.56,0.51))
+        expect(surface.locator("path")).to_have_count(1,timeout=15000)
+        first=self.wait_ink(teacher,session_id,board_id,1)
+        self.assertGreater(len(first[0]["points"]),5)
+
+        teacher.get_by_role("button",name="Undo annotation").click()
+        expect(surface.locator("path")).to_have_count(0,timeout=15000)
+        self.wait_ink(teacher,session_id,board_id,0)
+        teacher.get_by_role("button",name="Redo annotation").click()
+        expect(surface.locator("path")).to_have_count(1,timeout=15000)
+        restored=self.wait_ink(teacher,session_id,board_id,1)
+        self.assertEqual(restored,first)
+
+        teacher.get_by_role("button",name="Enter presentation focus").click()
+        exit_focus=teacher.get_by_role("button",name="Exit presentation focus")
+        expect(exit_focus).to_be_visible(timeout=15000)
+        expect(exit_focus).to_be_focused()
+        expect(surface.locator("path")).to_have_count(1)
+        self.draw(teacher,surface,(0.28,0.68),(0.66,0.74))
+        expect(surface.locator("path")).to_have_count(2,timeout=15000)
+        two=self.wait_ink(teacher,session_id,board_id,2)
+        teacher.screenshot(path=str(ARTIFACTS/"live-whiteboard-focus-ink-1440.png"),
+                          full_page=True,animations="disabled")
+        teacher.keyboard.press("Escape")
+        expect(teacher.get_by_role("button",name="Enter presentation focus")).to_be_focused()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),two)
+
+        memory=self.require(teacher,"POST",stage+"end/",201,{
+            "title":"Actual live pen whiteboard lesson",
+        })
+        saved=self.require(teacher,"GET",f"/api/memories/{memory['id']}/",200)
+        matches=[x for x in saved["snapshot"]["annotations"]
+                 if x.get("target_kind")=="whiteboard"]
+        self.assertEqual(len(matches),1)
+        self.assertEqual(matches[0]["strokes"],two)
+        self.assertEqual(self.api(outsider,"GET",
+                                 f"/api/memories/{memory['id']}/")["status"],403)
+        student.goto(BASE+f"/student/classes/{cls['id']}/memory/{memory['id']}")
+        expect(student.get_by_text("Actual live pen whiteboard lesson").first).to_be_visible(
+            timeout=20000)
+        student.screenshot(path=str(ARTIFACTS/"student-replayed-ink-390.png"),
+                           full_page=True,animations="disabled")
