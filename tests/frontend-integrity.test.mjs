@@ -3567,3 +3567,17 @@ test('a reused lesson material order is editable without mutating past memory', 
   assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
   assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
 })
+
+test('teacher and student Class Memory moment navigation supports keyboard history', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /function handleMomentKeyboard\(event\)/)
+  assert.match(page, /onKeyDown=\{handleMomentKeyboard\}/)
+  assert.match(page, /data-moment-index=\{index\}/)
+  assert.match(page, /case 'ArrowRight'/)
+  assert.match(page, /case 'ArrowLeft'/)
+  assert.match(page, /case 'Home'/)
+  assert.match(page, /case 'End'/)
+  assert.match(page, /buttons\[next\]\?\.focus\(\)/)
+  assert.match(page, /aria-pressed=\{viewMode === 'showcase'\}/)
+  assert.match(page, /aria-pressed=\{viewMode === 'timeline'\}/)
+})
