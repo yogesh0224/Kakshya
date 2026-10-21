@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
 import {
   ArrowRight,
   CheckCircle2,
@@ -65,7 +66,8 @@ function Field({
             type="button"
             onClick={() => setVisible((current) => !current)}
             aria-label={visible ? 'Hide password' : 'Show password'}
-            className="auth-icon-button focus-ring absolute right-2.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-[8px] text-muted transition-colors hover:bg-subtle hover:text-ink"
+            aria-pressed={visible}
+            className="auth-icon-button focus-ring absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-[8px] text-muted transition-colors hover:bg-subtle hover:text-ink"
           >
             {visible ? <EyeOff size={17} strokeWidth={1.8} /> : <Eye size={17} strokeWidth={1.8} />}
           </button>
@@ -170,10 +172,13 @@ export function AccountLoginPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (busy) return
+    const validationError = validateLogin({ identifier, password })
+    if (validationError) { setError(validationError); return }
     setError('')
     setBusy(true)
 
-    const result = await loginWithKakshya({ identifier, password })
+    const result = await loginWithKakshya({ identifier: identifier.trim(), password })
     setBusy(false)
     if (!result.ok) {
       setError(result.error)
@@ -251,15 +256,13 @@ export function AccountRegisterPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (busy) return
+    const validationError = validateRegistration({ name, email, password })
+    if (validationError) { setError(validationError); return }
     setError('')
 
-    if (password.length < 8) {
-      setError('Use at least 8 characters for your password.')
-      return
-    }
-
     setBusy(true)
-    const result = await registerWithKakshya({ name, email, password })
+    const result = await registerWithKakshya({ name: name.trim(), email: email.trim(), password })
     setBusy(false)
     if (!result.ok) {
       setError(result.error)
@@ -318,16 +321,12 @@ export function ManagedPasswordChangePage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (busy) return
     setError('')
 
-    if (password.length < 8) {
-      setError('Use at least 8 characters for your new password.')
-      return
-    }
-    if (password !== confirm) {
-      setError('Passwords do not match.')
-      return
-    }
+    const validationError = validatePasswordPair({ password, confirm })
+    if (validationError) { setError(validationError); return }
+    if (!currentPassword) { setError('Enter your temporary password.'); return }
     if (currentPassword === password) {
       setError('Choose a new password instead of reusing the temporary password.')
       return
@@ -406,10 +405,13 @@ export function ForgotPasswordPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (busy) return
+    const validationError = validateEmail(email)
+    if (validationError) { setError(validationError); return }
     setError('')
     setBusy(true)
 
-    const result = await requestKakshyaPasswordReset({ email })
+    const result = await requestKakshyaPasswordReset({ email: email.trim() })
     setBusy(false)
     if (!result.ok) {
       setError(result.error)
@@ -498,17 +500,11 @@ export function ResetPasswordPage() {
 
   async function submit(event) {
     event.preventDefault()
+    if (busy) return
     setError('')
 
-    if (password.length < 8) {
-      setError('Use at least 8 characters for your password.')
-      return
-    }
-
-    if (password !== confirm) {
-      setError('Passwords do not match.')
-      return
-    }
+    const validationError = validatePasswordPair({ password, confirm })
+    if (validationError) { setError(validationError); return }
 
     setBusy(true)
     const result = await confirmKakshyaPasswordReset({ uid, token, password })

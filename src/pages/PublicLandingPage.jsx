@@ -288,6 +288,18 @@ function usePremiumLandingMotion(heroRef) {
 
 function LandingHeader({ signedIn, workspaceHref }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuButtonRef = useRef(null)
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    function closeWithEscape(event) {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      menuButtonRef.current?.focus()
+    }
+    window.addEventListener('keydown', closeWithEscape)
+    return () => window.removeEventListener('keydown', closeWithEscape)
+  }, [menuOpen])
 
   return (
     <header className="landing-v6-header">
@@ -320,6 +332,8 @@ function LandingHeader({ signedIn, workspaceHref }) {
         <button
           type="button"
           className="landing-v6-menu-button focus-ring"
+          ref={menuButtonRef}
+          aria-controls="landing-mobile-navigation"
           aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((value) => !value)}
@@ -329,22 +343,23 @@ function LandingHeader({ signedIn, workspaceHref }) {
       </div>
 
       {menuOpen ? (
-        <div className="landing-v6-mobile-menu">
+        <nav id="landing-mobile-navigation" aria-label="Mobile navigation" className="landing-v6-mobile-menu">
           <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
           <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
           <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
           <div className="landing-v6-mobile-actions">
             {!signedIn ? (
-              <Link to="/auth/login" className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
+              <Link to="/auth/login" onClick={() => setMenuOpen(false)} className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
             ) : null}
             <Link
               to={signedIn ? workspaceHref : '/auth/register'}
+              onClick={() => setMenuOpen(false)}
               className="landing-v6-btn landing-v6-btn-primary focus-ring"
             >
               {signedIn ? 'Workspace' : 'Get started'}
             </Link>
           </div>
-        </div>
+        </nav>
       ) : null}
     </header>
   )
