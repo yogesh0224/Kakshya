@@ -59,7 +59,7 @@ jobs:
       - name: Initialize Django with isolated role fixtures
         run: |
           python backend/manage.py migrate --noinput
-          python backend/manage.py shell -c "from authenticate.models import User, TeachingEntitlement; teacher = User.objects.create_user(username='ci-teacher', email='ci-teacher@example.test', display_name='CI Teacher', password='Correct-Horse-71!'); TeachingEntitlement.objects.create(user=teacher, enabled=True); User.objects.create_user(username='ci-learner', email='ci-learner@example.test', display_name='CI Learner', password='Correct-Horse-71!')"
+          python backend/manage.py shell -c "from authenticate.models import User, TeachingEntitlement; teacher = User.objects.create_user(username='ci-teacher', email='ci-teacher@example.test', display_name='CI Teacher', password='Correct-Horse-71!'); TeachingEntitlement.objects.create(user=teacher, enabled=True); User.objects.create_user(username='ci-learner', email='ci-learner@example.test', display_name='CI Learner', password='Correct-Horse-71!'); User.objects.create_user(username='ci-outsider', email='ci-outsider@example.test', display_name='CI Outsider', password='Correct-Horse-71!'); User.objects.create_user(username='ci-operator', email='ci-operator@example.test', display_name='CI Operator', password='Correct-Horse-71!', is_staff=True)"
       - name: Start the actual Django and Vite servers
         run: |
           nohup python backend/manage.py runserver 127.0.0.1:8000 --noreload >/tmp/kakshya-django.log 2>&1 &
@@ -74,7 +74,7 @@ jobs:
           cat /tmp/kakshya-django.log
           cat /tmp/kakshya-vite.log
           exit 1
-      - name: Run teacher/learner Chromium smoke and screenshot matrix
+      - name: Run cross-account classroom, permissions and Chromium smoke
         run: python tests/browser_smoke.py
       - name: Upload browser screenshots and logs
         if: always()
