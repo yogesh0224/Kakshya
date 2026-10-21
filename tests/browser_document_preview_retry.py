@@ -58,17 +58,34 @@ class ResourcePreviewRetryAcceptance(unittest.TestCase):
             "name": "Document retry classroom", "subject": "Geography",
         })
         class_id = classroom["id"]
+        # A link is rendered as a separate reference card, not via the
+        # document-preview endpoint. Upload a real tiny PNG asset so this
+        # exercises the authenticated resource-preview component.
+        asset = teacher.evaluate("""async () => {
+          const token = (await (await fetch('/api/auth/csrf/', {
+            credentials: 'include'})).json()).csrfToken;
+          const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7+KkMAAAAASUVORK5CYII=';
+          const bytes = Uint8Array.from(atob(png), char => char.charCodeAt(0));
+          const form = new FormData();
+          form.append('file', new Blob([bytes], {type:'image/png'}), 'atlas-preview.png');
+          const response = await fetch('/api/library/assets/', {
+            method:'POST', credentials:'include', headers:{'X-CSRFToken':token},
+            body:form,
+          });
+          return {status:response.status, data:await response.json()};
+        }""")
+        self.assertEqual(asset["status"], 201, asset)
         item = required("POST", f"/api/classes/{class_id}/resources/", 201, {
-            "name": "Atlas teaching reference",
-            "kind": "link",
-            "source_url": "https://example.com/atlas",
+            "name": "Atlas teaching image",
+            "kind": "image",
+            "asset_id": asset["data"]["id"],
             "visibility": "class-visible",
         })
         # Use the real preflight to hydrate the newly added material and pass
         # its selected ID into the live teaching desk, rather than opening a
         # blank, unprepared live route.
         teacher.goto(BASE + f"/classes/{class_id}/start")
-        expect(teacher.get_by_text("Atlas teaching reference").first).to_be_visible(timeout=20000)
+        expect(teacher.get_by_text("Atlas teaching image").first).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
 
@@ -88,7 +105,7 @@ class ResourcePreviewRetryAcceptance(unittest.TestCase):
         expect(teacher.get_by_role("alert").filter(
             has_text="Preview temporarily unavailable")).to_be_visible()
         teacher.get_by_role("button", name="Retry document preview").click()
-        expect(teacher.get_by_text("Open reference")).to_be_visible(timeout=25000)
+        expect(teacher.get_by_role("img", name="Atlas teaching image")).to_be_visible(timeout=25000)
         self.assertGreaterEqual(len(requests), 2,
             "Manual retry must bypass the previous preview cache")
         self.assertEqual(teacher.get_by_text("Document preview unavailable").count(), 0)
