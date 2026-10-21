@@ -3457,3 +3457,11 @@ test('public/mobile keyboard navigation and auth forms preserve honest failure/r
   assert.match(api, /could not reach the authentication service/)
   assert.match(api, /csrfToken = ''/)
 })
+
+test('public landing animations never measure SVG paths hidden at mobile widths', () => {
+  const src = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /orbitPaths\.forEach\(\(path, index\) => \{/)
+  assert.match(src, /if \(!path\.getClientRects\(\)\.length\) return/)
+  assert.match(src, /length = path\.getTotalLength\?\.\(\) \|\| 900/)
+  assert.match(src, /catch \{\s*return\s*\}/)
+})
