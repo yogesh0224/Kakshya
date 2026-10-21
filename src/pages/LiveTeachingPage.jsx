@@ -3272,6 +3272,9 @@ function LiveTeachingPage() {
         helpOpen: shortcutsOpen, mode, imageReading,
       })
       if (!action) return
+      // Keyboard navigation is subject to the same hydration gate as the
+      // visible desk controls. Help and materials visibility are harmless.
+      if (!stageNavigationReady && !['open-help', 'close-help', 'materials'].includes(action)) return
       event.preventDefault()
       switch (action) {
         case 'close-help': setShortcutsOpen(false); break
@@ -3300,7 +3303,7 @@ function LiveTeachingPage() {
     return () => window.removeEventListener('keydown', handleTeachingKeydown)
   }, [classroomTeaching, presentationFocus, shortcutsOpen, endOpen, resourceModalOpen,
     mode, imageReading, showPresentation, showWhiteboard, toggleMaterials,
-    changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
+    stageNavigationReady, changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
     undoCurrentAnnotation, redoCurrentAnnotation])
 
   // A server-backed desk is not ready for ink until Django annotations
