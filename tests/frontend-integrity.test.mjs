@@ -3596,3 +3596,28 @@ test('teacher-authored moment notes are separate from immutable Class Memory and
   assert.match(api, /method: 'POST', csrf: true/)
   assert.match(api, /method: 'DELETE', csrf: true/)
 })
+
+
+test('bookmark writes do not update a different lesson after navigation', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /currentMemoryKeyRef\.current = memoryKey/)
+  assert.match(page, /const requestedKey = memoryKey/)
+  assert.equal(
+    (page.match(/if \(currentMemoryKeyRef\.current !== requestedKey\) return/g) || []).length,
+    2,
+    'save and delete must both disregard responses for a previous memory',
+  )
+  assert.match(page, /setTopicLabel\(''\)\s+setBookmarkBusy\(false\)\s+setBookmarkLoading\(false\)\s+\}, \[memoryKey\]/)
+})
+
+
+test('server classroom ink waits for Django hydration before accepting strokes', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(
+    live,
+    /mode !== 'screen' && \(!serverBacked \|\| serverHydrated\) \? \(/,
+    'the annotation layer must not accept input while persisted annotations are loading',
+  )
+  assert.match(live, /Restoring the lesson and saved handwriting from Django/)
+  assert.match(live, /setServerHydrated\(true\)/)
+})

@@ -111,3 +111,92 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         expect(saved).to_have_count(0,timeout=20000)
         self.assertEqual(self.require(teacher,"GET",
             f"/api/memories/{mid}/bookmarks/",200),[])
+
+
+    def test_02_pending_bookmark_save_does_not_cross_memory_navigation(self):
+        """A delayed write for lesson A must never alter lesson B's rendered bookmarks."""
+        teacher=self.page(1440)
+        self.sign_in(teacher,"ci-teacher@example.test")
+        cls=self.require(teacher,"POST","/api/classes/",201,{
+            "name":"Bookmark navigation race","subject":"Geography",
+        })
+        cid=cls["id"]
+        room=f"/api/classes/{cid}/"
+        resource=self.require(teacher,"POST",room+"resources/",201,{
+            "name":"Classroom map","kind":"link","source_url":"https://example.com/map",
+            "visibility":"class-visible",
+        })
+        memories=[]
+        for number in (1,2):
+            session=self.require(teacher,"POST",room+"teaching-sessions/",201,{
+                "mode":"classroom",
+            })
+            stage=f"/api/teaching-sessions/{session['id']}/"
+            self.require(teacher,"POST",stage+"moments/",201,{
+                "kind":"resource","resource_id":resource["id"],"resource_position":1,
+                "client_key":f"navigation-moment-{number}",
+            })
+            memory=self.require(teacher,"POST",stage+"end/",201,{
+                "title":f"Navigation lesson {number}",
+            })
+            memories.append(memory["id"])
+        first,second=memories
+
+        teacher.goto(BASE+f"/classes/{cid}/memory/{first}")
+        region=teacher.get_by_role("region",name="Teacher moment bookmarks")
+        expect(region).to_be_visible(timeout=20000)
+
+        # Intercept only the first lesson's POST in the real page, delaying its
+        # network response while preserving the underlying authenticated fetch.
+        teacher.evaluate("""(path) => {
+          const actualFetch=window.fetch.bind(window);
+          window.__releaseDelayedBookmark=null;
+          window.__bookmarkSaveReleased=false;
+          window.fetch=(url,options) => {
+            if(String(url).includes(path) && options?.method==='POST') {
+              return new Promise((resolve,reject) => {
+                window.__releaseDelayedBookmark=() => {
+                  actualFetch(url,options).then((response) => {
+                    window.__bookmarkSaveReleased=true;
+                    resolve(response);
+                  },reject);
+                };
+              });
+            }
+            return actualFetch(url,options);
+          };
+        }""",f"/api/memories/{first}/bookmarks/")
+
+        region.get_by_role("textbox",name="Bookmark topic").fill("Delayed first topic")
+        region.get_by_role("button",name="Save bookmark for moment 1").click()
+        teacher.wait_for_function("typeof window.__releaseDelayedBookmark === 'function'")
+
+        # Navigate via React Router without a browser reload so component
+        # state survives; a full page.goto would incorrectly hide this bug.
+        teacher.evaluate("""(url) => {
+          history.pushState({},'',url);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }""",f"/classes/{cid}/memory/{second}")
+        expect(teacher.get_by_text("Navigation lesson 2").first).to_be_visible(timeout=20000)
+        expect(region).to_be_visible(timeout=20000)
+        box=region.get_by_role("textbox",name="Bookmark topic")
+        expect(box).to_have_value("")
+        box.fill("Second lesson topic")
+        region.get_by_role("button",name="Save bookmark for moment 1").click()
+        expect(region.get_by_role("button",name="Second lesson topic · moment 1")
+               ).to_be_visible(timeout=20000)
+
+        # A's late success must not append its bookmark or reset B's state.
+        teacher.evaluate("window.__releaseDelayedBookmark()")
+        teacher.wait_for_function("window.__bookmarkSaveReleased === true")
+        self.assertEqual(
+            self.require(teacher,"GET",f"/api/memories/{first}/bookmarks/",200)[0]["label"],
+            "Delayed first topic",
+        )
+        expect(region.get_by_role("button",name="Delayed first topic · moment 1")
+               ).to_have_count(0,timeout=5000)
+        self.assertEqual(
+            [x["label"] for x in self.require(
+                teacher,"GET",f"/api/memories/{second}/bookmarks/",200)],
+            ["Second lesson topic"],
+        )

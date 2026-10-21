@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -81,6 +81,10 @@ function ClassMemoryPage({ audience = 'student' }) {
   const [loadError, setLoadError] = useState('')
   const [verifiedMemoryKey, setVerifiedMemoryKey] = useState('')
   const memoryKey = classId + ':' + sessionId
+  // Async bookmark writes may settle after React Router switches to another
+  // lesson without remounting this component. Never apply their stale result.
+  const currentMemoryKeyRef = useRef(memoryKey)
+  currentMemoryKeyRef.current = memoryKey
 
   useEffect(() => {
     if (!classItem?.serverBacked) return undefined
@@ -148,6 +152,14 @@ function ClassMemoryPage({ audience = 'student' }) {
   const [bookmarkBusy, setBookmarkBusy] = useState(false)
 
   useEffect(() => {
+    // The editing draft and pending indicator belong to a particular memory,
+    // not to this React component's lifetime.
+    setTopicLabel('')
+    setBookmarkBusy(false)
+    setBookmarkLoading(false)
+  }, [memoryKey])
+
+  useEffect(() => {
     if (!teacherView || !classItem?.serverBacked || verifiedMemoryKey !== memoryKey) {
       setTopicBookmarks([])
       setBookmarkError('')
@@ -168,7 +180,9 @@ function ClassMemoryPage({ audience = 'student' }) {
     if (bookmarkBusy || !topicLabel.trim() || !trace.length || !memory?.serverBacked) return
     setBookmarkBusy(true)
     setBookmarkError('')
+    const requestedKey = memoryKey
     const result = await saveTeacherMemoryBookmark(memory.id, activeMoment, topicLabel.trim())
+    if (currentMemoryKeyRef.current !== requestedKey) return
     setBookmarkBusy(false)
     if (!result.ok) {
       setBookmarkError(result.error)
@@ -185,7 +199,9 @@ function ClassMemoryPage({ audience = 'student' }) {
     if (bookmarkBusy || !memory?.serverBacked) return
     setBookmarkBusy(true)
     setBookmarkError('')
+    const requestedKey = memoryKey
     const result = await removeTeacherMemoryBookmark(memory.id, bookmark.id)
+    if (currentMemoryKeyRef.current !== requestedKey) return
     setBookmarkBusy(false)
     if (result.ok) setTopicBookmarks((current) => current.filter((item) => item.id !== bookmark.id))
     else setBookmarkError(result.error)
