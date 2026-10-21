@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 class MemoryStorage {
   constructor() {
@@ -2462,13 +2462,10 @@ test('study progress stays account-scoped, rejects invalid positions and never s
 
 test('student study experience offers a consistent last-position return path', () => {
   const view = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
-  const home = readFileSync(new URL('../src/pages/StudentHome.jsx', import.meta.url), 'utf8')
   const classPage = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : storedIndex/)
   assert.match(view, /saveStudyProgress\(classId, memory\.id, Number\(studyTarget\.slice\(7\)\), navigation\.moments\.length\)/)
-  assert.match(home, /Pick up where you left off/)
-  assert.match(home, /resumeMemoryPath\(continueLesson\.classItem\.id/)
   assert.match(classPage, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
   assert.match(notebook, /Continue where you left off/)
   assert.match(notebook, /resumeMemoryPath\(classId, featuredMemory, savedPosition\)/)
@@ -2782,8 +2779,7 @@ test('student class deep links show real loading, denied and missing states inst
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
   const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
-  const studentShell = readFileSync(new URL('../src/components/StudentShell.jsx', import.meta.url), 'utf8')
-  const studentHome = readFileSync(new URL('../src/pages/StudentHome.jsx', import.meta.url), 'utf8')
+  const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
   const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
   const language = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
 
@@ -2798,11 +2794,10 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.match(search, /Search classes and materials/)
   assert.doesNotMatch(search, /Search classes, resources and tasks|Try a class name, resource title or assignment/)
 
-  assert.doesNotMatch(studentShell, /nav\.tasks|\/student\/assignments|\/student\/downloads/)
-  assert.match(studentShell, /nav\.materials.*to: '\/materials'/)
+  assert.doesNotMatch(workspaceShell, /label: WORKSPACE_TERMS\.tasks/)
+  assert.match(workspaceShell, /label: WORKSPACE_TERMS\.sharedMaterials.*to: '\/materials'/)
   assert.match(language, /'nav\.materials': 'Materials'/)
   assert.match(language, /'nav\.materials': 'सामग्री'/)
-  assert.doesNotMatch(studentHome, /getAssignments|dueAssignment|\/student\/assignments|Open assignment/)
 
   assert.match(retired, /Assignments are not available here/)
   assert.match(retired, /No work can be submitted from this page/)
@@ -3456,4 +3451,19 @@ test('public/mobile keyboard navigation and auth forms preserve honest failure/r
   assert.match(authPages, /<ErrorMessage>\{error\}<\/ErrorMessage>/)
   assert.match(api, /could not reach the authentication service/)
   assert.match(api, /csrfToken = ''/)
+})
+
+test('dormant demo-era pages and shells are removed without losing deep-link recovery', () => {
+  const oldFiles = ["src/components/AppShell.jsx","src/components/StudentShell.jsx","src/pages/TeacherHome.jsx","src/pages/ClassesPage.jsx","src/pages/StudentHome.jsx","src/pages/ClassAssignmentsPage.jsx","src/pages/StudentAssignmentSubmissionPage.jsx","src/pages/StudentAssignmentsPage.jsx","src/pages/StudentDownloadsPage.jsx"]
+  for (const path of oldFiles) {
+    assert.equal(existsSync(new URL('../' + path, import.meta.url)), false, path + ' must remain retired')
+  }
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  assert.match(app, /<RetiredAssignmentsPage audience="teacher"/)
+  assert.match(app, /<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/downloads" element=\{<RequireAuth><Navigate to="\/materials"/)
+  assert.doesNotMatch(app, /import.*(?:TeacherHome|StudentHome|ClassesPage|StudentDownloadsPage|StudentShell|AppShell)/)
+  const guide = readFileSync(new URL('../docs/dormant-ui-retirement.md', import.meta.url), 'utf8')
+  assert.match(guide, /WorkspaceShell/)
+  assert.match(guide, /RetiredAssignmentsPage/)
 })
