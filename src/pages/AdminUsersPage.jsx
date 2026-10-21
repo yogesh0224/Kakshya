@@ -18,6 +18,7 @@ function AdminUsersPage() {
   const [payload, setPayload] = useState({ count: 0, results: [] })
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState('')
+  const [success, setSuccess] = useState('')
 
   useEffect(() => {
     let active = true
@@ -40,6 +41,7 @@ function AdminUsersPage() {
   }, [query, statusFilter, teachingFilter])
 
   async function patchUser(user, patch) {
+    if (busyId) return
     if (patch.is_active === false && !window.confirm('Deactivate ' + (user.name || user.email) + '? They will lose access to Kakshya.')) return
     if (patch.teaching_enabled === false && !window.confirm('Disable teaching access for ' + (user.name || user.email) + '?')) return
 
@@ -47,6 +49,7 @@ function AdminUsersPage() {
     setError('')
     try {
       const updated = await updateAdminUser(user.id, patch)
+      setSuccess('Account access change saved for ' + (updated.name || updated.username || user.email) + '.')
       setPayload((current) => ({
         ...current,
         results: current.results.map((item) => (item.id === updated.id ? updated : item)),
@@ -96,7 +99,8 @@ function AdminUsersPage() {
           </select>
         </div>
 
-        {error ? <div className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+        {error ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+        {success && !error ? <p role="status" className="border-b border-success/20 bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
           <p className="text-[11px] font-medium text-muted">{payload.count} account{payload.count === 1 ? '' : 's'}</p>

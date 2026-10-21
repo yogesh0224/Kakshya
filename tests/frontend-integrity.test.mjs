@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 class MemoryStorage {
   constructor() {
@@ -2462,13 +2462,10 @@ test('study progress stays account-scoped, rejects invalid positions and never s
 
 test('student study experience offers a consistent last-position return path', () => {
   const view = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
-  const home = readFileSync(new URL('../src/pages/StudentHome.jsx', import.meta.url), 'utf8')
   const classPage = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : storedIndex/)
   assert.match(view, /saveStudyProgress\(classId, memory\.id, Number\(studyTarget\.slice\(7\)\), navigation\.moments\.length\)/)
-  assert.match(home, /Pick up where you left off/)
-  assert.match(home, /resumeMemoryPath\(continueLesson\.classItem\.id/)
   assert.match(classPage, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
   assert.match(notebook, /Continue where you left off/)
   assert.match(notebook, /resumeMemoryPath\(classId, featuredMemory, savedPosition\)/)
@@ -2782,8 +2779,7 @@ test('student class deep links show real loading, denied and missing states inst
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
   const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
-  const studentShell = readFileSync(new URL('../src/components/StudentShell.jsx', import.meta.url), 'utf8')
-  const studentHome = readFileSync(new URL('../src/pages/StudentHome.jsx', import.meta.url), 'utf8')
+  const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
   const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
   const language = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
 
@@ -2798,11 +2794,10 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.match(search, /Search classes and materials/)
   assert.doesNotMatch(search, /Search classes, resources and tasks|Try a class name, resource title or assignment/)
 
-  assert.doesNotMatch(studentShell, /nav\.tasks|\/student\/assignments|\/student\/downloads/)
-  assert.match(studentShell, /nav\.materials.*to: '\/materials'/)
+  assert.doesNotMatch(workspaceShell, /label: WORKSPACE_TERMS\.tasks/)
+  assert.match(workspaceShell, /label: WORKSPACE_TERMS\.sharedMaterials.*to: '\/materials'/)
   assert.match(language, /'nav\.materials': 'Materials'/)
   assert.match(language, /'nav\.materials': 'सामग्री'/)
-  assert.doesNotMatch(studentHome, /getAssignments|dueAssignment|\/student\/assignments|Open assignment/)
 
   assert.match(retired, /Assignments are not available here/)
   assert.match(retired, /No work can be submitted from this page/)
@@ -3458,6 +3453,21 @@ test('public/mobile keyboard navigation and auth forms preserve honest failure/r
   assert.match(api, /csrfToken = ''/)
 })
 
+test('dormant demo-era pages and shells are removed without losing deep-link recovery', () => {
+  const oldFiles = ["src/components/AppShell.jsx","src/components/StudentShell.jsx","src/pages/TeacherHome.jsx","src/pages/ClassesPage.jsx","src/pages/StudentHome.jsx","src/pages/ClassAssignmentsPage.jsx","src/pages/StudentAssignmentSubmissionPage.jsx","src/pages/StudentAssignmentsPage.jsx","src/pages/StudentDownloadsPage.jsx"]
+  for (const path of oldFiles) {
+    assert.equal(existsSync(new URL('../' + path, import.meta.url)), false, path + ' must remain retired')
+  }
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  assert.match(app, /<RetiredAssignmentsPage audience="teacher"/)
+  assert.match(app, /<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/downloads" element=\{<RequireAuth><Navigate to="\/materials"/)
+  assert.doesNotMatch(app, /import[^\n]*\/(?:TeacherHome|StudentHome|ClassesPage|StudentDownloadsPage|StudentShell|AppShell)(?:['".]|$)/)
+  const guide = readFileSync(new URL('../docs/dormant-ui-retirement.md', import.meta.url), 'utf8')
+  assert.match(guide, /WorkspaceShell/)
+  assert.match(guide, /RetiredAssignmentsPage/)
+})
+
 test('admin staff operations require confirmation before impactful subscription, roster and support changes', () => {
   const subs = readFileSync(new URL('../src/pages/AdminSubscriptionsPage.jsx', import.meta.url), 'utf8')
   const cases = readFileSync(new URL('../src/pages/AdminSupportCasesPage.jsx', import.meta.url), 'utf8')
@@ -3470,4 +3480,39 @@ test('admin staff operations require confirmation before impactful subscription,
   assert.match(requests, /This enables teacher-only class operations/)
   assert.match(users, /if \(busy\) return/)
   assert.match(cases, /role="alert"/)
+})
+
+test('public landing animations never measure SVG paths hidden at mobile widths', () => {
+  const src = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /orbitPaths\.forEach\(\(path, index\) => \{/)
+  assert.match(src, /if \(!path\.getClientRects\(\)\.length\) return/)
+  assert.match(src, /length = path\.getTotalLength\?\.\(\) \|\| 900/)
+  assert.match(src, /catch \{\s*return\s*\}/)
+})
+
+test('staff-impact review requires explicit consequence copy', async () => {
+  const { describeAdminImpact } = await import('../src/lib/adminImpactReview.js')
+  assert.match(describeAdminImpact('remove-roster-member', { subject: 'Sita' }), /institutional seat/)
+  assert.match(describeAdminImpact('institution-status', { subject: 'School', after: 'paused' }), /Pause School/)
+  assert.match(describeAdminImpact('create-subscription', { subject: 'School', after: 'institution' }), /commercial and seat-access/)
+  assert.match(describeAdminImpact('subscription-update', {
+    subject: 'School', field: 'teacher_seats', before: 4, after: 2,
+  }), /teacher seats for School from "4" to "2"/)
+  assert.match(describeAdminImpact('class-moderation', { subject: 'Math', before: 'active', after: 'suspended' }), /stops active teaching sessions/)
+  assert.throws(() => describeAdminImpact('unknown'), /Unknown admin action/)
+})
+
+test('admin audit does not misrepresent failed fetch as empty history', () => {
+  const audit = readFileSync(new URL('../src/pages/AdminAuditPage.jsx', import.meta.url), 'utf8')
+  const subs = readFileSync(new URL('../src/pages/AdminSubscriptionsPage.jsx', import.meta.url), 'utf8')
+  const classes = readFileSync(new URL('../src/pages/AdminClassesPage.jsx', import.meta.url), 'utf8')
+  const users = readFileSync(new URL('../src/pages/AdminUsersPage.jsx', import.meta.url), 'utf8')
+  assert.match(audit, /Could not verify the audit log/)
+  assert.match(audit, /Retry audit log/)
+  assert.match(audit, /loading \? \(/)
+  assert.match(subs, /describeAdminImpact\('create-subscription'/)
+  assert.match(subs, /describeAdminImpact\('institution-status'/)
+  assert.match(subs, /event\.currentTarget\.value = currentValue/)
+  assert.match(classes, /describeAdminImpact\('class-moderation'/)
+  assert.match(users, /Account access change saved for/)
 })

@@ -1,16 +1,15 @@
 # Phase 4 cleanup and admin verification (#150, #153)
 
-## Legacy UI: verify runtime reachability before deletion
-Main's active router is `src/App.jsx`. Its active pages are `WorkspaceHome`, `UnifiedClassesPage`, `RetiredAssignmentsPage` and `SharedMaterialsPage` (alongside live/class/admin routes).
+## Legacy UI: audited and retired in the next batch
+The active router is `src/App.jsx`. Current entry points use `WorkspaceHome`, `UnifiedClassesPage`, `RetiredAssignmentsPage` and `SharedMaterialsPage` (alongside class/live/admin routes).
 
-Candidate historical page modules still on main:
-- `src/pages/TeacherHome.jsx` (old teacher landing view)
-- `src/pages/ClassesPage.jsx` (old teacher class list)
-- `src/pages/StudentHome.jsx` (old student landing view)
-- `src/pages/ClassAssignmentsPage.jsx`, `StudentAssignmentsPage.jsx`, `StudentAssignmentSubmissionPage.jsx`, `StudentDownloadsPage.jsx`
-- `src/components/AppShell.jsx`, `StudentShell.jsx` (old app shells)
+PR #186 removes nine unrouted, demo-era modules after the import and route audit in `docs/dormant-ui-retirement.md`. This does **not** remove historical URLs or active shared data helpers:
+- Teacher/student home and old classes screens are superseded by current workspace/class views.
+- Old assignments screens remain represented by `RetiredAssignmentsPage` for bookmarked URLs.
+- Old download routing continues to redirect to `/materials`.
+- Old `AppShell`/`StudentShell` are replaced by `WorkspaceShell`.
 
-**Do not delete by route-table analysis alone.** Check transitive imports, story/test usage, old CSS and shared data/utility dependencies first. Some data helpers and compatibility routes remain active. #150 was marked completed externally but no demonstrated complete import audit is recorded here. The candidate files remain deliberately unchanged in this batch until a safe dependency audit can be run locally.
+Frontend integrity and real-browser smoke must pass on the final combined branch. Do not close or claim full acceptance until authenticated and anonymous compatibility links and the mobile routes are checked locally.
 
 ## Admin authorization and UX acceptance
 Test all nine staff screens on 390px, 768px and desktop, 200% zoom, keyboard and screen reader. Check disabled controls under pending requests and failure, and verify backend audit records rather than relying on UI success.
