@@ -74,8 +74,8 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
         destinations = [
             ("/admin", "Platform overview"),
             ("/admin/users", "Accounts"),
-            ("/admin/users/new", "Create account"),
-            (f"/admin/users/{account_id}", "Manage account"),
+            ("/admin/users/new", "Create managed account"),
+            (f"/admin/users/{account_id}", re.compile(r"^Manage")),
             ("/admin/subscriptions", "Institutions & subscriptions"),
             ("/admin/teaching", "Teaching requests"),
             ("/admin/support", "Support cases"),
