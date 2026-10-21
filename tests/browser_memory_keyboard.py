@@ -1,0 +1,123 @@
+"""Chromium keyboard-accessible chronological Class Memory regression, teacher/student."""
+import os
+import re
+import unittest
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
+PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
+
+
+class MemoryMomentKeyboardAcceptance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def new_page(self, width):
+        context = self.browser.new_context(viewport={"width": width, "height": 850})
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    def login(self, page, identifier):
+        page.goto(BASE + "/auth/login")
+        page.locator('input[autocomplete="username"]').fill(identifier)
+        page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+
+    def api(self, page, method, path, payload=None):
+        return page.evaluate(
+            """async ({method,path,payload}) => {
+              const headers = {Accept:'application/json'};
+              if (method !== 'GET') {
+                const csrf = await fetch('/api/auth/csrf/', {credentials:'include'});
+                if (!csrf.ok) throw Error('CSRF preflight failed');
+                headers['X-CSRFToken'] = (await csrf.json()).csrfToken;
+              }
+              if (payload !== null) headers['Content-Type'] = 'application/json';
+              const response = await fetch(path, {
+                method, credentials:'include', headers,
+                ...(payload === null ? {} : {body:JSON.stringify(payload)})
+              });
+              let data = null;
+              try {data=await response.json();} catch {}
+              return {status:response.status,data};
+            }""",
+            {"method": method, "path": path, "payload": payload}
+        )
+
+    def require(self, page, method, path, code, payload=None):
+        result = self.api(page, method, path, payload)
+        self.assertEqual(result["status"], code, f"{method} {path}: {result}")
+        return result["data"]
+
+    def check_moment_keyboard(self, page, url):
+        page.goto(BASE + url)
+        group = page.get_by_role("group", name="Teaching moments in chronological order")
+        expect(group).to_be_visible(timeout=20000)
+        chips = group.locator("button[data-moment-index]")
+        expect(chips).to_have_count(2)
+        chips.first.focus()
+        chips.first.press("End")
+        expect(chips.last).to_be_focused()
+        self.assertEqual(chips.last.get_attribute("aria-current"), "step")
+        chips.last.press("Home")
+        expect(chips.first).to_be_focused()
+        self.assertEqual(chips.first.get_attribute("aria-current"), "step")
+        chips.first.press("ArrowRight")
+        expect(chips.last).to_be_focused()
+        self.assertEqual(chips.last.get_attribute("aria-current"), "step")
+        chips.last.press("ArrowLeft")
+        expect(chips.first).to_be_focused()
+        self.assertEqual(chips.first.get_attribute("aria-current"), "step")
+        timeline = page.get_by_role("button", name="Timeline", exact=True)
+        timeline.click()
+        self.assertEqual(timeline.get_attribute("aria-pressed"), "true")
+        showcase = page.get_by_role("button", name="Showcase", exact=True)
+        showcase.click()
+        self.assertEqual(showcase.get_attribute("aria-pressed"), "true")
+
+    def test_teacher_student_keyboard_navigation_preserves_memory(self):
+        teacher = self.new_page(1440)
+        learner = self.new_page(390)
+        self.login(teacher, "ci-teacher@example.test")
+        self.login(learner, "ci-learner@example.test")
+        cls = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Keyboard chronology", "subject": "Geography",
+        })
+        class_id = cls["id"]
+        room = f"/api/classes/{class_id}/"
+        self.require(teacher, "POST", room + "memberships/", 201, {
+            "email": "ci-learner@example.test", "role": "student",
+        })
+        links = []
+        for name in ("Atlas chapter one", "Atlas chapter two"):
+            link = self.require(teacher, "POST", room + "resources/", 201, {
+                "name": name, "kind": "link",
+                "source_url": "https://example.com/" + name.lower().replace(" ", "-"),
+                "visibility": "class-visible",
+            })
+            links.append(link)
+        session = self.require(teacher, "POST", room + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        for index, link in enumerate(links):
+            self.require(teacher, "POST", stage + "moments/", 201, {
+                "kind": "resource", "resource_id": link["id"],
+                "resource_position": 1, "client_key": f"keyboard-{index}",
+            })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {
+            "title": "Keyboard lesson memory",
+        })
+        before = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
+        self.check_moment_keyboard(teacher, f"/classes/{class_id}/memory/{memory['id']}")
+        self.check_moment_keyboard(learner, f"/student/classes/{class_id}/memory/{memory['id']}")
+        after = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
+        self.assertEqual(before["snapshot"], after["snapshot"])
