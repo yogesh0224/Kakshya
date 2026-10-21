@@ -81,3 +81,22 @@ export function inkStrokePath(points) {
   return path + ' L ' + coordinate(positions[positions.length - 1])
 }
 
+
+/**
+ * Browser palm rejection: secondary contacts or barrel/right-click actions
+ * must not start a drawing/eraser gesture. Older PointerEvent implementations
+ * may omit isPrimary; only an explicit false is rejected.
+ */
+export function canStartInkPointer(event) {
+  if (!event || event.isPrimary === false) return false
+  return event.button === undefined || event.button === 0
+}
+
+/**
+ * A cancelled pointer is *not* a teacher's completed stroke. The OS can
+ * cancel touch/pen input when a palm lands or a window loses capture.
+ * Persist only genuine pointerup completions; discard the preview otherwise.
+ */
+export function shouldCommitInkStroke(event) {
+  return event?.type === 'pointerup'
+}

@@ -3516,3 +3516,31 @@ test('admin audit does not misrepresent failed fetch as empty history', () => {
   assert.match(classes, /describeAdminImpact\('class-moderation'/)
   assert.match(users, /Account access change saved for/)
 })
+
+test('stylus cancellation and palm contacts cannot persist ghost ink', async () => {
+  const { canStartInkPointer, shouldCommitInkStroke, inkStrokePath } =
+    await import('../src/lib/inkStroke.js')
+  assert.equal(canStartInkPointer({ pointerType: 'pen', isPrimary: true, button: 0 }), true)
+  assert.equal(canStartInkPointer({ pointerType: 'touch', isPrimary: true, button: 0 }), true)
+  assert.equal(canStartInkPointer({ pointerType: 'mouse', button: 0 }), true)
+  assert.equal(canStartInkPointer({ pointerType: 'pen', isPrimary: false, button: 0 }), false)
+  assert.equal(canStartInkPointer({ pointerType: 'touch', isPrimary: false, button: 0 }), false)
+  assert.equal(canStartInkPointer({ pointerType: 'pen', isPrimary: true, button: 2 }), false)
+  assert.equal(canStartInkPointer({ pointerType: 'mouse', button: 2 }), false)
+  assert.equal(canStartInkPointer(null), false)
+
+  assert.equal(shouldCommitInkStroke({ type: 'pointerup' }), true)
+  for (const type of ['pointercancel', 'lostpointercapture', 'pointerleave', 'pointermove']) {
+    assert.equal(shouldCommitInkStroke({ type }), false, type)
+  }
+  assert.equal(shouldCommitInkStroke(undefined), false)
+  assert.match(inkStrokePath([{ x: 150, y: 220 }, { x: 460, y: 450 }]), /L 460 450$/)
+
+  const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(teaching, /if \(!canStartInkPointer\(event\)\) return/)
+  assert.match(teaching, /const committed = shouldCommitInkStroke\(event\)/)
+  assert.match(teaching, /if \(committed && stroke\.points\.length > 0\)/)
+  assert.match(teaching, /onPointerCancel=\{stopDrawing\}/)
+  assert.match(teaching, /onLostPointerCapture=\{stopDrawing\}/)
+  assert.match(teaching, /event\.isPrimary !== false && \(event\.buttons & 1\) === 1/)
+})

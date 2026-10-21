@@ -82,7 +82,7 @@ import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
-import { appendInkSamples, inkStrokePath, sanitizeInkPoints } from '../lib/inkStroke'
+import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke } from '../lib/inkStroke'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -684,6 +684,9 @@ function AnnotationLayer({
   }
 
   function handlePointerDown(event) {
+    // Reject palm/secondary fingers and stylus barrel presses for both pen
+    // and eraser. Only the primary, left-button gesture may change lesson ink.
+    if (!canStartInkPointer(event)) return
     if (tool === 'eraser') {
       const rect = event.currentTarget.getBoundingClientRect()
       const pt = pointFromEvent(event, rect)
@@ -691,7 +694,6 @@ function AnnotationLayer({
       return
     }
     if (tool !== 'pen' && tool !== 'highlight') return
-    if (event.pointerType === 'mouse' && event.button !== 0) return
     if (draftRef.current) return
 
     const rect = event.currentTarget.getBoundingClientRect()
@@ -716,7 +718,7 @@ function AnnotationLayer({
       if (pt) setPointer(pt)
       return
     }
-    if (tool === 'eraser' && event.buttons === 1) {
+    if (tool === 'eraser' && event.isPrimary !== false && (event.buttons & 1) === 1) {
       const rect = event.currentTarget?.getBoundingClientRect?.()
       const pt = pointFromEvent(event, rect)
       if (pt) onEraseAt(pt)
@@ -738,8 +740,9 @@ function AnnotationLayer({
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
 
+    const committed = shouldCommitInkStroke(event)
     let finalPoints = draft.stroke.points
-    if (event.type !== 'pointercancel' && !(event.clientX === 0 && event.clientY === 0)) {
+    if (committed && !(event.clientX === 0 && event.clientY === 0)) {
       const endPoints = collectPoints(event, draft.rect)
       if (endPoints.length) {
         finalPoints = appendInkSamples(draft.stroke.points, endPoints)
@@ -762,7 +765,9 @@ function AnnotationLayer({
         // Pointer capture might already be released
       }
     }
-    if (stroke.points.length > 0) {
+    // A pointercancel/lost capture discards the preview, never sending a
+    // ghost mark to Django autosave or the next Class Memory snapshot.
+    if (committed && stroke.points.length > 0) {
       onAddStroke(stroke)
     }
     setPreview(null)
@@ -786,6 +791,7 @@ function AnnotationLayer({
       onPointerMove={handlePointerMove}
       onPointerUp={stopDrawing}
       onPointerCancel={stopDrawing}
+      onLostPointerCapture={stopDrawing}
       onPointerLeave={() => {
         if (tool === 'pointer') setPointer(null)
       }}
