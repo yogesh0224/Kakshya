@@ -78,7 +78,7 @@ jobs:
           exit 1
       - name: Run all actual Chromium browser test cases and fail on zero tests
         run: |
-          python -m unittest discover -s tests -p 'browser_*.py' -v
+          python tests/run_browser_suite.py
       - name: Upload browser screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
