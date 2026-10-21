@@ -282,7 +282,12 @@ function LivePreflightPage() {
   const reuseSelection = resolveLessonReuseSelection(
     location.state?.lessonReuse, classId, resources,
   )
-  const reuseInitializedRef = useRef(Boolean(reuseSelection?.selectedIds.length))
+  // Keep the current reuse suggestion authoritative through asynchronous
+  // Django hydration until the teacher explicitly edits the selection.
+  // A one-shot initialized flag could lock in zero selections when a stale
+  // local snapshot arrived before the verified server resources.
+  const selectionEditedRef = useRef(false)
+  const selectionContextRef = useRef(classId + ':' + (reuseSelection?.memoryId || ''))
   // Remote class materials often arrive after the first render. Apply
   // initial defaults once when verified resources arrive, but never
   // automatically reselect items after a teacher deliberately unchecks all.
@@ -377,18 +382,21 @@ function LivePreflightPage() {
   })
 
   useEffect(() => {
+    const selectionContext = classId + ':' + (reuseSelection?.memoryId || '')
+    if (selectionContextRef.current !== selectionContext) {
+      selectionContextRef.current = selectionContext
+      selectionEditedRef.current = false
+    }
     if (!resources.length) return
 
     setSelectedResources((current) => {
       const availableIds = new Set(resources.map((resource) => resource.id))
       const retained = current.filter((resourceId) => availableIds.has(resourceId))
       if (reuseSelection) {
-        // Resource hydration may finish after navigation. Apply the saved
-        // selection once; afterward respect teachers' manual checkbox changes.
-        if (!reuseInitializedRef.current) {
-          reuseInitializedRef.current = true
-          return reuseSelection.selectedIds
-        }
+        // Revalidate the proposed order whenever Django's authorized resource
+        // set changes. Never let an early empty selection masquerade as the
+        // teacher's choice; once edited, keep the teacher's exact choices.
+        if (!selectionEditedRef.current) return reuseSelection.selectedIds
         return retained
       }
       if (!defaultSelectionInitializedRef.current) {
@@ -451,6 +459,7 @@ function LivePreflightPage() {
   }
 
   function toggleResource(resourceId) {
+    selectionEditedRef.current = true
     setSelectedResources((current) =>
       current.includes(resourceId)
         ? current.filter((id) => id !== resourceId)
@@ -459,6 +468,7 @@ function LivePreflightPage() {
   }
 
   function moveResource(resourceId, direction) {
+    selectionEditedRef.current = true
     setSelectedResources((current) => moveSelectedLessonResource(current, resourceId, direction))
   }
 
