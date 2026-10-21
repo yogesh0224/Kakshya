@@ -57,7 +57,7 @@ jobs:
           pip install "playwright==1.56.0"
           python -m playwright install --with-deps chromium
       - name: Verify Django announcement, notification and staff authorization contracts
-        run: python backend/manage.py test classrooms.test_announcements classrooms.test_notifications operations.tests authenticate.tests --noinput
+        run: python backend/manage.py test classrooms.test_announcements classrooms.test_notifications operations.tests authenticate.tests teaching.test_memory_bookmarks --noinput
       - name: Initialize Django with isolated role fixtures
         run: |
           python backend/manage.py migrate --noinput
