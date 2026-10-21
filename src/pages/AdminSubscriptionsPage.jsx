@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Building2, CreditCard, Plus, UserPlus, X } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
+import { describeAdminImpact } from '../lib/adminImpactReview'
 import {
   addInstitutionTeacher,
   createAdminInstitution,
@@ -41,6 +42,7 @@ function AdminSubscriptionsPage() {
   const [teacherIdentifiers, setTeacherIdentifiers] = useState({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [success, setSuccess] = useState('')
 
   async function load() {
     try {
@@ -73,6 +75,7 @@ function AdminSubscriptionsPage() {
 
   async function createInstitution(event) {
     event.preventDefault()
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -88,6 +91,13 @@ function AdminSubscriptionsPage() {
 
   async function createSubscription(event) {
     event.preventDefault()
+    if (busy || !subscriptionForm.target_id) return
+    const target = (subscriptionForm.target_type === 'institution' ? institutions : users)
+      .find((item) => String(item.id) === String(subscriptionForm.target_id))
+    if (!window.confirm(describeAdminImpact('create-subscription', {
+      subject: target?.name || target?.username || 'the selected account',
+      after: subscriptionForm.plan,
+    }))) return
     setBusy(true)
     setError('')
     try {
@@ -105,6 +115,7 @@ function AdminSubscriptionsPage() {
         notes: '',
       }))
       await load()
+      setSuccess('Subscription creation accepted. Check the subscription list for the new record.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -114,11 +125,12 @@ function AdminSubscriptionsPage() {
 
   async function addTeacher(institution) {
     const identifier = (teacherIdentifiers[institution.id] || '').trim()
-    if (!identifier) return
+    if (busy || !identifier) return
     setBusy(true)
     setError('')
     try {
       await addInstitutionTeacher(institution.id, identifier)
+      setSuccess('Teacher added to the institution roster.')
       setTeacherIdentifiers((current) => ({ ...current, [institution.id]: '' }))
       await load()
     } catch (err) {
@@ -129,11 +141,18 @@ function AdminSubscriptionsPage() {
   }
 
   async function removeTeacher(institutionId, membershipId) {
+    if (busy) return
+    const institution = institutions.find((item) => item.id === institutionId)
+    const teacher = institution?.teachers?.find((item) => item.membership_id === membershipId)
+    if (!window.confirm(describeAdminImpact('remove-roster-member', {
+      subject: (teacher?.name || teacher?.username || 'Teacher') + ' in ' + (institution?.name || 'institution'),
+    }))) return
     setBusy(true)
     setError('')
     try {
       await removeInstitutionTeacher(institutionId, membershipId)
       await load()
+      setSuccess('Institution roster change accepted by Django.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -142,11 +161,19 @@ function AdminSubscriptionsPage() {
   }
 
   async function changeSubscription(item, patch) {
+    if (busy) return
+    const field = Object.keys(patch)[0]
+    if (!field || String(item[field] ?? '') === String(patch[field] ?? '')) return
+    if (!window.confirm(describeAdminImpact('subscription-update', {
+      subject: item.target?.name || item.target?.username || 'subscription',
+      field, before: item[field], after: patch[field],
+    }))) return
     setBusy(true)
     setError('')
     try {
       await updateAdminSubscription(item.id, patch)
       await load()
+      setSuccess('Subscription update accepted by Django.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -159,7 +186,8 @@ function AdminSubscriptionsPage() {
       title="Institutions & subscriptions"
       description="Manage independent-teacher and institution subscription records, institution teacher rosters, seat capacity, and lifecycle state."
     >
-      {error ? <div className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+      {error ? <div role="alert" className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+      {success && !error ? <p role="status" className="mb-4 rounded-[10px] bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
       <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
         <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">
@@ -336,10 +364,16 @@ function AdminSubscriptionsPage() {
                       type="button"
                       disabled={busy}
                       onClick={async () => {
+                        if (busy || !window.confirm(describeAdminImpact('institution-status', {
+                          subject: institution.name,
+                          after: institution.active ? 'paused' : 'active',
+                        }))) return
                         setBusy(true)
+                        setError('')
                         try {
                           await updateAdminInstitution(institution.id, { active: !institution.active })
                           await load()
+                          setSuccess('Institution status update accepted by Django.')
                         } catch (err) {
                           setError(err.message)
                         } finally {
@@ -409,12 +443,14 @@ function AdminSubscriptionsPage() {
                   <td className="px-4 py-3">
                     {item.target_type === 'institution' ? (
                       <input
+                        key={item.id + '-seats-' + item.teacher_seats}
                         type="number"
                         min="1"
                         defaultValue={item.teacher_seats}
                         onBlur={(event) => {
                           const nextSeats = Number(event.target.value)
-                          if (nextSeats && nextSeats !== item.teacher_seats) changeSubscription(item, { teacher_seats: nextSeats })
+                          event.currentTarget.value = String(item.teacher_seats)
+                          if (nextSeats >= 1 && nextSeats !== item.teacher_seats) void changeSubscription(item, { teacher_seats: nextSeats })
                         }}
                         className="focus-ring h-8 w-20 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
                       />
@@ -425,13 +461,15 @@ function AdminSubscriptionsPage() {
                   <td className="px-4 py-3 text-[10px] text-muted">
                     <p>Started {formatDate(item.starts_at)}</p>
                     <input
+                      key={item.id + '-ends-' + item.ends_at}
                       type="date"
                       defaultValue={item.ends_at ? new Date(item.ends_at).toISOString().slice(0, 10) : ''}
                       onBlur={(event) => {
                         const value = event.target.value
                         const nextValue = value ? new Date(value + 'T23:59:59').toISOString() : ''
                         const currentValue = item.ends_at ? new Date(item.ends_at).toISOString().slice(0, 10) : ''
-                        if (value !== currentValue) changeSubscription(item, { ends_at: nextValue })
+                        event.currentTarget.value = currentValue
+                        if (value !== currentValue) void changeSubscription(item, { ends_at: nextValue })
                       }}
                       className="focus-ring mt-1 h-8 rounded-control border border-line bg-white px-2 text-[10px] text-[#42516A]"
                     />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Search, Wrench } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
+import { describeAdminImpact } from '../lib/adminImpactReview'
 import { fetchAdminSupportCases, updateAdminSupportCase } from '../lib/adminApi'
 
 function formatDate(value) {
@@ -60,6 +61,12 @@ function AdminSupportCasesPage() {
   }, [filter, query, refreshKey])
 
   async function updateCase(item, status) {
+    if (busyId) return
+    if (status === 'resolved' && !(notes[item.id] || '').trim()) {
+      setError('Add a resolution note before resolving this support case.')
+      return
+    }
+    if (status === 'resolved' && !window.confirm(describeAdminImpact('support-resolve', { subject: item.subject }))) return
     setBusyId(item.id)
     setError('')
     try {
