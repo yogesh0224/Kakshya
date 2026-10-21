@@ -33,7 +33,11 @@ async function persistAccessPayload(payload) {
 }
 
 export async function fetchServerTeachingAccess() {
+  const requestedBy = getAuthSession()?.userId
   const { response, payload } = await requestKakshya('/api/auth/teaching-access/')
+  if (!requestedBy || getAuthSession()?.userId !== requestedBy) {
+    throw new Error('Your account changed during the eligibility check. Please retry.')
+  }
   if (!response.ok) {
     throw new Error(accessError(payload, 'Kakshya could not load your teaching access status.'))
   }
@@ -47,6 +51,7 @@ export async function submitServerTeachingAccess({
   phone = '',
   note = '',
 }) {
+  const requestedBy = getAuthSession()?.userId
   const { response, payload } = await requestKakshya('/api/auth/teaching-access/', {
     method: 'POST',
     csrf: true,
@@ -59,6 +64,9 @@ export async function submitServerTeachingAccess({
     },
   })
 
+  if (!requestedBy || getAuthSession()?.userId !== requestedBy) {
+    throw new Error('Your account changed while sending the request. Please check your current account.')
+  }
   if (!response.ok) {
     throw new Error(accessError(payload, 'Kakshya could not send your teaching request.'))
   }

@@ -11,7 +11,7 @@ import {
   Presentation,
   Radio,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import StudentClassAccessMessage from '../components/StudentClassAccessMessage'
@@ -32,6 +32,7 @@ import { hasUpcomingStudentClass, readableStudentMaterialName } from '../lib/stu
 import { fetchLatestClassAnnouncement } from '../lib/classAnnouncementsApi'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { subscribeToClassResourceChanges } from '../lib/localClassResources'
+import { recordClassroomTiming } from '../lib/classroomPerformance'
 
 function resourceIcon(resource) {
   if (resource.type === 'slides' || resource.type === 'pptx') return Presentation
@@ -58,6 +59,11 @@ export default function StudentClassPage() {
     classId: '', loading: Boolean(item?.serverBacked), error: '', verified: false,
   })
   const [, setResourceRevision] = useState(0)
+  const firstReady = useRef({ classId, at: performance.now(), recorded: false })
+
+  useEffect(() => {
+    firstReady.current = { classId, at: performance.now(), recorded: false }
+  }, [classId])
 
   useEffect(() => {
     setRoomState(getLiveRoomState(classId))
@@ -108,6 +114,11 @@ export default function StudentClassPage() {
       try {
         const result = await hydrateClassMemories(classId)
         if (!active) return
+        if (firstReady.current.classId === classId && !firstReady.current.recorded) {
+          firstReady.current.recorded = true
+          recordClassroomTiming('student-class-ready',
+            performance.now() - firstReady.current.at, Boolean(result.ok))
+        }
         setMemoryState({
           classId, loading: false, verified: Boolean(result.ok),
           error: result.ok ? '' : result.error || 'Could not verify saved lessons.',
@@ -128,18 +139,22 @@ export default function StudentClassPage() {
   useEffect(() => {
     if (!item?.serverBacked) return undefined
     let active = true
+    let checking = false
     setServerAnnouncement(null)
     setAnnouncementError('')
     // Keep the page current when a teacher posts while the student is
     // already studying it, without polling in a background browser tab.
     async function refreshAnnouncement() {
-      if (document.hidden) return
-      const result = await fetchLatestClassAnnouncement(classId)
-      if (!active) return
-      if (result.ok) {
-        setServerAnnouncement(result.announcement)
-        setAnnouncementError('')
-      } else setAnnouncementError(result.error)
+      if (document.hidden || checking) return
+      checking = true
+      try {
+        const result = await fetchLatestClassAnnouncement(classId)
+        if (!active) return
+        if (result.ok) {
+          setServerAnnouncement(result.announcement)
+          setAnnouncementError('')
+        } else setAnnouncementError(result.error)
+      } finally { checking = false }
     }
     void refreshAnnouncement()
     const timer = window.setInterval(refreshAnnouncement, 30000)
@@ -154,16 +169,20 @@ export default function StudentClassPage() {
   useEffect(() => {
     if (!item?.serverBacked) return undefined
     let active = true
+    let checking = false
     const unsubscribe = subscribeToClassResourceChanges(() => {
       if (active) setResourceRevision((value) => value + 1)
     })
     async function refreshResources() {
-      if (document.hidden) return
-      const result = await hydrateClassResources(classId)
-      if (active) setResourceState({
-        classId, loading: false, verified: Boolean(result.ok),
-        error: result.ok ? '' : result.error || 'Could not verify class materials.',
-      })
+      if (document.hidden || checking) return
+      checking = true
+      try {
+        const result = await hydrateClassResources(classId)
+        if (active) setResourceState({
+          classId, loading: false, verified: Boolean(result.ok),
+          error: result.ok ? '' : result.error || 'Could not verify class materials.',
+        })
+      } finally { checking = false }
     }
     setResourceState({ classId, loading: true, verified: false, error: '' })
     void refreshResources()

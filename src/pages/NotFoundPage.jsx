@@ -1,10 +1,12 @@
 import { ArrowLeft, FileText, Home, SearchX } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import AuthShell from '../components/AuthShell'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getAuthSession } from '../lib/localAuth'
+import { describeMissingRoute } from '../lib/missingRouteRecovery'
 
-function NotFoundContent({ authenticated }) {
+function NotFoundContent({ authenticated, pathname = '' }) {
+  const recovery = describeMissingRoute(pathname, authenticated)
   return (
     <div className={authenticated ? 'rounded-panel border border-line bg-surface p-6 text-center shadow-panel sm:p-8' : 'text-center'}>
       <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-soft text-brand">
@@ -12,9 +14,9 @@ function NotFoundContent({ authenticated }) {
       </span>
       {authenticated ? (
         <>
-          <h1 className="mt-3 ui-section-title text-ink">Page not found</h1>
-          <p className="mx-auto mt-1.5 max-w-[460px] ui-body-sm text-muted">
-            This link may be outdated, incomplete, or from an unconfirmed classroom. You can return to your verified workspace, open your classes, or browse shared materials.
+          <h1 className="mt-3 ui-section-title text-ink">{recovery.title}</h1>
+          <p role="alert" className="mx-auto mt-1.5 max-w-[420px] ui-body-sm text-muted">
+            {recovery.description}
           </p>
         </>
       ) : null}
@@ -28,17 +30,14 @@ function NotFoundContent({ authenticated }) {
           {authenticated ? 'Go to workspace' : 'Go home'}
         </Link>
         <Link
-          to={authenticated ? '/classes' : '/auth/login'}
+          to={recovery.backTo}
           className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle"
         >
           <ArrowLeft size={15} strokeWidth={1.8} aria-hidden="true" />
-          {authenticated ? 'Open classes' : 'Sign in'}
+          {recovery.backLabel}
         </Link>
         {authenticated ? (
-          <Link
-            to="/materials"
-            className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle"
-          >
+          <Link to="/materials" className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-subtle">
             <FileText size={15} strokeWidth={1.8} aria-hidden="true" />
             Shared materials
           </Link>
@@ -50,6 +49,7 @@ function NotFoundContent({ authenticated }) {
 
 function NotFoundPage() {
   const session = getAuthSession()
+  const location = useLocation()
 
   if (!session?.userId) {
     return (
@@ -59,7 +59,7 @@ function NotFoundPage() {
         backTo="/"
         backLabel="Home"
       >
-        <NotFoundContent authenticated={false} />
+        <NotFoundContent authenticated={false} pathname={location.pathname} />
       </AuthShell>
     )
   }
@@ -67,7 +67,7 @@ function NotFoundPage() {
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-reading ui-page">
-        <NotFoundContent authenticated />
+        <NotFoundContent authenticated pathname={location.pathname} />
       </main>
     </WorkspaceShell>
   )

@@ -69,7 +69,7 @@ function ScrollToTop() {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       try {
-        performance.mark('kakshya:route:' + pathname)
+        performance.mark('kakshya:route-open')
       } catch {
         // Safe fallback if performance marking is unavailable
       }

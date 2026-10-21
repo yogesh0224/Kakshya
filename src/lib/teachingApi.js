@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
+import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import { getLiveRoomState, publishLiveRoomState } from './localLiveRoom'
 import {
   replaceServerClassMemories,
@@ -218,7 +219,8 @@ export async function startServerTeachingSession(classId, mode) {
   }
 }
 
-export async function fetchActiveTeachingSession(classId) {
+export function fetchActiveTeachingSession(classId) {
+  return coalesceClassroomRead('active-session-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/teaching-sessions/active/',
@@ -238,6 +240,7 @@ export async function fetchActiveTeachingSession(classId) {
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
+  })
 }
 export async function hydrateActiveLiveRoom(classId) {
   const result = await fetchActiveTeachingSession(classId)
@@ -516,7 +519,8 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
   }
 }
 
-export async function hydrateClassMemories(classId) {
+export function hydrateClassMemories(classId) {
+  return coalesceClassroomRead('class-memories-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/memories/',
@@ -531,6 +535,7 @@ export async function hydrateClassMemories(classId) {
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }
   }
+  })
 }
 
 export async function fetchServerMemory(memoryId) {
