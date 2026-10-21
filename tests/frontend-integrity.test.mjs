@@ -3544,3 +3544,26 @@ test('stylus cancellation and palm contacts cannot persist ghost ink', async () 
   assert.match(teaching, /onLostPointerCapture=\{stopDrawing\}/)
   assert.match(teaching, /event\.isPrimary !== false && \(event\.buttons & 1\) === 1/)
 })
+
+
+test('a reused lesson material order is editable without mutating past memory', async () => {
+  const { moveSelectedLessonResource, resolveLessonReuseSelection } = await import('../src/lib/lessonReuse.js')
+  const request = { classId: 'class-a', memoryId: 'memory-a', resourceIds: ['slide-2', 'slide-1', 'missing', 'slide-2'] }
+  const resources = [{ id: 'slide-1' }, { id: 'slide-2' }]
+  const selection = resolveLessonReuseSelection(request, 'class-a', resources)
+  assert.deepEqual(selection.selectedIds, ['slide-2', 'slide-1'])
+  assert.equal(selection.unavailableCount, 1)
+  const reordered = moveSelectedLessonResource(selection.selectedIds, 'slide-1', 'up')
+  assert.deepEqual(reordered, ['slide-1', 'slide-2'])
+  assert.deepEqual(selection.selectedIds, ['slide-2', 'slide-1'])
+  assert.deepEqual(request.resourceIds, ['slide-2', 'slide-1', 'missing', 'slide-2'])
+  assert.strictEqual(moveSelectedLessonResource(reordered, 'slide-1', 'up'), reordered)
+  assert.strictEqual(moveSelectedLessonResource(reordered, 'missing', 'up'), reordered)
+  assert.deepEqual(moveSelectedLessonResource(reordered, 'slide-1', 'down'), ['slide-2', 'slide-1'])
+  assert.strictEqual(moveSelectedLessonResource(reordered, 'slide-1', 'sideways'), reordered)
+  const page = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /Teaching material order/)
+  assert.match(page, /aria-label="Selected material teaching order"/)
+  assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
+  assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
+})

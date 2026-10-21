@@ -44,3 +44,16 @@ export function resolveLessonReuseSelection(request, classId, resources = []) {
     unavailableCount: originalIds.length - selectedIds.length,
   }
 }
+
+// Order is part of a teacher's new lesson plan, never part of the old
+// Class Memory. Move an existing authorized selection by one position.
+export function moveSelectedLessonResource(ids, resourceId, direction) {
+  if (!Array.isArray(ids) || !['up', 'down'].includes(direction)) return ids
+  const from = ids.indexOf(resourceId)
+  if (from < 0) return ids
+  const to = from + (direction === 'up' ? -1 : 1)
+  if (to < 0 || to >= ids.length) return ids
+  const next = [...ids]
+  ;[next[from], next[to]] = [next[to], next[from]]
+  return next
+}

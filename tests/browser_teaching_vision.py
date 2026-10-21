@@ -192,3 +192,50 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         learner.goto(BASE + f"/classes/{source_id}/memories")
         self.assertNotIn(f"/classes/{source_id}/memories", learner.url)
+
+    def test_02_selected_material_order_can_be_changed_before_new_lesson(self):
+        teacher = self.page(768)
+        self.login(teacher, "ci-teacher@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Prepared lesson sequence", "subject": "Biology",
+        })
+        class_id = classroom["id"]
+        route = f"/api/classes/{class_id}/"
+        first = self.require(teacher, "POST", route + "resources/", 201, {
+            "name": "First reference", "kind": "link",
+            "source_url": "https://example.com/first", "visibility": "teacher-private",
+        })
+        second = self.require(teacher, "POST", route + "resources/", 201, {
+            "name": "Second reference", "kind": "link",
+            "source_url": "https://example.com/second", "visibility": "teacher-private",
+        })
+        session = self.require(teacher, "POST", route + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        for index, material in enumerate((second, first)):
+            self.require(teacher, "POST",
+                f"/api/teaching-sessions/{session['id']}/moments/", 201, {
+                    "kind": "resource", "resource_id": material["id"],
+                    "resource_position": 1, "client_key": f"order-{index}",
+                })
+        memory = self.require(teacher, "POST",
+            f"/api/teaching-sessions/{session['id']}/end/", 201, {
+                "title": "Ordered Biology teaching",
+            })
+        teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
+        teacher.get_by_text("Teach again with these materials").click()
+        teacher.wait_for_url(re.compile(f"/classes/{class_id}/start"), timeout=20000)
+        order = teacher.get_by_role("list", name="Selected material teaching order")
+        expect(order).to_be_visible(timeout=20000)
+        rows = order.locator("li")
+        expect(rows).to_have_count(2)
+        self.assertIn("Second reference", rows.nth(0).inner_text())
+        rows.nth(1).get_by_role("button", name="Move First reference earlier").click()
+        self.assertIn("First reference", rows.nth(0).inner_text())
+        self.assertIn("Second reference", rows.nth(1).inner_text())
+        teacher.screenshot(path=str(ARTIFACTS / "vision-reordered-preflight-768.png"),
+            full_page=True, animations="disabled")
+        # Reordering a new lesson plan never writes into the saved trace.
+        saved = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
+        self.assertEqual(saved["snapshot"]["trace"][0]["resource"]["id"], second["id"])
+        self.assertEqual(saved["snapshot"]["trace"][1]["resource"]["id"], first["id"])
