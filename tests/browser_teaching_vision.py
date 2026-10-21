@@ -239,3 +239,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         saved = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.assertEqual(saved["snapshot"]["trace"][0]["resource"]["id"], second["id"])
         self.assertEqual(saved["snapshot"]["trace"][1]["resource"]["id"], first["id"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -121,3 +121,7 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         self.check_moment_keyboard(learner, f"/student/classes/{class_id}/memory/{memory['id']}")
         after = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.assertEqual(before["snapshot"], after["snapshot"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

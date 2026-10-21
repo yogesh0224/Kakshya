@@ -209,3 +209,7 @@ class Phase4BrowserAcceptance(unittest.TestCase):
         student.wait_for_timeout(1500)
         self.assertGreater(len(calls), start,
                            "Visible student class should resume checking Django")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

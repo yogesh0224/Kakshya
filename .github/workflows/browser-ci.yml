@@ -76,16 +76,9 @@ jobs:
           cat /tmp/kakshya-django.log
           cat /tmp/kakshya-vite.log
           exit 1
-      - name: Run cross-account classroom, permissions and Chromium smoke
-        run: python tests/browser_smoke.py
-      - name: Verify teaching access, support, locale, stale links and background polling
-        run: python tests/browser_phase4.py
-      - name: Verify saved lesson history, safe reuse and projector focus
-        run: python tests/browser_teaching_vision.py
-      - name: Audit nine staff screens and slow-network classroom refresh
-        run: python tests/browser_admin_performance.py
-      - name: Verify keyboard navigation through teacher and student Class Memory
-        run: python tests/browser_memory_keyboard.py
+      - name: Run all actual Chromium browser test cases and fail on zero tests
+        run: |
+          python -m unittest discover -s tests -p 'browser_*.py' -v
       - name: Upload browser screenshots and logs
         if: always()
         uses: actions/upload-artifact@v4
