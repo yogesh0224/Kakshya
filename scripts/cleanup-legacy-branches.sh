@@ -21,6 +21,7 @@ candidates=(
   feat/batch-teaching-performance-link-recovery-134-148-154
   feat/class-memory-search-bookmarks-v1
   feat/classroom-materials-management-v1
+  feat/classroom-resource-preview-rename-73-20261021
   feat/teacher-memory-bookmarks-75-20261021
   fix/admin-action-safety-153-20261021
   fix/auth-public-accessibility-151-20261021
@@ -43,7 +44,7 @@ existing=()
 expected_heads=()
 for branch in "${candidates[@]}"; do
   case "$branch" in
-    main|master|feat/classroom-resource-preview-rename-73-20261021|chore/cleanup-stale-branches-verified-20261021)
+    main|master|chore/cleanup-stale-branches-verified-20261021)
       echo "Refusing protected branch $branch" >&2; exit 1 ;;
   esac
   # Capture the exact remote SHA. Ref deletion will fail closed if anyone
