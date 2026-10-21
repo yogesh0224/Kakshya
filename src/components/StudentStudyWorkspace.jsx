@@ -297,7 +297,9 @@ export default function StudentStudyWorkspace({
 
   return (
     <WorkspaceShell mode="study" label="Study workspace" hideSidebar hideTopbar>
-      <main className="app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC]">
+      <main tabIndex={fullMemoryMode ? 0 : undefined}
+        aria-label={fullMemoryMode ? 'Class Memory reader' : undefined}
+        className="app-page-enter flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[#F7F9FC]">
         {!focused ? <header className="z-30 flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-3">
           {!focused ? (
             <Link to={backTo || '/student/classes/' + resource.classId + '/resources'}

@@ -283,6 +283,10 @@ function LivePreflightPage() {
     location.state?.lessonReuse, classId, resources,
   )
   const reuseInitializedRef = useRef(Boolean(reuseSelection?.selectedIds.length))
+  // Remote class materials often arrive after the first render. Apply
+  // initial defaults once when verified resources arrive, but never
+  // automatically reselect items after a teacher deliberately unchecks all.
+  const defaultSelectionInitializedRef = useRef(resources.length > 0)
 
   useEffect(() => {
     if (teachingMode === 'classroom') {
@@ -386,6 +390,13 @@ function LivePreflightPage() {
           return reuseSelection.selectedIds
         }
         return retained
+      }
+      if (!defaultSelectionInitializedRef.current) {
+        defaultSelectionInitializedRef.current = true
+        const previous = (latestSession?.usedResourceIds || []).filter((resourceId) =>
+          availableIds.has(resourceId),
+        )
+        return previous.length ? previous : resources.map((resource) => resource.id)
       }
       if (
         retained.length === current.length &&

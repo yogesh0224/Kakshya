@@ -172,8 +172,14 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(self.require(teacher, "GET", next_stage + "annotations/", 200), [])
         self.assertEqual(self.require(teacher, "GET", next_stage + "moments/", 200), [])
 
-        # Focus is reversible through Escape, including if native fullscreen is used.
-        teacher.goto(BASE + f"/classes/{destination_id}/live")
+        # Only the preflight records a valid local live-session binding.
+        # Opening /live directly after an API start intentionally cannot
+        # bypass normal in-person lesson setup.
+        teacher.goto(BASE + f"/classes/{destination_id}/start")
+        start = teacher.get_by_role("button", name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
+        start.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
         enter = teacher.get_by_role("button", name="Enter presentation focus")
         expect(enter).to_be_visible(timeout=20000)
         enter.click()

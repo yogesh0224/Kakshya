@@ -121,8 +121,10 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         # Student Class Memory deliberately renders a focused StudyWorkspace,
         # not the teacher's moment-chip group. Verify its native reader keys.
         learner.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
-        expect(learner.locator("main").first).to_be_visible(timeout=20000)
-        learner.keyboard.press("End")
+        reader = learner.get_by_role("main", name="Class Memory reader")
+        expect(reader).to_be_visible(timeout=20000)
+        reader.focus()
+        reader.press("End")
         learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
         learner.keyboard.press("Home")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
