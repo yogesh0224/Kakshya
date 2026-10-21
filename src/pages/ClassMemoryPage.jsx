@@ -146,6 +146,29 @@ function ClassMemoryPage({ audience = 'student' }) {
     setViewMode('showcase')
   }
 
+  // Keep keyboard movement scoped to the actual moment chips. Never hijack
+  // arrow keys in search fields, document readers or other page controls.
+  function handleMomentKeyboard(event) {
+    const button = event.target?.closest?.('button[data-moment-index]')
+    if (!button || !event.currentTarget.contains(button)) return
+    const current = Number(button.dataset.momentIndex)
+    if (!Number.isInteger(current) || current < 0 || current >= trace.length) return
+
+    let next = current
+    switch (event.key) {
+      case 'ArrowRight': next = Math.min(current + 1, trace.length - 1); break
+      case 'ArrowLeft': next = Math.max(current - 1, 0); break
+      case 'Home': next = 0; break
+      case 'End': next = trace.length - 1; break
+      default: return
+    }
+    event.preventDefault()
+    setActiveMoment(next)
+    setViewMode('showcase')
+    const buttons = event.currentTarget.querySelectorAll('button[data-moment-index]')
+    buttons[next]?.focus()
+  }
+
   const classTitle = classItem?.title || classItem?.name || 'Class'
   const classSubject = classItem?.subject || 'Class memory'
   const classHomePath = teacherView
@@ -378,9 +401,14 @@ function ClassMemoryPage({ audience = 'student' }) {
               <div className="my-4 rounded-[12px] border border-line bg-surface px-3 py-2.5 shadow-xs">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div role="group" aria-label="Teaching moments in chronological order"
+                    aria-describedby="memory-moment-keyboard-help"
+                    onKeyDown={handleMomentKeyboard}
                     className="no-scrollbar flex min-w-0 w-full flex-1 items-center gap-1.5 overflow-x-auto py-1 sm:w-auto">
                     <span className="hidden shrink-0 pr-1 ui-meta font-semibold text-muted sm:inline">
                       Lesson flow
+                    </span>
+                    <span id="memory-moment-keyboard-help" className="sr-only">
+                      Use Left and Right arrow keys to move between teaching moments. Home goes to the first moment and End to the last.
                     </span>
                     {trace.map((entry, index) => {
                       const active = activeMoment === index
@@ -388,7 +416,11 @@ function ClassMemoryPage({ audience = 'student' }) {
                         <button
                           key={entry.id}
                           type="button"
-                          onClick={() => setActiveMoment(index)}
+                          data-moment-index={index}
+                          onClick={() => {
+                            setActiveMoment(index)
+                            setViewMode('showcase')
+                          }}
                           aria-current={active ? 'step' : undefined}
                           aria-label={'Moment ' + (index + 1) + ' of ' + trace.length + ': ' + memoryFlowLabel(entry, index, trace)}
                           className={
@@ -426,6 +458,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                     <button
                       type="button"
                       onClick={() => setViewMode('showcase')}
+                      aria-pressed={viewMode === 'showcase'}
                       className={
                         'focus-ring flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-all ' +
                         (viewMode === 'showcase' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink')
@@ -437,6 +470,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                     <button
                       type="button"
                       onClick={() => setViewMode('timeline')}
+                      aria-pressed={viewMode === 'timeline'}
                       className={
                         'focus-ring flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-all ' +
                         (viewMode === 'timeline' ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink')
