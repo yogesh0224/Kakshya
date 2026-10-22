@@ -255,7 +255,7 @@ function ClassNotebookPage({ audience = 'student' }) {
         ) : null}
 
         <header className={teacherView ? 'max-w-[860px]' : 'mt-2 max-w-[860px]'}>
-          <p className="ui-label font-semibold text-brand">{teacherView ? 'Your teaching history' : classTitle + ' · Learning history'}</p>
+          {teacherView ? <p className="ui-label font-semibold text-brand">Your teaching history</p> : null}
           <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">{teacherView ? 'Past lessons' : 'Class Notebook'}</h1>
           <p className="mt-1.5 max-w-[760px] ui-body text-muted">
             {teacherView
