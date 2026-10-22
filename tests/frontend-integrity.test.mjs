@@ -3649,3 +3649,12 @@ test('Django-backed teaching navigation is disabled until the authoritative less
   assert.match(live, /function openWhiteboard\(boardId = activeBoardId\) \{\s+if \(serverBacked && !serverHydrated\) return/)
   assert.match(live, /disabled=\{!stageNavigationReady \|\| !resources\.length\}/)
 })
+
+
+test('fast stage switches flush the latest departing ink and never show stale Saved state', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /latestDraftRef\.current\?\.annotations\?\.\[previous\.key\]/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, departingTarget\)/)
+  assert.match(live, /function addStroke\(stroke\) \{\s+if \(serverBacked\)/)
+  assert.match(live, /setMemorySaveState\(\(state\) => state === 'error' \? state : 'saving'\)/)
+})
