@@ -47,10 +47,19 @@ class ActivePenPalmRejection(unittest.TestCase):
         self.assertEqual(room["status"],201,room)
         cid=room["data"]["id"]
         page.goto(BASE+f"/classes/{cid}/start")
-        start=page.get_by_role("button",name="Start teaching")
-        expect(start).to_be_enabled(timeout=20000)
-        start.click()
-        page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=25000)
+        # Depending on restored teaching state, preflight can redirect to
+        # the already-open live desk. A missing start button is acceptable
+        # only if the real URL actually reached this class's live route.
+        if not re.search(rf"/classes/{cid}/live(?:$|[?#])",page.url):
+            start=page.get_by_role("button",name="Start teaching")
+            try:
+                expect(start).to_be_enabled(timeout=20000)
+                start.click()
+            except AssertionError as exc:
+                if not re.search(rf"/classes/{cid}/live(?:$|[?#])",page.url):
+                    self.fail(f"Teacher preflight neither started nor resumed the lesson: "
+                              f"url={page.url}, body={page.locator('body').inner_text()[:1700]}; {exc}")
+        page.wait_for_url(re.compile(rf"/classes/{cid}/live(?:$|[?#])"),timeout=25000)
         pen=page.get_by_role("button",name="Pen",exact=True)
         expect(pen).to_be_visible(timeout=20000)
         pen.click()
