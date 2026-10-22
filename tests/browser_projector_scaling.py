@@ -83,13 +83,14 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
                          "Denied native fullscreen should use the in-app focus layout")
 
         for index,(width,zoom) in enumerate([
-            (1440,1), (768,1), (390,1), (390,2),
+            (1440,1), (768,1), (390,1), (195,2),
         ]):
+            # At 200% browser zoom a 390px-wide screen has ~195 CSS px of
+            # layout viewport. Scaling the HTML root via style.zoom instead
+            # retains a 390px layout and doubles its width offscreen, which
+            # is *not* how native browser zoom behaves. Use the equivalent
+            # narrow CSS viewport with DPR 2; physical OS zoom is manual.
             page.set_viewport_size({"width":width,"height":900})
-            # CSS zoom simulates the high-zoom layout without changing the
-            # browser's underlying viewport coordinates/desktop environment.
-            # Real OS/display scaling is checked manually on Windows.
-            page.evaluate("(value)=>{document.documentElement.style.zoom=String(value)}",zoom)
             expect(exit_button).to_be_visible(timeout=10000)
             expect(page.get_by_role("group",name="Focus teaching controls")).to_be_visible()
             save=page.locator('[aria-label="Current lesson changes saved."],'
@@ -144,7 +145,6 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
         enter=page.get_by_role("button",name="Enter presentation focus")
         expect(enter).to_be_visible(timeout=12000)
         expect(enter).to_be_focused()
-        page.evaluate("document.documentElement.style.zoom='1'")
         page.reload()
         expect(surface.locator("path")).to_have_count(3,timeout=30000)
         ended=api("POST",f"/api/teaching-sessions/{sid}/end/",{
