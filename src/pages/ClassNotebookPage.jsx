@@ -12,7 +12,7 @@ import {
   Search,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { Skeleton, SkeletonCard } from '../components/SkeletonLoaders'
 import { getStudentClass } from '../data/studentExperience'
@@ -115,13 +115,14 @@ function ClassNotebookPage({ audience = 'student' }) {
   const [loadError, setLoadError] = useState('')
   const [verifiedClassId, setVerifiedClassId] = useState('')
   const [lessonQuery, setLessonQuery] = useState('')
-  const [selectedDay, setSelectedDay] = useState('')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedDay = searchParams.get('day') || ''
+  const selectedDay = !teacherView && classMemoryCalendarDayLabel(requestedDay) ? requestedDay : ''
   const [visibleMonth, setVisibleMonth] = useState('')
   const [, setMemoryRevision] = useState(0)
 
   useEffect(() => {
     // A date selected for one class must never filter another class's notebook.
-    setSelectedDay('')
     setVisibleMonth('')
     setLessonQuery('')
   }, [classId])
@@ -190,20 +191,30 @@ function ClassNotebookPage({ audience = 'student' }) {
   })
   const latestLessonDay = memories.map((memory) => dateKey(memory.endedAt)).find(Boolean) || ''
   const calendarMonth = visibleMonth ||
+    classMemoryMonthKey(selectedDay) ||
     classMemoryMonthKey(latestLessonDay) ||
     classMemoryMonthKey(dateKey(new Date()))
   const calendarDays = classMemoryCalendarDays(calendarMonth)
   const totalClassDays = dayLessonCounts.size
 
+  function setCalendarDayFilter(day) {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current)
+      if (day) next.set('day', day)
+      else next.delete('day')
+      return next
+    }, { replace: true })
+  }
+
   function changeCalendarMonth(nextMonth) {
     if (!classMemoryMonthLabel(nextMonth)) return
     setVisibleMonth(nextMonth)
-    setSelectedDay('')
+    setCalendarDayFilter('')
   }
 
   function chooseCalendarDay(day) {
     if (!dayLessonCounts.get(day)) return
-    setSelectedDay((current) => current === day ? '' : day)
+    setCalendarDayFilter(selectedDay === day ? '' : day)
   }
   const grouped = visibleMemories.reduce((groups, memory) => {
     const key = dateKey(memory.endedAt)
@@ -361,7 +372,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                 </p>
               </div>
               {selectedDay ? (
-                <button type="button" onClick={() => setSelectedDay('')}
+                <button type="button" onClick={() => setCalendarDayFilter('')}
                   className="focus-ring min-h-10 rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
                   Show all dates
                 </button>
@@ -565,7 +576,7 @@ function ClassNotebookPage({ audience = 'student' }) {
             <Search size={22} aria-hidden="true" className="mx-auto text-muted" />
             <h2 className="mt-3 text-[14px] font-semibold text-ink">No lessons found</h2>
             <p className="mt-1 text-[12px] text-muted">Try a different lesson title or date.</p>
-            <button type="button" onClick={() => { setLessonQuery(''); setSelectedDay('') }}
+            <button type="button" onClick={() => { setLessonQuery(''); setCalendarDayFilter('') }}
               className="focus-ring mt-3 rounded-[8px] px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
               Clear search and date
             </button>
