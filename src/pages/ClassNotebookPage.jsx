@@ -379,7 +379,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                 {calendarOpen ? (
                   <div id="student-notebook-date-picker" role="dialog"
                     aria-label="Choose class note date"
-                    className="absolute right-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-[12px] border border-line bg-white p-3 shadow-[0_16px_42px_rgba(16,24,40,0.18)]">
+                    className="fixed left-1/2 top-[18vh] z-50 max-h-[75dvh] w-[min(320px,calc(100vw-2rem))] -translate-x-1/2 overflow-y-auto rounded-[12px] border border-line bg-white p-3 shadow-[0_16px_42px_rgba(16,24,40,0.18)] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:max-h-none sm:translate-x-0 sm:overflow-visible">
                     <div className="flex items-center justify-between gap-2">
                       <button type="button" onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, -1))}
                         aria-label="Previous month" className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] hover:bg-subtle">
