@@ -2357,8 +2357,15 @@ function LiveTeachingPage() {
       // Navigation cancels the ordinary 320ms ink debounce. Flush the page
       // being left *before* the next teaching moment is appended, so the
       // previous moment retains what was written during that visit.
+      // The pen can finish on the same React render as a navigation click.
+      // The cached previous.target may still contain its earlier strokes.
+      // Capture the latest committed draft for the sheet being left, so
+      // even an immediate switch cannot flush an outdated snapshot.
+      const departingStrokes = latestDraftRef.current?.annotations?.[previous.key] ||
+        previous.target.strokes
+      const departingTarget = { ...previous.target, strokes: departingStrokes }
       liveWriteQueue.enqueue(() =>
-        saveAnnotationsWithRevision(liveSessionId, previous.target),
+        saveAnnotationsWithRevision(liveSessionId, departingTarget),
       ).then((result) => {
         if (!result.ok) setMemorySaveState('error')
       })
@@ -2638,6 +2645,11 @@ function LiveTeachingPage() {
   ])
 
   function addStroke(stroke) {
+    if (serverBacked) {
+      // A new pen stroke is unsaved immediately, even before debounce.
+      // Never leave the old green Saved badge visible during fast switches.
+      setMemorySaveState((state) => state === 'error' ? state : 'saving')
+    }
     setAnnotations((current) => ({
       ...current,
       [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), stroke],
