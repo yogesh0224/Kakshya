@@ -3336,10 +3336,10 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div ref={focusRootRef} className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
+    <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {presentationFocus && classroomTeaching ? (
-          <div className="flex min-h-[52px] shrink-0 items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-4">
+          <div className="flex min-h-[52px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
             <div className="hidden min-w-0 max-w-[24%] truncate text-[13px] font-semibold text-ink xl:block">
               {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
             </div>
