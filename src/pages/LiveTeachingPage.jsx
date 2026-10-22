@@ -646,6 +646,23 @@ function AnnotationLayer({
     if (event.pointerType !== 'pen') return
     penActivityRef.current.lastSeen = Date.now()
     if (down) penActivityRef.current.activePointerId = event.pointerId
+    // Some Windows digitizers deliver the palm before the pen hover event.
+    // Cancel its unfinished touch preview as soon as the pen is detected,
+    // even if the pen never makes contact with the screen.
+    const touch = draftRef.current
+    if (touch?.pointerType === 'touch') {
+      draftRef.current = null
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+      if (event.currentTarget?.hasPointerCapture?.(touch.pointerId)) {
+        try {
+          event.currentTarget.releasePointerCapture(touch.pointerId)
+        } catch {
+          // The operating system may already have dropped touch capture.
+        }
+      }
+      setPreview(null)
+    }
   }
 
   useEffect(() => () => {
@@ -705,12 +722,6 @@ function AnnotationLayer({
     // Active-pen hover/contact and an incidental palm may both be primary.
     // A physical pen gets priority over a finger contact that began first.
     if (isPalmContactNearPen(event, penActivityRef.current)) return
-    if (event.pointerType === 'pen' && draftRef.current?.pointerType === 'touch') {
-      draftRef.current = null
-      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
-      frameRef.current = null
-      setPreview(null)
-    }
     // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
     if (tool === 'eraser') {
