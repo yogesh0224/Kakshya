@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -11,7 +12,7 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { Skeleton, SkeletonCard } from '../components/SkeletonLoaders'
@@ -119,11 +120,33 @@ function ClassNotebookPage({ audience = 'student' }) {
   const requestedDay = searchParams.get('day') || ''
   const selectedDay = !teacherView && classMemoryCalendarDayLabel(requestedDay) ? requestedDay : ''
   const [visibleMonth, setVisibleMonth] = useState('')
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const pickerRef = useRef(null)
+  const dateButtonRef = useRef(null)
   const [, setMemoryRevision] = useState(0)
+
+  useEffect(() => {
+    if (!calendarOpen) return undefined
+    function dismissOutside(event) {
+      if (!pickerRef.current?.contains(event.target)) setCalendarOpen(false)
+    }
+    function dismissEscape(event) {
+      if (event.key !== 'Escape') return
+      setCalendarOpen(false)
+      dateButtonRef.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    document.addEventListener('keydown', dismissEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside)
+      document.removeEventListener('keydown', dismissEscape)
+    }
+  }, [calendarOpen])
 
   useEffect(() => {
     // A date selected for one class must never filter another class's notebook.
     setVisibleMonth('')
+    setCalendarOpen(false)
     setLessonQuery('')
   }, [classId])
 
@@ -209,13 +232,14 @@ function ClassNotebookPage({ audience = 'student' }) {
   function changeCalendarMonth(nextMonth) {
     if (!classMemoryMonthLabel(nextMonth)) return
     setVisibleMonth(nextMonth)
-    setCalendarDayFilter('')
   }
 
   function chooseCalendarDay(day) {
     if (!dayLessonCounts.get(day)) return
-    if (selectedDay !== day) setVisibleMonth(classMemoryMonthKey(day))
-    setCalendarDayFilter(selectedDay === day ? '' : day)
+    setVisibleMonth(classMemoryMonthKey(day))
+    setCalendarDayFilter(day)
+    setCalendarOpen(false)
+    dateButtonRef.current?.focus()
   }
   const grouped = visibleMemories.reduce((groups, memory) => {
     const key = dateKey(memory.endedAt)
@@ -305,21 +329,15 @@ function ClassNotebookPage({ audience = 'student' }) {
         ) : null}
 
         {!teacherView && memories.length ? (
-          <section aria-labelledby="class-memory-calendar-heading"
-            className="mt-4 rounded-[14px] border border-line bg-white p-4 shadow-panel sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <section aria-labelledby="student-notebook-lessons" className="mt-4 rounded-[12px] border border-line bg-white p-4 shadow-panel sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 id="class-memory-calendar-heading" className="text-[17px] font-semibold text-ink">
-                  Find class notes by date
-                </h2>
-                <p className="mt-0.5 text-[12px] text-muted">Select a highlighted day to open its lessons.</p>
+                <h2 id="student-notebook-lessons" className="text-[17px] font-semibold text-ink">Saved lessons</h2>
+                <p className="mt-0.5 text-[12px] text-muted">
+                  {visibleMemories.length} {visibleMemories.length === 1 ? 'lesson' : 'lessons'}{selectedDay ? ' on ' + classMemoryCalendarDayLabel(selectedDay) : ' available'}
+                </p>
               </div>
-              {selectedDay ? (
-                <button type="button" onClick={() => setCalendarDayFilter('')}
-                  className="focus-ring min-h-9 rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-                  Show all dates
-                </button>
-              ) : inProgressMemory ? (
+              {!selectedDay && inProgressMemory ? (
                 <Link to={featuredLink}
                   className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-brand/20 bg-brand-soft px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft/70">
                   Continue where you left off · Moment {resumeMomentIndex(savedPosition, featuredMemory.id, getMemoryTraceItems(featuredMemory).length) + 1}
@@ -328,139 +346,135 @@ function ClassNotebookPage({ audience = 'student' }) {
               ) : null}
             </div>
 
-            <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,385px)_minmax(0,1fr)] lg:items-start">
-              <div className="min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1">
-                  <button type="button"
-                    onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, -1))}
-                    aria-label="Previous month"
-                    className="focus-ring grid h-10 w-10 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle">
-                    <ChevronLeft size={18} aria-hidden="true" />
-                  </button>
-                  <h3 className="min-w-[155px] text-center text-[14px] font-semibold text-ink">
-                    {classMemoryMonthLabel(calendarMonth)}
-                  </h3>
-                  <button type="button"
-                    onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, 1))}
-                    aria-label="Next month"
-                    className="focus-ring grid h-10 w-10 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle">
-                    <ChevronRight size={18} aria-hidden="true" />
-                  </button>
-                </div>
-                <label className="mt-2 flex items-center justify-end gap-2 text-[12px] font-medium text-[#526077]">
-                  Jump to month
-                  <input type="month" value={calendarMonth}
-                    onChange={(event) => changeCalendarMonth(event.target.value)}
-                    aria-label="Jump to class-note month"
-                    className="focus-ring min-h-10 max-w-[150px] rounded-[8px] border border-line bg-white px-2 text-[12px] text-ink" />
-                </label>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label htmlFor="student-lesson-search" className="sr-only">Search saved lesson titles or dates</label>
+              <div className="flex h-10 min-w-[180px] flex-1 items-center gap-2 rounded-[8px] border border-line px-3 focus-within:border-brand">
+                <Search size={16} className="shrink-0 text-muted" aria-hidden="true" />
+                <input id="student-lesson-search" type="search" value={lessonQuery}
+                  onChange={(event) => setLessonQuery(event.target.value)}
+                  placeholder="Search lesson titles or class dates"
+                  className="focus-ring min-w-0 w-full bg-transparent text-[13px] text-ink placeholder:text-muted"
+                />
               </div>
 
-              <div role="group" aria-label={'Saved class lessons for ' + classMemoryMonthLabel(calendarMonth)}
-                className="mt-3 grid grid-cols-7 gap-1">
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-                  <span key={day} className="py-1 text-center text-[11px] font-semibold text-muted">
-                    {day}
-                  </span>
-                ))}
-                {calendarDays.map((day, index) => {
-                  if (!day) return <span key={'empty-' + index} aria-hidden="true" />
-                  const count = dayLessonCounts.get(day) || 0
-                  const active = selectedDay === day
+              <div ref={pickerRef} className="relative shrink-0">
+                <button ref={dateButtonRef} type="button"
+                  aria-label="Find class notes by date"
+                  aria-haspopup="dialog" aria-controls="student-notebook-date-picker"
+                  aria-expanded={calendarOpen}
+                  onClick={() => {
+                    if (!calendarOpen) setVisibleMonth(classMemoryMonthKey(selectedDay || latestLessonDay))
+                    setCalendarOpen((open) => !open)
+                  }}
+                  className={'focus-ring inline-flex h-10 items-center gap-2 rounded-[8px] border px-3 text-[12px] font-semibold ' +
+                    (selectedDay ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
+                >
+                  <CalendarDays size={16} aria-hidden="true" />
+                  {selectedDay
+                    ? new Date(selectedDay + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+                    : 'Choose date'}
+                  <ChevronDown size={14} aria-hidden="true" />
+                </button>
+
+                {calendarOpen ? (
+                  <div id="student-notebook-date-picker" role="dialog"
+                    aria-label="Choose class note date"
+                    className="absolute right-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-[12px] border border-line bg-white p-3 shadow-[0_16px_42px_rgba(16,24,40,0.18)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <button type="button" onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, -1))}
+                        aria-label="Previous month" className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] hover:bg-subtle">
+                        <ChevronLeft size={17} aria-hidden="true" />
+                      </button>
+                      <span className="text-[13px] font-semibold text-ink">{classMemoryMonthLabel(calendarMonth)}</span>
+                      <button type="button" onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, 1))}
+                        aria-label="Next month" className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] hover:bg-subtle">
+                        <ChevronRight size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <label className="mt-2 flex items-center justify-end gap-2 text-[11px] text-muted">
+                      Jump to month
+                      <input type="month" value={calendarMonth}
+                        onChange={(event) => changeCalendarMonth(event.target.value)}
+                        aria-label="Jump to class-note month"
+                        className="focus-ring h-8 max-w-[155px] rounded-[6px] border border-line bg-white px-2 text-[11px] text-ink" />
+                    </label>
+
+                    <div role="group" aria-label={'Saved class lessons for ' + classMemoryMonthLabel(calendarMonth)}
+                      className="mt-2 grid grid-cols-7 gap-1">
+                      {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((label, index) => (
+                        <span key={index} className="py-1 text-center text-[11px] font-medium text-muted">{label}</span>
+                      ))}
+                      {calendarDays.map((day, index) => {
+                        if (!day) return <span key={'blank-' + index} aria-hidden="true" />
+                        const count = dayLessonCounts.get(day) || 0
+                        const active = selectedDay === day
+                        return (
+                          <button key={day} type="button"
+                            onClick={() => chooseCalendarDay(day)}
+                            disabled={!count}
+                            aria-pressed={active}
+                            aria-label={classMemoryCalendarDayLabel(day) + ', ' +
+                              (count ? count + (count === 1 ? ' saved lesson' : ' saved lessons') : 'no saved lessons')}
+                            className={'focus-ring flex h-9 flex-col items-center justify-center gap-0.5 rounded-[6px] text-[12px] font-medium ' +
+                              (active ? 'bg-brand text-white' :
+                                count ? 'bg-brand-soft text-brand hover:bg-brand-soft/70' :
+                                  'cursor-default text-[#98A2B3]')}
+                          >
+                            <span>{Number(day.slice(-2))}</span>
+                            {count ? <span className={'h-1 w-1 rounded-full ' + (active ? 'bg-white' : 'bg-brand')} aria-hidden="true" /> : null}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <p className="mt-2 text-[11px] text-muted">Blue dates have saved lessons.</p>
+                  </div>
+                ) : null}
+              </div>
+
+              {selectedDay ? (
+                <button type="button" onClick={() => setCalendarDayFilter('')}
+                  className="focus-ring h-10 rounded-[8px] px-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+                  Clear date
+                </button>
+              ) : null}
+            </div>
+
+            {visibleMemories.length ? (
+              <div aria-label="Saved lesson results" className="mt-4 grid gap-2 md:grid-cols-2">
+                {visibleMemories.map((memory) => {
+                  const trace = getMemoryTraceItems(memory)
                   return (
-                    <button key={day} type="button"
-                      onClick={() => chooseCalendarDay(day)}
-                      disabled={!count}
-                      aria-pressed={active}
-                      aria-label={classMemoryCalendarDayLabel(day) + ', ' +
-                        (count ? count + (count === 1 ? ' saved lesson' : ' saved lessons') : 'no saved lessons')}
-                      className={'focus-ring flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-[7px] text-[12px] font-semibold ' +
-                        (active ? 'bg-brand text-white' :
-                          count ? 'bg-brand-soft text-brand hover:bg-brand-soft/70' :
-                            'cursor-default text-[#98A2B3]')}
-                    >
-                      <span>{Number(day.slice(-2))}</span>
-                      {count ? (
-                        <span className={'h-1.5 w-1.5 rounded-full ' +
-                          (active ? 'bg-white' : 'bg-brand')} aria-hidden="true" />
-                      ) : null}
-                    </button>
+                    <Link key={memory.id} to={resumeMemoryPath(classId, memory, savedPosition)}
+                      className="app-row-interactive focus-ring group flex min-w-0 items-center justify-between gap-3 rounded-[9px] border border-line bg-white px-3.5 py-3 hover:border-brand/30 hover:bg-brand-soft/25">
+                      <span className="min-w-0">
+                        <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand"
+                          title={getReadableMemoryTitle(memory, classItem.subject)}>
+                          {getReadableMemoryTitle(memory, classItem.subject)}
+                        </span>
+                        <span className="mt-1 block text-[11px] text-muted">
+                          {dateLabel(memory.endedAt)} · {timeLabel(memory.endedAt)}
+                        </span>
+                        <span className="mt-0.5 block text-[11px] text-muted">
+                          {trace.length ? trace.length + ' teaching moments' : 'Lesson record · no replayable moments'}
+                          {' · '}{durationLabel(memory.durationSeconds)}
+                        </span>
+                      </span>
+                      <ArrowRight size={16} className="shrink-0 text-brand" aria-hidden="true" />
+                    </Link>
                   )
                 })}
               </div>
-              <p role="status" className="mt-3 text-[12px] text-[#526077]">
-                {selectedDay
-                  ? classMemoryCalendarDayLabel(selectedDay) + ' · ' + dayLessonCounts.get(selectedDay) +
-                    (dayLessonCounts.get(selectedDay) === 1 ? ' saved lesson' : ' saved lessons')
-                  : 'Choose a blue date to see the saved lessons.'}
-              </p>
+            ) : (
+              <div role="status" className="mt-4 rounded-[9px] border border-dashed border-line px-4 py-5 text-[12px] text-muted">
+                <p>No lessons found for this selection.</p>
+                <button type="button" onClick={() => { setLessonQuery(''); setCalendarDayFilter('') }}
+                  className="focus-ring mt-2 min-h-9 font-semibold text-brand hover:underline">
+                  Clear search and date
+                </button>
               </div>
-
-              <aside aria-label={selectedDay ? 'Class notes on selected date' : 'Latest saved lessons'}
-                className="min-w-0 rounded-[10px] border border-line bg-[#F8FAFD] p-3 sm:p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-brand">
-                      {selectedDay ? 'Selected class day' : 'Saved lesson notes'}
-                    </p>
-                    <h3 className="mt-0.5 text-[16px] font-semibold leading-6 text-ink">
-                      {selectedDay ? classMemoryCalendarDayLabel(selectedDay) : 'Latest lessons'}
-                    </h3>
-                  </div>
-                  <span className="text-[11px] font-medium text-muted">
-                    {visibleMemories.length} {visibleMemories.length === 1 ? 'lesson' : 'lessons'}
-                  </span>
-                </div>
-                <label htmlFor="student-lesson-search" className="sr-only">
-                  Search saved lesson titles or class dates
-                </label>
-                <div className="mt-3 flex items-center gap-2 rounded-[8px] border border-line bg-white px-3 focus-within:border-brand">
-                  <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
-                  <input id="student-lesson-search" type="search" value={lessonQuery}
-                    onChange={(event) => setLessonQuery(event.target.value)}
-                    placeholder="Search lesson titles or class dates"
-                    className="focus-ring h-9 min-w-0 w-full bg-transparent text-[12px] text-ink placeholder:text-muted"
-                  />
-                </div>
-                <div className="mt-3 max-h-[345px] space-y-1.5 overflow-y-auto pr-1">
-                  {(selectedDay ? visibleMemories : visibleMemories.slice(0, 5)).length
-                    ? (selectedDay ? visibleMemories : visibleMemories.slice(0, 5)).map((memory) => (
-                      <Link key={memory.id} to={resumeMemoryPath(classId, memory, savedPosition)}
-                        className="focus-ring group flex min-w-0 items-center justify-between gap-3 rounded-[8px] border border-line bg-white px-3 py-2.5 hover:border-brand/30 hover:bg-brand-soft/30">
-                        <span className="min-w-0">
-                          <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand"
-                            title={getReadableMemoryTitle(memory, classItem.subject)}>
-                            {getReadableMemoryTitle(memory, classItem.subject)}
-                          </span>
-                          <span className="mt-0.5 block text-[11px] text-muted">
-                            {shortDate(memory.endedAt)} · {timeLabel(memory.endedAt)} · {getMemoryTraceItems(memory).length} moments
-                          </span>
-                        </span>
-                        <ArrowRight size={16} className="shrink-0 text-brand" aria-hidden="true" />
-                      </Link>
-                    )) : (
-                      <div role="status" className="rounded-[8px] border border-line bg-white p-3 text-[12px] text-muted">
-                        <p>No lessons found for this selection.</p>
-                        <button type="button"
-                          onClick={() => { setLessonQuery(''); setCalendarDayFilter('') }}
-                          className="focus-ring mt-2 min-h-9 rounded-[7px] font-semibold text-brand hover:underline">
-                          Clear search and date
-                        </button>
-                      </div>
-                    )}
-                </div>
-                {!selectedDay && visibleMemories.length > 5 ? (
-                  <a href="#class-notebook-history"
-                    className="focus-ring mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
-                    See all {visibleMemories.length} lessons <ArrowRight size={14} aria-hidden="true" />
-                  </a>
-                ) : null}
-              </aside>
-            </div>
+            )}
           </section>
         ) : null}
-
 
         {featuredMemory && teacherView && !normalizedQuery ? (
           <section className="mt-5 overflow-hidden rounded-[16px] border border-brand/20 bg-white shadow-[0_12px_34px_rgba(16,24,40,0.07)]">
@@ -541,7 +555,7 @@ function ClassNotebookPage({ audience = 'student' }) {
           </div>
         ) : null}
 
-        {grouped.length && (teacherView || !selectedDay) ? (
+        {teacherView && grouped.length ? (
           <section id="class-notebook-history" className={normalizedQuery ? 'mt-4' : 'mt-5'}>
             <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -651,14 +665,14 @@ function ClassNotebookPage({ audience = 'student' }) {
               Clear search and date
             </button>
           </section>
-        ) : !loading && !loadError ? (
+        ) : !loading && !loadError && !memories.length ? (
           <section className="mt-6 rounded-[16px] border border-dashed border-line bg-white px-5 py-12 text-center">
             <NotebookTabs size={25} strokeWidth={1.7} className="mx-auto text-muted" />
             <h2 className="mt-3 ui-panel-title text-ink">
               {teacherView ? 'Your teaching history starts here' : 'Your class notebook will grow here'}
             </h2>
             <p className="mx-auto mt-1.5 max-w-[470px] ui-body-sm text-muted">
-              After you finish a lesson, its teaching moments, materials and writing will appear here.
+              After a lesson is completed, its saved materials and teacher writing will appear here.
             </p>
             {teacherView ? (
               <Link to={classHome + '/start'}
