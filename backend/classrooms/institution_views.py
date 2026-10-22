@@ -17,7 +17,7 @@ from authenticate.access import has_teaching_entitlement
 from authenticate.models import TeachingEntitlement, User
 from authenticate.views import create_username
 from django.utils import timezone
-from teaching.models import ClassMemory
+from teaching.models import ClassMemory, TeachingSession
 from .models import Classroom, ClassMembership
 from operations.models import Institution, InstitutionMembership, Subscription
 
@@ -143,11 +143,19 @@ class InstitutionOverviewView(APIView):
         recent = ClassMemory.objects.filter(classroom__organization=org).select_related(
             "session__started_by", "classroom",
         ).order_by("-created_at")[:100]
+        live = TeachingSession.objects.filter(
+            classroom__organization=org, status=TeachingSession.Status.ACTIVE,
+        ).select_related("started_by", "classroom").order_by("-started_at")[:50]
         return Response({
             "id": str(org.id), "name": org.name,
             "role": staff_membership(request.user, org).role,
             "members": [readable_member(m) for m in members],
             "classes": [read_classroom(c) for c in classes],
+            "active_sessions": [{
+                "id": str(item.id), "class_id": str(item.classroom_id),
+                "class_name": item.classroom.name, "subject": item.classroom.subject,
+                "teacher": readable_user(item.started_by), "started_at": item.started_at,
+            } for item in live],
             "lessons": [read_memory(m) for m in recent],
         })
 
