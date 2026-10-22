@@ -1,4 +1,11 @@
 from .notification_api import RealNotificationsView
+from .institution_views import (
+    InstitutionListCreateView, InstitutionOverviewView,
+    InstitutionMemberCreateView, InstitutionMemberDetailView,
+    InstitutionClassListCreateView, InstitutionClassAssignmentView,
+    InstitutionLessonDetailView,
+)
+
 from django.urls import path
 
 from .views import (
@@ -22,6 +29,13 @@ from .views import (
 
 
 urlpatterns = [
+    path("institutions/", InstitutionListCreateView.as_view(), name="institution-list-create"),
+    path("institutions/<uuid:org_id>/", InstitutionOverviewView.as_view(), name="institution-overview"),
+    path("institutions/<uuid:org_id>/members/", InstitutionMemberCreateView.as_view(), name="institution-members"),
+    path("institutions/<uuid:org_id>/members/<uuid:member_id>/", InstitutionMemberDetailView.as_view(), name="institution-member-detail"),
+    path("institutions/<uuid:org_id>/classes/", InstitutionClassListCreateView.as_view(), name="institution-classes"),
+    path("institutions/<uuid:org_id>/classes/<uuid:class_id>/assignments/", InstitutionClassAssignmentView.as_view(), name="institution-class-assignments"),
+    path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/", InstitutionLessonDetailView.as_view(), name="institution-memory-detail"),
     path("notifications/", RealNotificationsView.as_view(), name="real-class-notifications"),
     path("classes/", ClassListCreateView.as_view(), name="class-list-create"),
     path("classes/lookup/", ClassLookupView.as_view(), name="class-lookup"),
