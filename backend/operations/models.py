@@ -99,8 +99,11 @@ class Institution(models.Model):
 
 class InstitutionMembership(models.Model):
     class Role(models.TextChoices):
+        OWNER = "owner", "Owner"
+        COORDINATOR = "coordinator", "Coordinator"
         TEACHER = "teacher", "Teacher"
-        MANAGER = "manager", "Manager"
+        STUDENT = "student", "Student"
+        MANAGER = "manager", "Manager (legacy)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     institution = models.ForeignKey(
