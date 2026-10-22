@@ -34,7 +34,7 @@ def staff_membership(user, organization):
 
 
 def readable_user(user):
-    return {"id": str(user.id), "name": user.display_name or user.username, "email": user.email}
+    return {"id": str(user.id), "name": user.display_name or user.username, "email": user.email, "username": user.username}
 
 
 def readable_member(member):
@@ -187,11 +187,15 @@ class InstitutionMemberCreateView(APIView):
         if not isinstance(email, str):
             return Response({"detail": "Enter a valid email."}, status=status.HTTP_400_BAD_REQUEST)
         email = email.strip().lower()
-        try:
-            validate_email(email)
-        except ValidationError:
-            return Response({"detail": "Enter a valid email."}, status=status.HTTP_400_BAD_REQUEST)
-        if User.objects.filter(email__iexact=email).exists():
+        if not email and role != InstitutionMembership.Role.STUDENT:
+            return Response({"detail": "Teachers and coordinators need an email."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                return Response({"detail": "Enter a valid email."}, status=status.HTTP_400_BAD_REQUEST)
+        if email and User.objects.filter(email__iexact=email).exists():
             return Response({
                 "detail": "This email already has a Kakshya account. Ask the person to use their existing account; do not create a duplicate."
             }, status=status.HTTP_409_CONFLICT)
@@ -207,8 +211,8 @@ class InstitutionMemberCreateView(APIView):
         temporary_password = secrets.token_urlsafe(20)
         try:
             user = User.objects.create_user(
-                username=create_username(email), email=email,
-                display_name=name.strip(), password=temporary_password,
+                username=create_username(email or name.strip() + "-" + secrets.token_hex(3)),
+                email=email or None, display_name=name.strip(), password=temporary_password,
                 must_change_password=True,
             )
         except IntegrityError:
@@ -228,6 +232,7 @@ class InstitutionMemberCreateView(APIView):
         return Response({
             **readable_member(member),
             "temporary_password": temporary_password,
+            "login": email or user.username,
             "instruction": "Copy this password now. It will not be displayed again.",
         }, status=status.HTTP_201_CREATED)
 
@@ -325,6 +330,10 @@ class InstitutionClassUnassignmentView(APIView):
             return Response({"detail": "Classroom changes are unavailable."},
                             status=status.HTTP_409_CONFLICT)
         member = get_object_or_404(InstitutionMembership, id=member_id, institution=org)
+        if member.role == InstitutionMembership.Role.OWNER and (
+            staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
         if member.user_id == classroom.created_by_id:
             return Response({"detail": "Class creator access cannot be removed here."},
                             status=status.HTTP_400_BAD_REQUEST)
