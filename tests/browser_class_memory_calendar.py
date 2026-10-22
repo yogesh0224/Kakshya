@@ -90,66 +90,88 @@ class StudentClassMemoryCalendarAcceptance(unittest.TestCase):
                 "title": f"Calendar chemistry lesson {number}",
             })
 
-        # The calendar is generated from actual authorized Django memories,
-        # not public schedule data or another account's local cache.
+        # Calendar dates come from authorized Django memories, not a public
+        # timetable. The calendar must not take space until the student asks.
         self.assertEqual(self.api(outsider, "GET", room + "memories/")["status"], 403)
         learner.goto(BASE + f"/student/classes/{class_id}/notebook")
-        expect(learner.get_by_role("heading", name="Find class notes by date")
-               ).to_be_visible(timeout=20000)
-        calendar = learner.get_by_role("group", name=re.compile("Saved class lessons for"))
+        results = learner.get_by_role("region", name="Saved lesson results")
+        expect(learner.get_by_role("heading", name="Saved lessons")).to_be_visible(timeout=20000)
+        expect(results.get_by_role("link")).to_have_count(2)
+        date_button = learner.get_by_role("button", name="Find class notes by date")
+        picker = learner.get_by_role("dialog", name="Choose class note date")
+        expect(picker).to_have_count(0)
+        self.assertTrue(date_button.get_attribute("aria-expanded") == "false")
+        expect(learner.get_by_text("Calendar chemistry lesson 1")).to_be_visible()
+        expect(learner.get_by_text("Calendar chemistry lesson 2")).to_be_visible()
+
+        # A flight-style date picker appears only when opened; days without
+        # saved sessions are disabled.
+        date_button.click()
+        expect(picker).to_be_visible()
+        expect(date_button).to_have_attribute("aria-expanded", "true")
+        calendar = picker.get_by_role("group", name=re.compile("Saved class lessons for"))
         recorded_day = calendar.get_by_role("button", name=re.compile("2 saved lessons"))
         expect(recorded_day).to_have_count(1)
-        latest = learner.get_by_role("complementary", name="Latest saved lessons")
-        expect(latest).to_be_visible()
-        expect(latest.get_by_role("link")).to_have_count(2)
-        expect(learner.get_by_text("Calendar chemistry lesson 1").first).to_be_visible()
-        expect(learner.get_by_text("Calendar chemistry lesson 2").first).to_be_visible()
+        self.assertGreater(calendar.locator("button[disabled]").count(), 0)
 
         recorded_day.click()
-        expect(recorded_day).to_have_attribute("aria-pressed", "true")
-        expect(learner.get_by_role("complementary", name="Class notes on selected date")
-               .get_by_text("2 lessons", exact=True)).to_be_visible()
-        selected = learner.get_by_role("complementary", name="Class notes on selected date")
-        expect(selected).to_be_visible()
-        expect(selected.get_by_role("link")).to_have_count(2)
-
-        # The date stays selected when a student opens a note and goes Back.
+        expect(picker).to_have_count(0)
+        expect(date_button).to_have_attribute("aria-expanded", "false")
+        expect(results.get_by_role("link")).to_have_count(2)
+        expect(learner.get_by_role("button", name="Clear date")).to_be_visible()
         self.assertRegex(learner.url, r"[?&]day=\d{4}-\d{2}-\d{2}")
-        learner.get_by_text("Calendar chemistry lesson 2").first.click()
+
+        # Date selection survives reading a note and browser Back.
+        results.get_by_role("link").filter(has_text="Calendar chemistry lesson 2").click()
         expect(learner.get_by_role("main", name="Class Memory reader")
                ).to_be_visible(timeout=20000)
         learner.go_back()
-        expect(learner.get_by_role("heading", name="Find class notes by date")
-               ).to_be_visible(timeout=20000)
-        recorded_day = learner.get_by_role("group", name=re.compile("Saved class lessons for")) \
-            .get_by_role("button", name=re.compile("2 saved lessons"))
-        expect(recorded_day).to_have_attribute("aria-pressed", "true")
+        results = learner.get_by_role("region", name="Saved lesson results")
+        expect(results.get_by_role("link")).to_have_count(2)
+        expect(learner.get_by_role("button", name="Clear date")).to_be_visible()
+        expect(learner.get_by_role("dialog", name="Choose class note date")).to_have_count(0)
 
         search = learner.locator("#student-lesson-search")
         search.fill("lesson 2")
-        expect(learner.get_by_role("complementary", name="Class notes on selected date")
-               .get_by_text("1 lesson", exact=True)).to_be_visible()
+        expect(results.get_by_role("link")).to_have_count(1)
         expect(learner.get_by_text("Calendar chemistry lesson 1")).to_have_count(0)
-        expect(learner.get_by_role("complementary", name="Class notes on selected date")
-               .get_by_role("link")).to_have_count(1)
-        expect(learner.get_by_text("Calendar chemistry lesson 2").first).to_be_visible()
+        expect(learner.get_by_text("Calendar chemistry lesson 2")).to_be_visible()
 
         search.fill("unmatched calendar query")
         expect(learner.get_by_text("No lessons found for this selection.")).to_be_visible()
         learner.get_by_role("button", name="Clear search and date").click()
-        expect(learner.get_by_text("Calendar chemistry lesson 1").first).to_be_visible()
-        expect(learner.get_by_text("Calendar chemistry lesson 2").first).to_be_visible()
+        expect(results.get_by_role("link")).to_have_count(2)
+        expect(learner.get_by_role("button", name="Clear date")).to_have_count(0)
 
-        learner.get_by_role("button", name="Next month").click()
-        other_month = learner.get_by_role("group", name=re.compile("Saved class lessons for"))
+        # Keyboard dismissal restores focus; outside click also dismisses.
+        date_button.click()
+        expect(picker).to_be_visible()
+        learner.keyboard.press("Escape")
+        expect(picker).to_have_count(0)
+        expect(date_button).to_be_focused()
+        date_button.click()
+        expect(picker).to_be_visible()
+        learner.get_by_role("heading", name="Class Notebook").click()
+        expect(picker).to_have_count(0)
+
+        date_button.click()
+        expect(picker).to_be_visible()
+        picker.get_by_role("button", name="Next month").click()
+        other_month = picker.get_by_role("group", name=re.compile("Saved class lessons for"))
         expect(other_month.get_by_role("button", name=re.compile(r", [1-9]\d* saved lessons?"))).to_have_count(0)
-        learner.get_by_role("button", name="Previous month").click()
-        calendar = learner.get_by_role("group", name=re.compile("Saved class lessons for"))
+        picker.get_by_role("button", name="Previous month").click()
+        calendar = picker.get_by_role("group", name=re.compile("Saved class lessons for"))
         expect(calendar.get_by_role("button", name=re.compile("2 saved lessons"))).to_have_count(1)
+
+        # The optional popup must not introduce horizontal mobile overflow.
+        self.assertLessEqual(
+            learner.evaluate("document.documentElement.scrollWidth - window.innerWidth"),
+            12,
+        )
 
         # Access is protected at the router as well as the Django API.
         outsider.goto(BASE + f"/student/classes/{class_id}/notebook")
-        expect(outsider.get_by_role("heading", name="Find class notes by date")
+        expect(outsider.get_by_role("button", name="Find class notes by date")
                ).to_have_count(0, timeout=10000)
 
 
