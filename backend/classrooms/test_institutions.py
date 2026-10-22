@@ -91,6 +91,18 @@ class InstitutionWorkspaceTests(APITestCase):
             classroom=classroom, user=student_user,
             role=ClassMembership.Role.STUDENT, status=ClassMembership.Status.ACTIVE,
         ).exists())
+        unassign = self.client.delete(
+            f"/api/institutions/{org_id}/classes/{class_id}/assignments/{student['membership_id']}/"
+        )
+        self.assertEqual(unassign.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(ClassMembership.objects.filter(
+            classroom=classroom, user=student_user,
+        ).exists())
+        reassign = self.client.post(
+            f"/api/institutions/{org_id}/classes/{class_id}/assignments/",
+            {"membership_id": student["membership_id"]}, format="json",
+        )
+        self.assertEqual(reassign.status_code, status.HTTP_201_CREATED)
 
         ended = timezone.now()
         session = TeachingSession.objects.create(
