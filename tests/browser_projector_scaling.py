@@ -100,12 +100,27 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
             saved_bounds=save.bounding_box()
             self.assertIsNotNone(bounds)
             self.assertIsNotNone(saved_bounds)
-            self.assertGreaterEqual(bounds["x"],-1)
+            layout=page.evaluate("""() => {
+              const root=document.querySelector('.live-room-enter');
+              const focus=document.querySelector('[aria-label="Focus teaching controls"]');
+              const rect=(element)=>element && ({
+                x:Math.round(element.getBoundingClientRect().x),
+                right:Math.round(element.getBoundingClientRect().right),
+                width:Math.round(element.getBoundingClientRect().width),
+                scrollWidth:element.scrollWidth,
+              });
+              return {
+                innerWidth:window.innerWidth,clientWidth:document.documentElement.clientWidth,
+                root:rect(root),controls:rect(focus),
+                header:rect(root?.firstElementChild?.firstElementChild),
+              };
+            }""")
+            self.assertGreaterEqual(bounds["x"],-1,layout)
             self.assertLessEqual(bounds["x"]+bounds["width"],width+2,
-                f"Exit focus was clipped at {width}px, zoom {zoom}")
-            self.assertGreaterEqual(saved_bounds["x"],-1)
+                f"Exit focus clipped at {width}px, zoom {zoom}; {layout}")
+            self.assertGreaterEqual(saved_bounds["x"],-1,layout)
             self.assertLessEqual(saved_bounds["x"]+saved_bounds["width"],width+2,
-                f"Save status was clipped at {width}px, zoom {zoom}")
+                f"Save status clipped at {width}px, zoom {zoom}; {layout}")
             expect(surface).to_be_visible(timeout=15000)
             rect=surface.bounding_box()
             self.assertGreater(rect["height"],100,
