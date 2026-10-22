@@ -15,47 +15,6 @@ def resource_asset_upload_to(instance, filename):
     return f"resource-assets/{instance.uploaded_by_id}/{uuid.uuid4().hex}{suffix}"
 
 
-class Organization(models.Model):
-    """School or institute. Independent teacher classrooms need no organization."""
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=180)
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_organizations",
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["name", "created_at"]
-
-
-class OrganizationMembership(models.Model):
-    class Role(models.TextChoices):
-        OWNER = "owner", "Owner"
-        COORDINATOR = "coordinator", "Coordinator"
-        TEACHER = "teacher", "Teacher"
-        STUDENT = "student", "Student"
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    organization = models.ForeignKey(
-        Organization, on_delete=models.CASCADE, related_name="memberships",
-    )
-    user = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
-        related_name="organization_memberships",
-    )
-    role = models.CharField(max_length=16, choices=Role.choices)
-    is_active = models.BooleanField(default=True)
-    joined_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        constraints = [
-            models.UniqueConstraint(
-                fields=["organization", "user"], name="uniq_org_user_membership",
-            ),
-        ]
-        ordering = ["joined_at"]
-
-
 class Classroom(models.Model):
     class OperationalStatus(models.TextChoices):
         ACTIVE = "active", "Active"
@@ -67,7 +26,7 @@ class Classroom(models.Model):
     subject = models.CharField(max_length=180, blank=True)
     institution = models.CharField(max_length=180, blank=True)
     organization = models.ForeignKey(
-        'Organization', null=True, blank=True, on_delete=models.PROTECT,
+        'operations.Institution', null=True, blank=True, on_delete=models.PROTECT,
         related_name='classrooms',
     )
     schedule_days = models.CharField(max_length=120, blank=True)
