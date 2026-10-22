@@ -162,6 +162,19 @@ class InstitutionWorkspaceTests(APITestCase):
             f"/api/classes/{class_id}/",
         ).status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_student_can_have_institution_managed_username_without_email(self):
+        org_id = self.create_org()
+        created = self.client.post(f"/api/institutions/{org_id}/members/", {
+            "name": "Student Without Email", "email": "", "role": "student",
+        }, format="json")
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        self.assertTrue(created.data["username"])
+        self.assertEqual(created.data["login"], created.data["username"])
+        pupil = User.objects.get(id=created.data["id"])
+        self.assertIsNone(pupil.email)
+        self.assertTrue(pupil.must_change_password)
+        self.assertTrue(pupil.check_password(created.data["temporary_password"]))
+
     def test_cross_institution_members_and_classes_cannot_be_claimed(self):
         first = self.create_org()
         member, user = self.create_managed(first, "teacher", "first-teacher")
