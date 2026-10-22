@@ -3667,3 +3667,31 @@ test('projector focus keeps Save and Exit pinned outside a scrollable teacher co
   assert.match(live, /<\/div>\s*<TeachingSaveIndicator state=\{memorySaveState\} compact \/>\s*<button type="button" ref=\{focusExitButtonRef\}/)
   assert.match(live, /aria-label="Exit presentation focus" title="Exit presentation focus \(Esc\)"/)
 })
+
+
+test('Windows stylus contact suppresses palms but preserves finger-only drawing', () => {
+  const activity = { activePointerId: 23, lastSeen: 1000 }
+  const pen = { pointerType: 'pen', pointerId: 23, isPrimary: true, button: 0 }
+  const palm = { pointerType: 'touch', pointerId: 31, isPrimary: true, button: 0 }
+  const finger = { pointerType: 'touch', pointerId: 47, isPrimary: true, button: 0 }
+  assert.equal(ink.isPalmContactNearPen(pen, activity, 1010), false)
+  assert.equal(ink.isPalmContactNearPen({ pointerType: 'mouse' }, activity, 1010), false)
+  assert.equal(ink.isPalmContactNearPen(palm, activity, 1010), true,
+    'a palm can be primary in a separate touch pointer stream')
+  activity.activePointerId = null
+  assert.equal(ink.isPalmContactNearPen(palm, activity, 1650), true)
+  assert.equal(ink.isPalmContactNearPen(finger, activity, 1900), false,
+    'intentional finger input should resume after the proximity window')
+  assert.equal(ink.isPalmContactNearPen(finger, activity, 2000), false)
+  assert.equal(ink.isPalmContactNearPen(finger, { lastSeen: 0 }, 2000), false)
+  assert.equal(ink.isPalmContactNearPen(finger, null, 2000), false)
+
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /onPointerEnter=\{observePen\}/)
+  assert.match(live, /if \(isPalmContactNearPen\(event, penActivityRef\.current\)\) return/)
+  assert.match(live, /const touch = draftRef\.current/)
+  assert.match(live, /if \(touch\?\.pointerType === 'touch'\)/)
+  assert.match(live, /event\.currentTarget\.releasePointerCapture\(touch\.pointerId\)/)
+  assert.match(live, /onPointerCancel=\{stopDrawing\}/)
+  assert.match(live, /onLostPointerCapture=\{stopDrawing\}/)
+})

@@ -100,3 +100,19 @@ export function canStartInkPointer(event) {
 export function shouldCommitInkStroke(event) {
   return event?.type === 'pointerup'
 }
+
+
+/**
+ * A Windows active pen and the teacher's resting palm can each report
+ * isPrimary=true: they belong to different pointer types. Reject touch while
+ * an active pen is down or briefly after a pen hover/move/release; allow
+ * intentional finger drawing when the pen has not been nearby. Mouse input
+ * and the pen itself are never suppressed by this guard.
+ */
+export function isPalmContactNearPen(event, penActivity, now = Date.now(), quietMs = 900) {
+  if (event?.pointerType !== 'touch') return false
+  if (penActivity?.activePointerId != null) return true
+  const lastSeen = Number(penActivity?.lastSeen)
+  return Number.isFinite(lastSeen) && lastSeen > 0 &&
+    now >= lastSeen && now - lastSeen < quietMs
+}
