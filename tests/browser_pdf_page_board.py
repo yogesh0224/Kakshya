@@ -103,11 +103,13 @@ class PdfAndWhiteboardVisitAcceptance(unittest.TestCase):
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=25000)
-        iframe=page.locator('iframe[title="Two-page class PDF page 1"]')
+        page_one=page.locator('[data-pdf-page="1"][data-pdf-state="ready"]')
         try:
-            expect(iframe).to_be_visible(timeout=30000)
+            expect(page_one).to_be_visible(timeout=30000)
+            expect(page_one.get_by_role("img",name="Two-page class PDF page 1")).to_be_visible()
+            self.assertEqual(page_one.locator("iframe").count(),0)
         except AssertionError as exc:
-            self.fail(f"Prepared PDF not shown after starting the real lesson: "
+            self.fail(f"Prepared PDF canvas did not render after starting the lesson: "
                       f"url={page.url}, body={page.locator('body').inner_text()[:1800]}; {exc}")
 
         session=require("GET",f"/api/classes/{cid}/teaching-sessions/active/",200)
@@ -136,7 +138,7 @@ class PdfAndWhiteboardVisitAcceptance(unittest.TestCase):
 
         draw(.17,.22,.50,.33,1)
         next_page.click()
-        expect(page.locator('iframe[title="Two-page class PDF page 2"]')).to_be_visible(timeout=20000)
+        expect(page.locator('[data-pdf-page="2"][data-pdf-state="ready"]')).to_be_visible(timeout=30000)
         expect(surface.locator("path")).to_have_count(0,timeout=20000)
         draw(.21,.58,.62,.68,1)
         page.get_by_role("button",name="Board",exact=True).click()
