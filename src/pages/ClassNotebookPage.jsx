@@ -3,6 +3,8 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   Clock3,
   NotebookTabs,
   Play,
@@ -26,16 +28,14 @@ import { hydrateClassMemories } from '../lib/teachingApi'
 import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
-
-function dateKey(value) {
-  const date = new Date(value || 0)
-  if (Number.isNaN(date.getTime())) return 'unknown'
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-')
-}
+import {
+  classMemoryDayKey as dateKey,
+  classMemoryMonthKey,
+  classMemoryMonthLabel,
+  classMemoryCalendarDays,
+  classMemoryCalendarDayLabel,
+  stepClassMemoryMonth,
+} from '../lib/classNotebookDates'
 
 function dateLabel(value) {
   const date = new Date(value || 0)
@@ -115,7 +115,16 @@ function ClassNotebookPage({ audience = 'student' }) {
   const [loadError, setLoadError] = useState('')
   const [verifiedClassId, setVerifiedClassId] = useState('')
   const [lessonQuery, setLessonQuery] = useState('')
+  const [selectedDay, setSelectedDay] = useState('')
+  const [visibleMonth, setVisibleMonth] = useState('')
   const [, setMemoryRevision] = useState(0)
+
+  useEffect(() => {
+    // A date selected for one class must never filter another class's notebook.
+    setSelectedDay('')
+    setVisibleMonth('')
+    setLessonQuery('')
+  }, [classId])
 
   useEffect(() => {
     let active = true
@@ -161,15 +170,41 @@ function ClassNotebookPage({ audience = 'student' }) {
   const playableMemories = memories.filter((memory) => getMemoryTraceItems(memory).length > 0)
   const incompleteMemoryCount = memories.length - playableMemories.length
   const normalizedQuery = lessonQuery.trim().toLocaleLowerCase()
-  const visibleMemories = normalizedQuery
+  const textMatchedMemories = normalizedQuery
     ? memories.filter((memory) => [
         getReadableMemoryTitle(memory, classItem?.subject),
         dateLabel(memory.endedAt),
         shortDate(memory.endedAt),
       ].some((value) => String(value || '').toLocaleLowerCase().includes(normalizedQuery)))
     : memories
+  const visibleMemories = !teacherView && selectedDay
+    ? textMatchedMemories.filter((memory) => dateKey(memory.endedAt) === selectedDay)
+    : textMatchedMemories
 
-  const totalClassDays = new Set(memories.map((memory) => dateKey(memory.endedAt))).size
+  // Only authorized, verified memories populate the calendar. Never infer
+  // saved lessons from unverified browser-cache data or class schedule fixtures.
+  const dayLessonCounts = new Map()
+  memories.forEach((memory) => {
+    const day = dateKey(memory.endedAt)
+    if (day) dayLessonCounts.set(day, (dayLessonCounts.get(day) || 0) + 1)
+  })
+  const latestLessonDay = memories.map((memory) => dateKey(memory.endedAt)).find(Boolean) || ''
+  const calendarMonth = visibleMonth ||
+    classMemoryMonthKey(latestLessonDay) ||
+    classMemoryMonthKey(dateKey(new Date()))
+  const calendarDays = classMemoryCalendarDays(calendarMonth)
+  const totalClassDays = dayLessonCounts.size
+
+  function changeCalendarMonth(nextMonth) {
+    if (!classMemoryMonthLabel(nextMonth)) return
+    setVisibleMonth(nextMonth)
+    setSelectedDay('')
+  }
+
+  function chooseCalendarDay(day) {
+    if (!dayLessonCounts.get(day)) return
+    setSelectedDay((current) => current === day ? '' : day)
+  }
   const grouped = visibleMemories.reduce((groups, memory) => {
     const key = dateKey(memory.endedAt)
     const current = groups.find((group) => group.key === key)
@@ -257,7 +292,7 @@ function ClassNotebookPage({ audience = 'student' }) {
           </div>
         ) : null}
 
-        {featuredMemory && !normalizedQuery ? (
+        {featuredMemory && !normalizedQuery && !(selectedDay && !teacherView) ? (
           <section className="mt-5 overflow-hidden rounded-[16px] border border-brand/20 bg-white shadow-[0_12px_34px_rgba(16,24,40,0.07)]">
             <div className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
               <div className="min-w-0">
@@ -313,6 +348,96 @@ function ClassNotebookPage({ audience = 'student' }) {
           </section>
         ) : null}
 
+        {!teacherView && memories.length ? (
+          <section aria-labelledby="class-memory-calendar-heading"
+            className="mt-6 rounded-[16px] border border-line bg-white p-4 shadow-panel sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="class-memory-calendar-heading" className="ui-section-title text-ink">
+                  Find class notes by date
+                </h2>
+                <p className="mt-1 ui-meta text-muted">
+                  Marked days contain saved Class Memory lessons. Select a date to open its notes.
+                </p>
+              </div>
+              {selectedDay ? (
+                <button type="button" onClick={() => setSelectedDay('')}
+                  className="focus-ring min-h-10 rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+                  Show all dates
+                </button>
+              ) : null}
+            </div>
+
+            <div className="mt-4 max-w-[430px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  <button type="button"
+                    onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, -1))}
+                    aria-label="Previous month"
+                    className="focus-ring grid h-10 w-10 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle">
+                    <ChevronLeft size={18} aria-hidden="true" />
+                  </button>
+                  <h3 className="min-w-[155px] text-center text-[14px] font-semibold text-ink">
+                    {classMemoryMonthLabel(calendarMonth)}
+                  </h3>
+                  <button type="button"
+                    onClick={() => changeCalendarMonth(stepClassMemoryMonth(calendarMonth, 1))}
+                    aria-label="Next month"
+                    className="focus-ring grid h-10 w-10 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle">
+                    <ChevronRight size={18} aria-hidden="true" />
+                  </button>
+                </div>
+                <label className="flex items-center gap-2 text-[12px] font-medium text-[#526077]">
+                  Jump to month
+                  <input type="month" value={calendarMonth}
+                    onChange={(event) => changeCalendarMonth(event.target.value)}
+                    aria-label="Jump to class-note month"
+                    className="focus-ring min-h-10 max-w-[150px] rounded-[8px] border border-line bg-white px-2 text-[12px] text-ink" />
+                </label>
+              </div>
+
+              <div role="group" aria-label={'Saved class lessons for ' + classMemoryMonthLabel(calendarMonth)}
+                className="mt-3 grid grid-cols-7 gap-1">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
+                  <span key={day} className="py-1 text-center text-[11px] font-semibold text-muted">
+                    {day}
+                  </span>
+                ))}
+                {calendarDays.map((day, index) => {
+                  if (!day) return <span key={'empty-' + index} aria-hidden="true" />
+                  const count = dayLessonCounts.get(day) || 0
+                  const active = selectedDay === day
+                  return (
+                    <button key={day} type="button"
+                      onClick={() => chooseCalendarDay(day)}
+                      disabled={!count}
+                      aria-pressed={active}
+                      aria-label={classMemoryCalendarDayLabel(day) + ', ' +
+                        (count ? count + (count === 1 ? ' saved lesson' : ' saved lessons') : 'no saved lessons')}
+                      className={'focus-ring flex min-h-11 flex-col items-center justify-center gap-1 rounded-[8px] text-[13px] font-semibold ' +
+                        (active ? 'bg-brand text-white' :
+                          count ? 'bg-brand-soft text-brand hover:bg-brand-soft/70' :
+                            'cursor-default text-[#98A2B3]')}
+                    >
+                      <span>{Number(day.slice(-2))}</span>
+                      {count ? (
+                        <span className={'h-1.5 w-1.5 rounded-full ' +
+                          (active ? 'bg-white' : 'bg-brand')} aria-hidden="true" />
+                      ) : null}
+                    </button>
+                  )
+                })}
+              </div>
+              <p role="status" className="mt-3 text-[12px] text-[#526077]">
+                {selectedDay
+                  ? classMemoryCalendarDayLabel(selectedDay) + ' · ' + dayLessonCounts.get(selectedDay) +
+                    (dayLessonCounts.get(selectedDay) === 1 ? ' saved lesson' : ' saved lessons')
+                  : 'Select a marked date to filter your class history.'}
+              </p>
+            </div>
+          </section>
+        ) : null}
+
         {memories.length ? (
           <div className="mt-6">
             <label htmlFor="student-lesson-search" className="mb-2 block text-[12px] font-semibold text-[#526077]">
@@ -326,20 +451,21 @@ function ClassNotebookPage({ audience = 'student' }) {
                 className="focus-ring h-11 min-w-0 w-full bg-transparent text-[13px] text-ink placeholder:text-muted"
               />
             </div>
-            {normalizedQuery ? (
+            {normalizedQuery || (!teacherView && selectedDay) ? (
               <p role="status" className="mt-2 text-[12px] text-muted">
                 {visibleMemories.length} {visibleMemories.length === 1 ? 'lesson' : 'lessons'} found
+                {selectedDay && !teacherView ? ' for the selected date' : ''}
               </p>
             ) : null}
           </div>
         ) : null}
 
         {grouped.length ? (
-          <section className={normalizedQuery ? 'mt-4' : 'mt-7'}>
+          <section className={normalizedQuery || (!teacherView && selectedDay) ? 'mt-4' : 'mt-7'}>
             <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="ui-section-title text-ink">{teacherView ? 'All saved lessons' : 'Class history'}</h2>
-                <p className="mt-0.5 ui-meta text-muted">Newest class memories appear first.</p>
+                <p className="mt-0.5 ui-meta text-muted">{selectedDay && !teacherView ? 'Lessons from the selected class date.' : 'Newest class memories appear first.'}</p>
               </div>
               <p className="ui-meta text-muted">Open any memory to retrace the lesson.</p>
             </div>
@@ -434,14 +560,14 @@ function ClassNotebookPage({ audience = 'student' }) {
               ))}
             </div>
           </section>
-        ) : normalizedQuery ? (
+        ) : normalizedQuery || (!teacherView && selectedDay) ? (
           <section className="mt-4 rounded-[14px] border border-dashed border-line bg-white px-5 py-9 text-center">
             <Search size={22} aria-hidden="true" className="mx-auto text-muted" />
             <h2 className="mt-3 text-[14px] font-semibold text-ink">No lessons found</h2>
             <p className="mt-1 text-[12px] text-muted">Try a different lesson title or date.</p>
-            <button type="button" onClick={() => setLessonQuery('')}
+            <button type="button" onClick={() => { setLessonQuery(''); setSelectedDay('') }}
               className="focus-ring mt-3 rounded-[8px] px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-              Clear search
+              Clear search and date
             </button>
           </section>
         ) : !loading && !loadError ? (
