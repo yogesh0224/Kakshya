@@ -231,7 +231,7 @@ export default function StudentClassPage() {
   const hasSchedule = !isLive && hasUpcomingStudentClass(item.nextLabel)
 
   return (
-    <WorkspaceShell mode="study" label={item.title + ' · Learning'}>
+    <WorkspaceShell mode="study" label="Class overview">
       <main className="app-page-enter ui-container-standard ui-page">
         <Link to="/student/classes"
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-[#526077] hover:text-brand">
