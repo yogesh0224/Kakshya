@@ -51,6 +51,7 @@ def read_classroom(classroom):
         "id": str(classroom.id), "name": classroom.name,
         "subject": classroom.subject, "status": classroom.operational_status,
         "teachers": [readable_user(item.user) for item in active if item.role == ClassMembership.Role.TEACHER],
+        "students": [readable_user(item.user) for item in active if item.role == ClassMembership.Role.STUDENT],
         "student_count": sum(item.role == ClassMembership.Role.STUDENT for item in active),
     }
 
@@ -310,6 +311,25 @@ class InstitutionClassAssignmentView(APIView):
         return Response({
             "class_id": str(classroom.id), "member": readable_member(member), "role": role,
         }, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
+
+
+class InstitutionClassUnassignmentView(APIView):
+    @transaction.atomic
+    def delete(self, request, org_id, class_id, member_id):
+        org = get_object_or_404(Institution, id=org_id, active=True)
+        denied = require_staff(request, org)
+        if denied:
+            return denied
+        classroom = get_object_or_404(Classroom, id=class_id, organization=org)
+        if classroom.operational_status != Classroom.OperationalStatus.ACTIVE:
+            return Response({"detail": "Classroom changes are unavailable."},
+                            status=status.HTTP_409_CONFLICT)
+        member = get_object_or_404(InstitutionMembership, id=member_id, institution=org)
+        if member.user_id == classroom.created_by_id:
+            return Response({"detail": "Class creator access cannot be removed here."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        ClassMembership.objects.filter(classroom=classroom, user=member.user).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class InstitutionLessonDetailView(APIView):
