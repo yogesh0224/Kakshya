@@ -90,40 +90,32 @@ class PdfAndWhiteboardVisitAcceptance(unittest.TestCase):
             "visibility":"teacher-private",
         })
         rid=resource["id"]
-        session=require("POST",f"/api/classes/{cid}/teaching-sessions/",201,{
-            "mode":"classroom",
-        })
-        sid=session["id"]
-        endpoint=f"/api/teaching-sessions/{sid}/"
-        board=require("POST",endpoint+"whiteboards/",201,{
-            "name":"Proof whiteboard","client_key":"pdf-board-revisit",
-        })
-        board_id=board["id"]
-
-        # Use the in-person preflight so the real React desk owns its session
-        # binding and the PDF is loaded from the authenticated preview API.
+        # Start from the real teaching preparation screen. A manually
+        # created session has no selected-material plan, so opening /live
+        # directly is legitimately a whiteboard-only desk.
         page.goto(BASE+f"/classes/{cid}/start")
-        if not re.search(rf"/classes/{cid}/live",page.url):
-            start=page.get_by_role("button",name="Start teaching")
-            expect(start).to_be_enabled(timeout=20000)
-            start.click()
-        page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=20000)
-        # Present changes mode, but does not choose an uploaded resource.
-        # Wait for Django's class resource list and explicitly select the
-        # correct PDF in the real teaching materials rail.
-        resource_button=page.get_by_role("button",name=re.compile(r"Two-page class PDF"))
-        try:
-            expect(resource_button).to_be_visible(timeout=30000)
-        except AssertionError as exc:
-            self.fail(f"Resource did not hydrate in teaching materials: "
-                      f"url={page.url}, body={page.locator('body').inner_text()[:1800]}; {exc}")
-        resource_button.click()
+        material=page.get_by_role("button",name=re.compile(r"Two-page class PDF"))
+        expect(material).to_be_visible(timeout=20000)
+        if material.get_attribute("aria-pressed") != "true":
+            material.click()
+        self.assertEqual(material.get_attribute("aria-pressed"),"true")
+        start=page.get_by_role("button",name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
+        start.click()
+        page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=25000)
         iframe=page.locator('iframe[title="Two-page class PDF page 1"]')
         try:
             expect(iframe).to_be_visible(timeout=30000)
         except AssertionError as exc:
-            self.fail(f"Selected real PDF, but iframe did not render: "
+            self.fail(f"Prepared PDF not shown after starting the real lesson: "
                       f"url={page.url}, body={page.locator('body').inner_text()[:1800]}; {exc}")
+
+        session=require("GET",f"/api/classes/{cid}/teaching-sessions/active/",200)
+        sid=session["id"]
+        endpoint=f"/api/teaching-sessions/{sid}/"
+        boards=require("GET",endpoint+"whiteboards/",200)
+        self.assertGreaterEqual(len(boards),1,"Server lesson should have a first whiteboard")
+        board_id=boards[0]["id"]
         next_page=page.get_by_role("button",name="Next page")
         expect(next_page).to_be_enabled(timeout=20000)
 
