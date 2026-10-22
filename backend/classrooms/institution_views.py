@@ -103,7 +103,7 @@ class InstitutionListCreateView(APIView):
     def get(self, request):
         memberships = InstitutionMembership.objects.filter(
             user=request.user, active=True, role__in=STAFF,
-        ).select_related("organization")
+        ).select_related("institution")
         return Response({
             "institutions": [{
                 "id": str(m.institution_id), "name": m.institution.name, "role": m.role,
@@ -137,10 +137,10 @@ class InstitutionOverviewView(APIView):
         members = InstitutionMembership.objects.filter(
             institution=org, active=True,
         ).select_related("user")
-        classes = Classroom.objects.filter(institution=org).prefetch_related("memberships__user")
+        classes = Classroom.objects.filter(organization=org).prefetch_related("memberships__user")
         # Limit response size; lessons are ordered newest first. Every row is
         # already a committed Class Memory, not a schedule or upload estimate.
-        recent = ClassMemory.objects.filter(classroom__institution=org).select_related(
+        recent = ClassMemory.objects.filter(classroom__organization=org).select_related(
             "session__started_by", "classroom",
         ).order_by("-created_at")[:100]
         return Response({
@@ -186,6 +186,15 @@ class InstitutionMemberCreateView(APIView):
             return Response({
                 "detail": "This email already has a Kakshya account. Ask the person to use their existing account; do not create a duplicate."
             }, status=status.HTTP_409_CONFLICT)
+        if role == InstitutionMembership.Role.TEACHER:
+            subscription = org.subscriptions.filter(
+                status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
+            ).order_by("-updated_at").first()
+            if subscription and org.memberships.filter(
+                role=InstitutionMembership.Role.TEACHER, active=True,
+            ).count() >= subscription.teacher_seats:
+                return Response({"detail": "This institution has reached its teacher seat limit."},
+                                status=status.HTTP_409_CONFLICT)
         temporary_password = secrets.token_urlsafe(20)
         try:
             user = User.objects.create_user(
@@ -233,7 +242,7 @@ class InstitutionMemberDetailView(APIView):
         member.save(update_fields=["active"])
         # Immediately revoke access to this institution's classrooms.
         ClassMembership.objects.filter(
-            classroom__institution=org, user=member.user,
+            classroom__organization=org, user=member.user,
         ).update(status=ClassMembership.Status.PAUSED)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -254,7 +263,7 @@ class InstitutionClassListCreateView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         classroom = Classroom.objects.create(
             name=name.strip(), subject=subject.strip(), institution=org.name,
-            institution=org, created_by=request.user,
+            organization=org, created_by=request.user,
         )
         return Response(read_classroom(classroom), status=status.HTTP_201_CREATED)
 
@@ -266,7 +275,7 @@ class InstitutionClassAssignmentView(APIView):
         denied = require_staff(request, org)
         if denied:
             return denied
-        classroom = get_object_or_404(Classroom, id=class_id, institution=org)
+        classroom = get_object_or_404(Classroom, id=class_id, organization=org)
         if classroom.operational_status != Classroom.OperationalStatus.ACTIVE:
             return Response({"detail": "Classroom changes are unavailable."},
                             status=status.HTTP_409_CONFLICT)
@@ -303,6 +312,6 @@ class InstitutionLessonDetailView(APIView):
             return denied
         memory = get_object_or_404(
             ClassMemory.objects.select_related("session__started_by", "classroom"),
-            id=memory_id, classroom__institution=org,
+            id=memory_id, classroom__organization=org,
         )
         return Response(read_memory(memory, details=True))
