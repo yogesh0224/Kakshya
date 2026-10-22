@@ -196,7 +196,6 @@ function ClassNotebookPage({ audience = 'student' }) {
     classMemoryMonthKey(dateKey(new Date()))
   const calendarDays = classMemoryCalendarDays(calendarMonth)
   const totalClassDays = dayLessonCounts.size
-  const recentClassDays = [...dayLessonCounts.keys()].slice(0, 5)
 
   function setCalendarDayFilter(day) {
     setSearchParams((current) => {
@@ -255,13 +254,13 @@ function ClassNotebookPage({ audience = 'student' }) {
           </Link>
         ) : null}
 
-        <header className={teacherView ? 'max-w-[860px]' : 'mt-4 max-w-[860px]'}>
-          <p className="ui-label font-semibold text-brand">{teacherView ? 'Your teaching history' : 'Learning history'}</p>
-          <h1 className="mt-1 ui-page-title text-ink">{teacherView ? 'Past lessons' : 'Class Notebook'}</h1>
+        <header className={teacherView ? 'max-w-[860px]' : 'mt-2 max-w-[860px]'}>
+          <p className="ui-label font-semibold text-brand">{teacherView ? 'Your teaching history' : classTitle + ' · Learning history'}</p>
+          <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">{teacherView ? 'Past lessons' : 'Class Notebook'}</h1>
           <p className="mt-1.5 max-w-[760px] ui-body text-muted">
             {teacherView
               ? 'Every completed lesson for this class, ready to revisit or reuse after you leave the teaching desk.'
-              : 'Revisit each class in the order it was taught—materials, teacher marks, and board work together.'}
+              : 'Choose a date to open the notes, teacher annotations, and whiteboards saved from that class.'}
           </p>
 
           {memories.length ? (
@@ -307,25 +306,29 @@ function ClassNotebookPage({ audience = 'student' }) {
 
         {!teacherView && memories.length ? (
           <section aria-labelledby="class-memory-calendar-heading"
-            className="mt-6 rounded-[16px] border border-line bg-white p-4 shadow-panel sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+            className="mt-4 rounded-[14px] border border-line bg-white p-4 shadow-panel sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 id="class-memory-calendar-heading" className="ui-section-title text-ink">
+                <h2 id="class-memory-calendar-heading" className="text-[17px] font-semibold text-ink">
                   Find class notes by date
                 </h2>
-                <p className="mt-1 ui-meta text-muted">
-                  Days with saved lessons are highlighted. Select a date to see its class notes.
-                </p>
+                <p className="mt-0.5 text-[12px] text-muted">Select a highlighted day to open its lessons.</p>
               </div>
               {selectedDay ? (
                 <button type="button" onClick={() => setCalendarDayFilter('')}
-                  className="focus-ring min-h-10 rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+                  className="focus-ring min-h-9 rounded-[8px] border border-line px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
                   Show all dates
                 </button>
+              ) : inProgressMemory ? (
+                <Link to={featuredLink}
+                  className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-brand/20 bg-brand-soft px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft/70">
+                  Continue where you left off · Moment {resumeMomentIndex(savedPosition, featuredMemory.id, getMemoryTraceItems(featuredMemory).length) + 1}
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
               ) : null}
             </div>
 
-            <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)] lg:items-start">
+            <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,385px)_minmax(0,1fr)] lg:items-start">
               <div className="min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
@@ -372,7 +375,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                       aria-pressed={active}
                       aria-label={classMemoryCalendarDayLabel(day) + ', ' +
                         (count ? count + (count === 1 ? ' saved lesson' : ' saved lessons') : 'no saved lessons')}
-                      className={'focus-ring flex min-h-11 flex-col items-center justify-center gap-1 rounded-[8px] text-[13px] font-semibold ' +
+                      className={'focus-ring flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-[7px] text-[12px] font-semibold ' +
                         (active ? 'bg-brand text-white' :
                           count ? 'bg-brand-soft text-brand hover:bg-brand-soft/70' :
                             'cursor-default text-[#98A2B3]')}
@@ -394,68 +397,67 @@ function ClassNotebookPage({ audience = 'student' }) {
               </p>
               </div>
 
-              <aside aria-label={selectedDay ? 'Class notes on selected date' : 'Recent class dates'}
-                className="min-w-0 rounded-[12px] border border-line bg-[#F8FAFD] p-4 sm:p-5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-brand">
-                  {selectedDay ? 'Selected class day' : 'Quick access'}
-                </p>
-                <h3 className="mt-1 text-[17px] font-semibold leading-6 text-ink">
-                  {selectedDay ? classMemoryCalendarDayLabel(selectedDay) : 'Recent class dates'}
-                </h3>
-                <p className="mt-1 text-[12px] leading-5 text-muted">
-                  {selectedDay
-                    ? 'Open one of the lessons saved on this date.'
-                    : 'Choose a day below or select any highlighted calendar date.'}
-                </p>
-                {selectedDay ? (
-                  <div className="mt-4 space-y-2">
-                    {visibleMemories.length ? visibleMemories.map((memory) => (
+              <aside aria-label={selectedDay ? 'Class notes on selected date' : 'Latest saved lessons'}
+                className="min-w-0 rounded-[10px] border border-line bg-[#F8FAFD] p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.07em] text-brand">
+                      {selectedDay ? 'Selected class day' : 'Saved lesson notes'}
+                    </p>
+                    <h3 className="mt-0.5 text-[16px] font-semibold leading-6 text-ink">
+                      {selectedDay ? classMemoryCalendarDayLabel(selectedDay) : 'Latest lessons'}
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-medium text-muted">
+                    {visibleMemories.length} {visibleMemories.length === 1 ? 'lesson' : 'lessons'}
+                  </span>
+                </div>
+                <label htmlFor="student-lesson-search" className="sr-only">
+                  Search saved lesson titles or class dates
+                </label>
+                <div className="mt-3 flex items-center gap-2 rounded-[8px] border border-line bg-white px-3 focus-within:border-brand">
+                  <Search size={15} className="shrink-0 text-muted" aria-hidden="true" />
+                  <input id="student-lesson-search" type="search" value={lessonQuery}
+                    onChange={(event) => setLessonQuery(event.target.value)}
+                    placeholder="Search lesson titles or class dates"
+                    className="focus-ring h-9 min-w-0 w-full bg-transparent text-[12px] text-ink placeholder:text-muted"
+                  />
+                </div>
+                <div className="mt-3 space-y-1.5">
+                  {(selectedDay ? visibleMemories : visibleMemories.slice(0, 5)).length
+                    ? (selectedDay ? visibleMemories : visibleMemories.slice(0, 5)).map((memory) => (
                       <Link key={memory.id} to={resumeMemoryPath(classId, memory, savedPosition)}
-                        className="focus-ring group flex min-w-0 items-center justify-between gap-3 rounded-[9px] border border-line bg-white px-3 py-3 hover:border-brand/30 hover:bg-brand-soft/30">
+                        className="focus-ring group flex min-w-0 items-center justify-between gap-3 rounded-[8px] border border-line bg-white px-3 py-2.5 hover:border-brand/30 hover:bg-brand-soft/30">
                         <span className="min-w-0">
-                          <span className="block break-words text-[13px] font-semibold text-ink group-hover:text-brand">
+                          <span className="block truncate text-[13px] font-semibold text-ink group-hover:text-brand"
+                            title={getReadableMemoryTitle(memory, classItem.subject)}>
                             {getReadableMemoryTitle(memory, classItem.subject)}
                           </span>
-                          <span className="mt-1 block text-[11px] text-muted">
-                            {timeLabel(memory.endedAt)} · {getMemoryTraceItems(memory).length} teaching moments
+                          <span className="mt-0.5 block text-[11px] text-muted">
+                            {shortDate(memory.endedAt)} · {timeLabel(memory.endedAt)} · {getMemoryTraceItems(memory).length} moments
                           </span>
                         </span>
                         <ArrowRight size={16} className="shrink-0 text-brand" aria-hidden="true" />
                       </Link>
                     )) : (
-                      <p role="status" className="rounded-[9px] border border-line bg-white p-3 text-[12px] text-muted">
-                        No lessons match the current search for this date.
+                      <p role="status" className="rounded-[8px] border border-line bg-white p-3 text-[12px] text-muted">
+                        No lessons found for this selection. Clear the search or choose another date.
                       </p>
                     )}
-                  </div>
-                ) : (
-                  <div className="mt-4 space-y-2">
-                    {recentClassDays.map((day) => (
-                      <button key={day} type="button" onClick={() => chooseCalendarDay(day)}
-                        className="focus-ring group flex w-full min-w-0 items-center justify-between gap-3 rounded-[9px] border border-line bg-white px-3 py-3 text-left hover:border-brand/30 hover:bg-brand-soft/30">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <CalendarDays size={16} className="shrink-0 text-brand" aria-hidden="true" />
-                          <span className="min-w-0">
-                            <span className="block text-[13px] font-semibold text-ink">
-                              {classMemoryCalendarDayLabel(day)}
-                            </span>
-                            <span className="mt-0.5 block text-[11px] text-muted">
-                              {dayLessonCounts.get(day)} saved {dayLessonCounts.get(day) === 1 ? 'lesson' : 'lessons'}
-                            </span>
-                          </span>
-                        </span>
-                        <ArrowRight size={16} className="shrink-0 text-brand" aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
-                )}
+                </div>
+                {!selectedDay && visibleMemories.length > 5 ? (
+                  <a href="#class-notebook-history"
+                    className="focus-ring mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-brand hover:underline">
+                    See all {visibleMemories.length} lessons <ArrowRight size={14} aria-hidden="true" />
+                  </a>
+                ) : null}
               </aside>
             </div>
           </section>
         ) : null}
 
 
-        {featuredMemory && !normalizedQuery && !(selectedDay && !teacherView) ? (
+        {featuredMemory && teacherView && !normalizedQuery ? (
           <section className="mt-5 overflow-hidden rounded-[16px] border border-brand/20 bg-white shadow-[0_12px_34px_rgba(16,24,40,0.07)]">
             <div className="grid gap-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-6">
               <div className="min-w-0">
@@ -512,7 +514,7 @@ function ClassNotebookPage({ audience = 'student' }) {
         ) : null}
 
 
-        {memories.length ? (
+        {memories.length && teacherView ? (
           <div className="mt-6">
             <label htmlFor="student-lesson-search" className="mb-2 block text-[12px] font-semibold text-[#526077]">
               {teacherView ? 'Filter saved lessons' : 'Find a past lesson'}
@@ -534,8 +536,8 @@ function ClassNotebookPage({ audience = 'student' }) {
           </div>
         ) : null}
 
-        {grouped.length ? (
-          <section className={normalizedQuery || (!teacherView && selectedDay) ? 'mt-4' : 'mt-7'}>
+        {grouped.length && (teacherView || !selectedDay) ? (
+          <section id="class-notebook-history" className={normalizedQuery ? 'mt-4' : 'mt-5'}>
             <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="ui-section-title text-ink">{teacherView ? 'All saved lessons' : 'Class history'}</h2>
@@ -634,7 +636,7 @@ function ClassNotebookPage({ audience = 'student' }) {
               ))}
             </div>
           </section>
-        ) : normalizedQuery || (!teacherView && selectedDay) ? (
+        ) : teacherView && normalizedQuery ? (
           <section className="mt-4 rounded-[14px] border border-dashed border-line bg-white px-5 py-9 text-center">
             <Search size={22} aria-hidden="true" className="mx-auto text-muted" />
             <h2 className="mt-3 text-[14px] font-semibold text-ink">No lessons found</h2>
