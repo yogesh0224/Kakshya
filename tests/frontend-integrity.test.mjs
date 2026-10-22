@@ -2567,7 +2567,7 @@ test('student class overview puts study first, materials immediately below, and 
   assert.match(page, /announcement \? 'xl:grid-cols/)
   assert.match(page, /getStudentVisibleResources\(item\.id\)/)
   assert.match(page, /readableStudentMaterialName\(resource\.name\)/)
-  assert.match(page, /min-h-\[64px\]/)
+  assert.match(page, /min-h-\[54px\]/)
   assert.match(page, /className="mt-3 break-words/)
 })
 
