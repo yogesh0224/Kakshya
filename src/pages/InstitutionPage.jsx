@@ -4,7 +4,7 @@ import WorkspaceShell from '../components/WorkspaceShell'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
-  deactivateInstitutionAccount, getInstitutionLesson,
+  deactivateInstitutionAccount, unassignInstitutionMember, getInstitutionLesson,
 } from '../lib/institutionApi'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
@@ -127,6 +127,14 @@ export default function InstitutionPage() {
       selectedId, assignment.classId, assignment.membershipId,
     ), 'Class assignment saved.')
     if (result) setAssignment((current) => ({ ...current, membershipId: '' }))
+  }
+
+  async function unassignMember(classId, user) {
+    const person = members.find((item) => item.id === user.id)
+    if (!person) return
+    if (!window.confirm('Remove ' + person.name + ' from this class? Their institution account will remain active.')) return
+    await run(() => unassignInstitutionMember(selectedId, classId, person.membership_id),
+      'Class assignment removed.')
   }
 
   async function viewLesson(memoryId) {
@@ -288,6 +296,24 @@ export default function InstitutionPage() {
                         {c.teachers.length ? c.teachers.map((t) => t.name).join(', ') : 'No teacher assigned'}
                         {' · '}{c.student_count} students
                       </p>
+                      {(c.teachers.length || c.students?.length) ? (
+                        <details className="mt-2">
+                          <summary className="focus-ring cursor-pointer text-[11px] font-semibold text-brand">Manage assigned people</summary>
+                          <div className="mt-2 space-y-1.5">
+                            {[...c.teachers.map((t) => ({ ...t, classRole: 'Teacher' })),
+                              ...(c.students || []).map((t) => ({ ...t, classRole: 'Student' }))].map((user) => (
+                              <div key={user.id} className="flex items-center justify-between gap-2 rounded-[7px] bg-subtle px-2.5 py-1.5">
+                                <span className="min-w-0 truncate text-[11px]">{user.name} · {user.classRole}</span>
+                                <button type="button" disabled={working}
+                                  onClick={() => unassignMember(c.id, user)}
+                                  className="focus-ring shrink-0 px-2 py-1 text-[11px] font-semibold text-danger">
+                                  Unassign
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      ) : null}
                     </div>
                   ))}
                 </div>
