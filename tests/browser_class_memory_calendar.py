@@ -142,7 +142,7 @@ class StudentClassMemoryCalendarAcceptance(unittest.TestCase):
 
         learner.get_by_role("button", name="Next month").click()
         other_month = learner.get_by_role("group", name=re.compile("Saved class lessons for"))
-        expect(other_month.get_by_role("button", name=re.compile(r", [1-9]\\d* saved lessons?"))).to_have_count(0)
+        expect(other_month.get_by_role("button", name=re.compile(r", [1-9]\d* saved lessons?"))).to_have_count(0)
         learner.get_by_role("button", name="Previous month").click()
         calendar = learner.get_by_role("group", name=re.compile("Saved class lessons for"))
         expect(calendar.get_by_role("button", name=re.compile("2 saved lessons"))).to_have_count(1)
