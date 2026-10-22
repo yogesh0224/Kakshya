@@ -86,6 +86,24 @@ class ActivePenPalmRejection(unittest.TestCase):
           p('pointerup',61,'touch',.55,.55,0);
         }""")
         expect(svg.locator("path")).to_have_count(0)
+
+        # The reverse ordering matters too: the palm touches first and
+        # starts a preview, then pen HOVER arrives before pen down. The
+        # touch preview must be discarded rather than saved on pointerup.
+        page.wait_for_timeout(1050)
+        page.evaluate("""() => {
+          const p=window.__testPointer;
+          p('pointerdown',64,'touch',.3,.2);
+          p('pointermove',64,'touch',.4,.4);
+        }""")
+        expect(svg.locator("path")).to_have_count(1,timeout=10000)
+        page.evaluate("""() => {
+          const p=window.__testPointer;
+          p('pointermove',51,'pen',.18,.27,0);
+          p('pointerup',64,'touch',.5,.5,0);
+        }""")
+        expect(svg.locator("path")).to_have_count(0,timeout=10000)
+
         # Actual primary pen gesture is still accepted and persistable.
         page.evaluate("""() => {
           const p=window.__testPointer;
