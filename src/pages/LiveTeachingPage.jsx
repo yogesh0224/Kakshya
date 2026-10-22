@@ -3339,12 +3339,16 @@ function LiveTeachingPage() {
     <div ref={focusRootRef} className="live-room-enter flex h-screen overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {presentationFocus && classroomTeaching ? (
-          <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-3 py-2 sm:px-4">
-            <div className="hidden min-w-0 flex-1 truncate text-[13px] font-semibold text-ink lg:block">
+          <div className="flex min-h-[52px] shrink-0 items-center gap-2 border-b border-line bg-white px-2 py-1 sm:px-4">
+            <div className="hidden min-w-0 max-w-[24%] truncate text-[13px] font-semibold text-ink xl:block">
               {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-              <label className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
+            {/* A projector/window at 200% zoom must never wrap the focus
+                header into a wall of controls. Keep Save and Exit pinned;
+                the remaining teacher actions scroll without shrinking ink. */}
+            <div role="group" aria-label="Focus teaching controls"
+              className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto py-1">
+              <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
                 <span className="sr-only">Choose teaching material</span>
                 <select
                   ref={focusMaterialSelectRef}
@@ -3352,7 +3356,7 @@ function LiveTeachingPage() {
                   value={mode === 'resource' ? activeId : ''}
                   onChange={(event) => selectResource(event.target.value)}
                   disabled={!stageNavigationReady || !resources.length}
-                  className="focus-ring h-9 w-[132px] max-w-[38vw] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[200px]"
+                  className="focus-ring h-9 w-[120px] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[180px]"
                 >
                   <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
                   {resources.map((resource) => (
@@ -3361,6 +3365,7 @@ function LiveTeachingPage() {
                 </select>
               </label>
               <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
+                aria-label="Switch to whiteboard"
                 className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
                   (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
                 <Pencil size={14} aria-hidden="true" />
@@ -3371,14 +3376,14 @@ function LiveTeachingPage() {
                 className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
                 <Keyboard size={16} aria-hidden="true" />
               </button>
-              <TeachingSaveIndicator state={memorySaveState} compact />
-              <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
-                aria-label="Exit presentation focus"
-                className="focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2.5 text-[12px] font-semibold text-ink hover:bg-subtle">
-                <Minimize2 size={15} aria-hidden="true" />
-                <span>Exit focus</span><span className="hidden text-muted sm:inline">(Esc)</span>
-              </button>
             </div>
+            <TeachingSaveIndicator state={memorySaveState} compact />
+            <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
+              aria-label="Exit presentation focus" title="Exit presentation focus (Esc)"
+              className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-ink hover:bg-subtle">
+              <Minimize2 size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Exit focus</span><span className="hidden text-muted lg:inline">(Esc)</span>
+            </button>
           </div>
         ) : <LiveTopBar
           item={item}
