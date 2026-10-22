@@ -423,7 +423,7 @@ function ClassNotebookPage({ audience = 'student' }) {
                     className="focus-ring h-9 min-w-0 w-full bg-transparent text-[12px] text-ink placeholder:text-muted"
                   />
                 </div>
-                <div className="mt-3 space-y-1.5">
+                <div className="mt-3 max-h-[345px] space-y-1.5 overflow-y-auto pr-1">
                   {(selectedDay ? visibleMemories : visibleMemories.slice(0, 5)).length
                     ? (selectedDay ? visibleMemories : visibleMemories.slice(0, 5)).map((memory) => (
                       <Link key={memory.id} to={resumeMemoryPath(classId, memory, savedPosition)}
@@ -440,9 +440,14 @@ function ClassNotebookPage({ audience = 'student' }) {
                         <ArrowRight size={16} className="shrink-0 text-brand" aria-hidden="true" />
                       </Link>
                     )) : (
-                      <p role="status" className="rounded-[8px] border border-line bg-white p-3 text-[12px] text-muted">
-                        No lessons found for this selection. Clear the search or choose another date.
-                      </p>
+                      <div role="status" className="rounded-[8px] border border-line bg-white p-3 text-[12px] text-muted">
+                        <p>No lessons found for this selection.</p>
+                        <button type="button"
+                          onClick={() => { setLessonQuery(''); setCalendarDayFilter('') }}
+                          className="focus-ring mt-2 min-h-9 rounded-[7px] font-semibold text-brand hover:underline">
+                          Clear search and date
+                        </button>
+                      </div>
                     )}
                 </div>
                 {!selectedDay && visibleMemories.length > 5 ? (
