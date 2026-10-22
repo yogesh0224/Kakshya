@@ -3695,3 +3695,21 @@ test('Windows stylus contact suppresses palms but preserves finger-only drawing'
   assert.match(live, /onPointerCancel=\{stopDrawing\}/)
   assert.match(live, /onLostPointerCapture=\{stopDrawing\}/)
 })
+
+
+test('PDFs render as private PDF.js canvases without native Firefox or Chrome toolbar', () => {
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const renderer = readFileSync(new URL('../src/lib/pdfCanvasRenderer.js', import.meta.url), 'utf8')
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(packageJson.dependencies['pdfjs-dist'], '4.10.38')
+  assert.match(renderer, /pdfjs-dist\/build\/pdf\.worker\.min\.mjs\?url/)
+  assert.match(renderer, /GlobalWorkerOptions\.workerSrc = pdfWorkerUrl/)
+  assert.match(renderer, /getDocument\(\{ url: fileUrl, withCredentials: true \}\)/)
+  assert.match(renderer, /if \(!userId\)/)
+  assert.match(renderer, /MAX_CACHED_DOCUMENTS = 3/)
+  assert.match(renderer, /canvas\.width = Math\.max\(1, Math\.round\(viewport\.width\)\)/)
+  assert.match(surface, /<canvas[\s\S]*?aria-label=\{preview\.name \+ ' page ' \+ page\}/)
+  assert.match(surface, /data-pdf-state=\{error \? 'error' : ready \? 'ready' : 'loading'\}/)
+  assert.doesNotMatch(surface, /<iframe\b/, 'No nested browser PDF toolbar may be rendered')
+  assert.doesNotMatch(surface, /toolbar=0/, 'Do not rely on unsupported PDF URL fragments')
+})
