@@ -105,6 +105,19 @@ class StudentClassMemoryCalendarAcceptance(unittest.TestCase):
         recorded_day.click()
         expect(recorded_day).to_have_attribute("aria-pressed", "true")
         expect(learner.get_by_text("2 lessons found for the selected date")).to_be_visible()
+
+        # The date stays selected when a student opens a note and goes Back.
+        self.assertRegex(learner.url, r"[?&]day=\\d{4}-\\d{2}-\\d{2}")
+        learner.get_by_text("Calendar chemistry lesson 2").first.click()
+        expect(learner.get_by_role("main", name="Class Memory reader")
+               ).to_be_visible(timeout=20000)
+        learner.go_back()
+        expect(learner.get_by_role("heading", name="Find class notes by date")
+               ).to_be_visible(timeout=20000)
+        recorded_day = learner.get_by_role("group", name=re.compile("Saved class lessons for")) \
+            .get_by_role("button", name=re.compile("2 saved lessons"))
+        expect(recorded_day).to_have_attribute("aria-pressed", "true")
+
         search = learner.locator("#student-lesson-search")
         search.fill("lesson 2")
         expect(learner.get_by_text("1 lesson found for the selected date")).to_be_visible()
