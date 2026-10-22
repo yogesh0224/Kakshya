@@ -147,6 +147,7 @@ export default function InstitutionPage() {
   const members = overview?.members || []
   const classes = overview?.classes || []
   const lessons = overview?.lessons || []
+  const activeSessions = overview?.active_sessions || []
   const assignable = members.filter((person) => ['teacher', 'student', 'owner'].includes(person.role))
 
   return (
@@ -292,6 +293,21 @@ export default function InstitutionPage() {
                 </div>
               </section>
             </div>
+
+            {activeSessions.length ? (
+              <section className="mt-4 rounded-[12px] border border-success/30 bg-white p-4 sm:p-5" aria-label="Classes currently in progress">
+                <h2 className="text-[16px] font-semibold text-ink">Teaching now</h2>
+                <p className="mt-1 text-[12px] text-muted">Sessions currently marked active by Kakshya. This is not a record of physical attendance.</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {activeSessions.map((item) => (
+                    <div key={item.id} className="rounded-[9px] border border-line bg-[#F9FBFD] px-3 py-2.5">
+                      <p className="text-[13px] font-semibold text-ink">{item.class_name} · {item.subject}</p>
+                      <p className="mt-1 text-[12px] text-muted">{item.teacher.name} · Started {formatDate(item.started_at)}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="mt-4 overflow-hidden rounded-[12px] border border-line bg-white" aria-labelledby="org-lessons-heading">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3.5 sm:px-5">
