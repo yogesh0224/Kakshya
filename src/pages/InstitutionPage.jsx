@@ -106,7 +106,7 @@ export default function InstitutionPage() {
     setIssued(null)
     const created = await run(() => createInstitutionAccount(selectedId, account))
     if (created) {
-      setIssued({ name: created.name, email: created.email, password: created.temporary_password })
+      setIssued({ name: created.name, login: created.login, password: created.temporary_password })
       setAccount({ name: '', email: '', role: 'teacher' })
       setNotice('Account created. Give the one-time credentials to this person securely.')
     }
@@ -226,7 +226,7 @@ export default function InstitutionPage() {
                 <form onSubmit={addAccount} className="mt-4 grid gap-2 sm:grid-cols-2">
                   <FormField label="Full name"><input className={field} value={account.name} required minLength={2}
                     onChange={(e) => setAccount((v) => ({ ...v, name: e.target.value }))} /></FormField>
-                  <FormField label="Email"><input className={field} value={account.email} required type="email"
+                  <FormField label={account.role === 'student' ? 'Email (optional for students)' : 'Email'}><input className={field} value={account.email} required={account.role !== 'student'} type="email"
                     onChange={(e) => setAccount((v) => ({ ...v, email: e.target.value }))} /></FormField>
                   <FormField label="Account role"><select className={field} value={account.role}
                     onChange={(e) => setAccount((v) => ({ ...v, role: e.target.value }))}>
@@ -239,10 +239,10 @@ export default function InstitutionPage() {
                 {issued ? <div role="status" className="mt-3 rounded-[10px] border border-attention/35 bg-attention-soft p-3 text-[12px]">
                   <div className="flex items-center justify-between gap-2"><b>One-time login credentials</b>
                     <button className="focus-ring p-1" aria-label="Dismiss temporary credentials" onClick={() => setIssued(null)} type="button"><X size={16}/></button></div>
-                  <p className="mt-1 break-all">{issued.email}</p>
+                  <p className="mt-1 break-all">{issued.login}</p>
                   <p className="mt-1 break-all font-mono font-semibold">{issued.password}</p>
                   <button type="button" className={secondary + ' mt-2'}
-                    onClick={() => navigator.clipboard.writeText(issued.email + '\n' + issued.password)}>
+                    onClick={() => navigator.clipboard.writeText(issued.login + '\n' + issued.password)}>
                     <ClipboardCopy size={14} /> Copy credentials
                   </button>
                   <p className="mt-2">Share securely with this person. These credentials cannot be viewed again.</p>
