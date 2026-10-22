@@ -3658,3 +3658,12 @@ test('fast stage switches flush the latest departing ink and never show stale Sa
   assert.match(live, /function addStroke\(stroke\) \{\s+if \(serverBacked\)/)
   assert.match(live, /setMemorySaveState\(\(state\) => state === 'error' \? state : 'saving'\)/)
 })
+
+
+test('projector focus keeps Save and Exit pinned outside a scrollable teacher control strip', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /role="group" aria-label="Focus teaching controls"/)
+  assert.match(live, /justify-end gap-2 overflow-x-auto py-1/)
+  assert.match(live, /<\/div>\s*<TeachingSaveIndicator state=\{memorySaveState\} compact \/>\s*<button type="button" ref=\{focusExitButtonRef\}/)
+  assert.match(live, /aria-label="Exit presentation focus" title="Exit presentation focus \(Esc\)"/)
+})
