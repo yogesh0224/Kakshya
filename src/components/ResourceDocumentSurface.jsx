@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { getAuthSession } from '../lib/localAuth'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
 import { pptxTextSizeCqw } from '../lib/pptxSlideLayout'
@@ -102,23 +103,118 @@ function PptxSlide({ preview, page }) {
 }
 
 function PdfSurface({ preview, page }) {
-  const src = preview.fileUrl + '#page=' + Math.max(page, 1) + '&zoom=page-width&toolbar=0&navpanes=0'
+  const containerRef = useRef(null)
+  const canvasRef = useRef(null)
+  const pendingRenderRef = useRef(null)
+  const [document, setDocument] = useState(null)
+  const [revision, setRevision] = useState(0)
+  const [width, setWidth] = useState(0)
+  const [renderStatus, setRenderStatus] = useState({ page: 0, ready: false, error: '' })
+  const [documentError, setDocumentError] = useState('')
+
   const pageMeta = preview.pages[Math.max(Math.min(page, preview.pageCount), 1) - 1]
   const aspectRatio = pageMeta?.width && pageMeta?.height
     ? pageMeta.width + ' / ' + pageMeta.height
     : '0.7727 / 1'
 
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return undefined
+    const measure = () => setWidth(Math.max(Math.round(container.getBoundingClientRect().width), 1))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    setDocument(null)
+    setDocumentError('')
+    import('../lib/pdfCanvasRenderer.js').then(async (renderer) => {
+      const userId = getAuthSession()?.userId
+      if (revision > 0) renderer.invalidateProtectedPdf(preview.fileUrl, userId)
+      return renderer.openProtectedPdf(preview.fileUrl, userId)
+    }).then((pdf) => {
+      if (active) setDocument(pdf)
+    }).catch(() => {
+      if (active) setDocumentError('This PDF could not be rendered. Check access and try again.')
+    })
+    return () => { active = false }
+  }, [preview.fileUrl, revision])
+
+  useEffect(() => {
+    if (!document || !width) return undefined
+    let active = true
+    setRenderStatus({ page, ready: false, error: '' })
+    const draw = async () => {
+      const canvas = canvasRef.current
+      if (!canvas) return
+      try {
+        const { renderProtectedPdfPage } = await import('../lib/pdfCanvasRenderer.js')
+        // A resize can happen during a previous render. Cancel it and wait
+        // for the PDF.js canvas lock to release before starting the next.
+        const previous = pendingRenderRef.current
+        if (previous) {
+          previous.cancel()
+          await previous.promise.catch(() => {})
+        }
+        if (!active) return
+        await renderProtectedPdfPage(
+          document, page, canvas, width,
+          typeof window !== 'undefined' ? window.devicePixelRatio : 1,
+          (task) => { pendingRenderRef.current = task },
+        )
+        if (active) setRenderStatus({ page, ready: true, error: '' })
+      } catch (error) {
+        if (active) setRenderStatus({
+          page, ready: false, error: 'This PDF page could not be drawn. Try again.',
+        })
+      }
+    }
+    draw()
+    return () => {
+      active = false
+      pendingRenderRef.current?.cancel()
+    }
+  }, [document, page, width])
+
+  const ready = document && renderStatus.ready && renderStatus.page === page
+  const error = documentError || renderStatus.error
+
   return (
     <div
-      className="w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
+      ref={containerRef}
+      className="relative w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
       style={{ aspectRatio }}
+      data-pdf-page={page}
+      data-pdf-state={error ? 'error' : ready ? 'ready' : 'loading'}
     >
-      <iframe
-        key={src}
-        src={src}
-        title={preview.name + ' page ' + page}
-        className="h-full w-full border-0 bg-white"
+      <canvas
+        ref={canvasRef}
+        role="img"
+        aria-label={preview.name + ' page ' + page}
+        aria-busy={!ready}
+        className="block h-full w-full bg-white"
       />
+      {!ready ? (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center bg-white/95 px-4">
+          <div className="text-center">
+            {error ? <FileWarning size={23} className="mx-auto text-attention-strong" /> :
+              <Loader2 size={21} className="mx-auto animate-spin text-brand" />}
+            <p className="mt-2 text-[12px] font-medium text-muted">
+              {error || 'Rendering PDF page ' + page + '…'}
+            </p>
+            {error ? (
+              <button type="button"
+                className="pointer-events-auto focus-ring mt-3 rounded-[8px] border border-line bg-white px-3 py-2 text-[12px] font-semibold text-brand"
+                onClick={() => setRevision((current) => current + 1)}>
+                Retry PDF
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
