@@ -99,15 +99,21 @@ class StudentClassMemoryCalendarAcceptance(unittest.TestCase):
         calendar = learner.get_by_role("group", name=re.compile("Saved class lessons for"))
         recorded_day = calendar.get_by_role("button", name=re.compile("2 saved lessons"))
         expect(recorded_day).to_have_count(1)
+        recent = learner.get_by_role("complementary", name="Recent class dates")
+        expect(recent).to_be_visible()
+        self.assertEqual(recent.get_by_role("button").count(), 1)
         expect(learner.get_by_text("Calendar chemistry lesson 1").first).to_be_visible()
         expect(learner.get_by_text("Calendar chemistry lesson 2").first).to_be_visible()
 
         recorded_day.click()
         expect(recorded_day).to_have_attribute("aria-pressed", "true")
         expect(learner.get_by_text("2 lessons found for the selected date")).to_be_visible()
+        selected = learner.get_by_role("complementary", name="Class notes on selected date")
+        expect(selected).to_be_visible()
+        expect(selected.get_by_role("link")).to_have_count(2)
 
         # The date stays selected when a student opens a note and goes Back.
-        self.assertRegex(learner.url, r"[?&]day=\\d{4}-\\d{2}-\\d{2}")
+        self.assertRegex(learner.url, r"[?&]day=\d{4}-\d{2}-\d{2}")
         learner.get_by_text("Calendar chemistry lesson 2").first.click()
         expect(learner.get_by_role("main", name="Class Memory reader")
                ).to_be_visible(timeout=20000)
@@ -122,6 +128,8 @@ class StudentClassMemoryCalendarAcceptance(unittest.TestCase):
         search.fill("lesson 2")
         expect(learner.get_by_text("1 lesson found for the selected date")).to_be_visible()
         expect(learner.get_by_text("Calendar chemistry lesson 1")).to_have_count(0)
+        expect(learner.get_by_role("complementary", name="Class notes on selected date")
+               .get_by_role("link")).to_have_count(1)
         expect(learner.get_by_text("Calendar chemistry lesson 2").first).to_be_visible()
 
         search.fill("unmatched calendar query")
