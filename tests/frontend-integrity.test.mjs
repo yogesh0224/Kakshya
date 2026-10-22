@@ -96,6 +96,7 @@ const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.j
 const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
 const materialStage = await import('../src/lib/materialStageBounds.js')
 const studyProgress = await import('../src/lib/studentStudyProgress.js')
+const notebookDates = await import('../src/lib/classNotebookDates.js')
 const studentClassOverview = await import('../src/lib/studentClassOverview.js')
 
 beforeEach(() => {
@@ -2487,6 +2488,51 @@ test('student and teacher notebook filters only visible lesson history', () => {
   assert.match(notebook, /setLessonQuery\(''\)/)
 })
 
+
+test('Class Notebook calendar uses local class dates, leap years and month boundaries', () => {
+  const localLesson = new Date(2026, 9, 22, 23, 55, 0)
+  assert.equal(notebookDates.classMemoryDayKey(localLesson.toISOString()), '2026-10-22')
+  assert.equal(notebookDates.classMemoryDayKey(null), '')
+  assert.equal(notebookDates.classMemoryDayKey('not-a-date'), '')
+  assert.equal(notebookDates.classMemoryMonthKey('2026-10-22'), '2026-10')
+  assert.equal(notebookDates.classMemoryMonthKey('2026-13-01'), '')
+  assert.equal(notebookDates.stepClassMemoryMonth('2026-12', 1), '2027-01')
+  assert.equal(notebookDates.stepClassMemoryMonth('2026-01', -1), '2025-12')
+  assert.equal(notebookDates.stepClassMemoryMonth('invalid', 1), '')
+  assert.ok(notebookDates.classMemoryMonthLabel('2026-10'))
+  const october = notebookDates.classMemoryCalendarDays('2026-10')
+  assert.deepEqual(october.slice(0, 3), [null, null, null])
+  assert.equal(october[3], '2026-10-01')
+  assert.ok(october.includes('2026-10-31'))
+  assert.equal(october.length % 7, 0)
+  const leapFebruary = notebookDates.classMemoryCalendarDays('2028-02')
+  assert.ok(leapFebruary.includes('2028-02-29'))
+  assert.ok(!leapFebruary.includes('2028-02-30'))
+  assert.equal(notebookDates.classMemoryCalendarDays('invalid').length, 0)
+  assert.ok(notebookDates.classMemoryCalendarDayLabel('2026-10-22').length > 0)
+  assert.equal(notebookDates.classMemoryCalendarDayLabel('2026-02-30'), '')
+})
+
+test('student Class Notebook has day-based calendar controls without exposing other classes', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(notebook, /!teacherView && memories\.length/)
+  assert.match(notebook, /memoriesVerified \? getClassMemories\(classId\) : \[\]/)
+  assert.match(notebook, /const dayLessonCounts = new Map\(\)/)
+  assert.match(notebook, /memories\.forEach\(\(memory\) =>/)
+  assert.match(notebook, /classMemoryCalendarDays\(calendarMonth\)/)
+  assert.match(notebook, /dateKey\(memory\.endedAt\) === selectedDay/)
+  assert.match(notebook, /Find class notes by date/)
+  assert.match(notebook, /type="month" value=\{calendarMonth\}/)
+  assert.match(notebook, /aria-label="Previous month"/)
+  assert.match(notebook, /aria-label="Next month"/)
+  assert.match(notebook, /disabled=\{!count\}/)
+  assert.match(notebook, /aria-pressed=\{active\}/)
+  assert.match(notebook, /Show all dates/)
+  assert.match(notebook, /selectedDay && !teacherView/)
+  assert.match(notebook, /setSelectedDay\(''\)/)
+  assert.match(notebook, /setLessonQuery\(''\)/)
+  assert.match(notebook, /resumeMemoryPath\(classId, memory, savedPosition\)/)
+})
 
 test('student class overview removes unscheduled dead space but preserves real sessions', () => {
   const has = studentClassOverview.hasUpcomingStudentClass
