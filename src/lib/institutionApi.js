@@ -40,6 +40,11 @@ export const assignInstitutionMember = (id, classId, membershipId) => read(
   route(id, 'classes/' + encodeURIComponent(classId) + '/assignments/'),
   { method: 'POST', csrf: true, body: { membership_id: membershipId } },
 )
+export const unassignInstitutionMember = (id, classId, membershipId) => read(
+  route(id, 'classes/' + encodeURIComponent(classId) + '/assignments/' +
+    encodeURIComponent(membershipId) + '/'),
+  { method: 'DELETE', csrf: true },
+)
 export const getInstitutionLesson = (id, memoryId) => read(
   route(id, 'memories/' + encodeURIComponent(memoryId) + '/'),
 )
