@@ -238,18 +238,18 @@ export default function StudentClassPage() {
           <ArrowLeft size={15} aria-hidden="true" /> All classes
         </Link>
 
-        <header className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <header className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-[#667085]">{item.subject}</p>
-            <h1 className="mt-0.5 text-[29px] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-[34px]">
+            <h1 className="mt-0.5 text-[25px] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-[29px]">
               {item.title}
             </h1>
-            <p className="mt-1 text-[12px] text-[#667085]">With {item.teacher}</p>
+            <p className="mt-0.5 text-[12px] text-[#667085]">With {item.teacher}</p>
           </div>
           <nav aria-label="Class learning navigation" className="flex flex-wrap items-center gap-2">
             <Link to={classPath + '/notebook'}
               className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12.5px] font-semibold text-[#40516A] hover:bg-subtle">
-              <NotebookTabs size={16} aria-hidden="true" /> Class notebook
+              <NotebookTabs size={16} aria-hidden="true" /> Notes by date
             </Link>
             <Link to={classPath + '/resources'}
               className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12.5px] font-semibold text-[#40516A] hover:bg-subtle">
@@ -258,26 +258,6 @@ export default function StudentClassPage() {
           </nav>
         </header>
 
-        {isLive ? (
-          <section aria-label="Class in progress"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-success/30 bg-success-soft/40 px-4 py-3.5">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-white text-success">
-                <Radio size={18} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-success-strong">{teachingModeMeta.label} in progress</p>
-                <p className="truncate text-[13.5px] font-semibold text-ink">
-                  {roomState?.resource?.name || item.liveTopic || item.subject}
-                </p>
-              </div>
-            </div>
-            <Link to={classPath + '/join'}
-              className="focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] bg-success px-4 text-[12.5px] font-semibold text-white hover:bg-success-strong">
-              {classroom ? 'Follow class' : 'Join class'} <ArrowRight size={15} aria-hidden="true" />
-            </Link>
-          </section>
-        ) : null}
 
         {hasSchedule ? (
           <p className="mt-3 inline-flex items-center gap-2 rounded-[8px] bg-white px-2.5 py-1.5 text-[12px] text-[#526077]">
@@ -306,34 +286,62 @@ export default function StudentClassPage() {
           </p>
         ) : null}
 
-        {featuredMemory ? (
-          <section aria-labelledby="continue-lesson-title"
-            className="mt-4 rounded-[14px] border border-brand/20 bg-[#F4F8FF] px-4 py-4 sm:px-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-white text-brand">
-                  <BookOpen size={19} aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold text-brand">
-                    {inProgressMemory ? 'Continue learning' : 'Ready to review'}
-                  </p>
-                  <h2 id="continue-lesson-title" className="mt-0.5 break-words text-[16px] font-semibold leading-snug text-ink">
-                    {getReadableMemoryTitle(featuredMemory, item.subject)}
-                  </h2>
-                  <p className="mt-1 text-[12px] leading-5 text-[#526077]">
-                    {inProgressMemory
-                      ? 'Return to moment ' + (resumeIndex + 1) + ' of ' + momentCount + ' · saved on this device'
-                      : momentCount + ' teaching moments · slides, writing and whiteboards in class order'}
-                  </p>
+        {(isLive || featuredMemory) ? (
+          <section aria-label="Your class activity"
+            className={'mt-4 grid gap-3 ' + (isLive && featuredMemory ? 'lg:grid-cols-2' : '')}>
+            {isLive ? (
+              <div aria-label="Class in progress"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[12px] border border-success/30 bg-white px-4 py-3.5">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-success-soft text-success">
+                    <Radio size={18} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-success-strong">
+                      {teachingModeMeta.label} in progress
+                    </p>
+                    <p className="truncate text-[13px] font-semibold text-ink"
+                      title={roomState?.resource?.name || item.liveTopic || item.subject}>
+                      {roomState?.resource?.name || item.liveTopic || item.subject}
+                    </p>
+                  </div>
                 </div>
+                <Link to={classPath + '/join'}
+                  className="focus-ring inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-success px-3 text-[12px] font-semibold text-white hover:bg-success-strong">
+                  {classroom ? 'Follow class' : 'Join class'} <ArrowRight size={14} aria-hidden="true" />
+                </Link>
               </div>
-              <Link to={resumeMemoryPath(item.id, featuredMemory, savedPosition)}
-                className="focus-ring inline-flex min-h-11 shrink-0 items-center justify-center gap-2 self-start rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong sm:self-center">
-                {inProgressMemory ? 'Resume lesson' : 'Study last class'}
-                <ArrowRight size={17} aria-hidden="true" />
-              </Link>
-            </div>
+            ) : null}
+
+            {featuredMemory ? (
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[12px] border border-brand/20 bg-white px-4 py-3.5"
+                aria-labelledby="continue-lesson-title">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
+                    <BookOpen size={18} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-brand">
+                      {inProgressMemory ? 'Continue learning' : 'Last saved lesson'}
+                    </p>
+                    <h2 id="continue-lesson-title" className="truncate text-[13px] font-semibold text-ink"
+                      title={getReadableMemoryTitle(featuredMemory, item.subject)}>
+                      {getReadableMemoryTitle(featuredMemory, item.subject)}
+                    </h2>
+                    <p className="text-[11px] text-muted">
+                      {inProgressMemory
+                        ? 'Moment ' + (resumeIndex + 1) + ' of ' + momentCount + ' · saved on this device'
+                        : momentCount + ' teaching moments'}
+                    </p>
+                  </div>
+                </div>
+                <Link to={resumeMemoryPath(item.id, featuredMemory, savedPosition)}
+                  className="focus-ring inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong">
+                  {inProgressMemory ? 'Resume lesson' : 'Review lesson'}
+                  <ArrowRight size={14} aria-hidden="true" />
+                </Link>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
@@ -344,7 +352,7 @@ export default function StudentClassPage() {
               className="focus-ring font-semibold underline">Retry</button>
           </div>
         ) : null}
-        <div className={'mt-4 grid items-start gap-4 ' +
+        <div className={'mt-3 grid items-start gap-3 ' +
           (announcement ? 'xl:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]' : '')}>
           <section aria-labelledby="class-materials-title"
             className="min-w-0 overflow-hidden rounded-[13px] border border-line bg-white">
@@ -371,7 +379,7 @@ export default function StudentClassPage() {
                   const Icon = resourceIcon(resource)
                   return (
                     <Link key={resource.id} to={'/student/resources/' + resource.id}
-                      className="app-row-interactive focus-ring group flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-subtle/60 sm:px-5">
+                      className="app-row-interactive focus-ring group flex min-h-[54px] items-center gap-3 px-4 py-2.5 hover:bg-subtle/60 sm:px-5">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
                         <Icon size={17} aria-hidden="true" />
                       </span>
