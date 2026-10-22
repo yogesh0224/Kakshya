@@ -284,7 +284,7 @@ function ClassNotebookPage({ audience = 'student' }) {
           <p className="mt-1.5 max-w-[760px] ui-body text-muted">
             {teacherView
               ? 'Every completed lesson for this class, ready to revisit or reuse after you leave the teaching desk.'
-              : 'Choose a date to open the notes, teacher annotations, and whiteboards saved from that class.'}
+              : 'Review saved lessons, teacher annotations and whiteboards, or narrow the list by date.'}
           </p>
 
           {memories.length ? (
@@ -440,7 +440,7 @@ function ClassNotebookPage({ audience = 'student' }) {
             </div>
 
             {visibleMemories.length ? (
-              <div aria-label="Saved lesson results" className="mt-4 grid gap-2 md:grid-cols-2">
+              <div role="region" aria-label="Saved lesson results" className="mt-4 grid gap-2 md:grid-cols-2">
                 {visibleMemories.map((memory) => {
                   const trace = getMemoryTraceItems(memory)
                   return (
