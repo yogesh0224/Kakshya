@@ -49,7 +49,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     ...(learningCount ? [{ label: WORKSPACE_TERMS.sharedMaterials, icon: FileText, to: '/materials' }] : []),
     ...(teachingEnabled
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
-      : [{ label: 'Teach on Kakshya', icon: GraduationCap, to: '/teach' }]),
+      : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
@@ -304,7 +304,8 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        {mode !== 'study' && location.pathname !== '/teach' ? (
+        {mode !== 'study' && location.pathname !== '/teach' &&
+          (teachingEnabled || teachingAccess.status === 'requested') ? (
           <Link
             to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
             className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] border border-line bg-surface px-3.5 text-[12px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
