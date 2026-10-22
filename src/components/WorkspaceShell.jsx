@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Bell,
   BookOpen,
+  Building2,
   ChevronDown,
   FileText,
   FolderOpen,
@@ -25,6 +26,7 @@ import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/loc
 import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
+import { listInstitutions } from '../lib/institutionApi'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -42,6 +44,16 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
+  const [managesInstitution, setManagesInstitution] = useState(false)
+
+  useEffect(() => {
+    if (session?.authSource !== 'django') return undefined
+    let active = true
+    void listInstitutions().then((result) => {
+      if (active) setManagesInstitution(Boolean(result.ok && result.data?.institutions?.length))
+    })
+    return () => { active = false }
+  }, [session?.userId, session?.authSource])
 
   const navItems = [
     { label: WORKSPACE_TERMS.home, icon: Home, to: '/app', end: true },
@@ -51,6 +63,9 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
+    ...((session?.authSource === 'django' && (teachingEnabled || session?.isStaff || managesInstitution))
+      ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
+      : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
 
