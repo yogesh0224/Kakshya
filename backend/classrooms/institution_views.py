@@ -16,18 +16,20 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from authenticate.models import TeachingEntitlement, User
 from authenticate.views import create_username
+from django.utils import timezone
 from teaching.models import ClassMemory
-from .models import Classroom, ClassMembership, Organization, OrganizationMembership
+from .models import Classroom, ClassMembership
+from operations.models import Institution, InstitutionMembership, Subscription
 
 
-STAFF = (OrganizationMembership.Role.OWNER, OrganizationMembership.Role.COORDINATOR)
+STAFF = (InstitutionMembership.Role.OWNER, InstitutionMembership.Role.COORDINATOR, InstitutionMembership.Role.MANAGER)
 
 
 def staff_membership(user, organization):
     if not user or not user.is_authenticated:
         return None
-    return OrganizationMembership.objects.filter(
-        organization=organization, user=user, is_active=True, role__in=STAFF,
+    return InstitutionMembership.objects.filter(
+        institution=organization, user=user, active=True, role__in=STAFF,
     ).first()
 
 
@@ -38,7 +40,7 @@ def readable_user(user):
 def readable_member(member):
     return {
         **readable_user(member.user), "membership_id": str(member.id),
-        "role": member.role, "active": member.is_active,
+        "role": member.role, "active": member.active,
     }
 
 
@@ -99,12 +101,12 @@ def require_staff(request, organization):
 
 class InstitutionListCreateView(APIView):
     def get(self, request):
-        memberships = OrganizationMembership.objects.filter(
-            user=request.user, is_active=True, role__in=STAFF,
+        memberships = InstitutionMembership.objects.filter(
+            user=request.user, active=True, role__in=STAFF,
         ).select_related("organization")
         return Response({
             "institutions": [{
-                "id": str(m.organization_id), "name": m.organization.name, "role": m.role,
+                "id": str(m.institution_id), "name": m.institution.name, "role": m.role,
             } for m in memberships],
             "can_create": bool(request.user.is_staff or has_teaching_entitlement(request.user)),
         })
@@ -118,9 +120,9 @@ class InstitutionListCreateView(APIView):
         if not isinstance(name, str) or not 2 <= len(name.strip()) <= 180:
             return Response({"detail": "Enter an institution name (2–180 characters)."},
                             status=status.HTTP_400_BAD_REQUEST)
-        org = Organization.objects.create(name=name.strip(), created_by=request.user)
-        OrganizationMembership.objects.create(
-            organization=org, user=request.user, role=OrganizationMembership.Role.OWNER,
+        org = Institution.objects.create(name=name.strip(), code=secrets.token_hex(8).upper(), created_by=request.user)
+        InstitutionMembership.objects.create(
+            institution=org, user=request.user, role=InstitutionMembership.Role.OWNER,
         )
         return Response({"id": str(org.id), "name": org.name, "role": "owner"},
                         status=status.HTTP_201_CREATED)
@@ -128,17 +130,17 @@ class InstitutionListCreateView(APIView):
 
 class InstitutionOverviewView(APIView):
     def get(self, request, org_id):
-        org = get_object_or_404(Organization, id=org_id)
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
-        members = OrganizationMembership.objects.filter(
-            organization=org, is_active=True,
+        members = InstitutionMembership.objects.filter(
+            institution=org, active=True,
         ).select_related("user")
-        classes = Classroom.objects.filter(organization=org).prefetch_related("memberships__user")
+        classes = Classroom.objects.filter(institution=org).prefetch_related("memberships__user")
         # Limit response size; lessons are ordered newest first. Every row is
         # already a committed Class Memory, not a schedule or upload estimate.
-        recent = ClassMemory.objects.filter(classroom__organization=org).select_related(
+        recent = ClassMemory.objects.filter(classroom__institution=org).select_related(
             "session__started_by", "classroom",
         ).order_by("-created_at")[:100]
         return Response({
@@ -153,18 +155,18 @@ class InstitutionOverviewView(APIView):
 class InstitutionMemberCreateView(APIView):
     @transaction.atomic
     def post(self, request, org_id):
-        org = get_object_or_404(Organization, id=org_id)
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
         role = request.data.get("role")
-        if role not in (OrganizationMembership.Role.TEACHER,
-                        OrganizationMembership.Role.STUDENT,
-                        OrganizationMembership.Role.COORDINATOR):
+        if role not in (InstitutionMembership.Role.TEACHER,
+                        InstitutionMembership.Role.STUDENT,
+                        InstitutionMembership.Role.COORDINATOR):
             return Response({"detail": "Choose teacher, student or coordinator."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if role == OrganizationMembership.Role.COORDINATOR and (
-            staff_membership(request.user, org).role != OrganizationMembership.Role.OWNER
+        if role == InstitutionMembership.Role.COORDINATOR and (
+            staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
         ):
             return Response({"detail": "Only owners can add coordinators."},
                             status=status.HTTP_403_FORBIDDEN)
@@ -193,15 +195,15 @@ class InstitutionMemberCreateView(APIView):
             )
         except IntegrityError:
             return Response({"detail": "Account already exists."}, status=status.HTTP_409_CONFLICT)
-        member = OrganizationMembership.objects.create(
-            organization=org, user=user, role=role,
+        member = InstitutionMembership.objects.create(
+            institution=org, user=user, role=role,
         )
-        if role == OrganizationMembership.Role.TEACHER:
+        if role == InstitutionMembership.Role.TEACHER:
             # Institution-created teacher accounts are delegated teaching
             # access by an approved institution admin. School owners must have
             # approved teaching access before creating an institution.
             TeachingEntitlement.objects.update_or_create(
-                user=user, defaults={"enabled": True, "granted_by": request.user},
+                user=user, defaults={"enabled": True, "enabled_at": timezone.now(), "granted_by": request.user},
             )
         # Never email plaintext credentials or store them in the org record.
         # Show once to the authorized issuer. Login forces a password change.
@@ -215,23 +217,23 @@ class InstitutionMemberCreateView(APIView):
 class InstitutionMemberDetailView(APIView):
     @transaction.atomic
     def delete(self, request, org_id, member_id):
-        org = get_object_or_404(Organization, id=org_id)
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
-        member = get_object_or_404(OrganizationMembership, id=member_id, organization=org)
-        if member.role == OrganizationMembership.Role.OWNER:
+        member = get_object_or_404(InstitutionMembership, id=member_id, institution=org)
+        if member.role == InstitutionMembership.Role.OWNER:
             return Response({"detail": "An institution owner cannot be removed here."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if member.role == OrganizationMembership.Role.COORDINATOR and (
-            staff_membership(request.user, org).role != OrganizationMembership.Role.OWNER
+        if member.role == InstitutionMembership.Role.COORDINATOR and (
+            staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
         ):
             return Response(status=status.HTTP_403_FORBIDDEN)
-        member.is_active = False
-        member.save(update_fields=["is_active"])
+        member.active = False
+        member.save(update_fields=["active"])
         # Immediately revoke access to this institution's classrooms.
         ClassMembership.objects.filter(
-            classroom__organization=org, user=member.user,
+            classroom__institution=org, user=member.user,
         ).update(status=ClassMembership.Status.PAUSED)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -239,7 +241,7 @@ class InstitutionMemberDetailView(APIView):
 class InstitutionClassListCreateView(APIView):
     @transaction.atomic
     def post(self, request, org_id):
-        org = get_object_or_404(Organization, id=org_id)
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
@@ -252,7 +254,7 @@ class InstitutionClassListCreateView(APIView):
                             status=status.HTTP_400_BAD_REQUEST)
         classroom = Classroom.objects.create(
             name=name.strip(), subject=subject.strip(), institution=org.name,
-            organization=org, created_by=request.user,
+            institution=org, created_by=request.user,
         )
         return Response(read_classroom(classroom), status=status.HTTP_201_CREATED)
 
@@ -260,26 +262,26 @@ class InstitutionClassListCreateView(APIView):
 class InstitutionClassAssignmentView(APIView):
     @transaction.atomic
     def post(self, request, org_id, class_id):
-        org = get_object_or_404(Organization, id=org_id)
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
-        classroom = get_object_or_404(Classroom, id=class_id, organization=org)
+        classroom = get_object_or_404(Classroom, id=class_id, institution=org)
         if classroom.operational_status != Classroom.OperationalStatus.ACTIVE:
             return Response({"detail": "Classroom changes are unavailable."},
                             status=status.HTTP_409_CONFLICT)
         membership_id = request.data.get("membership_id")
         member = get_object_or_404(
-            OrganizationMembership, id=membership_id, organization=org, is_active=True,
+            InstitutionMembership, id=membership_id, institution=org, active=True,
         )
         if member.role not in (
-            OrganizationMembership.Role.TEACHER,
-            OrganizationMembership.Role.STUDENT,
-            OrganizationMembership.Role.OWNER,
+            InstitutionMembership.Role.TEACHER,
+            InstitutionMembership.Role.STUDENT,
+            InstitutionMembership.Role.OWNER,
         ):
             return Response({"detail": "Assign an active teacher or student."},
                             status=status.HTTP_400_BAD_REQUEST)
-        role = (ClassMembership.Role.STUDENT if member.role == OrganizationMembership.Role.STUDENT
+        role = (ClassMembership.Role.STUDENT if member.role == InstitutionMembership.Role.STUDENT
                 else ClassMembership.Role.TEACHER)
         if role == ClassMembership.Role.TEACHER and not has_teaching_entitlement(member.user):
             return Response({"detail": "This teacher requires teaching access."},
@@ -295,12 +297,12 @@ class InstitutionClassAssignmentView(APIView):
 
 class InstitutionLessonDetailView(APIView):
     def get(self, request, org_id, memory_id):
-        org = get_object_or_404(Organization, id=org_id)
+        org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
         if denied:
             return denied
         memory = get_object_or_404(
             ClassMemory.objects.select_related("session__started_by", "classroom"),
-            id=memory_id, classroom__organization=org,
+            id=memory_id, classroom__institution=org,
         )
         return Response(read_memory(memory, details=True))
