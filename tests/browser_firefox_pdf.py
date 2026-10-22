@@ -1,8 +1,8 @@
-"""Regression: Firefox must embed authorized PDFs inside the actual teaching desk.
+"""Regression: Firefox renders protected PDFs without the native browser toolbar.
 
-Django's default X-Frame-Options: DENY blocks Firefox's built-in PDF viewer.
-This verifies a real uploaded PDF, session-protected inline response and iframe,
-not just the JSON document-preview manifest.
+The teaching desk uses PDF.js canvas, never Firefox's embedded PDF viewer.
+Verify the actual PDF bytes, authenticated Django response, and in-app page
+rendering rather than trusting the browser's toolbar=0 fragment hint.
 """
 import base64
 import io
@@ -31,7 +31,7 @@ class FirefoxInlineTeachingPdf(unittest.TestCase):
         cls.browser.close()
         cls.playwright.stop()
 
-    def test_teacher_can_present_authenticated_pdf_without_frame_denial(self):
+    def test_teacher_can_render_authenticated_pdf_without_native_browser_chrome(self):
         context = self.browser.new_context(viewport={"width": 1280, "height": 850})
         self.addCleanup(context.close)
         page = context.new_page()
@@ -87,8 +87,8 @@ class FirefoxInlineTeachingPdf(unittest.TestCase):
         self.assertEqual(resource["status"],201,resource)
         rid=resource["data"]["id"]
 
-        # The iframe file is served by Vite's same-origin Django proxy,
-        # with Django's normal authenticated, private/no-store response.
+        # The PDF source remains served via the same-origin Django proxy
+        # with authenticated, private/no-store response.
         inline_url=BASE+f"/api/resources/{rid}/file/"
         response=page.request.get(inline_url)
         self.assertEqual(response.status,200)
@@ -107,19 +107,22 @@ class FirefoxInlineTeachingPdf(unittest.TestCase):
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=25000)
-        iframe=page.locator('iframe[title="Firefox classroom PDF page 1"]')
-        expect(iframe).to_be_visible(timeout=25000)
-        src=iframe.get_attribute("src")
-        self.assertTrue(src.startswith(f"/api/resources/{rid}/file/#page=1"),src)
+        pdf=page.locator('[data-pdf-page="1"][data-pdf-state="ready"]')
+        expect(pdf).to_be_visible(timeout=30000)
+        canvas=pdf.get_by_role("img",name="Firefox classroom PDF page 1")
+        expect(canvas).to_be_visible()
+        backing=canvas.evaluate("(canvas)=>({width:canvas.width,height:canvas.height})")
+        self.assertGreater(backing["width"],300,backing)
+        self.assertGreater(backing["height"],300,backing)
+        self.assertEqual(pdf.locator("iframe").count(),0,
+                         "The browser PDF toolbar must never be embedded")
         # Navigation remains in Kakshya rather than using a new-tab download.
         expect(page.get_by_text("Firefox classroom PDF").first).to_be_visible()
         expect(page.get_by_text("Document preview unavailable")).to_have_count(0)
         page.screenshot(path=str(ARTIFACTS/"firefox-inline-classroom-pdf.png"),
                         full_page=True,animations="disabled")
-        # Cross-origin/native PDF frames can hide internal DOM from Playwright.
-        # A blocked frame often exposes about:neterror instead of the file URL.
-        self.assertFalse(any("about:neterror" in f.url for f in page.frames),
-                         f"Firefox refused an embedded PDF: {[f.url for f in page.frames]}")
+        self.assertFalse(any("about:neterror" in frame.url for frame in page.frames),
+                         "An unexpected blocked browser frame appeared")
 
 
 if __name__ == "__main__":
