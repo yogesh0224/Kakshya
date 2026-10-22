@@ -82,7 +82,7 @@ import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
-import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke } from '../lib/inkStroke'
+import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -640,6 +640,13 @@ function AnnotationLayer({
   const [preview, setPreview] = useState(null)
   const draftRef = useRef(null)
   const frameRef = useRef(null)
+  const penActivityRef = useRef({ activePointerId: null, lastSeen: 0 })
+
+  function observePen(event, down = false) {
+    if (event.pointerType !== 'pen') return
+    penActivityRef.current.lastSeen = Date.now()
+    if (down) penActivityRef.current.activePointerId = event.pointerId
+  }
 
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
@@ -694,8 +701,17 @@ function AnnotationLayer({
   }
 
   function handlePointerDown(event) {
-    // Reject palm/secondary fingers and stylus barrel presses for both pen
-    // and eraser. Only the primary, left-button gesture may change lesson ink.
+    observePen(event, event.button === 0 && event.isPrimary !== false)
+    // Active-pen hover/contact and an incidental palm may both be primary.
+    // A physical pen gets priority over a finger contact that began first.
+    if (isPalmContactNearPen(event, penActivityRef.current)) return
+    if (event.pointerType === 'pen' && draftRef.current?.pointerType === 'touch') {
+      draftRef.current = null
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+      setPreview(null)
+    }
+    // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
     if (tool === 'eraser') {
       const rect = event.currentTarget.getBoundingClientRect()
@@ -717,11 +733,13 @@ function AnnotationLayer({
       ...(space ? { space } : {}),
       points: [firstPoint],
     }
-    draftRef.current = { pointerId: event.pointerId, stroke, rect }
+    draftRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, stroke, rect }
     setPreview(stroke)
   }
 
   function handlePointerMove(event) {
+    observePen(event)
+    if (isPalmContactNearPen(event, penActivityRef.current)) return
     if (tool === 'pointer') {
       const rect = event.currentTarget?.getBoundingClientRect?.()
       const pt = pointFromEvent(event, rect)
@@ -747,6 +765,12 @@ function AnnotationLayer({
   }
 
   function stopDrawing(event) {
+    if (event.pointerType === 'pen') {
+      observePen(event)
+      if (penActivityRef.current.activePointerId === event.pointerId) {
+        penActivityRef.current.activePointerId = null
+      }
+    }
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
 
@@ -798,6 +822,7 @@ function AnnotationLayer({
               : 'cursor-crosshair')
       }
       onPointerDown={handlePointerDown}
+      onPointerEnter={observePen}
       onPointerMove={handlePointerMove}
       onPointerUp={stopDrawing}
       onPointerCancel={stopDrawing}
