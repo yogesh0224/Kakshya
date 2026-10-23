@@ -296,7 +296,15 @@ function UnifiedClassesPage() {
                         <p className="truncate text-[15px] font-semibold tracking-[-0.015em] text-ink group-hover:text-brand">
                           {item.title}
                         </p>
-                        <p className="mt-0.5 truncate ui-meta text-muted">{context}</p>
+                        <p className="mt-0.5 truncate ui-meta text-muted">
+                          {item.serverBacked && teaching ? (
+                            <span className="mr-1.5 font-semibold text-[#475467]">
+                              {item.ownershipScope === 'institution' ? 'Institution' : 'Personal'}
+                              {' · '}
+                            </span>
+                          ) : null}
+                          {context}
+                        </p>
                       </div>
                     </div>
 

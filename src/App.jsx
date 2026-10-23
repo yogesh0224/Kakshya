@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 const PublicLandingPage = lazy(() => import('./pages/PublicLandingPage'))
+const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
+const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLessonReaderPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
 const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
@@ -327,6 +329,8 @@ function AppRoutes() {
         <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
 
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
+        <Route path="/institutions" element={<RequireAuth><InstitutionPage /></RequireAuth>} />
+        <Route path="/institutions/:orgId/memories/:memoryId/read" element={<RequireAuth><InstitutionLessonReaderPage /></RequireAuth>} />
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
         <Route path="/classes" element={<RequireAuth><UnifiedClassesPage /></RequireAuth>} />

@@ -172,6 +172,7 @@ export function acceptServerIdentity(user) {
     institution: String(user.institution || ''),
     username: String(user.username || ''),
     teachingEnabled: Boolean(user.teaching_enabled),
+    canCreatePersonalClass: user.can_create_personal_class === true,
     isStaff: Boolean(user.is_staff),
     isSuperuser: Boolean(user.is_superuser),
     isActive: user.is_active !== false,

@@ -1,0 +1,82 @@
+import { requestKakshya } from './authenticateApi'
+import { normalizeServerMemory } from './teachingApi'
+import { normalizeResourcePreview } from './resourcePreviewApi'
+
+function message(payload, fallback) {
+  if (typeof payload?.detail === 'string') return payload.detail
+  if (Array.isArray(payload?.detail)) return payload.detail.join(' ')
+  return fallback
+}
+
+async function read(path, options = {}) {
+  try {
+    const { response, payload } = await requestKakshya(path, {
+      timeoutMs: 15000, ...options,
+    })
+    return response.ok ? { ok: true, data: payload } :
+      { ok: false, error: message(payload, 'The institution service could not complete this request.') }
+  } catch {
+    return { ok: false, error: 'Unable to connect to the institution service. Try again.' }
+  }
+}
+
+const root = '/api/institutions/'
+const route = (id, suffix = '') => root + encodeURIComponent(id) + '/' + suffix
+
+export const listInstitutions = () => read(root)
+export const createInstitution = (name) => read(root, {
+  method: 'POST', csrf: true, body: { name },
+})
+export const getInstitutionOverview = (id) => read(route(id))
+export const inviteExistingInstitutionAccount = (id, values) => read(route(id, 'invite/'), {
+  method: 'POST', csrf: true, body: values,
+})
+export const answerInstitutionInvitation = (invitationId, action) => read(
+  root + 'invitations/' + encodeURIComponent(invitationId) + '/' +
+    (action === 'accept' ? 'accept' : 'decline') + '/',
+  { method: 'POST', csrf: true },
+)
+export const createInstitutionAccount = (id, values) => read(route(id, 'members/'), {
+  method: 'POST', csrf: true, body: values,
+})
+export const deactivateInstitutionAccount = (id, membershipId) => read(
+  route(id, 'members/' + encodeURIComponent(membershipId) + '/'),
+  { method: 'DELETE', csrf: true },
+)
+export const createInstitutionClass = (id, values) => read(route(id, 'classes/'), {
+  method: 'POST', csrf: true, body: values,
+})
+export const assignInstitutionMember = (id, classId, membershipId) => read(
+  route(id, 'classes/' + encodeURIComponent(classId) + '/assignments/'),
+  { method: 'POST', csrf: true, body: { membership_id: membershipId } },
+)
+export const unassignInstitutionMember = (id, classId, membershipId) => read(
+  route(id, 'classes/' + encodeURIComponent(classId) + '/assignments/' +
+    encodeURIComponent(membershipId) + '/'),
+  { method: 'DELETE', csrf: true },
+)
+export const getInstitutionLesson = (id, memoryId) => read(
+  route(id, 'memories/' + encodeURIComponent(memoryId) + '/'),
+)
+
+export async function getInstitutionMemoryReplay(id, memoryId) {
+  const result = await read(route(id, 'memories/' + encodeURIComponent(memoryId) + '/replay/'))
+  if (!result.ok) return result
+  const memory = normalizeServerMemory(result.data)
+  if (!memory) return { ok: false, error: 'The saved teaching record could not be loaded.' }
+  return {
+    ok: true, memory, classId: String(result.data.classroom_id),
+    className: result.data.class_name || 'Class',
+    subject: result.data.subject || '',
+    teacherName: result.data.teacher_name || 'Teacher',
+  }
+}
+
+export async function fetchInstitutionResourcePreview(id, memoryId, resourceId) {
+  const result = await read(route(id, 'memories/' + encodeURIComponent(memoryId) +
+    '/resources/' + encodeURIComponent(resourceId) + '/preview/'))
+  if (!result.ok) return result
+  const preview = normalizeResourcePreview(result.data)
+  return preview ? { ok: true, preview } :
+    { ok: false, error: 'The teaching material preview is not available.' }
+}

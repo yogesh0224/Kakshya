@@ -52,6 +52,9 @@ export function normalizeServerClass(payload) {
         ? 'With ' + payload.teacher_name
         : 'Kakshya class'),
     institution: payload.institution || '',
+    organizationId: payload.organization_id || null,
+    organizationName: payload.organization_name || '',
+    ownershipScope: payload.organization_id ? 'institution' : 'personal',
     subject: payload.subject || 'No subject selected',
     students: Number(payload.student_count || 0),
     joinCode: payload.class_code || '',

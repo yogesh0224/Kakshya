@@ -3768,3 +3768,26 @@ test('PDFs render as private PDF.js canvases without native Firefox or Chrome to
   assert.doesNotMatch(surface, /<iframe\b/, 'No nested browser PDF toolbar may be rendered')
   assert.doesNotMatch(surface, /toolbar=0/, 'Do not rely on unsupported PDF URL fragments')
 })
+
+test('institution lesson uses the actual student Class Memory reader with scoped material previews', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/InstitutionPage.jsx', import.meta.url), 'utf8')
+  const reader = readFileSync(new URL('../src/pages/InstitutionLessonReaderPage.jsx', import.meta.url), 'utf8')
+  const shared = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const study = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const document = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+
+  assert.match(app, /path="\/institutions\/:orgId\/memories\/:memoryId\/read"/)
+  assert.match(overview, /View full Class Memory/)
+  assert.match(reader, /<StudentClassMemoryView/)
+  assert.match(reader, /rememberPosition=\{false\}/)
+  assert.match(reader, /previewLoader=\{previewLoader\}/)
+  assert.match(reader, /Institution oversight · Read-only Class Memory/)
+  assert.match(shared, /previewLoader=\{previewLoader\}/)
+  assert.match(study, /<TeachingContextSurface[\s\S]*?previewLoader=\{previewLoader\}/)
+  assert.match(surface, /<ResourceDocumentSurface[\s\S]*?previewLoader=\{previewLoader\}/)
+  assert.match(document, /previewLoader\(resourceId, \{ refresh: retryCount > 0 \}\)/)
+  assert.doesNotMatch(reader, /fetchServerMemory\(|hydrateClassMemories\(/,
+    'Institution inspection must not bypass scoped permissions using the student endpoints')
+})

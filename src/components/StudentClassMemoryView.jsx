@@ -6,7 +6,11 @@ import { readStudyProgress, resumeMomentIndex, saveStudyProgress } from '../lib/
 
 // The saved session is already loaded and access-checked by ClassMemoryPage.
 // Reuse the student reader so the lesson never jumps back into a tall dashboard.
-export default function StudentClassMemoryView({ classItem, classId, memory, trace, lessonTitle }) {
+export default function StudentClassMemoryView({
+  classItem, classId, memory, trace, lessonTitle,
+  backTo = null, backLabel = 'Class notebook', previewLoader = undefined,
+  rememberPosition = true,
+}) {
   const [searchParams, setSearchParams] = useSearchParams()
   const firstResource = trace.find((moment) => moment.kind === 'resource') || null
   const resourceId = firstResource?.resourceId || 'class-memory-' + memory.id
@@ -34,9 +38,9 @@ export default function StudentClassMemoryView({ classItem, classId, memory, tra
   const requestedMoment = searchParams.get('moment')
   const hasValidDeepLink = requestedMoment !== null && /^\d+$/.test(requestedMoment)
     && Number(requestedMoment) < navigation.moments.length
-  const storedIndex = resumeMomentIndex(
+  const storedIndex = rememberPosition ? resumeMomentIndex(
     readStudyProgress(classId), memory.id, navigation.moments.length,
-  )
+  ) : 0
   // Explicit links always win; otherwise resume the student's last visited
   // teaching moment on this device.
   const startingIndex = hasValidDeepLink ? Number(requestedMoment) : storedIndex
@@ -46,8 +50,10 @@ export default function StudentClassMemoryView({ classItem, classId, memory, tra
   }, [hasValidDeepLink, requestedMoment])
   useEffect(() => {
     if (!studyTarget.startsWith('moment:')) return
-    saveStudyProgress(classId, memory.id, Number(studyTarget.slice(7)), navigation.moments.length)
-  }, [classId, memory.id, studyTarget, navigation.moments.length])
+    if (rememberPosition) {
+      saveStudyProgress(classId, memory.id, Number(studyTarget.slice(7)), navigation.moments.length)
+    }
+  }, [classId, memory.id, studyTarget, navigation.moments.length, rememberPosition])
   const [selectedPage, setSelectedPage] = useState(
     () => Number(firstResource?.page || memoryPages[0]?.page || 1),
   )
@@ -76,8 +82,9 @@ export default function StudentClassMemoryView({ classItem, classId, memory, tra
   return (
     <StudentStudyWorkspace
       fullMemoryMode
-      backTo={'/student/classes/' + classId + '/notebook'}
-      backLabel="Class notebook"
+      backTo={backTo || '/student/classes/' + classId + '/notebook'}
+      backLabel={backLabel}
+      previewLoader={previewLoader}
       resource={resource}
       cleanAllowed={false}
       canOpenClean={false}

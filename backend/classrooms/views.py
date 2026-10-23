@@ -13,9 +13,10 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from authenticate.access import has_teaching_entitlement
+from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import User
-from .access import active_membership, active_teacher_membership, classroom_accepts_changes
+from operations.models import InstitutionMembership
+from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .serializers import (
@@ -86,7 +87,7 @@ class ClassListCreateView(APIView):
             .annotate(_current_membership_role=Subquery(membership_role))
             .filter(_current_membership_role__isnull=False)
             .exclude(operational_status=Classroom.OperationalStatus.ARCHIVED)
-            .select_related("created_by")
+            .select_related("created_by", "organization")
             .annotate(_active_student_count=Count(
                 "memberships",
                 filter=Q(
@@ -96,19 +97,32 @@ class ClassListCreateView(APIView):
                 distinct=True,
             ))
         )
+        # Class membership by itself is insufficient for institution classes:
+        # the person must still be active in the matching institution role.
+        org_roles = dict(InstitutionMembership.objects.filter(
+            user=request.user, active=True, institution__active=True,
+        ).values_list("institution_id", "role"))
+        teaching_enabled = has_teaching_entitlement(request.user)
+        visible_classes = [
+            item for item in classrooms
+            if not item.organization_id or (
+                institution_role_allows_class_role(
+                    org_roles.get(item.organization_id), item._current_membership_role,
+                )
+                and (item._current_membership_role != ClassMembership.Role.TEACHER or teaching_enabled)
+            )
+        ]
         return Response(
             ClassroomSerializer(
-                classrooms,
-                many=True,
-                context={"request": request},
+                visible_classes, many=True, context={"request": request},
             ).data
         )
 
     @transaction.atomic
     def post(self, request):
-        if not has_teaching_entitlement(request.user):
+        if not can_create_personal_class(request.user):
             return Response(
-                {"detail": "Teaching access is required to create a class."},
+                {"detail": "Personal class creation requires independent teaching access. Institution teachers use their assigned institution classes."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
@@ -148,6 +162,7 @@ class ClassLookupView(APIView):
             Classroom.objects.select_related("created_by"),
             class_code=code,
             operational_status=Classroom.OperationalStatus.ACTIVE,
+            organization__isnull=True,
         )
         return Response(
             ClassroomSerializer(
@@ -232,9 +247,18 @@ class MembershipListCreateView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         serializer = AddMembershipSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = User.objects.get(email__iexact=serializer.validated_data["email"])
+        if not institution_member_allowed(classroom, user, serializer.validated_data["role"]):
+            return Response({"detail": "Assign an active member of this institution with the same role."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if serializer.validated_data["role"] == ClassMembership.Role.TEACHER and not has_teaching_entitlement(user):
+            return Response({"detail": "This teacher requires teaching access."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership, created = ClassMembership.objects.get_or_create(
             classroom=classroom,
             user=user,
@@ -274,6 +298,9 @@ class MembershipDetailView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership = get_object_or_404(
             ClassMembership,
             id=membership_id,
@@ -306,6 +333,9 @@ class ClassJoinRequestListCreateView(APIView):
         blocked = class_write_blocked(classroom)
         if blocked:
             return blocked
+        if classroom.organization_id:
+            return Response({"detail": "An institution coordinator must enroll you in this class."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership = active_membership(request.user, classroom)
         if membership:
             return Response(
@@ -419,12 +449,18 @@ class ApproveClassJoinRequestView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         join_request = get_object_or_404(
             ClassJoinRequest.objects.select_related("user"),
             id=request_id,
             classroom=classroom,
             status=ClassJoinRequest.Status.PENDING,
         )
+        if not institution_member_allowed(classroom, join_request.user, ClassMembership.Role.STUDENT):
+            return Response({"detail": "This person is not an active institution student."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership, _ = ClassMembership.objects.update_or_create(
             classroom=classroom,
             user=join_request.user,
@@ -452,6 +488,9 @@ class DeclineClassJoinRequestView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         join_request = get_object_or_404(
             ClassJoinRequest,
             id=request_id,

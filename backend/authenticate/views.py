@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import TeachingAccessRequest, TeachingEntitlement, User
+from .access import can_create_personal_class
 
 
 def serialize_user(user):
@@ -36,6 +37,7 @@ def serialize_user(user):
         "phone": user.phone,
         "institution": user.institution,
         "teaching_enabled": teaching_enabled,
+        "can_create_personal_class": can_create_personal_class(user),
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
         "is_active": user.is_active,
@@ -62,6 +64,7 @@ def serialize_teaching_access(user):
     return {
         "status": status_value,
         "teaching_enabled": entitlement_enabled,
+        "can_create_personal_class": can_create_personal_class(user),
         "request_id": str(request_record.id) if request_record else None,
         "requested_at": request_record.requested_at if request_record else None,
         "resolved_at": request_record.resolved_at if request_record else None,

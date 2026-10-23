@@ -25,6 +25,10 @@ class Classroom(models.Model):
     name = models.CharField(max_length=180)
     subject = models.CharField(max_length=180, blank=True)
     institution = models.CharField(max_length=180, blank=True)
+    organization = models.ForeignKey(
+        'operations.Institution', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='classrooms',
+    )
     schedule_days = models.CharField(max_length=120, blank=True)
     schedule_time = models.CharField(max_length=120, blank=True)
     class_code = models.CharField(max_length=12, unique=True, default=generate_class_code, db_index=True)

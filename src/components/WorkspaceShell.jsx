@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Bell,
   BookOpen,
+  Building2,
   ChevronDown,
   FileText,
   FolderOpen,
@@ -25,6 +26,7 @@ import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/loc
 import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
+import { listInstitutions } from '../lib/institutionApi'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -42,6 +44,18 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
+  const [managesInstitution, setManagesInstitution] = useState(false)
+
+  useEffect(() => {
+    if (session?.authSource !== 'django') return undefined
+    let active = true
+    void listInstitutions().then((result) => {
+      if (active) setManagesInstitution(Boolean(result.ok && (
+        result.data?.institutions?.length || result.data?.invitations?.length
+      )))
+    })
+    return () => { active = false }
+  }, [session?.userId, session?.authSource])
 
   const navItems = [
     { label: WORKSPACE_TERMS.home, icon: Home, to: '/app', end: true },
@@ -51,6 +65,9 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
+    ...((session?.authSource === 'django' && (session?.isStaff || managesInstitution))
+      ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
+      : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
 
@@ -403,6 +420,14 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                   <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
                 </Link>
+                {session?.canCreatePersonalClass && session?.authSource === 'django' ? (
+                  <Link to="/institutions"
+                    onClick={() => setAccountOpen(false)}
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle">
+                    <Building2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                    Manage an institution
+                  </Link>
+                ) : null}
                 <Link
                   to="/support"
                   onClick={() => setAccountOpen(false)}

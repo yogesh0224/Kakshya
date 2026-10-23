@@ -234,6 +234,7 @@ export function TeachingContextSurface({
   showWriting = true,
   className = '',
   onDocumentInfo = null,
+  previewLoader = undefined,
 }) {
   const snapshot = artifact
     ? resolveTeachingContextSnapshot(artifact)
@@ -252,6 +253,7 @@ export function TeachingContextSurface({
           resourceId={snapshot.resourceId}
           resourceName={snapshot.resourceName}
           resourceKind={snapshot.resourceKind}
+          previewLoader={previewLoader}
           page={snapshot.page}
           onDocumentInfo={(info) => {
             if (Number(info?.aspectRatio) > 0) {

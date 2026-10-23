@@ -4,6 +4,9 @@ from django.conf import settings
 from rest_framework import serializers
 
 from authenticate.models import User
+from authenticate.access import has_teaching_entitlement
+from operations.models import InstitutionMembership
+from .access import institution_role_allows_class_role
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -15,7 +18,9 @@ class UUIDPrimaryKeyRelatedField(serializers.PrimaryKeyRelatedField):
 class ClassroomSerializer(serializers.ModelSerializer):
     membership_role = serializers.SerializerMethodField()
     is_creator = serializers.SerializerMethodField()
-    teacher_name = serializers.CharField(source="created_by.display_name", read_only=True)
+    teacher_name = serializers.SerializerMethodField()
+    organization_id = serializers.UUIDField(read_only=True)
+    organization_name = serializers.CharField(source="organization.name", read_only=True, default="")
     student_count = serializers.SerializerMethodField()
 
     class Meta:
@@ -25,6 +30,8 @@ class ClassroomSerializer(serializers.ModelSerializer):
             "name",
             "subject",
             "institution",
+            "organization_id",
+            "organization_name",
             "schedule_days",
             "schedule_time",
             "class_code",
@@ -37,6 +44,8 @@ class ClassroomSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "organization_id",
+            "organization_name",
             "class_code",
             "operational_status",
             "membership_role",
@@ -45,6 +54,25 @@ class ClassroomSerializer(serializers.ModelSerializer):
             "student_count",
             "created_at",
         ]
+
+    def get_teacher_name(self, obj):
+        if not obj.organization_id:
+            return obj.created_by.display_name or obj.created_by.username
+        assigned = list(obj.memberships.filter(
+            role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        ).select_related("user"))
+        org_roles = dict(InstitutionMembership.objects.filter(
+            institution_id=obj.organization_id,
+            user_id__in=[item.user_id for item in assigned],
+            active=True,
+        ).values_list("user_id", "role"))
+        names = [
+            item.user.display_name or item.user.username for item in assigned
+            if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
+            and has_teaching_entitlement(item.user)
+        ]
+        return ", ".join(names) if names else "Teacher not assigned"
 
     def get_membership_role(self, obj):
         request = self.context.get("request")

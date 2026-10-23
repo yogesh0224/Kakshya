@@ -1,4 +1,7 @@
 import uuid
+from datetime import timedelta
+
+from django.utils import timezone
 
 from django.conf import settings
 from django.db import models
@@ -99,8 +102,11 @@ class Institution(models.Model):
 
 class InstitutionMembership(models.Model):
     class Role(models.TextChoices):
+        OWNER = "owner", "Owner"
+        COORDINATOR = "coordinator", "Coordinator"
         TEACHER = "teacher", "Teacher"
-        MANAGER = "manager", "Manager"
+        STUDENT = "student", "Student"
+        MANAGER = "manager", "Manager (legacy)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     institution = models.ForeignKey(
@@ -128,6 +134,53 @@ class InstitutionMembership(models.Model):
 
     def __str__(self):
         return f"{self.user} @ {self.institution}"
+
+
+def institution_invite_expires_at():
+    return timezone.now() + timedelta(days=14)
+
+
+class InstitutionInvitation(models.Model):
+    """An existing user explicitly accepts institution access in their own session."""
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        Institution, on_delete=models.CASCADE, related_name="invitations",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="institution_invitations",
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="issued_institution_invitations",
+    )
+    role = models.CharField(
+        max_length=16, choices=[
+            (InstitutionMembership.Role.COORDINATOR, "Coordinator"),
+            (InstitutionMembership.Role.TEACHER, "Teacher"),
+            (InstitutionMembership.Role.STUDENT, "Student"),
+        ],
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(default=institution_invite_expires_at)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "user"],
+                name="uniq_org_existing_user_invitation",
+            ),
+        ]
+        ordering = ["-created_at"]
 
 
 class Subscription(models.Model):

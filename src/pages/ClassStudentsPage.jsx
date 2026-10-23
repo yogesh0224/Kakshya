@@ -204,7 +204,7 @@ function PendingRequests({ requests, onApprove, onDecline, busyRequestId = '', l
   )
 }
 
-function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
+function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove, readOnly = false }) {
   const open = menuId === student.id
 
   return (
@@ -234,7 +234,7 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
         </span>
       </div>
 
-      <button
+      {!readOnly ? <button
         type="button"
         aria-label={'More options for ' + student.name}
         aria-expanded={open}
@@ -242,9 +242,9 @@ function RosterRow({ student, index, menuId, setMenuId, onManage, onRemove }) {
         className="ui-icon-button focus-ring rounded-[8px] text-muted hover:bg-subtle"
       >
         <EllipsisVertical size={15.5} strokeWidth={1.8} />
-      </button>
+      </button> : <span aria-hidden="true" />}
 
-      {open ? (
+      {open && !readOnly ? (
         <div className="absolute right-4 top-[52px] z-20 w-[196px] rounded-control border border-line bg-surface p-1.5 shadow-panel">
           {student.managedAccess ? (
             <button
@@ -335,6 +335,7 @@ function ClassStudentsPage() {
     [item.id, item.serverBacked, item.students, initialMembershipCount],
   )
 
+  const institutionManaged = Boolean(item.serverBacked && item.organizationId)
   const [query, setQuery] = useState('')
   const [roster, setRoster] = useState(() =>
     mergeRoster(seededRoster, memberships()),
@@ -481,12 +482,20 @@ function ClassStudentsPage() {
         <div>
           <p className="ui-label text-muted">Class workspace</p>
           <h2 className="mt-1 ui-section-title text-ink">Students</h2>
-          <p className="mt-1 ui-body text-muted">Invite learners and manage class access.</p>
+          <p className="mt-1 ui-body text-muted">
+            {institutionManaged ? 'View the class roster. Institution coordinators manage assignments.' : 'Invite learners and manage class access.'}
+          </p>
         </div>
 
-        <div className="mt-4">
-          <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
-        </div>
+        {institutionManaged ? (
+          <p className="mt-4 rounded-panel border border-line bg-white px-4 py-3 text-[12px] text-[#475467]">
+            This institution manages enrollment centrally. Contact your coordinator to add or remove students.
+          </p>
+        ) : (
+          <div className="mt-4">
+            <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
+          </div>
+        )}
 
         {serverError ? (
           <div role="alert" className="mt-3 rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 ui-label text-danger">
@@ -501,7 +510,7 @@ function ClassStudentsPage() {
         ) : null}
         {serverNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{serverNotice}</p> : null}
 
-        <div className={'mt-3.5 grid gap-3.5 ' + (item.serverBacked || requests.length ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
+        <div className={'mt-3.5 grid gap-3.5 ' + (!institutionManaged && (item.serverBacked || requests.length) ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -532,6 +541,7 @@ function ClassStudentsPage() {
                     setMenuId={setMenuId}
                     onManage={setManageStudent}
                     onRemove={removeStudent}
+                    readOnly={institutionManaged}
                   />
                 ))}
               </div>
@@ -544,7 +554,7 @@ function ClassStudentsPage() {
             )}
           </section>
 
-          {item.serverBacked || requests.length ? (
+          {!institutionManaged && (item.serverBacked || requests.length) ? (
             <div className="xl:sticky xl:top-[84px]">
               <PendingRequests
                 requests={requests}
@@ -558,7 +568,7 @@ function ClassStudentsPage() {
         </div>
       </div>
 
-      {item.serverBacked ? (
+      {institutionManaged ? null : item.serverBacked ? (
         <ServerStudentEnrollmentDialog
           open={addStudentOpen}
           classItem={item}

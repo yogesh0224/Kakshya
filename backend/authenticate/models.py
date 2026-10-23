@@ -25,6 +25,9 @@ class TeachingEntitlement(models.Model):
         related_name="teaching_entitlement",
     )
     enabled = models.BooleanField(default=False)
+    # Institution-provisioned teachers may teach assigned classes without
+    # receiving permission to create their own independent classrooms.
+    personal_class_creation_allowed = models.BooleanField(default=True)
     enabled_at = models.DateTimeField(null=True, blank=True)
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
