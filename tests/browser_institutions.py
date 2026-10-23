@@ -104,6 +104,13 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         session = self.require(teacher, "POST",
                                f"/api/classes/{class_id}/teaching-sessions/", 201,
                                {"mode": "classroom"})
+        board = self.require(teacher, "POST",
+                             f"/api/teaching-sessions/{session['id']}/whiteboards/", 201,
+                             {"name": "Binary subtraction board", "client_key": "institution-board"})
+        self.require(teacher, "POST",
+                     f"/api/teaching-sessions/{session['id']}/moments/", 201,
+                     {"kind": "whiteboard", "whiteboard_id": board["id"],
+                      "client_key": "institution-board-moment"})
         memory = self.require(teacher, "POST",
                               f"/api/teaching-sessions/{session['id']}/end/", 201,
                               {})
@@ -113,8 +120,13 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         denied_detail = self.api(owner, "GET", f"/api/memories/{memory['id']}/")
         self.assertEqual(denied_detail["status"], 403, denied_detail)
         owner.get_by_role("button", name="Refresh").click()
-        lesson = owner.get_by_role("button", name=re.compile(r"Grade 10 Geometry.*Browser Managed Teacher"))
+        lesson = owner.get_by_role("link", name="View full Class Memory: Grade 10 Geometry")
         expect(lesson).to_be_visible(timeout=15000)
         lesson.click()
-        expect(owner.get_by_role("heading", name="Saved Class Memory")).to_be_visible()
-        expect(owner.get_by_text("Browser Managed Teacher").last).to_be_visible()
+        owner.wait_for_url(re.compile(rf"/institutions/{org_id}/memories/{memory['id']}/read"), timeout=20000)
+        expect(owner.get_by_role("main", name="Class Memory reader")).to_be_visible(timeout=20000)
+        expect(owner.get_by_text("Institution oversight · Read-only Class Memory")).to_be_visible()
+        expect(owner.get_by_text("Binary subtraction board").first).to_be_visible()
+        expect(owner.get_by_role("button", name="Prepare to teach")).to_have_count(0)
+        # A principal does not gain access to the teacher-only endpoint.
+        self.assertEqual(self.api(owner, "GET", f"/api/memories/{memory['id']}/")["status"], 403)
