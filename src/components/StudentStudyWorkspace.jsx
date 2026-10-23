@@ -90,6 +90,7 @@ export default function StudentStudyWorkspace({
   fullMemoryMode = false,
   backTo = null,
   backLabel = 'Materials',
+  previewLoader = undefined,
 }) {
   const [focused, setFocused] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
@@ -606,6 +607,7 @@ export default function StudentStudyWorkspace({
                   ) : showingMemory && displayedArtifact ? (
                     <TeachingContextSurface
                       artifact={displayedArtifact}
+                      previewLoader={previewLoader}
                       reading
                       readingCrop={fitMode === 'width'}
                       stableReaderBounds={materialBounds}
