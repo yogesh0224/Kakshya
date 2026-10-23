@@ -127,6 +127,16 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertEqual(overview.data["lessons"][0]["moment_count"], 2)
 
         self.client.force_login(coordinator_user)
+        # Institution-created accounts cannot use regular APIs until changing
+        # their one-time password. Exercise the real forced-change endpoint.
+        blocked = self.client.get(f"/api/institutions/{org_id}/")
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(blocked.json().get("code"), "password_change_required")
+        changed = self.client.post("/api/auth/change-password/", {
+            "current_password": coord["temporary_password"],
+            "new_password": "New-Coordinator-Horse-92!",
+        }, format="json")
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
         detail = self.client.get(f"/api/institutions/{org_id}/memories/{memory.id}/")
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
         self.assertEqual(detail.data["timeline"][1]["name"], "Reaction diagram")
@@ -171,7 +181,7 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertTrue(created.data["username"])
         self.assertEqual(created.data["login"], created.data["username"])
         pupil = User.objects.get(id=created.data["id"])
-        self.assertIsNone(pupil.email)
+        self.assertFalse(pupil.email)
         self.assertTrue(pupil.must_change_password)
         self.assertTrue(pupil.check_password(created.data["temporary_password"]))
 
@@ -212,8 +222,13 @@ class InstitutionWorkspaceTests(APITestCase):
         }, format="json")
         self.assertEqual(refused.status_code, status.HTTP_409_CONFLICT)
         self.assertFalse(User.objects.filter(email="seat-two@everest.example").exists())
-        _, coordinator = self.create_managed(org_id, "coordinator", "principal")
+        coord_credentials, coordinator = self.create_managed(org_id, "coordinator", "principal")
         self.client.force_login(coordinator)
+        changed = self.client.post("/api/auth/change-password/", {
+            "current_password": coord_credentials["temporary_password"],
+            "new_password": "New-Principal-Horse-93!",
+        }, format="json")
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
         cannot_appoint = self.client.post(f"/api/institutions/{org_id}/members/", {
             "name": "Other Admin", "email": "other-admin@everest.example",
             "role": "coordinator",
