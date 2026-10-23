@@ -3819,6 +3819,8 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
   assert.match(prep, /<details className="group border-t border-line px-5 py-3">/)
   assert.match(prep, /Teaching material order/)
   assert.match(prep, /Selected material teaching order/)
+  assert.match(prep, /Teaching order: \{selectedInOrder\[0\]\.name\}/)
+  assert.match(prep, /Checking class materials before teaching/)
   assert.match(prep, /moveResource\(resource.id, 'up'\)/)
   assert.match(prep, /moveResource\(resource.id, 'down'\)/)
   assert.match(browser, /get_by_text\("Teaching material order"\)\.click\(\)/)
@@ -3828,6 +3830,10 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
   assert.match(roster, /InvitePanel item=\{item\}/)
   assert.match(roster, /!institutionManaged && requests\.length > 0/)
   assert.match(roster, /readOnly=\{institutionManaged\}/)
+  assert.match(roster, /No matching students/)
+  assert.match(roster, /No students enrolled yet/)
+  assert.match(roster, /Add your first student/)
+  assert.match(roster, /rosterLoading \? 'Loading class roster/)
   assert.match(home, /workspace-greeting relative mb-4/)
   assert.match(home, /<FocusPanel focus=\{focus\}/)
 })
@@ -3835,9 +3841,13 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
 test('saved teaching memory shows the real lesson before optional teacher tools', () => {
   const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
   const content = page.indexOf('aria-label="Saved teaching content"')
-  const extras = page.indexOf('aria-label="Optional lesson actions"')
-  assert.ok(content > 0 && extras > content,
-    'Saved PDF/whiteboard must appear before lesson reuse and bookmarks')
+  const timelineActions = page.indexOf("viewMode === 'timeline' ? optionalLessonActions")
+  const showcaseActions = page.indexOf("viewMode !== 'timeline' ? optionalLessonActions")
+  assert.ok(timelineActions > 0 && timelineActions < content,
+    'Timeline utilities should be reachable before the long moment list')
+  assert.ok(showcaseActions > content,
+    'Showcase must keep the saved PDF/whiteboard before optional teacher controls')
+  assert.match(page, /aria-label="Optional lesson actions"/)
   assert.match(page, /trace\.length > 1 && lastTeachingPositionLabel\(trace\)/,
     'A single-moment lesson should not show a redundant final-moment button')
   assert.match(page, /<summary[^>]*>[\s\S]*?Reuse lesson materials/)
