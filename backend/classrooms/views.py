@@ -242,6 +242,9 @@ class MembershipListCreateView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         serializer = AddMembershipSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = User.objects.get(email__iexact=serializer.validated_data["email"])
@@ -290,6 +293,9 @@ class MembershipDetailView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership = get_object_or_404(
             ClassMembership,
             id=membership_id,
@@ -322,8 +328,8 @@ class ClassJoinRequestListCreateView(APIView):
         blocked = class_write_blocked(classroom)
         if blocked:
             return blocked
-        if not institution_member_allowed(classroom, request.user, ClassMembership.Role.STUDENT):
-            return Response({"detail": "An institution administrator must enroll you in this class."},
+        if classroom.organization_id:
+            return Response({"detail": "An institution coordinator must enroll you in this class."},
                             status=status.HTTP_403_FORBIDDEN)
         membership = active_membership(request.user, classroom)
         if membership:
@@ -438,6 +444,9 @@ class ApproveClassJoinRequestView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         join_request = get_object_or_404(
             ClassJoinRequest.objects.select_related("user"),
             id=request_id,
@@ -474,6 +483,9 @@ class DeclineClassJoinRequestView(APIView):
         if blocked:
             return blocked
 
+        if classroom.organization_id:
+            return Response({"detail": "Institution coordinators manage class assignments."},
+                            status=status.HTTP_403_FORBIDDEN)
         join_request = get_object_or_404(
             ClassJoinRequest,
             id=request_id,
