@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, ShieldCheck, UsersRound, X } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
-  deactivateInstitutionAccount, unassignInstitutionMember, getInstitutionLesson,
+  deactivateInstitutionAccount, unassignInstitutionMember,
   inviteExistingInstitutionAccount, answerInstitutionInvitation,
 } from '../lib/institutionApi'
 import { hydrateAuthentication } from '../lib/authenticateApi'
@@ -30,9 +31,8 @@ function FormField({ label, children }) {
 
 export default function InstitutionPage() {
   const [list, setList] = useState(null)
-  const [selectedId, setSelectedId] = useState('')
+  const [selectedId, setSelectedId] = useState(() => new URLSearchParams(window.location.search).get('org') || '')
   const [overview, setOverview] = useState(null)
-  const [lesson, setLesson] = useState(null)
   const [loading, setLoading] = useState(true)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -60,7 +60,6 @@ export default function InstitutionPage() {
     if (!selectedId) { setOverview(null); return undefined }
     let active = true
     setOverview(null)
-    setLesson(null)
     setIssued(null)
     getInstitutionOverview(selectedId).then((result) => {
       if (!active) return
@@ -169,14 +168,6 @@ export default function InstitutionPage() {
       'Class assignment removed.')
   }
 
-  async function viewLesson(memoryId) {
-    setError('')
-    setLesson({ loading: true })
-    const result = await getInstitutionLesson(selectedId, memoryId)
-    if (result.ok) setLesson(result.data)
-    else { setLesson(null); setError(result.error) }
-  }
-
   async function removeMember(member) {
     if (!window.confirm('Remove ' + member.name + ' from this institution and pause their access to its classes?')) return
     const result = await run(() => deactivateInstitutionAccount(selectedId, member.membership_id),
@@ -220,7 +211,7 @@ export default function InstitutionPage() {
               {list.can_create ? (
                 <form onSubmit={addOrganization} className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
                   <div className="min-w-[180px] max-w-[310px] flex-1">
-                    <FormField label="Create another institution">
+                    <FormField label={(list.institutions || []).length ? 'Create another institution' : 'Create your institution'}>
                       <input className={field} value={newOrg} maxLength={180} required minLength={2}
                         onChange={(event) => setNewOrg(event.target.value)} placeholder="Institution name" />
                     </FormField>
@@ -409,36 +400,21 @@ export default function InstitutionPage() {
               </div>
               {lessons.length ? <div className="divide-y divide-line">
                 {lessons.map((item) => (
-                  <button type="button" key={item.id} className="focus-ring flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-subtle sm:px-5"
-                    onClick={() => viewLesson(item.id)}>
+                  <Link key={item.id}
+                    to={'/institutions/' + selectedId + '/memories/' + item.id + '/read'}
+                    className="focus-ring flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-subtle sm:px-5"
+                    aria-label={'View full Class Memory: ' + item.title}>
                     <span className="min-w-0"><span className="block truncate text-[13px] font-semibold text-ink">{item.title}</span>
                       <span className="mt-1 block text-[12px] text-muted">{item.class_name} · {item.subject} · {item.teacher.name}</span>
-                      <span className="mt-1 block text-[11px] text-muted">{formatDate(item.ended_at)} · {item.moment_count} moments
+                      <span className="mt-1 block text-[11px] text-muted">{formatDate(item.ended_at)} · {item.moment_count} {item.moment_count === 1 ? 'moment' : 'moments'}
                         {item.materials.length ? ' · ' + item.materials.map((m) => m.name).join(', ') : ''}
                       </span></span>
                     <ArrowRight size={17} className="shrink-0 text-brand" />
-                  </button>
+                  </Link>
                 ))}
               </div> : <p className="p-5 text-[13px] text-muted">No completed Class Memory records for this institution yet.</p>}
             </section>
 
-            {lesson ? <section className="mt-4 rounded-[12px] border border-brand/25 bg-white p-4 sm:p-5" aria-label="Class Memory oversight detail">
-              <div className="flex justify-between gap-2"><h2 className="text-[17px] font-semibold">Saved Class Memory</h2>
-                <button type="button" onClick={() => setLesson(null)} aria-label="Close Class Memory detail" className="focus-ring rounded-[7px] p-1.5"><X size={18}/></button></div>
-              {lesson.loading ? <p role="status" className="mt-3 text-[12px] text-muted">Loading verified teaching record…</p> : <>
-                <p className="mt-2 text-[15px] font-semibold">{lesson.title}</p>
-                <p className="mt-1 text-[12px] text-muted">{lesson.class_name} · {lesson.teacher.name} · {formatDate(lesson.ended_at)}</p>
-                <h3 className="mt-4 text-[13px] font-semibold">Materials used</h3>
-                <p className="mt-1 text-[12px] text-muted">{lesson.materials.length ? lesson.materials.map((m) => m.name).join(' · ') : 'Whiteboard-only lesson or no materials recorded'}</p>
-                <h3 className="mt-4 text-[13px] font-semibold">Teaching sequence</h3>
-                <ol className="mt-2 max-h-[260px] list-decimal space-y-1 overflow-y-auto pl-6 text-[12px] text-[#42516A]">
-                  {lesson.timeline.map((step, index) => <li key={index}>
-                    {step.kind === 'whiteboard' ? step.name : step.name + (step.page ? ' · page / slide ' + step.page : '')}
-                  </li>)}
-                </ol>
-                <p className="mt-3 text-[11px] text-muted">Read-only institutional oversight of the existing saved lesson. Private source files and teaching controls are not exposed here.</p>
-              </>}
-            </section> : null}
           </>
         ) : null}
       </main>
