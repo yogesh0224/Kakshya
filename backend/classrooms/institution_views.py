@@ -553,6 +553,9 @@ class InstitutionMemoryReplayView(APIView):
             return denied
         payload = ClassMemorySerializer(memory).data
         payload["snapshot"] = student_memory_snapshot(memory)
+        payload["class_name"] = memory.classroom.name
+        payload["subject"] = memory.classroom.subject
+        payload["teacher_name"] = memory.session.started_by.display_name or memory.session.started_by.username
         return Response(payload)
 
 
