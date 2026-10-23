@@ -3,7 +3,7 @@ from .institution_views import (
     InstitutionListCreateView, InstitutionOverviewView,
     InstitutionMemberCreateView, InstitutionMemberDetailView,
     InstitutionClassListCreateView, InstitutionClassAssignmentView, InstitutionClassUnassignmentView,
-    InstitutionLessonDetailView,
+    InstitutionLessonDetailView, InstitutionInviteExistingView, InstitutionInvitationAnswerView,
 )
 
 from django.urls import path
@@ -30,6 +30,8 @@ from .views import (
 
 urlpatterns = [
     path("institutions/", InstitutionListCreateView.as_view(), name="institution-list-create"),
+    path("institutions/invitations/<uuid:invitation_id>/<str:action>/", InstitutionInvitationAnswerView.as_view(), name="institution-invitation-answer"),
+    path("institutions/<uuid:org_id>/invite/", InstitutionInviteExistingView.as_view(), name="institution-invite-existing"),
     path("institutions/<uuid:org_id>/", InstitutionOverviewView.as_view(), name="institution-overview"),
     path("institutions/<uuid:org_id>/members/", InstitutionMemberCreateView.as_view(), name="institution-members"),
     path("institutions/<uuid:org_id>/members/<uuid:member_id>/", InstitutionMemberDetailView.as_view(), name="institution-member-detail"),
