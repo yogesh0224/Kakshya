@@ -420,7 +420,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                   <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
                 </Link>
-                {teachingEnabled && session?.authSource === 'django' ? (
+                {session?.canCreatePersonalClass && session?.authSource === 'django' ? (
                   <Link to="/institutions"
                     onClick={() => setAccountOpen(false)}
                     className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle">
