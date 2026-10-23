@@ -102,10 +102,14 @@ class ClassListCreateView(APIView):
         org_roles = dict(InstitutionMembership.objects.filter(
             user=request.user, active=True, institution__active=True,
         ).values_list("institution_id", "role"))
+        teaching_enabled = has_teaching_entitlement(request.user)
         visible_classes = [
             item for item in classrooms
-            if not item.organization_id or institution_role_allows_class_role(
-                org_roles.get(item.organization_id), item._current_membership_role,
+            if not item.organization_id or (
+                institution_role_allows_class_role(
+                    org_roles.get(item.organization_id), item._current_membership_role,
+                )
+                and (item._current_membership_role != ClassMembership.Role.TEACHER or teaching_enabled)
             )
         ]
         return Response(
