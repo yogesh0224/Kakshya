@@ -162,6 +162,7 @@ class ClassLookupView(APIView):
             Classroom.objects.select_related("created_by"),
             class_code=code,
             operational_status=Classroom.OperationalStatus.ACTIVE,
+            organization__isnull=True,
         )
         return Response(
             ClassroomSerializer(
