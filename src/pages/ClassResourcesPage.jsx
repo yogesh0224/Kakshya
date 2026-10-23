@@ -123,60 +123,82 @@ function VisibilityBadge({ item }) {
 }
 
 function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = false, onVisibility, onRemove, onRename, onPreview }) {
+  const [manageOpen, setManageOpen] = useState(false)
+
   return (
-    <div className="app-row-interactive grid gap-3 border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60 sm:grid-cols-[minmax(0,1.3fr)_minmax(180px,.75fr)_140px_auto] sm:items-center">
-      <div className="flex min-w-0 items-center gap-3">
-        <ResourceGlyph type={item.type} />
-        <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</p>
-          <p className="mt-0.5 truncate ui-meta text-muted">{item.meta}</p>
+    <div className="app-row-interactive border-b border-line px-4 py-4 last:border-b-0 hover:bg-subtle/60">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(140px,.65fr)_130px_auto] sm:items-center">
+        <div className="flex min-w-0 items-center gap-3">
+          <ResourceGlyph type={item.type} />
+          <div className="min-w-0">
+            <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</p>
+            <p className="mt-0.5 truncate ui-meta text-muted">{item.meta}</p>
+          </div>
+        </div>
+
+        <div className="ml-[56px] min-w-0 sm:ml-0">
+          <p className="truncate ui-label text-[#42516A]">{item.lastUsed}</p>
+          <p className="mt-0.5 ui-meta text-muted">Last used</p>
+        </div>
+
+        <div className="ml-[56px] sm:ml-0">
+          <VisibilityBadge item={item} />
+        </div>
+
+        <div className="ml-[56px] flex flex-wrap gap-2 sm:ml-0">
+          {item.serverBacked && item.type !== 'link' ? (
+            <button type="button" onClick={() => onPreview(item)}
+              className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand">
+              <Eye size={14} aria-hidden="true" /> Preview
+            </button>
+          ) : null}
+          {canTeach ? (
+            <Link to={'/classes/' + classId + '/start'}
+              className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft">
+              <Presentation size={14.5} strokeWidth={1.8} /> Use in class
+            </Link>
+          ) : null}
+          {canEdit ? (
+            <button type="button" disabled={busy}
+              aria-label={'Manage ' + item.name}
+              aria-expanded={manageOpen}
+              aria-controls={'material-settings-' + item.id}
+              onClick={() => setManageOpen((open) => !open)}
+              className={'ui-control ui-control-sm ui-button focus-ring border-line bg-white ' +
+                (manageOpen ? 'text-brand' : 'text-[#42516A] hover:bg-subtle')}>
+              Manage
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <div className="ml-[56px] min-w-0 sm:ml-0">
-        <p className="truncate ui-label text-[#42516A]">{item.lastUsed}</p>
-        <p className="mt-0.5 ui-meta text-muted">Last used</p>
-      </div>
-
-      <div className="ml-[56px] sm:ml-0">
-        <VisibilityBadge item={item} />
-      </div>
-
-      <div className="ml-[56px] flex flex-wrap gap-2 sm:ml-0">
-        {canEdit ? (
-          <>
-            <label className="sr-only" htmlFor={'visibility-' + item.id}>Student visibility for {item.name}</label>
-            <select id={'visibility-' + item.id} aria-label={'Student visibility for ' + item.name}
+      {canEdit && manageOpen ? (
+        <div id={'material-settings-' + item.id} role="group"
+          aria-label={'Management options for ' + item.name}
+          className="mt-3 flex flex-wrap items-end gap-3 rounded-[10px] border border-line bg-[#FAFBFD] p-3">
+          <label className="min-w-[180px] flex-1 sm:max-w-[330px]">
+            <span className="ui-field-label">Student access</span>
+            <select aria-label={'Student visibility for ' + item.name}
               value={item.visibility || 'teacher-private'} disabled={busy}
               onChange={(event) => onVisibility(item, event.target.value)}
-              className="ui-control ui-control-sm focus-ring max-w-full border-line bg-white text-ink">
+              className="ui-control ui-control-md focus-ring mt-1 w-full border-line bg-white text-ink">
               {resourceVisibilityOptions.map((option) =>
                 <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
+            <span className="ui-field-help">{visibilityHint(item.visibility || 'teacher-private')}</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => onRename(item)}
               className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-ink">
               <Pencil size={13.5} aria-hidden="true" /> Rename
             </button>
             <button type="button" disabled={busy} onClick={() => onRemove(item)}
               className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-danger">
-              {busy ? 'Saving…' : 'Remove'}
+              {busy ? 'Saving…' : 'Remove from class'}
             </button>
-          </>
-        ) : null}
-        {item.serverBacked && item.type !== 'link' ? (
-          <button type="button" onClick={() => onPreview(item)}
-            className="ui-control ui-control-sm ui-button focus-ring border-line bg-white text-brand">
-            <Eye size={14} aria-hidden="true" /> Preview
-          </button>
-        ) : null}
-        {canTeach ? (
-          <Link to={'/classes/' + classId + '/start'}
-            className="ui-control ui-control-sm ui-button focus-ring bg-white text-brand hover:bg-brand-soft">
-            <Presentation size={14.5} strokeWidth={1.8} />
-            Use in class
-          </Link>
-        ) : null}
-      </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
