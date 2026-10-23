@@ -50,7 +50,9 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     if (session?.authSource !== 'django') return undefined
     let active = true
     void listInstitutions().then((result) => {
-      if (active) setManagesInstitution(Boolean(result.ok && result.data?.institutions?.length))
+      if (active) setManagesInstitution(Boolean(result.ok && (
+        result.data?.institutions?.length || result.data?.invitations?.length
+      )))
     })
     return () => { active = false }
   }, [session?.userId, session?.authSource])
