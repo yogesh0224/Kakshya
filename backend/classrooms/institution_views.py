@@ -23,7 +23,7 @@ from authenticate.models import TeachingEntitlement, User
 from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
-from teaching.access import student_memory_snapshot
+from teaching.access import institution_memory_snapshot
 from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
@@ -91,7 +91,7 @@ def read_memory(memory, *, details=False):
     # The summary follows the same current visibility rules as the actual
     # visual reader: teacher-private and present-only file names are not
     # disclosed to principals through a lightweight list response either.
-    snapshot = student_memory_snapshot(memory)
+    snapshot = institution_memory_snapshot(memory)
     trace = snapshot.get("trace") or []
     materials, seen, timeline = [], set(), []
     for moment in trace:
@@ -527,10 +527,10 @@ def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
     memory, denied = institution_memory_or_403(request, org_id, memory_id)
     if denied is not None:
         return None, denied
-    # Share only the same committed lesson materials students can currently
-    # view. Never widen access to teacher-private or present-only resources,
-    # even if a resource ID is guessed or the visibility later changes.
-    snapshot = student_memory_snapshot(memory)
+    # A presented-only material is eligible solely when a saved moment
+    # actually references it in this institution-owned lesson. Never expose
+    # teacher-private materials or unrelated classroom uploads.
+    snapshot = institution_memory_snapshot(memory)
     allowed_ids = {
         str(moment["resource"]["id"])
         for moment in snapshot.get("trace", [])
@@ -542,20 +542,20 @@ def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
     resource = get_object_or_404(
         Resource.objects.select_related("asset"),
         id=resource_id, classroom=memory.classroom,
-        visibility=Resource.Visibility.CLASS_VISIBLE,
+        visibility__in=[Resource.Visibility.CLASS_VISIBLE, Resource.Visibility.PRESENT_ONLY],
     )
     return resource, None
 
 
 class InstitutionMemoryReplayView(APIView):
-    """Read-only exact student-visible teaching sequence, ink and boards."""
+    """Read-only institution teaching record with actually presented ink and boards."""
 
     def get(self, request, org_id, memory_id):
         memory, denied = institution_memory_or_403(request, org_id, memory_id)
         if denied is not None:
             return denied
         payload = ClassMemorySerializer(memory).data
-        payload["snapshot"] = student_memory_snapshot(memory)
+        payload["snapshot"] = institution_memory_snapshot(memory)
         payload["class_name"] = memory.classroom.name
         payload["subject"] = memory.classroom.subject
         payload["teacher_name"] = memory.session.started_by.display_name or memory.session.started_by.username
