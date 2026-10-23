@@ -189,7 +189,7 @@ class InstitutionWorkspaceTests(APITestCase):
                 self.client.get(base + f"resources/{shared.id}/preview/").status_code, 403
             )
 
-    def test_principal_can_open_lesson_with_only_present_during_class_material(self):
+    def test_principal_can_open_lesson_with_only_presented_pdf_even_if_library_private(self):
         """Reproduces the real 'no student-visible teaching moments' bug."""
         from classrooms.models import Resource
         from teaching.access import student_memory_snapshot
@@ -234,6 +234,20 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertEqual(preview.status_code, 404)
         # Missing source bytes should not conceal an otherwise real lesson.
         self.assertEqual(len(response.data["snapshot"]["trace"]), 1)
+
+        # The Add material composer currently defaults to teacher-private.
+        # That must not conceal material the teacher actually presented in an
+        # institution-owned lesson. Student sharing permissions still do not change.
+        shown.visibility = Resource.Visibility.TEACHER_PRIVATE
+        shown.save(update_fields=["visibility"])
+        self.assertEqual(student_memory_snapshot(memory)["trace"], [])
+        replay_private = self.client.get(url)
+        self.assertEqual(replay_private.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(replay_private.data["snapshot"]["trace"]), 1)
+        self.assertEqual(
+            replay_private.data["snapshot"]["trace"][0]["resource"]["name"],
+            "binarysub.pdf",
+        )
 
     def test_org_creation_requires_preapproved_teaching_access(self):
         self.client.force_login(self.outsider)
