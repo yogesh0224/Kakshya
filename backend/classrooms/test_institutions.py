@@ -43,7 +43,7 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertTrue(user.check_password(result.data["temporary_password"]))
         return result.data, user
 
-    def test_principal_replays_real_student_visible_pdf_whiteboard_and_ink(self):
+    def test_principal_replays_exact_taught_pdf_whiteboard_and_ink(self):
         """The owner sees exactly the student-visible teaching, never private files."""
         import io
         import tempfile
@@ -82,6 +82,12 @@ class InstitutionWorkspaceTests(APITestCase):
                 kind=Resource.Kind.LINK, name="Private instructor outline",
                 visibility=Resource.Visibility.TEACHER_PRIVATE,
                 source_url="https://example.test/private",
+            )
+            unpresented_private = Resource.objects.create(
+                classroom=classroom, uploaded_by=self.owner,
+                kind=Resource.Kind.LINK, name="Private unrelated library note",
+                visibility=Resource.Visibility.TEACHER_PRIVATE,
+                source_url="https://example.test/not-presented",
             )
             board_id = str(uuid.uuid4())
             handwritten = [{
@@ -123,12 +129,13 @@ class InstitutionWorkspaceTests(APITestCase):
             replay = self.client.get(base + "replay/")
             self.assertEqual(replay.status_code, status.HTTP_200_OK)
             trace = replay.data["snapshot"]["trace"]
-            self.assertEqual(len(trace), 2)
+            self.assertEqual(len(trace), 3)
             self.assertEqual(trace[0]["resource"]["name"], "binarysub.pdf")
             self.assertEqual(trace[0]["strokes_snapshot"], handwritten)
             self.assertEqual(trace[1]["strokes_snapshot"], handwritten)
+            self.assertEqual(trace[2]["resource"]["name"], private.name)
             self.assertEqual(replay.data["teacher_name"], self.owner.display_name)
-            self.assertNotIn(private.name, str(replay.data))
+            self.assertNotIn(unpresented_private.name, str(replay.data))
             # The student notebook's own material sharing gate is untouched.
             # The principal must still see *presented* class-only resources.
             from teaching.access import student_memory_snapshot
@@ -138,10 +145,10 @@ class InstitutionWorkspaceTests(APITestCase):
             )
             overview = self.client.get(f"/api/institutions/{org_id}/")
             self.assertEqual(overview.status_code, status.HTTP_200_OK)
-            self.assertNotIn(private.name, str(overview.data))
+            self.assertNotIn(unpresented_private.name, str(overview.data))
             summary = self.client.get(base)
             self.assertEqual(summary.status_code, status.HTTP_200_OK)
-            self.assertNotIn(private.name, str(summary.data))
+            self.assertNotIn(unpresented_private.name, str(summary.data))
 
             preview = self.client.get(base + f"resources/{shared.id}/preview/")
             self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
@@ -154,7 +161,12 @@ class InstitutionWorkspaceTests(APITestCase):
             self.assertEqual(file_response["Cache-Control"], "private, no-store")
             file_response.close()
 
-            for denied_id in (private.id, uuid.uuid4()):
+            presented_private = self.client.get(
+                base + f"resources/{private.id}/preview/"
+            )
+            self.assertEqual(presented_private.status_code, 200)
+            self.assertEqual(presented_private.data["kind"], "link")
+            for denied_id in (unpresented_private.id, uuid.uuid4()):
                 self.assertEqual(
                     self.client.get(base + f"resources/{denied_id}/preview/").status_code,
                     status.HTTP_404_NOT_FOUND,
