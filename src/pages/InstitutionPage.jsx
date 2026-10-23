@@ -518,7 +518,26 @@ export default function InstitutionPage() {
         {modal ? <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0D1730]/50 p-3 sm:p-6"
           role="presentation" onMouseDown={(event) => { if (modal !== 'credentials' && event.target === event.currentTarget) closeModal() }}>
           <section role="dialog" aria-modal="true" aria-labelledby="institution-dialog-title"
-            onKeyDown={(event) => { if (event.key === 'Escape' && modal !== 'credentials') { event.stopPropagation(); closeModal() } }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && modal !== 'credentials') {
+                event.stopPropagation()
+                closeModal()
+              }
+              if (event.key !== 'Tab') return
+              const focusable = [...event.currentTarget.querySelectorAll(
+                'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]',
+              )].filter((node) => node.getClientRects().length)
+              if (!focusable.length) return
+              const first = focusable[0]
+              const last = focusable[focusable.length - 1]
+              if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault()
+                last.focus()
+              } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault()
+                first.focus()
+              }
+            }}
             className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -620,7 +639,7 @@ export default function InstitutionPage() {
                   <button type="button" className={secondary} onClick={() => navigator.clipboard?.writeText(issued.login + '\n' + issued.password)}>
                     <ClipboardCopy size={14}/> Copy credentials
                   </button>
-                  <button type="button" className={primary} onClick={closeModal}>Done</button>
+                  <button type="button" autoFocus className={primary} onClick={closeModal}>Done</button>
                 </div>
               </div>
             ) : null}
