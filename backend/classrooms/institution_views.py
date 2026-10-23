@@ -4,12 +4,15 @@ No changes to Class Memory writers, authentication sessions, or independent clas
 Only active owner/coordinator members can administer or inspect an institution.
 """
 import secrets
+import mimetypes
+import zipfile
 from datetime import timedelta
 
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -20,7 +23,10 @@ from authenticate.models import TeachingEntitlement, User
 from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
-from .models import Classroom, ClassMembership
+from teaching.access import student_memory_snapshot
+from teaching.serializers import ClassMemorySerializer
+from .models import Classroom, ClassMembership, Resource
+from .previews import resource_preview_manifest, pptx_media_bytes
 from .access import institution_role_allows_class_role
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
@@ -499,3 +505,135 @@ class InstitutionLessonDetailView(APIView):
             id=memory_id, classroom__organization=org,
         )
         return Response(read_memory(memory, details=True))
+
+
+def institution_memory_or_403(request, org_id, memory_id):
+    """The sole permission boundary for institution Class Memory inspection."""
+    org = get_object_or_404(Institution, id=org_id, active=True)
+    denied = require_staff(request, org)
+    if denied is not None:
+        return None, denied
+    memory = get_object_or_404(
+        ClassMemory.objects.select_related("session__started_by", "classroom"),
+        id=memory_id, classroom__organization=org,
+    )
+    return memory, None
+
+
+def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
+    memory, denied = institution_memory_or_403(request, org_id, memory_id)
+    if denied is not None:
+        return None, denied
+    # Share only the same committed lesson materials students can currently
+    # view. Never widen access to teacher-private or present-only resources,
+    # even if a resource ID is guessed or the visibility later changes.
+    snapshot = student_memory_snapshot(memory)
+    allowed_ids = {
+        str(moment["resource"]["id"])
+        for moment in snapshot.get("trace", [])
+        if moment.get("kind") == "resource" and isinstance(moment.get("resource"), dict)
+        and moment["resource"].get("id")
+    }
+    if str(resource_id) not in allowed_ids:
+        return None, Response(status=status.HTTP_404_NOT_FOUND)
+    resource = get_object_or_404(
+        Resource.objects.select_related("asset"),
+        id=resource_id, classroom=memory.classroom,
+        visibility=Resource.Visibility.CLASS_VISIBLE,
+    )
+    return resource, None
+
+
+class InstitutionMemoryReplayView(APIView):
+    """Read-only exact student-visible teaching sequence, ink and boards."""
+
+    def get(self, request, org_id, memory_id):
+        memory, denied = institution_memory_or_403(request, org_id, memory_id)
+        if denied is not None:
+            return denied
+        payload = ClassMemorySerializer(memory).data
+        payload["snapshot"] = student_memory_snapshot(memory)
+        return Response(payload)
+
+
+class InstitutionMemoryResourcePreviewView(APIView):
+    def get(self, request, org_id, memory_id, resource_id):
+        resource, denied = institution_lesson_resource_or_403(
+            request, org_id, memory_id, resource_id,
+        )
+        if denied is not None:
+            return denied
+        if resource.kind == Resource.Kind.LINK:
+            return Response({
+                "resource_id": str(resource.id), "name": resource.name,
+                "kind": "link", "page_count": 1, "source_url": resource.source_url,
+            })
+        try:
+            payload = resource_preview_manifest(resource)
+        except (FileNotFoundError, OSError):
+            return Response({"detail": "Teaching material unavailable."}, status=404)
+        except (ValueError, zipfile.BadZipFile):
+            return Response({"detail": "Teaching material could not be previewed."}, status=422)
+        except Exception:
+            return Response({"detail": "Teaching material preview failed."}, status=422)
+        # Use the SAME institution and saved-lesson permission check for
+        # every PDF/image request and every embedded PowerPoint image.
+        base = (
+            f"/api/institutions/{org_id}/memories/{memory_id}/"
+            f"resources/{resource_id}/"
+        )
+        if payload.get("file_url"):
+            payload["file_url"] = base + "file/"
+        for slide in payload.get("slides") or []:
+            for element in slide.get("elements") or []:
+                if element.get("type") == "image" and element.get("src"):
+                    from urllib.parse import urlsplit
+                    from urllib.parse import parse_qs, urlencode
+                    params = parse_qs(urlsplit(element["src"]).query)
+                    path = (params.get("path") or [""])[0]
+                    element["src"] = base + "pptx-media/?" + urlencode({"path": path})
+        return Response(payload)
+
+
+class InstitutionMemoryResourceFileView(APIView):
+    def get(self, request, org_id, memory_id, resource_id):
+        resource, denied = institution_lesson_resource_or_403(
+            request, org_id, memory_id, resource_id,
+        )
+        if denied is not None:
+            return denied
+        if not resource.asset_id or not resource.asset.file:
+            return Response(status=404)
+        try:
+            handle = resource.asset.file.open("rb")
+        except (OSError, FileNotFoundError):
+            return Response(status=404)
+        content_type, _ = mimetypes.guess_type(resource.asset.original_name)
+        response = FileResponse(
+            handle, as_attachment=False, filename=resource.asset.original_name,
+            content_type=content_type or "application/octet-stream",
+        )
+        response["Cache-Control"] = "private, no-store"
+        if resource.kind == Resource.Kind.PDF:
+            response["X-Frame-Options"] = "SAMEORIGIN"
+        return response
+
+
+class InstitutionMemoryPptxMediaView(APIView):
+    def get(self, request, org_id, memory_id, resource_id):
+        resource, denied = institution_lesson_resource_or_403(
+            request, org_id, memory_id, resource_id,
+        )
+        if denied is not None:
+            return denied
+        if resource.kind != Resource.Kind.PPTX:
+            return Response(status=404)
+        try:
+            data, content_type = pptx_media_bytes(
+                resource, request.query_params.get("path", ""),
+            )
+        except (OSError, KeyError, FileNotFoundError, zipfile.BadZipFile):
+            return Response(status=404)
+        response = HttpResponse(data, content_type=content_type)
+        response["Cache-Control"] = "private, no-store"
+        return response
