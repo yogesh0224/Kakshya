@@ -193,6 +193,13 @@ class InstitutionWorkspaceTests(APITestCase):
             "name": "Other school", "subject": "English",
         }, format="json")
         self.assertEqual(c.status_code, status.HTTP_201_CREATED)
+        self.client.force_login(self.outsider)
+        outsider_join = self.client.post(
+            f"/api/classes/{c.data['id']}/join-requests/",
+            {"method": "Class code"}, format="json",
+        )
+        self.assertEqual(outsider_join.status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_login(self.owner)
         claim = self.client.post(
             f"/api/institutions/{second}/classes/{c.data['id']}/assignments/",
             {"membership_id": member["membership_id"]}, format="json",
