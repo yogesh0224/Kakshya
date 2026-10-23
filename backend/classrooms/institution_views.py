@@ -4,6 +4,7 @@ No changes to Class Memory writers, authentication sessions, or independent clas
 Only active owner/coordinator members can administer or inspect an institution.
 """
 import secrets
+from datetime import timedelta
 
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
@@ -173,7 +174,7 @@ class InstitutionInviteExistingView(APIView):
             defaults={
                 "role": role, "status": InstitutionInvitation.Status.PENDING,
                 "invited_by": request.user,
-                "expires_at": timezone.now() + timezone.timedelta(days=14),
+                "expires_at": timezone.now() + timedelta(days=14),
                 "responded_at": None,
             },
         )
@@ -203,6 +204,11 @@ class InstitutionInvitationAnswerView(APIView):
                     role=InstitutionMembership.Role.TEACHER, active=True,
                 ).count() >= subscription.teacher_seats:
                     return Response({"detail": "This institution has no available teacher seats."},
+                                    status=status.HTTP_409_CONFLICT)
+            if invitation.role == InstitutionMembership.Role.TEACHER:
+                existing_entitlement = TeachingEntitlement.objects.filter(user=request.user).first()
+                if existing_entitlement and not existing_entitlement.enabled:
+                    return Response({"detail": "Teaching access is paused. Contact Kakshya support."},
                                     status=status.HTTP_409_CONFLICT)
             InstitutionMembership.objects.update_or_create(
                 institution=invitation.institution, user=request.user,
