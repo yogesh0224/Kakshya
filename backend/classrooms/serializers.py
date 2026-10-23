@@ -4,6 +4,9 @@ from django.conf import settings
 from rest_framework import serializers
 
 from authenticate.models import User
+from authenticate.access import has_teaching_entitlement
+from operations.models import InstitutionMembership
+from .access import institution_role_allows_class_role
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -55,11 +58,20 @@ class ClassroomSerializer(serializers.ModelSerializer):
     def get_teacher_name(self, obj):
         if not obj.organization_id:
             return obj.created_by.display_name or obj.created_by.username
-        assigned = obj.memberships.filter(
+        assigned = list(obj.memberships.filter(
             role=ClassMembership.Role.TEACHER,
             status=ClassMembership.Status.ACTIVE,
-        ).select_related("user")
-        names = [item.user.display_name or item.user.username for item in assigned]
+        ).select_related("user"))
+        org_roles = dict(InstitutionMembership.objects.filter(
+            institution_id=obj.organization_id,
+            user_id__in=[item.user_id for item in assigned],
+            active=True,
+        ).values_list("user_id", "role"))
+        names = [
+            item.user.display_name or item.user.username for item in assigned
+            if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
+            and has_teaching_entitlement(item.user)
+        ]
         return ", ".join(names) if names else "Teacher not assigned"
 
     def get_membership_role(self, obj):
