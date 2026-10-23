@@ -3831,3 +3831,19 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
   assert.match(home, /workspace-greeting relative mb-4/)
   assert.match(home, /<FocusPanel focus=\{focus\}/)
 })
+
+test('saved teaching memory shows the real lesson before optional teacher tools', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const content = page.indexOf('aria-label="Saved teaching content"')
+  const extras = page.indexOf('aria-label="Optional lesson actions"')
+  assert.ok(content > 0 && extras > content,
+    'Saved PDF/whiteboard must appear before lesson reuse and bookmarks')
+  assert.match(page, /trace\.length > 1 && lastTeachingPositionLabel\(trace\)/,
+    'A single-moment lesson should not show a redundant final-moment button')
+  assert.match(page, /<summary[^>]*>[\s\S]*?Reuse lesson materials/)
+  assert.match(page, /<summary[^>]*>[\s\S]*?Teaching bookmarks/)
+  assert.match(page, /aria-label="Teacher moment bookmarks"/)
+  assert.match(page, /<TeachingContextSurface artifact=\{artifact\} reading \/>/)
+  assert.match(page, /<MemoryWhiteboard/)
+  assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
+})
