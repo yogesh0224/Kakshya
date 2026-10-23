@@ -206,6 +206,11 @@ class InstitutionWorkspaceTests(APITestCase):
             "name": "Private tuition", "subject": "Chemistry",
         }, format="json")
         self.assertEqual(personal.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(self.client.get("/api/institutions/").data["can_create"])
+        separate_org = self.client.post("/api/institutions/", {
+            "name": "Unapproved separate institute",
+        }, format="json")
+        self.assertEqual(separate_org.status_code, status.HTTP_403_FORBIDDEN)
         attempted = self.client.post(f"/api/classes/{class_id}/memberships/", {
             "email": self.outsider.email, "role": "student",
         }, format="json")
