@@ -527,9 +527,10 @@ def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
     memory, denied = institution_memory_or_403(request, org_id, memory_id)
     if denied is not None:
         return None, denied
-    # A presented-only material is eligible solely when a saved moment
-    # actually references it in this institution-owned lesson. Never expose
-    # teacher-private materials or unrelated classroom uploads.
+    # The resource must be explicitly referenced in THIS committed lesson,
+    # which permits precise institutional teaching oversight even if it was
+    # labeled private for student/library access. Unpresented private uploads
+    # and all personal-class resources must stay inaccessible.
     snapshot = institution_memory_snapshot(memory)
     allowed_ids = {
         str(moment["resource"]["id"])
@@ -542,7 +543,6 @@ def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
     resource = get_object_or_404(
         Resource.objects.select_related("asset"),
         id=resource_id, classroom=memory.classroom,
-        visibility__in=[Resource.Visibility.CLASS_VISIBLE, Resource.Visibility.PRESENT_ONLY],
     )
     return resource, None
 
