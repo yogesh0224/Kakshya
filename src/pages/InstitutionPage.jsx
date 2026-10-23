@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, ShieldCheck, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
@@ -516,9 +516,9 @@ export default function InstitutionPage() {
         ) : null}
 
         {modal ? <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0D1730]/50 p-3 sm:p-6"
-          role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal() }}>
+          role="presentation" onMouseDown={(event) => { if (modal !== 'credentials' && event.target === event.currentTarget) closeModal() }}>
           <section role="dialog" aria-modal="true" aria-labelledby="institution-dialog-title"
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeModal() } }}
+            onKeyDown={(event) => { if (event.key === 'Escape' && modal !== 'credentials') { event.stopPropagation(); closeModal() } }}
             className="w-full max-w-[520px] max-h-[90dvh] overflow-y-auto rounded-[14px] border border-line bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-start justify-between gap-3">
               <div>
