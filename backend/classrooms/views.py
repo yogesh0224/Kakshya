@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 
 from authenticate.access import has_teaching_entitlement
 from authenticate.models import User
+from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .previews import pptx_media_bytes, resource_preview_manifest
@@ -56,6 +57,27 @@ def resource_read_allowed(membership, resource, *, allow_live_present_only=False
             for session in sessions
         )
     return False
+
+
+def institution_member_allowed(classroom, user, role):
+    """Institution-class access must never bypass the managed roster.
+
+    Independent classrooms retain existing self-join and teacher-invite behavior.
+    Institution admins use their own scoped assignment endpoint.
+    """
+    if not classroom.organization_id:
+        return True
+    matching_role = (
+        InstitutionMembership.Role.STUDENT
+        if role == ClassMembership.Role.STUDENT
+        else InstitutionMembership.Role.TEACHER
+    )
+    return InstitutionMembership.objects.filter(
+        institution_id=classroom.organization_id,
+        user=user, role=matching_role, active=True,
+    ).exists() and (
+        role != ClassMembership.Role.TEACHER or has_teaching_entitlement(user)
+    )
 
 
 def class_write_blocked(classroom):
@@ -235,6 +257,9 @@ class MembershipListCreateView(APIView):
         serializer = AddMembershipSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = User.objects.get(email__iexact=serializer.validated_data["email"])
+        if not institution_member_allowed(classroom, user, serializer.validated_data["role"]):
+            return Response({"detail": "Assign an active member of this institution with the same role."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership, created = ClassMembership.objects.get_or_create(
             classroom=classroom,
             user=user,
@@ -306,6 +331,9 @@ class ClassJoinRequestListCreateView(APIView):
         blocked = class_write_blocked(classroom)
         if blocked:
             return blocked
+        if not institution_member_allowed(classroom, request.user, ClassMembership.Role.STUDENT):
+            return Response({"detail": "An institution administrator must enroll you in this class."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership = active_membership(request.user, classroom)
         if membership:
             return Response(
@@ -425,6 +453,9 @@ class ApproveClassJoinRequestView(APIView):
             classroom=classroom,
             status=ClassJoinRequest.Status.PENDING,
         )
+        if not institution_member_allowed(classroom, join_request.user, ClassMembership.Role.STUDENT):
+            return Response({"detail": "This person is not an active institution student."},
+                            status=status.HTTP_403_FORBIDDEN)
         membership, _ = ClassMembership.objects.update_or_create(
             classroom=classroom,
             user=join_request.user,
