@@ -218,6 +218,18 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertFalse(ClassMembership.objects.filter(
             classroom_id=class_id, user=self.outsider,
         ).exists())
+        # Even another *active organization student* must be enrolled by
+        # the coordinator, never through a teacher's normal invite endpoint.
+        self.client.force_login(self.owner)
+        student, student_user = self.create_managed(org_id, "student", "enrolled-pupil")
+        self.client.force_login(teacher)
+        blocked = self.client.post(f"/api/classes/{class_id}/memberships/", {
+            "email": student_user.email, "role": "student",
+        }, format="json")
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(ClassMembership.objects.filter(
+            classroom_id=class_id, user=student_user,
+        ).exists())
 
     def test_student_can_have_institution_managed_username_without_email(self):
         org_id = self.create_org()
