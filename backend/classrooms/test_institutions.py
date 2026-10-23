@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership
-from operations.models import Institution, InstitutionMembership, Subscription
+from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 from teaching.models import ClassMemory, TeachingSession
 
 
@@ -256,6 +256,127 @@ class InstitutionWorkspaceTests(APITestCase):
             ).id) + "/",
         )
         self.assertEqual(no_owner_removal.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_existing_personal_teacher_accepts_institution_and_keeps_private_classes(self):
+        # A teacher has an existing personal class, joins an institute using
+        # the same identity, and still owns their private teaching records.
+        personal = self.client.post("/api/classes/", {
+            "name": "Personal OOP Tuition", "subject": "Computer Science",
+        }, format="json")
+        self.assertEqual(personal.status_code, status.HTTP_201_CREATED)
+        personal_id = personal.data["id"]
+
+        institute = self.create_org()
+        existing_teacher = User.objects.create_user(
+            username="existing-teacher", email="existing@example.test",
+            display_name="Independent Teacher", password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=existing_teacher, enabled=True)
+
+        invite = self.client.post(f"/api/institutions/{institute}/invite/", {
+            "email": existing_teacher.email, "role": "teacher",
+        }, format="json")
+        self.assertEqual(invite.status_code, status.HTTP_201_CREATED, invite.data)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution_id=institute, user=existing_teacher, active=True,
+        ).exists())
+        invitation_id = invite.data["id"]
+
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.post(
+            f"/api/institutions/invitations/{invitation_id}/accept/"
+        ).status_code, status.HTTP_404_NOT_FOUND)
+        self.client.force_login(existing_teacher)
+        my_invitations = self.client.get("/api/institutions/")
+        self.assertEqual(my_invitations.status_code, status.HTTP_200_OK)
+        self.assertEqual(my_invitations.data["invitations"][0]["id"], invitation_id)
+        accepted = self.client.post(
+            f"/api/institutions/invitations/{invitation_id}/accept/"
+        )
+        self.assertEqual(accepted.status_code, status.HTTP_200_OK, accepted.data)
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution_id=institute, user=existing_teacher, active=True,
+        ).exists())
+        self.assertTrue(TeachingEntitlement.objects.get(
+            user=existing_teacher,
+        ).personal_class_creation_allowed)
+
+        self.client.force_login(self.owner)
+        institute_class = self.client.post(f"/api/institutions/{institute}/classes/", {
+            "name": "Grade 10 B", "subject": "OOP",
+        }, format="json")
+        self.assertEqual(institute_class.status_code, status.HTTP_201_CREATED)
+        school_room = Classroom.objects.get(id=institute_class.data["id"])
+        member = InstitutionMembership.objects.get(
+            institution_id=institute, user=existing_teacher,
+        )
+        linked = self.client.post(
+            f"/api/institutions/{institute}/classes/{school_room.id}/assignments/",
+            {"membership_id": str(member.id)}, format="json",
+        )
+        self.assertEqual(linked.status_code, status.HTTP_201_CREATED, linked.data)
+
+        self.client.force_login(existing_teacher)
+        classroom_ids = {x["id"] for x in self.client.get("/api/classes/").data}
+        self.assertEqual(classroom_ids, {str(school_room.id)})
+        # Personal class above belongs to *owner*, not this teacher.
+        private = self.client.post("/api/classes/", {
+            "name": "Private DBMS", "subject": "Database",
+        }, format="json")
+        self.assertEqual(private.status_code, status.HTTP_201_CREATED)
+        personal_of_teacher = private.data["id"]
+        listing = self.client.get("/api/classes/")
+        rows = {x["id"]: x for x in listing.data}
+        self.assertEqual(rows[personal_of_teacher]["organization_id"], None)
+        self.assertEqual(rows[str(school_room.id)]["organization_name"], "Everest Academy")
+        self.assertEqual(rows[str(school_room.id)]["teacher_name"], "Independent Teacher")
+
+        # Legacy external administration removing the institution membership
+        # must not leave the teacher authorized by a stale class role.
+        InstitutionMembership.objects.filter(
+            institution_id=institute, user=existing_teacher,
+        ).update(active=False)
+        listing = self.client.get("/api/classes/")
+        self.assertEqual({x["id"] for x in listing.data}, {personal_of_teacher})
+        self.assertEqual(self.client.get(
+            f"/api/classes/{school_room.id}/"
+        ).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get(
+            f"/api/classes/{personal_of_teacher}/"
+        ).status_code, status.HTTP_200_OK)
+        # Institution admin may still read the org's verified records but not
+        # independent classes, even where a person taught both.
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(
+            f"/api/institutions/{institute}/"
+        ).status_code, status.HTTP_200_OK)
+        self.assertEqual(Classroom.objects.get(id=personal_id).organization_id, None)
+
+    def test_inactive_institution_revokes_class_access(self):
+        org_id = self.create_org()
+        record, teacher = self.create_managed(org_id, "teacher", "temporary-lecturer")
+        room = self.client.post(f"/api/institutions/{org_id}/classes/", {
+            "name": "Grade 11", "subject": "Physics",
+        }, format="json")
+        self.assertEqual(room.status_code, status.HTTP_201_CREATED)
+        self.client.post(
+            f"/api/institutions/{org_id}/classes/{room.data['id']}/assignments/",
+            {"membership_id": record["membership_id"]}, format="json",
+        )
+        self.client.force_login(teacher)
+        changed = self.client.post("/api/auth/change-password/", {
+            "current_password": record["temporary_password"],
+            "new_password": "Teacher-Change-Horse-83!",
+        }, format="json")
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(
+            f"/api/classes/{room.data['id']}/"
+        ).status_code, status.HTTP_200_OK)
+        Institution.objects.filter(id=org_id).update(active=False)
+        self.assertEqual(self.client.get(
+            f"/api/classes/{room.data['id']}/"
+        ).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get("/api/classes/").data, [])
 
     def test_teacher_seat_quota_and_coordinator_permissions(self):
         org_id = self.create_org()
