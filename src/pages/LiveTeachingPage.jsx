@@ -274,17 +274,40 @@ const InPersonStageControls = memo(function InPersonStageControls({
 })
 
 function ShortcutsHelpModal({ open, onClose }) {
+  const closeButtonRef = useRef(null)
+  const previousFocusRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    // The modal is opened both from the toolbar and with '?'. Restore the
+    // initiating control when help closes, rather than leaving focus on the stage.
+    previousFocusRef.current = document.activeElement
+    closeButtonRef.current?.focus()
+    return () => {
+      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus()
+      previousFocusRef.current = null
+    }
+  }, [open])
+
   if (!open) return null
   return (
     <div className="fixed inset-0 z-[85] grid place-items-center bg-black/60 px-4">
       <div role="dialog" aria-modal="true" aria-labelledby="classroom-shortcuts-title"
+        onKeyDown={(event) => {
+          // Close is deliberately the sole focusable control in this help dialog.
+          // Tab and Shift+Tab must not reach live stage actions underneath.
+          if (event.key === 'Tab') {
+            event.preventDefault()
+            closeButtonRef.current?.focus()
+          }
+        }}
         className="w-full max-w-[500px] rounded-[14px] bg-white p-5 shadow-[0_25px_65px_rgba(0,0,0,0.3)]">
         <div className="flex items-center justify-between gap-4">
           <div>
             <h2 id="classroom-shortcuts-title" className="text-[18px] font-semibold text-ink">Classroom shortcuts</h2>
             <p className="mt-1 text-[12px] text-muted">Navigate and teach without reaching for the toolbar.</p>
           </div>
-          <button type="button" onClick={onClose} autoFocus
+          <button type="button" ref={closeButtonRef} onClick={onClose}
             className="focus-ring rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
             aria-label="Close keyboard shortcuts">Close</button>
         </div>
