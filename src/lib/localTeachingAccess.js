@@ -207,6 +207,10 @@ export function hasTeachingAccess(userId) {
 }
 
 export function canCreateClass(userId) {
+  const session = getAuthSession()
+  // Django is authoritative for managed versus independent teaching scope.
+  if (session?.authSource === 'django' && session.userId === userId &&
+      !session.canCreatePersonalClass) return false
   const access = getTeachingAccess(userId)
   if (!hasTeachingAccess(userId)) return false
 
