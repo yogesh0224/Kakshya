@@ -204,6 +204,7 @@ export default function InstitutionPage() {
 
   function showTab(next) {
     setModal(null)
+    setError('')
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous)
       params.set('tab', next)
@@ -217,6 +218,11 @@ export default function InstitutionPage() {
     setSearchParams({ org: id, tab: 'overview' })
   }
 
+  function openModal(kind) {
+    setError('')
+    setModal(kind)
+  }
+
   function closeModal() {
     if (working) return
     setModal(null)
@@ -224,6 +230,7 @@ export default function InstitutionPage() {
   }
 
   function openAssign(classId) {
+    setError('')
     setSelectedClassId(classId)
     setAssignment({ classId, membershipId: '' })
     setModal('assign-person')
@@ -400,7 +407,7 @@ export default function InstitutionPage() {
                     <h2 id="org-members-heading" className="text-[17px] font-semibold text-ink">People</h2>
                     <p className="mt-1 text-[12px] text-muted">{memberCount('teacher')} teachers · {memberCount('student')} students · {members.length} members total</p>
                   </div>
-                  <button className={primary} type="button" onClick={() => setModal('create-person')}><UserPlus size={15}/> Add person</button>
+                  <button className={primary} type="button" onClick={() => openModal('create-person')}><UserPlus size={15}/> Add person</button>
                 </div>
                 {members.length > 8 ? <div className="border-b border-line px-4 py-3 sm:px-5">
                   <label className="relative block max-w-[340px]">
@@ -442,7 +449,7 @@ export default function InstitutionPage() {
                 <div className="overflow-hidden rounded-xl border border-line bg-white">
                   <div className="flex items-center justify-between gap-2 border-b border-line p-4">
                     <h2 className="text-[16px] font-semibold">Classes</h2>
-                    <button type="button" className={secondary} onClick={() => setModal('create-class')}><Plus size={14}/> Add</button>
+                    <button type="button" className={secondary} onClick={() => openModal('create-class')}><Plus size={14}/> Add</button>
                   </div>
                   {classes.length ? <div className="divide-y divide-line">
                     {classes.map((item) => (
@@ -494,7 +501,7 @@ export default function InstitutionPage() {
                     <BookOpen size={22} className="mx-auto text-muted"/>
                     <h3 className="mt-3 text-[14px] font-semibold">Create your first class</h3>
                     <p className="mt-1 text-[12px] text-muted">Then assign teachers and students to it.</p>
-                    <button type="button" className={primary + ' mt-4'} onClick={() => setModal('create-class')}><Plus size={14}/> Add class</button>
+                    <button type="button" className={primary + ' mt-4'} onClick={() => openModal('create-class')}><Plus size={14}/> Add class</button>
                   </div>}
                 </div>
               </section>
@@ -560,9 +567,9 @@ export default function InstitutionPage() {
 
             {modal === 'create-person' || modal === 'invite-person' ? (
               <div className="mt-4 flex gap-2 border-b border-line pb-3">
-                <button type="button" onClick={() => setModal('create-person')}
+                <button type="button" onClick={() => openModal('create-person')}
                   className={modal === 'create-person' ? primary : secondary}><Plus size={14}/> Create account</button>
-                <button type="button" onClick={() => setModal('invite-person')}
+                <button type="button" onClick={() => openModal('invite-person')}
                   className={modal === 'invite-person' ? primary : secondary}><Mail size={14}/> Invite existing</button>
               </div>
             ) : null}
