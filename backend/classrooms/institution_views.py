@@ -225,7 +225,10 @@ class InstitutionMemberCreateView(APIView):
             # access by an approved institution admin. School owners must have
             # approved teaching access before creating an institution.
             TeachingEntitlement.objects.update_or_create(
-                user=user, defaults={"enabled": True, "enabled_at": timezone.now(), "granted_by": request.user},
+                user=user, defaults={
+                    "enabled": True, "enabled_at": timezone.now(),
+                    "granted_by": request.user, "personal_class_creation_allowed": False,
+                },
             )
         # Never email plaintext credentials or store them in the org record.
         # Show once to the authorized issuer. Login forces a password change.
