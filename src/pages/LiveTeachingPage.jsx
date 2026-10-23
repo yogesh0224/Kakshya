@@ -997,6 +997,7 @@ function PresenterToolbar({
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
   const [styleOpen, setStyleOpen] = useState(false)
+  const styleButtonRef = useRef(null)
   const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS
   const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
   const sizes = drawingTool ? STROKE_SIZES[activeTool] : []
@@ -1058,7 +1059,10 @@ function PresenterToolbar({
             <button
               key={id}
               type="button"
-              onClick={() => onToolChange(id)}
+              onClick={() => {
+                if (id !== activeTool) setStyleOpen(false)
+                onToolChange(id)
+              }}
               disabled={!annotationEnabled}
               aria-label={label}
               aria-pressed={activeTool === id}
@@ -1078,6 +1082,7 @@ function PresenterToolbar({
         {drawingTool && annotationEnabled ? (
           <button
             type="button"
+            ref={styleButtonRef}
             onClick={() => setStyleOpen((open) => !open)}
             aria-expanded={styleOpen}
             aria-controls="live-ink-style-controls"
@@ -1303,7 +1308,10 @@ function PresenterToolbar({
             ))}
 
         </div>
-        <button type="button" onClick={() => setStyleOpen(false)}
+        <button type="button" onClick={() => {
+          setStyleOpen(false)
+          styleButtonRef.current?.focus()
+        }}
           className="focus-ring ml-auto min-h-8 rounded-[7px] px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
           Done
         </button>
