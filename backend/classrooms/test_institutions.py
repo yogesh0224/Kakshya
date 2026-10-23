@@ -129,6 +129,12 @@ class InstitutionWorkspaceTests(APITestCase):
             self.assertEqual(trace[1]["strokes_snapshot"], handwritten)
             self.assertEqual(replay.data["teacher_name"], self.owner.display_name)
             self.assertNotIn(private.name, str(replay.data))
+            overview = self.client.get(f"/api/institutions/{org_id}/")
+            self.assertEqual(overview.status_code, status.HTTP_200_OK)
+            self.assertNotIn(private.name, str(overview.data))
+            summary = self.client.get(base)
+            self.assertEqual(summary.status_code, status.HTTP_200_OK)
+            self.assertNotIn(private.name, str(summary.data))
 
             preview = self.client.get(base + f"resources/{shared.id}/preview/")
             self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
