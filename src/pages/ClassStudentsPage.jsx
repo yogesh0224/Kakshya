@@ -510,7 +510,7 @@ function ClassStudentsPage() {
         ) : null}
         {serverNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{serverNotice}</p> : null}
 
-        <div className={'mt-3.5 grid gap-3.5 ' + (item.serverBacked || requests.length ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
+        <div className={'mt-3.5 grid gap-3.5 ' + (!institutionManaged && (item.serverBacked || requests.length) ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
