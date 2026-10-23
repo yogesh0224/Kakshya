@@ -3831,7 +3831,7 @@ test('live teaching keeps essential tools visible and moves only ink styling to 
   assert.match(page, /id="live-ink-style-controls"/)
   assert.match(page, /onClick=\{\(\) => chooseColor\(option.value\)\}/)
   assert.match(page, /onClick=\{\(\) => chooseSize\(option.width\)\}/)
-  assert.match(page, /onClick=\{\(\) => setStyleOpen\(false\)\}/)
+  assert.match(page, /styleButtonRef\.current\?\.focus\(\)/)
   assert.match(page, /<TeachingSaveIndicator/)
   assert.match(page, /<EndTeachingSessionDialog/)
 })
