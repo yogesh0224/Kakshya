@@ -1,0 +1,120 @@
+"""Real browser acceptance: school-managed teacher uses the existing teaching system.
+
+A managed teacher changes their one-time password, sees institution classes
+in the ordinary Classes page, teaches, and creates existing Class Memory.
+The principal then sees the verified lesson without teacher privileges.
+"""
+import os
+import re
+import unittest
+import uuid
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
+PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
+
+
+class InstitutionBrowserAcceptance(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def page(self):
+        context = self.browser.new_context(viewport={"width": 1280, "height": 820})
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    def api(self, page, method, path, data=None):
+        return page.evaluate(
+            """async ({ method,path,data }) => {
+              const headers={Accept:'application/json'};
+              if(method!=='GET'){
+                const csrf=await fetch('/api/auth/csrf/',{credentials:'include'});
+                if(!csrf.ok)throw new Error('CSRF failed');
+                headers['X-CSRFToken']=(await csrf.json()).csrfToken;
+              }
+              if(data!==null)headers['Content-Type']='application/json';
+              const response=await fetch(path,{
+                method,credentials:'include',headers,
+                ...(data===null?{}:{body:JSON.stringify(data)})
+              });
+              let payload;
+              try{payload=await response.json()}catch{payload=null}
+              return {status:response.status,payload};
+            }""",
+            {"method":method, "path":path, "data":data},
+        )
+
+    def require(self, page, method, path, code, data=None):
+        result = self.api(page, method, path, data)
+        self.assertEqual(result["status"], code, f"{method} {path}: {result}")
+        return result["payload"]
+
+    def login(self, page, email, password):
+        page.goto(BASE + "/auth/login")
+        page.locator('input[autocomplete="username"]').fill(email)
+        page.locator('input[autocomplete="current-password"]').fill(password)
+        page.locator('button[type="submit"]').click()
+
+    def test_institution_teaching_and_owner_oversight_share_the_existing_workspace(self):
+        owner = self.page()
+        teacher = self.page()
+        self.login(owner, "ci-teacher@example.test", PASSWORD)
+        owner.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+        org_name = "Browser Institute " + uuid.uuid4().hex[:8]
+        org = self.require(owner, "POST", "/api/institutions/", 201, {"name": org_name})
+        org_id = org["id"]
+        email = "managed-" + uuid.uuid4().hex[:12] + "@example.test"
+        member = self.require(owner, "POST", f"/api/institutions/{org_id}/members/", 201, {
+            "name": "Browser Managed Teacher", "email": email, "role": "teacher",
+        })
+        classroom = self.require(owner, "POST", f"/api/institutions/{org_id}/classes/", 201, {
+            "name": "Grade 10 Geometry", "subject": "Mathematics",
+        })
+        class_id = classroom["id"]
+        self.require(owner, "POST",
+                     f"/api/institutions/{org_id}/classes/{class_id}/assignments/", 201,
+                     {"membership_id": member["membership_id"]})
+        owner.goto(BASE + "/institutions")
+        expect(owner.get_by_role("heading", name=org_name)).to_be_visible(timeout=20000)
+        expect(owner.get_by_role("heading", name="Actual teaching activity")).to_be_visible()
+
+        self.login(teacher, email, member["temporary_password"])
+        teacher.wait_for_url(re.compile(r"/auth/change-password"), timeout=20000)
+        teacher.get_by_label("Temporary password").fill(member["temporary_password"])
+        teacher.get_by_label("New password", exact=True).fill("Browser-Horse-99!")
+        teacher.get_by_label("Confirm new password").fill("Browser-Horse-99!")
+        teacher.get_by_role("button", name="Set my password").click()
+        teacher.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+        denied = self.api(teacher, "POST", "/api/classes/", {
+            "name": "Unapproved Personal Tuition", "subject": "Geometry",
+        })
+        self.assertEqual(denied["status"], 403, denied)
+        teacher.goto(BASE + "/classes")
+        expect(teacher.get_by_text("Grade 10 Geometry")).to_be_visible(timeout=20000)
+        expect(teacher.get_by_text("Institution · " + org_name)).to_be_visible(timeout=15000)
+
+        session = self.require(teacher, "POST",
+                               f"/api/classes/{class_id}/teaching-sessions/", 201,
+                               {"mode": "classroom"})
+        memory = self.require(teacher, "POST",
+                              f"/api/teaching-sessions/{session['id']}/end/", 201,
+                              {})
+        self.assertEqual(memory["classroom_id"], class_id)
+        # Owner is not enrolled as a teacher and cannot open the teacher-only
+        # raw Class Memory endpoint.
+        denied_detail = self.api(owner, "GET", f"/api/memories/{memory['id']}/")
+        self.assertEqual(denied_detail["status"], 403, denied_detail)
+        owner.get_by_role("button", name="Refresh").click()
+        lesson = owner.get_by_role("button", name=re.compile(r"Grade 10 Geometry.*Browser Managed Teacher"))
+        expect(lesson).to_be_visible(timeout=15000)
+        lesson.click()
+        expect(owner.get_by_role("heading", name="Saved Class Memory")).to_be_visible()
+        expect(owner.get_by_text("Browser Managed Teacher").last).to_be_visible()
