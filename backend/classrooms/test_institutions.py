@@ -177,6 +177,35 @@ class InstitutionWorkspaceTests(APITestCase):
             f"/api/classes/{class_id}/",
         ).status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_org_teacher_cannot_add_outsiders_through_class_invite(self):
+        org_id = self.create_org()
+        teacher_record, teacher = self.create_managed(org_id, "teacher", "roster-teacher")
+        classroom = self.client.post(f"/api/institutions/{org_id}/classes/", {
+            "name": "Grade 8 C", "subject": "Physics",
+        }, format="json")
+        self.assertEqual(classroom.status_code, status.HTTP_201_CREATED)
+        class_id = classroom.data["id"]
+        assigned = self.client.post(
+            f"/api/institutions/{org_id}/classes/{class_id}/assignments/",
+            {"membership_id": teacher_record["membership_id"]},
+            format="json",
+        )
+        self.assertEqual(assigned.status_code, status.HTTP_201_CREATED)
+
+        self.client.force_login(teacher)
+        changed = self.client.post("/api/auth/change-password/", {
+            "current_password": teacher_record["temporary_password"],
+            "new_password": "New-Teacher-Horse-97!",
+        }, format="json")
+        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        attempted = self.client.post(f"/api/classes/{class_id}/memberships/", {
+            "email": self.outsider.email, "role": "student",
+        }, format="json")
+        self.assertEqual(attempted.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(ClassMembership.objects.filter(
+            classroom_id=class_id, user=self.outsider,
+        ).exists())
+
     def test_student_can_have_institution_managed_username_without_email(self):
         org_id = self.create_org()
         created = self.client.post(f"/api/institutions/{org_id}/members/", {
