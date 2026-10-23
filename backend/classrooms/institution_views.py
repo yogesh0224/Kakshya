@@ -9,6 +9,7 @@ from datetime import timedelta
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -46,18 +47,25 @@ def readable_member(member):
     }
 
 
-def read_classroom(classroom):
-    assigned = list(classroom.memberships.filter(status=ClassMembership.Status.ACTIVE)
-                    .select_related("user"))
-    org_roles = dict(InstitutionMembership.objects.filter(
-        institution_id=classroom.organization_id,
-        user_id__in=[item.user_id for item in assigned],
-        active=True,
-    ).values_list("user_id", "role"))
+def read_classroom(classroom, *, active_roles=None, entitled_teacher_ids=None):
+    assigned = getattr(classroom, "_org_assigned", None)
+    if assigned is None:
+        assigned = list(classroom.memberships.filter(
+            status=ClassMembership.Status.ACTIVE,
+        ).select_related("user"))
+    if active_roles is None:
+        active_roles = dict(InstitutionMembership.objects.filter(
+            institution_id=classroom.organization_id,
+            user_id__in=[item.user_id for item in assigned], active=True,
+        ).values_list("user_id", "role"))
+    if entitled_teacher_ids is None:
+        entitled_teacher_ids = set(TeachingEntitlement.objects.filter(
+            enabled=True, user_id__in=[item.user_id for item in assigned],
+        ).values_list("user_id", flat=True))
     active = [
         item for item in assigned
-        if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
-        and (item.role != ClassMembership.Role.TEACHER or has_teaching_entitlement(item.user))
+        if institution_role_allows_class_role(active_roles.get(item.user_id), item.role)
+        and (item.role != ClassMembership.Role.TEACHER or item.user_id in entitled_teacher_ids)
     ]
     return {
         "id": str(classroom.id), "name": classroom.name,
@@ -249,10 +257,26 @@ class InstitutionOverviewView(APIView):
         denied = require_staff(request, org)
         if denied:
             return denied
-        members = InstitutionMembership.objects.filter(
+        members = list(InstitutionMembership.objects.filter(
             institution=org, active=True,
-        ).select_related("user")
-        classes = Classroom.objects.filter(organization=org).prefetch_related("memberships__user")
+        ).select_related("user"))
+        active_roles = {member.user_id: member.role for member in members}
+        classes = list(Classroom.objects.filter(organization=org).prefetch_related(
+            Prefetch(
+                "memberships",
+                queryset=ClassMembership.objects.filter(
+                    status=ClassMembership.Status.ACTIVE,
+                ).select_related("user"),
+                to_attr="_org_assigned",
+            ),
+        ))
+        teacher_ids = {
+            item.user_id for room in classes for item in room._org_assigned
+            if item.role == ClassMembership.Role.TEACHER
+        }
+        entitled_teacher_ids = set(TeachingEntitlement.objects.filter(
+            user_id__in=teacher_ids, enabled=True,
+        ).values_list("user_id", flat=True))
         # Limit response size; lessons are ordered newest first. Every row is
         # already a committed Class Memory, not a schedule or upload estimate.
         recent = ClassMemory.objects.filter(classroom__organization=org).select_related(
@@ -265,7 +289,11 @@ class InstitutionOverviewView(APIView):
             "id": str(org.id), "name": org.name,
             "role": staff_membership(request.user, org).role,
             "members": [readable_member(m) for m in members],
-            "classes": [read_classroom(c) for c in classes],
+            "classes": [
+                read_classroom(c, active_roles=active_roles,
+                               entitled_teacher_ids=entitled_teacher_ids)
+                for c in classes
+            ],
             "active_sessions": [{
                 "id": str(item.id), "class_id": str(item.classroom_id),
                 "class_name": item.classroom.name, "subject": item.classroom.subject,
