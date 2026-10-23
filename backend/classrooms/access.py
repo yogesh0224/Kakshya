@@ -1,5 +1,6 @@
 """Single access boundary for personal and institution-owned classrooms."""
 from operations.models import InstitutionMembership
+from authenticate.access import has_teaching_entitlement
 from .models import ClassMembership
 
 
@@ -25,6 +26,8 @@ def institution_member_allowed(classroom, user, role):
     if not classroom.organization_id:
         return True
     if not user or not user.is_authenticated or not classroom.organization.active:
+        return False
+    if role == ClassMembership.Role.TEACHER and not has_teaching_entitlement(user):
         return False
     members = InstitutionMembership.objects.filter(
         institution_id=classroom.organization_id,
