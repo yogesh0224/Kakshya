@@ -16,7 +16,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from authenticate.models import User
 from operations.models import InstitutionMembership
-from .access import active_membership, active_teacher_membership, classroom_accepts_changes
+from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .serializers import (
@@ -57,27 +57,6 @@ def resource_read_allowed(membership, resource, *, allow_live_present_only=False
             for session in sessions
         )
     return False
-
-
-def institution_member_allowed(classroom, user, role):
-    """Institution-class access must never bypass the managed roster.
-
-    Independent classrooms retain existing self-join and teacher-invite behavior.
-    Institution admins use their own scoped assignment endpoint.
-    """
-    if not classroom.organization_id:
-        return True
-    matching_role = (
-        InstitutionMembership.Role.STUDENT
-        if role == ClassMembership.Role.STUDENT
-        else InstitutionMembership.Role.TEACHER
-    )
-    return InstitutionMembership.objects.filter(
-        institution_id=classroom.organization_id,
-        user=user, role=matching_role, active=True,
-    ).exists() and (
-        role != ClassMembership.Role.TEACHER or has_teaching_entitlement(user)
-    )
 
 
 def class_write_blocked(classroom):
@@ -259,6 +238,9 @@ class MembershipListCreateView(APIView):
         user = User.objects.get(email__iexact=serializer.validated_data["email"])
         if not institution_member_allowed(classroom, user, serializer.validated_data["role"]):
             return Response({"detail": "Assign an active member of this institution with the same role."},
+                            status=status.HTTP_403_FORBIDDEN)
+        if serializer.validated_data["role"] == ClassMembership.Role.TEACHER and not has_teaching_entitlement(user):
+            return Response({"detail": "This teacher requires teaching access."},
                             status=status.HTTP_403_FORBIDDEN)
         membership, created = ClassMembership.objects.get_or_create(
             classroom=classroom,
