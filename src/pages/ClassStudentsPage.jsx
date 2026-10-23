@@ -555,10 +555,26 @@ function ClassStudentsPage() {
                 ))}
               </div>
             ) : (
-              <div className="px-5 py-10 text-center">
+              <div className="px-5 py-10 text-center" role={rosterLoading ? 'status' : undefined}>
                 <UsersRound size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-                <p className="mt-2 text-[12.5px] font-semibold text-ink">No students found</p>
-                <p className="mt-1 text-[12px] text-muted">Try another search.</p>
+                <p className="mt-2 text-[12.5px] font-semibold text-ink">
+                  {rosterLoading ? 'Loading class roster…' : query.trim() ? 'No matching students' : 'No students enrolled yet'}
+                </p>
+                <p className="mt-1 text-[12px] text-muted">
+                  {rosterLoading
+                    ? 'Checking current enrollment.'
+                    : query.trim()
+                      ? 'Try another name or username.'
+                      : institutionManaged
+                        ? 'Your institution coordinator manages class enrollment.'
+                        : 'Invite learners using a class code or add them directly.'}
+                </p>
+                {!rosterLoading && !query.trim() && !institutionManaged ? (
+                  <button type="button" onClick={() => setAddStudentOpen(true)}
+                    className="ui-control ui-control-sm ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong">
+                    <Plus size={15} aria-hidden="true" /> Add your first student
+                  </button>
+                ) : null}
               </div>
             )}
           </section>
