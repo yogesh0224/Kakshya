@@ -20,6 +20,7 @@ from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
 from .models import Classroom, ClassMembership
+from .access import institution_role_allows_class_role
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
 
@@ -46,8 +47,18 @@ def readable_member(member):
 
 
 def read_classroom(classroom):
-    active = list(classroom.memberships.filter(status=ClassMembership.Status.ACTIVE)
-                  .select_related("user"))
+    assigned = list(classroom.memberships.filter(status=ClassMembership.Status.ACTIVE)
+                    .select_related("user"))
+    org_roles = dict(InstitutionMembership.objects.filter(
+        institution_id=classroom.organization_id,
+        user_id__in=[item.user_id for item in assigned],
+        active=True,
+    ).values_list("user_id", "role"))
+    active = [
+        item for item in assigned
+        if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
+        and (item.role != ClassMembership.Role.TEACHER or has_teaching_entitlement(item.user))
+    ]
     return {
         "id": str(classroom.id), "name": classroom.name,
         "subject": classroom.subject, "status": classroom.operational_status,
