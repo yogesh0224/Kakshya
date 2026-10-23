@@ -151,6 +151,11 @@ class InstitutionWorkspaceTests(APITestCase):
         ).exists())
 
         self.client.force_login(student_user)
+        student_changed = self.client.post("/api/auth/change-password/", {
+            "current_password": student["temporary_password"],
+            "new_password": "New-Student-Horse-94!",
+        }, format="json")
+        self.assertEqual(student_changed.status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.get(
             f"/api/institutions/{org_id}/",
         ).status_code, status.HTTP_403_FORBIDDEN)
