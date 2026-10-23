@@ -265,6 +265,16 @@ class InstitutionWorkspaceTests(APITestCase):
             f"/api/classes/{class_id}/"
         ).status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.get("/api/classes/").data[0]["membership_role"], "teacher")
+        TeachingEntitlement.objects.filter(user=coordinator).update(enabled=False)
+        self.assertEqual(self.client.get(
+            f"/api/classes/{class_id}/"
+        ).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.get("/api/classes/").data, [])
+        # Disabling teaching must not remove unrelated read-only coordinator
+        # access to institution-owned Class Memory.
+        self.assertEqual(self.client.get(
+            f"/api/institutions/{org_id}/"
+        ).status_code, status.HTTP_200_OK)
 
     def test_student_can_have_institution_managed_username_without_email(self):
         org_id = self.create_org()
