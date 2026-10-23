@@ -231,6 +231,41 @@ class InstitutionWorkspaceTests(APITestCase):
             classroom_id=class_id, user=student_user,
         ).exists())
 
+    def test_coordinator_requires_teacher_entitlement_and_class_assignment_to_teach(self):
+        org_id = self.create_org()
+        coord, coordinator = self.create_managed(org_id, "coordinator", "academic-head")
+        room = self.client.post(f"/api/institutions/{org_id}/classes/", {
+            "name": "Grade 12 B", "subject": "Chemistry",
+        }, format="json")
+        self.assertEqual(room.status_code, status.HTTP_201_CREATED)
+        class_id = room.data["id"]
+        # A coordinator has read-only institution access but cannot teach
+        # without an approved entitlement and explicit subject assignment.
+        blocked = self.client.post(
+            f"/api/institutions/{org_id}/classes/{class_id}/assignments/",
+            {"membership_id": coord["membership_id"]}, format="json",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_409_CONFLICT)
+        TeachingEntitlement.objects.create(
+            user=coordinator, enabled=True, personal_class_creation_allowed=False,
+        )
+        assigned = self.client.post(
+            f"/api/institutions/{org_id}/classes/{class_id}/assignments/",
+            {"membership_id": coord["membership_id"]}, format="json",
+        )
+        self.assertEqual(assigned.status_code, status.HTTP_201_CREATED)
+
+        self.client.force_login(coordinator)
+        change = self.client.post("/api/auth/change-password/", {
+            "current_password": coord["temporary_password"],
+            "new_password": "Coordinator-Teaching-94!",
+        }, format="json")
+        self.assertEqual(change.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get(
+            f"/api/classes/{class_id}/"
+        ).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get("/api/classes/").data[0]["membership_role"], "teacher")
+
     def test_student_can_have_institution_managed_username_without_email(self):
         org_id = self.create_org()
         created = self.client.post(f"/api/institutions/{org_id}/members/", {
