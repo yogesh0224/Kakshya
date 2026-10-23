@@ -75,11 +75,18 @@ navigation or local browser caches.
   reader**: actual slides/PDF/image pages, whiteboard surfaces and preserved
   teacher ink in the saved order. This is not a second teaching renderer.
 - Principal/coordinator replay uses an **organization-scoped, read-only**
-  endpoint backed by the current student-visible Class Memory projection.
-  File, PDF-preview and embedded PPTX-image delivery are also scoped to the
-  specific institution, saved memory, and resource referenced in that lesson.
-  Current class visibility still applies; teacher-private or present-only
-  materials remain inaccessible. No broad teacher-class membership is granted.
+  projection of the *committed teaching moments*, not the narrower student
+  download-library visibility rules. A class-presented PDF, presentation or
+  whiteboard remains reviewable even if its file is marked present-only or
+  teacher-private in the library. **Only resources explicitly referenced in
+  that saved institution-owned lesson qualify**; unrelated private files,
+  personal classroom records, and unattached teacher assets remain private.
+  File, PDF-preview and PPTX media delivery are each scoped to the exact
+  institution, saved lesson, and recorded material. No broad teacher-class
+  membership is granted, and ordinary student permissions remain unchanged.
+  Note: visual PDF playback uses source bytes of the *recorded* PDF; the
+  institution's review right therefore includes that presented document,
+  not an isolated raster of just its displayed pages.
 - Institution inspection does not write student study progress or enable
   teacher actions. Standalone personal lessons are never returned to
   institution viewers.
