@@ -648,10 +648,18 @@ function LivePreflightPage() {
               </div>
             )}
             {resourcesVerified && selectedInOrder.length > 1 ? (
-              <div className="border-t border-line px-5 py-4">
-                <h3 className="text-[13px] font-semibold text-ink">Teaching material order</h3>
-                <p className="mt-1 text-[12px] text-muted">
-                  Resources open in this order in your new lesson. Reorder them without changing the previous Class Memory.
+              <details className="group border-t border-line px-5 py-3">
+                <summary className="focus-ring flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-md text-left [&::-webkit-details-marker]:hidden">
+                  <span>
+                    <span className="block text-[13px] font-semibold text-brand">Teaching material order</span>
+                    <span className="mt-0.5 block text-[12px] text-muted">
+                      {selectedInOrder.length} selected · Open to rearrange
+                    </span>
+                  </span>
+                  <ArrowDown size={16} aria-hidden="true" className="shrink-0 text-brand transition-transform group-open:rotate-180" />
+                </summary>
+                <p className="mt-2 text-[12px] text-muted">
+                  Materials open in this order. Adjust only if you want to change it.
                 </p>
                 <ol aria-label="Selected material teaching order" className="mt-3 space-y-2">
                   {selectedInOrder.map((resource, index) => (
@@ -671,12 +679,27 @@ function LivePreflightPage() {
                     </li>
                   ))}
                 </ol>
-              </div>
+              </details>
             ) : null}
             <div className="border-t border-line bg-[#FAFBFD] px-5 py-3 text-[12px] text-[#526077]">
-              {selectedResources.length
-                ? 'Selected materials open in the teaching desk in the order above. You can change them before starting.'
-                : 'No materials selected — start directly on a whiteboard.'}
+              {item.serverBacked && !resourcesVerified ? (
+                <p role="status">Checking class materials before teaching.</p>
+              ) : selectedInOrder.length > 1 ? (
+                <>
+                  <p className="truncate font-medium text-ink"
+                    title={selectedInOrder.map((resource) => resource.name).join(' → ')}>
+                    Teaching order: {selectedInOrder[0].name} → {selectedInOrder[1].name}
+                    {selectedInOrder.length > 2 ? ' → +' + (selectedInOrder.length - 2) + ' more' : ''}
+                  </p>
+                  <p className="mt-1">Open Teaching material order to rearrange your lesson.</p>
+                </>
+              ) : selectedInOrder.length === 1 ? (
+                <p className="truncate" title={selectedInOrder[0].name}>
+                  Start with: {selectedInOrder[0].name}
+                </p>
+              ) : (
+                <p>No materials selected — start directly on a whiteboard.</p>
+              )}
             </div>
           </section>
 

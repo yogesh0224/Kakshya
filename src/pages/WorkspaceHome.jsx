@@ -560,7 +560,7 @@ function WorkspaceHome() {
     <WorkspaceShell>
       <div className="app-page-enter ui-container-workspace ui-page">
         <ClassroomLoadNotice directory={directory} compact />
-        <section className="workspace-greeting relative mb-5 overflow-hidden rounded-[20px] px-4 py-7 text-center sm:py-8">
+        <section className="workspace-greeting relative mb-4 overflow-hidden rounded-[20px] px-4 py-4 text-center sm:py-5">
           <span className="workspace-greeting-orb workspace-greeting-orb-a" aria-hidden="true" />
           <span className="workspace-greeting-orb workspace-greeting-orb-b" aria-hidden="true" />
 
@@ -568,7 +568,7 @@ function WorkspaceHome() {
             <p className="workspace-greeting-kicker text-[12px] font-semibold uppercase tracking-[0.10em] text-brand">
               Your Kakshya
             </p>
-            <h1 className="workspace-greeting-title mt-2 text-[31px] font-semibold leading-[38px] tracking-[-0.045em] text-ink sm:text-[36px] sm:leading-[43px]">
+            <h1 className="workspace-greeting-title mt-1.5 text-[27px] font-semibold leading-[34px] tracking-[-0.045em] text-ink sm:text-[31px] sm:leading-[38px]">
               {greetingForNow()},{' '}
               <span className="workspace-greeting-name">
                 {session?.name?.split(' ')[0] || 'there'}
