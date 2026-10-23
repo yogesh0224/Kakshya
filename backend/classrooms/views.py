@@ -13,7 +13,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from authenticate.access import has_teaching_entitlement
+from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import User
 from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
@@ -116,9 +116,9 @@ class ClassListCreateView(APIView):
 
     @transaction.atomic
     def post(self, request):
-        if not has_teaching_entitlement(request.user):
+        if not can_create_personal_class(request.user):
             return Response(
-                {"detail": "Teaching access is required to create a class."},
+                {"detail": "Personal class creation requires independent teaching access. Institution teachers use their assigned institution classes."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
