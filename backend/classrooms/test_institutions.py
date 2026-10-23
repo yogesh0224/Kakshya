@@ -75,7 +75,7 @@ class InstitutionWorkspaceTests(APITestCase):
             shared = Resource.objects.create(
                 classroom=classroom, uploaded_by=self.owner, asset=asset,
                 kind=Resource.Kind.PDF, name="binarysub.pdf",
-                visibility=Resource.Visibility.CLASS_VISIBLE,
+                visibility=Resource.Visibility.PRESENT_ONLY,
             )
             private = Resource.objects.create(
                 classroom=classroom, uploaded_by=self.owner,
@@ -129,6 +129,13 @@ class InstitutionWorkspaceTests(APITestCase):
             self.assertEqual(trace[1]["strokes_snapshot"], handwritten)
             self.assertEqual(replay.data["teacher_name"], self.owner.display_name)
             self.assertNotIn(private.name, str(replay.data))
+            # The student notebook's own material sharing gate is untouched.
+            # The principal must still see *presented* class-only resources.
+            from teaching.access import student_memory_snapshot
+            self.assertEqual(len(student_memory_snapshot(memory)["trace"]), 1)
+            self.assertEqual(
+                student_memory_snapshot(memory)["trace"][0]["kind"], "whiteboard"
+            )
             overview = self.client.get(f"/api/institutions/{org_id}/")
             self.assertEqual(overview.status_code, status.HTTP_200_OK)
             self.assertNotIn(private.name, str(overview.data))
@@ -169,6 +176,52 @@ class InstitutionWorkspaceTests(APITestCase):
             self.assertEqual(
                 self.client.get(base + f"resources/{shared.id}/preview/").status_code, 403
             )
+
+    def test_principal_can_open_lesson_with_only_present_during_class_material(self):
+        """Reproduces the real 'no student-visible teaching moments' bug."""
+        from classrooms.models import Resource
+        from teaching.access import student_memory_snapshot
+
+        org_id = self.create_org()
+        classroom = Classroom.objects.create(
+            name="SM87", subject="Software Engineering",
+            institution="Everest Academy", organization_id=org_id,
+            created_by=self.owner,
+        )
+        shown = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.owner,
+            name="binarysub.pdf", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.PRESENT_ONLY,
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.owner,
+            status=TeachingSession.Status.ENDED, ended_at=timezone.now(),
+        )
+        memory = ClassMemory.objects.create(
+            classroom=classroom, session=session, committed_by=self.owner,
+            title="Binary subtraction", snapshot={"trace": [{
+                "kind": "resource", "resource": {
+                    "id": str(shown.id), "name": shown.name,
+                    "kind": shown.kind, "position": 1,
+                },
+            }]},
+        )
+        self.assertEqual(student_memory_snapshot(memory)["trace"], [])
+        url = f"/api/institutions/{org_id}/memories/{memory.id}/replay/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["snapshot"]["trace"]), 1)
+        self.assertEqual(
+            response.data["snapshot"]["trace"][0]["resource"]["name"],
+            "binarysub.pdf",
+        )
+        preview = self.client.get(
+            f"/api/institutions/{org_id}/memories/{memory.id}/"
+            f"resources/{shown.id}/preview/"
+        )
+        self.assertEqual(preview.status_code, 404)
+        # Missing source bytes should not conceal an otherwise real lesson.
+        self.assertEqual(len(response.data["snapshot"]["trace"]), 1)
 
     def test_org_creation_requires_preapproved_teaching_access(self):
         self.client.force_login(self.outsider)
