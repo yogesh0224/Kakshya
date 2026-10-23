@@ -10,6 +10,8 @@ def institution_role_allows_class_role(institution_role, class_role):
         return institution_role in (
             InstitutionMembership.Role.TEACHER,
             InstitutionMembership.Role.OWNER,
+            InstitutionMembership.Role.COORDINATOR,
+            InstitutionMembership.Role.MANAGER,
         )
     return False
 
