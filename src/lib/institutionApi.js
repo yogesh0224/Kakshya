@@ -26,6 +26,14 @@ export const createInstitution = (name) => read(root, {
   method: 'POST', csrf: true, body: { name },
 })
 export const getInstitutionOverview = (id) => read(route(id))
+export const inviteExistingInstitutionAccount = (id, values) => read(route(id, 'invite/'), {
+  method: 'POST', csrf: true, body: values,
+})
+export const answerInstitutionInvitation = (invitationId, action) => read(
+  root + 'invitations/' + encodeURIComponent(invitationId) + '/' +
+    (action === 'accept' ? 'accept' : 'decline') + '/',
+  { method: 'POST', csrf: true },
+)
 export const createInstitutionAccount = (id, values) => read(route(id, 'members/'), {
   method: 'POST', csrf: true, body: values,
 })
