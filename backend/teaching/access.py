@@ -154,21 +154,18 @@ def student_memory_snapshot(memory):
 
 
 def institution_memory_snapshot(memory):
-    """Replay what was actually presented in an institution-owned lesson.
+    """Review the actual moments saved in an institution-owned classroom.
 
-    Present-only material was shown during class and belongs in an institutional
-    audit even if it was not added to the student downloads library. Keep
-    teacher-private materials (and unreferenced class files) hidden.
+    A file explicitly presented in a committed teaching moment is part of the
+    institution's saved lesson regardless of its student/library visibility.
+    This NEVER grants access to an unpresented private resource or a teacher's
+    personal classroom. Ordinary student memory permissions remain unchanged.
     """
     resource_ids = _saved_resource_ids(memory)
-    visible = {
+    authorized = {
         str(resource.id)
         for resource in Resource.objects.filter(
             classroom=memory.classroom, id__in=resource_ids,
-            visibility__in=[
-                Resource.Visibility.CLASS_VISIBLE,
-                Resource.Visibility.PRESENT_ONLY,
-            ],
         )
     }
-    return _project_saved_memory(memory, visible)
+    return _project_saved_memory(memory, authorized)
