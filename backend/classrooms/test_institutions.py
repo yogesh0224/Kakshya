@@ -42,6 +42,127 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertTrue(user.check_password(result.data["temporary_password"]))
         return result.data, user
 
+    def test_principal_replays_real_student_visible_pdf_whiteboard_and_ink(self):
+        """The owner sees exactly the student-visible teaching, never private files."""
+        import io
+        import tempfile
+        import uuid
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+        from pypdf import PdfWriter
+        from classrooms.models import Resource, ResourceAsset
+
+        with tempfile.TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
+            org_id = self.create_org()
+            room = self.client.post(f"/api/institutions/{org_id}/classes/", {
+                "name": "SM87", "subject": "Software Engineering",
+            }, format="json")
+            self.assertEqual(room.status_code, status.HTTP_201_CREATED)
+            classroom = Classroom.objects.get(id=room.data["id"])
+
+            buffer = io.BytesIO()
+            writer = PdfWriter()
+            writer.add_blank_page(width=612, height=792)
+            writer.write(buffer)
+            pdf_bytes = buffer.getvalue()
+            asset = ResourceAsset.objects.create(
+                uploaded_by=self.owner, original_name="binarysub.pdf",
+                kind=ResourceAsset.Kind.PDF, size_bytes=len(pdf_bytes),
+                file=SimpleUploadedFile("binarysub.pdf", pdf_bytes,
+                                        content_type="application/pdf"),
+            )
+            shared = Resource.objects.create(
+                classroom=classroom, uploaded_by=self.owner, asset=asset,
+                kind=Resource.Kind.PDF, name="binarysub.pdf",
+                visibility=Resource.Visibility.CLASS_VISIBLE,
+            )
+            private = Resource.objects.create(
+                classroom=classroom, uploaded_by=self.owner,
+                kind=Resource.Kind.LINK, name="Private instructor outline",
+                visibility=Resource.Visibility.TEACHER_PRIVATE,
+                source_url="https://example.test/private",
+            )
+            board_id = str(uuid.uuid4())
+            handwritten = [{
+                "id": "ink-one", "tool": "pen",
+                "points": [{"x": 20, "y": 30}, {"x": 60, "y": 70}],
+            }]
+            session = TeachingSession.objects.create(
+                classroom=classroom, started_by=self.owner,
+                mode=TeachingSession.Mode.CLASSROOM,
+                status=TeachingSession.Status.ENDED, ended_at=timezone.now(),
+            )
+            memory = ClassMemory.objects.create(
+                classroom=classroom, session=session, committed_by=self.owner,
+                title="Binary subtraction",
+                snapshot={
+                    "started_at": timezone.now().isoformat(),
+                    "ended_at": timezone.now().isoformat(),
+                    "trace": [
+                        {"kind": "resource", "resource": {
+                            "id": str(shared.id), "name": "binarysub.pdf",
+                            "kind": "pdf", "position": 1,
+                        }, "strokes_snapshot": handwritten},
+                        {"kind": "whiteboard", "whiteboard": {
+                            "id": board_id, "name": "Example board",
+                            "position": 1,
+                        }, "strokes_snapshot": handwritten,
+                           "background_style_snapshot": "grid"},
+                        {"kind": "resource", "resource": {
+                            "id": str(private.id), "name": private.name,
+                            "kind": "link", "position": 1,
+                        }, "strokes_snapshot": []},
+                    ],
+                    "annotations": [],
+                    "whiteboards": [{"id": board_id, "name": "Example board",
+                                     "position": 1, "background_style": "grid"}],
+                },
+            )
+            base = f"/api/institutions/{org_id}/memories/{memory.id}/"
+            replay = self.client.get(base + "replay/")
+            self.assertEqual(replay.status_code, status.HTTP_200_OK)
+            trace = replay.data["snapshot"]["trace"]
+            self.assertEqual(len(trace), 2)
+            self.assertEqual(trace[0]["resource"]["name"], "binarysub.pdf")
+            self.assertEqual(trace[0]["strokes_snapshot"], handwritten)
+            self.assertEqual(trace[1]["strokes_snapshot"], handwritten)
+            self.assertEqual(replay.data["teacher_name"], self.owner.display_name)
+            self.assertNotIn(private.name, str(replay.data))
+
+            preview = self.client.get(base + f"resources/{shared.id}/preview/")
+            self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
+            self.assertEqual(preview.data["kind"], "pdf")
+            self.assertEqual(preview.data["page_count"], 1)
+            self.assertEqual(preview.data["file_url"],
+                             base + f"resources/{shared.id}/file/")
+            file_response = self.client.get(preview.data["file_url"])
+            self.assertEqual(file_response.status_code, status.HTTP_200_OK)
+            self.assertEqual(file_response["Cache-Control"], "private, no-store")
+            file_response.close()
+
+            for denied_id in (private.id, uuid.uuid4()):
+                self.assertEqual(
+                    self.client.get(base + f"resources/{denied_id}/preview/").status_code,
+                    status.HTTP_404_NOT_FOUND,
+                )
+            self.assertEqual(
+                self.client.get(f"/api/resources/{shared.id}/file/").status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+            self.client.force_login(self.outsider)
+            self.assertEqual(self.client.get(base + "replay/").status_code, 403)
+            self.assertEqual(
+                self.client.get(base + f"resources/{shared.id}/file/").status_code, 403
+            )
+            self.client.force_login(self.owner)
+            InstitutionMembership.objects.filter(
+                institution_id=org_id, user=self.owner,
+            ).update(active=False)
+            self.assertEqual(self.client.get(base + "replay/").status_code, 403)
+            self.assertEqual(
+                self.client.get(base + f"resources/{shared.id}/preview/").status_code, 403
+            )
+
     def test_org_creation_requires_preapproved_teaching_access(self):
         self.client.force_login(self.outsider)
         denied = self.client.post("/api/institutions/", {"name": "Forged school"}, format="json")
