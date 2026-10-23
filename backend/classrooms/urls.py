@@ -3,7 +3,9 @@ from .institution_views import (
     InstitutionListCreateView, InstitutionOverviewView,
     InstitutionMemberCreateView, InstitutionMemberDetailView,
     InstitutionClassListCreateView, InstitutionClassAssignmentView, InstitutionClassUnassignmentView,
-    InstitutionLessonDetailView, InstitutionInviteExistingView, InstitutionInvitationAnswerView,
+    InstitutionLessonDetailView,
+    InstitutionMemoryReplayView, InstitutionMemoryResourcePreviewView,
+    InstitutionMemoryResourceFileView, InstitutionMemoryPptxMediaView, InstitutionInviteExistingView, InstitutionInvitationAnswerView,
 )
 
 from django.urls import path
@@ -39,6 +41,10 @@ urlpatterns = [
     path("institutions/<uuid:org_id>/classes/<uuid:class_id>/assignments/", InstitutionClassAssignmentView.as_view(), name="institution-class-assignments"),
     path("institutions/<uuid:org_id>/classes/<uuid:class_id>/assignments/<uuid:member_id>/", InstitutionClassUnassignmentView.as_view(), name="institution-class-unassignment"),
     path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/", InstitutionLessonDetailView.as_view(), name="institution-memory-detail"),
+    path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/replay/", InstitutionMemoryReplayView.as_view(), name="institution-memory-replay"),
+    path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/preview/", InstitutionMemoryResourcePreviewView.as_view(), name="institution-memory-resource-preview"),
+    path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/file/", InstitutionMemoryResourceFileView.as_view(), name="institution-memory-resource-file"),
+    path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/pptx-media/", InstitutionMemoryPptxMediaView.as_view(), name="institution-memory-pptx-media"),
     path("notifications/", RealNotificationsView.as_view(), name="real-class-notifications"),
     path("classes/", ClassListCreateView.as_view(), name="class-list-create"),
     path("classes/lookup/", ClassLookupView.as_view(), name="class-lookup"),
