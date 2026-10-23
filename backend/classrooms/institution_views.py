@@ -14,7 +14,7 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from authenticate.access import has_teaching_entitlement
+from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import TeachingEntitlement, User
 from authenticate.views import create_username
 from django.utils import timezone
@@ -118,12 +118,12 @@ class InstitutionListCreateView(APIView):
                 "id": str(inv.id), "institution_name": inv.institution.name,
                 "role": inv.role, "expires_at": inv.expires_at,
             } for inv in pending],
-            "can_create": bool(request.user.is_staff or has_teaching_entitlement(request.user)),
+            "can_create": bool(request.user.is_staff or can_create_personal_class(request.user)),
         })
 
     @transaction.atomic
     def post(self, request):
-        if not (request.user.is_staff or has_teaching_entitlement(request.user)):
+        if not (request.user.is_staff or can_create_personal_class(request.user)):
             return Response({"detail": "Approved teaching access is required to create an institution."},
                             status=status.HTTP_403_FORBIDDEN)
         name = request.data.get("name")
