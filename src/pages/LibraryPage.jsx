@@ -88,7 +88,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
         <div>
           <p className="ui-label text-ink">Add to a class</p>
           <p className="mt-0.5 ui-meta text-muted">
-            Choose a class and decide whether its students can open the material.
+            Choose a class and decide whether its students can open the material. The Library original stays unchanged.
           </p>
         </div>
         <button
@@ -107,11 +107,13 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
           onChange={(event) => setClassId(event.target.value)}>
           <option value="">Select a teaching class</option>
           {available.map((classItem) => (
-            <option key={classItem.id} value={String(classItem.id)}>{classItem.title}</option>
+            <option key={classItem.id} value={String(classItem.id)}>
+              {classItem.title}{classItem.subject ? ' · ' + classItem.subject : ''}
+            </option>
           ))}
         </select>
       </label> : null}
-      <label className="mt-3 block">
+      {available.length ? <label className="mt-3 block">
         <span className="ui-field-label">Student access in this class</span>
         <select value={visibility} onChange={(event) => setVisibility(event.target.value)}
           className="ui-control ui-control-md focus-ring w-full">
@@ -119,7 +121,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
             <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
         <span role="status" className="ui-field-help">{visibilityHint(visibility)}</span>
-      </label>
+      </label> : null}
       {available.length ? (
         <button type="button" onClick={() => onShare(selectedClass, visibility)}
           disabled={!selectedClass || Boolean(sharingClassId)}
