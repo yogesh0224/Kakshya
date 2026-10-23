@@ -191,6 +191,24 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(exit_button).to_be_focused()
         teacher.screenshot(path=str(ARTIFACTS / "vision-presentation-focus-1440.png"),
                            full_page=True, animations="disabled")
+
+        # Shortcut help is a modal: focus stays inside it and returns to
+        # the opening button on Escape, without ending presentation focus.
+        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts")
+        help_trigger.click()
+        dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
+        expect(dialog).to_be_visible()
+        close_help = dialog.get_by_role("button", name="Close keyboard shortcuts")
+        expect(close_help).to_be_focused()
+        teacher.keyboard.press("Tab")
+        expect(close_help).to_be_focused()
+        teacher.keyboard.press("Shift+Tab")
+        expect(close_help).to_be_focused()
+        teacher.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(help_trigger).to_be_focused()
+        expect(exit_button).to_be_visible()
+
         teacher.keyboard.press("Escape")
         expect(enter).to_be_visible(timeout=12000)
         expect(enter).to_be_focused()
