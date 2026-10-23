@@ -70,8 +70,19 @@ navigation or local browser caches.
   administer enrollment in the institution workspace.
 - The institution overview reads completed Class Memory metadata and
   teaching order, plus genuinely active session records. No new lesson
-  title, report or syllabus is required. The overview does not expose raw
-  private files or the teacher's annotation editing controls.
+  title, report or syllabus is required.
+- Clicking a completed lesson opens the **existing student Class Memory
+  reader**: actual slides/PDF/image pages, whiteboard surfaces and preserved
+  teacher ink in the saved order. This is not a second teaching renderer.
+- Principal/coordinator replay uses an **organization-scoped, read-only**
+  endpoint backed by the current student-visible Class Memory projection.
+  File, PDF-preview and embedded PPTX-image delivery are also scoped to the
+  specific institution, saved memory, and resource referenced in that lesson.
+  Current class visibility still applies; teacher-private or present-only
+  materials remain inaccessible. No broad teacher-class membership is granted.
+- Institution inspection does not write student study progress or enable
+  teacher actions. Standalone personal lessons are never returned to
+  institution viewers.
 
 ## Migrations and verification
 
