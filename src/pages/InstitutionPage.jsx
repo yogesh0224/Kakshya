@@ -5,7 +5,10 @@ import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
   deactivateInstitutionAccount, unassignInstitutionMember, getInstitutionLesson,
+  inviteExistingInstitutionAccount, answerInstitutionInvitation,
 } from '../lib/institutionApi'
+import { hydrateAuthentication } from '../lib/authenticateApi'
+import { refreshClassroomDirectory } from '../lib/classroomStartup'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -37,6 +40,7 @@ export default function InstitutionPage() {
   const [issued, setIssued] = useState(null)
   const [newOrg, setNewOrg] = useState('')
   const [account, setAccount] = useState({ name: '', email: '', role: 'teacher' })
+  const [invite, setInvite] = useState({ email: '', role: 'teacher' })
   const [classDraft, setClassDraft] = useState({ name: '', subject: '' })
   const [assignment, setAssignment] = useState({ classId: '', membershipId: '' })
 
@@ -110,6 +114,34 @@ export default function InstitutionPage() {
       setAccount({ name: '', email: '', role: 'teacher' })
       setNotice('Account created. Give the one-time credentials to this person securely.')
     }
+  }
+
+  async function inviteAccount(event) {
+    event.preventDefault()
+    const created = await run(
+      () => inviteExistingInstitutionAccount(selectedId, invite),
+      'Invitation delivered to the existing Kakshya account.',
+    )
+    if (created) setInvite({ email: '', role: 'teacher' })
+  }
+
+  async function respondToInvite(id, action) {
+    if (working) return
+    setWorking(true)
+    setError('')
+    const result = await answerInstitutionInvitation(id, action)
+    setWorking(false)
+    if (!result.ok) { setError(result.error); return }
+    const updated = await listInstitutions()
+    if (updated.ok) {
+      setList(updated.data)
+      setSelectedId((previous) => previous || updated.data.institutions?.[0]?.id || '')
+    }
+    if (action === 'accept') {
+      await hydrateAuthentication()
+      void refreshClassroomDirectory()
+    }
+    setNotice(action === 'accept' ? 'Invitation accepted. Your existing Kakshya account is now linked.' : 'Invitation declined.')
   }
 
   async function addClass(event) {
@@ -197,6 +229,25 @@ export default function InstitutionPage() {
                 </form>
               ) : null}
             </div>
+            {(list.invitations || []).length ? (
+              <section className="mt-4 rounded-[12px] border border-brand/25 bg-white p-4" aria-label="Pending institution invitations">
+                <h2 className="text-[15px] font-semibold">Invitations for your account</h2>
+                <p className="mt-1 text-[12px] text-muted">You decide whether to join. Your personal classes remain separate.</p>
+                <div className="mt-2 space-y-2">
+                  {list.invitations.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+                      <span className="text-[13px]">{item.institution_name} · <span className="capitalize">{item.role}</span></span>
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" className={secondary} disabled={working}
+                          onClick={() => respondToInvite(item.id, 'decline')}>Decline</button>
+                        <button type="button" className={primary} disabled={working}
+                          onClick={() => respondToInvite(item.id, 'accept')}>Accept invitation</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
             {!selectedId && !list.can_create ? (
               <p className="mt-5 rounded-[12px] border border-line bg-white p-5 text-[13px] text-muted">
                 You do not administer an institution yet. An approved institution owner can create your managed account, or an administrator can arrange institution access.
@@ -247,6 +298,22 @@ export default function InstitutionPage() {
                   </button>
                   <p className="mt-2">Share securely with this person. These credentials cannot be viewed again.</p>
                 </div> : null}
+
+                <form onSubmit={inviteAccount} className="mt-4 space-y-2 border-t border-line pt-4" aria-label="Invite existing account">
+                  <h3 className="text-[13px] font-semibold">Already on Kakshya?</h3>
+                  <p className="text-[12px] text-muted">Invite an existing user without changing their personal classes or password. They must accept in their own account.</p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <FormField label="Existing account email"><input className={field} type="email" required
+                      value={invite.email} onChange={(e) => setInvite((v) => ({ ...v, email: e.target.value }))} /></FormField>
+                    <FormField label="Institution role"><select className={field} value={invite.role}
+                      onChange={(e) => setInvite((v) => ({ ...v, role: e.target.value }))}>
+                      <option value="teacher">Teacher</option>
+                      <option value="student">Student</option>
+                      {overview.role === 'owner' ? <option value="coordinator">Coordinator / principal</option> : null}
+                    </select></FormField>
+                  </div>
+                  <button type="submit" className={secondary} disabled={working}>Send invitation</button>
+                </form>
 
                 <div className="mt-4 max-h-[280px] divide-y divide-line overflow-y-auto border-t border-line">
                   {members.map((person) => (
