@@ -1,4 +1,6 @@
 import { requestKakshya } from './authenticateApi'
+import { normalizeServerMemory } from './teachingApi'
+import { normalizeResourcePreview } from './resourcePreviewApi'
 
 function message(payload, fallback) {
   if (typeof payload?.detail === 'string') return payload.detail
@@ -56,3 +58,20 @@ export const unassignInstitutionMember = (id, classId, membershipId) => read(
 export const getInstitutionLesson = (id, memoryId) => read(
   route(id, 'memories/' + encodeURIComponent(memoryId) + '/'),
 )
+
+export async function getInstitutionMemoryReplay(id, memoryId) {
+  const result = await read(route(id, 'memories/' + encodeURIComponent(memoryId) + '/replay/'))
+  if (!result.ok) return result
+  const memory = normalizeServerMemory(result.data)
+  if (!memory) return { ok: false, error: 'The saved teaching record could not be loaded.' }
+  return { ok: true, memory, classId: String(result.data.classroom_id) }
+}
+
+export async function fetchInstitutionResourcePreview(id, memoryId, resourceId) {
+  const result = await read(route(id, 'memories/' + encodeURIComponent(memoryId) +
+    '/resources/' + encodeURIComponent(resourceId) + '/preview/'))
+  if (!result.ok) return result
+  const preview = normalizeResourcePreview(result.data)
+  return preview ? { ok: true, preview } :
+    { ok: false, error: 'The teaching material preview is not available.' }
+}
