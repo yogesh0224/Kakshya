@@ -262,6 +262,7 @@ export function ResourceDocumentSurface({
   page = 1,
   onDocumentInfo,
   reading = false,
+  previewLoader = fetchResourcePreview,
 }) {
   const [state, setState] = useState({ loading: true, preview: null, error: '' })
   const [retryCount, setRetryCount] = useState(0)
@@ -270,7 +271,7 @@ export function ResourceDocumentSurface({
     let active = true
     setState({ loading: true, preview: null, error: '' })
 
-    fetchResourcePreview(resourceId, { refresh: retryCount > 0 }).then((result) => {
+    previewLoader(resourceId, { refresh: retryCount > 0 }).then((result) => {
       if (!active) return
       if (!result.ok || !result.preview) {
         setState({
@@ -287,7 +288,7 @@ export function ResourceDocumentSurface({
     return () => {
       active = false
     }
-  }, [resourceId, retryCount])
+  }, [resourceId, retryCount, previewLoader])
 
   const info = useMemo(() => {
     if (!state.preview) return null
