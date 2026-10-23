@@ -64,7 +64,12 @@ export async function getInstitutionMemoryReplay(id, memoryId) {
   if (!result.ok) return result
   const memory = normalizeServerMemory(result.data)
   if (!memory) return { ok: false, error: 'The saved teaching record could not be loaded.' }
-  return { ok: true, memory, classId: String(result.data.classroom_id) }
+  return {
+    ok: true, memory, classId: String(result.data.classroom_id),
+    className: result.data.class_name || 'Class',
+    subject: result.data.subject || '',
+    teacherName: result.data.teacher_name || 'Teacher',
+  }
 }
 
 export async function fetchInstitutionResourcePreview(id, memoryId, resourceId) {
