@@ -62,6 +62,9 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertTrue(TeachingEntitlement.objects.filter(
             user=teacher_user, enabled=True,
         ).exists())
+        self.assertFalse(TeachingEntitlement.objects.get(
+            user=teacher_user,
+        ).personal_class_creation_allowed)
         self.assertFalse(TeachingEntitlement.objects.filter(
             user=student_user, enabled=True,
         ).exists())
@@ -198,6 +201,11 @@ class InstitutionWorkspaceTests(APITestCase):
             "new_password": "New-Teacher-Horse-97!",
         }, format="json")
         self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        self.assertFalse(self.client.get("/api/auth/me/").data["can_create_personal_class"])
+        personal = self.client.post("/api/classes/", {
+            "name": "Private tuition", "subject": "Chemistry",
+        }, format="json")
+        self.assertEqual(personal.status_code, status.HTTP_403_FORBIDDEN)
         attempted = self.client.post(f"/api/classes/{class_id}/memberships/", {
             "email": self.outsider.email, "role": "student",
         }, format="json")
