@@ -73,20 +73,22 @@ function TypeBadge({ item }) {
 
 function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
+  const [classId, setClassId] = useState('')
   // Class IDs, not display names, identify Django destinations. Two
   // different classes may legitimately have the same title.
   const available = teachingClasses.filter((classItem) =>
     Array.isArray(item.classIds)
       ? !item.classIds.map(String).includes(String(classItem.id))
       : !(item.classes || []).includes(classItem.title))
+  const selectedClass = available.find((classItem) => String(classItem.id) === classId)
 
   return (
     <div className="app-panel-enter mt-3 rounded-row border border-brand/20 bg-brand-soft/35 p-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="ui-label text-ink">Share to a teaching class</p>
+          <p className="ui-label text-ink">Add to a class</p>
           <p className="mt-0.5 ui-meta text-muted">
-            Select who can access this file before attaching it to a specific class.
+            Choose a class and decide whether its students can open the material.
           </p>
         </div>
         <button
@@ -99,8 +101,18 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
         </button>
       </div>
 
+      {available.length ? <label className="mt-3 block">
+        <span className="ui-field-label">Class</span>
+        <select className="ui-control ui-control-md focus-ring w-full" value={classId}
+          onChange={(event) => setClassId(event.target.value)}>
+          <option value="">Select a teaching class</option>
+          {available.map((classItem) => (
+            <option key={classItem.id} value={String(classItem.id)}>{classItem.title}</option>
+          ))}
+        </select>
+      </label> : null}
       <label className="mt-3 block">
-        <span className="ui-field-label">Student visibility after sharing</span>
+        <span className="ui-field-label">Student access in this class</span>
         <select value={visibility} onChange={(event) => setVisibility(event.target.value)}
           className="ui-control ui-control-md focus-ring w-full">
           {resourceVisibilityOptions.map((option) =>
@@ -109,25 +121,17 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
         <span role="status" className="ui-field-help">{visibilityHint(visibility)}</span>
       </label>
       {available.length ? (
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {available.map((classItem) => (
-            <button
-              key={classItem.id}
-              type="button"
-              onClick={() => onShare(classItem, visibility)}
-              disabled={Boolean(sharingClassId)}
-              className="focus-ring flex min-h-[44px] items-center justify-between rounded-control border border-line bg-white px-3 text-left ui-label text-[#42516A] hover:border-brand/25 hover:bg-brand-soft disabled:cursor-wait disabled:opacity-50"
-            >
-              <span className="truncate">{classItem.title} · {sharingClassId === classItem.id ? 'Sharing…' : 'Attach'}</span>
-              <Plus size={14} strokeWidth={2} className="shrink-0 text-brand" />
-            </button>
-          ))}
-        </div>
+        <button type="button" onClick={() => onShare(selectedClass, visibility)}
+          disabled={!selectedClass || Boolean(sharingClassId)}
+          className="ui-control ui-control-md ui-button focus-ring mt-3 w-full justify-center border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-45">
+          <Plus size={15} aria-hidden="true" />
+          {sharingClassId ? 'Adding to class…' : 'Add to selected class'}
+        </button>
       ) : (
         <div className="mt-3 rounded-control border border-dashed border-line bg-white px-3 py-3">
           <p className="ui-meta text-muted">
             {teachingClasses.length
-              ? 'This resource is already shared with all of your teaching classes.'
+              ? 'This resource is already attached to all of your teaching classes.'
               : 'Create a teaching class before sharing resources.'}
           </p>
           {!teachingClasses.length ? (
@@ -181,6 +185,7 @@ function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare,
           type="button"
           onClick={onToggleShare}
           aria-expanded={shareOpen}
+          aria-label={'Add ' + item.name + ' to class'}
           className={
             'ui-control ui-control-sm ui-button focus-ring ml-[56px] sm:ml-0 ' +
             (shareOpen
@@ -189,7 +194,7 @@ function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare,
           }
         >
           <Share2 size={14.5} strokeWidth={1.8} />
-          Share
+          Add to class
         </button>
       </div>
 
