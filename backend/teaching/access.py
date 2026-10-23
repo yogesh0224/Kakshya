@@ -95,18 +95,11 @@ def student_annotations(session, documents):
     ]
 
 
-def student_memory_snapshot(memory):
-    """Redact against current visibility rather than visibility at lesson end."""
+def _project_saved_memory(memory, visible):
+    """Return only saved teaching moments and their authorized ink and boards."""
     source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
     raw_trace = source.get("trace", [])
     raw_trace = raw_trace if isinstance(raw_trace, list) else []
-    resource_ids = [
-        item["resource"].get("id")
-        for item in raw_trace
-        if isinstance(item, dict) and item.get("kind") == "resource"
-        and isinstance(item.get("resource"), dict)
-    ]
-    visible = visible_resource_ids(memory.session, resource_ids)
     trace = [
         item for item in raw_trace
         if isinstance(item, dict) and (
@@ -141,3 +134,41 @@ def student_memory_snapshot(memory):
     }
     safe.update({"trace": trace, "annotations": annotations, "whiteboards": boards})
     return safe
+
+
+def _saved_resource_ids(memory):
+    source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
+    raw_trace = source.get("trace", [])
+    return {
+        str(item["resource"]["id"])
+        for item in (raw_trace if isinstance(raw_trace, list) else [])
+        if isinstance(item, dict) and item.get("kind") == "resource"
+        and isinstance(item.get("resource"), dict) and item["resource"].get("id")
+    }
+
+
+def student_memory_snapshot(memory):
+    """Redact against current student sharing visibility, including past lessons."""
+    visible = visible_resource_ids(memory.session, _saved_resource_ids(memory))
+    return _project_saved_memory(memory, visible)
+
+
+def institution_memory_snapshot(memory):
+    """Replay what was actually presented in an institution-owned lesson.
+
+    Present-only material was shown during class and belongs in an institutional
+    audit even if it was not added to the student downloads library. Keep
+    teacher-private materials (and unreferenced class files) hidden.
+    """
+    resource_ids = _saved_resource_ids(memory)
+    visible = {
+        str(resource.id)
+        for resource in Resource.objects.filter(
+            classroom=memory.classroom, id__in=resource_ids,
+            visibility__in=[
+                Resource.Visibility.CLASS_VISIBLE,
+                Resource.Visibility.PRESENT_ONLY,
+            ],
+        )
+    }
+    return _project_saved_memory(memory, visible)
