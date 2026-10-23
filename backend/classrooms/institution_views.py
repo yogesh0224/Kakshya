@@ -407,6 +407,8 @@ class InstitutionClassAssignmentView(APIView):
             InstitutionMembership.Role.TEACHER,
             InstitutionMembership.Role.STUDENT,
             InstitutionMembership.Role.OWNER,
+            InstitutionMembership.Role.COORDINATOR,
+            InstitutionMembership.Role.MANAGER,
         ):
             return Response({"detail": "Assign an active teacher or student."},
                             status=status.HTTP_400_BAD_REQUEST)
