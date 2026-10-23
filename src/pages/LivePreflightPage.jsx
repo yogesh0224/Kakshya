@@ -682,9 +682,24 @@ function LivePreflightPage() {
               </details>
             ) : null}
             <div className="border-t border-line bg-[#FAFBFD] px-5 py-3 text-[12px] text-[#526077]">
-              {selectedResources.length
-                ? 'Selected materials open in the teaching desk in the order above. You can change them before starting.'
-                : 'No materials selected — start directly on a whiteboard.'}
+              {item.serverBacked && !resourcesVerified ? (
+                <p role="status">Checking class materials before teaching.</p>
+              ) : selectedInOrder.length > 1 ? (
+                <>
+                  <p className="truncate font-medium text-ink"
+                    title={selectedInOrder.map((resource) => resource.name).join(' → ')}>
+                    Teaching order: {selectedInOrder[0].name} → {selectedInOrder[1].name}
+                    {selectedInOrder.length > 2 ? ' → +' + (selectedInOrder.length - 2) + ' more' : ''}
+                  </p>
+                  <p className="mt-1">Open Teaching material order to rearrange your lesson.</p>
+                </>
+              ) : selectedInOrder.length === 1 ? (
+                <p className="truncate" title={selectedInOrder[0].name}>
+                  Start with: {selectedInOrder[0].name}
+                </p>
+              ) : (
+                <p>No materials selected — start directly on a whiteboard.</p>
+              )}
             </div>
           </section>
 
