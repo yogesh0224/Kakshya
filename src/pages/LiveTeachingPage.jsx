@@ -4,6 +4,7 @@ import {
   BookOpen,
   PanelLeft,
   Palette,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -995,6 +996,7 @@ function PresenterToolbar({
     ['eraser', Eraser, 'Eraser'],
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
+  const [styleOpen, setStyleOpen] = useState(false)
   const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS
   const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
   const sizes = drawingTool ? STROKE_SIZES[activeTool] : []
@@ -1025,7 +1027,8 @@ function PresenterToolbar({
   }
 
   return (
-    <div className={'flex min-h-[58px] items-center justify-between gap-3 border-b border-[#DDE4EE] bg-white px-3 py-2 ' +
+    <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
+    <div className={'flex min-h-[58px] items-center justify-between gap-3 px-3 py-2 ' +
       (focusMode ? 'flex-wrap ' : '')}>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold text-ink">
@@ -1073,56 +1076,19 @@ function PresenterToolbar({
         </div>
 
         {drawingTool && annotationEnabled ? (
-          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-white p-1 shadow-sm">
-            <span className="px-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">
-              {activeTool === 'highlight' ? 'Highlight' : 'Ink'}
-            </span>
-            {palette.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => chooseColor(option.value)}
-                aria-label={option.label + ' ' + (activeTool === 'highlight' ? 'highlighter' : 'pen')}
-                aria-pressed={selectedColor === option.value}
-                title={option.label}
-                className={
-                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
-                  (selectedColor === option.value ? 'bg-[#EEF4FF]' : 'hover:bg-subtle')
-                }
-              >
-                <span
-                  className={
-                    'block rounded-full border border-black/10 ' +
-                    (selectedColor === option.value ? 'h-5 w-5 ring-2 ring-brand/30 ring-offset-1' : 'h-4 w-4')
-                  }
-                  style={{ backgroundColor: option.value }}
-                />
-              </button>
-            ))}
-            <span className="mx-0.5 h-5 w-px bg-line" />
-            {sizes.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => chooseSize(option.width)}
-                aria-label={option.label + ' stroke'}
-                aria-pressed={selectedSize === option.width}
-                title={option.label}
-                className={
-                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
-                  (selectedSize === option.width ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle')
-                }
-              >
-                <span
-                  className="block rounded-full bg-current"
-                  style={{
-                    width: activeTool === 'highlight' ? Math.max(10, option.width * 0.55) : Math.max(6, option.width + 3),
-                    height: activeTool === 'highlight' ? 5 : Math.max(3, option.width * 0.55),
-                  }}
-                />
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={() => setStyleOpen((open) => !open)}
+            aria-expanded={styleOpen}
+            aria-controls="live-ink-style-controls"
+            aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
+            className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+              (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
+          >
+            <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
+            <span>{activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
+          </button>
         ) : null}
 
         {mode === 'resource' ? (
@@ -1276,6 +1242,73 @@ function PresenterToolbar({
           </button>
         </div>
       ) : null}
+
+    </div>
+    {drawingTool && annotationEnabled && styleOpen ? (
+      <div id="live-ink-style-controls" role="group"
+        aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
+        className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
+        <span className="shrink-0 text-[12px] font-semibold text-muted">
+          {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
+        </span>
+        <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
+            {palette.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => chooseColor(option.value)}
+                aria-label={option.label + ' ' + (activeTool === 'highlight' ? 'highlighter' : 'pen')}
+                aria-pressed={selectedColor === option.value}
+                title={option.label}
+                className={
+                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
+                  (selectedColor === option.value ? 'bg-[#EEF4FF]' : 'hover:bg-subtle')
+                }
+              >
+                <span
+                  className={
+                    'block rounded-full border border-black/10 ' +
+                    (selectedColor === option.value ? 'h-5 w-5 ring-2 ring-brand/30 ring-offset-1' : 'h-4 w-4')
+                  }
+                  style={{ backgroundColor: option.value }}
+                />
+              </button>
+            ))}
+
+        </div>
+        <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+        <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
+
+            {sizes.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => chooseSize(option.width)}
+                aria-label={option.label + ' stroke'}
+                aria-pressed={selectedSize === option.width}
+                title={option.label}
+                className={
+                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
+                  (selectedSize === option.width ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle')
+                }
+              >
+                <span
+                  className="block rounded-full bg-current"
+                  style={{
+                    width: activeTool === 'highlight' ? Math.max(10, option.width * 0.55) : Math.max(6, option.width + 3),
+                    height: activeTool === 'highlight' ? 5 : Math.max(3, option.width * 0.55),
+                  }}
+                />
+              </button>
+            ))}
+
+        </div>
+        <button type="button" onClick={() => setStyleOpen(false)}
+          className="focus-ring ml-auto min-h-8 rounded-[7px] px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+          Done
+        </button>
+      </div>
+    ) : null}
     </div>
   )
 }
