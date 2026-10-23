@@ -234,6 +234,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
         teacher.get_by_text("Teach again with these materials").click()
         teacher.wait_for_url(re.compile(f"/classes/{class_id}/start"), timeout=20000)
+        # Reordering is optional and now starts collapsed to keep lesson
+        # preparation focused. Open it before validating the controls.
+        teacher.get_by_text("Teaching material order").click()
         order = teacher.get_by_role("list", name="Selected material teaching order")
         try:
             expect(order).to_be_visible(timeout=20000)
