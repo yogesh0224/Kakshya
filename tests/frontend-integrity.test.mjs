@@ -3791,3 +3791,22 @@ test('institution lesson uses the actual student Class Memory reader with scoped
   assert.doesNotMatch(reader, /fetchServerMemory\(|hydrateClassMemories\(/,
     'Institution inspection must not bypass scoped permissions using the student endpoints')
 })
+
+test('institution workspace separates overview, people, and classes without exposing all forms by default', () => {
+  const page = readFileSync(new URL('../src/pages/InstitutionPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /mode="study"/, 'institution area should not display generic class-creation header')
+  assert.match(page, /id: 'overview', text: 'Overview'/)
+  assert.match(page, /id: 'people', text: 'People'/)
+  assert.match(page, /id: 'classes', text: 'Classes'/)
+  assert.match(page, /activeTab === 'overview'/)
+  assert.match(page, /activeTab === 'people'/)
+  assert.match(page, /activeTab === 'classes'/)
+  assert.match(page, /setModal\('create-person'\)/)
+  assert.match(page, /setModal\('create-class'\)/)
+  assert.match(page, /modal === 'invite-person'/)
+  assert.match(page, /role="dialog" aria-modal="true"/)
+  assert.match(page, /modal === 'credentials' && issued/)
+  assert.match(page, /modal !== 'credentials' && event.target === event.currentTarget/)
+  assert.match(page, /aria-label=\{'View full Class Memory: ' \+ item.title\}/)
+  assert.match(page, /aria-label="Pending institution invitations"/)
+})
