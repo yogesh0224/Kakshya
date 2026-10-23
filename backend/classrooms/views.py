@@ -87,7 +87,7 @@ class ClassListCreateView(APIView):
             .annotate(_current_membership_role=Subquery(membership_role))
             .filter(_current_membership_role__isnull=False)
             .exclude(operational_status=Classroom.OperationalStatus.ARCHIVED)
-            .select_related("created_by")
+            .select_related("created_by", "organization")
             .annotate(_active_student_count=Count(
                 "memberships",
                 filter=Q(
@@ -97,11 +97,20 @@ class ClassListCreateView(APIView):
                 distinct=True,
             ))
         )
+        # Class membership by itself is insufficient for institution classes:
+        # the person must still be active in the matching institution role.
+        org_roles = dict(InstitutionMembership.objects.filter(
+            user=request.user, active=True, institution__active=True,
+        ).values_list("institution_id", "role"))
+        visible_classes = [
+            item for item in classrooms
+            if not item.organization_id or institution_role_allows_class_role(
+                org_roles.get(item.organization_id), item._current_membership_role,
+            )
+        ]
         return Response(
             ClassroomSerializer(
-                classrooms,
-                many=True,
-                context={"request": request},
+                visible_classes, many=True, context={"request": request},
             ).data
         )
 
