@@ -160,6 +160,7 @@ class LiveInkProjectorRegression(unittest.TestCase):
         panel.get_by_role("group", name="Color choices").get_by_role("button").first.click()
         panel.get_by_role("group", name="Stroke sizes").get_by_role("button").first.click()
         panel.get_by_role("button", name="Done").click()
+        expect(style).to_be_focused()
         expect(panel).to_have_count(0)
         expect(pen).to_have_attribute("aria-pressed","true")
         expect(surface).to_be_visible(timeout=20000)
