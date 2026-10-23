@@ -57,7 +57,7 @@ export default function InstitutionLessonReaderPage() {
               </p> : (
                 <>
                   <p role="alert" className="mt-3 text-[13px] text-muted">
-                    {state.error || 'This saved lesson has no student-visible teaching moments.'}
+                    {state.error || 'This saved lesson has no reviewable moments. The materials may be private, unavailable, or no longer attached to the class.'}
                   </p>
                   <button type="button" className="focus-ring mt-4 inline-flex items-center gap-2 rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-brand"
                     onClick={() => setRevision((value) => value + 1)}>
