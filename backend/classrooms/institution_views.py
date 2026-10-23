@@ -19,7 +19,7 @@ from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
 from .models import Classroom, ClassMembership
-from operations.models import Institution, InstitutionMembership, Subscription
+from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
 
 STAFF = (InstitutionMembership.Role.OWNER, InstitutionMembership.Role.COORDINATOR, InstitutionMembership.Role.MANAGER)
@@ -105,10 +105,18 @@ class InstitutionListCreateView(APIView):
         memberships = InstitutionMembership.objects.filter(
             user=request.user, active=True, role__in=STAFF,
         ).select_related("institution")
+        pending = InstitutionInvitation.objects.filter(
+            user=request.user, status=InstitutionInvitation.Status.PENDING,
+            expires_at__gt=timezone.now(), institution__active=True,
+        ).select_related("institution")
         return Response({
             "institutions": [{
                 "id": str(m.institution_id), "name": m.institution.name, "role": m.role,
             } for m in memberships],
+            "invitations": [{
+                "id": str(inv.id), "institution_name": inv.institution.name,
+                "role": inv.role, "expires_at": inv.expires_at,
+            } for inv in pending],
             "can_create": bool(request.user.is_staff or has_teaching_entitlement(request.user)),
         })
 
@@ -127,6 +135,95 @@ class InstitutionListCreateView(APIView):
         )
         return Response({"id": str(org.id), "name": org.name, "role": "owner"},
                         status=status.HTTP_201_CREATED)
+
+
+class InstitutionInviteExistingView(APIView):
+    """Invite only an existing identity; access starts after self-acceptance."""
+
+    @transaction.atomic
+    def post(self, request, org_id):
+        org = get_object_or_404(Institution.objects.select_for_update(), id=org_id, active=True)
+        denied = require_staff(request, org)
+        if denied:
+            return denied
+        email, role = request.data.get("email"), request.data.get("role")
+        if role not in (
+            InstitutionMembership.Role.COORDINATOR,
+            InstitutionMembership.Role.TEACHER, InstitutionMembership.Role.STUDENT,
+        ):
+            return Response({"detail": "Choose coordinator, teacher or student."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if role == InstitutionMembership.Role.COORDINATOR and (
+            staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
+        ):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        if not isinstance(email, str) or not email.strip():
+            return Response({"detail": "Enter the existing account email."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        user = User.objects.filter(email__iexact=email.strip()).first()
+        if not user or not user.is_active:
+            return Response({"detail": "No active Kakshya account uses that email."},
+                            status=status.HTTP_404_NOT_FOUND)
+        existing = InstitutionMembership.objects.filter(institution=org, user=user).first()
+        if existing and existing.active:
+            return Response({"detail": "This account already belongs to the institution."},
+                            status=status.HTTP_409_CONFLICT)
+        invitation, _ = InstitutionInvitation.objects.update_or_create(
+            institution=org, user=user,
+            defaults={
+                "role": role, "status": InstitutionInvitation.Status.PENDING,
+                "invited_by": request.user,
+                "expires_at": timezone.now() + timezone.timedelta(days=14),
+                "responded_at": None,
+            },
+        )
+        return Response({"id": str(invitation.id), "role": invitation.role,
+                         "detail": "Invitation added to the existing user's Kakshya account."},
+                        status=status.HTTP_201_CREATED)
+
+
+class InstitutionInvitationAnswerView(APIView):
+    @transaction.atomic
+    def post(self, request, invitation_id, action):
+        invitation = get_object_or_404(
+            InstitutionInvitation.objects.select_for_update().select_related("institution"),
+            id=invitation_id, user=request.user,
+        )
+        if (invitation.status != InstitutionInvitation.Status.PENDING or
+                invitation.expires_at <= timezone.now() or not invitation.institution.active):
+            return Response({"detail": "This invitation is no longer available."},
+                            status=status.HTTP_409_CONFLICT)
+        if action == "accept":
+            if invitation.role == InstitutionMembership.Role.TEACHER:
+                org = Institution.objects.select_for_update().get(id=invitation.institution_id)
+                subscription = org.subscriptions.filter(
+                    status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
+                ).order_by("-updated_at").first()
+                if subscription and org.memberships.filter(
+                    role=InstitutionMembership.Role.TEACHER, active=True,
+                ).count() >= subscription.teacher_seats:
+                    return Response({"detail": "This institution has no available teacher seats."},
+                                    status=status.HTTP_409_CONFLICT)
+            InstitutionMembership.objects.update_or_create(
+                institution=invitation.institution, user=request.user,
+                defaults={"role": invitation.role, "active": True},
+            )
+            if invitation.role == InstitutionMembership.Role.TEACHER:
+                TeachingEntitlement.objects.get_or_create(
+                    user=request.user, defaults={
+                        "enabled": True, "enabled_at": timezone.now(),
+                        "granted_by": invitation.invited_by,
+                        "personal_class_creation_allowed": False,
+                    },
+                )
+            invitation.status = InstitutionInvitation.Status.ACCEPTED
+        elif action == "decline":
+            invitation.status = InstitutionInvitation.Status.DECLINED
+        else:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        invitation.responded_at = timezone.now()
+        invitation.save(update_fields=["status", "responded_at"])
+        return Response({"status": invitation.status, "institution_id": str(invitation.institution_id)})
 
 
 class InstitutionOverviewView(APIView):
