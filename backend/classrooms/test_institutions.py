@@ -1,4 +1,5 @@
 """Institution onboarding, isolation and Class Memory oversight regression tests."""
+import uuid
 from datetime import timedelta
 
 from django.utils import timezone
@@ -6,7 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from authenticate.models import TeachingEntitlement, User
-from classrooms.models import Classroom, ClassMembership
+from classrooms.models import Classroom, ClassMembership, Resource
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 from teaching.models import ClassMemory, TeachingSession
 
@@ -228,6 +229,12 @@ class InstitutionWorkspaceTests(APITestCase):
         )
         self.assertEqual(reassign.status_code, status.HTTP_201_CREATED)
 
+        material = Resource.objects.create(
+            classroom=classroom, uploaded_by=teacher_user,
+            name="Chemistry Lecture.pdf", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        board_id = str(uuid.uuid4())
         ended = timezone.now()
         session = TeachingSession.objects.create(
             classroom=classroom, started_by=teacher_user,
@@ -239,9 +246,11 @@ class InstitutionWorkspaceTests(APITestCase):
             title="Chemical reactions",
             snapshot={"trace": [
                 {"kind": "resource", "resource": {
-                    "id": "doc1", "name": "Chemistry Lecture.pdf", "kind": "pdf", "position": 3,
+                    "id": str(material.id), "name": "Chemistry Lecture.pdf", "kind": "pdf", "position": 3,
                 }},
-                {"kind": "whiteboard", "whiteboard": {"name": "Reaction diagram"}},
+                {"kind": "whiteboard", "whiteboard": {
+                    "id": board_id, "name": "Reaction diagram",
+                }},
             ]},
         )
         overview = self.client.get(f"/api/institutions/{org_id}/")
