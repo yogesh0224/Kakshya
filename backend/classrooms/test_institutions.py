@@ -419,6 +419,21 @@ class InstitutionWorkspaceTests(APITestCase):
         ).status_code, status.HTTP_200_OK)
         self.assertEqual(Classroom.objects.get(id=personal_id).organization_id, None)
 
+    def test_institution_classes_are_not_discoverable_by_public_join_code(self):
+        institution_id = self.create_org()
+        response = self.client.post(
+            f"/api/institutions/{institution_id}/classes/",
+            {"name": "Institution only", "subject": "Math"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        managed_class = Classroom.objects.get(id=response.data["id"])
+        self.client.logout()
+        found = self.client.get(
+            "/api/classes/lookup/", {"code": managed_class.class_code},
+        )
+        self.assertEqual(found.status_code, status.HTTP_404_NOT_FOUND)
+
     def test_inactive_institution_revokes_class_access(self):
         org_id = self.create_org()
         record, teacher = self.create_managed(org_id, "teacher", "temporary-lecturer")
