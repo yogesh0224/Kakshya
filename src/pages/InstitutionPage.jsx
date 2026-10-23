@@ -188,7 +188,7 @@ export default function InstitutionPage() {
   const classes = overview?.classes || []
   const lessons = overview?.lessons || []
   const activeSessions = overview?.active_sessions || []
-  const assignable = members.filter((person) => ['teacher', 'student', 'owner'].includes(person.role))
+  const assignable = members.filter((person) => ['teacher', 'student', 'owner', 'coordinator', 'manager'].includes(person.role))
 
   return (
     <WorkspaceShell label="Institutions">
