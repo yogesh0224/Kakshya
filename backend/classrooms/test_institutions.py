@@ -175,6 +175,11 @@ class InstitutionWorkspaceTests(APITestCase):
         self.assertEqual(ClassMembership.objects.get(
             classroom=classroom, user=teacher_user,
         ).status, ClassMembership.Status.PAUSED)
+        saved_after_departure = self.client.get(
+            f"/api/institutions/{org_id}/memories/{memory.id}/"
+        )
+        self.assertEqual(saved_after_departure.status_code, status.HTTP_200_OK)
+        self.assertEqual(saved_after_departure.data["teacher"]["id"], str(teacher_user.id))
         self.client.force_login(teacher_user)
         self.assertEqual(self.client.get(
             f"/api/classes/{class_id}/",
