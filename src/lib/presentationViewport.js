@@ -50,3 +50,13 @@ export function panPresentationViewport(initial, deltaX, deltaY, width, height) 
     panY: current.panY + ((Number(deltaY) || 0) / safeHeight) * 1000,
   })
 }
+
+// Interrupted drags must never persist a partial viewport move. Keep the
+// decision separate from React so cancellation and ordinary release can be
+// regression-tested using the same normalized pan coordinates.
+export function shouldCommitPanViewport(initial, next, cancelled = false) {
+  if (cancelled) return false
+  const before = normalizePresentationViewport(initial)
+  const after = normalizePresentationViewport(next)
+  return before.panX !== after.panX || before.panY !== after.panY
+}
