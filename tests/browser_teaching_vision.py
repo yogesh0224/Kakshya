@@ -135,6 +135,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.reload()
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
         teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}")
+        # The actual teaching moment is now the first content on the page.
+        expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=20000)
+        teacher.get_by_text("Reuse lesson materials").click()
         expect(teacher.get_by_text("Teach again with these materials")).to_be_visible(timeout=20000)
         jump = teacher.get_by_role("button", name="View final taught moment")
         expect(jump).to_be_visible()
@@ -232,6 +235,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                 "title": "Ordered Biology teaching",
             })
         teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
+        teacher.get_by_text("Reuse lesson materials").click()
         teacher.get_by_text("Teach again with these materials").click()
         teacher.wait_for_url(re.compile(f"/classes/{class_id}/start"), timeout=20000)
         # Reordering is optional and now starts collapsed to keep lesson
