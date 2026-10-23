@@ -13,6 +13,7 @@ Goal: reduce visible cognitive load and dead-end navigation; **do not redesign t
 | Home workspace (`WorkspaceHome`) | Large greeting competes with immediately actionable next-class card | **In PR #220:** trim internal hero height without changing cards or public homepage | Low |
 | My Library + Class Resources | Two separate resource surfaces; sharing visibility, attachments, and uploading are related but not always explained together | Audit first-time teacher import/share journey; improve labels and cross-links before reorganizing controls | Medium; do not change permission defaults silently |
 | Class overview (`ClassOverviewPage`) | Teaching actions, past lessons, announcements, shared resources and access panel on one page | Prioritize next action; reduce duplicated cross-links in a small, reversible change | Medium |
+| Teacher saved Class Memory (`ClassMemoryPage`) | Owner pilot screenshot of a one-moment PDF lesson showed a large header, reuse links and bookmark editor above the saved page itself | **In PR #220:** show the real saved content directly after a compact header; put reuse and bookmark controls below in named disclosures; avoid redundant single-moment jump | Low |
 | Join class (`JoinClassPage`) | Multi-stage code lookup, confirmation, request/wait and denied membership states | Walk through first-time student and recovery paths on mobile; keep approval status explicit | Medium |
 | Shared student materials (`SharedMaterialsPage`) | Search, resource-type filters and class tabs before material grouping | Validate 1, 5, and 20+ class cases; simplify only if actual navigation breaks down | Medium |
 | Institution management (`InstitutionPage`) | Recently moved to Overview/People/Classes and contextual dialogs | Run real owner/coordinator onboarding on phone; avoid more rearrangements until feedback | Low, pending feedback |
@@ -32,6 +33,7 @@ Goal: reduce visible cognitive load and dead-end navigation; **do not redesign t
 - Teaching preparation initially presents material choice and start action; moving the teaching order remains possible after a single explicit click.
 - Class roster is immediately scannable; Invite/Add is always visible as a named disclosure; pending requests are shown when present.
 - Internal Home greeting is shorter; all existing next actions still navigate correctly.
+- Teacher saved Class Memory shows the actual PDF/whiteboard before reuse/bookmark actions; existing author-only bookmarks and cross-class reuse remain accessible and browser tests open them explicitly.
 - No backend schema, data, Class Memory, institution membership, student browsing, or public homepage changes.
 
 ## Follow-up sequence
