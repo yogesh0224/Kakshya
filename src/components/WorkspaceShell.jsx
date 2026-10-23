@@ -65,7 +65,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
-    ...((session?.authSource === 'django' && (teachingEnabled || session?.isStaff || managesInstitution))
+    ...((session?.authSource === 'django' && (session?.isStaff || managesInstitution))
       ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
       : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
@@ -420,6 +420,14 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                   <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
                 </Link>
+                {teachingEnabled && session?.authSource === 'django' ? (
+                  <Link to="/institutions"
+                    onClick={() => setAccountOpen(false)}
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle">
+                    <Building2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                    Manage an institution
+                  </Link>
+                ) : null}
                 <Link
                   to="/support"
                   onClick={() => setAccountOpen(false)}
