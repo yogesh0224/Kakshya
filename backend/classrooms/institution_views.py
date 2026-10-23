@@ -88,7 +88,10 @@ def read_memory(memory, *, details=False):
     This is an institutional read-only projection of existing, completed Class
     Memory. Student projections and teacher-private source files remain separate.
     """
-    snapshot = memory.snapshot or {}
+    # The summary follows the same current visibility rules as the actual
+    # visual reader: teacher-private and present-only file names are not
+    # disclosed to principals through a lightweight list response either.
+    snapshot = student_memory_snapshot(memory)
     trace = snapshot.get("trace") or []
     materials, seen, timeline = [], set(), []
     for moment in trace:
