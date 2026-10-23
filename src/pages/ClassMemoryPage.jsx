@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarDays,
   ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Clock3,
   FileText,
@@ -391,11 +392,11 @@ function ClassMemoryPage({ audience = 'student' }) {
           </Link>
         </div>
 
-        <header className="mt-5 rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-7">
+        <header className="mt-3 rounded-[16px] border border-line bg-white px-4 py-4 shadow-panel sm:px-5 sm:py-4">
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-brand">
             {teacherView ? 'Saved teaching session' : 'Class Memory'}
           </p>
-          <h1 className="mt-2 max-w-[860px] break-words text-[24px] font-semibold leading-[1.24] tracking-[-0.035em] text-ink sm:text-[30px]">
+          <h1 className="mt-1 max-w-[860px] break-words text-[22px] font-semibold leading-[1.24] tracking-[-0.035em] text-ink sm:text-[26px]">
             {lessonTitle}
           </h1>
           {originalLessonTitle !== lessonTitle ? (
@@ -424,13 +425,9 @@ function ClassMemoryPage({ audience = 'student' }) {
             ) : null}
           </div>
 
-          <p className="mt-1.5 max-w-[720px] ui-meta leading-5 text-muted">
-            {teacherView
-              ? 'Review the material pages, annotations, and whiteboard moments you saved during this lesson. You can return here at any time.'
-              : 'Materials, teacher marks, and board work preserved in the order they were taught.'}
-          </p>
-          {teacherView && lastTeachingPositionLabel(trace) ? (
-            <div className="mt-4 flex flex-wrap items-center gap-3 rounded-[10px] bg-subtle px-3 py-2.5">
+
+          {teacherView && trace.length > 1 && lastTeachingPositionLabel(trace) ? (
+            <div className="mt-2 flex flex-wrap items-center gap-3 rounded-[9px] bg-subtle px-3 py-2">
               <p className="min-w-0 flex-1 break-words text-[12px] font-medium text-ink">
                 Last taught: {lastTeachingPositionLabel(trace)}
               </p>
@@ -446,72 +443,9 @@ function ClassMemoryPage({ audience = 'student' }) {
               </button>
             </div>
           ) : null}
-          {reuseRequest ? (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Link
-                to={'/classes/' + classId + '/start'}
-                state={{ lessonReuse: reuseRequest }}
-                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
-              >
-                <Repeat2 size={15} aria-hidden="true" />
-                Teach again with these materials
-              </Link>
-              <span className="text-[12px] text-muted">
-                Starts a new lesson. Previous writing and Class Memory stay separate.
-              </span>
-              {memory.serverBacked ? (
-                <ReuseLessonAcrossClasses sourceClassId={classId} memoryId={memory.id} />
-              ) : null}
-            </div>
-          ) : null}
+
         </header>
 
-        {teacherView && memory?.serverBacked && trace.length ? (
-          <section aria-label="Teacher moment bookmarks"
-            className="mt-4 rounded-[12px] border border-line bg-white px-4 py-4 shadow-xs sm:px-5">
-            <h2 className="text-[15px] font-semibold text-ink">Teaching bookmarks</h2>
-            <p className="mt-1 text-[12px] text-muted">
-              Mark an explanation for your next review. These notes are private to teachers
-              and never change the saved teaching record.
-            </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <label htmlFor="teaching-bookmark-label" className="sr-only">Bookmark topic</label>
-              <input id="teaching-bookmark-label" type="text" maxLength={120}
-                value={topicLabel} onChange={(event) => setTopicLabel(event.target.value)}
-                placeholder={'Topic for moment ' + (activeMoment + 1)}
-                className="focus-ring min-h-10 min-w-0 flex-1 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink"
-              />
-              <button type="button" onClick={saveTopicMarker}
-                disabled={bookmarkBusy || !topicLabel.trim()}
-                className="focus-ring min-h-10 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white disabled:opacity-40">
-                Save bookmark for moment {activeMoment + 1}
-              </button>
-            </div>
-            {bookmarkError ? <p role="alert" className="mt-2 text-[12px] text-danger">{bookmarkError}</p> : null}
-            {bookmarkLoading ? <p role="status" className="mt-2 text-[12px] text-muted">Loading bookmarks…</p> : null}
-            {topicBookmarks.length ? (
-              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Saved teaching bookmarks">
-                {topicBookmarks.map((bookmark) => (
-                  <li key={bookmark.id} className="flex items-center gap-1 rounded-[8px] border border-line bg-subtle p-1">
-                    <button type="button" onClick={() => {
-                      setActiveMoment(bookmark.moment_index)
-                      setViewMode('showcase')
-                    }}
-                      className="focus-ring min-h-9 rounded-[6px] px-2 text-left text-[12px] font-medium text-brand">
-                      {bookmark.label} · moment {bookmark.moment_index + 1}
-                    </button>
-                    <button type="button" disabled={bookmarkBusy}
-                      onClick={() => deleteTopicMarker(bookmark)}
-                      aria-label={'Remove bookmark ' + bookmark.label}
-                      className="focus-ring min-h-9 rounded-[6px] px-2 text-[12px] text-muted hover:text-danger">
-                      Remove
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
-        ) : null}
 
         {trace.length ? (
           <>
@@ -636,7 +570,7 @@ function ClassMemoryPage({ audience = 'student' }) {
                   !isServerResourceId(entry.resourceId)
 
                 return (
-                  <section className="mt-5 rounded-[16px] border border-line bg-white p-4 shadow-sm sm:p-6">
+                  <section aria-label="Saved teaching content" className="mt-3 rounded-[16px] border border-line bg-white p-4 shadow-sm sm:p-6">
                     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-line pb-4">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -900,6 +834,91 @@ function ClassMemoryPage({ audience = 'student' }) {
             </p>
           </section>
         )}
+
+        {teacherView && (reuseRequest || (memory?.serverBacked && trace.length > 0)) ? (
+          <div className="mt-4 grid items-start gap-3 md:grid-cols-2" role="group" aria-label="Optional lesson actions">
+          {reuseRequest ? (
+            <details className="group rounded-[12px] border border-line bg-white px-4 py-3 shadow-xs">
+              <summary className="focus-ring flex min-h-8 cursor-pointer list-none items-center justify-between gap-3 text-[13px] font-semibold text-brand [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2"><Repeat2 size={15} aria-hidden="true" /> Reuse lesson materials</span>
+                <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-3">
+
+              <Link
+                to={'/classes/' + classId + '/start'}
+                state={{ lessonReuse: reuseRequest }}
+                className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
+              >
+                <Repeat2 size={15} aria-hidden="true" />
+                Teach again with these materials
+              </Link>
+              <span className="text-[12px] text-muted">
+                Starts a new lesson. Previous writing and Class Memory stay separate.
+              </span>
+              {memory.serverBacked ? (
+                <ReuseLessonAcrossClasses sourceClassId={classId} memoryId={memory.id} />
+              ) : null}
+            
+              </div>
+            </details>
+          ) : null}
+        {teacherView && memory?.serverBacked && trace.length ? (
+          <section aria-label="Teacher moment bookmarks"
+            className="rounded-[12px] border border-line bg-white px-4 py-3 shadow-xs">
+            <details className="group">
+              <summary className="focus-ring flex min-h-8 cursor-pointer list-none items-center justify-between gap-3 text-[13px] font-semibold text-brand [&::-webkit-details-marker]:hidden">
+                <span className="flex items-center gap-2"><PencilLine size={15} aria-hidden="true" /> Teaching bookmarks{topicBookmarks.length ? ' (' + topicBookmarks.length + ')' : ''}</span>
+                <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 border-t border-line pt-3">
+            <p className="mt-1 text-[12px] text-muted">
+              Mark an explanation for your next review. These notes are private to teachers
+              and never change the saved teaching record.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <label htmlFor="teaching-bookmark-label" className="sr-only">Bookmark topic</label>
+              <input id="teaching-bookmark-label" type="text" maxLength={120}
+                value={topicLabel} onChange={(event) => setTopicLabel(event.target.value)}
+                placeholder={'Topic for moment ' + (activeMoment + 1)}
+                className="focus-ring min-h-10 min-w-0 flex-1 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink"
+              />
+              <button type="button" onClick={saveTopicMarker}
+                disabled={bookmarkBusy || !topicLabel.trim()}
+                className="focus-ring min-h-10 rounded-[8px] bg-brand px-3 text-[12px] font-semibold text-white disabled:opacity-40">
+                Save bookmark for moment {activeMoment + 1}
+              </button>
+            </div>
+            {bookmarkError ? <p role="alert" className="mt-2 text-[12px] text-danger">{bookmarkError}</p> : null}
+            {bookmarkLoading ? <p role="status" className="mt-2 text-[12px] text-muted">Loading bookmarks…</p> : null}
+            {topicBookmarks.length ? (
+              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Saved teaching bookmarks">
+                {topicBookmarks.map((bookmark) => (
+                  <li key={bookmark.id} className="flex items-center gap-1 rounded-[8px] border border-line bg-subtle p-1">
+                    <button type="button" onClick={() => {
+                      setActiveMoment(bookmark.moment_index)
+                      setViewMode('showcase')
+                    }}
+                      className="focus-ring min-h-9 rounded-[6px] px-2 text-left text-[12px] font-medium text-brand">
+                      {bookmark.label} · moment {bookmark.moment_index + 1}
+                    </button>
+                    <button type="button" disabled={bookmarkBusy}
+                      onClick={() => deleteTopicMarker(bookmark)}
+                      aria-label={'Remove bookmark ' + bookmark.label}
+                      className="focus-ring min-h-9 rounded-[6px] px-2 text-[12px] text-muted hover:text-danger">
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+              </div>
+            </details>
+          </section>
+        ) : null}
+
+          </div>
+        ) : null}
 
         {(adjacent.newer || adjacent.older) ? (
           <nav
