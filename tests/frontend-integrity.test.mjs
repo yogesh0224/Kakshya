@@ -1079,6 +1079,31 @@ test('presentation workspace ctrl-wheel zoom has a safe clamp implementation', (
   assert.match(workspace, /clamp\(normalized.zoom \+ direction, 0\.75, 2\.5\)/)
 })
 
+test('live teaching keeps essential tools visible and moves only ink styling to optional controls', () => {
+  const page = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /function PresenterToolbar\(/)
+  for (const tool of ["'Pointer'", "'Pen'", "'Highlighter'", "'Eraser'"]) {
+    assert.ok(page.includes(tool), 'Essential teaching tool must stay available: ' + tool)
+  }
+  assert.match(page, /aria-label="Undo annotation"/)
+  assert.match(page, /aria-label="Redo annotation"/)
+  assert.match(page, /aria-label="Previous page"/)
+  assert.match(page, /aria-label="Next page"/)
+  assert.match(page, /aria-label="Previous whiteboard sheet"/)
+  assert.match(page, /aria-label="Next whiteboard sheet"/)
+  assert.match(page, /aria-label="Reset zoom and fit presentation"/)
+  assert.match(page, /aria-label="Fit document width"/)
+  assert.match(page, /aria-label=\{\(activeTool === 'highlight' \? 'Highlighter' : 'Pen'\) \+ ' color and size'\}/)
+  assert.match(page, /aria-expanded=\{styleOpen\}/)
+  assert.match(page, /drawingTool && annotationEnabled && styleOpen/)
+  assert.match(page, /id="live-ink-style-controls"/)
+  assert.match(page, /onClick=\{\(\) => chooseColor\(option.value\)\}/)
+  assert.match(page, /onClick=\{\(\) => chooseSize\(option.width\)\}/)
+  assert.match(page, /styleButtonRef\.current\?\.focus\(\)/)
+  assert.match(page, /<TeachingSaveIndicator/)
+  assert.match(page, /<EndTeachingSessionDialog/)
+})
+
 test('classroom keyboard shortcuts navigate and activate the expected tools', () => {
   const action = (key, options = {}, state = {}) =>
     classroomKeyboard.resolveTeachingShortcut({ key, ...options }, state)
@@ -3811,27 +3836,4 @@ test('institution workspace separates overview, people, and classes without expo
   assert.match(page, /aria-label="Pending institution invitations"/)
 })
 
-test('live teaching keeps essential tools visible and moves only ink styling to optional controls', () => {
-  const page = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
-  assert.match(page, /function PresenterToolbar\(/)
-  for (const tool of ["'Pointer'", "'Pen'", "'Highlighter'", "'Eraser'"]) {
-    assert.ok(page.includes(tool), 'Essential teaching tool must stay available: ' + tool)
-  }
-  assert.match(page, /aria-label="Undo annotation"/)
-  assert.match(page, /aria-label="Redo annotation"/)
-  assert.match(page, /aria-label="Previous page"/)
-  assert.match(page, /aria-label="Next page"/)
-  assert.match(page, /aria-label="Previous whiteboard sheet"/)
-  assert.match(page, /aria-label="Next whiteboard sheet"/)
-  assert.match(page, /aria-label="Reset zoom and fit presentation"/)
-  assert.match(page, /aria-label="Fit document width"/)
-  assert.match(page, /aria-label=\{\(activeTool === 'highlight' \? 'Highlighter' : 'Pen'\) \+ ' color and size'\}/)
-  assert.match(page, /aria-expanded=\{styleOpen\}/)
-  assert.match(page, /drawingTool && annotationEnabled && styleOpen/)
-  assert.match(page, /id="live-ink-style-controls"/)
-  assert.match(page, /onClick=\{\(\) => chooseColor\(option.value\)\}/)
-  assert.match(page, /onClick=\{\(\) => chooseSize\(option.width\)\}/)
-  assert.match(page, /styleButtonRef\.current\?\.focus\(\)/)
-  assert.match(page, /<TeachingSaveIndicator/)
-  assert.match(page, /<EndTeachingSessionDialog/)
-})
+
