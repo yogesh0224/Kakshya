@@ -91,6 +91,25 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         teacher.goto(BASE+f"/classes/{cid}/memory/{mid}")
         region=teacher.get_by_role("region",name="Teacher moment bookmarks")
         expect(region).to_be_visible(timeout=20000)
+        # Timeline needs teacher actions before a potentially lengthy list,
+        # while Showcase keeps the saved content ahead of optional controls.
+        teacher.get_by_role("button",name="Timeline").click()
+        expect(teacher.locator('[data-memory-index="0"]')).to_be_visible()
+        self.assertTrue(teacher.evaluate("""() => {
+            const actions=document.querySelector('[aria-label="Optional lesson actions"]');
+            const moment=document.querySelector('[data-memory-index="0"]');
+            return Boolean(actions && moment &&
+                (actions.compareDocumentPosition(moment) & Node.DOCUMENT_POSITION_FOLLOWING));
+        }"""))
+        teacher.get_by_role("button",name="Showcase").click()
+        expect(teacher.get_by_role("region",name="Saved teaching content")).to_be_visible()
+        self.assertTrue(teacher.evaluate("""() => {
+            const actions=document.querySelector('[aria-label="Optional lesson actions"]');
+            const content=document.querySelector('[aria-label="Saved teaching content"]');
+            return Boolean(actions && content &&
+                (content.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING));
+        }"""))
+        region.locator("summary").click()
         chips=teacher.get_by_role("group",name="Teaching moments in chronological order")
         chips.locator('button[data-moment-index="1"]').click()
         region.get_by_role("textbox",name="Bookmark topic").fill("Fractions need a second look")
@@ -100,6 +119,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         self.assertEqual(self.api(learner,"GET",
             f"/api/memories/{mid}/bookmarks/")["status"],403)
         teacher.reload()
+        region.locator("summary").click()
         expect(saved).to_be_visible(timeout=20000)
         chips.locator('button[data-moment-index="0"]').click()
         saved.click()
@@ -145,6 +165,7 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         teacher.goto(BASE+f"/classes/{cid}/memory/{first}")
         region=teacher.get_by_role("region",name="Teacher moment bookmarks")
         expect(region).to_be_visible(timeout=20000)
+        region.locator("summary").click()
 
         # Intercept only the first lesson's POST in the real page, delaying its
         # network response while preserving the underlying authenticated fetch.

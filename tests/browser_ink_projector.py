@@ -159,6 +159,19 @@ class LiveInkProjectorRegression(unittest.TestCase):
         # accessible without leaving the live class or changing pen mode.
         panel.get_by_role("group", name="Color choices").get_by_role("button").first.click()
         panel.get_by_role("group", name="Stroke sizes").get_by_role("button").first.click()
+        # Keyboard tool changes are outside the toolbar click path.
+        # The expanded style panel must still close on shortcut selection.
+        teacher.keyboard.press("4")
+        expect(teacher.get_by_role("button", name="Highlighter", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(style).to_have_count(1)
+        expect(style).to_have_attribute("aria-expanded", "false")
+        expect(panel).to_have_count(0)
+        teacher.keyboard.press("3")
+        expect(pen).to_have_attribute("aria-pressed", "true")
+        style=teacher.get_by_role("button", name="Pen color and size")
+        style.click()
+        expect(style).to_have_attribute("aria-expanded", "true")
+        panel=teacher.get_by_role("group", name="Pen color and stroke size")
         panel.get_by_role("button", name="Done").click()
         expect(style).to_be_focused()
         expect(panel).to_have_count(0)
