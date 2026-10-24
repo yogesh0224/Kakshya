@@ -163,8 +163,8 @@ class LiveInkProjectorRegression(unittest.TestCase):
         # The expanded style panel must still close on shortcut selection.
         teacher.keyboard.press("4")
         expect(teacher.get_by_role("button", name="Highlighter", exact=True)).to_have_attribute("aria-pressed", "true")
-        expect(style).to_have_count(1)
-        expect(style).to_have_attribute("aria-expanded", "false")
+        highlighter_style=teacher.get_by_role("button", name="Highlighter color and size")
+        expect(highlighter_style).to_have_attribute("aria-expanded", "false")
         expect(panel).to_have_count(0)
         teacher.keyboard.press("3")
         expect(pen).to_have_attribute("aria-pressed", "true")
