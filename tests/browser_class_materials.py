@@ -116,7 +116,22 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         dialog.get_by_role("button",name="Close class material preview").click()
         expect(dialog).to_have_count(0)
 
-        row.get_by_role("button",name="Rename").click()
+        manage=row.get_by_role("button",name="Manage Geometry classroom sketch")
+        expect(manage).to_have_attribute("aria-expanded","false")
+        expect(row.get_by_role("button",name="Rename")).to_have_count(0)
+        manage.click()
+        expect(manage).to_have_attribute("aria-expanded","true")
+        options=row.get_by_role("group",name="Management options for Geometry classroom sketch")
+        expect(options).to_be_visible()
+        visibility=options.get_by_role("combobox",name="Student visibility for Geometry classroom sketch")
+        expect(visibility).to_have_value("teacher-private")
+        # Cancelling the confirmation must not widen a learner's access.
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        visibility.select_option("class-visible")
+        expect(visibility).to_have_value("teacher-private")
+        self.assertEqual(require("GET",f"/api/resources/{rid}/",200)["visibility"],"teacher-private")
+
+        options.get_by_role("button",name="Rename").click()
         rename=page.get_by_role("dialog",name="Rename class material")
         expect(rename).to_be_visible()
         rename.get_by_role("textbox",name="Material name").fill("Revised geometry sketch")
@@ -131,6 +146,43 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
             page.evaluate("document.documentElement.scrollWidth - window.innerWidth"),2,
             "Mobile class materials controls should not create horizontal overflow",
         )
+
+        # Exercise the actual My Library picker: class selection is required,
+        # access defaults private, and confirmation controls the API write.
+        destination=require("POST","/api/classes/",201,{
+            "name":"Library attachment destination", "subject":"Physics",
+        })
+        dest_id=destination["id"]
+        page.goto(BASE + "/classes")
+        expect(page.get_by_text("Library attachment destination").first).to_be_visible(timeout=20000)
+        page.goto(BASE + "/library")
+        add=page.get_by_role("button",name="Add geometry-preview.png to class")
+        expect(add).to_be_visible(timeout=20000)
+        add.click()
+        destination_select=page.get_by_role("combobox",name="Class",exact=True)
+        expect(destination_select).to_have_value("")
+        submit=page.get_by_role("button",name="Add to selected class")
+        expect(submit).to_be_disabled()
+        access=page.get_by_role("combobox",name="Student access in this class")
+        expect(access).to_have_value("teacher-private")
+        destination_select.select_option(str(dest_id))
+        expect(submit).to_be_enabled()
+
+        page.once("dialog",lambda dialog: dialog.dismiss())
+        submit.click()
+        self.assertEqual(require("GET",f"/api/classes/{dest_id}/resources/",200),[])
+
+        page.once("dialog",lambda dialog: dialog.accept())
+        submit.click()
+        expect(page.get_by_text("geometry-preview.png attached to Library attachment destination",exact=False)).to_be_visible(timeout=20000)
+        attached=require("GET",f"/api/classes/{dest_id}/resources/",200)
+        self.assertEqual(len(attached),1)
+        self.assertEqual(attached[0]["name"],"geometry-preview.png")
+        self.assertEqual(attached[0]["visibility"],"teacher-private")
+        # Attaching a copy cannot rename or re-share the original class entry.
+        original=require("GET",f"/api/resources/{rid}/",200)
+        self.assertEqual(original["name"],"Revised geometry sketch")
+        self.assertEqual(original["visibility"],"teacher-private")
 
 
 if __name__ == "__main__":
