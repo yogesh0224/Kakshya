@@ -180,7 +180,13 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
             <span className="ui-field-label">Student access</span>
             <select aria-label={'Student visibility for ' + item.name}
               value={item.visibility || 'teacher-private'} disabled={busy}
-              onChange={(event) => onVisibility(item, event.target.value)}
+              onChange={(event) => {
+                const requested = event.currentTarget.value
+                // Keep the shown access level tied to verified server state.
+                // A cancelled confirmation or failed write must not look saved.
+                event.currentTarget.value = item.visibility || 'teacher-private'
+                onVisibility(item, requested)
+              }}
               className="ui-control ui-control-md focus-ring mt-1 w-full border-line bg-white text-ink">
               {resourceVisibilityOptions.map((option) =>
                 <option key={option.value} value={option.value}>{option.label}</option>)}
