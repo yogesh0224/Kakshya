@@ -79,7 +79,7 @@ function InvitePanel({ item, onAddStudent }) {
   }
 
   return (
-    <section className="app-panel-interactive rounded-panel border border-line bg-surface p-4 shadow-panel">
+    <section className="p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2.5">
@@ -492,9 +492,18 @@ function ClassStudentsPage() {
             This institution manages enrollment centrally. Contact your coordinator to add or remove students.
           </p>
         ) : (
-          <div className="mt-4">
-            <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
-          </div>
+          <details className="group mt-4 overflow-hidden rounded-panel border border-line bg-white shadow-panel">
+            <summary className="focus-ring flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2.5 text-[13px] font-semibold text-brand">
+                <Plus size={17} aria-hidden="true" /> Invite or add students
+              </span>
+              <span className="text-[11px] font-medium text-muted group-open:hidden">Class code, link or direct enrollment</span>
+              <span className="hidden text-[11px] font-medium text-muted group-open:inline">Hide options</span>
+            </summary>
+            <div className="border-t border-line">
+              <InvitePanel item={item} onAddStudent={() => setAddStudentOpen(true)} />
+            </div>
+          </details>
         )}
 
         {serverError ? (
@@ -510,7 +519,7 @@ function ClassStudentsPage() {
         ) : null}
         {serverNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{serverNotice}</p> : null}
 
-        <div className={'mt-3.5 grid gap-3.5 ' + (!institutionManaged && (item.serverBacked || requests.length) ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
+        <div className={'mt-3.5 grid gap-3.5 ' + (!institutionManaged && requests.length > 0 ? 'xl:grid-cols-[minmax(0,1fr)_300px] xl:items-start' : '')}>
           <section className="overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
             <div className="flex flex-col gap-3 border-b border-line px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -546,15 +555,31 @@ function ClassStudentsPage() {
                 ))}
               </div>
             ) : (
-              <div className="px-5 py-10 text-center">
+              <div className="px-5 py-10 text-center" role={rosterLoading ? 'status' : undefined}>
                 <UsersRound size={24} strokeWidth={1.7} className="mx-auto text-muted" />
-                <p className="mt-2 text-[12.5px] font-semibold text-ink">No students found</p>
-                <p className="mt-1 text-[12px] text-muted">Try another search.</p>
+                <p className="mt-2 text-[12.5px] font-semibold text-ink">
+                  {rosterLoading ? 'Loading class roster…' : query.trim() ? 'No matching students' : 'No students enrolled yet'}
+                </p>
+                <p className="mt-1 text-[12px] text-muted">
+                  {rosterLoading
+                    ? 'Checking current enrollment.'
+                    : query.trim()
+                      ? 'Try another name or username.'
+                      : institutionManaged
+                        ? 'Your institution coordinator manages class enrollment.'
+                        : 'Invite learners using a class code or add them directly.'}
+                </p>
+                {!rosterLoading && !query.trim() && !institutionManaged ? (
+                  <button type="button" onClick={() => setAddStudentOpen(true)}
+                    className="ui-control ui-control-sm ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong">
+                    <Plus size={15} aria-hidden="true" /> Add your first student
+                  </button>
+                ) : null}
               </div>
             )}
           </section>
 
-          {!institutionManaged && (item.serverBacked || requests.length) ? (
+          {!institutionManaged && requests.length > 0 ? (
             <div className="xl:sticky xl:top-[84px]">
               <PendingRequests
                 requests={requests}

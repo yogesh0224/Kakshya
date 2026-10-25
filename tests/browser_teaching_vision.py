@@ -135,6 +135,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.reload()
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
         teacher.goto(BASE + f"/classes/{source_id}/memory/{memory_id}")
+        # The actual teaching moment is now the first content on the page.
+        expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=20000)
+        teacher.get_by_text("Reuse lesson materials").click()
         expect(teacher.get_by_text("Teach again with these materials")).to_be_visible(timeout=20000)
         jump = teacher.get_by_role("button", name="View final taught moment")
         expect(jump).to_be_visible()
@@ -188,6 +191,24 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(exit_button).to_be_focused()
         teacher.screenshot(path=str(ARTIFACTS / "vision-presentation-focus-1440.png"),
                            full_page=True, animations="disabled")
+
+        # Shortcut help is a modal: focus stays inside it and returns to
+        # the opening button on Escape, without ending presentation focus.
+        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts")
+        help_trigger.click()
+        dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
+        expect(dialog).to_be_visible()
+        close_help = dialog.get_by_role("button", name="Close keyboard shortcuts")
+        expect(close_help).to_be_focused()
+        teacher.keyboard.press("Tab")
+        expect(close_help).to_be_focused()
+        teacher.keyboard.press("Shift+Tab")
+        expect(close_help).to_be_focused()
+        teacher.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        expect(help_trigger).to_be_focused()
+        expect(exit_button).to_be_visible()
+
         teacher.keyboard.press("Escape")
         expect(enter).to_be_visible(timeout=12000)
         expect(enter).to_be_focused()
@@ -232,8 +253,14 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                 "title": "Ordered Biology teaching",
             })
         teacher.goto(BASE + f"/classes/{class_id}/memory/{memory['id']}")
+        teacher.get_by_text("Reuse lesson materials").click()
         teacher.get_by_text("Teach again with these materials").click()
         teacher.wait_for_url(re.compile(f"/classes/{class_id}/start"), timeout=20000)
+        expect(teacher.get_by_text(
+            "Teaching order: Second reference → First reference")).to_be_visible(timeout=20000)
+        # Reordering is optional and now starts collapsed to keep lesson
+        # preparation focused. Open it before validating the controls.
+        teacher.get_by_text("Teaching material order").click()
         order = teacher.get_by_role("list", name="Selected material teaching order")
         try:
             expect(order).to_be_visible(timeout=20000)
@@ -248,6 +275,8 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         rows.nth(1).get_by_role("button", name="Move First reference earlier").click()
         self.assertIn("First reference", rows.nth(0).inner_text())
         self.assertIn("Second reference", rows.nth(1).inner_text())
+        expect(teacher.get_by_text(
+            "Teaching order: First reference → Second reference")).to_be_visible()
         teacher.screenshot(path=str(ARTIFACTS / "vision-reordered-preflight-768.png"),
             full_page=True, animations="disabled")
         # Reordering a new lesson plan never writes into the saved trace.

@@ -13,6 +13,8 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { libraryData } from '../data/libraryData'
 import { getCreatedClasses } from '../lib/localClasses'
@@ -71,7 +73,7 @@ function TypeBadge({ item }) {
   )
 }
 
-function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '' }) {
+function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, sharingClassId = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
   const [classId, setClassId] = useState('')
   // Class IDs, not display names, identify Django destinations. Two
@@ -94,7 +96,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close sharing menu"
+          aria-label="Close add to class"
           className="ui-icon-button focus-ring rounded-control text-muted hover:bg-white"
         >
           <X size={16} strokeWidth={1.8} />
@@ -132,11 +134,15 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
       ) : (
         <div className="mt-3 rounded-control border border-dashed border-line bg-white px-3 py-3">
           <p className="ui-meta text-muted">
-            {teachingClasses.length
-              ? 'This resource is already attached to all of your teaching classes.'
-              : 'Create a teaching class before sharing resources.'}
+            {directoryStatus === 'loading'
+              ? 'Checking your teaching classes…'
+              : directoryStatus === 'error' && !teachingClasses.length
+                ? 'Could not refresh teaching classes. Retry the class directory above.'
+                : teachingClasses.length
+                  ? 'This resource is already attached to all of your teaching classes.'
+                  : 'Create a teaching class before adding resources.'}
           </p>
-          {!teachingClasses.length ? (
+          {!teachingClasses.length && directoryStatus !== 'loading' && directoryStatus !== 'error' ? (
             <Link to="/classes/new" className="focus-ring mt-2 inline-flex rounded-[6px] ui-label text-brand hover:underline">
               Create class
             </Link>
@@ -147,7 +153,7 @@ function ShareMenu({ item, teachingClasses, onShare, onClose, sharingClassId = '
   )
 }
 
-function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare, sharingClassId }) {
+function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onToggleShare, onShare, sharingClassId }) {
   return (
     <div className="border-b border-line px-4 py-4 last:border-b-0">
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_minmax(210px,.85fr)_auto] sm:items-center">
@@ -204,6 +210,7 @@ function ResourceRow({ item, shareOpen, teachingClasses, onToggleShare, onShare,
         <ShareMenu
           item={item}
           teachingClasses={teachingClasses}
+          directoryStatus={directoryStatus}
           onShare={onShare}
           onClose={onToggleShare}
           sharingClassId={sharingClassId}
@@ -289,6 +296,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
 }
 
 function LibraryPage() {
+  const directory = useClassroomDirectory()
   const fileInputRef = useRef(null)
   const linkButtonRef = useRef(null)
   const session = getAuthSession()
@@ -336,7 +344,7 @@ function LibraryPage() {
       getTeachingClassIds(session?.userId)
         .map(resolveTeachingClass)
         .filter((item) => item && !item.archived),
-    [session?.userId],
+    [session?.userId, directory.revision],
   )
 
   const filtered = useMemo(() => {
@@ -512,6 +520,7 @@ function LibraryPage() {
   return (
     <WorkspaceShell>
       <main className="app-page-enter ui-container-wide ui-page">
+        <ClassroomLoadNotice directory={directory} compact />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="ui-label text-muted">Teaching</p>
@@ -620,6 +629,7 @@ function LibraryPage() {
                   item={item}
                   shareOpen={shareId === item.id}
                   teachingClasses={teachingClasses}
+                  directoryStatus={directory.status}
                   onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
                   onShare={(classItem, visibility) => shareResourceToClass(item.id, classItem, visibility)}
                   sharingClassId={sharingKey.startsWith(item.id + ':') ? sharingKey.slice(item.id.length + 1) : ''}
