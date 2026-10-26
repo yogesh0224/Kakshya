@@ -43,6 +43,18 @@ export function PresentationWorkspace({
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
 
+  useEffect(() => {
+    if (panEnabled || !dragRef.current) return
+    // Keyboard tool changes remove the pan overlay before a pointercancel
+    // necessarily reaches it. Discard any unfinished local drag preview.
+    dragRef.current = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    setPanPreview(null)
+  }, [panEnabled])
+
   function updateViewport(patch) {
     onViewportChange?.(
       normalizePresentationViewport({
