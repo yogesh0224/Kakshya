@@ -285,5 +285,109 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(saved["snapshot"]["trace"][1]["resource"]["id"], first["id"])
 
 
+    def test_03_pan_cancellation_and_tool_change_discard_ghost_offsets(self):
+        teacher = self.page()
+        self.login(teacher, "ci-teacher@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Pan cancellation QA", "subject": "Physics",
+        })
+        class_id = classroom["id"]
+        route = f"/api/classes/{class_id}/"
+        self.require(teacher, "POST", route + "resources/", 201, {
+            "name": "Pan reliability reference", "kind": "link",
+            "source_url": "https://example.com/reference",
+            "visibility": "teacher-private",
+        })
+        # Server session plus real preflight: direct /live navigation must
+        # not bypass the normal in-person teaching access guard.
+        self.require(teacher, "POST", route + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        teacher.goto(BASE + f"/classes/{class_id}/start")
+        start = teacher.get_by_role("button", name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
+        start.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
+
+        move = teacher.get_by_role("button", name="Move canvas")
+        expect(move).to_be_visible(timeout=20000)
+        move.click()
+        expect(move).to_have_attribute("aria-pressed", "true")
+        workspace = teacher.locator(
+            '[aria-label="Pan reliability reference presentation workspace"]'
+        )
+        expect(workspace).to_be_visible(timeout=20000)
+        pan = workspace.locator('[aria-label="Pan presentation canvas"]')
+        expect(pan).to_be_visible(timeout=10000)
+        transform = workspace.locator("div.origin-center").first
+        original = transform.evaluate("(el) => el.style.transform")
+        self.assertTrue(original)
+
+        def wait_offset(previous, different):
+            teacher.wait_for_function("""({previous,different}) => {
+                const stage=document.querySelector(
+                    '[aria-label="Pan reliability reference presentation workspace"] .origin-center'
+                );
+                return stage && ((stage.style.transform !== previous) === different);
+            }""", arg={"previous": previous, "different": different}, timeout=6000)
+
+        def begin_drag():
+            rect = pan.bounding_box()
+            self.assertTrue(rect and rect["width"] > 100 and rect["height"] > 100)
+            x = rect["x"] + rect["width"] * 0.36
+            y = rect["y"] + rect["height"] * 0.45
+            teacher.mouse.move(x, y)
+            teacher.mouse.down()
+            teacher.mouse.move(x + 95, y + 55, steps=8)
+
+        # An interrupted OS/digitizer pointer does not create a persistent
+        # stage update even if its intermediate preview was visible.
+        teacher.evaluate("""() => {
+            window.__panTestPointerId = null;
+            const el=document.querySelector('[aria-label="Pan presentation canvas"]');
+            el.addEventListener('pointerdown',
+                e => { window.__panTestPointerId = e.pointerId; },
+                {once:true});
+        }""")
+        begin_drag()
+        wait_offset(original, True)
+        pointer_id = teacher.evaluate("window.__panTestPointerId")
+        self.assertIsNotNone(pointer_id, "The real pointerdown was not captured")
+        pan.evaluate("""(el, id) => {
+            el.dispatchEvent(new PointerEvent('pointercancel', {
+                bubbles:true, cancelable:true, pointerId:id,
+                pointerType:'mouse', isPrimary:true
+            }));
+        }""", pointer_id)
+        teacher.mouse.up()
+        wait_offset(original, False)
+
+        # Shortcut selection can unmount the pan overlay before pointercancel
+        # is delivered. The live preview must still be cleared.
+        begin_drag()
+        wait_offset(original, True)
+        teacher.keyboard.press("3")
+        expect(teacher.get_by_role("button", name="Pen", exact=True)).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        teacher.mouse.up()
+        wait_offset(original, False)
+
+        # The ordinary pointer-up path still commits intentional movement.
+        teacher.keyboard.press("2")
+        expect(move).to_have_attribute("aria-pressed", "true")
+        expect(pan).to_be_visible()
+        begin_drag()
+        wait_offset(original, True)
+        teacher.mouse.up()
+        wait_offset(original, True)
+        committed = transform.evaluate("(el) => el.style.transform")
+        self.assertNotEqual(committed, original)
+        teacher.keyboard.press("3")
+        teacher.keyboard.press("2")
+        expect(pan).to_be_visible()
+        wait_offset(committed, False)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
