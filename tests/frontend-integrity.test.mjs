@@ -1454,6 +1454,8 @@ test('pan drag previews locally and commits only once on pointer release', () =>
   assert.match(surface, /const finalViewport = cancelled \? drag\.initial : getDragViewport\(drag, event\)/)
   assert.match(surface, /shouldCommitPanViewport\(drag\.initial, finalViewport, cancelled\)/)
   assert.match(surface, /event\.isPrimary === false/)
+  assert.match(surface, /if \(panEnabled \|\| !dragRef\.current\) return/)
+  assert.match(surface, /setPanPreview\(null\)\n  \}, \[panEnabled\]\)/)
   assert.doesNotMatch(surface, /function pointerMove\(event\) \{[\s\S]*?updateViewport\(\{\s*panX:/)
 })
 
