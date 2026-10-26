@@ -4,6 +4,7 @@ import {
   normalizePresentationViewport,
   panPresentationViewport,
   presentationContentWidth,
+  shouldCommitPanViewport,
 } from '../lib/presentationViewport'
 
 export { normalizePresentationViewport, presentationContentWidth, fitPresentationViewportToWidth }
@@ -42,6 +43,18 @@ export function PresentationWorkspace({
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
 
+  useEffect(() => {
+    if (panEnabled || !dragRef.current) return
+    // Keyboard tool changes remove the pan overlay before a pointercancel
+    // necessarily reaches it. Discard any unfinished local drag preview.
+    dragRef.current = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    setPanPreview(null)
+  }, [panEnabled])
+
   function updateViewport(patch) {
     onViewportChange?.(
       normalizePresentationViewport({
@@ -63,7 +76,8 @@ export function PresentationWorkspace({
 
   function pointerDown(event) {
     if (!panEnabled || !onViewportChange || dragRef.current) return
-    if (event.pointerType === 'mouse' && event.button !== 0) return
+    // Ignore secondary fingers, pen-barrel clicks, and right mouse clicks.
+    if (event.isPrimary === false || (event.button != null && event.button !== 0)) return
     const rect = event.currentTarget.getBoundingClientRect()
     dragRef.current = {
       pointerId: event.pointerId,
@@ -92,7 +106,7 @@ export function PresentationWorkspace({
   function finishPan(event, cancelled = false) {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) return
-    const finalViewport = cancelled ? drag.latest : getDragViewport(drag, event)
+    const finalViewport = cancelled ? drag.initial : getDragViewport(drag, event)
     dragRef.current = null
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current)
@@ -101,10 +115,9 @@ export function PresentationWorkspace({
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
       event.currentTarget.releasePointerCapture?.(event.pointerId)
     }
-    // A click without any movement is not a new teaching stage: avoid a
-    // pointless state change and Django autosave.
-    if (finalViewport.panX !== drag.initial.panX ||
-        finalViewport.panY !== drag.initial.panY) {
+    // Only a completed drag can update teaching state. Cancellation (including
+    // lost pointer capture) drops the local preview and restores the view.
+    if (shouldCommitPanViewport(drag.initial, finalViewport, cancelled)) {
       onViewportChange?.(finalViewport)
     }
     setPanPreview(null)
@@ -184,6 +197,7 @@ export function PresentationWorkspace({
           onPointerMove={pointerMove}
           onPointerUp={finishPan}
           onPointerCancel={(event) => finishPan(event, true)}
+          onLostPointerCapture={(event) => finishPan(event, true)}
           aria-label="Pan presentation canvas"
           role="presentation"
         />

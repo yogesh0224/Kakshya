@@ -1456,6 +1456,17 @@ test('canvas fit-width respects document aspect ratio without touching stored le
   )
 })
 
+test('cancelled presentation drags do not save ghost pan changes', () => {
+  const initial = { zoom: 1.4, panX: 20, panY: -10 }
+  const moved = presentationWorkspace.panPresentationViewport(initial, 80, -30, 800, 400)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, moved), true)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, moved, true), false)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, initial), false)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, {
+    zoom: 2, panX: initial.panX, panY: initial.panY,
+  }), false)
+})
+
 test('pan drag previews locally and commits only once on pointer release', () => {
   const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(surface, /const \[panPreview, setPanPreview\] = useState\(null\)/)
@@ -1465,6 +1476,12 @@ test('pan drag previews locally and commits only once on pointer release', () =>
   assert.match(surface, /function finishPan\(event, cancelled = false\)/)
   assert.match(surface, /onViewportChange\?\.\(finalViewport\)/)
   assert.match(surface, /onPointerCancel=\{\(event\) => finishPan\(event, true\)\}/)
+  assert.match(surface, /onLostPointerCapture=\{\(event\) => finishPan\(event, true\)\}/)
+  assert.match(surface, /const finalViewport = cancelled \? drag\.initial : getDragViewport\(drag, event\)/)
+  assert.match(surface, /shouldCommitPanViewport\(drag\.initial, finalViewport, cancelled\)/)
+  assert.match(surface, /event\.isPrimary === false/)
+  assert.match(surface, /if \(panEnabled \|\| !dragRef\.current\) return/)
+  assert.match(surface, /setPanPreview\(null\)\n  \}, \[panEnabled\]\)/)
   assert.doesNotMatch(surface, /function pointerMove\(event\) \{[\s\S]*?updateViewport\(\{\s*panX:/)
 })
 
