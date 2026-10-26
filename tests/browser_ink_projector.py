@@ -147,6 +147,35 @@ class LiveInkProjectorRegression(unittest.TestCase):
         expect(pen).to_be_visible(timeout=15000)
         pen.click()
         expect(pen).to_have_attribute("aria-pressed","true")
+        style=teacher.get_by_role("button", name="Pen color and size")
+        expect(style).to_be_visible()
+        expect(style).to_have_attribute("aria-expanded","false")
+        expect(teacher.get_by_role("group", name="Pen color and stroke size")).to_have_count(0)
+        style.click()
+        expect(style).to_have_attribute("aria-expanded","true")
+        panel=teacher.get_by_role("group", name="Pen color and stroke size")
+        expect(panel).to_be_visible()
+        # The options were moved, not deleted: color and width remain
+        # accessible without leaving the live class or changing pen mode.
+        panel.get_by_role("group", name="Color choices").get_by_role("button").first.click()
+        panel.get_by_role("group", name="Stroke sizes").get_by_role("button").first.click()
+        # Keyboard tool changes are outside the toolbar click path.
+        # The expanded style panel must still close on shortcut selection.
+        teacher.keyboard.press("4")
+        expect(teacher.get_by_role("button", name="Highlighter", exact=True)).to_have_attribute("aria-pressed", "true")
+        highlighter_style=teacher.get_by_role("button", name="Highlighter color and size")
+        expect(highlighter_style).to_have_attribute("aria-expanded", "false")
+        expect(panel).to_have_count(0)
+        teacher.keyboard.press("3")
+        expect(pen).to_have_attribute("aria-pressed", "true")
+        style=teacher.get_by_role("button", name="Pen color and size")
+        style.click()
+        expect(style).to_have_attribute("aria-expanded", "true")
+        panel=teacher.get_by_role("group", name="Pen color and stroke size")
+        panel.get_by_role("button", name="Done").click()
+        expect(style).to_be_focused()
+        expect(panel).to_have_count(0)
+        expect(pen).to_have_attribute("aria-pressed","true")
         expect(surface).to_be_visible(timeout=20000)
         # A live stage can remount its SVG immediately after the tool change.
         # If the initial pointer falls on the old element, retry deliberately
