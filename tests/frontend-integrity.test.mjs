@@ -1482,7 +1482,7 @@ test('both full-width and original annotations support Undo and Clear without to
   assert.match(live, /const editable = editableAnnotationStrokes\(current, mode\)/)
   assert.match(live, /retainedAnnotationStrokes\(before, mode\)/)
   assert.match(live, /targetKey=\{currentAnnotationKey\}/)
-  assert.match(live, /\[tool, space, targetKey, eraserRadius\]/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox\]/)
   assert.doesNotMatch(live, /stroke\?\.space === 'workspace-v1'/)
 })
 
@@ -1565,7 +1565,7 @@ test('eraser fine-tune slider supports bounded sizes and restores arbitrary choi
   assert.match(live, /min=\{MIN_ERASER_RADIUS\} max=\{MAX_ERASER_RADIUS\} step="1"/)
   assert.match(live, /onEraserRadiusChange\(normalizeEraserRadius\(event\.currentTarget\.value\)\)/)
   assert.match(live, /normalizeEraserRadius\(memoryDraft\?\.annotationTools\?\.eraserRadius\)/)
-  assert.match(live, /\[tool, space, targetKey, eraserRadius\]/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox\]/)
   assert.match(live, /r=\{eraserRadius\}/)
 })
 
@@ -1737,6 +1737,7 @@ test('slide-relative handwriting stays invariant when normal and fullscreen layo
   assert.equal(presentationWorkspace.presentationWritingFrameFromSlideBounds(
     1000, 600, 0, 0, 0, 600), null)
   const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /useLayoutEffect\(\(\) => \{\n    \/\/ Measure before the first paint/)
   assert.match(surface, /const layoutFrame = stageBounds \? presentationWritingFrame\(/)
   assert.match(surface, /const writingFrame = savedWritingAspect/)
   assert.match(surface, /presentationWritingFrameFromSlideBounds\(/)
