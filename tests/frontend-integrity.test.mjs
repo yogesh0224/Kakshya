@@ -1456,6 +1456,39 @@ test('canvas fit-width respects document aspect ratio without touching stored le
   )
 })
 
+test('both full-width and original annotations support Undo and Clear without touching document ink', async () => {
+  const { editableAnnotationStrokes, retainedAnnotationStrokes } =
+    await import('../src/lib/annotationEditing.js')
+  const marks = [
+    { id: 'document' }, { id: 'old', space: 'workspace-v1' },
+    { id: 'left', space: 'workspace-v2', points: [{ x: -190, y: 400 }] },
+    { id: 'right', space: 'workspace-v2', points: [{ x: 1190, y: 400 }] },
+  ]
+  assert.deepEqual(editableAnnotationStrokes(marks, 'resource').map((s) => s.id),
+    ['old', 'left', 'right'])
+  assert.deepEqual(retainedAnnotationStrokes(marks, 'resource'), [marks[0]])
+  assert.deepEqual(editableAnnotationStrokes(marks, 'whiteboard'), marks)
+  assert.deepEqual(retainedAnnotationStrokes(marks, 'whiteboard'), [])
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const editable = editableAnnotationStrokes\(strokes, mode\)/)
+  assert.match(live, /retainedAnnotationStrokes\(strokes, mode\)/)
+  assert.match(live, /targetKey=\{currentAnnotationKey\}/)
+  assert.match(live, /\[tool, space, targetKey\]/)
+  assert.doesNotMatch(live, /stroke\?\.space === 'workspace-v1'/)
+})
+
+test('invalid coalesced stylus samples never become false origin strokes', () => {
+  assert.deepEqual(ink.appendInkSamples([], [
+    null, { x: null, y: 10 }, { x: 5, y: undefined },
+    { x: '', y: '12' }, { x: false, y: 40 }, { x: 10, y: 20 },
+  ]), [{ x: 10, y: 20 }])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 7, y: 3 },
+    { x: null, y: 12 }, { x: 13, y: 11 }]),
+  [{ x: 7, y: 3 }, { x: 13, y: 11 }])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: '-150', y: '500' }, { x: -190, y: 520 }],
+    'workspace-v2'), [{ x: -150, y: 500 }, { x: -190, y: 520 }])
+})
+
 test('presentation fits its real teaching area without losing slide or ink aspect ratio', () => {
   assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 630), {
     width: 1120, height: 630,

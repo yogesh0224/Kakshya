@@ -85,6 +85,7 @@ import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachin
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
+import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -656,6 +657,7 @@ function AnnotationLayer({
   opacity,
   strokes,
   space = null,
+  targetKey = '',
   onAddStroke,
   onEraseAt,
 }) {
@@ -665,6 +667,7 @@ function AnnotationLayer({
   // straight-line handwriting, especially on quick pen gestures.
   const [preview, setPreview] = useState(null)
   const draftRef = useRef(null)
+  const surfaceRef = useRef(null)
   const frameRef = useRef(null)
   const penActivityRef = useRef({ activePointerId: null, lastSeen: 0 })
   const writingFrame = useContext(PresentationInkFrameContext)
@@ -695,6 +698,25 @@ function AnnotationLayer({
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
+
+  useEffect(() => {
+    // Do not carry an uncommitted gesture onto a new page or tool.
+    const draft = draftRef.current
+    if (!draft) return
+    draftRef.current = null
+    penActivityRef.current.activePointerId = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    const surface = surfaceRef.current
+    if (surface?.hasPointerCapture?.(draft.pointerId)) {
+      try { surface.releasePointerCapture(draft.pointerId) } catch {
+        // Digitizer may have released capture before this cleanup.
+      }
+    }
+    setPreview(null)
+  }, [tool, space, targetKey])
 
   function pointFromEvent(event, rect) {
     if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
@@ -858,6 +880,7 @@ function AnnotationLayer({
 
   return (
     <svg
+      ref={surfaceRef}
       viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
       className={
@@ -2501,14 +2524,9 @@ function LiveTeachingPage() {
     currentViewportKey ? presentationViewports?.[currentViewportKey] : null,
   )
   const [documentRatios, setDocumentRatios] = useState({})
-  const workspaceStrokes =
-    mode === 'resource'
-      ? currentStrokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-      : currentStrokes
-  const legacyContentStrokes =
-    mode === 'resource'
-      ? currentStrokes.filter((stroke) => !['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-      : []
+  const workspaceStrokes = editableAnnotationStrokes(currentStrokes, mode)
+  const legacyContentStrokes = mode === 'resource'
+    ? retainedAnnotationStrokes(currentStrokes, mode) : []
   function updateCurrentViewport(nextViewport) {
     if (!currentViewportKey) return
     setPresentationViewports((current) => ({
@@ -2791,9 +2809,7 @@ function LiveTeachingPage() {
     const threshold = 44
     setAnnotations((current) => {
       const strokes = current[currentAnnotationKey] || []
-      const editable = mode === 'resource'
-        ? strokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-        : strokes
+      const editable = editableAnnotationStrokes(strokes, mode)
       let closestId = ''
       let closestDistance = Infinity
 
@@ -2827,9 +2843,7 @@ function LiveTeachingPage() {
 
   function undoCurrentAnnotation() {
     const strokes = annotations[currentAnnotationKey] || []
-    const editable = mode === 'resource'
-      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
-      : strokes
+    const editable = editableAnnotationStrokes(strokes, mode)
     if (!editable.length) return
     const removed = editable[editable.length - 1]
     setAnnotations((current) => ({
@@ -2860,17 +2874,13 @@ function LiveTeachingPage() {
 
   function clearCurrentAnnotations() {
     const strokes = annotations[currentAnnotationKey] || []
-    const editable = mode === 'resource'
-      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
-      : strokes
+    const editable = editableAnnotationStrokes(strokes, mode)
     if (!editable.length) return
     setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
     setAnnotations((current) => ({
       ...current,
       [currentAnnotationKey]:
-        mode === 'resource'
-          ? strokes.filter((stroke) => stroke?.space !== 'workspace-v1')
-          : [],
+        retainedAnnotationStrokes(strokes, mode),
     }))
   }
 
@@ -3449,6 +3459,7 @@ function LiveTeachingPage() {
         opacity={activeTool === 'highlight' ? 0.3 : 0.95}
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
         space={mode === 'resource' ? 'workspace-v2' : null}
+        targetKey={currentAnnotationKey}
         onAddStroke={addStroke}
         onEraseAt={eraseAt}
       />

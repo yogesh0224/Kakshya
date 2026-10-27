@@ -1,7 +1,12 @@
 // Render faithful ink using quadratic midpoints: no smoothing modifies the
 // raw samples saved in Class Memory. The same geometry is used for teaching
 // and replay so the teacher sees what students will later revisit.
-const number = (value) => Number(value)
+const number = (value) => {
+  // Null/false/empty are missing stylus coordinates, not origin ink.
+  if (typeof value === 'number') return value
+  if (typeof value === 'string' && value.trim()) return Number(value)
+  return NaN
+}
 
 export function appendInkSamples(previous, samples, minimumDistance = 0.35) {
   const next = Array.isArray(previous) ? [...previous] : []
