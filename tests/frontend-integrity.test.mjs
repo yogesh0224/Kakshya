@@ -3182,6 +3182,16 @@ test('summary only celebrates a verified Django Class Memory and supports retry'
   assert.match(p, /This local demonstration is not a server-confirmed lesson/)
 })
 
+test('saved lesson titles are readable without changing the underlying resource name', async () => {
+  const { readableMaterialName } = await import('../src/lib/lessonSummaryPresentation.js')
+  assert.equal(readableMaterialName('Jason_Lucas_Research_Discussion_Clean_Rev3.pptx'),
+    'Jason Lucas Research Discussion Clean Rev3')
+  assert.equal(readableMaterialName('Whiteboard 1'), 'Whiteboard 1')
+  assert.equal(readableMaterialName('Lecture__Notes.pdf'), 'Lecture Notes')
+  assert.equal(readableMaterialName(''), 'Your class materials')
+  assert.equal(readableMaterialName('report.v2.pdf'), 'report.v2')
+})
+
 test('Class Memory confirmation provides a real primary action and a calm, accurate handoff', () => {
   const page = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /aria-label="Next steps"/)

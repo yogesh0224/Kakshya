@@ -6,23 +6,13 @@ import { getLatestClassMemory, getLatestClassSession, getMemoryArtifactCount } f
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { hydrateClassMemories } from '../lib/teachingApi'
+import { readableMaterialName } from '../lib/lessonSummaryPresentation'
 
 function formatDuration(seconds) {
   const total = Math.max(0, Number(seconds || 0))
   const minutes = Math.floor(total / 60)
   const remaining = Math.floor(total % 60)
   return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
-}
-
-function readableMaterialName(value) {
-  const raw = String(value || '').trim()
-  if (!raw) return 'Your class materials'
-  const friendly = raw
-    .replace(/\.(pptx?|pdf|docx?|xlsx?|png|jpe?g)$/i, '')
-    .replace(/[_]+/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-  return friendly || raw
 }
 
 export default function SessionSummaryPage() {
@@ -106,7 +96,7 @@ export default function SessionSummaryPage() {
                       ? 'Checking lesson save…' : 'Lesson save not confirmed'}
                 </p>
                 <h1 id="session-summary-title" className="mt-1.5 text-[29px] font-bold leading-tight tracking-[-0.04em] text-ink sm:text-[34px]">
-                  {saved ? 'Lesson saved' : 'Save not confirmed'}
+                  {saved ? 'Lesson saved' : item.serverBacked && verification.status === 'loading' ? 'Checking lesson save' : 'Save not confirmed'}
                 </h1>
                 <p className="mt-1.5 break-words text-[15px] font-semibold text-[#344054]">
                   {item.name}
