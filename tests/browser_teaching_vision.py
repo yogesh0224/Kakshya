@@ -189,35 +189,36 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         exit_button = teacher.get_by_role("button", name="Exit presentation focus")
         expect(exit_button).to_be_visible(timeout=20000)
         expect(exit_button).to_be_focused()
-        # The real drawing/annotation surface must use the available
-        # presentation area without clipping at the toolbar or side edges.
+        # Distinguish the full writable workspace from its centred slide:
+        # the slide is 16:9, but teachers can write into the side gutters.
         stage = teacher.locator('[aria-label$="presentation workspace"]').first
         expect(stage).to_be_visible(timeout=15000)
         teacher.wait_for_function("""() => {
             const el=document.querySelector('[aria-label$="presentation workspace"]');
-            if (!el?.parentElement) return false;
+            const slide=el?.querySelector('[data-presentation-slide-frame]');
+            if (!slide || !el.parentElement) return false;
             const a=el.getBoundingClientRect();
             const p=el.parentElement.getBoundingClientRect();
             return p.width > 100 && p.height > 100 &&
-                a.width <= p.width+2 && a.height <= p.height+2 &&
-                Math.abs(a.width/a.height - 16/9) < 0.04;
+                Math.abs(a.width-p.width) < 4 && Math.abs(a.height-p.height) < 4;
         }""", timeout=12000)
         geometry = stage.evaluate("""el => {
             const box = el.getBoundingClientRect();
             const parent = el.parentElement.getBoundingClientRect();
+            const slide = el.querySelector('[data-presentation-slide-frame]').getBoundingClientRect();
+            const ink = el.querySelector('svg[aria-label="Presentation annotation layer"]')?.getBoundingClientRect();
             return {
                 width: box.width, height: box.height,
                 areaWidth: parent.width, areaHeight: parent.height,
-                x: box.x, y: box.y, parentX: parent.x, parentY: parent.y,
+                slideWidth: slide.width, slideHeight: slide.height,
+                inkWidth: ink?.width, inkHeight: ink?.height,
             };
         }""")
-        self.assertLessEqual(geometry["width"], geometry["areaWidth"] + 2)
-        self.assertLessEqual(geometry["height"], geometry["areaHeight"] + 2)
-        self.assertAlmostEqual(geometry["width"] / geometry["height"], 16 / 9, delta=0.04)
-        self.assertGreaterEqual(
-            geometry["width"],
-            min(geometry["areaWidth"], geometry["areaHeight"] * 16 / 9) - 4,
-        )
+        self.assertAlmostEqual(geometry["width"], geometry["areaWidth"], delta=4)
+        self.assertAlmostEqual(geometry["height"], geometry["areaHeight"], delta=4)
+        self.assertAlmostEqual(geometry["slideWidth"] / geometry["slideHeight"], 16 / 9, delta=0.04)
+        self.assertAlmostEqual(geometry["inkWidth"], geometry["areaWidth"], delta=4)
+        self.assertAlmostEqual(geometry["inkHeight"], geometry["areaHeight"], delta=4)
         teacher.screenshot(path=str(ARTIFACTS / "vision-presentation-focus-1440.png"),
                            full_page=True, animations="disabled")
 
@@ -322,14 +323,14 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         })
         class_id = classroom["id"]
         route = f"/api/classes/{class_id}/"
-        self.require(teacher, "POST", route + "resources/", 201, {
+        resource = self.require(teacher, "POST", route + "resources/", 201, {
             "name": "Pan reliability reference", "kind": "link",
             "source_url": "https://example.com/reference",
             "visibility": "teacher-private",
         })
         # Server session plus real preflight: direct /live navigation must
         # not bypass the normal in-person teaching access guard.
-        self.require(teacher, "POST", route + "teaching-sessions/", 201, {
+        session = self.require(teacher, "POST", route + "teaching-sessions/", 201, {
             "mode": "classroom",
         })
         teacher.goto(BASE + f"/classes/{class_id}/start")
@@ -416,6 +417,45 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.keyboard.press("2")
         expect(pan).to_be_visible()
         wait_offset(committed, False)
+
+        # Draw outside the slide, in a margin that used to be dead space.
+        teacher.keyboard.press("3")
+        ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
+        expect(ink).to_be_visible()
+        frame = workspace.locator("[data-presentation-slide-frame]")
+        outer = workspace.bounding_box()
+        page_rect = frame.bounding_box()
+        self.assertTrue(outer and page_rect)
+        self.assertGreater(page_rect["x"] - outer["x"], 30,
+            "This viewport must have a visible writable left gutter")
+        rect = ink.bounding_box()
+        self.assertAlmostEqual(rect["width"], outer["width"], delta=4)
+        self.assertAlmostEqual(rect["height"], outer["height"], delta=4)
+        x = outer["x"] + (page_rect["x"] - outer["x"]) / 2
+        y = outer["y"] + outer["height"] * 0.42
+        teacher.mouse.move(x, y)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 28, y + 30, steps=8)
+        teacher.mouse.up()
+
+        # This is a real Django save, not a style-only or SVG-only assertion.
+        strokes = []
+        for _ in range(30):
+            docs = self.require(teacher, "GET",
+                f"/api/teaching-sessions/{session['id']}/annotations/", 200)
+            matching = [d for d in docs
+                        if str(d.get("resource_id")) == str(resource["id"])]
+            strokes = matching[0].get("strokes", []) if matching else []
+            if any(stroke.get("space") == "workspace-v2" and
+                   any(point.get("x", 0) < 0 for point in stroke.get("points", []))
+                   for stroke in strokes):
+                break
+            teacher.wait_for_timeout(350)
+        self.assertTrue(any(
+            stroke.get("space") == "workspace-v2" and
+            any(point.get("x", 0) < 0 for point in stroke.get("points", []))
+            for stroke in strokes),
+            "A pen stroke in the left gutter must persist in Django")
 
 
 if __name__ == "__main__":
