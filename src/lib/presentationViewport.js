@@ -71,8 +71,8 @@ export function fitPresentationStageBounds(availableWidth, availableHeight) {
   const height = Math.max(Number(availableHeight) || 1, 1)
   const fittedWidth = Math.min(width, height * PRESENTATION_STAGE_ASPECT)
   return {
-    width: Math.floor(fittedWidth),
-    height: Math.floor(fittedWidth / PRESENTATION_STAGE_ASPECT),
+    width: Math.max(1, Math.floor(fittedWidth)),
+    height: Math.max(1, Math.floor(fittedWidth / PRESENTATION_STAGE_ASPECT)),
   }
 }
 
