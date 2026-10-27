@@ -509,6 +509,46 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             for stroke in strokes),
             "A pen stroke in the left gutter must persist in Django")
 
+        # The full-width writer must remain fully undoable; the initial v2
+        # implementation showed the correct button but only acted on v1 ink.
+        annotations_url = f"/api/teaching-sessions/{session['id']}/annotations/"
+
+        def wait_saved(count):
+            for _ in range(30):
+                documents = self.require(teacher, "GET", annotations_url, 200)
+                selected = [d for d in documents
+                    if str(d.get("resource_id")) == str(resource["id"])]
+                actual = selected[0].get("strokes", []) if selected else []
+                if len(actual) == count:
+                    return actual
+                teacher.wait_for_timeout(350)
+            self.fail(f"Expected {count} saved annotation strokes; last: {actual}")
+
+        original_marks = wait_saved(1)
+        expect(teacher.get_by_role("button", name="Undo annotation")).to_be_enabled()
+        teacher.get_by_role("button", name="Undo annotation").click()
+        expect(ink.locator("path")).to_have_count(0, timeout=15000)
+        wait_saved(0)
+
+        teacher.get_by_role("button", name="Redo annotation").click()
+        expect(ink.locator("path")).to_have_count(1, timeout=15000)
+        self.assertEqual(wait_saved(1), original_marks)
+
+        teacher.get_by_role("button", name="Clear annotations").click()
+        expect(ink.locator("path")).to_have_count(0, timeout=15000)
+        wait_saved(0)
+
+        # A keyboard tool change mid-pen gesture must not leave a ghost
+        # stroke that appears again when changing pages or saving.
+        teacher.keyboard.press("3")
+        teacher.mouse.move(x, y)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 25, y + 35, steps=5)
+        teacher.keyboard.press("2")
+        teacher.mouse.up()
+        teacher.wait_for_timeout(500)
+        wait_saved(0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
