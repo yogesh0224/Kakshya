@@ -1518,6 +1518,12 @@ test('eraser handles swipe gaps, single-point ink and full whiteboard strokes', 
   assert.equal(eraseInkAlongSegment([dot], { x: 150, y: 20 }, { x: 150, y: 20 },
     { mode: 'whiteboard' }).changed, false)
   assert.equal(eraseInkAlongSegment([sparse], { x: NaN, y: 0 }, { x: 0, y: 0 }).changed, false)
+  const legacy = { id: 'legacy', space: 'workspace-v1', width: 4,
+    points: [{ x: '-100', y: '20' }, { x: '100', y: '20' }] }
+  const legacyCut = eraseInkAlongSegment([legacy], { x: 0, y: 0 }, { x: 0, y: 40 })
+  assert.equal(legacyCut.changed, true)
+  assert.equal(legacyCut.strokes.length, 2)
+  assert.deepEqual(eraseInkAlongSegment([legacy], { x: 800, y: 0 }, { x: 800, y: 40 }).strokes, [legacy])
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /advanceErasure\(eraser, collectPoints\(event, eraser\.rect\)\)/)
   assert.match(live, /if \(shouldCommitInkStroke\(event\)\) \{/)
