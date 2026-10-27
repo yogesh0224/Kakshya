@@ -1,7 +1,6 @@
 import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   fitPresentationViewportToWidth,
-  fitPresentationStageBounds,
   presentationWritingFrame,
   presentationWritingFrameFromSlideBounds,
   normalizePresentationViewport,
