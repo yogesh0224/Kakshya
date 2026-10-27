@@ -1471,7 +1471,7 @@ test('both full-width and original annotations support Undo and Clear without to
   assert.deepEqual(retainedAnnotationStrokes(marks, 'whiteboard'), [])
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /const editable = editableAnnotationStrokes\(current, mode\)/)
-  assert.match(live, /retainedAnnotationStrokes\(strokes, mode\)/)
+  assert.match(live, /retainedAnnotationStrokes\(before, mode\)/)
   assert.match(live, /targetKey=\{currentAnnotationKey\}/)
   assert.match(live, /\[tool, space, targetKey, eraserRadius\]/)
   assert.doesNotMatch(live, /stroke\?\.space === 'workspace-v1'/)
