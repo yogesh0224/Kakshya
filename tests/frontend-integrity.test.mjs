@@ -1470,11 +1470,63 @@ test('both full-width and original annotations support Undo and Clear without to
   assert.deepEqual(editableAnnotationStrokes(marks, 'whiteboard'), marks)
   assert.deepEqual(retainedAnnotationStrokes(marks, 'whiteboard'), [])
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
-  assert.match(live, /const editable = editableAnnotationStrokes\(strokes, mode\)/)
+  assert.match(live, /const editable = editableAnnotationStrokes\(current, mode\)/)
   assert.match(live, /retainedAnnotationStrokes\(strokes, mode\)/)
   assert.match(live, /targetKey=\{currentAnnotationKey\}/)
   assert.match(live, /\[tool, space, targetKey\]/)
   assert.doesNotMatch(live, /stroke\?\.space === 'workspace-v1'/)
+})
+
+test('partial eraser only cuts touched ink while keeping style and margins', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const long = { id: 'stroke-1', space: 'workspace-v2', width: 4, color: '#D92D20',
+    opacity: 0.95, tool: 'pen',
+    points: [{ x: -200, y: 400 }, { x: 200, y: 400 }] }
+  const content = { id: 'source-content', points: [{ x: -200, y: 400 }, { x: 200, y: 400 }] }
+  const source = [content, long]
+  const missing = eraseInkAlongSegment(source, { x: 900, y: 900 }, { x: 900, y: 700 })
+  assert.equal(missing.changed, false)
+  assert.strictEqual(missing.strokes, source)
+  const erased = eraseInkAlongSegment(source, { x: 0, y: 370 }, { x: 0, y: 430 })
+  assert.ok(erased.changed)
+  assert.strictEqual(erased.strokes[0], content, 'Resource original data must never be modified')
+  assert.equal(erased.strokes.length, 3, 'A middle erase should split one stroke into two')
+  assert.ok(erased.strokes[1].points.every((p) => p.x < 0))
+  assert.ok(erased.strokes[2].points.every((p) => p.x > 0))
+  assert.ok(erased.strokes[1].points.some((p) => p.x < -150))
+  assert.ok(erased.strokes[2].points.some((p) => p.x > 150))
+  assert.notEqual(erased.strokes[1].id, erased.strokes[2].id)
+  for (const fragment of erased.strokes.slice(1)) {
+    assert.equal(fragment.color, long.color)
+    assert.equal(fragment.space, long.space)
+    assert.equal(fragment.width, long.width)
+    assert.ok(ink.inkStrokePath(fragment.points, fragment.space).startsWith('M '))
+  }
+  assert.deepEqual(eraseInkAlongSegment([long], null, { x: 0, y: 0 }),
+    { strokes: [long], changed: false })
+})
+
+test('eraser handles swipe gaps, single-point ink and full whiteboard strokes', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const sparse = { id: 'sparse', space: 'workspace-v2', width: 3,
+    points: [{ x: -300, y: 0 }, { x: 300, y: 0 }] }
+  const sliced = eraseInkAlongSegment([sparse], { x: 0, y: -25 }, { x: 0, y: 25 })
+  assert.equal(sliced.strokes.length, 2, 'Sparse sampling must not miss the middle of a line')
+  const dot = { id: 'tap', points: [{ x: 25, y: 20 }] }
+  assert.equal(eraseInkAlongSegment([dot], { x: 25, y: 20 }, { x: 25, y: 20 },
+    { mode: 'whiteboard' }).strokes.length, 0)
+  assert.equal(eraseInkAlongSegment([dot], { x: 150, y: 20 }, { x: 150, y: 20 },
+    { mode: 'whiteboard' }).changed, false)
+  assert.equal(eraseInkAlongSegment([sparse], { x: NaN, y: 0 }, { x: 0, y: 0 }).changed, false)
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /advanceErasure\(eraser, collectPoints\(event, eraser\.rect\)\)/)
+  assert.match(live, /if \(shouldCommitInkStroke\(event\)\) \{/)
+  assert.match(live, /if \(eraser\.edited !== strokes\) onEraseCommit\(eraser\.edited\)/)
+  assert.match(live, /setEraserPreview\(null\)/)
+  assert.match(live, /history\.undo\[key\] = \[\.\.\.\(history\.undo\[key\] \|\| \[\]\), before\]\.slice\(-40\)/)
+  assert.match(live, /history\.redo\[key\] = \[\]/)
+  assert.match(live, /const next = \[\.\.\.retainedAnnotationStrokes\(before, mode\), \.\.\.remainingEditable\]/)
+  assert.doesNotMatch(live, /function eraseAt\(/)
 })
 
 test('invalid coalesced stylus samples never become false origin strokes', () => {
@@ -1599,7 +1651,7 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /memorySaveState === 'error'/)
   assert.match(live, /!classroomTeaching \|\| \(materialsOpen && !presentationFocus\)/)
   assert.match(live, /onAddStroke=\{addStroke\}/)
-  assert.match(live, /onEraseAt=\{eraseAt\}/)
+  assert.match(live, /onEraseCommit=\{commitEraserGesture\}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(workspace, /focusMode = false/)
   assert.match(workspace, /const fillTeachingArea = Boolean\(onViewportChange\) && !readerMode && !savedWritingAspect/)
