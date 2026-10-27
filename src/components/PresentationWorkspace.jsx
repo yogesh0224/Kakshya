@@ -45,6 +45,7 @@ export function PresentationWorkspace({
   const dragRef = useRef(null)
   const frameRef = useRef(null)
   const [panPreview, setPanPreview] = useState(null)
+  const fillTeachingArea = Boolean(onViewportChange) && !readerMode && !savedWritingAspect
 
   // Preview panning at display refresh rate, but commit only when the
   // teacher releases the pointer. This avoids autosaving every drag sample.
@@ -53,7 +54,9 @@ export function PresentationWorkspace({
   }, [])
 
   useEffect(() => {
-    if (readerMode || savedWritingAspect) return undefined
+    // Saved Class Memory previews keep their original display geometry.
+    // Only the active editable teacher stage fills the entire work area.
+    if (!fillTeachingArea) return undefined
     const parent = stageRef.current?.parentElement
     if (!parent) return undefined
 
@@ -74,7 +77,7 @@ export function PresentationWorkspace({
     const observer = new ResizeObserver(measure)
     observer.observe(parent)
     return () => observer.disconnect()
-  }, [readerMode, savedWritingAspect])
+  }, [fillTeachingArea])
 
   useEffect(() => {
     if (panEnabled || !dragRef.current) return
