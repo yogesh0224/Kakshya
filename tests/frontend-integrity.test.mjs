@@ -1521,7 +1521,7 @@ test('eraser handles swipe gaps, single-point ink and full whiteboard strokes', 
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /advanceErasure\(eraser, collectPoints\(event, eraser\.rect\)\)/)
   assert.match(live, /if \(shouldCommitInkStroke\(event\)\) \{/)
-  assert.match(live, /if \(eraser\.edited !== strokes\) onEraseCommit\(eraser\.edited\)/)
+  assert.match(live, /if \(eraser\.changed\) onEraseCommit\(eraser\.edited\)/)
   assert.match(live, /setEraserPreview\(null\)/)
   assert.match(live, /history\.undo\[key\] = \[\.\.\.\(history\.undo\[key\] \|\| \[\]\), before\]\.slice\(-40\)/)
   assert.match(live, /history\.redo\[key\] = \[\]/)
