@@ -294,7 +294,10 @@ export function TeachingContextSurface({
   )
   const wideWritingAspect = Math.max(16 / 9, ...workspaceStrokes
     .filter((stroke) => stroke?.space === 'workspace-v2')
-    .map((stroke) => Number(stroke.workspaceAspectRatio) || 16 / 9))
+    .map((stroke) => {
+      const ratio = Number(stroke.workspaceAspectRatio)
+      return Number.isFinite(ratio) && ratio >= 16 / 9 && ratio <= 8 ? ratio : 16 / 9
+    }))
   const hasWideWriting = wideWritingAspect > 16 / 9 + 0.001
   const savedInkViewBox = hasWideWriting
     ? presentationWritingFrame(wideWritingAspect * 1000, 1000).viewBox
