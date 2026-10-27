@@ -221,6 +221,7 @@ export function PresentationWorkspace({
       >
         <div className="absolute inset-0 flex items-center justify-center p-0">
           <div
+            data-presentation-slide-frame
             className="relative flex shrink-0 items-center justify-center"
             style={writingFrame ? {
               width: (writingFrame.slideWidth / writingFrame.width * 100) + '%',
