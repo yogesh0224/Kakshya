@@ -204,6 +204,30 @@ class LiveInkProjectorRegression(unittest.TestCase):
         restored=self.wait_ink(teacher,session_id,board_id,1)
         self.assertEqual(restored,first)
 
+        # A real eraser swipe on whiteboard must remove only the middle of
+        # one long stroke. Undo must restore the exact Django snapshot.
+        eraser=teacher.get_by_role("button",name="Eraser",exact=True)
+        eraser.click()
+        expect(eraser).to_have_attribute("aria-pressed","true")
+        rect=surface.bounding_box()
+        self.assertTrue(rect)
+        midx=rect["x"]+rect["width"]*0.39
+        midy=rect["y"]+rect["height"]*0.38
+        teacher.mouse.move(midx,midy-20)
+        teacher.mouse.down()
+        teacher.mouse.move(midx,midy+20,steps=8)
+        teacher.mouse.up()
+        fragments=self.wait_ink(teacher,session_id,board_id,2)
+        self.assertNotEqual(fragments[0]["id"],fragments[1]["id"])
+        self.assertEqual(fragments[0]["tool"],"pen")
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
+        teacher.get_by_role("button",name="Redo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),fragments)
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
+        pen.click()
+
         teacher.get_by_role("button",name="Enter presentation focus").click()
         exit_focus=teacher.get_by_role("button",name="Exit presentation focus")
         expect(exit_focus).to_be_visible(timeout=15000)
