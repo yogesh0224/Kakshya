@@ -661,6 +661,7 @@ function AnnotationLayer({
   targetKey = '',
   onAddStroke,
   onEraseCommit,
+  eraserRadius = PRECISE_ERASER_RADIUS,
 }) {
   const [pointer, setPointer] = useState(null)
   // Keep pointer sampling out of the parent classroom render loop. Redrawing
@@ -813,7 +814,7 @@ function AnnotationLayer({
   function advanceErasure(draft, points) {
     for (const point of points) {
       const result = eraseInkAlongSegment(draft.edited, draft.last, point, {
-        radius: PRECISE_ERASER_RADIUS, mode: space ? 'resource' : 'whiteboard',
+        radius: draft.radius, mode: space ? 'resource' : 'whiteboard',
       })
       if (result.changed) {
         draft.edited = result.strokes
@@ -839,7 +840,7 @@ function AnnotationLayer({
       event.currentTarget.setPointerCapture?.(event.pointerId)
       const draft = {
         pointerId: event.pointerId, pointerType: event.pointerType, rect,
-        last: pt, edited: strokes, changed: false,
+        last: pt, edited: strokes, changed: false, radius: eraserRadius,
       }
       eraserRef.current = draft
       advanceErasure(draft, [pt])
@@ -1014,7 +1015,7 @@ function AnnotationLayer({
         />
       ) : null}
       {tool === 'eraser' && pointer ? (
-        <circle cx={pointer.x} cy={pointer.y} r={PRECISE_ERASER_RADIUS} fill="none"
+        <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="none"
           stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
           vectorEffect="non-scaling-stroke" pointerEvents="none" />
       ) : null}
@@ -1116,6 +1117,8 @@ function PresenterToolbar({
   highlightColor,
   penSize,
   highlightSize,
+  eraserRadius,
+  onEraserRadiusChange,
   onPenColorChange,
   onHighlightColorChange,
   onPenSizeChange,
@@ -1142,6 +1145,7 @@ function PresenterToolbar({
     ['eraser', Eraser, 'Eraser'],
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
+  const resizableTool = drawingTool || activeTool === 'eraser'
   const [styleOpen, setStyleOpen] = useState(false)
   const styleButtonRef = useRef(null)
   // Tool changes also arrive via keyboard shortcuts and stage controls,
@@ -1230,19 +1234,21 @@ function PresenterToolbar({
           ))}
         </div>
 
-        {drawingTool && annotationEnabled ? (
+        {resizableTool && annotationEnabled ? (
           <button
             type="button"
             ref={styleButtonRef}
             onClick={() => setStyleOpen((open) => !open)}
             aria-expanded={styleOpen}
             aria-controls="live-ink-style-controls"
-            aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
+            aria-label={activeTool === 'eraser' ? 'Eraser size' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
             className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
               (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
           >
-            <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
-            <span>{activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            {drawingTool
+              ? <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
+              : <Eraser size={15} aria-hidden="true" />}
+            <span>{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1400,14 +1406,14 @@ function PresenterToolbar({
       ) : null}
 
     </div>
-    {drawingTool && annotationEnabled && styleOpen ? (
+    {resizableTool && annotationEnabled && styleOpen ? (
       <div id="live-ink-style-controls" role="group"
-        aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
+        aria-label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
         className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
         <span className="shrink-0 text-[12px] font-semibold text-muted">
-          {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
+          {activeTool === 'eraser' ? 'Eraser' : activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
         </span>
-        <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
+        {drawingTool ? <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
             {palette.map((option) => (
               <button
                 key={option.id}
@@ -1431,9 +1437,27 @@ function PresenterToolbar({
               </button>
             ))}
 
-        </div>
-        <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
-        <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
+        </div> : null}
+        {drawingTool ? <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" /> : null}
+        {activeTool === 'eraser' ? (
+          <div role="group" aria-label="Eraser sizes" className="flex flex-wrap items-center gap-1.5">
+            {[6, 8, 14, 24, 36].map((radius) => (
+              <button key={radius} type="button"
+                onClick={() => onEraserRadiusChange(radius)}
+                aria-label={'Eraser size ' + radius}
+                aria-pressed={eraserRadius === radius}
+                title={'Eraser radius ' + radius}
+                className={'focus-ring flex h-9 min-w-10 items-center justify-center gap-1 rounded-[7px] px-2 text-[12px] font-semibold ' +
+                  (eraserRadius === radius ? 'bg-brand-soft text-brand ring-1 ring-brand/30' : 'text-[#526077] hover:bg-subtle')}>
+                <span className="rounded-full border-2 border-current" style={{
+                  width: Math.max(7, radius * 0.55), height: Math.max(7, radius * 0.55),
+                }} aria-hidden="true" />
+                {radius}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {drawingTool ? <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
 
             {sizes.map((option) => (
               <button
@@ -1458,7 +1482,7 @@ function PresenterToolbar({
               </button>
             ))}
 
-        </div>
+        </div> : null}
         <button type="button" onClick={() => {
           setStyleOpen(false)
           styleButtonRef.current?.focus()
@@ -1896,6 +1920,10 @@ function LiveTeachingPage() {
   const [highlightColor, setHighlightColor] = useState(memoryDraft?.annotationTools?.highlightColor || '#FEC84B')
   const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || 5))
   const [highlightSize, setHighlightSize] = useState(Number(memoryDraft?.annotationTools?.highlightSize || 22))
+  const [eraserRadius, setEraserRadius] = useState(() => {
+    const saved = Number(memoryDraft?.annotationTools?.eraserRadius)
+    return [6, 8, 14, 24, 36].includes(saved) ? saved : PRECISE_ERASER_RADIUS
+  })
   const [boards, setBoards] = useState(
     Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
       ? memoryDraft.boards
@@ -2017,7 +2045,7 @@ function LiveTeachingPage() {
     annotationRevisions: annotationRevisionGuard.snapshot(),
     stageRevision: stageRevisionGuard.currentRevision(),
     presentationViewports,
-    annotationTools: { penColor, highlightColor, penSize, highlightSize },
+    annotationTools: { penColor, highlightColor, penSize, highlightSize, eraserRadius },
     teachingTrace,
   }
 
@@ -3518,6 +3546,7 @@ function LiveTeachingPage() {
         targetKey={currentAnnotationKey}
         onAddStroke={addStroke}
         onEraseCommit={commitEraserGesture}
+        eraserRadius={eraserRadius}
       />
     ) : null
 
@@ -3659,6 +3688,8 @@ function LiveTeachingPage() {
             highlightColor={highlightColor}
             penSize={penSize}
             highlightSize={highlightSize}
+            eraserRadius={eraserRadius}
+            onEraserRadiusChange={setEraserRadius}
             onPenColorChange={setPenColor}
             onHighlightColorChange={setHighlightColor}
             onPenSizeChange={setPenSize}
