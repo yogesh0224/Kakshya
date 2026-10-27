@@ -126,6 +126,58 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(self.api(learner, "GET", dest + "memories/")["status"], 403)
         self.assertEqual(self.api(outsider, "GET", f"/api/memories/{memory_id}/")["status"], 403)
 
+        # Saving must be confirmed from Django, with useful next actions
+        # visible immediately rather than pushed below stacked status cards.
+        teacher.goto(BASE + f"/classes/{source_id}/live/summary")
+        expect(teacher.get_by_text("Saved to Class Memory")).to_be_visible(timeout=20000)
+        expect(teacher.get_by_role("heading", name="Lesson saved")).to_be_visible()
+        expect(teacher.get_by_text("Vision chemistry source", exact=True).first).to_be_visible()
+        review = teacher.get_by_role("button", name="Review Class Memory")
+        expect(review).to_be_visible()
+        expect(teacher.get_by_role("button", name="Go to class")).to_be_visible()
+        self.assertEqual(
+            review.evaluate("(el) => getComputedStyle(el).backgroundColor"),
+            "rgb(21, 94, 239)",
+            "Review must be visibly primary, not a white outlined action",
+        )
+        self.assertEqual(
+            review.evaluate("(el) => getComputedStyle(el).color"),
+            "rgb(255, 255, 255)",
+        )
+        recap = teacher.get_by_role("heading", name="Saved lesson at a glance")
+        expect(recap).to_be_visible()
+        button_box = review.bounding_box()
+        recap_box = recap.bounding_box()
+        self.assertTrue(button_box and recap_box)
+        self.assertLess(button_box["y"] + button_box["height"], 850,
+                        "Review action should be visible without scrolling")
+        self.assertLess(button_box["y"], recap_box["y"],
+                        "Review action should appear before recap cards")
+
+        # The same actions must remain reachable in a narrow class sidebar layout.
+        teacher.set_viewport_size({"width": 390, "height": 800})
+        expect(review).to_be_visible()
+        expect(teacher.get_by_role("button", name="Go to class")).to_be_visible()
+        self.assertLessEqual(
+            teacher.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 2,
+            "Compact summary actions should not create horizontal overflow")
+        teacher.set_viewport_size({"width": 1440, "height": 850})
+        expect(teacher.get_by_text("Lesson ID:", exact=False)).to_be_hidden()
+        teacher.get_by_text("Lesson details").click()
+        expect(teacher.get_by_text(f"Lesson ID: {memory_id}")).to_be_visible()
+        teacher.screenshot(path=str(ARTIFACTS / "vision-class-memory-confirmed-1440.png"),
+                           full_page=True, animations="disabled")
+        review.click()
+        teacher.wait_for_url(re.compile(rf"/classes/{source_id}/memory/{memory_id}"), timeout=20000)
+        expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=20000)
+
+        # An unrelated class with no saved memory must not present a
+        # fabricated confirmation or enable the review action.
+        teacher.goto(BASE + f"/classes/{dest_id}/live/summary")
+        expect(teacher.get_by_text("Lesson save not confirmed")).to_be_visible(timeout=20000)
+        self.assertEqual(teacher.get_by_role("button", name="Review Class Memory").count(), 0)
+        expect(teacher.get_by_role("button", name="Retry checking the save")).to_be_visible()
+
         teacher.goto(BASE + f"/classes/{source_id}/memories")
         expect(teacher.get_by_role("heading", name="Past lessons")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible()
