@@ -802,6 +802,7 @@ function AnnotationLayer({
       })
       if (result.changed) {
         draft.edited = result.strokes
+        draft.changed = true
         changed = true
       }
       draft.last = point
@@ -824,7 +825,7 @@ function AnnotationLayer({
       event.currentTarget.setPointerCapture?.(event.pointerId)
       const draft = {
         pointerId: event.pointerId, pointerType: event.pointerType, rect,
-        last: pt, edited: strokes,
+        last: pt, edited: strokes, changed: false,
       }
       eraserRef.current = draft
       advanceErasure(draft, [pt])
@@ -893,7 +894,7 @@ function AnnotationLayer({
     if (eraser?.pointerId === event.pointerId) {
       if (shouldCommitInkStroke(event)) {
         advanceErasure(eraser, collectPoints(event, eraser.rect))
-        if (eraser.edited !== strokes) onEraseCommit(eraser.edited)
+        if (eraser.changed) onEraseCommit(eraser.edited)
       }
       eraserRef.current = null
       setEraserPreview(null)
