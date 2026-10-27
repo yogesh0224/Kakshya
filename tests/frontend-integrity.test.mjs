@@ -1410,10 +1410,10 @@ test('live pen previews coalesced pointer movement without updating the full cla
   assert.match(teaching, /requestAnimationFrame\(\(\) => \{/)
   assert.match(teaching, /draftRef\.current/)
   assert.match(teaching, /onAddStroke\(stroke\)/)
-  assert.match(teaching, /d=\{inkStrokePath\(stroke\.points\)\}/)
-  assert.match(teaching, /d=\{inkStrokePath\(preview\.points\)\}/)
+  assert.match(teaching, /d=\{inkStrokePath\(stroke\.points, stroke\.space\)\}/)
+  assert.match(teaching, /d=\{inkStrokePath\(preview\.points, preview\.space\)\}/)
   assert.doesNotMatch(teaching, /onUpdateStroke=\{updateStroke\}/)
-  assert.match(replay, /d=\{inkStrokePath\(stroke\.points\)\}/)
+  assert.match(replay, /d=\{inkStrokePath\(stroke\.points, stroke\.space\)\}/)
   assert.doesNotMatch(replay, /<polyline/)
 })
 
@@ -1454,6 +1454,54 @@ test('canvas fit-width respects document aspect ratio without touching stored le
     ),
     { zoom: 1, panX: 320, panY: -320 },
   )
+})
+
+test('presentation fits its real teaching area without losing slide or ink aspect ratio', () => {
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 630), {
+    width: 1120, height: 630,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(800, 800), {
+    width: 800, height: 450,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 720), {
+    width: 1280, height: 720,
+  })
+  assert.equal(presentationWorkspace.presentationFitPageWidth(16 / 9, 'slides'), '100.00%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(null, 'slides'), '100.00%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(null, 'pdf'), '43.46%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(4 / 3, 'image'), '75.00%')
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /new ResizeObserver\(measure\)/)
+  assert.match(surface, /observer\.observe\(parent\)/)
+  assert.match(surface, /const next = \{ width: Math\.floor\(rect\.width\), height: Math\.floor\(rect\.height\) \}/)
+  const frame = presentationWorkspace.presentationWritingFrame(1600, 630)
+  assert.equal(frame.width, 1600)
+  assert.equal(frame.height, 630)
+  assert.equal(frame.slideWidth, 1120)
+  assert.equal(frame.slideHeight, 630)
+  assert.equal(frame.left, 240)
+  assert.equal(frame.top, 0)
+  const rect = { left: 0, top: 0, width: 1600, height: 630 }
+  assert.deepEqual(presentationWorkspace.presentationWritingPoint(240, 315, rect, frame), { x: 0, y: 500 })
+  assert.deepEqual(presentationWorkspace.presentationWritingPoint(800, 315, rect, frame), { x: 500, y: 500 })
+  assert.ok(presentationWorkspace.presentationWritingPoint(100, 315, rect, frame).x < 0)
+  assert.ok(presentationWorkspace.presentationWritingPoint(1500, 315, rect, frame).x > 1000)
+  assert.equal(presentationWorkspace.presentationWritingFrame(1280, 720).viewBox, '0 0 1000 1000')
+  assert.equal(ink.sanitizeInkPoints([{ x: -215, y: 400 }, { x: -150, y: 440 }], 'workspace-v2').length, 2)
+  assert.match(ink.inkStrokePath([{ x: -215, y: 400 }, { x: -150, y: 440 }], 'workspace-v2'), /^M -215 400 L -150 440/)
+  assert.match(surface, /PresentationInkFrameContext\.Provider value=\{writingFrame\}/)
+  assert.match(surface, /data-presentation-slide-frame/)
+  const saved = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(saved, /savedWritingAspect=\{hasWideWriting \? wideWritingAspect : null\}/)
+  assert.match(saved, /viewBox=\{savedInkViewBox\}/)
+  assert.match(live, /space=\{mode === 'resource' \? 'workspace-v2' : null\}/)
+  assert.match(live, /presentationWritingPoint\(clientX, clientY, rect, writingFrame\)/)
+  assert.match(surface, /style=\{\{ width: pageWidth \|\| contentWidth \}\}/)
+  assert.doesNotMatch(surface, /max-w-\[1180px\]/)
+  assert.match(live, /pageWidth=\{presentationFitPageWidth\(aspectRatio, resource\?\.kind\)\}/)
+  assert.match(live, /'h-full min-h-0 items-center'/)
+  assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
 })
 
 test('cancelled presentation drags do not save ghost pan changes', () => {
@@ -1521,10 +1569,11 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /onEraseAt=\{eraseAt\}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(workspace, /focusMode = false/)
-  assert.match(workspace, /focusMode \|\| readerMode \? 'max-w-none '/)
-  assert.match(workspace, /focusMode \? \{ width: 'min\(100%, 150dvh\)' \}/)
+  assert.match(workspace, /const fillTeachingArea = Boolean\(onViewportChange\) && !readerMode && !savedWritingAspect/)
+  assert.match(workspace, /'max-w-none '/)
+  assert.doesNotMatch(workspace, /150dvh/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
-  assert.match(live, /focusMode \? 'flex-wrap '/)
+  assert.match(live, /focusMode \? 'min-h-\[46px\] flex-wrap px-2 py-1 '/)
   assert.match(live, /focusMode \? 'flex max-w-full overflow-x-auto'/)
 })
 

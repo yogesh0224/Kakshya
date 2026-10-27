@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   BookOpen,
@@ -77,7 +77,8 @@ import TeachingSaveIndicator from '../components/TeachingSaveIndicator'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
-import { PresentationWorkspace, fitPresentationViewportToWidth, normalizePresentationViewport, presentationContentWidth } from '../components/PresentationWorkspace'
+import { PresentationWorkspace, PresentationInkFrameContext, fitPresentationViewportToWidth, normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth } from '../components/PresentationWorkspace'
+import { presentationWritingPoint } from '../lib/presentationViewport'
 import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
 import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
 import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
@@ -589,6 +590,7 @@ function ResourceStage({
       onZoomChange={onZoomChange}
       overlay={workspaceOverlay}
       contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
+      pageWidth={presentationFitPageWidth(aspectRatio, resource?.kind)}
       ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
@@ -665,6 +667,7 @@ function AnnotationLayer({
   const draftRef = useRef(null)
   const frameRef = useRef(null)
   const penActivityRef = useRef({ activePointerId: null, lastSeen: 0 })
+  const writingFrame = useContext(PresentationInkFrameContext)
 
   function observePen(event, down = false) {
     if (event.pointerType !== 'pen') return
@@ -704,6 +707,15 @@ function AnnotationLayer({
       return null
     }
 
+    // Within a resource, coordinates stay anchored to the centred slide:
+    // its original strokes remain at 0..1000, with negative or >1000 x
+    // available for notes in the real workspace gutters.
+    if (space === 'workspace-v2' && writingFrame) {
+      const screenX = (clientX - rect.left) / rect.width
+      const screenY = (clientY - rect.top) / rect.height
+      if (screenX < -0.08 || screenX > 1.08 || screenY < -0.08 || screenY > 1.08) return null
+      return presentationWritingPoint(clientX, clientY, rect, writingFrame)
+    }
     const x = ((clientX - rect.left) / rect.width) * 1000
     const y = ((clientY - rect.top) / rect.height) * 1000
     if (!Number.isFinite(x) || !Number.isFinite(y)) return null
@@ -766,6 +778,8 @@ function AnnotationLayer({
     const stroke = {
       id, tool, color, width, opacity,
       ...(space ? { space } : {}),
+      ...(space === 'workspace-v2' && writingFrame
+        ? { workspaceAspectRatio: writingFrame.width / writingFrame.height } : {}),
       points: [firstPoint],
     }
     draftRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, stroke, rect }
@@ -820,7 +834,7 @@ function AnnotationLayer({
 
     const stroke = {
       ...draft.stroke,
-      points: sanitizeInkPoints(finalPoints),
+      points: sanitizeInkPoints(finalPoints, draft.stroke.space),
     }
     draftRef.current = null
     if (frameRef.current !== null) {
@@ -844,7 +858,7 @@ function AnnotationLayer({
 
   return (
     <svg
-      viewBox="0 0 1000 1000"
+      viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
       className={
         'absolute inset-0 z-20 h-full w-full touch-none ' +
@@ -872,7 +886,7 @@ function AnnotationLayer({
         return (
           <path
             key={stroke.id}
-            d={inkStrokePath(stroke.points)}
+            d={inkStrokePath(stroke.points, stroke.space)}
             fill="none"
             stroke={style.color}
             strokeWidth={style.width}
@@ -885,7 +899,7 @@ function AnnotationLayer({
       })}
       {preview ? (
         <path
-          d={inkStrokePath(preview.points)}
+          d={inkStrokePath(preview.points, preview.space)}
           fill="none"
           stroke={preview.color}
           strokeWidth={preview.width}
@@ -1057,8 +1071,8 @@ function PresenterToolbar({
 
   return (
     <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
-    <div className={'flex min-h-[58px] items-center justify-between gap-3 px-3 py-2 ' +
-      (focusMode ? 'flex-wrap ' : '')}>
+    <div className={'flex items-center justify-between gap-3 ' +
+      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
@@ -2489,11 +2503,11 @@ function LiveTeachingPage() {
   const [documentRatios, setDocumentRatios] = useState({})
   const workspaceStrokes =
     mode === 'resource'
-      ? currentStrokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      ? currentStrokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
       : currentStrokes
   const legacyContentStrokes =
     mode === 'resource'
-      ? currentStrokes.filter((stroke) => stroke?.space !== 'workspace-v1')
+      ? currentStrokes.filter((stroke) => !['workspace-v1', 'workspace-v2'].includes(stroke?.space))
       : []
   function updateCurrentViewport(nextViewport) {
     if (!currentViewportKey) return
@@ -2778,7 +2792,7 @@ function LiveTeachingPage() {
     setAnnotations((current) => {
       const strokes = current[currentAnnotationKey] || []
       const editable = mode === 'resource'
-        ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+        ? strokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
         : strokes
       let closestId = ''
       let closestDistance = Infinity
@@ -3434,7 +3448,7 @@ function LiveTeachingPage() {
         width={activeTool === 'highlight' ? highlightSize : penSize}
         opacity={activeTool === 'highlight' ? 0.3 : 0.95}
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
-        space={mode === 'resource' ? 'workspace-v1' : null}
+        space={mode === 'resource' ? 'workspace-v2' : null}
         onAddStroke={addStroke}
         onEraseAt={eraseAt}
       />
@@ -3444,7 +3458,7 @@ function LiveTeachingPage() {
     <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {presentationFocus && classroomTeaching ? (
-          <div className="flex min-h-[52px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
+          <div className="flex min-h-[44px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
             <div className="hidden min-w-0 max-w-[24%] truncate text-[13px] font-semibold text-ink xl:block">
               {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
             </div>
@@ -3675,8 +3689,8 @@ function LiveTeachingPage() {
           <div className={'relative flex min-h-0 flex-1 ' +
             (mode === 'whiteboard'
               ? 'overflow-hidden p-0 '
-              : 'overflow-auto ' +
-                (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ')) +
+              : (imageReading && mode === 'resource' ? 'overflow-auto ' : 'overflow-hidden ') +
+                (presentationFocus && classroomTeaching ? 'p-1 sm:p-2 ' : 'p-2 sm:p-3 ')) +
             (mode === 'whiteboard'
               ? 'items-stretch justify-stretch'
               : imageReading && mode === 'resource'
@@ -3687,7 +3701,9 @@ function LiveTeachingPage() {
               className={'live-stage-swap flex w-full justify-center ' +
                 (mode === 'whiteboard'
                   ? 'h-full min-h-0 items-stretch'
-                  : 'min-h-full ' + (imageReading && mode === 'resource' ? 'items-start' : 'items-center'))}
+                  : imageReading && mode === 'resource'
+                    ? 'min-h-full items-start'
+                    : 'h-full min-h-0 items-center')}
             >
               {imageReading && mode === 'resource' && activeResource?.kind === 'image' && isServerUuid(activeResource?.id) ? (
                 <div className="mx-auto w-full max-w-[900px] rounded-[12px] border border-[#DDE4EE] bg-white p-4 shadow-sm">

@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useRef, useState } from 'react'
 import {
   fitPresentationViewportToWidth,
+  fitPresentationStageBounds,
+  presentationWritingFrame,
   normalizePresentationViewport,
   panPresentationViewport,
   presentationContentWidth,
+  presentationFitPageWidth,
   shouldCommitPanViewport,
 } from '../lib/presentationViewport'
 
-export { normalizePresentationViewport, presentationContentWidth, fitPresentationViewportToWidth }
+export { normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth, fitPresentationViewportToWidth }
+
+export const PresentationInkFrameContext = createContext(null)
 
 // Ctrl + wheel zoom must stay within the same bounds as the toolbar.
 // Clamp locally so the handler cannot throw on a wheel event.
@@ -26,6 +31,8 @@ export function PresentationWorkspace({
   className = '',
   contentClassName = '',
   contentWidth = '86%',
+  pageWidth = null,
+  savedWritingAspect = null,
   readerCrop = false,
   readerScale = null,
   readerBounds = null,
@@ -33,15 +40,44 @@ export function PresentationWorkspace({
   ariaLabel = 'Presentation workspace',
 }) {
   const normalized = normalizePresentationViewport(viewport)
+  const stageRef = useRef(null)
+  const [stageBounds, setStageBounds] = useState(null)
   const dragRef = useRef(null)
   const frameRef = useRef(null)
   const [panPreview, setPanPreview] = useState(null)
+  const fillTeachingArea = Boolean(onViewportChange) && !readerMode && !savedWritingAspect
 
   // Preview panning at display refresh rate, but commit only when the
   // teacher releases the pointer. This avoids autosaving every drag sample.
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
+
+  useEffect(() => {
+    // Saved Class Memory previews keep their original display geometry.
+    // Only the active editable teacher stage fills the entire work area.
+    if (!fillTeachingArea) return undefined
+    const parent = stageRef.current?.parentElement
+    if (!parent) return undefined
+
+    const measure = () => {
+      const rect = parent.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      const next = { width: Math.floor(rect.width), height: Math.floor(rect.height) }
+      setStageBounds((current) =>
+        current?.width === next.width && current?.height === next.height ? current : next)
+    }
+    measure()
+    // The toolbar, focus controls and actual browser fullscreen can all
+    // change the available area without a window resize event.
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [fillTeachingArea])
 
   useEffect(() => {
     if (panEnabled || !dragRef.current) return
@@ -131,6 +167,9 @@ export function PresentationWorkspace({
   }
 
   const visibleViewport = panPreview || normalized
+  const writingFrame = savedWritingAspect
+    ? presentationWritingFrame(savedWritingAspect * 1000, 1000)
+    : stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height) : null
   const readerWindow = readerMode && readerBounds ? readerBounds : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
@@ -145,19 +184,24 @@ export function PresentationWorkspace({
 
   return (
     <div
+      ref={stageRef}
       className={
-        'relative mx-auto aspect-[16/9] w-full overflow-hidden ' +
+        'relative mx-auto w-full shrink-0 overflow-hidden ' +
         (readerMode
           ? 'bg-[#F8FAFC] '
           : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
-        (focusMode || readerMode ? 'max-w-none ' : 'max-w-[1180px] ') +
+        'max-w-none ' +
         className
       }
       aria-label={ariaLabel}
       onWheel={handleWheel}
       style={{
-        ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) } : {}),
-        ...(focusMode ? { width: 'min(100%, 150dvh)' } : {}),
+        ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) }
+          : savedWritingAspect ? { aspectRatio: String(savedWritingAspect) }
+          : !stageBounds ? { aspectRatio: '16 / 9' } : {}),
+        ...(!readerMode && !savedWritingAspect && stageBounds
+          ? { width: stageBounds.width + 'px', height: stageBounds.height + 'px' }
+          : focusMode && !readerMode ? { width: '100%' } : {}),
         ...(readerMode ? {} : {
           backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
           backgroundSize: '20px 20px',
@@ -179,15 +223,26 @@ export function PresentationWorkspace({
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
       >
-        <div className="absolute inset-0 flex items-center justify-center p-[3.5%]">
+        <div className="absolute inset-0 flex items-center justify-center p-0">
           <div
-            className={'flex max-h-full items-center justify-center ' + contentClassName}
-            style={{ width: contentWidth }}
+            data-presentation-slide-frame
+            className="relative flex shrink-0 items-center justify-center"
+            style={writingFrame ? {
+              width: (writingFrame.slideWidth / writingFrame.width * 100) + '%',
+              height: (writingFrame.slideHeight / writingFrame.height * 100) + '%',
+            } : { width: '100%', height: '100%' }}
           >
-            {children}
+            <div
+              className={'flex max-h-full items-center justify-center ' + contentClassName}
+              style={{ width: pageWidth || contentWidth }}
+            >
+              {children}
+            </div>
           </div>
         </div>
-        {overlay}
+        <PresentationInkFrameContext.Provider value={writingFrame}>
+          {overlay}
+        </PresentationInkFrameContext.Provider>
       </div>
 
       {panEnabled ? (

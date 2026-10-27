@@ -17,7 +17,7 @@ export function appendInkSamples(previous, samples, minimumDistance = 0.35) {
   return next
 }
 
-export function sanitizeInkPoints(points) {
+export function sanitizeInkPoints(points, space = null) {
   if (!Array.isArray(points) || !points.length) return []
   const valid = points
     .filter((p) => Number.isFinite(number(p?.x)) && Number.isFinite(number(p?.y)))
@@ -25,14 +25,19 @@ export function sanitizeInkPoints(points) {
 
   if (valid.length <= 1) return valid
 
-  // Detect and strip outlier stray release spikes:
-  // When stylus/finger lifts or driver sends (0,0) / off-screen release events,
-  // bogus coordinates map to negative stage space (e.g., shooting towards (-300, -350)).
+  // Slide-anchored workspace-v2 notes may occupy genuine left/right gutters
+  // outside the 0..1000 slide box. Keep v1's strict spike limits unchanged.
+  const extended = space === 'workspace-v2'
+  const minX = extended ? -3000 : -60
+  const maxX = extended ? 4000 : 1060
+  const minY = extended ? -1000 : -60
+  const maxY = extended ? 2000 : 1060
   const isStray = (pt, neighbor) => {
-    if (pt.x < -60 || pt.x > 1060 || pt.y < -60 || pt.y > 1060) return true
+    if (pt.x < minX || pt.x > maxX || pt.y < minY || pt.y > maxY) return true
     if (neighbor) {
       const dist = Math.hypot(pt.x - neighbor.x, pt.y - neighbor.y)
-      if (dist > 280 && (pt.x < 10 || pt.y < 10 || pt.x > 990 || pt.y > 990)) return true
+      if (dist > 280 && (pt.x < minX + 70 || pt.y < minY + 70 ||
+        pt.x > maxX - 70 || pt.y > maxY - 70)) return true
     }
     return false
   }
@@ -47,7 +52,7 @@ export function sanitizeInkPoints(points) {
     start += 1
   }
 
-  const trimmed = valid.slice(start, end).filter((p) => p.x >= -60 && p.x <= 1060 && p.y >= -60 && p.y <= 1060)
+  const trimmed = valid.slice(start, end).filter((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)
   return trimmed.length > 0 ? trimmed : valid.slice(0, 1)
 }
 
@@ -55,8 +60,8 @@ function coordinate(point) {
   return point.x + ' ' + point.y
 }
 
-export function inkStrokePath(points) {
-  const sanitized = sanitizeInkPoints(points)
+export function inkStrokePath(points, space = null) {
+  const sanitized = sanitizeInkPoints(points, space)
   if (!sanitized.length) return ''
   const positions = sanitized
   if (positions.length === 1) {

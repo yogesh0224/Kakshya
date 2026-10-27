@@ -5,12 +5,12 @@ import { annotationStrokeStyle } from '../lib/annotationStyles'
 import { inkStrokePath } from '../lib/inkStroke'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
-export function TeachingTraceOverlay({ strokes = [], className = '' }) {
+export function TeachingTraceOverlay({ strokes = [], className = '', viewBox = '0 0 1000 1000' }) {
   if (!strokes.length) return null
 
   return (
     <svg
-      viewBox="0 0 1000 1000"
+      viewBox={viewBox}
       preserveAspectRatio="none"
       className={'pointer-events-none absolute inset-0 h-full w-full ' + className}
       aria-hidden="true"
@@ -20,7 +20,7 @@ export function TeachingTraceOverlay({ strokes = [], className = '' }) {
         return (
           <path
             key={stroke.id}
-            d={inkStrokePath(stroke.points)}
+            d={inkStrokePath(stroke.points, stroke.space)}
             fill="none"
             stroke={style.color}
             strokeWidth={style.width}
