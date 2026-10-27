@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useRef, useState } from 'react'
 import {
   fitPresentationViewportToWidth,
   fitPresentationStageBounds,
+  presentationWritingFrame,
   normalizePresentationViewport,
   panPresentationViewport,
   presentationContentWidth,
@@ -10,6 +11,8 @@ import {
 } from '../lib/presentationViewport'
 
 export { normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth, fitPresentationViewportToWidth }
+
+export const PresentationInkFrameContext = createContext(null)
 
 // Ctrl + wheel zoom must stay within the same bounds as the toolbar.
 // Clamp locally so the handler cannot throw on a wheel event.
@@ -29,6 +32,7 @@ export function PresentationWorkspace({
   contentClassName = '',
   contentWidth = '86%',
   pageWidth = null,
+  savedWritingAspect = null,
   readerCrop = false,
   readerScale = null,
   readerBounds = null,
@@ -56,7 +60,7 @@ export function PresentationWorkspace({
     const measure = () => {
       const rect = parent.getBoundingClientRect()
       if (!rect.width || !rect.height) return
-      const next = fitPresentationStageBounds(rect.width, rect.height)
+      const next = { width: Math.floor(rect.width), height: Math.floor(rect.height) }
       setStageBounds((current) =>
         current?.width === next.width && current?.height === next.height ? current : next)
     }
@@ -160,6 +164,8 @@ export function PresentationWorkspace({
   }
 
   const visibleViewport = panPreview || normalized
+  const writingFrame = stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height)
+    : savedWritingAspect ? presentationWritingFrame(savedWritingAspect * 1000, 1000) : null
   const readerWindow = readerMode && readerBounds ? readerBounds : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
@@ -176,7 +182,7 @@ export function PresentationWorkspace({
     <div
       ref={stageRef}
       className={
-        'relative mx-auto aspect-[16/9] w-full shrink-0 overflow-hidden ' +
+        'relative mx-auto w-full shrink-0 overflow-hidden ' +
         (readerMode
           ? 'bg-[#F8FAFC] '
           : 'rounded-[10px] border border-[#CDD6E2] bg-[#EEF2F7] shadow-[0_18px_55px_rgba(16,24,40,0.16)] ') +
@@ -186,10 +192,12 @@ export function PresentationWorkspace({
       aria-label={ariaLabel}
       onWheel={handleWheel}
       style={{
-        ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) } : {}),
+        ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) }
+          : savedWritingAspect ? { aspectRatio: String(savedWritingAspect) }
+          : !stageBounds ? { aspectRatio: '16 / 9' } : {}),
         ...(!readerMode && stageBounds
           ? { width: stageBounds.width + 'px', height: stageBounds.height + 'px' }
-          : focusMode ? { width: 'min(100%, 150dvh)' } : {}),
+          : focusMode && !readerMode ? { width: '100%' } : {}),
         ...(readerMode ? {} : {
           backgroundImage: 'radial-gradient(circle at 1px 1px, rgba(102,112,133,0.16) 1px, transparent 0)',
           backgroundSize: '20px 20px',
@@ -213,13 +221,23 @@ export function PresentationWorkspace({
       >
         <div className="absolute inset-0 flex items-center justify-center p-0">
           <div
-            className={'flex max-h-full items-center justify-center ' + contentClassName}
-            style={{ width: pageWidth || contentWidth }}
+            className="relative flex shrink-0 items-center justify-center"
+            style={writingFrame ? {
+              width: (writingFrame.slideWidth / writingFrame.width * 100) + '%',
+              height: (writingFrame.slideHeight / writingFrame.height * 100) + '%',
+            } : { width: '100%', height: '100%' }}
           >
-            {children}
+            <div
+              className={'flex max-h-full items-center justify-center ' + contentClassName}
+              style={{ width: pageWidth || contentWidth }}
+            >
+              {children}
+            </div>
           </div>
         </div>
-        {overlay}
+        <PresentationInkFrameContext.Provider value={writingFrame}>
+          {overlay}
+        </PresentationInkFrameContext.Provider>
       </div>
 
       {panEnabled ? (
