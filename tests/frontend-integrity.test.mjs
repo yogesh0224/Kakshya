@@ -1588,8 +1588,8 @@ test('tapping one connected cursive word preserves its untouched letters', async
     'Only the portion near the eraser path should be removed')
   assert.deepEqual(before, [cursive], 'Original ink remains recoverable for Undo')
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
-  assert.match(live, /radius: PRECISE_ERASER_RADIUS/)
-  assert.match(live, /r=\{PRECISE_ERASER_RADIUS\}/)
+  assert.match(live, /radius: draft\.radius/)
+  assert.match(live, /r=\{eraserRadius\}/)
   assert.match(live, /if \(draft\) setPointer\(draft\.last\)/)
 })
 
