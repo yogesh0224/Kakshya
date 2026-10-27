@@ -4,6 +4,7 @@ Chromium draws through the real React SVG, undo/redo and focus mode; Django
 must preserve exactly the visible strokes in the finished Class Memory.
 Hardware stylus/projector testing remains manual.
 """
+import math
 import os
 import re
 import unittest
@@ -224,6 +225,49 @@ class LiveInkProjectorRegression(unittest.TestCase):
         self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
         teacher.get_by_role("button",name="Redo annotation").click()
         self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),fragments)
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
+        pen.click()
+
+        # Regression: cursive letters are joined as ONE long pen stroke.
+        # Touching the centre must not make the entire word disappear.
+        bounds=surface.bounding_box()
+        self.assertTrue(bounds)
+        word_left=bounds["x"]+bounds["width"]*0.16
+        word_span=bounds["width"]*0.56
+        word_y=bounds["y"]+bounds["height"]*0.69
+        teacher.mouse.move(word_left,word_y)
+        teacher.mouse.down()
+        for index in range(1,81):
+            t=index/80
+            teacher.mouse.move(word_left+word_span*t,
+                word_y+math.sin(t*8*math.pi)*bounds["height"]*0.026)
+        teacher.mouse.up()
+        joined=self.wait_ink(teacher,session_id,board_id,2)
+        self.assertEqual(len(joined[1]["points"])>30,True,
+            "Joined letters should remain a single continuous pen stroke")
+
+        eraser.click()
+        teacher.mouse.move(word_left+word_span/2,word_y)
+        teacher.mouse.down()
+        teacher.mouse.up()
+        partial=self.wait_ink(teacher,session_id,board_id,3)
+        self.assertEqual(partial[0],first[0],
+            "Cursive erasing must not touch earlier unrelated writing")
+        ends=[pt for fragment in partial[1:]
+              for pt in fragment["points"]]
+        initial_x=joined[1]["points"][0]["x"]
+        final_x=joined[1]["points"][-1]["x"]
+        self.assertTrue(any(pt["x"]<initial_x+30 for pt in ends),
+            "First linked letters must survive a middle erase")
+        self.assertTrue(any(pt["x"]>final_x-30 for pt in ends),
+            "Last linked letters must survive a middle erase")
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),joined)
+        teacher.get_by_role("button",name="Redo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,3),partial)
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),joined)
         teacher.get_by_role("button",name="Undo annotation").click()
         self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
         pen.click()
