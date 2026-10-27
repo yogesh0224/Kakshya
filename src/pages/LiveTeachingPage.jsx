@@ -86,6 +86,7 @@ import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnota
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
+import { eraseInkAlongSegment } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -659,13 +660,15 @@ function AnnotationLayer({
   space = null,
   targetKey = '',
   onAddStroke,
-  onEraseAt,
+  onEraseCommit,
 }) {
   const [pointer, setPointer] = useState(null)
   // Keep pointer sampling out of the parent classroom render loop. Redrawing
   // every stroke point previously stalled pointer events and produced jagged
   // straight-line handwriting, especially on quick pen gestures.
   const [preview, setPreview] = useState(null)
+  const [eraserPreview, setEraserPreview] = useState(null)
+  const eraserRef = useRef(null)
   const draftRef = useRef(null)
   const surfaceRef = useRef(null)
   const frameRef = useRef(null)
@@ -679,6 +682,16 @@ function AnnotationLayer({
     // Some Windows digitizers deliver the palm before the pen hover event.
     // Cancel its unfinished touch preview as soon as the pen is detected,
     // even if the pen never makes contact with the screen.
+    const erasingTouch = eraserRef.current
+    if (erasingTouch?.pointerType === 'touch') {
+      eraserRef.current = null
+      if (event.currentTarget?.hasPointerCapture?.(erasingTouch.pointerId)) {
+        try { event.currentTarget.releasePointerCapture(erasingTouch.pointerId) } catch {
+          // Pen input takes priority over accidental palm contact.
+        }
+      }
+      setEraserPreview(null)
+    }
     const touch = draftRef.current
     if (touch?.pointerType === 'touch') {
       draftRef.current = null
@@ -700,22 +713,28 @@ function AnnotationLayer({
   }, [])
 
   useEffect(() => {
-    // Do not carry an uncommitted gesture onto a new page or tool.
+    // A tool or page switch discards *both* kinds of unfinished gesture.
+    // Until pointerup, the eraser is preview-only: no Django write can slip
+    // through during a canceled touch/palm or digitizer capture loss.
     const draft = draftRef.current
-    if (!draft) return
+    const eraser = eraserRef.current
     draftRef.current = null
+    eraserRef.current = null
     penActivityRef.current.activePointerId = null
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current)
       frameRef.current = null
     }
     const surface = surfaceRef.current
-    if (surface?.hasPointerCapture?.(draft.pointerId)) {
-      try { surface.releasePointerCapture(draft.pointerId) } catch {
-        // Digitizer may have released capture before this cleanup.
+    for (const gesture of [draft, eraser]) {
+      if (gesture && surface?.hasPointerCapture?.(gesture.pointerId)) {
+        try { surface.releasePointerCapture(gesture.pointerId) } catch {
+          // The digitizer may have released capture already.
+        }
       }
     }
-    setPreview(null)
+    if (draft) setPreview(null)
+    if (eraser) setEraserPreview(null)
   }, [tool, space, targetKey])
 
   function pointFromEvent(event, rect) {
@@ -775,6 +794,21 @@ function AnnotationLayer({
     })
   }
 
+  function advanceErasure(draft, points) {
+    let changed = false
+    for (const point of points) {
+      const result = eraseInkAlongSegment(draft.edited, draft.last, point, {
+        radius: 14, mode: space ? 'resource' : 'whiteboard',
+      })
+      if (result.changed) {
+        draft.edited = result.strokes
+        changed = true
+      }
+      draft.last = point
+    }
+    if (changed) setEraserPreview(draft.edited)
+  }
+
   function handlePointerDown(event) {
     observePen(event, event.button === 0 && event.isPrimary !== false)
     // Active-pen hover/contact and an incidental palm may both be primary.
@@ -783,9 +817,18 @@ function AnnotationLayer({
     // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
     if (tool === 'eraser') {
+      if (eraserRef.current) return
       const rect = event.currentTarget.getBoundingClientRect()
       const pt = pointFromEvent(event, rect)
-      if (pt) onEraseAt(pt)
+      if (!pt) return
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      const draft = {
+        pointerId: event.pointerId, pointerType: event.pointerType, rect,
+        last: pt, edited: strokes,
+      }
+      eraserRef.current = draft
+      advanceErasure(draft, [pt])
+      setPointer(pt)
       return
     }
     if (tool !== 'pen' && tool !== 'highlight') return
@@ -817,10 +860,14 @@ function AnnotationLayer({
       if (pt) setPointer(pt)
       return
     }
-    if (tool === 'eraser' && event.isPrimary !== false && (event.buttons & 1) === 1) {
-      const rect = event.currentTarget?.getBoundingClientRect?.()
-      const pt = pointFromEvent(event, rect)
-      if (pt) onEraseAt(pt)
+    if (tool === 'eraser') {
+      const draft = eraserRef.current
+      if (draft && draft.pointerId === event.pointerId) {
+        advanceErasure(draft, collectPoints(event, draft.rect))
+      } else if (!draft) {
+        const pt = pointFromEvent(event, event.currentTarget?.getBoundingClientRect?.())
+        if (pt) setPointer(pt)
+      }
       return
     }
 
@@ -841,6 +888,21 @@ function AnnotationLayer({
       if (penActivityRef.current.activePointerId === event.pointerId) {
         penActivityRef.current.activePointerId = null
       }
+    }
+    const eraser = eraserRef.current
+    if (eraser?.pointerId === event.pointerId) {
+      if (shouldCommitInkStroke(event)) {
+        advanceErasure(eraser, collectPoints(event, eraser.rect))
+        if (eraser.edited !== strokes) onEraseCommit(eraser.edited)
+      }
+      eraserRef.current = null
+      setEraserPreview(null)
+      if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+        try { event.currentTarget.releasePointerCapture(event.pointerId) } catch {
+          // Capture may already be gone.
+        }
+      }
+      return
     }
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
@@ -900,11 +962,11 @@ function AnnotationLayer({
       onPointerCancel={stopDrawing}
       onLostPointerCapture={stopDrawing}
       onPointerLeave={() => {
-        if (tool === 'pointer') setPointer(null)
+        if (tool === 'pointer' || (tool === 'eraser' && !eraserRef.current)) setPointer(null)
       }}
       aria-label="Presentation annotation layer"
     >
-      {strokes.map((stroke) => {
+      {(eraserPreview || strokes).map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
           <path
@@ -931,6 +993,11 @@ function AnnotationLayer({
           opacity={preview.opacity}
           vectorEffect="non-scaling-stroke"
         />
+      ) : null}
+      {tool === 'eraser' && pointer ? (
+        <circle cx={pointer.x} cy={pointer.y} r="14" fill="none"
+          stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke" pointerEvents="none" />
       ) : null}
       {tool === 'pointer' && pointer ? (
         <>
@@ -3461,7 +3528,7 @@ function LiveTeachingPage() {
         space={mode === 'resource' ? 'workspace-v2' : null}
         targetKey={currentAnnotationKey}
         onAddStroke={addStroke}
-        onEraseAt={eraseAt}
+        onEraseCommit={commitEraserGesture}
       />
     ) : null
 
