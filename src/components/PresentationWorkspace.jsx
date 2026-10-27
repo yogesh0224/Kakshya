@@ -1,8 +1,9 @@
-import { createContext, useEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   fitPresentationViewportToWidth,
   fitPresentationStageBounds,
   presentationWritingFrame,
+  presentationWritingFrameFromSlideBounds,
   normalizePresentationViewport,
   panPresentationViewport,
   presentationContentWidth,
@@ -41,7 +42,10 @@ export function PresentationWorkspace({
 }) {
   const normalized = normalizePresentationViewport(viewport)
   const stageRef = useRef(null)
+  const slideSlotRef = useRef(null)
+  const slideFrameRef = useRef(null)
   const [stageBounds, setStageBounds] = useState(null)
+  const [measuredInkFrame, setMeasuredInkFrame] = useState(null)
   const dragRef = useRef(null)
   const frameRef = useRef(null)
   const [panPreview, setPanPreview] = useState(null)
@@ -78,6 +82,40 @@ export function PresentationWorkspace({
     observer.observe(parent)
     return () => observer.disconnect()
   }, [fillTeachingArea])
+
+  // SVG and material must share the *actual* slide box on both sides of a
+  // browser/fullscreen resize. Use untransformed DOM layout dimensions:
+  // getBoundingClientRect() is unsuitable here because pan/zoom change it.
+  useLayoutEffect(() => {
+    if (!fillTeachingArea) {
+      setMeasuredInkFrame(null)
+      return undefined
+    }
+    const slot = slideSlotRef.current
+    const slide = slideFrameRef.current
+    if (!slot || !slide) return undefined
+    const measure = () => {
+      const next = presentationWritingFrameFromSlideBounds(
+        slot.clientWidth, slot.clientHeight,
+        slide.offsetLeft, slide.offsetTop, slide.offsetWidth, slide.offsetHeight,
+      )
+      if (!next) return
+      setMeasuredInkFrame((current) =>
+        current?.width === next.width && current?.height === next.height &&
+        current?.left === next.left && current?.top === next.top &&
+        current?.slideWidth === next.slideWidth && current?.slideHeight === next.slideHeight
+          ? current : next)
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(slot)
+    observer.observe(slide)
+    return () => observer.disconnect()
+  }, [fillTeachingArea, stageBounds?.width, stageBounds?.height])
 
   useEffect(() => {
     if (panEnabled || !dragRef.current) return
@@ -167,9 +205,14 @@ export function PresentationWorkspace({
   }
 
   const visibleViewport = panPreview || normalized
+  // The layout geometry owns the slide size; the measured SVG geometry
+  // owns ink placement. Keep these independent to avoid a resize feedback loop.
+  const layoutFrame = stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height) : null
   const writingFrame = savedWritingAspect
     ? presentationWritingFrame(savedWritingAspect * 1000, 1000)
-    : stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height) : null
+    : fillTeachingArea && measuredInkFrame
+      ? measuredInkFrame
+      : layoutFrame
   const readerWindow = readerMode && readerBounds ? readerBounds : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
@@ -223,13 +266,14 @@ export function PresentationWorkspace({
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
       >
-        <div className="absolute inset-0 flex items-center justify-center p-0">
+        <div ref={slideSlotRef} className="absolute inset-0 flex items-center justify-center p-0">
           <div
+            ref={slideFrameRef}
             data-presentation-slide-frame
             className="relative flex shrink-0 items-center justify-center"
-            style={writingFrame ? {
-              width: (writingFrame.slideWidth / writingFrame.width * 100) + '%',
-              height: (writingFrame.slideHeight / writingFrame.height * 100) + '%',
+            style={layoutFrame ? {
+              width: (layoutFrame.slideWidth / layoutFrame.width * 100) + '%',
+              height: (layoutFrame.slideHeight / layoutFrame.height * 100) + '%',
             } : { width: '100%', height: '100%' }}
           >
             <div
