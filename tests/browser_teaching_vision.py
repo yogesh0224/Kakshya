@@ -189,6 +189,26 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         exit_button = teacher.get_by_role("button", name="Exit presentation focus")
         expect(exit_button).to_be_visible(timeout=20000)
         expect(exit_button).to_be_focused()
+        # The real drawing/annotation surface must use the available
+        # presentation area without clipping at the toolbar or side edges.
+        stage = teacher.locator('[aria-label$="presentation workspace"]').first
+        expect(stage).to_be_visible(timeout=15000)
+        geometry = stage.evaluate("""el => {
+            const box = el.getBoundingClientRect();
+            const parent = el.parentElement.getBoundingClientRect();
+            return {
+                width: box.width, height: box.height,
+                areaWidth: parent.width, areaHeight: parent.height,
+                x: box.x, y: box.y, parentX: parent.x, parentY: parent.y,
+            };
+        }""")
+        self.assertLessEqual(geometry["width"], geometry["areaWidth"] + 2)
+        self.assertLessEqual(geometry["height"], geometry["areaHeight"] + 2)
+        self.assertAlmostEqual(geometry["width"] / geometry["height"], 16 / 9, delta=0.04)
+        self.assertGreaterEqual(
+            geometry["width"],
+            min(geometry["areaWidth"], geometry["areaHeight"] * 16 / 9) - 4,
+        )
         teacher.screenshot(path=str(ARTIFACTS / "vision-presentation-focus-1440.png"),
                            full_page=True, animations="disabled")
 

@@ -60,3 +60,28 @@ export function shouldCommitPanViewport(initial, next, cancelled = false) {
   const after = normalizePresentationViewport(next)
   return before.panX !== after.panX || before.panY !== after.panY
 }
+
+const PRESENTATION_STAGE_ASPECT = 16 / 9
+
+// Keep the annotation coordinate surface 16:9 across projector and laptop
+// shapes, but size it against *both* available dimensions. Neither top-bar
+// height nor window fullscreen must be guessed from the viewport.
+export function fitPresentationStageBounds(availableWidth, availableHeight) {
+  const width = Math.max(Number(availableWidth) || 1, 1)
+  const height = Math.max(Number(availableHeight) || 1, 1)
+  const fittedWidth = Math.min(width, height * PRESENTATION_STAGE_ASPECT)
+  return {
+    width: Math.floor(fittedWidth),
+    height: Math.floor(fittedWidth / PRESENTATION_STAGE_ASPECT),
+  }
+}
+
+// Default to the largest entire document that fits the annotation surface.
+// Fit-width remains a separate, deliberate zoom/pan action.
+export function presentationFitPageWidth(aspectRatio, kind = 'pdf') {
+  const fallback = kind === 'slides' || kind === 'pptx'
+    ? PRESENTATION_STAGE_ASPECT
+    : kind === 'image' ? 4 / 3 : 0.7727
+  const ratio = Number(aspectRatio) > 0 ? Number(aspectRatio) : fallback
+  return Math.min(100, Math.max(1, 100 * ratio / PRESENTATION_STAGE_ASPECT)).toFixed(2) + '%'
+}

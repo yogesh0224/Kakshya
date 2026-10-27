@@ -589,6 +589,7 @@ function ResourceStage({
       onZoomChange={onZoomChange}
       overlay={workspaceOverlay}
       contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
+      pageWidth={presentationFitPageWidth(aspectRatio, resource?.kind)}
       ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
     >
       <TeachingContextSurface
@@ -1057,8 +1058,8 @@ function PresenterToolbar({
 
   return (
     <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
-    <div className={'flex min-h-[58px] items-center justify-between gap-3 px-3 py-2 ' +
-      (focusMode ? 'flex-wrap ' : '')}>
+    <div className={'flex items-center justify-between gap-3 ' +
+      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
       <div className="min-w-0">
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
@@ -3444,7 +3445,7 @@ function LiveTeachingPage() {
     <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {presentationFocus && classroomTeaching ? (
-          <div className="flex min-h-[52px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
+          <div className="flex min-h-[44px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
             <div className="hidden min-w-0 max-w-[24%] truncate text-[13px] font-semibold text-ink xl:block">
               {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
             </div>
@@ -3675,7 +3676,7 @@ function LiveTeachingPage() {
           <div className={'relative flex min-h-0 flex-1 ' +
             (mode === 'whiteboard'
               ? 'overflow-hidden p-0 '
-              : 'overflow-auto ' +
+              : (imageReading && mode === 'resource' ? 'overflow-auto ' : 'overflow-hidden ') +
                 (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ')) +
             (mode === 'whiteboard'
               ? 'items-stretch justify-stretch'
@@ -3687,7 +3688,9 @@ function LiveTeachingPage() {
               className={'live-stage-swap flex w-full justify-center ' +
                 (mode === 'whiteboard'
                   ? 'h-full min-h-0 items-stretch'
-                  : 'min-h-full ' + (imageReading && mode === 'resource' ? 'items-start' : 'items-center'))}
+                  : imageReading && mode === 'resource'
+                    ? 'min-h-full items-start'
+                    : 'h-full min-h-0 items-center')}
             >
               {imageReading && mode === 'resource' && activeResource?.kind === 'image' && isServerUuid(activeResource?.id) ? (
                 <div className="mx-auto w-full max-w-[900px] rounded-[12px] border border-[#DDE4EE] bg-white p-4 shadow-sm">

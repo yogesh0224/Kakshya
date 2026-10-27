@@ -1456,6 +1456,32 @@ test('canvas fit-width respects document aspect ratio without touching stored le
   )
 })
 
+test('presentation fits its real teaching area without losing slide or ink aspect ratio', () => {
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 630), {
+    width: 1120, height: 630,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(800, 800), {
+    width: 800, height: 450,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 720), {
+    width: 1280, height: 720,
+  })
+  assert.equal(presentationWorkspace.presentationFitPageWidth(16 / 9, 'slides'), '100.00%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(null, 'slides'), '100.00%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(null, 'pdf'), '43.46%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(4 / 3, 'image'), '75.00%')
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /new ResizeObserver\(measure\)/)
+  assert.match(surface, /observer\.observe\(parent\)/)
+  assert.match(surface, /fitPresentationStageBounds\(rect\.width, rect\.height\)/)
+  assert.match(surface, /style=\{\{ width: pageWidth \|\| contentWidth \}\}/)
+  assert.doesNotMatch(surface, /max-w-\[1180px\]/)
+  assert.match(live, /pageWidth=\{presentationFitPageWidth\(aspectRatio, resource\?\.kind\)\}/)
+  assert.match(live, /'h-full min-h-0 items-center'/)
+  assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
+})
+
 test('cancelled presentation drags do not save ghost pan changes', () => {
   const initial = { zoom: 1.4, panX: 20, panY: -10 }
   const moved = presentationWorkspace.panPresentationViewport(initial, 80, -30, 800, 400)
