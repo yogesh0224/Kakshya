@@ -143,6 +143,15 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                         "Review action should be visible without scrolling")
         self.assertLess(button_box["y"], recap_box["y"],
                         "Review action should appear before recap cards")
+
+        # The same actions must remain reachable in a narrow class sidebar layout.
+        teacher.set_viewport_size({"width": 390, "height": 800})
+        expect(review).to_be_visible()
+        expect(teacher.get_by_role("button", name="Go to class")).to_be_visible()
+        self.assertLessEqual(
+            teacher.evaluate("document.documentElement.scrollWidth - window.innerWidth"), 2,
+            "Compact summary actions should not create horizontal overflow")
+        teacher.set_viewport_size({"width": 1440, "height": 850})
         expect(teacher.get_by_text("Lesson ID:", exact=False)).to_be_hidden()
         teacher.get_by_text("Lesson details").click()
         expect(teacher.get_by_text(f"Lesson ID: {memory_id}")).to_be_visible()
