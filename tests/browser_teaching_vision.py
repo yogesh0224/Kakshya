@@ -534,6 +534,21 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(ink.locator("path")).to_have_count(1, timeout=15000)
         self.assertEqual(wait_saved(1), original_marks)
 
+        # The eraser must hit the same negative-X coordinates as the pen.
+        teacher.get_by_role("button", name="Eraser", exact=True).click()
+        teacher.mouse.move(x + 14, y + 15)
+        teacher.mouse.down()
+        teacher.mouse.up()
+        wait_saved(0)
+        expect(ink.locator("path")).to_have_count(0, timeout=15000)
+
+        # Re-create a mark to ensure Clear also targets workspace-v2.
+        teacher.keyboard.press("3")
+        teacher.mouse.move(x, y)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 28, y + 30, steps=8)
+        teacher.mouse.up()
+        wait_saved(1)
         teacher.get_by_role("button", name="Clear annotations").click()
         expect(ink.locator("path")).to_have_count(0, timeout=15000)
         wait_saved(0)
