@@ -117,3 +117,34 @@ export function presentationWritingPoint(clientX, clientY, rect, frame) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null
   return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
 }
+
+// Derive annotation coordinates from the ACTUAL displayed slide frame, not
+// an assumed aspect ratio or an outer CSS width. Focus/fullscreen reflows
+// controls and changes the usable stage; the same slide-relative point must
+// therefore be projected from its measured layout in both modes.
+//
+// Values describe the untransformed layout (client/offset dimensions), so
+// temporary pan/zoom transforms never contaminate persisted ink coordinates.
+export function presentationWritingFrameFromSlideBounds(
+  width, height, left, top, slideWidth, slideHeight,
+) {
+  const areaWidth = Number(width)
+  const areaHeight = Number(height)
+  const x = Number(left)
+  const y = Number(top)
+  const sw = Number(slideWidth)
+  const sh = Number(slideHeight)
+  if (![areaWidth, areaHeight, x, y, sw, sh].every(Number.isFinite) ||
+      areaWidth <= 0 || areaHeight <= 0 || sw <= 0 || sh <= 0) return null
+  return {
+    width: areaWidth, height: areaHeight,
+    slideWidth: sw, slideHeight: sh,
+    left: x, top: y,
+    viewBox: [
+      -1000 * x / sw,
+      -1000 * y / sh,
+      1000 * areaWidth / sw,
+      1000 * areaHeight / sh,
+    ].join(' '),
+  }
+}
