@@ -3182,6 +3182,25 @@ test('summary only celebrates a verified Django Class Memory and supports retry'
   assert.match(p, /This local demonstration is not a server-confirmed lesson/)
 })
 
+test('Class Memory confirmation keeps real next actions above the recap and hides technical ID by default', () => {
+  const page = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /aria-label="Next steps"/)
+  assert.match(page, /aria-labelledby="lesson-recap-title"/)
+  assert.match(page, /aria-labelledby="next-lesson-title"/)
+  assert.match(page, /<details className="max-w-full text-right">/)
+  assert.match(page, /<summary className="focus-ring cursor-pointer/)
+  assert.match(page, /Lesson details/)
+  assert.match(page, /Lesson ID: \{source\.id\}/)
+  assert.match(page, /saved && source\.id \? \(/)
+  assert.match(page, /item\.serverBacked && !saved \? \(/)
+  assert.match(page, /Retry checking the save/)
+  assert.match(page, /This local demonstration is not a server-confirmed lesson/)
+  assert.ok(page.indexOf('Review Class Memory') < page.indexOf('Lesson recap'),
+    'Teacher should find Review before reading the recap')
+  assert.doesNotMatch(page, /grid-cols-3 divide-x divide-line/,
+    'Tall three-column cards should not push primary navigation down the page')
+})
+
 test('past lessons, chronology and cross-class reuse offer truthful review actions', () => {
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
