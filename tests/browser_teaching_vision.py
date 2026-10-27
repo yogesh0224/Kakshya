@@ -607,5 +607,116 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         wait_saved(0)
 
 
+    def test_04_ink_positions_stay_slide_relative_across_focus_resizes(self):
+        teacher = self.page()
+        self.login(teacher, "ci-teacher@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Ink alignment across Focus", "subject": "Geometry",
+        })
+        class_id = classroom["id"]
+        route = f"/api/classes/{class_id}/"
+        resource = self.require(teacher, "POST", route + "resources/", 201, {
+            "name": "Alignment reference", "kind": "link",
+            "source_url": "https://example.com/reference", "visibility": "teacher-private",
+        })
+        session = self.require(teacher, "POST", route + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        teacher.goto(BASE + f"/classes/{class_id}/start")
+        teacher.get_by_role("button", name="Start teaching").click()
+        teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
+        teacher.get_by_role("button", name="Pen", exact=True).click()
+        workspace = teacher.locator(
+            '[aria-label="Alignment reference presentation workspace"]'
+        )
+        expect(workspace).to_be_visible(timeout=15000)
+        ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
+        slide = workspace.locator('[data-presentation-slide-frame]')
+        expect(ink).to_be_visible()
+
+        # Draw one stroke on the document and one in its left writable gutter.
+        page = slide.bounding_box()
+        area = ink.bounding_box()
+        self.assertTrue(page and area)
+        self.assertGreater(page["x"] - area["x"], 30)
+
+        def draw(x1, y1, x2, y2):
+            teacher.mouse.move(x1, y1)
+            teacher.mouse.down()
+            teacher.mouse.move(x2, y2, steps=12)
+            teacher.mouse.up()
+
+        draw(page["x"] + page["width"] * 0.30,
+             page["y"] + page["height"] * 0.35,
+             page["x"] + page["width"] * 0.63,
+             page["y"] + page["height"] * 0.48)
+        draw(page["x"] - 35, page["y"] + page["height"] * 0.55,
+             page["x"] - 15, page["y"] + page["height"] * 0.69)
+        expect(ink.locator("path")).to_have_count(2, timeout=15000)
+
+        def normalized_geometry():
+            return workspace.evaluate("""el => {
+                const frame = el.querySelector('[data-presentation-slide-frame]');
+                const svg = el.querySelector('svg[aria-label="Presentation annotation layer"]');
+                const slide = frame.getBoundingClientRect();
+                return [...svg.querySelectorAll('path')].flatMap(path => {
+                    const length = path.getTotalLength();
+                    const matrix = path.getScreenCTM();
+                    const samples = [0, length / 2, length];
+                    return samples.map(where => {
+                        const pt = path.getPointAtLength(where).matrixTransform(matrix);
+                        return {
+                            x: (pt.x - slide.left) / slide.width,
+                            y: (pt.y - slide.top) / slide.height,
+                        };
+                    });
+                });
+            }""")
+
+        normal = normalized_geometry()
+        self.assertEqual(len(normal), 6)
+
+        def assert_ink_anchored(reference):
+            actual = normalized_geometry()
+            self.assertEqual(len(actual), len(reference))
+            for before, after in zip(reference, actual):
+                self.assertAlmostEqual(before["x"], after["x"], delta=0.012,
+                    msg="Focus changed an ink position relative to its slide")
+                self.assertAlmostEqual(before["y"], after["y"], delta=0.012,
+                    msg="Focus changed the spacing/height of handwritten ink")
+
+        teacher.get_by_role("button", name="Enter presentation focus").click()
+        expect(teacher.get_by_role("button", name="Exit presentation focus")).to_be_visible()
+        teacher.wait_for_timeout(250)  # ResizeObserver + layout transition settle
+        assert_ink_anchored(normal)
+
+        # A third stroke created in Focus must also stay anchored after exit.
+        page = slide.bounding_box()
+        draw(page["x"] + page["width"] * 0.42,
+             page["y"] + page["height"] * 0.65,
+             page["x"] + page["width"] * 0.74,
+             page["y"] + page["height"] * 0.78)
+        expect(ink.locator("path")).to_have_count(3, timeout=15000)
+        in_focus = normalized_geometry()
+        teacher.get_by_role("button", name="Exit presentation focus").click()
+        expect(teacher.get_by_role("button", name="Enter presentation focus")).to_be_visible()
+        teacher.wait_for_timeout(250)
+        assert_ink_anchored(in_focus)
+
+        # Geometry changes must never rewrite or drop a saved annotation.
+        docs = []
+        for _ in range(30):
+            response = self.require(teacher, "GET",
+                f"/api/teaching-sessions/{session['id']}/annotations/", 200)
+            matches = [item for item in response
+                if str(item.get("resource_id")) == str(resource["id"])]
+            docs = matches[0].get("strokes", []) if matches else []
+            if len(docs) == 3:
+                break
+            teacher.wait_for_timeout(300)
+        self.assertEqual(len(docs), 3)
+        self.assertTrue(all(stroke.get("space") == "workspace-v2" for stroke in docs))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
