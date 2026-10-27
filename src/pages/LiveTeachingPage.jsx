@@ -86,7 +86,7 @@ import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnota
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
-import { eraseInkAlongSegment } from '../lib/annotationEraser'
+import { PRECISE_ERASER_RADIUS, eraseInkAlongSegment } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -802,24 +802,26 @@ function AnnotationLayer({
     if (frameRef.current !== null) return
     frameRef.current = requestAnimationFrame(() => {
       frameRef.current = null
-      setEraserPreview(eraserRef.current?.edited || null)
+      const draft = eraserRef.current
+      setEraserPreview(draft?.changed ? draft.edited : null)
+      // Move the visible eraser tip with the real pointer, even while
+      // crossing blank space; updates are capped to one per animation frame.
+      if (draft) setPointer(draft.last)
     })
   }
 
   function advanceErasure(draft, points) {
-    let changed = false
     for (const point of points) {
       const result = eraseInkAlongSegment(draft.edited, draft.last, point, {
-        radius: 14, mode: space ? 'resource' : 'whiteboard',
+        radius: PRECISE_ERASER_RADIUS, mode: space ? 'resource' : 'whiteboard',
       })
       if (result.changed) {
         draft.edited = result.strokes
         draft.changed = true
-        changed = true
       }
       draft.last = point
     }
-    if (changed) scheduleEraserPreview()
+    if (points.length) scheduleEraserPreview()
   }
 
   function handlePointerDown(event) {
@@ -1012,7 +1014,7 @@ function AnnotationLayer({
         />
       ) : null}
       {tool === 'eraser' && pointer ? (
-        <circle cx={pointer.x} cy={pointer.y} r="14" fill="none"
+        <circle cx={pointer.x} cy={pointer.y} r={PRECISE_ERASER_RADIUS} fill="none"
           stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
           vectorEffect="non-scaling-stroke" pointerEvents="none" />
       ) : null}

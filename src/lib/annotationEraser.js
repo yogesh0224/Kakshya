@@ -1,5 +1,9 @@
 import { isEditableAnnotationStroke } from './annotationEditing'
 
+// A fine eraser sized for cursive and connected handwriting. The previous
+// larger tip could overlap neighboring letters even with segment erasing.
+export const PRECISE_ERASER_RADIUS = 8
+
 // A precise, swept circular eraser in the same slide-relative coordinates as
 // pen strokes. Only the touched fragments are removed; original document ink
 // is excluded. Unchanged input keeps its identity (no wasted rerenders/saves).
@@ -79,7 +83,7 @@ function cutStroke(stroke, start, end, radius) {
   }))
 }
 
-export function eraseInkAlongSegment(strokes, start, end, { radius = 14, mode = 'resource' } = {}) {
+export function eraseInkAlongSegment(strokes, start, end, { radius = PRECISE_ERASER_RADIUS, mode = 'resource' } = {}) {
   if (!Array.isArray(strokes) || !finitePoint(start) || !finitePoint(end)) {
     return { strokes, changed: false }
   }

@@ -1506,6 +1506,39 @@ test('partial eraser only cuts touched ink while keeping style and margins', asy
     { strokes: [long], changed: false })
 })
 
+test('tapping one connected cursive word preserves its untouched letters', async () => {
+  const { eraseInkAlongSegment, PRECISE_ERASER_RADIUS } =
+    await import('../src/lib/annotationEraser.js')
+  assert.equal(PRECISE_ERASER_RADIUS, 8, 'Fine eraser is the default for joined letters')
+  // One continuous stroke models joined cursive loops across a full word.
+  // The original whole-stroke eraser would remove every letter.
+  const points = Array.from({ length: 301 }, (_, i) => ({
+    x: -300 + i * 2,
+    y: 500 + Math.sin(i / 9) * 14 + Math.sin(i / 4.5) * 5,
+  }))
+  const cursive = {
+    id: 'connected-cursive-word', tool: 'pen',
+    space: 'workspace-v2', width: 4, color: '#155EEF', points,
+  }
+  const before = [cursive]
+  const edited = eraseInkAlongSegment(before, { x: 0, y: 475 }, { x: 0, y: 525 })
+  assert.equal(edited.changed, true)
+  assert.ok(edited.strokes.length >= 2, 'A local eraser touch splits connected ink')
+  assert.ok(edited.strokes.every((stroke) => stroke.space === 'workspace-v2'))
+  const remaining = edited.strokes.flatMap((stroke) => stroke.points)
+  assert.ok(remaining.some((p) => p.x < -270), 'Earlier cursive letters remain')
+  assert.ok(remaining.some((p) => p.x > 270), 'Later cursive letters remain')
+  assert.ok(remaining.some((p) => p.x < -80 && Math.abs(p.y - 500) > 1))
+  assert.ok(remaining.some((p) => p.x > 80 && Math.abs(p.y - 500) > 1))
+  assert.ok(remaining.every((p) => p.x <= -8 || p.x >= 8),
+    'Only the portion near the eraser path should be removed')
+  assert.deepEqual(before, [cursive], 'Original ink remains recoverable for Undo')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /radius: PRECISE_ERASER_RADIUS/)
+  assert.match(live, /r=\{PRECISE_ERASER_RADIUS\}/)
+  assert.match(live, /if \(draft\) setPointer\(draft\.last\)/)
+})
+
 test('eraser handles swipe gaps, single-point ink and full whiteboard strokes', async () => {
   const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
   const sparse = { id: 'sparse', space: 'workspace-v2', width: 3,
