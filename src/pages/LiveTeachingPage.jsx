@@ -3677,7 +3677,7 @@ function LiveTeachingPage() {
             (mode === 'whiteboard'
               ? 'overflow-hidden p-0 '
               : (imageReading && mode === 'resource' ? 'overflow-auto ' : 'overflow-hidden ') +
-                (presentationFocus && classroomTeaching ? 'p-2 sm:p-3 ' : 'p-3 sm:p-5 ')) +
+                (presentationFocus && classroomTeaching ? 'p-1 sm:p-2 ' : 'p-2 sm:p-3 ')) +
             (mode === 'whiteboard'
               ? 'items-stretch justify-stretch'
               : imageReading && mode === 'resource'
