@@ -1459,8 +1459,8 @@ function PresenterToolbar({
         id="live-ink-style-controls"
         role="group"
         aria-label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
-        style={{ left: stylePanelLeft }}
-        className="absolute top-full z-50 mt-1.5 w-[300px] max-w-[calc(100%-16px)] rounded-[12px] border border-[#DDE4EE] bg-white p-3 shadow-[0_14px_34px_rgba(16,24,40,0.17)]"
+        style={{ left: stylePanelLeft, width: 'min(300px, calc(100% - 16px))' }}
+        className="absolute top-full z-50 mt-1.5 rounded-[12px] border border-[#DDE4EE] bg-white p-3 shadow-[0_14px_34px_rgba(16,24,40,0.17)]"
       >
         <div className="flex items-center justify-between gap-3">
           <span className="text-[13px] font-semibold text-ink">
