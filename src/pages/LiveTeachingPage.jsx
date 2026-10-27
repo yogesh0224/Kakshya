@@ -690,6 +690,10 @@ function AnnotationLayer({
           // Pen input takes priority over accidental palm contact.
         }
       }
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
       setEraserPreview(null)
     }
     const touch = draftRef.current
@@ -794,6 +798,14 @@ function AnnotationLayer({
     })
   }
 
+  function scheduleEraserPreview() {
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      setEraserPreview(eraserRef.current?.edited || null)
+    })
+  }
+
   function advanceErasure(draft, points) {
     let changed = false
     for (const point of points) {
@@ -807,7 +819,7 @@ function AnnotationLayer({
       }
       draft.last = point
     }
-    if (changed) setEraserPreview(draft.edited)
+    if (changed) scheduleEraserPreview()
   }
 
   function handlePointerDown(event) {
@@ -897,6 +909,10 @@ function AnnotationLayer({
         if (eraser.changed) onEraseCommit(eraser.edited)
       }
       eraserRef.current = null
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
       setEraserPreview(null)
       if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
         try { event.currentTarget.releasePointerCapture(event.pointerId) } catch {
