@@ -654,6 +654,31 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
              page["x"] - 15, page["y"] + page["height"] * 0.69)
         expect(ink.locator("path")).to_have_count(2, timeout=15000)
 
+        def wait_aligned():
+            # Wait for actual SVG/slide alignment, not an arbitrary fullscreen
+            # animation delay. This catches stale frame measurements.
+            teacher.wait_for_function("""() => {
+                const root=document.querySelector(
+                    '[aria-label="Alignment reference presentation workspace"]');
+                const slide=root?.querySelector('[data-presentation-slide-frame]');
+                const svg=root?.querySelector('svg[aria-label="Presentation annotation layer"]');
+                if (!slide || !svg) return false;
+                const a=svg.getBoundingClientRect();
+                const b=slide.getBoundingClientRect();
+                const v=svg.viewBox.baseVal;
+                if (!a.width || !a.height || !v.width || !v.height) return false;
+                const x=a.left-v.x*a.width/v.width;
+                const y=a.top-v.y*a.height/v.height;
+                const w=1000*a.width/v.width;
+                const h=1000*a.height/v.height;
+                return Math.abs(x-b.left)<2 &&
+                    Math.abs(y-b.top)<2 &&
+                    Math.abs(w-b.width)<2 &&
+                    Math.abs(h-b.height)<2;
+            }""", timeout=12000)
+
+        wait_aligned()
+
         def normalized_geometry():
             return workspace.evaluate("""el => {
                 const frame = el.querySelector('[data-presentation-slide-frame]');
@@ -687,7 +712,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         teacher.get_by_role("button", name="Enter presentation focus").click()
         expect(teacher.get_by_role("button", name="Exit presentation focus")).to_be_visible()
-        teacher.wait_for_timeout(250)  # ResizeObserver + layout transition settle
+        wait_aligned()
         assert_ink_anchored(normal)
 
         # A third stroke created in Focus must also stay anchored after exit.
@@ -700,7 +725,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         in_focus = normalized_geometry()
         teacher.get_by_role("button", name="Exit presentation focus").click()
         expect(teacher.get_by_role("button", name="Enter presentation focus")).to_be_visible()
-        teacher.wait_for_timeout(250)
+        wait_aligned()
         assert_ink_anchored(in_focus)
 
         # Geometry changes must never rewrite or drop a saved annotation.
