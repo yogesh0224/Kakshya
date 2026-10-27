@@ -487,7 +487,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         y = outer["y"] + outer["height"] * 0.42
         teacher.mouse.move(x, y)
         teacher.mouse.down()
-        teacher.mouse.move(x + 28, y + 30, steps=8)
+        teacher.mouse.move(x + 100, y + 32, steps=16)
         teacher.mouse.up()
 
         # This is a real Django save, not a style-only or SVG-only assertion.
@@ -534,23 +534,31 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(ink.locator("path")).to_have_count(1, timeout=15000)
         self.assertEqual(wait_saved(1), original_marks)
 
-        # The eraser must hit the same negative-X coordinates as the pen.
+        # Erase through the middle of one long gutter stroke. The eraser
+        # must split it, not destroy both of its untouched ends.
         teacher.get_by_role("button", name="Eraser", exact=True).click()
-        teacher.mouse.move(x + 14, y + 15)
+        teacher.mouse.move(x + 49, y + 16)
         teacher.mouse.down()
+        teacher.mouse.move(x + 52, y + 19, steps=5)
         teacher.mouse.up()
-        wait_saved(0)
-        expect(ink.locator("path")).to_have_count(0, timeout=15000)
+        fragments = wait_saved(2)
+        self.assertTrue(all(stroke.get("space") == "workspace-v2" for stroke in fragments))
+        self.assertNotEqual(fragments[0]["id"], fragments[1]["id"])
+        expect(ink.locator("path")).to_have_count(2, timeout=15000)
 
-        # Re-create a mark to ensure Clear also targets workspace-v2.
-        teacher.keyboard.press("3")
-        teacher.mouse.move(x, y)
-        teacher.mouse.down()
-        teacher.mouse.move(x + 28, y + 30, steps=8)
-        teacher.mouse.up()
-        wait_saved(1)
+        # One Undo reverses the entire eraser gesture, preserving the exact
+        # original saved stroke. Redo re-applies the same partial deletion.
+        teacher.get_by_role("button", name="Undo annotation").click()
+        self.assertEqual(wait_saved(1), original_marks)
+        teacher.get_by_role("button", name="Redo annotation").click()
+        self.assertEqual(wait_saved(2), fragments)
+
         teacher.get_by_role("button", name="Clear annotations").click()
         expect(ink.locator("path")).to_have_count(0, timeout=15000)
+        wait_saved(0)
+        teacher.get_by_role("button", name="Undo annotation").click()
+        self.assertEqual(wait_saved(2), fragments)
+        teacher.get_by_role("button", name="Redo annotation").click()
         wait_saved(0)
 
         # A keyboard tool change mid-pen gesture must not leave a ghost
