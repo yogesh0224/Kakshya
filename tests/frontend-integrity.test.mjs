@@ -1473,7 +1473,7 @@ test('both full-width and original annotations support Undo and Clear without to
   assert.match(live, /const editable = editableAnnotationStrokes\(current, mode\)/)
   assert.match(live, /retainedAnnotationStrokes\(strokes, mode\)/)
   assert.match(live, /targetKey=\{currentAnnotationKey\}/)
-  assert.match(live, /\[tool, space, targetKey\]/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius\]/)
   assert.doesNotMatch(live, /stroke\?\.space === 'workspace-v1'/)
 })
 
