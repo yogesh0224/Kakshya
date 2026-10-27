@@ -53,7 +53,7 @@ export function PresentationWorkspace({
   }, [])
 
   useEffect(() => {
-    if (readerMode) return undefined
+    if (readerMode || savedWritingAspect) return undefined
     const parent = stageRef.current?.parentElement
     if (!parent) return undefined
 
@@ -74,7 +74,7 @@ export function PresentationWorkspace({
     const observer = new ResizeObserver(measure)
     observer.observe(parent)
     return () => observer.disconnect()
-  }, [readerMode])
+  }, [readerMode, savedWritingAspect])
 
   useEffect(() => {
     if (panEnabled || !dragRef.current) return
@@ -164,8 +164,9 @@ export function PresentationWorkspace({
   }
 
   const visibleViewport = panPreview || normalized
-  const writingFrame = stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height)
-    : savedWritingAspect ? presentationWritingFrame(savedWritingAspect * 1000, 1000) : null
+  const writingFrame = savedWritingAspect
+    ? presentationWritingFrame(savedWritingAspect * 1000, 1000)
+    : stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height) : null
   const readerWindow = readerMode && readerBounds ? readerBounds : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
@@ -195,7 +196,7 @@ export function PresentationWorkspace({
         ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) }
           : savedWritingAspect ? { aspectRatio: String(savedWritingAspect) }
           : !stageBounds ? { aspectRatio: '16 / 9' } : {}),
-        ...(!readerMode && stageBounds
+        ...(!readerMode && !savedWritingAspect && stageBounds
           ? { width: stageBounds.width + 'px', height: stageBounds.height + 'px' }
           : focusMode && !readerMode ? { width: '100%' } : {}),
         ...(readerMode ? {} : {
