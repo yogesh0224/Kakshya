@@ -1884,8 +1884,12 @@ function LiveTeachingPage() {
   )
   const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
   const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
+  // All edit actions use the same per-page reversible snapshots. An eraser
+  // swipe is one undo step, not one irreversible edit per pointer sample.
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  const annotationHistoryRef = useRef({ undo: {}, redo: {} })
   const [presentationViewports, setPresentationViewports] = useState(memoryDraft?.presentationViewports || {})
-  const [redoAnnotations, setRedoAnnotations] = useState({})
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState([])
@@ -2117,6 +2121,7 @@ function LiveTeachingPage() {
       // Local access can point to an earlier completed session. Never carry
       // its marks and document positions into a new server session.
       if (String(liveSessionId) !== realSessionId && !checkpoint) {
+        annotationHistoryRef.current = { undo: {}, redo: {} }
         setAnnotations({})
         setPresentationViewports({})
         setTeachingTrace([])
@@ -2249,6 +2254,7 @@ function LiveTeachingPage() {
           }
         : null
       const nextAnnotations = mergeRecoveredAnnotations(serverAnnotations.annotations, safeCheckpoint)
+      annotationHistoryRef.current = { undo: {}, redo: {} }
       setAnnotations(nextAnnotations)
       if (restoreStage) {
         if (checkpoint.activeId) setActiveId(checkpoint.activeId)
@@ -2848,107 +2854,71 @@ function LiveTeachingPage() {
     currentViewport.panY,
   ])
 
-  function addStroke(stroke) {
+  function installAnnotationSnapshot(key, strokes) {
+    const next = { ...annotationsRef.current, [key]: strokes }
+    annotationsRef.current = next
+    // Page-exit checkpoints can fire before React's next commit.
+    if (latestDraftRef.current) latestDraftRef.current.annotations = next
+    setAnnotations(next)
     if (serverBacked) {
-      // A new pen stroke is unsaved immediately, even before debounce.
-      // Never leave the old green Saved badge visible during fast switches.
       setMemorySaveState((state) => state === 'error' ? state : 'saving')
     }
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), stroke],
-    }))
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
   }
 
-  function distToSegment(px, py, x1, y1, x2, y2) {
-    const dx = x2 - x1
-    const dy = y2 - y1
-    const lenSq = dx * dx + dy * dy
-    if (lenSq === 0) return Math.hypot(px - x1, py - y1)
-    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq
-    t = Math.max(0, Math.min(1, t))
-    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+  function commitAnnotationEdit(nextStrokes, key = currentAnnotationKey) {
+    const before = annotationsRef.current[key] || EMPTY_STROKES
+    if (nextStrokes === before) return
+    const history = annotationHistoryRef.current
+    history.undo[key] = [...(history.undo[key] || []), before].slice(-40)
+    history.redo[key] = []
+    installAnnotationSnapshot(key, nextStrokes)
   }
 
-  function eraseAt(point) {
-    if (!point || typeof point.x !== 'number' || typeof point.y !== 'number') return
-    const threshold = 44
-    setAnnotations((current) => {
-      const strokes = current[currentAnnotationKey] || []
-      const editable = editableAnnotationStrokes(strokes, mode)
-      let closestId = ''
-      let closestDistance = Infinity
+  function addStroke(stroke) {
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    commitAnnotationEdit([...before, stroke])
+  }
 
-      editable.forEach((stroke) => {
-        const pts = stroke.points || []
-        if (pts.length === 1) {
-          const distance = Math.hypot(pts[0].x - point.x, pts[0].y - point.y)
-          if (distance < closestDistance) {
-            closestDistance = distance
-            closestId = stroke.id
-          }
-        } else {
-          for (let i = 0; i < pts.length - 1; i++) {
-            const distance = distToSegment(point.x, point.y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y)
-            if (distance < closestDistance) {
-              closestDistance = distance
-              closestId = stroke.id
-            }
-          }
-        }
-      })
-
-      if (!closestId || closestDistance > threshold) return current
-
-      return {
-        ...current,
-        [currentAnnotationKey]: strokes.filter((stroke) => stroke.id !== closestId),
-      }
-    })
+  function commitEraserGesture(remainingEditable) {
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    const next = [...retainedAnnotationStrokes(before, mode), ...remainingEditable]
+    commitAnnotationEdit(next)
   }
 
   function undoCurrentAnnotation() {
-    const strokes = annotations[currentAnnotationKey] || []
-    const editable = editableAnnotationStrokes(strokes, mode)
-    if (!editable.length) return
-    const removed = editable[editable.length - 1]
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).filter(
-        (stroke) => stroke.id !== removed.id,
-      ),
-    }))
-    setRedoAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), removed],
-    }))
+    const key = currentAnnotationKey
+    const current = annotationsRef.current[key] || EMPTY_STROKES
+    const history = annotationHistoryRef.current
+    const undo = history.undo[key] || []
+    let previous
+    if (undo.length) {
+      previous = undo.pop()
+    } else {
+      // Existing saved annotations still support Undo after a reload.
+      const editable = editableAnnotationStrokes(current, mode)
+      if (!editable.length) return
+      const removed = editable[editable.length - 1]
+      previous = current.filter((stroke) => stroke !== removed)
+    }
+    history.redo[key] = [...(history.redo[key] || []), current].slice(-40)
+    installAnnotationSnapshot(key, previous)
   }
 
   function redoCurrentAnnotation() {
-    const redo = redoAnnotations[currentAnnotationKey] || []
+    const key = currentAnnotationKey
+    const history = annotationHistoryRef.current
+    const redo = history.redo[key] || []
     if (!redo.length) return
-    const restored = redo[redo.length - 1]
-    setRedoAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).slice(0, -1),
-    }))
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), restored],
-    }))
+    const current = annotationsRef.current[key] || EMPTY_STROKES
+    const next = redo.pop()
+    history.undo[key] = [...(history.undo[key] || []), current].slice(-40)
+    installAnnotationSnapshot(key, next)
   }
 
   function clearCurrentAnnotations() {
-    const strokes = annotations[currentAnnotationKey] || []
-    const editable = editableAnnotationStrokes(strokes, mode)
-    if (!editable.length) return
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]:
-        retainedAnnotationStrokes(strokes, mode),
-    }))
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    if (!editableAnnotationStrokes(before, mode).length) return
+    commitAnnotationEdit(retainedAnnotationStrokes(before, mode))
   }
 
   function addLibraryResource(resource) {
@@ -3677,8 +3647,9 @@ function LiveTeachingPage() {
             onUndo={undoCurrentAnnotation}
             onRedo={redoCurrentAnnotation}
             onClear={clearCurrentAnnotations}
-            canUndo={(mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
-            canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
+            canUndo={Boolean(annotationHistoryRef.current.undo[currentAnnotationKey]?.length) ||
+              (mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
+            canRedo={Boolean(annotationHistoryRef.current.redo[currentAnnotationKey]?.length)}
             viewZoom={currentViewport.zoom}
             onZoomOut={() => changePresentationZoom(-0.25)}
             onZoomIn={() => changePresentationZoom(0.25)}
