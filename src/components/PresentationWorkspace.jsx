@@ -56,7 +56,9 @@ export function PresentationWorkspace({
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Measure before the first paint of a newly resized/fullscreen desk:
+    // no pen event should see the previous stage's geometry.
     // Saved Class Memory previews keep their original display geometry.
     // Only the active editable teacher stage fills the entire work area.
     if (!fillTeachingArea) return undefined
