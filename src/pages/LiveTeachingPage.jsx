@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   BookOpen,
@@ -717,7 +717,10 @@ function AnnotationLayer({
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // A tool, page, or slide frame resize discards unfinished pen/eraser
+    // gestures before paint, rather than saving screen points that cross
+    // from normal into fullscreen coordinates.
     // A tool or page switch discards *both* kinds of unfinished gesture.
     // Until pointerup, the eraser is preview-only: no Django write can slip
     // through during a canceled touch/palm or digitizer capture loss.
@@ -740,7 +743,7 @@ function AnnotationLayer({
     }
     if (draft) setPreview(null)
     if (eraser) setEraserPreview(null)
-  }, [tool, space, targetKey, eraserRadius])
+  }, [tool, space, targetKey, eraserRadius, writingFrame?.viewBox])
 
   function pointFromEvent(event, rect) {
     if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
