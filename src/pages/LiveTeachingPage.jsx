@@ -86,7 +86,7 @@ import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnota
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
 import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
-import { PRECISE_ERASER_RADIUS, eraseInkAlongSegment } from '../lib/annotationEraser'
+import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, eraseInkAlongSegment } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -740,7 +740,7 @@ function AnnotationLayer({
     }
     if (draft) setPreview(null)
     if (eraser) setEraserPreview(null)
-  }, [tool, space, targetKey])
+  }, [tool, space, targetKey, eraserRadius])
 
   function pointFromEvent(event, rect) {
     if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
@@ -1249,6 +1249,7 @@ function PresenterToolbar({
               ? <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
               : <Eraser size={15} aria-hidden="true" />}
             <span>{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            {activeTool === 'eraser' ? <span className="tabular-nums text-[11px] text-muted">{eraserRadius}</span> : null}
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1455,6 +1456,19 @@ function PresenterToolbar({
                 {radius}
               </button>
             ))}
+          </div>
+        ) : null}
+        {activeTool === 'eraser' ? (
+          <div className="flex min-w-[200px] flex-1 items-center gap-2 sm:max-w-[330px]">
+            <label htmlFor="live-eraser-radius" className="shrink-0 text-[12px] font-medium text-muted">Tip size</label>
+            <input id="live-eraser-radius" aria-label="Fine-tune eraser size" type="range"
+              min={MIN_ERASER_RADIUS} max={MAX_ERASER_RADIUS} step="1"
+              value={eraserRadius}
+              onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value))}
+              className="focus-ring h-9 min-w-0 flex-1 cursor-pointer accent-[#155EEF]" />
+            <output htmlFor="live-eraser-radius" className="min-w-5 text-right text-[12px] font-semibold tabular-nums text-ink">
+              {eraserRadius}
+            </output>
           </div>
         ) : null}
         {drawingTool ? <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
@@ -1920,10 +1934,8 @@ function LiveTeachingPage() {
   const [highlightColor, setHighlightColor] = useState(memoryDraft?.annotationTools?.highlightColor || '#FEC84B')
   const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || 5))
   const [highlightSize, setHighlightSize] = useState(Number(memoryDraft?.annotationTools?.highlightSize || 22))
-  const [eraserRadius, setEraserRadius] = useState(() => {
-    const saved = Number(memoryDraft?.annotationTools?.eraserRadius)
-    return [6, 8, 14, 24, 36].includes(saved) ? saved : PRECISE_ERASER_RADIUS
-  })
+  const [eraserRadius, setEraserRadius] = useState(() =>
+    normalizeEraserRadius(memoryDraft?.annotationTools?.eraserRadius))
   const [boards, setBoards] = useState(
     Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
       ? memoryDraft.boards

@@ -1531,7 +1531,33 @@ test('eraser size options control the real erasing radius and survive local draf
   assert.match(live, /r=\{eraserRadius\}/)
   assert.match(live, /eraserRadius=\{eraserRadius\}/)
   assert.match(live, /annotationTools: \{ penColor, highlightColor, penSize, highlightSize, eraserRadius \}/)
-  assert.match(live, /\[6, 8, 14, 24, 36\]\.includes\(saved\)/)
+  assert.match(live, /normalizeEraserRadius\(memoryDraft\?\.annotationTools\?\.eraserRadius\)/)
+})
+
+test('eraser fine-tune slider supports bounded sizes and restores arbitrary choices', async () => {
+  const { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS,
+    normalizeEraserRadius, eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  assert.equal(PRECISE_ERASER_RADIUS, 8)
+  assert.equal(MIN_ERASER_RADIUS, 5)
+  assert.equal(MAX_ERASER_RADIUS, 40)
+  for (const [input, expected] of [[undefined, 8], [null, 8], ['', 8], [NaN, 8],
+    [0, 5], [-5, 5], [7.6, 8], ['19', 19], [45, 40], [Infinity, 8]]) {
+    assert.equal(normalizeEraserRadius(input), expected)
+  }
+  const source = { id: 'joined', space: 'workspace-v2', width: 4,
+    points: [{ x: -160, y: 350 }, { x: 160, y: 350 }] }
+  const fine = eraseInkAlongSegment([source], { x: 0, y: 325 }, { x: 0, y: 375 }, { radius: 5 })
+  const large = eraseInkAlongSegment([source], { x: 0, y: 325 }, { x: 0, y: 375 }, { radius: 40 })
+  assert.equal(fine.strokes.length, 2)
+  assert.equal(large.strokes.length, 2)
+  assert.ok(Math.abs(large.strokes[0].points.at(-1).x) > Math.abs(fine.strokes[0].points.at(-1).x))
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /aria-label="Fine-tune eraser size" type="range"/)
+  assert.match(live, /min=\{MIN_ERASER_RADIUS\} max=\{MAX_ERASER_RADIUS\} step="1"/)
+  assert.match(live, /onEraserRadiusChange\(normalizeEraserRadius\(event\.currentTarget\.value\)\)/)
+  assert.match(live, /normalizeEraserRadius\(memoryDraft\?\.annotationTools\?\.eraserRadius\)/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius\]/)
+  assert.match(live, /r=\{eraserRadius\}/)
 })
 
 test('tapping one connected cursive word preserves its untouched letters', async () => {

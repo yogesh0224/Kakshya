@@ -231,6 +231,18 @@ class LiveInkProjectorRegression(unittest.TestCase):
         expect(broad).to_have_attribute("aria-pressed","true")
         fine.click()
         expect(fine).to_have_attribute("aria-pressed","true")
+        # Fine-tune between the quick presets with a keyboard-operable slider.
+        slider=teacher.get_by_role("slider",name="Fine-tune eraser size")
+        expect(slider).to_have_value("6")
+        slider.focus()
+        teacher.keyboard.press("ArrowRight")
+        expect(slider).to_have_value("7")
+        # The toolbar must remember arbitrary sizes, not only the five presets.
+        size_button.click()
+        size_button.click()
+        expect(slider).to_have_value("7")
+        fine.click()
+        expect(slider).to_have_value("6")
         size_button.click()
         rect=surface.bounding_box()
         self.assertTrue(rect)
