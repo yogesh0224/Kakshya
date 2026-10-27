@@ -561,6 +561,40 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.get_by_role("button", name="Redo annotation").click()
         wait_saved(0)
 
+        # A cancelled eraser gesture must not persist the preview. Simulate
+        # the digitizer losing the pointer mid-swipe and confirm Django still
+        # contains the exact original mark.
+        teacher.keyboard.press("3")
+        teacher.mouse.move(x, y)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 100, y + 32, steps=16)
+        teacher.mouse.up()
+        before_cancel = wait_saved(1)
+        teacher.get_by_role("button", name="Eraser", exact=True).click()
+        teacher.evaluate("""() => {
+            window.__eraserPointerId = null;
+            const el = document.querySelector('svg[aria-label="Presentation annotation layer"]');
+            el.addEventListener('pointerdown', e => {
+                window.__eraserPointerId = e.pointerId;
+            }, {once:true});
+        }""")
+        teacher.mouse.move(x + 48, y + 16)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 60, y + 20, steps=6)
+        pointer_id = teacher.evaluate("window.__eraserPointerId")
+        self.assertIsNotNone(pointer_id)
+        ink.evaluate("""(el, id) => {
+            el.dispatchEvent(new PointerEvent('pointercancel', {
+                bubbles: true, cancelable: true, pointerId: id,
+                pointerType: 'mouse', isPrimary: true
+            }));
+        }""", pointer_id)
+        teacher.mouse.up()
+        expect(ink.locator("path")).to_have_count(1, timeout=15000)
+        teacher.wait_for_timeout(700)
+        self.assertEqual(wait_saved(1), before_cancel,
+            "A cancelled eraser swipe must not replace Django handwriting")
+
         # A keyboard tool change mid-pen gesture must not leave a ghost
         # stroke that appears again when changing pages or saving.
         teacher.keyboard.press("3")
