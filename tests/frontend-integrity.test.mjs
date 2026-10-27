@@ -1506,6 +1506,34 @@ test('partial eraser only cuts touched ink while keeping style and margins', asy
     { strokes: [long], changed: false })
 })
 
+test('eraser size options control the real erasing radius and survive local draft recovery', async () => {
+  const { eraseInkAlongSegment, PRECISE_ERASER_RADIUS } =
+    await import('../src/lib/annotationEraser.js')
+  const line = { id: 'joined-word', space: 'workspace-v2', width: 3,
+    points: [{ x: -200, y: 100 }, { x: 200, y: 100 }] }
+  const tiny = eraseInkAlongSegment([line], { x: 0, y: 100 }, { x: 0, y: 100 },
+    { radius: 6 })
+  const broad = eraseInkAlongSegment([line], { x: 0, y: 100 }, { x: 0, y: 100 },
+    { radius: 36 })
+  assert.equal(PRECISE_ERASER_RADIUS, 8)
+  assert.ok(tiny.changed && broad.changed)
+  const cutGap = (result) =>
+    result.strokes[1].points[0].x - result.strokes[0].points.at(-1).x
+  assert.ok(cutGap(broad) > cutGap(tiny) * 3,
+    'Larger teacher-selected size must erase a genuinely wider area')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /aria-label="Eraser sizes"/)
+  assert.match(live, /\[6, 8, 14, 24, 36\]\.map\(\(radius\)/)
+  assert.match(live, /aria-pressed=\{eraserRadius === radius\}/)
+  assert.match(live, /onEraserRadiusChange\(radius\)/)
+  assert.match(live, /radius: draft\.radius/)
+  assert.match(live, /radius: eraserRadius/)
+  assert.match(live, /r=\{eraserRadius\}/)
+  assert.match(live, /eraserRadius=\{eraserRadius\}/)
+  assert.match(live, /annotationTools: \{ penColor, highlightColor, penSize, highlightSize, eraserRadius \}/)
+  assert.match(live, /\[6, 8, 14, 24, 36\]\.includes\(saved\)/)
+})
+
 test('tapping one connected cursive word preserves its untouched letters', async () => {
   const { eraseInkAlongSegment, PRECISE_ERASER_RADIUS } =
     await import('../src/lib/annotationEraser.js')
