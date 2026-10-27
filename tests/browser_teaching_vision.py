@@ -129,12 +129,22 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # Saving must be confirmed from Django, with useful next actions
         # visible immediately rather than pushed below stacked status cards.
         teacher.goto(BASE + f"/classes/{source_id}/live/summary")
-        expect(teacher.get_by_text("Class Memory confirmed in Django")).to_be_visible(timeout=20000)
-        expect(teacher.get_by_role("heading", name="Vision chemistry source")).to_be_visible()
+        expect(teacher.get_by_text("Saved to Class Memory")).to_be_visible(timeout=20000)
+        expect(teacher.get_by_role("heading", name="Lesson saved")).to_be_visible()
+        expect(teacher.get_by_text("Vision chemistry source", exact=True).first).to_be_visible()
         review = teacher.get_by_role("button", name="Review Class Memory")
         expect(review).to_be_visible()
         expect(teacher.get_by_role("button", name="Go to class")).to_be_visible()
-        recap = teacher.get_by_role("heading", name="Lesson recap")
+        self.assertEqual(
+            review.evaluate("(el) => getComputedStyle(el).backgroundColor"),
+            "rgb(21, 94, 239)",
+            "Review must be visibly primary, not a white outlined action",
+        )
+        self.assertEqual(
+            review.evaluate("(el) => getComputedStyle(el).color"),
+            "rgb(255, 255, 255)",
+        )
+        recap = teacher.get_by_role("heading", name="Saved lesson at a glance")
         expect(recap).to_be_visible()
         button_box = review.bounding_box()
         recap_box = recap.bounding_box()
