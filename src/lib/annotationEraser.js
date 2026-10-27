@@ -3,6 +3,9 @@ import { isEditableAnnotationStroke } from './annotationEditing'
 // A precise, swept circular eraser in the same slide-relative coordinates as
 // pen strokes. Only the touched fragments are removed; original document ink
 // is excluded. Unchanged input keeps its identity (no wasted rerenders/saves).
+const coordinate = (v) =>
+  typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+const toPoint = (p) => p && { x: coordinate(p.x), y: coordinate(p.y) }
 const finitePoint = (p) => p && Number.isFinite(p.x) && Number.isFinite(p.y)
 const distanceSq = (p, a, b) => {
   const dx = b.x - a.x
@@ -16,8 +19,12 @@ const distanceSq = (p, a, b) => {
 }
 
 function cutStroke(stroke, start, end, radius) {
-  const points = stroke?.points
-  if (!Array.isArray(points) || !points.length || !points.every(finitePoint)) return null
+  // Saved older documents may have numeric-string coordinates. Normalize
+  // only while editing; an untouched stroke is returned byte-for-byte.
+  const raw = stroke?.points
+  if (!Array.isArray(raw) || !raw.length) return null
+  const points = raw.map(toPoint)
+  if (!points.every(finitePoint)) return null
   const width = Number(stroke.width)
   const effectiveRadius = radius + (Number.isFinite(width) && width > 0
     ? Math.min(width, 40) / 2 : 2)
