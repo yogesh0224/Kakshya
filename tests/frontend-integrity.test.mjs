@@ -1691,6 +1691,61 @@ test('presentation fits its real teaching area without losing slide or ink aspec
   assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
 })
 
+test('slide-relative handwriting stays invariant when normal and fullscreen layouts differ', () => {
+  // These stage sizes model a short laptop desk and a taller fullscreen
+  // projector, with deliberately nonzero and fractional slide offsets.
+  const layouts = [
+    { width: 1512, height: 546, left: 271.5, top: 0, sw: 969, sh: 545 },
+    { width: 1536, height: 796, left: 61.5, top: 1, sw: 1413, sh: 794 },
+    { width: 1200, height: 610, left: 58, top: 1, sw: 1084, sh: 608 },
+  ]
+  const saved = [
+    { x: -135, y: 420 }, // handwriting outside left edge
+    { x: 70, y: 90 }, { x: 520, y: 500 },
+    { x: 840, y: 800 }, { x: 1135, y: 440 }, // right gutter
+  ]
+  const project = (point, frame) => ({
+    x: frame.left + point.x / 1000 * frame.slideWidth,
+    y: frame.top + point.y / 1000 * frame.slideHeight,
+  })
+  for (const layout of layouts) {
+    const frame = presentationWorkspace.presentationWritingFrameFromSlideBounds(
+      layout.width, layout.height, layout.left, layout.top, layout.sw, layout.sh,
+    )
+    assert.ok(frame)
+    const stage = { left: 45, top: 80, width: layout.width, height: layout.height }
+    const recovered = saved.map((point) => {
+      const screen = project(point, frame)
+      return presentationWorkspace.presentationWritingPoint(
+        stage.left + screen.x, stage.top + screen.y, stage, frame)
+    })
+    for (let n = 0; n < saved.length; n++) {
+      assert.ok(Math.abs(recovered[n].x - saved[n].x) <= 0.1)
+      assert.ok(Math.abs(recovered[n].y - saved[n].y) <= 0.1)
+    }
+    // Stroke-to-stroke distances normalized to the displayed slide should
+    // remain identical even though their absolute screen pixels differ.
+    for (let n = 1; n < saved.length; n++) {
+      const left = project(saved[n - 1], frame)
+      const right = project(saved[n], frame)
+      assert.ok(Math.abs((right.x - left.x) / frame.slideWidth * 1000 -
+        (saved[n].x - saved[n - 1].x)) < 0.00001)
+      assert.ok(Math.abs((right.y - left.y) / frame.slideHeight * 1000 -
+        (saved[n].y - saved[n - 1].y)) < 0.00001)
+    }
+  }
+  assert.equal(presentationWorkspace.presentationWritingFrameFromSlideBounds(
+    1000, 600, 0, 0, 0, 600), null)
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /const layoutFrame = stageBounds \? presentationWritingFrame\(/)
+  assert.match(surface, /const writingFrame = savedWritingAspect/)
+  assert.match(surface, /presentationWritingFrameFromSlideBounds\(/)
+  assert.match(surface, /observer\.observe\(slide\)/)
+  assert.match(surface, /ref=\{slideSlotRef\}/)
+  assert.match(surface, /ref=\{slideFrameRef\}/)
+  assert.match(surface, /style=\{layoutFrame \? \{/)
+})
+
 test('cancelled presentation drags do not save ghost pan changes', () => {
   const initial = { zoom: 1.4, panX: 20, panY: -10 }
   const moved = presentationWorkspace.panPresentationViewport(initial, 80, -30, 800, 400)
