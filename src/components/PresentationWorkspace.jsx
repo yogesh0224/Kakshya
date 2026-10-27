@@ -5,10 +5,11 @@ import {
   normalizePresentationViewport,
   panPresentationViewport,
   presentationContentWidth,
+  presentationFitPageWidth,
   shouldCommitPanViewport,
 } from '../lib/presentationViewport'
 
-export { normalizePresentationViewport, presentationContentWidth, fitPresentationViewportToWidth }
+export { normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth, fitPresentationViewportToWidth }
 
 // Ctrl + wheel zoom must stay within the same bounds as the toolbar.
 // Clamp locally so the handler cannot throw on a wheel event.
