@@ -193,6 +193,15 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # presentation area without clipping at the toolbar or side edges.
         stage = teacher.locator('[aria-label$="presentation workspace"]').first
         expect(stage).to_be_visible(timeout=15000)
+        teacher.wait_for_function("""() => {
+            const el=document.querySelector('[aria-label$="presentation workspace"]');
+            if (!el?.parentElement) return false;
+            const a=el.getBoundingClientRect();
+            const p=el.parentElement.getBoundingClientRect();
+            return p.width > 100 && p.height > 100 &&
+                a.width <= p.width+2 && a.height <= p.height+2 &&
+                Math.abs(a.width/a.height - 16/9) < 0.04;
+        }""", timeout=12000)
         geometry = stage.evaluate("""el => {
             const box = el.getBoundingClientRect();
             const parent = el.parentElement.getBoundingClientRect();
