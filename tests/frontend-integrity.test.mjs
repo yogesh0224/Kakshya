@@ -3182,12 +3182,12 @@ test('summary only celebrates a verified Django Class Memory and supports retry'
   assert.match(p, /This local demonstration is not a server-confirmed lesson/)
 })
 
-test('Class Memory confirmation keeps real next actions above the recap and hides technical ID by default', () => {
+test('Class Memory confirmation provides a real primary action and a calm, accurate handoff', () => {
   const page = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /aria-label="Next steps"/)
   assert.match(page, /aria-labelledby="lesson-recap-title"/)
   assert.match(page, /aria-labelledby="next-lesson-title"/)
-  assert.match(page, /<details className="max-w-full text-right">/)
+  assert.match(page, /<details className="min-w-0 max-w-full text-right">/)
   assert.match(page, /<summary className="focus-ring cursor-pointer/)
   assert.match(page, /Lesson details/)
   assert.match(page, /Lesson ID: \{source\.id\}/)
@@ -3195,10 +3195,18 @@ test('Class Memory confirmation keeps real next actions above the recap and hide
   assert.match(page, /item\.serverBacked && !saved \? \(/)
   assert.match(page, /Retry checking the save/)
   assert.match(page, /This local demonstration is not a server-confirmed lesson/)
-  assert.ok(page.indexOf('Review Class Memory') < page.indexOf('Lesson recap'),
-    'Teacher should find Review before reading the recap')
-  assert.doesNotMatch(page, /grid-cols-3 divide-x divide-line/,
-    'Tall three-column cards should not push primary navigation down the page')
+  assert.ok(page.indexOf('Review Class Memory') < page.indexOf('Saved lesson at a glance'),
+    'Review should be the primary action before supporting session details')
+  assert.match(page, /bg-\[#155EEF\] px-5 py-2\.5 text-\[13px\] font-bold text-white/)
+  assert.match(page, /Saved to Class Memory/)
+  assert.match(page, /Lesson saved/)
+  assert.doesNotMatch(page, /Class Memory confirmed in Django/)
+  assert.doesNotMatch(page, /ui-control ui-control-md ui-button/)
+  assert.match(page, /readableMaterialName\(source\.lastResourceName\)/)
+  assert.match(page, /line-clamp-2 break-words/)
+  assert.match(page, /const artifactCount = saved \? getMemoryArtifactCount\(source\) : 0/)
+  assert.doesNotMatch(page, /rounded-row border border-brand\/20 bg-brand-soft/,
+    'Avoid another colored dashboard card around the next-class note')
 })
 
 test('past lessons, chronology and cross-class reuse offer truthful review actions', () => {
