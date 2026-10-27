@@ -211,7 +211,7 @@ export function PresentationWorkspace({
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
       >
-        <div className="absolute inset-0 flex items-center justify-center p-[3.5%]">
+        <div className="absolute inset-0 flex items-center justify-center p-0">
           <div
             className={'flex max-h-full items-center justify-center ' + contentClassName}
             style={{ width: pageWidth || contentWidth }}
