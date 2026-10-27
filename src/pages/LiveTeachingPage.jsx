@@ -1148,6 +1148,46 @@ function PresenterToolbar({
   const resizableTool = drawingTool || activeTool === 'eraser'
   const [styleOpen, setStyleOpen] = useState(false)
   const styleButtonRef = useRef(null)
+  const stylePanelRef = useRef(null)
+  const toolbarRef = useRef(null)
+  const [stylePanelLeft, setStylePanelLeft] = useState(8)
+
+  useEffect(() => {
+    if (!styleOpen) return undefined
+    const placePanel = () => {
+      const trigger = styleButtonRef.current?.getBoundingClientRect()
+      const toolbar = toolbarRef.current?.getBoundingClientRect()
+      if (!trigger || !toolbar) return
+      // Keep the flyout inside the entire toolbar, even when Focus mode
+      // horizontally scrolls the teaching controls at projector zoom.
+      const width = Math.min(300, Math.max(160, toolbar.width - 16))
+      const ideal = trigger.left - toolbar.left + trigger.width / 2 - width / 2
+      const left = Math.max(8, Math.min(ideal, toolbar.width - width - 8))
+      setStylePanelLeft((prev) => Math.abs(prev - left) < 0.5 ? prev : left)
+    }
+    const closeOutside = (event) => {
+      if (styleButtonRef.current?.contains(event.target) ||
+          stylePanelRef.current?.contains(event.target)) return
+      setStyleOpen(false)
+    }
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setStyleOpen(false)
+      styleButtonRef.current?.focus()
+    }
+    placePanel()
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape, true)
+    window.addEventListener('resize', placePanel)
+    window.addEventListener('scroll', placePanel, true)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape, true)
+      window.removeEventListener('resize', placePanel)
+      window.removeEventListener('scroll', placePanel, true)
+    }
+  }, [styleOpen, activeTool, focusMode])
   // Tool changes also arrive via keyboard shortcuts and stage controls,
   // not only this toolbar's buttons. Never leave a stale style panel open.
   useEffect(() => {
@@ -1183,7 +1223,8 @@ function PresenterToolbar({
   }
 
   return (
-    <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
+    <div ref={toolbarRef} data-live-presenter-toolbar
+      className="relative z-30 shrink-0 border-b border-[#DDE4EE] bg-white">
     <div className={'flex items-center justify-between gap-3 ' +
       (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
       <div className="min-w-0">
@@ -1242,15 +1283,20 @@ function PresenterToolbar({
             aria-expanded={styleOpen}
             aria-controls="live-ink-style-controls"
             aria-label={activeTool === 'eraser' ? 'Eraser size' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
-            className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+            title={activeTool === 'eraser' ? 'Eraser size: ' + eraserRadius : 'Change ink color and size'}
+            className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2 text-[12px] font-semibold ' +
               (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
           >
             {drawingTool
               ? <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
-              : <Eraser size={15} aria-hidden="true" />}
-            <span>{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
-            {activeTool === 'eraser' ? <span className="tabular-nums text-[11px] text-muted">{eraserRadius}</span> : null}
-            <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
+              : <span className="grid h-5 w-5 place-items-center" aria-hidden="true">
+                  <span className="rounded-full border-[1.5px] border-current" style={{
+                    width: Math.min(17, Math.max(7, eraserRadius * 0.45)),
+                    height: Math.min(17, Math.max(7, eraserRadius * 0.45)),
+                  }} />
+                </span>}
+            {activeTool === 'eraser' ? <span className="tabular-nums">{eraserRadius}</span> : null}
+            <ChevronDown size={13} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
 
@@ -1408,102 +1454,93 @@ function PresenterToolbar({
 
     </div>
     {resizableTool && annotationEnabled && styleOpen ? (
-      <div id="live-ink-style-controls" role="group"
+      <div
+        ref={stylePanelRef}
+        id="live-ink-style-controls"
+        role="group"
         aria-label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
-        className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
-        <span className="shrink-0 text-[12px] font-semibold text-muted">
-          {activeTool === 'eraser' ? 'Eraser' : activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
-        </span>
-        {drawingTool ? <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
-            {palette.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => chooseColor(option.value)}
-                aria-label={option.label + ' ' + (activeTool === 'highlight' ? 'highlighter' : 'pen')}
-                aria-pressed={selectedColor === option.value}
-                title={option.label}
-                className={
-                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
-                  (selectedColor === option.value ? 'bg-[#EEF4FF]' : 'hover:bg-subtle')
-                }
-              >
-                <span
-                  className={
-                    'block rounded-full border border-black/10 ' +
-                    (selectedColor === option.value ? 'h-5 w-5 ring-2 ring-brand/30 ring-offset-1' : 'h-4 w-4')
-                  }
-                  style={{ backgroundColor: option.value }}
-                />
-              </button>
-            ))}
-
-        </div> : null}
-        {drawingTool ? <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" /> : null}
+        style={{ left: stylePanelLeft }}
+        className="absolute top-full z-50 mt-1.5 w-[300px] max-w-[calc(100%-16px)] rounded-[12px] border border-[#DDE4EE] bg-white p-3 shadow-[0_14px_34px_rgba(16,24,40,0.17)]"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[13px] font-semibold text-ink">
+            {activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}
+          </span>
+          <button type="button" onClick={() => {
+            setStyleOpen(false)
+            styleButtonRef.current?.focus()
+          }} className="focus-ring rounded-[6px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+            Done
+          </button>
+        </div>
         {activeTool === 'eraser' ? (
-          <div role="group" aria-label="Eraser sizes" className="flex flex-wrap items-center gap-1.5">
-            {[6, 8, 14, 24, 36].map((radius) => (
-              <button key={radius} type="button"
-                onClick={() => onEraserRadiusChange(radius)}
-                aria-label={'Eraser size ' + radius}
-                aria-pressed={eraserRadius === radius}
-                title={'Eraser radius ' + radius}
-                className={'focus-ring flex h-9 min-w-10 items-center justify-center gap-1 rounded-[7px] px-2 text-[12px] font-semibold ' +
-                  (eraserRadius === radius ? 'bg-brand-soft text-brand ring-1 ring-brand/30' : 'text-[#526077] hover:bg-subtle')}>
-                <span className="rounded-full border-2 border-current" style={{
-                  width: Math.max(7, radius * 0.55), height: Math.max(7, radius * 0.55),
-                }} aria-hidden="true" />
-                {radius}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {activeTool === 'eraser' ? (
-          <div className="flex min-w-[200px] flex-1 items-center gap-2 sm:max-w-[330px]">
-            <label htmlFor="live-eraser-radius" className="shrink-0 text-[12px] font-medium text-muted">Tip size</label>
+          <div className="mt-3">
+            <div className="flex items-center justify-between">
+              <label htmlFor="live-eraser-radius" className="text-[12px] text-muted">
+                Tip width
+              </label>
+              <output htmlFor="live-eraser-radius" className="text-[12px] font-semibold tabular-nums text-ink">
+                {eraserRadius}
+              </output>
+            </div>
             <input id="live-eraser-radius" aria-label="Fine-tune eraser size" type="range"
               min={MIN_ERASER_RADIUS} max={MAX_ERASER_RADIUS} step="1"
               value={eraserRadius}
               onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value))}
-              className="focus-ring h-9 min-w-0 flex-1 cursor-pointer accent-[#155EEF]" />
-            <output htmlFor="live-eraser-radius" className="min-w-5 text-right text-[12px] font-semibold tabular-nums text-ink">
-              {eraserRadius}
-            </output>
+              className="focus-ring my-1 h-9 w-full cursor-pointer accent-[#155EEF]" />
+            <div role="group" aria-label="Eraser sizes" className="grid grid-cols-5 gap-1">
+              {[6, 8, 14, 24, 36].map((radius) => (
+                <button key={radius} type="button"
+                  onClick={() => onEraserRadiusChange(radius)}
+                  aria-label={'Eraser size ' + radius}
+                  aria-pressed={eraserRadius === radius}
+                  title={'Eraser radius ' + radius}
+                  className={'focus-ring flex min-h-10 flex-col items-center justify-center gap-1 rounded-[7px] text-[11px] font-semibold ' +
+                    (eraserRadius === radius ? 'bg-brand-soft text-brand ring-1 ring-brand/30' : 'text-[#526077] hover:bg-subtle')}>
+                  <span className="rounded-full border-[1.5px] border-current" style={{
+                    width: Math.max(7, radius * 0.45), height: Math.max(7, radius * 0.45),
+                  }} aria-hidden="true" />
+                  {radius}
+                </button>
+              ))}
+            </div>
           </div>
-        ) : null}
-        {drawingTool ? <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
-
-            {sizes.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => chooseSize(option.width)}
-                aria-label={option.label + ' stroke'}
-                aria-pressed={selectedSize === option.width}
-                title={option.label}
-                className={
-                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
-                  (selectedSize === option.width ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle')
-                }
-              >
-                <span
-                  className="block rounded-full bg-current"
-                  style={{
+        ) : (
+          <div className="mt-3 space-y-3">
+            <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
+              {palette.map((option) => (
+                <button key={option.id} type="button"
+                  onClick={() => chooseColor(option.value)}
+                  aria-label={option.label + ' ' + (activeTool === 'highlight' ? 'highlighter' : 'pen')}
+                  aria-pressed={selectedColor === option.value}
+                  title={option.label}
+                  className={'focus-ring grid h-9 w-9 place-items-center rounded-[7px] ' +
+                    (selectedColor === option.value ? 'bg-[#EEF4FF]' : 'hover:bg-subtle')}>
+                  <span className={'block rounded-full border border-black/10 ' +
+                    (selectedColor === option.value ? 'h-5 w-5 ring-2 ring-brand/30 ring-offset-1' : 'h-4 w-4')}
+                    style={{ backgroundColor: option.value }} />
+                </button>
+              ))}
+            </div>
+            <div role="group" aria-label="Stroke sizes"
+              className="flex flex-wrap items-center gap-1 border-t border-line pt-3">
+              {sizes.map((option) => (
+                <button key={option.id} type="button"
+                  onClick={() => chooseSize(option.width)}
+                  aria-label={option.label + ' stroke'}
+                  aria-pressed={selectedSize === option.width}
+                  title={option.label}
+                  className={'focus-ring grid h-9 w-9 place-items-center rounded-[7px] ' +
+                    (selectedSize === option.width ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle')}>
+                  <span className="block rounded-full bg-current" style={{
                     width: activeTool === 'highlight' ? Math.max(10, option.width * 0.55) : Math.max(6, option.width + 3),
                     height: activeTool === 'highlight' ? 5 : Math.max(3, option.width * 0.55),
-                  }}
-                />
-              </button>
-            ))}
-
-        </div> : null}
-        <button type="button" onClick={() => {
-          setStyleOpen(false)
-          styleButtonRef.current?.focus()
-        }}
-          className="focus-ring ml-auto min-h-8 rounded-[7px] px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-          Done
-        </button>
+                  }} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     ) : null}
     </div>
