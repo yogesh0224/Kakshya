@@ -85,3 +85,35 @@ export function presentationFitPageWidth(aspectRatio, kind = 'pdf') {
   const ratio = Number(aspectRatio) > 0 ? Number(aspectRatio) : fallback
   return Math.min(100, Math.max(1, 100 * ratio / PRESENTATION_STAGE_ASPECT)).toFixed(2) + '%'
 }
+
+// A landscape projector can be much wider than a 16:9 slide. The whole
+// teaching area is writable while the slide keeps its natural proportions.
+// Coordinates are anchored to the centred 16:9 slide, so existing 0–1000
+// annotation positions keep pointing at the same part of the slide.
+export function presentationWritingFrame(width, height) {
+  const areaWidth = Math.max(Number(width) || 1, 1)
+  const areaHeight = Math.max(Number(height) || 1, 1)
+  const slide = fitPresentationStageBounds(areaWidth, areaHeight)
+  const left = (areaWidth - slide.width) / 2
+  const top = (areaHeight - slide.height) / 2
+  const x = -1000 * left / slide.width
+  const y = -1000 * top / slide.height
+  const viewBoxWidth = 1000 * areaWidth / slide.width
+  const viewBoxHeight = 1000 * areaHeight / slide.height
+  return {
+    width: areaWidth, height: areaHeight,
+    slideWidth: slide.width, slideHeight: slide.height,
+    left, top,
+    viewBox: [x, y, viewBoxWidth, viewBoxHeight].join(' '),
+  }
+}
+
+export function presentationWritingPoint(clientX, clientY, rect, frame) {
+  if (!rect || !frame || !rect.width || !rect.height) return null
+  const x = ((Number(clientX) - rect.left) / rect.width * frame.width - frame.left)
+    / frame.slideWidth * 1000
+  const y = ((Number(clientY) - rect.top) / rect.height * frame.height - frame.top)
+    / frame.slideHeight * 1000
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+  return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }
+}
