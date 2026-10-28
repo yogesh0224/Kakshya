@@ -299,6 +299,43 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.screenshot(path=str(ARTIFACTS / "vision-teaching-desk-390.png"),
                            full_page=True, animations="disabled")
 
+        # A phone-sized in-person desk must expose the real annotation tools.
+        # Previously the entire ink toolbar was hidden below the md breakpoint.
+        teacher.set_viewport_size({"width": 360, "height": 760})
+        ink_controls = teacher.locator("[data-mobile-ink-tools]")
+        expect(ink_controls).to_be_visible()
+        pen = ink_controls.get_by_role("button", name="Pen", exact=True)
+        eraser = ink_controls.get_by_role("button", name="Eraser", exact=True)
+        expect(pen).to_be_visible()
+        expect(eraser).to_be_visible()
+        pen.click()
+        expect(pen).to_have_attribute("aria-pressed", "true")
+        eraser.click()
+        expect(eraser).to_have_attribute("aria-pressed", "true")
+        # The toolbar itself scrolls; it must not make the entire teaching
+        # page exceed the device width or hide the End class safety action.
+        self.assertTrue(teacher.evaluate("""() => {
+            const tools=document.querySelector('[data-mobile-ink-tools]');
+            return tools.scrollWidth > tools.clientWidth &&
+                tools.getBoundingClientRect().width <= window.innerWidth + 1 &&
+                document.documentElement.scrollWidth <= window.innerWidth + 1;
+        }"""))
+        expect(teacher.get_by_role("button", name="End class", exact=True)).to_be_visible()
+        # In portrait mode the slide is close to the toolbar, not stranded
+        # below an entire screen of empty writable gutter. Layout measurement
+        # still owns the SVG annotation coordinate frame.
+        teacher.wait_for_function("""() => {
+            const stage = document.querySelector('[aria-label$="presentation workspace"]');
+            const slide = stage?.querySelector('[data-presentation-slide-frame]');
+            if (!slide || !stage) return false;
+            const outer = stage.getBoundingClientRect();
+            const inner = slide.getBoundingClientRect();
+            return inner.width > 100 &&
+              inner.top >= outer.top - 2 && inner.top - outer.top <= 12;
+        }""", timeout=12000)
+        teacher.screenshot(path=str(ARTIFACTS / "vision-teaching-desk-360.png"),
+                           full_page=True, animations="disabled")
+
         learner.goto(BASE + f"/classes/{source_id}/memories")
         # React route guards deliberately render their denied state without
         # requiring a URL redirect. Check data isolation, not the address bar.
@@ -487,7 +524,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         y = outer["y"] + outer["height"] * 0.42
         teacher.mouse.move(x, y)
         teacher.mouse.down()
-        teacher.mouse.move(x + 28, y + 30, steps=8)
+        teacher.mouse.move(x + 100, y + 32, steps=16)
         teacher.mouse.up()
 
         # This is a real Django save, not a style-only or SVG-only assertion.
@@ -508,6 +545,239 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             any(point.get("x", 0) < 0 for point in stroke.get("points", []))
             for stroke in strokes),
             "A pen stroke in the left gutter must persist in Django")
+
+        # The full-width writer must remain fully undoable; the initial v2
+        # implementation showed the correct button but only acted on v1 ink.
+        annotations_url = f"/api/teaching-sessions/{session['id']}/annotations/"
+
+        def wait_saved(count):
+            for _ in range(30):
+                documents = self.require(teacher, "GET", annotations_url, 200)
+                selected = [d for d in documents
+                    if str(d.get("resource_id")) == str(resource["id"])]
+                actual = selected[0].get("strokes", []) if selected else []
+                if len(actual) == count:
+                    return actual
+                teacher.wait_for_timeout(350)
+            self.fail(f"Expected {count} saved annotation strokes; last: {actual}")
+
+        original_marks = wait_saved(1)
+        expect(teacher.get_by_role("button", name="Undo annotation")).to_be_enabled()
+        teacher.get_by_role("button", name="Undo annotation").click()
+        expect(ink.locator("path")).to_have_count(0, timeout=15000)
+        wait_saved(0)
+
+        teacher.get_by_role("button", name="Redo annotation").click()
+        expect(ink.locator("path")).to_have_count(1, timeout=15000)
+        self.assertEqual(wait_saved(1), original_marks)
+
+        # Erase through the middle of one long gutter stroke. The eraser
+        # must split it, not destroy both of its untouched ends.
+        teacher.get_by_role("button", name="Eraser", exact=True).click()
+        teacher.mouse.move(x + 49, y + 16)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 52, y + 19, steps=5)
+        teacher.mouse.up()
+        fragments = wait_saved(2)
+        self.assertTrue(all(stroke.get("space") == "workspace-v2" for stroke in fragments))
+        self.assertNotEqual(fragments[0]["id"], fragments[1]["id"])
+        expect(ink.locator("path")).to_have_count(2, timeout=15000)
+
+        # One Undo reverses the entire eraser gesture, preserving the exact
+        # original saved stroke. Redo re-applies the same partial deletion.
+        teacher.get_by_role("button", name="Undo annotation").click()
+        self.assertEqual(wait_saved(1), original_marks)
+        teacher.get_by_role("button", name="Redo annotation").click()
+        self.assertEqual(wait_saved(2), fragments)
+
+        teacher.get_by_role("button", name="Clear annotations").click()
+        expect(ink.locator("path")).to_have_count(0, timeout=15000)
+        wait_saved(0)
+        teacher.get_by_role("button", name="Undo annotation").click()
+        self.assertEqual(wait_saved(2), fragments)
+        teacher.get_by_role("button", name="Redo annotation").click()
+        wait_saved(0)
+
+        # A cancelled eraser gesture must not persist the preview. Simulate
+        # the digitizer losing the pointer mid-swipe and confirm Django still
+        # contains the exact original mark.
+        teacher.keyboard.press("3")
+        teacher.mouse.move(x, y)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 100, y + 32, steps=16)
+        teacher.mouse.up()
+        before_cancel = wait_saved(1)
+        teacher.get_by_role("button", name="Eraser", exact=True).click()
+        teacher.evaluate("""() => {
+            window.__eraserPointerId = null;
+            const el = document.querySelector('svg[aria-label="Presentation annotation layer"]');
+            el.addEventListener('pointerdown', e => {
+                window.__eraserPointerId = e.pointerId;
+            }, {once:true});
+        }""")
+        teacher.mouse.move(x + 48, y + 16)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 60, y + 20, steps=6)
+        pointer_id = teacher.evaluate("window.__eraserPointerId")
+        self.assertIsNotNone(pointer_id)
+        ink.evaluate("""(el, id) => {
+            el.dispatchEvent(new PointerEvent('pointercancel', {
+                bubbles: true, cancelable: true, pointerId: id,
+                pointerType: 'mouse', isPrimary: true
+            }));
+        }""", pointer_id)
+        teacher.mouse.up()
+        expect(ink.locator("path")).to_have_count(1, timeout=15000)
+        teacher.wait_for_timeout(700)
+        self.assertEqual(wait_saved(1), before_cancel,
+            "A cancelled eraser swipe must not replace Django handwriting")
+
+        # A keyboard tool change mid-pen gesture must not leave a ghost
+        # stroke that appears again when changing pages or saving.
+        teacher.keyboard.press("3")
+        teacher.mouse.move(x, y)
+        teacher.mouse.down()
+        teacher.mouse.move(x + 25, y + 35, steps=5)
+        teacher.keyboard.press("2")
+        teacher.mouse.up()
+        teacher.wait_for_timeout(500)
+        wait_saved(0)
+
+
+    def test_04_ink_positions_stay_slide_relative_across_focus_resizes(self):
+        teacher = self.page()
+        self.login(teacher, "ci-teacher@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Ink alignment across Focus", "subject": "Geometry",
+        })
+        class_id = classroom["id"]
+        route = f"/api/classes/{class_id}/"
+        resource = self.require(teacher, "POST", route + "resources/", 201, {
+            "name": "Alignment reference", "kind": "link",
+            "source_url": "https://example.com/reference", "visibility": "teacher-private",
+        })
+        session = self.require(teacher, "POST", route + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        teacher.goto(BASE + f"/classes/{class_id}/start")
+        teacher.get_by_role("button", name="Start teaching").click()
+        teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
+        teacher.get_by_role("button", name="Pen", exact=True).click()
+        workspace = teacher.locator(
+            '[aria-label="Alignment reference presentation workspace"]'
+        )
+        expect(workspace).to_be_visible(timeout=15000)
+        ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
+        slide = workspace.locator('[data-presentation-slide-frame]')
+        expect(ink).to_be_visible()
+
+        # Draw one stroke on the document and one in its left writable gutter.
+        page = slide.bounding_box()
+        area = ink.bounding_box()
+        self.assertTrue(page and area)
+        self.assertGreater(page["x"] - area["x"], 30)
+
+        def draw(x1, y1, x2, y2):
+            teacher.mouse.move(x1, y1)
+            teacher.mouse.down()
+            teacher.mouse.move(x2, y2, steps=12)
+            teacher.mouse.up()
+
+        draw(page["x"] + page["width"] * 0.30,
+             page["y"] + page["height"] * 0.35,
+             page["x"] + page["width"] * 0.63,
+             page["y"] + page["height"] * 0.48)
+        draw(page["x"] - 35, page["y"] + page["height"] * 0.55,
+             page["x"] - 15, page["y"] + page["height"] * 0.69)
+        expect(ink.locator("path")).to_have_count(2, timeout=15000)
+
+        def wait_aligned():
+            # Wait for actual SVG/slide alignment, not an arbitrary fullscreen
+            # animation delay. This catches stale frame measurements.
+            teacher.wait_for_function("""() => {
+                const root=document.querySelector(
+                    '[aria-label="Alignment reference presentation workspace"]');
+                const slide=root?.querySelector('[data-presentation-slide-frame]');
+                const svg=root?.querySelector('svg[aria-label="Presentation annotation layer"]');
+                if (!slide || !svg) return false;
+                const a=svg.getBoundingClientRect();
+                const b=slide.getBoundingClientRect();
+                const v=svg.viewBox.baseVal;
+                if (!a.width || !a.height || !v.width || !v.height) return false;
+                const x=a.left-v.x*a.width/v.width;
+                const y=a.top-v.y*a.height/v.height;
+                const w=1000*a.width/v.width;
+                const h=1000*a.height/v.height;
+                return Math.abs(x-b.left)<2 &&
+                    Math.abs(y-b.top)<2 &&
+                    Math.abs(w-b.width)<2 &&
+                    Math.abs(h-b.height)<2;
+            }""", timeout=12000)
+
+        wait_aligned()
+
+        def normalized_geometry():
+            return workspace.evaluate("""el => {
+                const frame = el.querySelector('[data-presentation-slide-frame]');
+                const svg = el.querySelector('svg[aria-label="Presentation annotation layer"]');
+                const slide = frame.getBoundingClientRect();
+                return [...svg.querySelectorAll('path')].flatMap(path => {
+                    const length = path.getTotalLength();
+                    const matrix = path.getScreenCTM();
+                    const samples = [0, length / 2, length];
+                    return samples.map(where => {
+                        const pt = path.getPointAtLength(where).matrixTransform(matrix);
+                        return {
+                            x: (pt.x - slide.left) / slide.width,
+                            y: (pt.y - slide.top) / slide.height,
+                        };
+                    });
+                });
+            }""")
+
+        normal = normalized_geometry()
+        self.assertEqual(len(normal), 6)
+
+        def assert_ink_anchored(reference):
+            actual = normalized_geometry()
+            self.assertEqual(len(actual), len(reference))
+            for before, after in zip(reference, actual):
+                self.assertAlmostEqual(before["x"], after["x"], delta=0.012,
+                    msg="Focus changed an ink position relative to its slide")
+                self.assertAlmostEqual(before["y"], after["y"], delta=0.012,
+                    msg="Focus changed the spacing/height of handwritten ink")
+
+        teacher.get_by_role("button", name="Enter presentation focus").click()
+        expect(teacher.get_by_role("button", name="Exit presentation focus")).to_be_visible()
+        wait_aligned()
+        assert_ink_anchored(normal)
+
+        # A third stroke created in Focus must also stay anchored after exit.
+        page = slide.bounding_box()
+        draw(page["x"] + page["width"] * 0.42,
+             page["y"] + page["height"] * 0.65,
+             page["x"] + page["width"] * 0.74,
+             page["y"] + page["height"] * 0.78)
+        expect(ink.locator("path")).to_have_count(3, timeout=15000)
+        in_focus = normalized_geometry()
+        teacher.get_by_role("button", name="Exit presentation focus").click()
+        expect(teacher.get_by_role("button", name="Enter presentation focus")).to_be_visible()
+        wait_aligned()
+        assert_ink_anchored(in_focus)
+
+        # Geometry changes must never rewrite or drop a saved annotation.
+        docs = []
+        for _ in range(30):
+            response = self.require(teacher, "GET",
+                f"/api/teaching-sessions/{session['id']}/annotations/", 200)
+            matches = [item for item in response
+                if str(item.get("resource_id")) == str(resource["id"])]
+            docs = matches[0].get("strokes", []) if matches else []
+            if len(docs) == 3:
+                break
+            teacher.wait_for_timeout(300)
+        self.assertEqual(len(docs), 3)
+        self.assertTrue(all(stroke.get("space") == "workspace-v2" for stroke in docs))
 
 
 if __name__ == "__main__":

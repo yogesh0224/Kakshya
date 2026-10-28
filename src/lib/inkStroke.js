@@ -1,7 +1,12 @@
 // Render faithful ink using quadratic midpoints: no smoothing modifies the
 // raw samples saved in Class Memory. The same geometry is used for teaching
 // and replay so the teacher sees what students will later revisit.
-const number = (value) => Number(value)
+const number = (value) => {
+  // Null/false/empty are missing stylus coordinates, not origin ink.
+  if (typeof value === 'number') return value
+  if (typeof value === 'string' && value.trim()) return Number(value)
+  return NaN
+}
 
 export function appendInkSamples(previous, samples, minimumDistance = 0.35) {
   const next = Array.isArray(previous) ? [...previous] : []
@@ -23,8 +28,6 @@ export function sanitizeInkPoints(points, space = null) {
     .filter((p) => Number.isFinite(number(p?.x)) && Number.isFinite(number(p?.y)))
     .map((p) => ({ x: number(p.x), y: number(p.y) }))
 
-  if (valid.length <= 1) return valid
-
   // Slide-anchored workspace-v2 notes may occupy genuine left/right gutters
   // outside the 0..1000 slide box. Keep v1's strict spike limits unchanged.
   const extended = space === 'workspace-v2'
@@ -32,6 +35,14 @@ export function sanitizeInkPoints(points, space = null) {
   const maxX = extended ? 4000 : 1060
   const minY = extended ? -1000 : -60
   const maxY = extended ? 2000 : 1060
+  const inWritingArea = (pt) =>
+    pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY
+
+  // Even a single tap must obey the same safety bounds as a full gesture.
+  // Previously a lone corrupted coordinate could survive and become a
+  // permanent off-canvas mark in Django and Class Memory.
+  if (valid.length <= 1) return valid.filter(inWritingArea)
+
   const isStray = (pt, neighbor) => {
     if (pt.x < minX || pt.x > maxX || pt.y < minY || pt.y > maxY) return true
     if (neighbor) {
@@ -52,8 +63,9 @@ export function sanitizeInkPoints(points, space = null) {
     start += 1
   }
 
-  const trimmed = valid.slice(start, end).filter((p) => p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY)
-  return trimmed.length > 0 ? trimmed : valid.slice(0, 1)
+  // Never fall back to a stray original point when all samples are outside
+  // the writable area. An empty result is safer than persisting a ghost dot.
+  return valid.slice(start, end).filter(inWritingArea)
 }
 
 function coordinate(point) {

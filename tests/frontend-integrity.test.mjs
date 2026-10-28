@@ -1093,11 +1093,20 @@ test('live teaching keeps essential tools visible and moves only ink styling to 
   assert.match(page, /aria-label="Next whiteboard sheet"/)
   assert.match(page, /aria-label="Reset zoom and fit presentation"/)
   assert.match(page, /aria-label="Fit document width"/)
-  assert.match(page, /aria-label=\{\(activeTool === 'highlight' \? 'Highlighter' : 'Pen'\) \+ ' color and size'\}/)
+  assert.match(page, /aria-label=\{activeTool === 'eraser' \? 'Eraser size'/)
   assert.match(page, /aria-expanded=\{styleOpen\}/)
   assert.match(page, /\}, \[activeTool, mode\]\)/)
-  assert.match(page, /drawingTool && annotationEnabled && styleOpen/)
+  assert.match(page, /resizableTool && annotationEnabled && styleOpen/)
   assert.match(page, /id="live-ink-style-controls"/)
+  assert.match(page, /ref=\{toolbarRef\} data-live-presenter-toolbar/)
+  assert.match(page, /ref=\{stylePanelRef\}/)
+  assert.match(page, /className="absolute top-full z-50 mt-1\.5/)
+  assert.match(page, /style=\{\{ left: stylePanelLeft, width: 'min\(300px, calc\(100% - 16px\)\)' \}\}/)
+  assert.match(page, /document\.addEventListener\('pointerdown', closeOutside\)/)
+  assert.match(page, /document\.addEventListener\('keydown', closeOnEscape, true\)/)
+  assert.match(page, /styleButtonRef\.current\?\.focus\(\)/)
+  assert.doesNotMatch(page, /min-w-\[200px\] flex-1 items-center gap-2 sm:max-w-\[330px\]/,
+    'No extra full-width settings row is allowed while teaching')
   assert.match(page, /onClick=\{\(\) => chooseColor\(option.value\)\}/)
   assert.match(page, /onClick=\{\(\) => chooseSize\(option.width\)\}/)
   assert.match(page, /styleButtonRef\.current\?\.focus\(\)/)
@@ -1456,6 +1465,246 @@ test('canvas fit-width respects document aspect ratio without touching stored le
   )
 })
 
+test('both full-width and original annotations support Undo and Clear without touching document ink', async () => {
+  const { editableAnnotationStrokes, retainedAnnotationStrokes } =
+    await import('../src/lib/annotationEditing.js')
+  const marks = [
+    { id: 'document' }, { id: 'old', space: 'workspace-v1' },
+    { id: 'left', space: 'workspace-v2', points: [{ x: -190, y: 400 }] },
+    { id: 'right', space: 'workspace-v2', points: [{ x: 1190, y: 400 }] },
+  ]
+  assert.deepEqual(editableAnnotationStrokes(marks, 'resource').map((s) => s.id),
+    ['old', 'left', 'right'])
+  assert.deepEqual(retainedAnnotationStrokes(marks, 'resource'), [marks[0]])
+  assert.deepEqual(editableAnnotationStrokes(marks, 'whiteboard'), marks)
+  assert.deepEqual(retainedAnnotationStrokes(marks, 'whiteboard'), [])
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const editable = editableAnnotationStrokes\(current, mode\)/)
+  assert.match(live, /retainedAnnotationStrokes\(before, mode\)/)
+  assert.match(live, /targetKey=\{currentAnnotationKey\}/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox\]/)
+  assert.doesNotMatch(live, /stroke\?\.space === 'workspace-v1'/)
+})
+
+test('partial eraser only cuts touched ink while keeping style and margins', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const long = { id: 'stroke-1', space: 'workspace-v2', width: 4, color: '#D92D20',
+    opacity: 0.95, tool: 'pen',
+    points: [{ x: -200, y: 400 }, { x: 200, y: 400 }] }
+  const content = { id: 'source-content', points: [{ x: -200, y: 400 }, { x: 200, y: 400 }] }
+  const source = [content, long]
+  const missing = eraseInkAlongSegment(source, { x: 900, y: 900 }, { x: 900, y: 700 })
+  assert.equal(missing.changed, false)
+  assert.strictEqual(missing.strokes, source)
+  const erased = eraseInkAlongSegment(source, { x: 0, y: 370 }, { x: 0, y: 430 })
+  assert.ok(erased.changed)
+  assert.strictEqual(erased.strokes[0], content, 'Resource original data must never be modified')
+  assert.equal(erased.strokes.length, 3, 'A middle erase should split one stroke into two')
+  assert.ok(erased.strokes[1].points.every((p) => p.x < 0))
+  assert.ok(erased.strokes[2].points.every((p) => p.x > 0))
+  assert.ok(erased.strokes[1].points.some((p) => p.x < -150))
+  assert.ok(erased.strokes[2].points.some((p) => p.x > 150))
+  assert.notEqual(erased.strokes[1].id, erased.strokes[2].id)
+  for (const fragment of erased.strokes.slice(1)) {
+    assert.equal(fragment.color, long.color)
+    assert.equal(fragment.space, long.space)
+    assert.equal(fragment.width, long.width)
+    assert.ok(ink.inkStrokePath(fragment.points, fragment.space).startsWith('M '))
+  }
+  assert.deepEqual(eraseInkAlongSegment([long], null, { x: 0, y: 0 }),
+    { strokes: [long], changed: false })
+})
+
+test('eraser size options control the real erasing radius and survive local draft recovery', async () => {
+  const { eraseInkAlongSegment, PRECISE_ERASER_RADIUS } =
+    await import('../src/lib/annotationEraser.js')
+  const line = { id: 'joined-word', space: 'workspace-v2', width: 3,
+    points: [{ x: -200, y: 100 }, { x: 200, y: 100 }] }
+  const tiny = eraseInkAlongSegment([line], { x: 0, y: 100 }, { x: 0, y: 100 },
+    { radius: 6 })
+  const broad = eraseInkAlongSegment([line], { x: 0, y: 100 }, { x: 0, y: 100 },
+    { radius: 36 })
+  assert.equal(PRECISE_ERASER_RADIUS, 8)
+  assert.ok(tiny.changed && broad.changed)
+  const cutGap = (result) =>
+    result.strokes[1].points[0].x - result.strokes[0].points.at(-1).x
+  assert.ok(cutGap(broad) > cutGap(tiny) * 3,
+    'Larger teacher-selected size must erase a genuinely wider area')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /aria-label="Eraser sizes"/)
+  assert.match(live, /\[6, 8, 14, 24, 36\]\.map\(\(radius\)/)
+  assert.match(live, /aria-pressed=\{eraserRadius === radius\}/)
+  assert.match(live, /onEraserRadiusChange\(radius\)/)
+  assert.match(live, /radius: draft\.radius/)
+  assert.match(live, /radius: eraserRadius/)
+  assert.match(live, /r=\{eraserRadius\}/)
+  assert.match(live, /eraserRadius=\{eraserRadius\}/)
+  assert.match(live, /annotationTools: \{ penColor, highlightColor, penSize, highlightSize, eraserRadius \}/)
+  assert.match(live, /normalizeEraserRadius\(memoryDraft\?\.annotationTools\?\.eraserRadius\)/)
+})
+
+test('eraser fine-tune slider supports bounded sizes and restores arbitrary choices', async () => {
+  const { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS,
+    normalizeEraserRadius, eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  assert.equal(PRECISE_ERASER_RADIUS, 8)
+  assert.equal(MIN_ERASER_RADIUS, 5)
+  assert.equal(MAX_ERASER_RADIUS, 40)
+  for (const [input, expected] of [[undefined, 8], [null, 8], ['', 8], [NaN, 8],
+    [0, 5], [-5, 5], [7.6, 8], ['19', 19], [45, 40], [Infinity, 8]]) {
+    assert.equal(normalizeEraserRadius(input), expected)
+  }
+  const source = { id: 'joined', space: 'workspace-v2', width: 4,
+    points: [{ x: -160, y: 350 }, { x: 160, y: 350 }] }
+  const fine = eraseInkAlongSegment([source], { x: 0, y: 325 }, { x: 0, y: 375 }, { radius: 5 })
+  const large = eraseInkAlongSegment([source], { x: 0, y: 325 }, { x: 0, y: 375 }, { radius: 40 })
+  assert.equal(fine.strokes.length, 2)
+  assert.equal(large.strokes.length, 2)
+  assert.ok(Math.abs(large.strokes[0].points.at(-1).x) > Math.abs(fine.strokes[0].points.at(-1).x))
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /aria-label="Fine-tune eraser size" type="range"/)
+  assert.match(live, /min=\{MIN_ERASER_RADIUS\} max=\{MAX_ERASER_RADIUS\} step="1"/)
+  assert.match(live, /onEraserRadiusChange\(normalizeEraserRadius\(event\.currentTarget\.value\)\)/)
+  assert.match(live, /normalizeEraserRadius\(memoryDraft\?\.annotationTools\?\.eraserRadius\)/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox\]/)
+  assert.match(live, /r=\{eraserRadius\}/)
+})
+
+test('tapping one connected cursive word preserves its untouched letters', async () => {
+  const { eraseInkAlongSegment, PRECISE_ERASER_RADIUS } =
+    await import('../src/lib/annotationEraser.js')
+  assert.equal(PRECISE_ERASER_RADIUS, 8, 'Fine eraser is the default for joined letters')
+  // One continuous stroke models joined cursive loops across a full word.
+  // The original whole-stroke eraser would remove every letter.
+  const points = Array.from({ length: 301 }, (_, i) => ({
+    x: -300 + i * 2,
+    y: 500 + Math.sin(i / 9) * 14 + Math.sin(i / 4.5) * 5,
+  }))
+  const cursive = {
+    id: 'connected-cursive-word', tool: 'pen',
+    space: 'workspace-v2', width: 4, color: '#155EEF', points,
+  }
+  const before = [cursive]
+  const edited = eraseInkAlongSegment(before, { x: 0, y: 475 }, { x: 0, y: 525 })
+  assert.equal(edited.changed, true)
+  assert.ok(edited.strokes.length >= 2, 'A local eraser touch splits connected ink')
+  assert.ok(edited.strokes.every((stroke) => stroke.space === 'workspace-v2'))
+  const remaining = edited.strokes.flatMap((stroke) => stroke.points)
+  assert.ok(remaining.some((p) => p.x < -270), 'Earlier cursive letters remain')
+  assert.ok(remaining.some((p) => p.x > 270), 'Later cursive letters remain')
+  assert.ok(remaining.some((p) => p.x < -80 && Math.abs(p.y - 500) > 1))
+  assert.ok(remaining.some((p) => p.x > 80 && Math.abs(p.y - 500) > 1))
+  assert.ok(remaining.every((p) => p.x <= -8 || p.x >= 8),
+    'Only the portion near the eraser path should be removed')
+  assert.deepEqual(before, [cursive], 'Original ink remains recoverable for Undo')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /radius: draft\.radius/)
+  assert.match(live, /r=\{eraserRadius\}/)
+  assert.match(live, /if \(draft\) setPointer\(draft\.last\)/)
+})
+
+test('eraser handles swipe gaps, single-point ink and full whiteboard strokes', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const sparse = { id: 'sparse', space: 'workspace-v2', width: 3,
+    points: [{ x: -300, y: 0 }, { x: 300, y: 0 }] }
+  const sliced = eraseInkAlongSegment([sparse], { x: 0, y: -25 }, { x: 0, y: 25 })
+  assert.equal(sliced.strokes.length, 2, 'Sparse sampling must not miss the middle of a line')
+  const dot = { id: 'tap', points: [{ x: 25, y: 20 }] }
+  assert.equal(eraseInkAlongSegment([dot], { x: 25, y: 20 }, { x: 25, y: 20 },
+    { mode: 'whiteboard' }).strokes.length, 0)
+  assert.equal(eraseInkAlongSegment([dot], { x: 150, y: 20 }, { x: 150, y: 20 },
+    { mode: 'whiteboard' }).changed, false)
+  assert.equal(eraseInkAlongSegment([sparse], { x: NaN, y: 0 }, { x: 0, y: 0 }).changed, false)
+  const legacy = { id: 'legacy', space: 'workspace-v1', width: 4,
+    points: [{ x: '-100', y: '20' }, { x: '100', y: '20' }] }
+  const legacyCut = eraseInkAlongSegment([legacy], { x: 0, y: 0 }, { x: 0, y: 40 })
+  assert.equal(legacyCut.changed, true)
+  assert.equal(legacyCut.strokes.length, 2)
+  assert.deepEqual(eraseInkAlongSegment([legacy], { x: 800, y: 0 }, { x: 800, y: 40 }).strokes, [legacy])
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /advanceErasure\(eraser, collectPoints\(event, eraser\.rect\)\)/)
+  assert.match(live, /if \(shouldCommitInkStroke\(event\)\) \{/)
+  assert.match(live, /if \(eraser\.changed\) onEraseCommit\(eraser\.edited\)/)
+  assert.match(live, /setEraserPreview\(null\)/)
+  assert.match(live, /history\.undo\[key\] = \[\.\.\.\(history\.undo\[key\] \|\| \[\]\), before\]\.slice\(-40\)/)
+  assert.match(live, /history\.redo\[key\] = \[\]/)
+  assert.match(live, /const next = \[\.\.\.retainedAnnotationStrokes\(before, mode\), \.\.\.remainingEditable\]/)
+  assert.doesNotMatch(live, /function eraseAt\(/)
+})
+
+test('precise eraser remains responsive to an extremely long legacy stroke', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  // Invalid legacy annotation coordinates must not make the eraser perform
+  // millions of interpolation steps on the teacher's pointermove.
+  const legacy = {
+    id: 'legacy-wide', space: 'workspace-v2', tool: 'pen', width: 4,
+    points: [{ x: -50_000_000, y: 400 }, { x: 50_000_000, y: 400 }],
+  }
+  const result = eraseInkAlongSegment([legacy], { x: 0, y: 375 }, { x: 0, y: 425 })
+  assert.equal(result.changed, true)
+  assert.equal(result.strokes.length, 2, 'The eraser still cuts the intersecting segment')
+  assert.equal(result.strokes[0].points[0].x, -50_000_000)
+  assert.equal(result.strokes[1].points.at(-1).x, 50_000_000)
+  assert.ok(result.strokes.flatMap((stroke) => stroke.points).length < 1000,
+    'Only points near the eraser should be interpolated')
+  assert.deepEqual(legacy.points, [
+    { x: -50_000_000, y: 400 }, { x: 50_000_000, y: 400 },
+  ], 'Undo must retain the original stroke')
+
+  const handwritten = {
+    id: 'normal', space: 'workspace-v2', width: 4,
+    points: [{ x: -200, y: 400 }, { x: 200, y: 400 }],
+  }
+  const cut = eraseInkAlongSegment([handwritten], { x: 0, y: 375 }, { x: 0, y: 425 })
+  assert.equal(cut.strokes.length, 2)
+  assert.ok(cut.strokes[0].points.some((p) => p.x > -50),
+    'The left side must remain visible close to the cut')
+  assert.ok(cut.strokes[1].points.some((p) => p.x < 50),
+    'The right side must remain visible close to the cut')
+})
+
+test('360px teaching desk exposes drawing, erasing and history actions without horizontal page overflow', () => {
+  const source = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  // Mobile ink tools used to be hidden behind the md breakpoint.
+  assert.match(source, /data-mobile-ink-tools role="group" aria-label="Teaching ink and view controls"/)
+  assert.match(source, /order-3 flex w-full min-w-0 max-w-full items-center gap-1\.5 overflow-x-auto/)
+  assert.match(source, /flex shrink-0 items-center gap-1 rounded-\[10px\] border border-line/)
+  assert.doesNotMatch(source, /focusMode \? 'flex max-w-full overflow-x-auto' : 'hidden md:flex'/)
+  assert.match(source, /order-2 flex shrink-0 items-center gap-1 lg:order-none/)
+  assert.match(source, /className="focus-ring h-9 shrink-0 rounded-control bg-danger/)
+  assert.match(source, /aria-label="End class"/)
+  assert.match(source, /h-screen h-\[100dvh\]/)
+  for (const control of [
+    "'Pen'", "'Highlighter'", "'Eraser'",
+    'aria-label="Undo annotation"', 'aria-label="Redo annotation"',
+  ]) {
+    assert.ok(source.includes(control), control + ' remains available on mobile')
+  }
+})
+
+test('invalid coalesced stylus samples never become false origin strokes', () => {
+  assert.deepEqual(ink.appendInkSamples([], [
+    null, { x: null, y: 10 }, { x: 5, y: undefined },
+    { x: '', y: '12' }, { x: false, y: 40 }, { x: 10, y: 20 },
+  ]), [{ x: 10, y: 20 }])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 7, y: 3 },
+    { x: null, y: 12 }, { x: 13, y: 11 }]),
+  [{ x: 7, y: 3 }, { x: 13, y: 11 }])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: '-150', y: '500' }, { x: -190, y: 520 }],
+    'workspace-v2'), [{ x: -150, y: 500 }, { x: -190, y: 520 }])
+  // A degenerate stylus gesture must never persist a ghost mark miles beyond
+  // the slide; the single-tap path previously skipped all bounds checks.
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 1_000_000, y: 42 }]), [])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 42, y: -1_000_000 }]), [])
+  assert.deepEqual(ink.sanitizeInkPoints([
+    { x: -10_000, y: 400 }, { x: 8_000, y: 400 },
+  ], 'workspace-v2'), [])
+  assert.equal(ink.inkStrokePath([{ x: 1_000_000, y: 42 }]), '')
+  // Legitimate dots near a whiteboard edge or in slide-side gutters remain.
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 1050, y: 800 }]), [{ x: 1050, y: 800 }])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: -500, y: 400 }], 'workspace-v2'),
+    [{ x: -500, y: 400 }])
+})
+
 test('presentation fits its real teaching area without losing slide or ink aspect ratio', () => {
   assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 630), {
     width: 1120, height: 630,
@@ -1502,6 +1751,62 @@ test('presentation fits its real teaching area without losing slide or ink aspec
   assert.match(live, /pageWidth=\{presentationFitPageWidth\(aspectRatio, resource\?\.kind\)\}/)
   assert.match(live, /'h-full min-h-0 items-center'/)
   assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
+})
+
+test('slide-relative handwriting stays invariant when normal and fullscreen layouts differ', () => {
+  // These stage sizes model a short laptop desk and a taller fullscreen
+  // projector, with deliberately nonzero and fractional slide offsets.
+  const layouts = [
+    { width: 1512, height: 546, left: 271.5, top: 0, sw: 969, sh: 545 },
+    { width: 1536, height: 796, left: 61.5, top: 1, sw: 1413, sh: 794 },
+    { width: 1200, height: 610, left: 58, top: 1, sw: 1084, sh: 608 },
+  ]
+  const saved = [
+    { x: -135, y: 420 }, // handwriting outside left edge
+    { x: 70, y: 90 }, { x: 520, y: 500 },
+    { x: 840, y: 800 }, { x: 1135, y: 440 }, // right gutter
+  ]
+  const project = (point, frame) => ({
+    x: frame.left + point.x / 1000 * frame.slideWidth,
+    y: frame.top + point.y / 1000 * frame.slideHeight,
+  })
+  for (const layout of layouts) {
+    const frame = presentationWorkspace.presentationWritingFrameFromSlideBounds(
+      layout.width, layout.height, layout.left, layout.top, layout.sw, layout.sh,
+    )
+    assert.ok(frame)
+    const stage = { left: 45, top: 80, width: layout.width, height: layout.height }
+    const recovered = saved.map((point) => {
+      const screen = project(point, frame)
+      return presentationWorkspace.presentationWritingPoint(
+        stage.left + screen.x, stage.top + screen.y, stage, frame)
+    })
+    for (let n = 0; n < saved.length; n++) {
+      assert.ok(Math.abs(recovered[n].x - saved[n].x) <= 0.1)
+      assert.ok(Math.abs(recovered[n].y - saved[n].y) <= 0.1)
+    }
+    // Stroke-to-stroke distances normalized to the displayed slide should
+    // remain identical even though their absolute screen pixels differ.
+    for (let n = 1; n < saved.length; n++) {
+      const left = project(saved[n - 1], frame)
+      const right = project(saved[n], frame)
+      assert.ok(Math.abs((right.x - left.x) / frame.slideWidth * 1000 -
+        (saved[n].x - saved[n - 1].x)) < 0.00001)
+      assert.ok(Math.abs((right.y - left.y) / frame.slideHeight * 1000 -
+        (saved[n].y - saved[n - 1].y)) < 0.00001)
+    }
+  }
+  assert.equal(presentationWorkspace.presentationWritingFrameFromSlideBounds(
+    1000, 600, 0, 0, 0, 600), null)
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /useLayoutEffect\(\(\) => \{\n    \/\/ Measure before the first paint/)
+  assert.match(surface, /const layoutFrame = stageBounds \? presentationWritingFrame\(/)
+  assert.match(surface, /const writingFrame = savedWritingAspect/)
+  assert.match(surface, /presentationWritingFrameFromSlideBounds\(/)
+  assert.match(surface, /observer\.observe\(slide\)/)
+  assert.match(surface, /ref=\{slideSlotRef\}/)
+  assert.match(surface, /ref=\{slideFrameRef\}/)
+  assert.match(surface, /style=\{layoutFrame \? \{/)
 })
 
 test('cancelled presentation drags do not save ghost pan changes', () => {
@@ -1566,7 +1871,7 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /memorySaveState === 'error'/)
   assert.match(live, /!classroomTeaching \|\| \(materialsOpen && !presentationFocus\)/)
   assert.match(live, /onAddStroke=\{addStroke\}/)
-  assert.match(live, /onEraseAt=\{eraseAt\}/)
+  assert.match(live, /onEraseCommit=\{commitEraserGesture\}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(workspace, /focusMode = false/)
   assert.match(workspace, /const fillTeachingArea = Boolean\(onViewportChange\) && !readerMode && !savedWritingAspect/)

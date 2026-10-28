@@ -4,6 +4,7 @@ Chromium draws through the real React SVG, undo/redo and focus mode; Django
 must preserve exactly the visible strokes in the finished Class Memory.
 Hardware stylus/projector testing remains manual.
 """
+import math
 import os
 import re
 import unittest
@@ -151,8 +152,19 @@ class LiveInkProjectorRegression(unittest.TestCase):
         expect(style).to_be_visible()
         expect(style).to_have_attribute("aria-expanded","false")
         expect(teacher.get_by_role("group", name="Pen color and stroke size")).to_have_count(0)
+        toolbar=teacher.locator("[data-live-presenter-toolbar]")
+        before_toolbar=toolbar.bounding_box()
+        before_surface=surface.bounding_box()
+        self.assertTrue(before_toolbar and before_surface)
         style.click()
         expect(style).to_have_attribute("aria-expanded","true")
+        expect(teacher.get_by_role("group", name="Pen color and stroke size")).to_be_visible()
+        after_toolbar=toolbar.bounding_box()
+        after_surface=surface.bounding_box()
+        self.assertAlmostEqual(before_toolbar["height"], after_toolbar["height"], delta=2,
+            msg="Tool settings must not add another full-width toolbar row")
+        self.assertAlmostEqual(before_surface["y"], after_surface["y"], delta=2,
+            msg="Opening pen settings must not move the writable stage")
         panel=teacher.get_by_role("group", name="Pen color and stroke size")
         expect(panel).to_be_visible()
         # The options were moved, not deleted: color and width remain
@@ -203,6 +215,120 @@ class LiveInkProjectorRegression(unittest.TestCase):
         expect(surface.locator("path")).to_have_count(1,timeout=15000)
         restored=self.wait_ink(teacher,session_id,board_id,1)
         self.assertEqual(restored,first)
+
+        # A real eraser swipe on whiteboard must remove only the middle of
+        # one long stroke. Undo must restore the exact Django snapshot.
+        eraser=teacher.get_by_role("button",name="Eraser",exact=True)
+        eraser.click()
+        expect(eraser).to_have_attribute("aria-pressed","true")
+        size_button=teacher.get_by_role("button",name="Eraser size",exact=True)
+        expect(size_button).to_be_visible()
+        before_toolbar=toolbar.bounding_box()
+        before_surface=surface.bounding_box()
+        size_button.click()
+        expect(teacher.get_by_role("group",name="Eraser size options")).to_be_visible()
+        after_toolbar=toolbar.bounding_box()
+        after_surface=surface.bounding_box()
+        self.assertAlmostEqual(before_toolbar["height"], after_toolbar["height"], delta=2,
+            msg="Eraser settings must float rather than occupying teaching height")
+        self.assertAlmostEqual(before_surface["y"], after_surface["y"], delta=2)
+        eraser_sizes=teacher.get_by_role("group",name="Eraser sizes")
+        expect(eraser_sizes).to_be_visible()
+        fine=eraser_sizes.get_by_role("button",name="Eraser size 6")
+        broad=eraser_sizes.get_by_role("button",name="Eraser size 24")
+        fine.click()
+        expect(fine).to_have_attribute("aria-pressed","true")
+        expect(broad).to_have_attribute("aria-pressed","false")
+        size_button.focus()
+        teacher.keyboard.press("Escape")
+        expect(eraser_sizes).to_have_count(0)
+        expect(size_button).to_be_focused()
+        size_button.click()
+        size_button.click()
+        expect(eraser_sizes).to_have_count(0)
+        # Reopen later and retain the current eraser setting across tool changes.
+        pen.click()
+        eraser.click()
+        size_button.click()
+        expect(fine).to_have_attribute("aria-pressed","true")
+        broad.click()
+        expect(broad).to_have_attribute("aria-pressed","true")
+        fine.click()
+        expect(fine).to_have_attribute("aria-pressed","true")
+        # Fine-tune between the quick presets with a keyboard-operable slider.
+        slider=teacher.get_by_role("slider",name="Fine-tune eraser size")
+        expect(slider).to_have_value("6")
+        slider.focus()
+        teacher.keyboard.press("ArrowRight")
+        expect(slider).to_have_value("7")
+        # The toolbar must remember arbitrary sizes, not only the five presets.
+        size_button.click()
+        size_button.click()
+        expect(slider).to_have_value("7")
+        fine.click()
+        expect(slider).to_have_value("6")
+        size_button.click()
+        rect=surface.bounding_box()
+        self.assertTrue(rect)
+        midx=rect["x"]+rect["width"]*0.39
+        midy=rect["y"]+rect["height"]*0.38
+        teacher.mouse.move(midx,midy-20)
+        teacher.mouse.down()
+        teacher.mouse.move(midx,midy+20,steps=8)
+        teacher.mouse.up()
+        fragments=self.wait_ink(teacher,session_id,board_id,2)
+        self.assertNotEqual(fragments[0]["id"],fragments[1]["id"])
+        self.assertEqual(fragments[0]["tool"],"pen")
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
+        teacher.get_by_role("button",name="Redo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),fragments)
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
+        pen.click()
+
+        # Regression: cursive letters are joined as ONE long pen stroke.
+        # Touching the centre must not make the entire word disappear.
+        bounds=surface.bounding_box()
+        self.assertTrue(bounds)
+        word_left=bounds["x"]+bounds["width"]*0.16
+        word_span=bounds["width"]*0.56
+        word_y=bounds["y"]+bounds["height"]*0.69
+        teacher.mouse.move(word_left,word_y)
+        teacher.mouse.down()
+        for index in range(1,81):
+            t=index/80
+            teacher.mouse.move(word_left+word_span*t,
+                word_y+math.sin(t*8*math.pi)*bounds["height"]*0.026)
+        teacher.mouse.up()
+        joined=self.wait_ink(teacher,session_id,board_id,2)
+        self.assertEqual(len(joined[1]["points"])>30,True,
+            "Joined letters should remain a single continuous pen stroke")
+
+        eraser.click()
+        teacher.mouse.move(word_left+word_span/2,word_y)
+        teacher.mouse.down()
+        teacher.mouse.up()
+        partial=self.wait_ink(teacher,session_id,board_id,3)
+        self.assertEqual(partial[0],first[0],
+            "Cursive erasing must not touch earlier unrelated writing")
+        ends=[pt for fragment in partial[1:]
+              for pt in fragment["points"]]
+        initial_x=joined[1]["points"][0]["x"]
+        final_x=joined[1]["points"][-1]["x"]
+        self.assertTrue(any(pt["x"]<initial_x+30 for pt in ends),
+            "First linked letters must survive a middle erase")
+        self.assertTrue(any(pt["x"]>final_x-30 for pt in ends),
+            "Last linked letters must survive a middle erase")
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),joined)
+        teacher.get_by_role("button",name="Redo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,3),partial)
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,2),joined)
+        teacher.get_by_role("button",name="Undo annotation").click()
+        self.assertEqual(self.wait_ink(teacher,session_id,board_id,1),first)
+        pen.click()
 
         teacher.get_by_role("button",name="Enter presentation focus").click()
         exit_focus=teacher.get_by_role("button",name="Exit presentation focus")
