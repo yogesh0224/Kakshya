@@ -80,3 +80,38 @@ configuration in `.github/workflows/browser-ci.yml`. This suite creates,
 changes, and revokes persistent data: **never seed fixture accounts or run
 the full suite against a production/personal database**. The fixture
 password is a public CI-only test value, not a production credential.
+
+## Dedicated Windows browser fixture setup (safe workflow)
+
+A 400 response from the isolated CI teacher login means the test account is
+missing or has a different password. This is not a reason to change the
+application login logic. In a normal Kakshya database, **do not** create
+`ci-teacher@example.test` or any browser fixtures.
+
+1. Confirm which database Django currently uses (read only):
+   `python backend/manage.py shell -c "from django.db import connection; print(connection.vendor, connection.settings_dict['NAME'])"`.
+2. Create a **new empty** PostgreSQL database, e.g.
+   `CREATE DATABASE kakshya_browser_test OWNER kakshya;`, using an
+   administrative PostgreSQL connection. Do not replace or drop any existing
+   database. The `kakshya` role must already exist and have credentials in
+   `backend/.env`.
+3. In the **Django terminal only**, stop the old server and set
+   `set "POSTGRES_DB=kakshya_browser_test"`. On Windows CMD this overrides
+   the default `backend/.env` database for that terminal's Django process.
+   Verify the database name by running the read-only command in step 1 again.
+4. Run `python backend/manage.py migrate --noinput`, then
+   `python tests/seed_browser_fixtures.py --seed` (one-time), then
+   `python tests/seed_browser_fixtures.py` (read-only verification).
+   The script refuses non-PostgreSQL databases, refuses any name other than
+   `kakshya_test` or `kakshya_browser_test`, and will not overwrite existing
+   users or passwords.
+5. Keep `python backend/manage.py runserver 127.0.0.1:8000` running in this
+   same terminal, with Vite on 127.0.0.1:5173 in another terminal. Run
+   `python tests/run_browser_suite.py` from a third terminal.
+6. Once finished, stop the isolated Django server and restart it from your
+   normal development terminal to reconnect to your usual `kakshya`
+   database. Do not modify your permanent `backend/.env` as a workaround.
+
+The CI workflow uses the same fixture seeding script, but creates its own
+disposable PostgreSQL service. This testing setup is for local browser
+acceptance only, not for everyday class data.
