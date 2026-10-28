@@ -55,3 +55,28 @@ modules, not the 34 declared test methods; failed imports may each be counted
 as one `_FailedTest`. The runner now prints the actual import exceptions
 instead of only reporting the threshold mismatch. It still refuses to pass
 with fewer than 29 valid browser test cases.
+
+## Interpreting 34-test local failures
+A Windows run discovered all 34 cases but 31 stopped waiting for the login
+redirect to `/app`; the authentication error test displayed **Kakshya could
+not reach the authentication service**. This indicates that the browser test
+environment cannot complete authenticated Django requests. A standalone Vite
+homepage is not enough: the suite needs the Django proxy and the exact CI
+fixture users.
+
+Before a full run, open separate Windows terminals for Django and Vite,
+then check that both direct Django and the Vite proxy return HTTP 200 and
+JSON containing `csrfToken`:
+
+```bat
+curl.exe -i --max-time 8 http://127.0.0.1:8000/api/auth/csrf/
+curl.exe -i --max-time 8 http://127.0.0.1:5173/api/auth/csrf/
+```
+
+`python tests/run_browser_suite.py` now tests Vite, Django CSRF, and a
+**dedicated** `ci-teacher@example.test` fixture login before running the
+34 tests. If the fixture login fails, check the isolated database and seed
+configuration in `.github/workflows/browser-ci.yml`. This suite creates,
+changes, and revokes persistent data: **never seed fixture accounts or run
+the full suite against a production/personal database**. The fixture
+password is a public CI-only test value, not a production credential.
