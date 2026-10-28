@@ -1230,8 +1230,8 @@ function PresenterToolbar({
     <div ref={toolbarRef} data-live-presenter-toolbar
       className="relative z-30 shrink-0 border-b border-[#DDE4EE] bg-white">
     <div className={'flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ' +
-      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'px-2 py-1.5 md:min-h-[58px] md:flex-nowrap md:px-3 md:py-2 ')}>
-      <div className="order-1 min-w-0 flex-1 md:order-none md:flex-initial">
+      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'px-2 py-1.5 lg:min-h-[58px] lg:flex-nowrap lg:px-3 lg:py-2 ')}>
+      <div className="order-1 min-w-0 flex-1 lg:order-none lg:flex-initial">
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
         </p>
@@ -1255,9 +1255,9 @@ function PresenterToolbar({
       {/* On phones the ink toolbar must not disappear: scroll to reach styles,
           zoom and Undo/Redo, keeping the document and save state in view. */}
       <div data-mobile-ink-tools role="group" aria-label="Teaching ink and view controls"
-        className={'order-3 flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-1 md:order-none md:ml-auto md:w-auto md:pb-0 ' +
-          (focusMode ? 'md:overflow-x-auto' : 'md:overflow-visible')}>
-        <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold text-muted md:hidden">Tools</span>
+        className={'order-3 flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-1 lg:order-none lg:ml-auto lg:w-auto lg:pb-0 ' +
+          (focusMode ? 'lg:overflow-x-auto' : 'lg:overflow-visible')}>
+        <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold text-muted lg:hidden">Tools</span>
         <div className="flex shrink-0 items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
@@ -1386,7 +1386,7 @@ function PresenterToolbar({
       </div>
 
       {mode === 'whiteboard' ? (
-        <label className="focus-ring order-4 inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A] md:order-none">
+        <label className="focus-ring order-4 inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A] lg:order-none">
           <Palette size={15} aria-hidden="true" />
           <span className="hidden sm:inline">Background</span>
           <select
@@ -1404,7 +1404,7 @@ function PresenterToolbar({
       ) : null}
 
       {paged ? (
-        <div className="order-2 flex shrink-0 items-center gap-1 md:order-none">
+        <div className="order-2 flex shrink-0 items-center gap-1 lg:order-none">
           <button
             type="button"
             onClick={onPrevious}
@@ -1428,7 +1428,7 @@ function PresenterToolbar({
           </button>
         </div>
       ) : boardPaged ? (
-        <div className="order-2 flex shrink-0 items-center gap-1 md:order-none">
+        <div className="order-2 flex shrink-0 items-center gap-1 lg:order-none">
           <button
             type="button"
             onClick={onPreviousBoard}
