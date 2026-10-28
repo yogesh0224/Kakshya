@@ -606,6 +606,13 @@ function ClassOverviewPage() {
         ) : null}
 
         <div className="space-y-5">
+          {location.state?.newlyCreatedClassId === item.id && !firstLessonStatus ? (
+            <p role="status" className="rounded-[10px] border border-success/25 bg-success-soft/60 px-4 py-3 text-[12px] font-medium text-success-strong">
+              Class created successfully. {resourceError || memoryError
+                ? 'Your class is ready, but the next-step checklist cannot be verified yet. Retry the failed data check below.'
+                : 'Checking class materials and saved lessons for your next step…'}
+            </p>
+          ) : null}
           <FirstLessonGuide item={item} status={firstLessonStatus}
             justCreated={location.state?.newlyCreatedClassId === item.id} />
           <TeachingHomeHero item={item}
