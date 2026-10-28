@@ -4367,6 +4367,8 @@ test('first-time teacher journey is guided by verified class data without blocki
   assert.match(overview, /verifiedResourceClassId === item\.id && !resourceLoading && !resourceError/)
   assert.match(overview, /verifiedMemoryClassId === item\.id && !memoryLoading && !memoryError/)
   assert.match(overview, /<FirstLessonGuide item=\{item\}/)
+  assert.match(overview, /Class created successfully/)
+  assert.match(overview, /the next-step checklist cannot be verified yet/)
   assert.match(overview, /\/resources\?setup=1/)
   assert.match(overview, /Add a material \(optional\)/)
   assert.match(overview, /start with a blank whiteboard/)
