@@ -8,12 +8,12 @@ const supportedFile = /\.(pdf|pptx|png|jpe?g|webp)$/i
 
 // Inline class-scoped composer, not a second Library workflow. Never declares
 // a material shared until Django has confirmed the write.
-export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
+export default function ClassMaterialComposer({ classItem, onClose, onAdded, initialMode = 'existing' }) {
   const headingRef = useRef(null)
   const busyRef = useRef(false)
-  const [mode, setMode] = useState('existing')
+  const [mode, setMode] = useState(initialMode)
   const [assets, setAssets] = useState([])
-  const [assetsBusy, setAssetsBusy] = useState(true)
+  const [assetsBusy, setAssetsBusy] = useState(initialMode === 'existing')
   const [assetId, setAssetId] = useState('')
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
@@ -24,18 +24,30 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
 
   useEffect(() => {
     headingRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    // Upload and web-link setup do not depend on the Library list.
+    // A failed Library GET must not interrupt a new teacher's first upload.
+    if (mode !== 'existing') return undefined
     let active = true
+    setAssetsBusy(true)
     fetchLibraryAssets().then((result) => {
       if (!active) return
       setAssetsBusy(false)
       if (!result.ok) setError(result.error || 'Could not load your Library.')
       else {
+        setError('')
         setAssets(result.assets)
-        setAssetId(result.assets[0]?.assetId || '')
+        setAssetId((current) => current || result.assets[0]?.assetId || '')
       }
+    }).catch(() => {
+      if (!active) return
+      setAssetsBusy(false)
+      setError('Could not load your Library. You can still upload a file or add a web link.')
     })
     return () => { active = false }
-  }, [])
+  }, [mode])
 
   async function save(event) {
     event.preventDefault()
