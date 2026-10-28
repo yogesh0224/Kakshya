@@ -1662,6 +1662,23 @@ test('precise eraser remains responsive to an extremely long legacy stroke', asy
     'The right side must remain visible close to the cut')
 })
 
+test('360px teaching desk exposes drawing, erasing and history actions without horizontal page overflow', () => {
+  const source = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  // Mobile ink tools used to be hidden behind the md breakpoint.
+  assert.match(source, /data-mobile-ink-tools role="group" aria-label="Teaching ink and view controls"/)
+  assert.match(source, /order-3 flex w-full min-w-0 max-w-full items-center gap-1\.5 overflow-x-auto/)
+  assert.match(source, /flex shrink-0 items-center gap-1 rounded-\[10px\] border border-line/)
+  assert.doesNotMatch(source, /focusMode \? 'flex max-w-full overflow-x-auto' : 'hidden md:flex'/)
+  assert.match(source, /order-2 flex shrink-0 items-center gap-1 md:order-none/)
+  assert.match(source, /className="focus-ring h-9 shrink-0 rounded-control bg-danger/)
+  assert.match(source, /aria-label="End class"/)
+  assert.match(source, /h-screen h-\[100dvh\]/)
+  for (const action of ['Pen', 'Highlighter', 'Eraser', 'Undo annotation', 'Redo annotation']) {
+    assert.match(source, new RegExp('\\b' + (action.startsWith('Undo') || action.startsWith('Redo')
+      ? 'aria-label="' + action + '"' : "'" + action + "'") ))
+  }
+})
+
 test('invalid coalesced stylus samples never become false origin strokes', () => {
   assert.deepEqual(ink.appendInkSamples([], [
     null, { x: null, y: 10 }, { x: 5, y: undefined },
