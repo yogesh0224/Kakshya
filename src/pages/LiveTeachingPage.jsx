@@ -361,25 +361,25 @@ function LiveTopBar({
       }[connectionState]
 
   return (
-    <header className="flex h-[64px] shrink-0 items-center border-b border-[#E4E9F1] bg-white px-4 text-ink sm:px-5">
-      <div className="min-w-0">
+    <header className="flex h-[64px] shrink-0 items-center gap-1.5 border-b border-[#E4E9F1] bg-white px-2 text-ink sm:gap-3 sm:px-5">
+      <div className="min-w-0 shrink-0 sm:shrink">
         <div className="flex items-center gap-2">
           <span
             className={
-              'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
+              'shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold tracking-[0.04em] sm:text-[12px] ' +
               (classroom ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger')
             }
           >
             {classroom ? 'IN CLASS' : modeMeta.shortLabel.toUpperCase()}
           </span>
-          <h1 className="truncate text-[14px] font-semibold">{item.name}</h1>
+          <h1 className="hidden truncate text-[14px] font-semibold sm:block">{item.name}</h1>
         </div>
         {item.subject && item.subject !== 'No subject selected' ? (
-          <p className="mt-0.5 truncate text-[12px] text-[#667085]">{item.subject}</p>
+          <p className="mt-0.5 hidden truncate text-[12px] text-[#667085] sm:block">{item.subject}</p>
         ) : null}
       </div>
 
-      <div className="ml-auto flex items-center gap-2 sm:gap-3">
+      <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-3">
         {classroom ? (
           <>
             <InPersonStageControls
@@ -395,7 +395,7 @@ function LiveTopBar({
               aria-label="Enter presentation focus"
               className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
               title="Enter distraction-free presentation focus">
-              <Maximize2 size={15} aria-hidden="true" /> Focus
+              <Maximize2 size={15} aria-hidden="true" /> <span className="hidden sm:inline">Focus</span>
             </button>
           </>
         ) : null}
@@ -415,7 +415,7 @@ function LiveTopBar({
           </span>
         ) : null}
 
-        <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-ink">
+        <span className="min-w-[42px] shrink-0 text-center text-[11px] font-semibold tabular-nums text-ink sm:min-w-[58px] sm:text-[12px]">
           {formatDuration(elapsed)}
         </span>
 
@@ -424,9 +424,10 @@ function LiveTopBar({
           onClick={onEnd}
           disabled={!canEnd}
           title={canEnd ? 'End class' : 'Wait until the classroom recovery finishes'}
-          className="focus-ring h-9 rounded-control bg-danger px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong disabled:cursor-not-allowed disabled:opacity-50"
+          aria-label="End class"
+          className="focus-ring h-9 shrink-0 rounded-control bg-danger px-2 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong disabled:cursor-not-allowed disabled:opacity-50 sm:px-3"
         >
-          End class
+          <span className="sm:hidden">End</span><span className="hidden sm:inline">End class</span>
         </button>
       </div>
     </header>
@@ -1228,9 +1229,9 @@ function PresenterToolbar({
   return (
     <div ref={toolbarRef} data-live-presenter-toolbar
       className="relative z-30 shrink-0 border-b border-[#DDE4EE] bg-white">
-    <div className={'flex items-center justify-between gap-3 ' +
-      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
-      <div className="min-w-0">
+    <div className={'flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ' +
+      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'px-2 py-1.5 md:min-h-[58px] md:flex-nowrap md:px-3 md:py-2 ')}>
+      <div className="order-1 min-w-0 flex-1 md:order-none md:flex-initial">
         <p className="truncate text-[13px] font-semibold text-ink">
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
         </p>
@@ -1251,9 +1252,13 @@ function PresenterToolbar({
         ) : null}
       </div>
 
-      <div className={'ml-auto items-center gap-1.5 ' +
-        (focusMode ? 'flex max-w-full overflow-x-auto' : 'hidden md:flex')}>
-        <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+      {/* On phones the ink toolbar must not disappear: scroll to reach styles,
+          zoom and Undo/Redo, keeping the document and save state in view. */}
+      <div data-mobile-ink-tools role="group" aria-label="Teaching ink and view controls"
+        className={'order-3 flex w-full min-w-0 max-w-full items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-1 md:order-none md:ml-auto md:w-auto md:pb-0 ' +
+          (focusMode ? 'md:overflow-x-auto' : 'md:overflow-visible')}>
+        <span aria-hidden="true" className="shrink-0 text-[11px] font-semibold text-muted md:hidden">Tools</span>
+        <div className="flex shrink-0 items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
               key={id}
@@ -1304,7 +1309,7 @@ function PresenterToolbar({
         ) : null}
 
         {mode === 'resource' ? (
-          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+          <div className="flex shrink-0 items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
             <button
               type="button"
               onClick={onZoomOut}
@@ -1346,7 +1351,7 @@ function PresenterToolbar({
           </div>
         ) : null}
 
-        <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+        <div className="flex shrink-0 items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           <button
             type="button"
             onClick={onUndo}
@@ -1381,7 +1386,7 @@ function PresenterToolbar({
       </div>
 
       {mode === 'whiteboard' ? (
-        <label className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A]">
+        <label className="focus-ring order-4 inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A] md:order-none">
           <Palette size={15} aria-hidden="true" />
           <span className="hidden sm:inline">Background</span>
           <select
@@ -1399,7 +1404,7 @@ function PresenterToolbar({
       ) : null}
 
       {paged ? (
-        <div className="flex items-center gap-1">
+        <div className="order-2 flex shrink-0 items-center gap-1 md:order-none">
           <button
             type="button"
             onClick={onPrevious}
@@ -1423,7 +1428,7 @@ function PresenterToolbar({
           </button>
         </div>
       ) : boardPaged ? (
-        <div className="flex items-center gap-1">
+        <div className="order-2 flex shrink-0 items-center gap-1 md:order-none">
           <button
             type="button"
             onClick={onPreviousBoard}
@@ -3603,7 +3608,7 @@ function LiveTeachingPage() {
     ) : null
 
   return (
-    <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+    <div ref={focusRootRef} className="live-room-enter flex h-screen h-[100dvh] w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {presentationFocus && classroomTeaching ? (
           <div className="flex min-h-[44px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
