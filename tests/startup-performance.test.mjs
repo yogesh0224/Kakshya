@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { isPublicStartupPath } from '../src/lib/startupRoutes.js'
 
 test('public entry points do not need Django; private paths do', () => {
-  for (const path of ['/', '/auth', '/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password']) {
+  for (const path of ['/', '/auth', '/auth/login', '/auth/login/', '/auth/register', '/auth/forgot-password', '/auth/reset-password']) {
     assert.equal(isPublicStartupPath(path), true, path)
   }
   for (const path of ['/app', '/classes', '/join', '/join/ABC123', '/auth/change-password', '/admin']) {
