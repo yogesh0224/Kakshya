@@ -31,3 +31,27 @@ Make the sequence **create class → optional teaching material → prepare firs
 
 ## Validation caveat
 The GitHub connector can review and commit code but cannot execute the user's local Django, PostgreSQL, browser or hardware environment. Source checks alone are not runtime acceptance.
+
+## Windows browser test prerequisites
+The Django backend requirements do not install Playwright. The browser CI
+workflow installs it separately and also seeds dedicated teacher/learner
+accounts into an **isolated** test database. On Windows, use the same Python
+interpreter as the runner:
+
+```bat
+python -m pip install -r backend/requirements.txt
+python -m pip install playwright==1.56.0
+python -m playwright install chromium firefox
+python tests/run_browser_suite.py
+```
+
+The browser suite requires Django and Vite to be running and fixture accounts
+such as `ci-teacher@example.test` with matching credentials. Do not create
+these CI fixtures in a production or personal teaching database. The complete
+fixture setup lives in `.github/workflows/browser-ci.yml`.
+
+A discovery count of exactly 17 for this branch corresponds to the 17 browser
+modules, not the 34 declared test methods; failed imports may each be counted
+as one `_FailedTest`. The runner now prints the actual import exceptions
+instead of only reporting the threshold mismatch. It still refuses to pass
+with fewer than 29 valid browser test cases.
