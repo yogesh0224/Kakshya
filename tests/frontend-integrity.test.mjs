@@ -1669,13 +1669,15 @@ test('360px teaching desk exposes drawing, erasing and history actions without h
   assert.match(source, /order-3 flex w-full min-w-0 max-w-full items-center gap-1\.5 overflow-x-auto/)
   assert.match(source, /flex shrink-0 items-center gap-1 rounded-\[10px\] border border-line/)
   assert.doesNotMatch(source, /focusMode \? 'flex max-w-full overflow-x-auto' : 'hidden md:flex'/)
-  assert.match(source, /order-2 flex shrink-0 items-center gap-1 md:order-none/)
+  assert.match(source, /order-2 flex shrink-0 items-center gap-1 lg:order-none/)
   assert.match(source, /className="focus-ring h-9 shrink-0 rounded-control bg-danger/)
   assert.match(source, /aria-label="End class"/)
   assert.match(source, /h-screen h-\[100dvh\]/)
-  for (const action of ['Pen', 'Highlighter', 'Eraser', 'Undo annotation', 'Redo annotation']) {
-    assert.match(source, new RegExp('\\b' + (action.startsWith('Undo') || action.startsWith('Redo')
-      ? 'aria-label="' + action + '"' : "'" + action + "'") ))
+  for (const control of [
+    "'Pen'", "'Highlighter'", "'Eraser'",
+    'aria-label="Undo annotation"', 'aria-label="Redo annotation"',
+  ]) {
+    assert.ok(source.includes(control), control + ' remains available on mobile')
   }
 })
 
