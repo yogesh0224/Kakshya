@@ -156,6 +156,51 @@ class KakshyaBrowserSmoke(unittest.TestCase):
         learner.screenshot(path=str(ARTIFACTS / "learner-classes-390.png"), full_page=True, animations="disabled")
 
 
+    def test_03b_first_teacher_class_to_material_to_lesson(self):
+        """New teachers are guided, but file uploads are optional before teaching."""
+        teacher = self.new_page(390)
+        self.sign_in(teacher, "ci-teacher@example.test")
+        teacher.goto(BASE + "/classes/new")
+        expect(teacher.get_by_role("heading", name="Create a class.")).to_be_visible()
+        teacher.get_by_label("Class name *").fill("Browser First Lesson Orientation")
+        teacher.get_by_role("button", name="Create class").click()
+        teacher.wait_for_url(re.compile(r"/classes/[0-9a-f-]+$"), timeout=20000)
+        class_url = teacher.url
+        guide = teacher.get_by_role("region", name="Class created. Here is what comes next.")
+        expect(guide).to_be_visible(timeout=20000)
+        expect(guide.get_by_role("link", name="Add your first material")).to_be_visible()
+        expect(guide.get_by_role("link", name="Prepare to teach")).to_be_visible()
+
+        # File upload is optional. The verified empty class can start on a
+        # whiteboard; no client-side checklist may create a false gate.
+        guide.get_by_role("link", name="Prepare to teach").click()
+        expect(teacher.get_by_role("heading", name="Prepare lesson")).to_be_visible(timeout=20000)
+        expect(teacher.get_by_text("No materials selected — start directly on a whiteboard")).to_be_visible(timeout=20000)
+        expect(teacher.get_by_role("button", name="Start teaching")).to_be_enabled(timeout=20000)
+
+        teacher.goto(class_url)
+        guide = teacher.get_by_role("region", name="Get ready to teach your first lesson.")
+        expect(guide).to_be_visible(timeout=20000)
+        guide.get_by_role("link", name="Add your first material").click()
+        teacher.wait_for_url(re.compile(r"/resources\\?setup=1$"), timeout=20000)
+
+        # Deep-link opens only after the authorized resource GET succeeds.
+        composer = teacher.locator("#class-resource-composer")
+        expect(composer).to_be_visible(timeout=20000)
+        expect(composer.locator('input[type="radio"][value="upload"]')).to_be_checked()
+        composer.get_by_label("Web link").check()
+        composer.get_by_label("Reference title").fill("First lesson reference")
+        composer.get_by_label("Web address").fill("https://example.com/first-lesson")
+        composer.get_by_role("button", name="Add to this class").click()
+        expect(teacher.get_by_role("status").filter(has_text="added to this class")).to_be_visible(timeout=20000)
+        next_step = teacher.get_by_role("link", name="Prepare your lesson")
+        expect(next_step).to_be_visible()
+        next_step.click()
+        expect(teacher.get_by_role("heading", name="Prepare lesson")).to_be_visible(timeout=20000)
+        expect(teacher.get_by_role("button", name="Start teaching")).to_be_enabled(timeout=20000)
+        teacher.screenshot(path=str(ARTIFACTS / "teacher-first-lesson-preflight-390.png"),
+                           full_page=True, animations="disabled")
+
     def test_04_real_two_device_classroom_lifecycle_and_event_privacy(self):
         """Create > request > approve > announce/share > teach/ink > memory."""
         teacher = self.new_page()
