@@ -143,14 +143,18 @@ function FocusPanel({ focus, creationAvailable, latestMemory = null, memoryLoadi
           <div>
             <p className="text-[12px] font-medium text-muted">Start here</p>
             <h2 className="mt-1 text-[18px] font-semibold tracking-[-0.02em] text-ink">Your Kakshya workspace is ready</h2>
-            <p className="mt-1 text-[12px] leading-5 text-muted">Join a class to learn, or create one to teach.</p>
+            <p className="mt-1 text-[12px] leading-5 text-muted">{creationAvailable ? 'Create your first class, add an optional teaching material, and start a lesson.' : 'Join a class to learn, or request access to teach.'}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link to={creationAvailable ? '/classes/new' : '/teach'} className="focus-ring inline-flex h-9 items-center gap-2 rounded-control border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
+            <Link to={creationAvailable ? '/classes/new' : '/teach'}
+              className={'focus-ring inline-flex h-9 items-center gap-2 rounded-control px-3 text-[12px] font-semibold ' +
+                (creationAvailable ? 'bg-brand text-white hover:bg-brand-strong' : 'border border-line bg-white text-[#42516A] hover:bg-subtle')}>
               <Plus size={14.5} strokeWidth={2} />
-              {creationAvailable ? 'Create class' : 'Teach on Kakshya'}
+              {creationAvailable ? 'Create your first class' : 'Teach on Kakshya'}
             </Link>
-            <Link to="/join" className="focus-ring inline-flex h-9 items-center gap-2 rounded-control bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong">
+            <Link to="/join"
+              className={'focus-ring inline-flex h-9 items-center gap-2 rounded-control px-3 text-[12px] font-semibold ' +
+                (creationAvailable ? 'border border-line bg-white text-[#42516A] hover:bg-subtle' : 'bg-brand text-white hover:bg-brand-strong')}>
               <BookOpen size={14.5} strokeWidth={1.8} />
               Join class
             </Link>
