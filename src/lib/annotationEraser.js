@@ -32,6 +32,29 @@ const distanceSq = (p, a, b) => {
   return x * x + y * y
 }
 
+// Clip an ink segment to the eraser sweep's bounding box before sampling.
+// A malformed/legacy stroke can span millions of units; subdividing its
+// entire length on every pointermove would freeze the teaching stage.
+function candidateInterval(from, to, bounds) {
+  let enter = 0
+  let exit = 1
+  for (const [begin, delta, min, max] of [
+    [from.x, to.x - from.x, bounds.minX, bounds.maxX],
+    [from.y, to.y - from.y, bounds.minY, bounds.maxY],
+  ]) {
+    if (delta === 0) {
+      if (begin < min || begin > max) return null
+      continue
+    }
+    const first = (min - begin) / delta
+    const second = (max - begin) / delta
+    enter = Math.max(enter, Math.min(first, second))
+    exit = Math.min(exit, Math.max(first, second))
+    if (enter > exit) return null
+  }
+  return [enter, exit]
+}
+
 function cutStroke(stroke, start, end, radius) {
   // Saved older documents may have numeric-string coordinates. Normalize
   // only while editing; an untouched stroke is returned byte-for-byte.
@@ -70,18 +93,39 @@ function cutStroke(stroke, start, end, radius) {
     }
   }
   visit(points[0])
+  const sampleStep = Math.max(3, radius / 2)
+  // Sample one step outside the contact area so a split retains the
+  // untouched portion immediately adjacent to the eraser's edge.
+  const pad = sampleStep * 2
+  const bounds = {
+    minX: minX - pad, maxX: maxX + pad,
+    minY: minY - pad, maxY: maxY + pad,
+  }
   for (let i = 1; i < points.length; i++) {
     const from = points[i - 1]
     const to = points[i]
-    const count = Math.max(1, Math.ceil(Math.hypot(to.x - from.x,
-      to.y - from.y) / Math.max(3, radius / 2)))
+    const candidate = candidateInterval(from, to, bounds)
+    if (!candidate) {
+      // No part of this segment can touch the eraser. Preserve its endpoint
+      // without manufacturing thousands of off-target intermediate points.
+      visit(to)
+      continue
+    }
+    const [enter, exit] = candidate
+    const dx = to.x - from.x
+    const dy = to.y - from.y
+    const segmentLength = Math.hypot(dx, dy)
+    if (enter > 0) visit({ x: from.x + dx * enter, y: from.y + dy * enter })
+    const count = Math.min(4096, Math.max(1,
+      Math.ceil(segmentLength * (exit - enter) / sampleStep)))
     for (let j = 1; j <= count; j++) {
-      const t = j / count
+      const t = enter + (exit - enter) * j / count
       visit({
-        x: Math.round((from.x + (to.x - from.x) * t) * 10) / 10,
-        y: Math.round((from.y + (to.y - from.y) * t) * 10) / 10,
+        x: Math.round((from.x + dx * t) * 10) / 10,
+        y: Math.round((from.y + dy * t) * 10) / 10,
       })
     }
+    if (exit < 1) visit(to)
   }
   if (current.length) pieces.push(current)
   if (!hit) return null
