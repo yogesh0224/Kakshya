@@ -1641,6 +1641,18 @@ test('invalid coalesced stylus samples never become false origin strokes', () =>
   [{ x: 7, y: 3 }, { x: 13, y: 11 }])
   assert.deepEqual(ink.sanitizeInkPoints([{ x: '-150', y: '500' }, { x: -190, y: 520 }],
     'workspace-v2'), [{ x: -150, y: 500 }, { x: -190, y: 520 }])
+  // A degenerate stylus gesture must never persist a ghost mark miles beyond
+  // the slide; the single-tap path previously skipped all bounds checks.
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 1_000_000, y: 42 }]), [])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 42, y: -1_000_000 }]), [])
+  assert.deepEqual(ink.sanitizeInkPoints([
+    { x: -10_000, y: 400 }, { x: 8_000, y: 400 },
+  ], 'workspace-v2'), [])
+  assert.equal(ink.inkStrokePath([{ x: 1_000_000, y: 42 }]), '')
+  // Legitimate dots near a whiteboard edge or in slide-side gutters remain.
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: 1050, y: 800 }]), [{ x: 1050, y: 800 }])
+  assert.deepEqual(ink.sanitizeInkPoints([{ x: -500, y: 400 }], 'workspace-v2'),
+    [{ x: -500, y: 400 }])
 })
 
 test('presentation fits its real teaching area without losing slide or ink aspect ratio', () => {
