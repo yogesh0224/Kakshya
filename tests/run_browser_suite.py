@@ -24,14 +24,20 @@ def verify_browser_environment():
     origin = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173").rstrip("/")
     password = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
     opener = build_opener(HTTPCookieProcessor(CookieJar()))
+    stage = "Vite homepage"
+    url = origin + "/"
 
     try:
-        with opener.open(Request(origin + "/", headers={"Accept": "text/html"}), timeout=8) as response:
+        print(f"Checking {stage}: {url}", flush=True)
+        with opener.open(Request(url, headers={"Accept": "text/html"}), timeout=8) as response:
             if response.status != 200:
                 raise RuntimeError(f"Vite returned HTTP {response.status} for /")
 
+        stage = "Django CSRF via Vite proxy"
+        url = origin + "/api/auth/csrf/"
+        print(f"Checking {stage}: {url}", flush=True)
         with opener.open(Request(
-            origin + "/api/auth/csrf/",
+            url,
             headers={"Accept": "application/json"},
         ), timeout=8) as response:
             payload = json.load(response)
@@ -45,8 +51,11 @@ def verify_browser_environment():
             "identifier": "ci-teacher@example.test",
             "password": password,
         }).encode("utf-8")
+        stage = "isolated CI teacher fixture login"
+        url = origin + "/api/auth/login/"
+        print(f"Checking {stage}: {url}", flush=True)
         with opener.open(Request(
-            origin + "/api/auth/login/",
+            url,
             data=body,
             headers={
                 "Accept": "application/json",
@@ -61,17 +70,19 @@ def verify_browser_environment():
 
     except HTTPError as error:
         print(
-            f"Browser prerequisites failed: HTTP {error.code} from {error.url}.\n"
-            "Vite's /api proxy must reach Django on 127.0.0.1:8000. "
-            "The test database must contain the CI fixture accounts.",
+            f"Browser prerequisites failed at {stage}: HTTP {error.code} from {error.url}.\n"
+            "If CSRF failed, check Django and Vite's /api proxy. If the CI teacher "
+            "login failed, verify fixture accounts in an ISOLATED test database.",
             file=sys.stderr,
         )
         return False
     except (URLError, TimeoutError, OSError, ValueError, RuntimeError) as error:
         print(
-            f"Browser prerequisites failed: {type(error).__name__}: {error}\n"
-            "Start Vite and Django, check /api/auth/csrf/, and seed the CI accounts "
-            "ONLY in a disposable test database.",
+            f"Browser prerequisites failed at {stage} ({url}): "
+            f"{type(error).__name__}: {error}\n"
+            "Check the matching server terminal and compare direct Django and "
+            "Vite-proxied /api/auth/csrf/ responses. Use CI fixtures ONLY in "
+            "a disposable test database.",
             file=sys.stderr,
         )
         return False
