@@ -182,7 +182,7 @@ class KakshyaBrowserSmoke(unittest.TestCase):
         guide = teacher.get_by_role("region", name="Get ready to teach your first lesson.")
         expect(guide).to_be_visible(timeout=20000)
         guide.get_by_role("link", name="Add your first material").click()
-        teacher.wait_for_url(re.compile(r"/resources\\?setup=1$"), timeout=20000)
+        teacher.wait_for_url(re.compile(r"/resources\?setup=1$"), timeout=20000)
 
         # Deep-link opens only after the authorized resource GET succeeds.
         composer = teacher.locator("#class-resource-composer")
