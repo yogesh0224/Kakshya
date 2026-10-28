@@ -72,7 +72,9 @@ def verify_browser_environment():
         print(
             f"Browser prerequisites failed at {stage}: HTTP {error.code} from {error.url}.\n"
             "If CSRF failed, check Django and Vite's /api proxy. If the CI teacher "
-            "login failed, verify fixture accounts in an ISOLATED test database.",
+            "login failed, inspect fixtures with: "
+            "python tests/seed_browser_fixtures.py (read-only). "
+            "Use an ISOLATED test database.",
             file=sys.stderr,
         )
         return False
