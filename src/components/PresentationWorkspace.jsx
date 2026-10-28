@@ -267,7 +267,9 @@ export function PresentationWorkspace({
           transition: dragRef.current ? 'none' : 'transform 140ms ease-out',
         }}
       >
-        <div ref={slideSlotRef} className="absolute inset-0 flex items-center justify-center p-0">
+        <div ref={slideSlotRef}
+          className={'absolute inset-0 flex justify-center p-0 ' +
+            (fillTeachingArea ? 'items-start lg:items-center' : 'items-center')}>
           <div
             ref={slideFrameRef}
             data-presentation-slide-frame
