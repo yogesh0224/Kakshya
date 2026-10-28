@@ -1317,7 +1317,7 @@ test('teacher-readable lesson titles simplify upload filenames without mutating 
 })
 
 test('teacher class workspace exposes persistent past lessons with a protected route', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
   const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
   assert.match(app, /path="\/classes\/:classId\/memories"/)
@@ -2162,13 +2162,15 @@ test('in-person classroom presents an actionable save retry without hiding exist
 
 
 test('refresh bootstrap loads authenticated class data concurrently and splits heavy routes', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const classesApi = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
   assert.match(app, /const LiveTeachingPage = lazy\(\(\) => import\('\.\/pages\/LiveTeachingPage'\)\)/)
   assert.match(app, /const ClassMemoryPage = lazy\(\(\) => import\('\.\/pages\/ClassMemoryPage'\)\)/)
   assert.match(app, /<Suspense fallback=\{<LoadingWorkspace \/>\}>/)
-  assert.match(app, /requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)\.catch\(/)
-  assert.match(app, /response: \{ ok: false, status: 0 \}/)
+  const startup = readFileSync(new URL('../src/lib/classroomStartup.js', import.meta.url), 'utf8')
+  assert.match(app, /prefetchClassroomDirectory\(cachedIdentity\.userId\)/)
+  assert.match(startup, /requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)/)
+  assert.match(startup, /response: \{ ok: false, status: 0 \}/)
   assert.match(app, /void refreshClassroomDirectory\(/)
   assert.doesNotMatch(app, /hydrateClassrooms\(classesRequest\)/)
   assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
@@ -2768,7 +2770,7 @@ test('a failed or timed-out class refresh preserves the last confirmed membershi
 })
 
 test('startup routes never await the slow class list before showing verified dashboard', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const home = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
   const classes = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
   const studentClasses = readFileSync(new URL('../src/pages/StudentClassesPage.jsx', import.meta.url), 'utf8')
@@ -2777,7 +2779,8 @@ test('startup routes never await the slow class list before showing verified das
   assert.doesNotMatch(app, /result\.authenticated \? hydrateClassrooms\(/)
   assert.match(app, /setAuthReady\(true\)/)
   assert.match(app, /could not verify your session/)
-  assert.match(app, /const PublicLandingPage = lazy\(/)
+  const publicApp = readFileSync(new URL('../src/PublicApp.jsx', import.meta.url), 'utf8')
+  assert.match(publicApp, /const PublicLandingPage = lazy\(/)
   assert.match(authApi, /timeoutMs: 12000/)
   assert.match(home, /useClassroomDirectory\(\)/)
   assert.match(classes, /directory\.revision/)
@@ -2869,7 +2872,7 @@ test('Django profile UI requires server save and authenticates email changes', (
 test('teacher class guard never renders a different demo class for an unknown ID', async () => {
   const workspace = await import('../src/lib/classWorkspace.js')
   const { teacherClassAccessState } = await import('../src/lib/teacherClassAccess.js')
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const source = readFileSync(new URL('../src/lib/classWorkspace.js', import.meta.url), 'utf8')
 
   assert.equal(workspace.resolveClassWorkspace('unknown-teacher-class-117'), null)
@@ -2896,7 +2899,7 @@ test('teacher class guard never renders a different demo class for an unknown ID
 
 test('student class deep links show real loading, denied and missing states instead of blank pages', async () => {
   const { studentClassAccessState } = await import('../src/lib/studentClassAccess.js')
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
   const message = readFileSync(new URL('../src/components/StudentClassAccessMessage.jsx', import.meta.url), 'utf8')
 
@@ -2932,7 +2935,7 @@ test('student class deep links show real loading, denied and missing states inst
 // Retired local-only assignments must not appear in active search or navigation.
 // Keep old bookmarked URLs safe and honest, without reviving submission screens.
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
   const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
   const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
@@ -3451,7 +3454,7 @@ test('workspace vocabulary and contextual nav remain consistent for teaching and
 
 test('shared route panel differentiates loading, failed access, empty and retry states', () => {
   const panel = readFileSync(new URL('../src/components/RouteStatusPanel.jsx', import.meta.url), 'utf8')
-  const teacher = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const student = readFileSync(new URL('../src/components/StudentClassAccessMessage.jsx', import.meta.url), 'utf8')
   const directory = readFileSync(new URL('../src/components/ClassroomLoadNotice.jsx', import.meta.url), 'utf8')
   assert.match(panel, /'filtered-empty'/)
@@ -3605,7 +3608,7 @@ test('support distinguishes failed history retrieval from an empty account and p
 })
 
 test('route performance marks do not encode student or class identifiers', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const support = readFileSync(new URL('../src/pages/SupportPage.jsx', import.meta.url), 'utf8')
   assert.match(app, /performance\.mark\('kakshya:route-open'\)/)
   assert.doesNotMatch(app, /performance\.mark\('kakshya:route:' \+ pathname\)/)
@@ -3650,7 +3653,7 @@ test('dormant demo-era pages and shells are removed without losing deep-link rec
   for (const path of oldFiles) {
     assert.equal(existsSync(new URL('../' + path, import.meta.url)), false, path + ' must remain retired')
   }
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   assert.match(app, /<RetiredAssignmentsPage audience="teacher"/)
   assert.match(app, /<RetiredAssignmentsPage audience="student"/)
   assert.match(app, /path="\/student\/downloads" element=\{<RequireAuth><Navigate to="\/materials"/)
@@ -3905,7 +3908,7 @@ test('PDFs render as private PDF.js canvases without native Firefox or Chrome to
 })
 
 test('institution lesson uses the actual student Class Memory reader with scoped material previews', () => {
-  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
   const overview = readFileSync(new URL('../src/pages/InstitutionPage.jsx', import.meta.url), 'utf8')
   const reader = readFileSync(new URL('../src/pages/InstitutionLessonReaderPage.jsx', import.meta.url), 'utf8')
   const shared = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
