@@ -80,6 +80,10 @@ export function refreshClassroomDirectory(prefetchedRequest = null) {
   return task
 }
 
+export function discardPrefetchedClassroomDirectory() {
+  prefetchedDirectory = null
+}
+
 export function resetClassroomLoadState() {
   prefetchedDirectory = null
   publish({ status: 'idle', error: '', userId: '' })
