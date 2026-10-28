@@ -47,7 +47,7 @@ import { clearAuthenticatedSession, getAuthSession } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { replaceServerClasses } from './lib/localClasses'
 import { replaceServerMembershipsForUser } from './lib/localMemberships'
-import { prefetchClassroomDirectory, refreshClassroomDirectory } from './lib/classroomStartup'
+import { discardPrefetchedClassroomDirectory, prefetchClassroomDirectory, refreshClassroomDirectory } from './lib/classroomStartup'
 import { useClassroomDirectory } from './lib/useClassroomDirectory'
 import { resolveClassWorkspace } from './lib/classWorkspace'
 import { teacherClassAccessState } from './lib/teacherClassAccess'
@@ -384,6 +384,7 @@ function PrivateApp() {
         if (!active) return
         setRetrying(false)
         if (result.unavailable) {
+          discardPrefetchedClassroomDirectory()
           setAuthUnavailable(true)
           return
         }
@@ -401,10 +402,12 @@ function PrivateApp() {
             cachedIdentity?.userId === result.session.userId ? classesRequest : null,
           )
         }
+        if (!result.authenticated) discardPrefetchedClassroomDirectory()
         setAuthReady(true)
       })
       .catch(() => {
         if (active) {
+          discardPrefetchedClassroomDirectory()
           setRetrying(false)
           setAuthUnavailable(true)
         }
