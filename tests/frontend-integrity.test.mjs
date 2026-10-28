@@ -4327,3 +4327,57 @@ test('material management separates viewing from changes and makes class attachm
   assert.match(classResources, /onPreview\(item\)/)
   assert.match(classResources, /Use in class/)
 })
+
+test('first-time teacher journey is guided by verified class data without blocking the whiteboard', async () => {
+  const { firstLessonJourneyStatus } = await import('../src/lib/firstLessonJourney.js')
+  const verified = {
+    serverBacked: true,
+    operationalStatus: 'active',
+    resourcesVerified: true,
+    memoriesVerified: true,
+    resources: [],
+    memories: [],
+  }
+  assert.equal(firstLessonJourneyStatus(verified), 'add-material')
+  assert.equal(firstLessonJourneyStatus({ ...verified, resources: [{ id: 'pdf-1' }] }), 'prepare-lesson')
+  assert.equal(firstLessonJourneyStatus({ ...verified, memories: [{ id: 'memory-1' }] }), null)
+  for (const blocked of [
+    { serverBacked: false },
+    { operationalStatus: 'suspended' },
+    { operationalStatus: 'archived' },
+    { resourcesVerified: false },
+    { memoriesVerified: false },
+    { resources: null },
+    { memories: null },
+  ]) {
+    assert.equal(firstLessonJourneyStatus({ ...verified, ...blocked }), null,
+      'Do not show setup as complete from unverified, inactive or invalid class data')
+  }
+
+  const create = readFileSync(new URL('../src/pages/CreateClassPage.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const resources = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const composer = readFileSync(new URL('../src/components/ClassMaterialComposer.jsx', import.meta.url), 'utf8')
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+
+  assert.match(create, /state: \{ newlyCreatedClassId: result\.classItem\.id \}/)
+  assert.match(overview, /function FirstLessonGuide\(/)
+  assert.match(overview, /firstLessonJourneyStatus\(\{/)
+  assert.match(overview, /verifiedResourceClassId === item\.id && !resourceLoading && !resourceError/)
+  assert.match(overview, /verifiedMemoryClassId === item\.id && !memoryLoading && !memoryError/)
+  assert.match(overview, /<FirstLessonGuide item=\{item\}/)
+  assert.match(overview, /\/resources\?setup=1/)
+  assert.match(overview, /Add a material \(optional\)/)
+  assert.match(overview, /start with a blank whiteboard/)
+
+  assert.match(resources, /new URLSearchParams\(location\.search\)\.get\('setup'\) === '1'/)
+  assert.match(resources, /verifiedClassId !== classId/)
+  assert.match(resources, /setupOpenedForRef\.current === classId/)
+  assert.match(resources, /initialMode=\{setupRequested \? 'upload' : 'existing'\}/)
+  assert.match(resources, /setRecentlyAdded\(\{ classId: item\.id, name: resource\.name \}\)/)
+  assert.match(resources, /Prepare your lesson/)
+  assert.match(composer, /if \(mode !== 'existing'\) return undefined/)
+  assert.match(composer, /if \(!created\.ok \|\| !created\.resource\)/)
+  assert.match(composer, /onAdded\(created\.resource\)/)
+  assert.match(preflight, /No materials selected — start directly on a whiteboard/)
+})
