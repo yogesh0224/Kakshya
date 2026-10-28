@@ -14,7 +14,7 @@ import {
   Search,
   UsersRound,
 } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
@@ -211,6 +211,9 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
 
 function ClassResourcesPage() {
   const { classId } = useParams()
+  const location = useLocation()
+  const setupRequested = new URLSearchParams(location.search).get('setup') === '1'
+  const setupOpenedForRef = useRef('')
   const [resourceError, setResourceError] = useState('')
   const [resourceLoading, setResourceLoading] = useState(false)
   const [verifiedClassId, setVerifiedClassId] = useState('')
@@ -221,6 +224,7 @@ function ClassResourcesPage() {
   const modalRef = useRef(null)
   const returnFocusRef = useRef(null)
   const [notice, setNotice] = useState('')
+  const [recentlyAdded, setRecentlyAdded] = useState(null)
   const [editingResource, setEditingResource] = useState(null)
   const [renameName, setRenameName] = useState('')
   const [renameError, setRenameError] = useState('')
@@ -234,6 +238,7 @@ function ClassResourcesPage() {
   useEffect(() => {
     setEditingResource(null)
     setPreviewResource(null)
+    setRecentlyAdded(null)
   }, [classId])
 
   useEffect(() => {
@@ -293,6 +298,17 @@ function ClassResourcesPage() {
       unsubscribe()
     }
   }, [classId, item.serverBacked, resourceRetry])
+  useEffect(() => {
+    // The class access guard and a successful permission-checked resource GET
+    // must both be satisfied before opening the onboarding composer.
+    if (!setupRequested || !item.serverBacked || item.operationalStatus !== 'active' ||
+        resourceLoading || resourceError || verifiedClassId !== classId ||
+        setupOpenedForRef.current === classId) return
+    setupOpenedForRef.current = classId
+    setComposerOpen(true)
+  }, [setupRequested, classId, item.serverBacked, item.operationalStatus,
+    resourceLoading, resourceError, verifiedClassId])
+
   const resources = (item.serverBacked && (resourceLoading || resourceError || verifiedClassId !== classId))
     ? [] : item.resources?.length
     ? item.resources.map((source) => {
@@ -423,14 +439,28 @@ function ClassResourcesPage() {
 
         {composerOpen ? (
           <div id="class-resource-composer">
-            <ClassMaterialComposer classItem={item} onClose={() => setComposerOpen(false)}
+            <ClassMaterialComposer classItem={item}
+              initialMode={setupRequested ? 'upload' : 'existing'}
+              onClose={() => setComposerOpen(false)}
               onAdded={(resource) => {
                 setComposerOpen(false)
+                setRecentlyAdded({ classId: item.id, name: resource.name })
                 setNotice(resource.name + ' added to this class.')
               }} />
           </div>
         ) : null}
         {notice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{notice}</p> : null}
+        {recentlyAdded?.classId === item.id && !resourceError && item.operationalStatus === 'active' ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-success/25 bg-success-soft/60 px-4 py-3">
+            <p className="text-[12px] font-medium text-success-strong">
+              Material attached. Next, choose what to present or start with the whiteboard.
+            </p>
+            <Link to={'/classes/' + item.id + '/start'}
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white hover:bg-brand-strong">
+              <Presentation size={15} aria-hidden="true" /> Prepare your lesson
+            </Link>
+          </div>
+        ) : null}
         {resourceError ? (
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
             {resourceError}
