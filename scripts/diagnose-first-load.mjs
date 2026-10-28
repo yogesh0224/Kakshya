@@ -4,7 +4,7 @@ import { performance } from 'node:perf_hooks'
 import { createConnection } from 'node:net'
 
 const requestedOrigin = process.env.KAKSHYA_ORIGIN?.replace(/\/+$/, '')
-const defaultHosts = ['localhost', '127.0.0.1', '[::1]']
+const defaultHosts = ['127.0.0.1', 'localhost', '[::1]']
 const defaultPorts = [5173, 5174, 5175, 5176, 5177, 5178]
 
 function errorDetails(error) {
@@ -22,7 +22,7 @@ async function probe(origin) {
     const url = new URL(origin)
     const started = performance.now()
     const socket = createConnection({
-      host: url.hostname.replace(/^\\[|\\]$/g, ''),
+      host: url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname,
       port: Number(url.port || 80),
     })
     let finished = false
@@ -92,6 +92,7 @@ async function check(origin, path, label) {
 async function run(origin, pass) {
   console.log('\n' + pass)
   let failures = 0
+  let htmlFailed = false
   for (const [path, label] of checks) {
     const result = await check(origin, path, label)
     if (result.error) {
@@ -105,8 +106,13 @@ async function run(origin, pass) {
         label + ' [' + path + ']',
       )
     }
+    if (path === '/' && result.error) {
+      htmlFailed = true
+      console.log('Stopping after failed HTML: this port accepts TCP but HTTP is not responding.')
+      break
+    }
   }
-  return failures
+  return { failures, htmlFailed }
 }
 
 console.log('Kakshya localhost startup diagnostic (no cookies sent)')
@@ -128,9 +134,9 @@ if (!origin) {
   console.log('TCP connectivity does not guarantee Vite HTTP responsiveness; measuring that next.')
   if (requestedOrigin && requestedOrigin !== origin) console.log('Requested ' + requestedOrigin)
   console.log('A failed fetch is reported as FAILED, not as a fast response.')
-  const coldFailures = await run(origin, 'Pass 1: initial requests')
-  const warmFailures = await run(origin, 'Pass 2: repeated requests')
-  if (coldFailures || warmFailures) process.exitCode = 1
+  const cold = await run(origin, 'Pass 1: initial requests')
+  const warm = cold.htmlFailed ? null : await run(origin, 'Pass 2: repeated requests')
+  if (cold.failures || warm?.failures) process.exitCode = 1
   console.log('\nThis tests individual server requests, not complete browser loading.')
   console.log('If these requests are fast but the browser needs 60+ seconds,')
   console.log('inspect Chrome DevTools > Network > All > sort by Duration.')
