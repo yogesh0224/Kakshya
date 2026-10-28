@@ -89,24 +89,37 @@ export async function requestKakshya(path, { method = 'GET', body, csrf = false,
   return result
 }
 
-export async function hydrateAuthentication() {
-  try {
-    const { response, payload } = await requestKakshya('/api/auth/me/', { timeoutMs: 12000 })
-    if (response.status === 401 || response.status === 403 || (response.ok && !payload?.id)) {
-      clearAuthenticatedSession()
-      return { ok: false, authenticated: false }
-    }
-    if (!response.ok) {
-      // A slow or failing backend does not prove that the cookie expired.
-      // Keep the local account and show an explicit Retry verification state.
+// StrictMode replays effects; share only a pending session verification request.
+let pendingAuthenticationHydration = null
+
+export function hydrateAuthentication() {
+  if (pendingAuthenticationHydration) return pendingAuthenticationHydration
+
+  const task = (async () => {
+    try {
+      const { response, payload } = await requestKakshya('/api/auth/me/', { timeoutMs: 12000 })
+      if (response.status === 401 || response.status === 403 || (response.ok && !payload?.id)) {
+        clearAuthenticatedSession()
+        return { ok: false, authenticated: false }
+      }
+      if (!response.ok) {
+        // A slow or failing backend does not prove that the cookie expired.
+        // Keep the local account and show an explicit Retry verification state.
+        return { ok: false, authenticated: false, unavailable: true }
+      }
+  
+      const session = acceptServerIdentity(payload)
+      return { ok: true, authenticated: true, session }
+    } catch {
       return { ok: false, authenticated: false, unavailable: true }
     }
-
-    const session = acceptServerIdentity(payload)
-    return { ok: true, authenticated: true, session }
-  } catch {
-    return { ok: false, authenticated: false, unavailable: true }
-  }
+  })()
+  pendingAuthenticationHydration = task
+  // Network errors are mapped to status results by the inner task.
+  void task.finally(() => {
+    if (pendingAuthenticationHydration === task) pendingAuthenticationHydration = null
+  })
+  return task
 }
 
 export async function loginWithKakshya({ identifier, password }) {
