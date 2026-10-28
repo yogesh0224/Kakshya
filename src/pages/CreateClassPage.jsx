@@ -112,7 +112,10 @@ function CreateClassPage() {
         setError(result.error || 'Kakshya did not confirm that your class was created. Please try again.')
         return
       }
-      navigate('/classes/' + result.classItem.id, { replace: true })
+      navigate('/classes/' + result.classItem.id, {
+        replace: true,
+        state: { newlyCreatedClassId: result.classItem.id },
+      })
     } catch {
       setError('Could not reach Kakshya. Check your connection and try again.')
     } finally {
