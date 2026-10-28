@@ -6,5 +6,6 @@ const PUBLIC_PATHS = new Set([
 ])
 
 export function isPublicStartupPath(pathname) {
-  return PUBLIC_PATHS.has(pathname)
+  const canonical = pathname === '/' ? pathname : pathname.replace(/\/+$/, '')
+  return PUBLIC_PATHS.has(canonical)
 }
