@@ -1631,6 +1631,37 @@ test('eraser handles swipe gaps, single-point ink and full whiteboard strokes', 
   assert.doesNotMatch(live, /function eraseAt\(/)
 })
 
+test('precise eraser remains responsive to an extremely long legacy stroke', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  // Invalid legacy annotation coordinates must not make the eraser perform
+  // millions of interpolation steps on the teacher's pointermove.
+  const legacy = {
+    id: 'legacy-wide', space: 'workspace-v2', tool: 'pen', width: 4,
+    points: [{ x: -50_000_000, y: 400 }, { x: 50_000_000, y: 400 }],
+  }
+  const result = eraseInkAlongSegment([legacy], { x: 0, y: 375 }, { x: 0, y: 425 })
+  assert.equal(result.changed, true)
+  assert.equal(result.strokes.length, 2, 'The eraser still cuts the intersecting segment')
+  assert.equal(result.strokes[0].points[0].x, -50_000_000)
+  assert.equal(result.strokes[1].points.at(-1).x, 50_000_000)
+  assert.ok(result.strokes.flatMap((stroke) => stroke.points).length < 1000,
+    'Only points near the eraser should be interpolated')
+  assert.deepEqual(legacy.points, [
+    { x: -50_000_000, y: 400 }, { x: 50_000_000, y: 400 },
+  ], 'Undo must retain the original stroke')
+
+  const handwritten = {
+    id: 'normal', space: 'workspace-v2', width: 4,
+    points: [{ x: -200, y: 400 }, { x: 200, y: 400 }],
+  }
+  const cut = eraseInkAlongSegment([handwritten], { x: 0, y: 375 }, { x: 0, y: 425 })
+  assert.equal(cut.strokes.length, 2)
+  assert.ok(cut.strokes[0].points.some((p) => p.x > -50),
+    'The left side must remain visible close to the cut')
+  assert.ok(cut.strokes[1].points.some((p) => p.x < 50),
+    'The right side must remain visible close to the cut')
+})
+
 test('invalid coalesced stylus samples never become false origin strokes', () => {
   assert.deepEqual(ink.appendInkSamples([], [
     null, { x: null, y: 10 }, { x: 5, y: undefined },
