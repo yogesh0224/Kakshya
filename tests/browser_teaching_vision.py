@@ -321,6 +321,18 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
                 document.documentElement.scrollWidth <= window.innerWidth + 1;
         }"""))
         expect(teacher.get_by_role("button", name="End class", exact=True)).to_be_visible()
+        # In portrait mode the slide is close to the toolbar, not stranded
+        # below an entire screen of empty writable gutter. Layout measurement
+        # still owns the SVG annotation coordinate frame.
+        teacher.wait_for_function("""() => {
+            const stage = document.querySelector('[aria-label$="presentation workspace"]');
+            const slide = stage?.querySelector('[data-presentation-slide-frame]');
+            if (!slide || !stage) return false;
+            const outer = stage.getBoundingClientRect();
+            const inner = slide.getBoundingClientRect();
+            return inner.width > 100 &&
+              inner.top >= outer.top - 2 && inner.top - outer.top <= 12;
+        }""", timeout=12000)
         teacher.screenshot(path=str(ARTIFACTS / "vision-teaching-desk-360.png"),
                            full_page=True, animations="disabled")
 
