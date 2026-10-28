@@ -4,10 +4,84 @@ Unlike 'python tests/browser_x.py' without unittest.main, this makes a
 zero-test result a hard CI failure. Every module is imported and every class
 is discovered before a test can pass the browser gate.
 """
+import json
+import os
 import sys
 import unittest
+from http.cookiejar import CookieJar
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 MIN_BROWSER_TESTS = 29
+
+
+def verify_browser_environment():
+    """Fail fast on a missing Django proxy or unseeded isolated test database.
+
+    Browser cases mutate persistent teaching/class data. They must use the
+    dedicated CI fixtures in a disposable test database, never a live account.
+    """
+    origin = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173").rstrip("/")
+    password = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
+    opener = build_opener(HTTPCookieProcessor(CookieJar()))
+
+    try:
+        with opener.open(Request(origin + "/", headers={"Accept": "text/html"}), timeout=8) as response:
+            if response.status != 200:
+                raise RuntimeError(f"Vite returned HTTP {response.status} for /")
+
+        with opener.open(Request(
+            origin + "/api/auth/csrf/",
+            headers={"Accept": "application/json"},
+        ), timeout=8) as response:
+            payload = json.load(response)
+            token = payload.get("csrfToken") if isinstance(payload, dict) else None
+            if response.status != 200 or not token:
+                raise RuntimeError("Django CSRF response did not include csrfToken")
+
+        # One disposable CI fixture proves Django auth, cookies, and the
+        # database seed. Do not replace it with the user's personal login.
+        body = json.dumps({
+            "identifier": "ci-teacher@example.test",
+            "password": password,
+        }).encode("utf-8")
+        with opener.open(Request(
+            origin + "/api/auth/login/",
+            data=body,
+            headers={
+                "Accept": "application/json",
+                "Content-Type": "application/json",
+                "X-CSRFToken": token,
+            },
+            method="POST",
+        ), timeout=8) as response:
+            payload = json.load(response)
+            if response.status != 200 or not isinstance(payload, dict) or not payload.get("id"):
+                raise RuntimeError("CI teacher fixture login was not verified")
+
+    except HTTPError as error:
+        print(
+            f"Browser prerequisites failed: HTTP {error.code} from {error.url}.\n"
+            "Vite's /api proxy must reach Django on 127.0.0.1:8000. "
+            "The test database must contain the CI fixture accounts.",
+            file=sys.stderr,
+        )
+        return False
+    except (URLError, TimeoutError, OSError, ValueError, RuntimeError) as error:
+        print(
+            f"Browser prerequisites failed: {type(error).__name__}: {error}\n"
+            "Start Vite and Django, check /api/auth/csrf/, and seed the CI accounts "
+            "ONLY in a disposable test database.",
+            file=sys.stderr,
+        )
+        return False
+
+    print(
+        "Browser prerequisites OK: Vite, Django CSRF, and isolated CI teacher "
+        "fixture login responded.",
+        flush=True,
+    )
+    return True
 
 
 def walk_cases(suite):
@@ -52,6 +126,15 @@ def main():
         print(
             f"Browser suite discovered only {count} valid tests "
             f"(expected >={MIN_BROWSER_TESTS}).",
+            file=sys.stderr,
+        )
+        return 2
+
+    if not verify_browser_environment():
+        print(
+            "Browser acceptance tests have NOT run. Do not point these tests at a "
+            "personal or production database; follow .github/workflows/browser-ci.yml "
+            "for isolated PostgreSQL fixtures.",
             file=sys.stderr,
         )
         return 2
