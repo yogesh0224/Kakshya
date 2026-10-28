@@ -299,6 +299,31 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         teacher.screenshot(path=str(ARTIFACTS / "vision-teaching-desk-390.png"),
                            full_page=True, animations="disabled")
 
+        # A phone-sized in-person desk must expose the real annotation tools.
+        # Previously the entire ink toolbar was hidden below the md breakpoint.
+        teacher.set_viewport_size({"width": 360, "height": 760})
+        ink_controls = teacher.locator("[data-mobile-ink-tools]")
+        expect(ink_controls).to_be_visible()
+        pen = ink_controls.get_by_role("button", name="Pen", exact=True)
+        eraser = ink_controls.get_by_role("button", name="Eraser", exact=True)
+        expect(pen).to_be_visible()
+        expect(eraser).to_be_visible()
+        pen.click()
+        expect(pen).to_have_attribute("aria-pressed", "true")
+        eraser.click()
+        expect(eraser).to_have_attribute("aria-pressed", "true")
+        # The toolbar itself scrolls; it must not make the entire teaching
+        # page exceed the device width or hide the End class safety action.
+        self.assertTrue(teacher.evaluate("""() => {
+            const tools=document.querySelector('[data-mobile-ink-tools]');
+            return tools.scrollWidth > tools.clientWidth &&
+                tools.getBoundingClientRect().width <= window.innerWidth + 1 &&
+                document.documentElement.scrollWidth <= window.innerWidth + 1;
+        }"""))
+        expect(teacher.get_by_role("button", name="End class", exact=True)).to_be_visible()
+        teacher.screenshot(path=str(ARTIFACTS / "vision-teaching-desk-360.png"),
+                           full_page=True, animations="disabled")
+
         learner.goto(BASE + f"/classes/{source_id}/memories")
         # React route guards deliberately render their denied state without
         # requiring a URL redirect. Check data isolation, not the address bar.
