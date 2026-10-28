@@ -14,7 +14,7 @@ import {
   Repeat2,
   UsersRound,
 } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { Skeleton } from '../components/SkeletonLoaders'
@@ -24,12 +24,77 @@ import { hydrateClassMemories } from '../lib/teachingApi'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { getClassResources, subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
+import { firstLessonJourneyStatus } from '../lib/firstLessonJourney'
 import { fetchLatestClassAnnouncement, postClassAnnouncement } from '../lib/classAnnouncementsApi'
 import {
   getLatestClassAnnouncement,
   saveClassAnnouncement,
   subscribeToAnnouncementChanges,
 } from '../lib/localAnnouncements'
+
+function FirstLessonGuide({ item, status, justCreated = false }) {
+  if (!status) return null
+  const hasMaterial = status === 'prepare-lesson'
+  const basePath = '/classes/' + item.id
+
+  return (
+    <section aria-labelledby="first-lesson-setup-title"
+      className="rounded-[18px] border border-brand/20 bg-white p-5 shadow-panel sm:p-6">
+      <div className="flex items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
+          <BookOpenText size={19} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[12px] font-semibold text-brand">Your first lesson</p>
+          <h2 id="first-lesson-setup-title" className="mt-1 text-[19px] font-semibold tracking-[-0.02em] text-ink">
+            {justCreated ? 'Class created. Here is what comes next.' : 'Get ready to teach your first lesson.'}
+          </h2>
+          <p className="mt-1 text-[13px] leading-5 text-muted">
+            Add a PDF, slide deck, image or link if you have one. You can also start with a blank whiteboard.
+          </p>
+        </div>
+      </div>
+      <ol className="mt-4 grid gap-2 text-[12px] sm:grid-cols-3">
+        <li className="rounded-[10px] bg-success-soft/60 px-3 py-3 text-success-strong">
+          <span className="font-semibold">1. Class created</span>
+          <span className="mt-1 block">Ready for materials and learners</span>
+        </li>
+        <li className={'rounded-[10px] px-3 py-3 ' + (hasMaterial
+          ? 'bg-success-soft/60 text-success-strong'
+          : 'border border-brand/20 bg-brand-soft/50 text-ink')}>
+          <span className="font-semibold">2. {hasMaterial ? 'Material ready' : 'Add a material (optional)'}</span>
+          <span className="mt-1 block">{hasMaterial ? 'At least one material is attached' : 'Upload a file or attach a web link'}</span>
+        </li>
+        <li className="rounded-[10px] border border-line bg-[#F8FAFC] px-3 py-3 text-ink">
+          <span className="font-semibold">3. Prepare your lesson</span>
+          <span className="mt-1 block">Choose materials or use the whiteboard</span>
+        </li>
+      </ol>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Link to={basePath + '/resources?setup=1'}
+          className={'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] px-4 text-[12px] font-semibold ' +
+            (hasMaterial
+              ? 'border border-line bg-white text-brand hover:bg-subtle'
+              : 'bg-brand text-white hover:bg-brand-strong')}>
+          <FileText size={15} aria-hidden="true" />
+          {hasMaterial ? 'Add another material' : 'Add your first material'}
+        </Link>
+        <Link to={basePath + '/start'}
+          className={'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[9px] px-4 text-[12px] font-semibold ' +
+            (hasMaterial
+              ? 'bg-brand text-white hover:bg-brand-strong'
+              : 'border border-line bg-white text-brand hover:bg-subtle')}>
+          <Play size={15} aria-hidden="true" />
+          Prepare to teach
+        </Link>
+        <Link to={basePath + '/students'}
+          className="focus-ring px-2 py-2 text-[12px] font-semibold text-[#475467] hover:text-brand">
+          Invite learners later
+        </Link>
+      </div>
+    </section>
+  )
+}
 
 function ResourceIcon({ type }) {
   const label = type === 'slides' ? 'P' : type === 'image' ? 'IMG' : 'PDF'
@@ -404,6 +469,7 @@ function ClassAccessCard({ item }) {
 
 function ClassOverviewPage() {
   const { classId } = useParams()
+  const location = useLocation()
   const item = resolveClassWorkspace(classId)
   const [announcement, setAnnouncement] = useState(
     () => item.serverBacked ? null : getLatestClassAnnouncement(item.id) || item.announcement,
@@ -415,9 +481,11 @@ function ClassOverviewPage() {
   const [, setMemoryRevision] = useState(0)
   const [memoryLoading, setMemoryLoading] = useState(Boolean(item.serverBacked))
   const [memoryError, setMemoryError] = useState('')
+  const [verifiedMemoryClassId, setVerifiedMemoryClassId] = useState('')
   const [resourceRevision, setResourceRevision] = useState(0)
   const [resourceLoading, setResourceLoading] = useState(Boolean(item.serverBacked))
   const [resourceError, setResourceError] = useState('')
+  const [verifiedResourceClassId, setVerifiedResourceClassId] = useState('')
   const [resourceRetry, setResourceRetry] = useState(0)
 
   useEffect(() => {
@@ -445,11 +513,13 @@ function ClassOverviewPage() {
       if (active) setMemoryRevision((value) => value + 1)
     })
     if (item.serverBacked) {
+      setVerifiedMemoryClassId('')
       setMemoryLoading(true)
       hydrateClassMemories(item.id).then((result) => {
         if (!active) return
         setMemoryLoading(false)
         setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
+        setVerifiedMemoryClassId(result.ok ? item.id : '')
       })
     } else {
       setMemoryLoading(false)
@@ -469,12 +539,14 @@ function ClassOverviewPage() {
       setResourceLoading(false)
       setResourceError('')
     } else {
+      setVerifiedResourceClassId('')
       setResourceLoading(true)
       setResourceError('')
       hydrateClassResources(item.id).then((result) => {
         if (!active) return
         setResourceLoading(false)
         setResourceError(result.ok ? '' : result.error || 'Unable to load class materials.')
+        setVerifiedResourceClassId(result.ok ? item.id : '')
       })
     }
     return () => { active = false; unsubscribe() }
@@ -493,6 +565,14 @@ function ClassOverviewPage() {
   const resources = !item.serverBacked || (!resourceLoading && !resourceError)
     ? getClassResources(item.id, item.serverBacked ? [] : item.resources || []) : []
   void resourceRevision
+  const firstLessonStatus = firstLessonJourneyStatus({
+    serverBacked: item.serverBacked,
+    operationalStatus: item.operationalStatus,
+    resourcesVerified: verifiedResourceClassId === item.id && !resourceLoading && !resourceError,
+    memoriesVerified: verifiedMemoryClassId === item.id && !memoryLoading && !memoryError,
+    resources,
+    memories,
+  })
 
   async function postAnnouncement(text) {
     if (!item.serverBacked) {
@@ -526,6 +606,8 @@ function ClassOverviewPage() {
         ) : null}
 
         <div className="space-y-5">
+          <FirstLessonGuide item={item} status={firstLessonStatus}
+            justCreated={location.state?.newlyCreatedClassId === item.id} />
           <TeachingHomeHero item={item}
             latest={!memoryError && !memoryLoading ? memories[0] || null : null}
             loading={memoryLoading} error={memoryError} />
