@@ -7,8 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-loader ./tests/extensionless-loader.mjs --test tests/frontend-integrity.test.mjs",
-    "check": "npm test && npm run build"
+    "test": "node --experimental-loader ./tests/extensionless-loader.mjs --test tests/frontend-integrity.test.mjs tests/startup-performance.test.mjs",
+    "check": "npm test && npm run build",
+    "diagnose:startup": "node scripts/diagnose-first-load.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.1.1",
