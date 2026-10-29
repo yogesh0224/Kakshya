@@ -149,14 +149,14 @@ function TeacherClassAccessMessage({ state, error = '', onRetry }) {
   const [title, description] = details[state] || details.unavailable
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <RouteStatusPanel
           state={state} title={title} description={description}
           onRetry={['unavailable', 'missing', 'denied'].includes(state) ? onRetry : undefined}
           retryLabel="Retry class access"
           backTo="/classes" backLabel="Back to classes"
         />
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }
