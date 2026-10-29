@@ -229,6 +229,36 @@ export async function requestServerClassJoin({ classId, method = 'Class code', r
   }
 }
 
+// A learner's own unresolved requests, never the teacher approval queue.
+// This endpoint does not establish class membership.
+export async function fetchMyClassJoinRequests() {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/classes/join-requests/mine/',
+      { timeoutMs: 12000 },
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      return { ok: false, error: apiError(payload, 'Could not check your class requests.') }
+    }
+    return {
+      ok: true,
+      requests: payload
+        .filter((item) => item?.class_id && ['pending', 'declined', 'paused', 'approved'].includes(item.status))
+        .map((item) => ({
+          classId: String(item.class_id),
+          title: item.name || 'Untitled class',
+          subject: item.subject || '',
+          status: item.status,
+          classCode: item.class_code || null,
+          operationalStatus: item.operational_status || 'active',
+          requestedAt: item.requested_at || null,
+        })),
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the classroom service to check class requests.' }
+  }
+}
+
 export async function fetchMyClassJoinStatus(classId) {
   try {
     const { response, payload } = await requestKakshya(
