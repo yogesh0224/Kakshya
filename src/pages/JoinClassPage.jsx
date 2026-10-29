@@ -43,7 +43,7 @@ function ClassSummary({ classItem }) {
   )
 }
 
-function JoinShell({ session, title, subtitle, children, backTo = '/classes', backLabel = t('join.classes') }) {
+function JoinShell({ session, title, subtitle, children, backTo = '/classes', backLabel = 'Classes' }) {
   const { t } = useLocale('account')
   if (!session?.userId) {
     return (
@@ -51,7 +51,7 @@ function JoinShell({ session, title, subtitle, children, backTo = '/classes', ba
         title={title}
         subtitle={subtitle}
         backTo={backTo === '/classes' ? '/auth' : backTo}
-        backLabel={backLabel === t('join.classes') ? t('join.back') : backLabel}
+        backLabel={backLabel === 'Classes' ? t('join.back') : backLabel}
       >
         {children}
       </AuthShell>
@@ -66,7 +66,7 @@ function JoinShell({ session, title, subtitle, children, backTo = '/classes', ba
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
         >
           <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{backLabel === t('join.classes') ? t('join.classes') : backLabel}</span>
+          <span>{backLabel === 'Classes' ? t('join.classes') : backLabel}</span>
         </Link>
 
         <div className="mt-4">
@@ -367,7 +367,7 @@ function JoinClassPage() {
           title={t('join.signInTitle')}
           subtitle={t('join.signInHint')}
           backTo="/join"
-          backLabel="Back"
+          backLabel={t('join.back')}
         >
           <ClassSummary classItem={classItem} />
 
@@ -471,7 +471,7 @@ function JoinClassPage() {
     >
       <form onSubmit={continueWithCode}>
         <label className="block">
-          <span className="ui-field-label">Class code</span>
+          <span className="ui-field-label">{t('join.classCode')}</span>
           <span className="relative block">
             <Hash
               size={18}
@@ -532,7 +532,7 @@ function JoinClassPage() {
 
       {!authSession?.userId ? (
         <p className="mt-5 text-center ui-body-sm text-muted">
-          Already have a Kakshya account?{' '}
+          {t('join.alreadyAccount')}{' '}
           <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
             {t('join.signIn')}
           </Link>
