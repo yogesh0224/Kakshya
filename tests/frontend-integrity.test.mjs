@@ -4327,3 +4327,20 @@ test('material management separates viewing from changes and makes class attachm
   assert.match(classResources, /onPreview\(item\)/)
   assert.match(classResources, /Use in class/)
 })
+
+test('class search differentiates no matches from an empty or unverified class list', () => {
+  const page = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /query\.trim\(\) && counts\[view\] > 0 \? \(/)
+  assert.match(page, /No matching classes/)
+  assert.match(page, /Clear search/)
+  assert.match(page, /onClick=\{\(\) => setQuery\(''\)\}/)
+  assert.match(page, /directory\.status !== 'ready' && !counts\[view\]/)
+  assert.match(page, /<EmptyClasses/)
+})
+
+test('public landing limits its current teaching promise to the in-person MVP', () => {
+  const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /In-person classroom/)
+  assert.match(page, /Teach with slides, PDFs and a whiteboard in your classroom/)
+  assert.doesNotMatch(page, /Classroom or online|Teach in the room, online, or both/)
+})
