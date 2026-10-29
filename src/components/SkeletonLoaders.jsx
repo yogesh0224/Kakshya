@@ -1,4 +1,5 @@
 import BrandMark from './BrandMark'
+import CenteredPageLoader from './CenteredPageLoader'
 
 export function Skeleton({ className = '', style = {}, ...props }) {
   return (
@@ -74,7 +75,8 @@ export function SkeletonWorkspacePage({ label = 'Loading your workspace…' }) {
     <div
       className="flex min-h-screen bg-[#F8FAFD]"
       role="status"
-      aria-label="Loading Kakshya"
+      aria-busy="true"
+      aria-live="polite"
     >
       {/* Desktop sidebar placeholder */}
       <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
@@ -119,41 +121,14 @@ export function SkeletonWorkspacePage({ label = 'Loading your workspace…' }) {
           </div>
         </header>
 
-        {/* Content canvas */}
-        <main className="min-w-0 flex-1">
-          <div className="ui-container-standard ui-page">
-            {/* Header banner */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div className="space-y-2">
-                <Skeleton className="h-3 w-16 rounded-[4px]" />
-                <Skeleton className="h-7 w-48 rounded-[8px]" />
-                <Skeleton className="h-3.5 w-72 max-w-full rounded-[6px]" />
-              </div>
-              <div className="flex gap-2">
-                <Skeleton className="h-10 w-28 rounded-[9px]" />
-                <Skeleton className="h-10 w-32 rounded-[9px]" />
-              </div>
-            </div>
-
-            {/* Filter / tabs bar */}
-            <div className="mt-6 flex flex-col gap-3 rounded-panel border border-line bg-surface p-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex gap-2">
-                <Skeleton className="h-8 w-20 rounded-[8px]" />
-                <Skeleton className="h-8 w-24 rounded-[8px]" />
-                <Skeleton className="h-8 w-24 rounded-[8px]" />
-              </div>
-              <Skeleton className="h-9 w-full rounded-[8px] sm:w-64" />
-            </div>
-
-            {/* Card grid */}
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <SkeletonCard />
-              <SkeletonCard />
-              <SkeletonCard />
-            </div>
-
-            <p className="sr-only">{label}</p>
-          </div>
+        {/* Keep the shell recognizable but make the actual loading state
+            unmistakable and centered in the available page viewport. */}
+        <main className="flex min-h-[calc(100dvh-60px)] min-w-0 flex-1 items-center justify-center px-4 py-10">
+          <CenteredPageLoader
+            title={label}
+            description="Preparing a secure and up-to-date view of Kakshya."
+            announce={false}
+          />
         </main>
       </div>
     </div>

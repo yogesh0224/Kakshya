@@ -20,6 +20,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import CenteredPageLoader from '../components/CenteredPageLoader'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentVisibleResources } from '../data/studentExperience'
@@ -584,14 +585,25 @@ function WorkspaceHome() {
         <div className="app-stagger grid gap-3.5 xl:grid-cols-[minmax(0,1.45fr)_minmax(330px,.55fr)]">
           {session?.authSource === 'django' &&
             directory.status !== 'ready' && !teaching.length && !learning.length ? (
-            <section role={directory.status === 'error' ? 'alert' : 'status'} className="rounded-panel border border-line bg-white p-6 text-[13px] text-muted shadow-panel">
-              {directory.status === 'error'
-                ? 'Could not verify your classes. Use Retry classes above; this is not an empty workspace.'
-                : 'Fetching your teaching and learning classes…'}
-            </section>
-          ) : <FocusPanel focus={focus} creationAvailable={creationAvailable}
-            latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError} />}
-          <WorkspaceSummary teaching={teaching} learning={learning} />
+            directory.status === 'error' ? (
+              <section role="alert" className="rounded-panel border border-line bg-white p-6 ui-body-sm text-muted shadow-panel xl:col-span-2">
+                Could not verify your classes. Use Retry classes above; this is not an empty workspace.
+              </section>
+            ) : (
+              <div className="flex min-h-[340px] items-center justify-center xl:col-span-2">
+                <CenteredPageLoader
+                  title="Loading your classes…"
+                  description="Checking which teaching and learning classes belong to your account."
+                />
+              </div>
+            )
+          ) : (
+            <>
+              <FocusPanel focus={focus} creationAvailable={creationAvailable}
+                latestMemory={latestMemory} memoryLoading={memoryLoading} memoryError={memoryError} />
+              <WorkspaceSummary teaching={teaching} learning={learning} />
+            </>
+          )}
         </div>
 
         {primaryItems.length ? (

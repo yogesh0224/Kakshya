@@ -278,8 +278,8 @@ function RequireStudentClassAccess({ children }) {
   return children
 }
 
-function LoadingWorkspace() {
-  return <SkeletonWorkspacePage label="Loading your classroom workspace…" />
+function LoadingWorkspace({ label = 'Opening your workspace…' }) {
+  return <SkeletonWorkspacePage label={label} />
 }
 
 function AppRoutes() {
@@ -468,7 +468,7 @@ function PrivateApp() {
       </div>
     )
   }
-  if (!authReady) return <LoadingWorkspace />
+  if (!authReady) return <LoadingWorkspace label="Verifying your account…" />
   return <AppRoutes />
 }
 
