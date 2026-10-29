@@ -4330,21 +4330,21 @@ test('material management separates viewing from changes and makes class attachm
 
 test('workspace shell provides a single main landmark across wrapped pages', () => {
   const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
-  assert.match(shell, /<main className="min-w-0 flex-1">/)
+  assert.ok(shell.includes('<main className="min-w-0 flex-1">'))
   const wrappedPages = ["JoinClassPage","UnifiedClassesPage","LivePreflightPage","CreateClassPage","ClassResourcesPage","LibraryPage","SharedMaterialsPage","TeachingAccessPage","ClassMemoryPage","ClassNotebookPage","InstitutionPage","InstitutionLessonReaderPage","NotFoundPage","NotificationsPage","RetiredAssignmentsPage","SessionSummaryPage","StudentClassPage","StudentClassResourcesPage","StudentResourcePage"]
   for (const page of wrappedPages) {
     const source = readFileSync(new URL('../src/pages/' + page + '.jsx', import.meta.url), 'utf8')
-    assert.doesNotMatch(source, /<main(?=[\\s>])/)
-    assert.match(source, /<WorkspaceShell/)
+    assert.ok(!source.includes('<main'), page + ' must not create a nested main')
+    assert.ok(source.includes('<WorkspaceShell'), page + ' uses the shell landmark')
   }
 })
 
 test('workspace join and create actions stay in fixed positions with truthful offline copy', () => {
   const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
   const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
-  assert.match(shell, /to="\\/join"/)
-  assert.match(shell, /to=\\{creationAvailable \\? '\\/classes\\/new' : '\\/teach'\\}/)
-  assert.doesNotMatch(shell, /learningFirst/)
-  assert.match(app, /classroom service is temporarily unreachable/)
-  assert.doesNotMatch(app, /Check that Django is running/)
+  assert.ok(shell.includes('to="/join"'))
+  assert.ok(shell.includes("to={creationAvailable ? '/classes/new' : '/teach'}"))
+  assert.ok(!shell.includes('learningFirst'))
+  assert.ok(app.includes('classroom service is temporarily unreachable'))
+  assert.ok(!app.includes('Check that Django is running'))
 })
