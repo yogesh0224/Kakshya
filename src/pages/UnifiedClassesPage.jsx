@@ -337,9 +337,24 @@ function UnifiedClassesPage() {
                 Retry loading classes
               </button>
             </div>
-          ) : session?.authSource === 'django' && directory.status !== 'ready' && !rows.length ? (
+          ) : session?.authSource === 'django' && directory.status !== 'ready' && !counts[view] ? (
             <div role="status" className="px-5 py-10 text-center text-[13px] text-muted">
               Fetching your joined and teaching classes…
+            </div>
+          ) : query.trim() && counts[view] > 0 ? (
+            <div role="status" className="px-5 py-12 text-center">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-[12px] bg-brand-soft text-brand">
+                <Search size={22} strokeWidth={1.8} aria-hidden="true" />
+              </span>
+              <h2 className="mt-3 ui-panel-title text-ink">No matching classes</h2>
+              <p className="mx-auto mt-1.5 max-w-[460px] ui-body-sm text-muted">
+                No classes match <strong className="break-words text-ink">“{query.trim()}”</strong> in this view.
+                Try another name or clear your search.
+              </p>
+              <button type="button" onClick={() => setQuery('')}
+                className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong">
+                Clear search
+              </button>
             </div>
           ) : (
             <EmptyClasses
