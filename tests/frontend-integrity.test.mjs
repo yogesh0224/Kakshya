@@ -4348,4 +4348,7 @@ test('initial route, session and class loading show a centered accessible state'
   assert.match(home, /directory\.status !== 'ready' && !teaching\.length && !learning\.length/)
   assert.match(home, /<CenteredPageLoader/)
   assert.match(classes, /<CenteredPageLoader/)
+  const studentAccess = readFileSync(new URL('../src/components/StudentClassAccessMessage.jsx', import.meta.url), 'utf8')
+  assert.ok(!privateApp.includes('<main'), 'Teacher class access must not add a nested main landmark')
+  assert.ok(!studentAccess.includes('<main'), 'Student class access must not add a nested main landmark')
 })
