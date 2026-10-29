@@ -3240,9 +3240,7 @@ test('student class deep links show real loading, denied and missing states inst
 // Retired local-only assignments must not appear in active search or navigation.
 // Keep old bookmarked URLs safe and honest, without reviving submission screens.
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
-  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')
-  const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
-  const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/PrivateApp.jsx', import.meta.url), 'utf8')  const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
   const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
   const language = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
 
@@ -3252,10 +3250,14 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.match(app, /path="\/student\/downloads"[\s\S]*?<Navigate to="\/materials"/)
   assert.doesNotMatch(app, /<ClassAssignmentsPage|<StudentAssignmentsPage|<StudentAssignmentSubmissionPage/)
 
-  assert.doesNotMatch(search, /getAssignments|assignmentItems|\/student\/assignments|\/assignments['"]/)
-  assert.match(search, /getStudentVisibleResources\(classItem\.id\)/)
-  assert.match(search, /Search classes and materials/)
-  assert.doesNotMatch(search, /Search classes, resources and tasks|Try a class name, resource title or assignment/)
+  // The retired dialog was not mounted and used unverified demo results.
+  // Do not bring it back without a server-authorized search design.
+  assert.equal(
+    existsSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url)),
+    false,
+    'Retired demo-backed global search must stay unmounted and absent',
+  )
+  assert.doesNotMatch(workspaceShell, /GlobalSearchDialog/)
 
   assert.doesNotMatch(workspaceShell, /label: WORKSPACE_TERMS\.tasks/)
   assert.match(workspaceShell, /label: WORKSPACE_TERMS\.sharedMaterials.*to: '\/materials'/)
