@@ -16,6 +16,7 @@ import {
   requestClassJoin as requestLocalClassJoin,
 } from '../lib/localMemberships'
 import { getAuthSession } from '../lib/localAuth'
+import { useLocale } from '../lib/localization'
 import {
   hydrateClassrooms,
   fetchMyClassJoinStatus,
@@ -24,6 +25,7 @@ import {
 } from '../lib/classroomsApi'
 
 function ClassSummary({ classItem }) {
+  const { t } = useLocale('account')
   return (
     <div className="rounded-row border border-line bg-[#F8FAFD] p-4">
       <div className="flex items-center gap-3">
@@ -33,7 +35,7 @@ function ClassSummary({ classItem }) {
         <div className="min-w-0">
           <p className="truncate text-[15px] font-semibold text-ink">{classItem.title}</p>
           <p className="mt-1 ui-meta text-muted">
-            {classItem.subject || classItem.context || 'Class'} · Code {normalizeJoinCode(classItem.joinCode || classItem.classCode)}
+            {classItem.subject || classItem.context || t('join.class')} · {t('join.codeLabel')} {normalizeJoinCode(classItem.joinCode || classItem.classCode)}
           </p>
         </div>
       </div>
@@ -41,14 +43,15 @@ function ClassSummary({ classItem }) {
   )
 }
 
-function JoinShell({ session, title, subtitle, children, backTo = '/classes', backLabel = 'Classes' }) {
+function JoinShell({ session, title, subtitle, children, backTo = '/classes', backLabel = t('join.classes') }) {
+  const { t } = useLocale('account')
   if (!session?.userId) {
     return (
       <AuthShell
         title={title}
         subtitle={subtitle}
         backTo={backTo === '/classes' ? '/auth' : backTo}
-        backLabel={backLabel === 'Classes' ? 'Back' : backLabel}
+        backLabel={backLabel === t('join.classes') ? t('join.back') : backLabel}
       >
         {children}
       </AuthShell>
@@ -63,11 +66,11 @@ function JoinShell({ session, title, subtitle, children, backTo = '/classes', ba
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
         >
           <ArrowLeft size={16} strokeWidth={1.8} aria-hidden="true" />
-          <span>{backLabel}</span>
+          <span>{backLabel === t('join.classes') ? t('join.classes') : backLabel}</span>
         </Link>
 
         <div className="mt-4">
-          <p className="ui-label text-muted">Learning</p>
+          <p className="ui-label text-muted">{t('join.learning')}</p>
           <h1 className="mt-1 ui-page-title text-ink">{title}</h1>
           <p className="mt-1 max-w-[620px] ui-body text-muted">{subtitle}</p>
         </div>
@@ -98,6 +101,7 @@ function StateMessage({ tone = 'brand', title, detail }) {
 }
 
 function JoinClassPage() {
+  const { t } = useLocale('account')
   const { code: routeCode = '' } = useParams()
   const navigate = useNavigate()
   const authSession = getAuthSession()
@@ -136,7 +140,7 @@ function JoinClassPage() {
         void hydrateClassrooms().then((sync) => {
           if (!active) return
           if (!sync.ok) {
-            setApprovalError(sync.error || 'Could not refresh your approved class.')
+            setApprovalError(sync.error || t('join.refreshFailed'))
             return
           }
           const role = getClassRole(authSession.userId, classItem.id)
@@ -161,7 +165,7 @@ function JoinClassPage() {
         const result = await fetchMyClassJoinStatus(classItem.id)
         if (!active) return
         if (!result.ok) {
-          setApprovalError(result.error || 'Could not check your request status.')
+          setApprovalError(result.error || t('join.statusFailed'))
           return
         }
         setApprovalError('')
@@ -174,7 +178,7 @@ function JoinClassPage() {
           const sync = await hydrateClassrooms()
           if (!active) return
           if (!sync.ok) {
-            setApprovalError(sync.error || 'Approval confirmed, but class access could not refresh.')
+            setApprovalError(sync.error || t('join.approvalRefreshFailed'))
             return
           }
           const role = getClassRole(authSession.userId, classItem.id)
@@ -209,7 +213,7 @@ function JoinClassPage() {
           setStep('code')
           setError(
             result.error ||
-            'That invite is no longer active. Check the class code or ask your teacher for a new invite.',
+            t('join.invalidInvite'),
           )
           return
         }
@@ -246,7 +250,7 @@ function JoinClassPage() {
       setClassItem(null)
       setError(
         result.error ||
-        'We could not find an active class with that code. Check the code and try again.',
+        t('join.invalidClass'),
       )
       return
     }
@@ -317,23 +321,23 @@ function JoinClassPage() {
     return (
       <JoinShell
         session={authSession}
-        title={paused ? 'Class membership paused' : declined ? 'Request declined' : requestState === 'existing' ? 'Request already sent' : 'Request sent'}
+        title={paused ? t('join.pausedTitle') : declined ? t('join.declinedTitle') : requestState === 'existing' ? t('join.existingTitle') : t('join.sentTitle')}
         subtitle={paused
-          ? 'Your class membership is paused. Contact your teacher for help.'
+          ? t('join.pausedSubtitle')
           : declined
-            ? 'Your teacher declined this join request. You can request again if appropriate.'
-            : 'Kakshya checks the request while this tab is open and will open the class after approval.'}
+            ? t('join.declinedSubtitle')
+            : t('join.pendingSubtitle')}
       >
         <ClassSummary classItem={classItem} />
         <div className="mt-4">
           <StateMessage
             tone={declined || paused ? 'danger' : 'brand'}
-            title={paused ? 'Access temporarily paused' : declined ? 'Not approved' : 'Waiting for teacher approval'}
+            title={paused ? t('join.pausedStatus') : declined ? t('join.notApproved') : t('join.waiting')}
             detail={paused
-              ? 'Your teacher needs to restore access before you can join.'
+              ? t('join.pausedDetail')
               : declined
-                ? 'Your access has not been granted. Contact the teacher if you need help.'
-                : 'Request recorded by Kakshya. Keep studying elsewhere while the teacher reviews it.'}
+                ? t('join.declinedDetail')
+                : t('join.waitingDetail')}
           />
         </div>
         {error || approvalError ? (
@@ -342,12 +346,12 @@ function JoinClassPage() {
         {declined ? (
           <button type="button" disabled={busy} onClick={(event) => { void join(event, true) }}
             className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-60">
-            {busy ? 'Requesting again…' : 'Request again'}
+            {busy ? t('join.requestingAgain') : t('join.requestAgain')}
           </button>
         ) : null}
         <Link to="/app"
           className="ui-control ui-control-md ui-button focus-ring mt-3 w-full border-line bg-white text-brand hover:bg-brand-soft">
-          Return to workspace
+          {t('join.returnWorkspace')}
         </Link>
       </JoinShell>
     )
@@ -360,8 +364,8 @@ function JoinClassPage() {
       return (
         <JoinShell
           session={authSession}
-          title="Sign in to join"
-          subtitle="Use your Kakshya account so this class can be added to your learning workspace."
+          title={t('join.signInTitle')}
+          subtitle={t('join.signInHint')}
           backTo="/join"
           backLabel="Back"
         >
@@ -372,7 +376,7 @@ function JoinClassPage() {
             state={{ from: returnPath }}
             className="auth-primary focus-ring mt-5 inline-flex h-[50px] w-full items-center justify-center gap-2.5 rounded-[10px] bg-brand px-4 text-[15px] font-semibold text-white hover:bg-brand-strong"
           >
-            Sign in
+            {t('join.signIn')}
             <ArrowRight className="auth-arrow" size={17} strokeWidth={2} aria-hidden="true" />
           </Link>
 
@@ -381,7 +385,7 @@ function JoinClassPage() {
             state={{ from: returnPath }}
             className="auth-secondary focus-ring mt-2.5 inline-flex h-[48px] w-full items-center justify-center rounded-[10px] border border-brand/30 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
           >
-            Create account
+            {t('join.createAccount')}
           </Link>
         </JoinShell>
       )
@@ -391,15 +395,15 @@ function JoinClassPage() {
       return (
         <JoinShell
           session={authSession}
-          title="You’re already in this class"
-          subtitle="This class is already part of your learning workspace."
+          title={t('join.memberTitle')}
+          subtitle={t('join.memberSubtitle')}
         >
           <ClassSummary classItem={classItem} />
           <Link
             to={'/student/classes/' + classItem.id}
             className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
           >
-            Open class
+            {t('join.openClass')}
           </Link>
         </JoinShell>
       )
@@ -409,15 +413,15 @@ function JoinClassPage() {
       return (
         <JoinShell
           session={authSession}
-          title="You already teach this class"
-          subtitle="Open the teaching workspace instead of joining it as a learner."
+          title={t('join.teacherTitle')}
+          subtitle={t('join.teacherSubtitle')}
         >
           <ClassSummary classItem={classItem} />
           <Link
             to={'/classes/' + classItem.id}
             className="ui-control ui-control-md ui-button focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong"
           >
-            Open teaching workspace
+            {t('join.openTeaching')}
           </Link>
         </JoinShell>
       )
@@ -426,13 +430,13 @@ function JoinClassPage() {
     return (
       <JoinShell
         session={authSession}
-        title="Request class access"
-        subtitle="A class teacher will approve your request before the class appears under Learning."
+        title={t('join.requestTitle')}
+        subtitle={t('join.requestHint')}
       >
         <ClassSummary classItem={classItem} />
 
         <div className="mt-4 rounded-row border border-line bg-white px-4 py-3.5">
-          <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">Joining as</p>
+          <p className="ui-meta font-semibold uppercase tracking-[0.05em] text-muted">{t('join.joiningAs')}</p>
           <p className="mt-1 ui-label text-ink">{authSession.name}</p>
           {authSession.username ? <p className="mt-0.5 ui-meta text-muted">@{authSession.username}</p> : null}
         </div>
@@ -449,7 +453,7 @@ function JoinClassPage() {
             disabled={busy}
             className="ui-control ui-control-lg ui-button focus-ring w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {busy ? 'Sending…' : 'Request access'}
+            {busy ? t('join.sending') : t('join.requestAccess')}
             <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
           </button>
         </form>
@@ -460,10 +464,10 @@ function JoinClassPage() {
   return (
     <JoinShell
       session={authSession}
-      title="Join a class"
+      title={t('join.joinTitle')}
       subtitle={authSession?.userId
-        ? 'Enter the class code your teacher shared with you.'
-        : 'Enter a class code or open an invitation link to find your class.'}
+        ? t('join.joinHint')
+        : t('join.joinGuestHint')}
     >
       <form onSubmit={continueWithCode}>
         <label className="block">
@@ -514,7 +518,7 @@ function JoinClassPage() {
             ' focus-ring mt-4 w-full border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:border-[#E4E7EC] disabled:bg-[#E4E7EC] disabled:text-muted'
           }
         >
-          {busy ? 'Checking…' : 'Continue'}
+          {busy ? t('join.checking') : t('join.continue')}
           <ArrowRight size={16} strokeWidth={2} aria-hidden="true" />
         </button>
       </form>
@@ -522,7 +526,7 @@ function JoinClassPage() {
       <div className="mt-4 flex items-start gap-2.5 rounded-row bg-brand-soft/45 px-3.5 py-3">
         <Info size={16} strokeWidth={1.8} className="mt-0.5 shrink-0 text-brand" aria-hidden="true" />
         <p className="ui-meta text-[#42516A]">
-          If you already belong to the class, Kakshya will take you straight there.
+          {t('join.memberHint')}
         </p>
       </div>
 
@@ -530,7 +534,7 @@ function JoinClassPage() {
         <p className="mt-5 text-center ui-body-sm text-muted">
           Already have a Kakshya account?{' '}
           <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
-            Sign in
+            {t('join.signIn')}
           </Link>
         </p>
       ) : null}
