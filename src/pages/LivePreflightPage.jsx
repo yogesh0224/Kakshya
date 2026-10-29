@@ -550,7 +550,7 @@ function LivePreflightPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-wide ui-page">
+      <div className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
           <div className="min-w-0">
             <Link to={'/classes/' + item.id}
@@ -716,7 +716,7 @@ function LivePreflightPage() {
             onEnter={enterClass}
           />
         </div>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

@@ -368,7 +368,7 @@ function TeachingAccessPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-wrap items-center gap-2">
           <p className="ui-label text-muted">Teaching</p>
           <span className="inline-flex rounded-full border border-line bg-white px-2.5 py-1 ui-meta font-semibold text-[#42516A]">
@@ -440,7 +440,7 @@ function TeachingAccessPage() {
             </div>
           </section>
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

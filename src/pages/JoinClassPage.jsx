@@ -57,7 +57,7 @@ function JoinShell({ session, title, subtitle, children, backTo = '/classes', ba
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <Link
           to={backTo}
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
@@ -75,7 +75,7 @@ function JoinShell({ session, title, subtitle, children, backTo = '/classes', ba
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-6">
           {children}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

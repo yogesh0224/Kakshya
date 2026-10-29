@@ -519,7 +519,7 @@ function LibraryPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-wide ui-page">
+      <div className="app-page-enter ui-container-wide ui-page">
         <ClassroomLoadNotice directory={directory} compact />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -662,7 +662,7 @@ function LibraryPage() {
             </div>
           )}
         </section>
-      </main>
+      </div>
 
       <AddLinkModal
         open={linkOpen}

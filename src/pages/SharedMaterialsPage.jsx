@@ -209,7 +209,7 @@ function SharedMaterialsPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="ui-label text-muted">Learning</p>
@@ -514,7 +514,7 @@ function SharedMaterialsPage() {
             </div>
           </section>
         )}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

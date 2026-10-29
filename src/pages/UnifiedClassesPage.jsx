@@ -185,7 +185,7 @@ function UnifiedClassesPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <ClassroomLoadNotice directory={directory} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -349,7 +349,7 @@ function UnifiedClassesPage() {
             />
           )}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

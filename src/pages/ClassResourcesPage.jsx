@@ -396,7 +396,7 @@ function ClassResourcesPage() {
     <WorkspaceShell>
       <ClassWorkspaceHeader item={item} />
 
-      <main className="app-page-enter ui-container-wide ui-page">
+      <div className="app-page-enter ui-container-wide ui-page">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="ui-label text-muted">Class workspace</p>
@@ -591,7 +591,7 @@ function ClassResourcesPage() {
             </section>
           </div>
         ) : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

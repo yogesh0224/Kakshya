@@ -238,7 +238,7 @@ export default function InstitutionPage() {
 
   return (
     <WorkspaceShell label="Institutions" mode="study">
-      <main className="app-page-enter ui-container-standard ui-page pb-14">
+      <div className="app-page-enter ui-container-standard ui-page pb-14">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand">
@@ -654,7 +654,7 @@ export default function InstitutionPage() {
             {error ? <p role="alert" className="mt-4 text-[12px] font-medium text-danger">{error}</p> : null}
           </section>
         </div> : null}
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

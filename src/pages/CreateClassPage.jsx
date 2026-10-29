@@ -123,7 +123,7 @@ function CreateClassPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <Link
           to="/classes"
           className="focus-ring inline-flex items-center gap-2 rounded-[7px] ui-label text-[#42516A] hover:text-brand"
@@ -285,7 +285,7 @@ function CreateClassPage() {
             </div>
           </div>
         </form>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }
