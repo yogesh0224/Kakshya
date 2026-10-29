@@ -4348,3 +4348,41 @@ test('workspace join and create actions stay in fixed positions with truthful of
   assert.ok(app.includes('classroom service is temporarily unreachable'))
   assert.ok(!app.includes('Check that Django is running'))
 })
+
+test('class search differentiates no matches from an empty or unverified class list', () => {
+  const page = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /query\.trim\(\) && counts\[view\] > 0 \? \(/)
+  assert.match(page, /No matching classes/)
+  assert.match(page, /Clear search/)
+  assert.match(page, /onClick=\{\(\) => setQuery\(''\)\}/)
+  assert.match(page, /directory\.status !== 'ready' && !counts\[view\]/)
+  assert.match(page, /<EmptyClasses/)
+})
+
+test('public landing limits its current teaching promise to the in-person MVP', () => {
+  const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /In-person classroom/)
+  assert.match(page, /Teach with slides, PDFs and a whiteboard in your classroom/)
+  assert.doesNotMatch(page, /Classroom or online|Teach in the room, online, or both/)
+})
+
+test('learner class requests are server-confirmed and distinct from enrolled classes', () => {
+  const api = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  const views = readFileSync(new URL('../backend/classrooms/views.py', import.meta.url), 'utf8')
+  const urls = readFileSync(new URL('../backend/classrooms/urls.py', import.meta.url), 'utf8')
+
+  assert.match(api, /export async function fetchMyClassJoinRequests/)
+  assert.match(api, /requestKakshya\(\s*'\/api\/classes\/join-requests\/mine\/'/)
+  assert.match(page, /<ClassRequestsPanel session=\{session\}/)
+  assert.match(page, /Requests are separate from joined classes/)
+  assert.match(page, /if \(!active \|\| getAuthSession\(\)\?\.userId !== userId\) return/)
+  assert.match(page, /retryClassroomDirectory\(\)/)
+  assert.match(page, /Refresh status/)
+  assert.match(page, /Request again/)
+  assert.match(page, /role="alert"/)
+  assert.match(views, /class MyClassJoinRequestsListView\(APIView\):/)
+  assert.match(views, /ClassJoinRequest\.objects\.filter\(user=request\.user\)/)
+  assert.match(views, /if membership and membership\.status == ClassMembership\.Status\.ACTIVE:/)
+  assert.match(urls, /path\("classes\/join-requests\/mine\/", MyClassJoinRequestsListView/)
+})

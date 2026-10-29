@@ -24,7 +24,7 @@ import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
 const features = [
-  { label: 'Classroom or online', icon: School, tone: 'blue' },
+  { label: 'In-person classroom', icon: School, tone: 'blue' },
   { label: 'Slides & PDFs', icon: FileText, tone: 'green' },
   { label: 'Teacher writing', icon: PenLine, tone: 'violet' },
   { label: 'Class Memory', icon: NotebookTabs, tone: 'orange' },
@@ -529,7 +529,7 @@ function PublicLandingPage() {
               />
 
               <p data-motion-hidden data-hero-note className="landing-v6-hero-note">
-                Teach in the room, online, or both. Kakshya keeps the lesson connected to the student notebook.
+                Teach with slides, PDFs and a whiteboard in your classroom. Save each lesson so students can revisit it.
               </p>
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">

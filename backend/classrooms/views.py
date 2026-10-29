@@ -411,6 +411,73 @@ class ClassJoinRequestListCreateView(APIView):
         )
 
 
+class MyClassJoinRequestsListView(APIView):
+    """Only the signed-in learner's unresolved class requests and paused access.
+
+    The active class directory is the source of truth for membership; never
+    return a request as an enrolled class or expose other applicants' details.
+    """
+
+    def get(self, request):
+        memberships = {
+            membership.classroom_id: membership
+            for membership in ClassMembership.objects.filter(user=request.user)
+            .select_related("classroom")
+        }
+        requests = (
+            ClassJoinRequest.objects.filter(user=request.user)
+            .select_related("classroom")
+            .order_by("-requested_at")
+        )
+
+        result = []
+        seen = set()
+        for join_request in requests:
+            classroom = join_request.classroom
+            membership = memberships.get(classroom.id)
+            if membership and membership.status == ClassMembership.Status.ACTIVE:
+                continue
+
+            state = (
+                "paused"
+                if membership and membership.status == ClassMembership.Status.PAUSED
+                else join_request.status
+            )
+            result.append({
+                "class_id": str(classroom.id),
+                "name": classroom.name,
+                "subject": classroom.subject,
+                "status": state,
+                "requested_at": join_request.requested_at,
+                "operational_status": classroom.operational_status,
+                # Re-open an invitation only for an existing request to an
+                # active personal class, never for an institution assignment.
+                "class_code": classroom.class_code
+                if classroom.organization_id is None
+                and classroom.operational_status == Classroom.OperationalStatus.ACTIVE
+                else None,
+            })
+            seen.add(classroom.id)
+
+        for class_id, membership in memberships.items():
+            if (
+                membership.status != ClassMembership.Status.PAUSED
+                or class_id in seen
+            ):
+                continue
+            classroom = membership.classroom
+            result.append({
+                "class_id": str(classroom.id),
+                "name": classroom.name,
+                "subject": classroom.subject,
+                "status": "paused",
+                "requested_at": None,
+                "operational_status": classroom.operational_status,
+                "class_code": None,
+            })
+        return Response(result)
+
+
 class MyClassJoinRequestView(APIView):
     """Current user's join state, never the teacher's request queue."""
 
