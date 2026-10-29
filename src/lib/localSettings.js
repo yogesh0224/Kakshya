@@ -29,11 +29,6 @@ const defaults = {
         reducedMotion: false,
       },
     },
-    locale: {
-      language: 'en',
-      timeFormat: '12',
-      numerals: 'latin',
-    },
   },
   teacher: {
     profile: {
@@ -60,11 +55,6 @@ const defaults = {
       accessibility: {
         reducedMotion: false,
       },
-    },
-    locale: {
-      language: 'en',
-      timeFormat: '12',
-      numerals: 'latin',
     },
   },
   student: {
@@ -93,11 +83,6 @@ const defaults = {
         reducedMotion: false,
       },
     },
-    locale: {
-      language: 'en',
-      timeFormat: '12',
-      numerals: 'latin',
-    },
   },
 }
 
@@ -109,9 +94,10 @@ function mergeSettings(role, saved) {
   const base = clone(defaults[role] || defaults.account)
   if (!saved || typeof saved !== 'object') return base
 
+  const { locale: _retiredLocale, ...savedWithoutLocale } = saved
   return {
     ...base,
-    ...saved,
+    ...savedWithoutLocale,
     profile: { ...base.profile, ...(saved.profile || {}) },
     preferences: {
       ...base.preferences,
@@ -133,7 +119,6 @@ function mergeSettings(role, saved) {
         ...(saved.preferences?.accessibility || {}),
       },
     },
-    locale: { ...base.locale, ...(saved.locale || {}) },
   }
 }
 
@@ -184,8 +169,9 @@ export function getPreferences(role = 'account') {
   return getUserSettings(role).preferences
 }
 
-export function getLocaleSettings(role = 'account') {
-  return getUserSettings(role).locale
+// Compatibility for older date views: English with Latin numerals only.
+export function getLocaleSettings() {
+  return { language: 'en', timeFormat: '12', numerals: 'latin' }
 }
 
 export function saveProfile(role, profilePatch) {
@@ -230,26 +216,12 @@ export function savePreferences(role, preferencesPatch) {
   return next.preferences
 }
 
-export function saveLocaleSettings(role, localePatch) {
-  const current = getUserSettings(role)
-  const next = {
-    ...current,
-    locale: {
-      ...current.locale,
-      ...localePatch,
-    },
-  }
-  writeRole(role, next)
-  applyDocumentSettings(role)
-  return next.locale
-}
-
 export function applyDocumentSettings(role = 'account') {
   if (typeof document === 'undefined') return
   const settings = getUserSettings(role)
-  document.documentElement.lang = settings.locale.language === 'ne' ? 'ne' : 'en'
+  document.documentElement.lang = 'en'
   document.documentElement.dataset.reducedMotion = settings.preferences.accessibility.reducedMotion ? 'true' : 'false'
-  document.documentElement.dataset.numerals = settings.locale.numerals
+  document.documentElement.dataset.numerals = 'latin'
 }
 
 export function subscribeToSettingsChanges(listener) {
