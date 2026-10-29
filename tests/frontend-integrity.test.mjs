@@ -4327,3 +4327,18 @@ test('material management separates viewing from changes and makes class attachm
   assert.match(classResources, /onPreview\(item\)/)
   assert.match(classResources, /Use in class/)
 })
+
+test('Classes directory shows localized filters and truthful empty states', async () => {
+  const { translate } = await import('../src/lib/localization.js')
+  const page = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  assert.equal(translate('en', 'classes.join'), 'Join class')
+  assert.equal(translate('ne', 'classes.join'), 'कक्षामा सामेल हुनुहोस्')
+  assert.equal(translate('ne', 'classes.noClasses'), 'अहिलेसम्म कक्षा छैन')
+  assert.ok(page.includes("useLocale('account')"))
+  assert.ok(page.includes("t('classes.search')"))
+  assert.ok(page.includes("t('classes.noClasses')"))
+  assert.ok(page.includes("['all', t('classes.all')]"))
+  assert.ok(page.includes("['teaching', t('classes.teaching')]"))
+  assert.ok(page.includes("['learning', t('classes.learning')]"))
+  assert.ok(page.includes("nextParams.set('view', next)"))
+})

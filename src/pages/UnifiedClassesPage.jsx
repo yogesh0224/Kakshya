@@ -15,6 +15,7 @@ import { classesPage } from '../data/classesPage'
 import { getStudentClass } from '../data/studentExperience'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getAuthSession } from '../lib/localAuth'
+import { useLocale } from '../lib/localization'
 import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 
@@ -22,15 +23,15 @@ function resolveTeachingClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
 }
 
-function rolePresentation(role) {
+function rolePresentation(role, t) {
   return role === 'teaching'
     ? {
-        label: 'Teaching',
+        label: t('classes.teaching'),
         tone: 'bg-brand-soft text-brand',
         iconTone: 'bg-brand-soft text-brand',
       }
     : {
-        label: 'Learning',
+        label: t('classes.learning'),
         tone: 'bg-success-soft text-success-strong',
         iconTone: 'bg-success-soft text-success',
       }
@@ -64,6 +65,7 @@ function statePresentation(item) {
 }
 
 function EmptyClasses({ view, creationAvailable, teachingStatus }) {
+  const { t } = useLocale('account')
   const teaching = view === 'teaching'
   const learning = view === 'learning'
   const isSuspended = teachingStatus === 'suspended'
@@ -76,31 +78,31 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
       <h2 className="mt-3 ui-panel-title text-ink">
         {teaching
           ? isSuspended
-            ? 'Teaching privileges are paused'
-            : 'No teaching classes yet'
+            ? t('classes.pausedPrivileges')
+            : t('classes.noTeaching')
           : learning
-            ? 'No learning classes yet'
-            : 'No classes yet'}
+            ? t('classes.noLearning')
+            : t('classes.noClasses')}
       </h2>
       <p className="mx-auto mt-1.5 max-w-[460px] ui-body-sm text-muted">
         {teaching
           ? isSuspended
-            ? 'Your teaching access is currently paused. Your learning classes and materials are completely unaffected.'
+            ? t('classes.pausedHint')
             : teachingStatus === 'requested'
-              ? 'Your teaching request is under review. You can keep learning while we review it.'
+              ? t('classes.underReview')
               : creationAvailable
-                ? 'Create a class when you are ready to bring learners in.'
-                : 'Request teaching access to start creating and running classes.'
+                ? t('classes.createHint')
+                : t('classes.requestTeachingHint')
           : learning
-            ? 'Join a class with a code or invitation link.'
-            : 'Join a class to learn, or start teacher onboarding when you want to teach.'}
+            ? t('classes.joinHint')
+            : t('classes.noClassesHint')}
       </p>
 
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         {!teaching ? (
           <Link to="/join" className="ui-control ui-control-md ui-button focus-ring bg-brand text-white hover:bg-brand-strong">
             <BookOpen size={15.5} strokeWidth={1.8} />
-            Join class
+            {t('classes.join')}
           </Link>
         ) : null}
         {!learning ? (
@@ -110,12 +112,12 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
           >
             {creationAvailable && !isSuspended ? <Plus size={15.5} strokeWidth={2} /> : <GraduationCap size={15.5} strokeWidth={1.8} />}
             {isSuspended
-              ? 'Contact support'
+              ? t('classes.contactSupport')
               : creationAvailable
-                ? 'Create class'
+                ? t('classes.create')
                 : teachingStatus === 'requested'
-                  ? 'View teaching request'
-                  : 'Teach on Kakshya'}
+                  ? t('classes.viewRequest')
+                  : t('classes.teachOn')}
           </Link>
         ) : null}
       </div>
@@ -124,6 +126,7 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
 }
 
 function UnifiedClassesPage() {
+  const { t } = useLocale('account')
   const directory = useClassroomDirectory()
   const session = getAuthSession()
   const [params, setParams] = useSearchParams()
@@ -189,10 +192,10 @@ function UnifiedClassesPage() {
         <ClassroomLoadNotice directory={directory} />
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="ui-label text-muted">Workspace</p>
-            <h1 className="mt-1 ui-page-title text-ink">Classes</h1>
+            <p className="ui-label text-muted">{t('classes.workspace')}</p>
+            <h1 className="mt-1 ui-page-title text-ink">{t('classes.heading')}</h1>
             <p className="mt-1 ui-body text-muted">
-              Teach and learn from the same Kakshya account.
+              {t('classes.intro')}
             </p>
           </div>
 
@@ -202,7 +205,7 @@ function UnifiedClassesPage() {
               className="ui-control ui-control-md ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle"
             >
               <BookOpen size={15.5} strokeWidth={1.8} />
-              Join class
+              {t('classes.join')}
             </Link>
             <Link
               to={creationAvailable ? '/classes/new' : '/teach'}
@@ -212,23 +215,23 @@ function UnifiedClassesPage() {
                 ? <Plus size={15.5} strokeWidth={2} />
                 : <GraduationCap size={15.5} strokeWidth={1.8} />}
               {creationAvailable
-                ? 'Create class'
+                ? t('classes.create')
                 : teachingAccess.status === 'requested'
-                  ? 'Teaching request'
+                  ? t('classes.teachingRequest')
                   : teachingEnabled
-                    ? 'Teaching access'
-                    : 'Teach on Kakshya'}
+                    ? t('classes.teachingAccess')
+                    : t('classes.teachOn')}
             </Link>
           </div>
         </div>
 
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="inline-flex w-fit rounded-[10px] bg-subtle p-1" aria-label="Filter classes by role">
+            <div className="inline-flex w-fit rounded-[10px] bg-subtle p-1" aria-label={t('classes.filterLabel')}>
               {[
-                ['all', 'All'],
-                ['teaching', 'Teaching'],
-                ['learning', 'Learning'],
+                ['all', t('classes.all')],
+                ['teaching', t('classes.teaching')],
+                ['learning', t('classes.learning')],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -247,12 +250,12 @@ function UnifiedClassesPage() {
             </div>
 
             <label className="relative block w-full md:w-[300px]">
-              <span className="sr-only">Search classes</span>
+              <span className="sr-only">{t('classes.search')}</span>
               <Search size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search classes"
+                placeholder={t('classes.search')}
                 className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
               />
             </label>
@@ -263,7 +266,7 @@ function UnifiedClassesPage() {
           <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-line px-4">
             <div>
               <h2 className="ui-panel-title text-ink">
-                {view === 'all' ? 'All classes' : view === 'teaching' ? 'Teaching classes' : 'Learning classes'}
+                {view === 'all' ? t('classes.allClasses') : view === 'teaching' ? t('classes.teachingClasses') : t('classes.learningClasses')}
               </h2>
               <p className="mt-0.5 ui-meta text-muted">
                 {filtered.length} {filtered.length === 1 ? 'class' : 'classes'} shown
@@ -277,7 +280,7 @@ function UnifiedClassesPage() {
             <div className="divide-y divide-line">
               {filtered.map(({ item, role, href, context }) => {
                 const teaching = role === 'teaching'
-                const roleUI = rolePresentation(role)
+                const roleUI = rolePresentation(role, t)
                 const state = statePresentation(item)
 
                 return (
@@ -331,15 +334,15 @@ function UnifiedClassesPage() {
             </div>
           ) : session?.authSource === 'django' && directory.status === 'error' ? (
             <div role="alert" className="px-5 py-10 text-center">
-              <p className="ui-body-sm text-muted">Could not verify your class list. This is not confirmation that you have no classes.</p>
+              <p className="ui-body-sm text-muted">{t('classes.classError')}</p>
               <button type="button" onClick={() => { void retryClassroomDirectory() }}
                 className="ui-control ui-control-md ui-button focus-ring mt-3 border-brand bg-brand text-white hover:bg-brand-strong">
-                Retry loading classes
+                {t('classes.retryClasses')}
               </button>
             </div>
           ) : session?.authSource === 'django' && directory.status !== 'ready' && !rows.length ? (
             <div role="status" className="px-5 py-10 text-center text-[13px] text-muted">
-              Fetching your joined and teaching classes…
+              {t('classes.loadingClasses')}
             </div>
           ) : (
             <EmptyClasses
