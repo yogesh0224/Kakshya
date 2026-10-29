@@ -263,6 +263,97 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(classes.data[0]["id"], str(classroom.id))
         self.assertEqual(classes.data[0]["membership_role"], ClassMembership.Role.STUDENT)
 
+    def test_my_join_requests_list_is_private_and_tracks_approval(self):
+        classroom = self.create_classroom()
+        unrelated = self.create_classroom()
+        another_student = User.objects.create_user(
+            username="other-applicant",
+            email="other-applicant@example.com",
+            display_name="Other Applicant",
+            password="Correct-Horse-71!",
+        )
+        self.client.force_login(another_student)
+        self.client.post(
+            f"/api/classes/{unrelated.id}/join-requests/",
+            {"method": "Class code"}, format="json",
+        )
+
+        self.client.force_login(self.student)
+        posted = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/",
+            {"method": "Class code"}, format="json",
+        )
+        self.assertEqual(posted.status_code, status.HTTP_201_CREATED)
+        mine = self.client.get("/api/classes/join-requests/mine/")
+        self.assertEqual(mine.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mine.data), 1)
+        self.assertEqual(mine.data[0]["class_id"], str(classroom.id))
+        self.assertEqual(mine.data[0]["name"], classroom.name)
+        self.assertEqual(mine.data[0]["status"], "pending")
+        self.assertEqual(mine.data[0]["class_code"], classroom.class_code)
+        self.assertNotIn("email", mine.data[0])
+        self.assertNotIn("user_id", mine.data[0])
+        self.assertNotIn("created_by", mine.data[0])
+        self.assertNotIn(str(unrelated.id), str(mine.data))
+
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get("/api/classes/join-requests/mine/").data, [])
+        approved = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/{posted.data['id']}/approve/",
+            {}, format="json",
+        )
+        self.assertEqual(approved.status_code, status.HTTP_200_OK)
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get("/api/classes/join-requests/mine/").data, [])
+
+        self.client.logout()
+        self.assertIn(
+            self.client.get("/api/classes/join-requests/mine/").status_code,
+            (401, 403),
+        )
+
+    def test_my_join_requests_list_reports_declined_paused_and_inactive_classes(self):
+        classroom = self.create_classroom()
+        self.client.force_login(self.student)
+        posted = self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/",
+            {"method": "Class code"}, format="json",
+        )
+        self.client.force_login(self.teacher)
+        self.client.post(
+            f"/api/classes/{classroom.id}/join-requests/{posted.data['id']}/decline/",
+            {}, format="json",
+        )
+        self.client.force_login(self.student)
+        result = self.client.get("/api/classes/join-requests/mine/")
+        self.assertEqual(result.data[0]["status"], "declined")
+
+        classroom.operational_status = Classroom.OperationalStatus.SUSPENDED
+        classroom.save(update_fields=["operational_status"])
+        result = self.client.get("/api/classes/join-requests/mine/")
+        self.assertEqual(result.data[0]["operational_status"], "suspended")
+        self.assertIsNone(result.data[0]["class_code"])
+
+        paused = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=paused, user=self.student,
+            role=ClassMembership.Role.STUDENT,
+            status=ClassMembership.Status.PAUSED,
+        )
+        result = self.client.get("/api/classes/join-requests/mine/")
+        self.assertEqual(result.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            {item["class_id"]: item["status"] for item in result.data},
+            {str(classroom.id): "declined", str(paused.id): "paused"},
+        )
+        paused_membership = ClassMembership.objects.get(
+            classroom=paused, user=self.student,
+        )
+        paused_membership.status = ClassMembership.Status.ACTIVE
+        paused_membership.save(update_fields=["status"])
+        result = self.client.get("/api/classes/join-requests/mine/")
+        self.assertEqual(len(result.data), 1)
+
     def test_join_status_is_private_and_refusal_requires_explicit_retry(self):
         classroom = self.create_classroom()
         base = f"/api/classes/{classroom.id}/join-requests/"
