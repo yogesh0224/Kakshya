@@ -143,7 +143,7 @@ function StartSummary({
             : <Check size={17} strokeWidth={2.1} aria-hidden="true" />}
         </span>
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? 'Check your setup' : 'Teaching desk ready'}</h2>
+          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? t('preflight.setup') : t('preflight.ready')}</h2>
           <p className="mt-0.5 ui-meta text-muted">
             {blockers.length
               ? blockers[0]
@@ -629,7 +629,7 @@ function LivePreflightPage() {
             </div>
             {item.serverBacked && !resourcesVerified ? (
               <div role="status" aria-live="polite" className="flex min-h-[192px] flex-col items-center justify-center gap-3 px-5 py-8 text-center">
-                {resourcesLoading ? (
+                {!resourcesError ? (
                   <LoaderCircle size={25} className="animate-spin text-brand motion-reduce:animate-none" aria-hidden="true" />
                 ) : (
                   <TriangleAlert size={25} className="text-attention" aria-hidden="true" />
