@@ -183,7 +183,7 @@ function RequestForm({ session, onRequested }) {
             disabled={submitting}
             className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-60"
           >
-            {submitting ? 'Sending request…' : 'Send teaching request'}
+            {submitting ? t('teaching.sending') : t('teaching.submit')}
             <ArrowRight size={15.5} strokeWidth={2} />
           </button>
         </div>
