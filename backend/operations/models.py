@@ -1,0 +1,246 @@
+import uuid
+from datetime import timedelta
+
+from django.utils import timezone
+
+from django.conf import settings
+from django.db import models
+
+from classrooms.models import Classroom
+
+
+class SupportCase(models.Model):
+    class Category(models.TextChoices):
+        ACCOUNT = "account", "Account"
+        CLASSROOM = "classroom", "Classroom"
+        TEACHING = "teaching", "Teaching"
+        RESOURCE = "resource", "Resource"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        IN_PROGRESS = "in_progress", "In progress"
+        RESOLVED = "resolved", "Resolved"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="support_cases",
+    )
+    classroom = models.ForeignKey(
+        Classroom,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="support_cases",
+    )
+    category = models.CharField(max_length=24, choices=Category.choices, default=Category.OTHER)
+    subject = models.CharField(max_length=180)
+    message = models.TextField()
+    status = models.CharField(max_length=24, choices=Status.choices, default=Status.OPEN)
+    assigned_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="assigned_support_cases",
+    )
+    resolution_note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.subject} ({self.status})"
+
+
+class AdminAuditEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="admin_audit_events",
+    )
+    action = models.CharField(max_length=80, db_index=True)
+    target_type = models.CharField(max_length=80, db_index=True)
+    target_id = models.CharField(max_length=120, blank=True)
+    summary = models.CharField(max_length=255)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.actor} · {self.action} · {self.target_type}"
+
+class Institution(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField(max_length=180)
+    code = models.CharField(max_length=40, unique=True, db_index=True)
+    contact_email = models.EmailField(blank=True)
+    active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="institutions_created",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class InstitutionMembership(models.Model):
+    class Role(models.TextChoices):
+        OWNER = "owner", "Owner"
+        COORDINATOR = "coordinator", "Coordinator"
+        TEACHER = "teacher", "Teacher"
+        STUDENT = "student", "Student"
+        MANAGER = "manager", "Manager (legacy)"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.CASCADE,
+        related_name="memberships",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="institution_memberships",
+    )
+    role = models.CharField(max_length=16, choices=Role.choices, default=Role.TEACHER)
+    active = models.BooleanField(default=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "user"],
+                name="uniq_institution_user_membership",
+            ),
+        ]
+        ordering = ["joined_at"]
+
+    def __str__(self):
+        return f"{self.user} @ {self.institution}"
+
+
+def institution_invite_expires_at():
+    return timezone.now() + timedelta(days=14)
+
+
+class InstitutionInvitation(models.Model):
+    """An existing user explicitly accepts institution access in their own session."""
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DECLINED = "declined", "Declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        Institution, on_delete=models.CASCADE, related_name="invitations",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="institution_invitations",
+    )
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="issued_institution_invitations",
+    )
+    role = models.CharField(
+        max_length=16, choices=[
+            (InstitutionMembership.Role.COORDINATOR, "Coordinator"),
+            (InstitutionMembership.Role.TEACHER, "Teacher"),
+            (InstitutionMembership.Role.STUDENT, "Student"),
+        ],
+    )
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(default=institution_invite_expires_at)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "user"],
+                name="uniq_org_existing_user_invitation",
+            ),
+        ]
+        ordering = ["-created_at"]
+
+
+class Subscription(models.Model):
+    class Plan(models.TextChoices):
+        PILOT = "pilot", "Pilot"
+        TEACHER_MONTHLY = "teacher_monthly", "Teacher monthly"
+        TEACHER_ANNUAL = "teacher_annual", "Teacher annual"
+        INSTITUTION = "institution", "Institution"
+
+    class Status(models.TextChoices):
+        TRIALING = "trialing", "Trialing"
+        ACTIVE = "active", "Active"
+        PAUSED = "paused", "Paused"
+        CANCELED = "canceled", "Canceled"
+        EXPIRED = "expired", "Expired"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="managed_subscriptions",
+    )
+    institution = models.ForeignKey(
+        Institution,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="subscriptions",
+    )
+    plan = models.CharField(max_length=32, choices=Plan.choices)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
+    teacher_seats = models.PositiveIntegerField(default=1)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    managed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="subscriptions_managed",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(user__isnull=False, institution__isnull=True)
+                    | models.Q(user__isnull=True, institution__isnull=False)
+                ),
+                name="subscription_exactly_one_scope",
+            ),
+        ]
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        target = self.institution or self.user
+        return f"{target} · {self.plan} · {self.status}"
+

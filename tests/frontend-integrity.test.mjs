@@ -1,0 +1,3988 @@
+import test, { beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+
+class MemoryStorage {
+  constructor() {
+    this.values = new Map()
+  }
+
+  getItem(key) {
+    return this.values.has(key) ? this.values.get(key) : null
+  }
+
+  setItem(key, value) {
+    this.values.set(key, String(value))
+  }
+
+  removeItem(key) {
+    this.values.delete(key)
+  }
+
+  clear() {
+    this.values.clear()
+  }
+
+  get length() {
+    return this.values.size
+  }
+
+  key(index) {
+    return [...this.values.keys()][index] ?? null
+  }
+}
+
+const localStorage = new MemoryStorage()
+
+globalThis.Event = globalThis.Event || class Event {
+  constructor(type) {
+    this.type = type
+  }
+}
+
+globalThis.CustomEvent = globalThis.CustomEvent || class CustomEvent extends Event {
+  constructor(type, options = {}) {
+    super(type)
+    this.detail = options.detail
+  }
+}
+
+globalThis.window = {
+  localStorage,
+  dispatchEvent() {},
+  addEventListener() {},
+  removeEventListener() {},
+}
+
+globalThis.document = {
+  documentElement: {
+    lang: 'en',
+    dataset: {},
+  },
+}
+
+const settings = await import('../src/lib/localSettings.js')
+const auth = await import('../src/lib/localAuth.js')
+const classResources = await import('../src/lib/localClassResources.js')
+const liveRoom = await import('../src/lib/localLiveRoom.js')
+const sessions = await import('../src/lib/localSessions.js')
+const classMemory = await import('../src/lib/classMemoryContext.js')
+const memoryPresentation = await import('../src/lib/classMemoryPresentation.js')
+const ink = await import('../src/lib/inkStroke.js')
+const teachingModes = await import('../src/lib/teachingSessionMode.js')
+const teachingAccess = await import('../src/lib/localTeachingAccess.js')
+const annotationStyles = await import('../src/lib/annotationStyles.js')
+const whiteboardBackgrounds = await import('../src/lib/whiteboardBackground.js')
+const memberships = await import('../src/lib/localMemberships.js')
+const serverResources = await import('../src/lib/classResourcesApi.js')
+const libraryAssets = await import('../src/lib/libraryAssetsApi.js')
+const teachingApi = await import('../src/lib/teachingApi.js')
+const teachingAccessApi = await import('../src/lib/teachingAccessApi.js')
+const adminApi = await import('../src/lib/adminApi.js')
+const classroomsApi = await import('../src/lib/classroomsApi.js')
+const classroomStartup = await import('../src/lib/classroomStartup.js')
+const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
+const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
+const teachingSaveRetry = await import('../src/lib/teachingSaveRetry.js')
+const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
+const annotationRevision = await import('../src/lib/annotationRevision.js')
+const teachingConflictRecovery = await import('../src/lib/teachingConflictRecovery.js')
+const presentationWorkspace = await import('../src/lib/presentationViewport.js')
+const classroomKeyboard = await import('../src/lib/teachingKeyboardShortcuts.js')
+const teachingRecovery = await import('../src/lib/teachingRecovery.js')
+const lessonReuse = await import('../src/lib/lessonReuse.js')
+const lessonReuseApi = await import('../src/lib/lessonReuseApi.js')
+const studentStudyNavigation = await import('../src/lib/studentStudyNavigation.js')
+const studyViewerSizing = await import('../src/lib/studyViewerSizing.js')
+const materialStage = await import('../src/lib/materialStageBounds.js')
+const studyProgress = await import('../src/lib/studentStudyProgress.js')
+const notebookDates = await import('../src/lib/classNotebookDates.js')
+const studentClassOverview = await import('../src/lib/studentClassOverview.js')
+
+beforeEach(() => {
+  localStorage.clear()
+})
+
+test('active Django teaching entitlement satisfies teaching route guards', () => {
+  auth.acceptServerIdentity({
+    id: 'teacher-server',
+    name: 'Server Teacher',
+    email: 'teacher@example.com',
+    username: 'teacher',
+    teaching_enabled: true,
+    is_staff: false,
+    is_superuser: false,
+    is_active: true,
+  })
+
+  assert.equal(teachingAccess.hasTeachingAccess('teacher-server'), true)
+  assert.equal(teachingAccess.canCreateClass('teacher-server'), true)
+})
+
+test('server teaching request normalization preserves admin decision state', () => {
+  const access = teachingAccessApi.normalizeServerTeachingAccess({
+    status: 'requested',
+    teaching_enabled: false,
+    request_id: 'request-1',
+    requested_at: '2026-10-09T00:00:00Z',
+    application: {
+      teaching_context: 'School / college',
+      subjects: 'Mathematics',
+    },
+  })
+
+  assert.equal(access.status, 'requested')
+  assert.equal(access.teachingEnabled, false)
+  assert.equal(access.requestId, 'request-1')
+  assert.equal(access.application.subjects, 'Mathematics')
+})
+
+test('login clears the pre-login CSRF token before the next protected mutation', async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  const responses = [
+    { status: 200, body: { csrfToken: 'csrf-before-login' } },
+    {
+      status: 200,
+      body: {
+        id: 'operator-login',
+        name: 'Operator Login',
+        email: 'operator@example.com',
+        username: 'operator',
+        teaching_enabled: false,
+        is_staff: true,
+        is_superuser: false,
+        is_active: true,
+        must_change_password: false,
+      },
+    },
+    { status: 200, body: { csrfToken: 'csrf-after-login' } },
+    { status: 201, body: { account: { id: 'managed-1' } } },
+  ]
+
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url, headers: { ...(options.headers || {}) } })
+    const next = responses.shift()
+    return {
+      ok: next.status >= 200 && next.status < 300,
+      status: next.status,
+      async json() {
+        return next.body
+      },
+    }
+  }
+
+  try {
+    const login = await (await import('../src/lib/authenticateApi.js')).loginWithKakshya({
+      identifier: 'operator@example.com',
+      password: 'Correct-Horse-71!',
+    })
+    assert.equal(login.ok, true)
+
+    const result = await (await import('../src/lib/authenticateApi.js')).requestKakshya(
+      '/api/admin/accounts/',
+      {
+        method: 'POST',
+        csrf: true,
+        body: { name: 'Managed Learner' },
+      },
+    )
+    assert.equal(result.response.status, 201)
+    assert.equal(calls[1].headers['X-CSRFToken'], 'csrf-before-login')
+    assert.equal(calls[3].headers['X-CSRFToken'], 'csrf-after-login')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('managed server identity retains forced-password state', () => {
+  const session = auth.acceptServerIdentity({
+    id: 'managed-student',
+    name: 'Managed Student',
+    email: null,
+    username: 'managed.student',
+    teaching_enabled: false,
+    is_staff: false,
+    is_superuser: false,
+    is_active: true,
+    must_change_password: true,
+  })
+
+  assert.equal(session.email, '')
+  assert.equal(session.mustChangePassword, true)
+  assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('resource preview normalization preserves real document length', () => {
+  const pptx = resourcePreviewApi.normalizeResourcePreview({
+    resource_id: '11111111-1111-4111-8111-111111111111',
+    name: 'Lecture.pptx',
+    kind: 'pptx',
+    page_count: 17,
+    width: 12192000,
+    height: 6858000,
+    slides: [{ index: 1, elements: [] }],
+    file_url: '/api/resources/11111111-1111-4111-8111-111111111111/file/',
+  })
+
+  assert.equal(pptx.kind, 'pptx')
+  assert.equal(pptx.pageCount, 17)
+  assert.equal(pptx.width, 12192000)
+  assert.equal(pptx.fileUrl, '/api/resources/11111111-1111-4111-8111-111111111111/file/')
+})
+
+test('server classroom normalization retains moderation state', () => {
+  const suspended = classroomsApi.normalizeServerClass({
+    id: 'class-suspended',
+    name: 'Suspended class',
+    operational_status: 'suspended',
+    membership_role: 'teacher',
+    is_creator: true,
+  })
+  const archived = classroomsApi.normalizeServerClass({
+    id: 'class-archived',
+    name: 'Archived class',
+    operational_status: 'archived',
+    membership_role: 'teacher',
+    is_creator: true,
+  })
+
+  assert.equal(suspended.operationalStatus, 'suspended')
+  assert.equal(suspended.archived, false)
+  assert.equal(archived.operationalStatus, 'archived')
+  assert.equal(archived.archived, true)
+})
+
+test('server identity retains staff authorization flags for admin routing', () => {
+  const session = auth.acceptServerIdentity({
+    id: 'operator-1',
+    name: 'Platform Operator',
+    email: 'operator@example.com',
+    username: 'operator',
+    teaching_enabled: false,
+    is_staff: true,
+    is_superuser: false,
+    is_active: true,
+  })
+
+  assert.equal(session.isStaff, true)
+  assert.equal(session.isSuperuser, false)
+  assert.equal(session.isActive, true)
+  assert.equal(auth.getAuthSession().isStaff, true)
+})
+
+test('async write queue serializes live teaching persistence', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let concurrent = 0
+  let maxConcurrent = 0
+
+  const makeWrite = (id, delay) => queue.enqueue(async () => {
+    concurrent += 1
+    maxConcurrent = Math.max(maxConcurrent, concurrent)
+    order.push('start-' + id)
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    order.push('end-' + id)
+    concurrent -= 1
+    return id
+  })
+
+  const results = await Promise.all([
+    makeWrite('annotation', 15),
+    makeWrite('stage', 1),
+    makeWrite('moment', 1),
+  ])
+  await queue.drain()
+
+  assert.deepEqual(results, ['annotation', 'stage', 'moment'])
+  assert.equal(maxConcurrent, 1)
+  assert.deepEqual(order, [
+    'start-annotation',
+    'end-annotation',
+    'start-stage',
+    'end-stage',
+    'start-moment',
+    'end-moment',
+  ])
+})
+
+test('resource preview normalization keeps real document page counts', () => {
+  const preview = resourcePreviewApi.normalizeResourcePreview({
+    resource_id: 'resource-preview-1',
+    name: 'Lesson deck',
+    kind: 'pptx',
+    page_count: 12,
+    width: 12192000,
+    height: 6858000,
+    slides: Array.from({ length: 12 }, (_, index) => ({
+      index: index + 1,
+      elements: [],
+    })),
+  })
+
+  assert.equal(preview.kind, 'pptx')
+  assert.equal(preview.pageCount, 12)
+  assert.equal(preview.slides.length, 12)
+})
+
+test('admin storage metric formatting stays readable', () => {
+  assert.equal(adminApi.formatAdminBytes(0), '0 B')
+  assert.equal(adminApi.formatAdminBytes(1024), '1.0 KB')
+  assert.equal(adminApi.formatAdminBytes(1048576), '1.0 MB')
+  assert.equal(adminApi.formatAdminBytes(1073741824), '1.0 GB')
+})
+
+function setSession(userId, name = 'Test User') {
+  localStorage.setItem(
+    'kakshya:auth-session:v2',
+    JSON.stringify({
+      id: 'session-' + userId,
+      userId,
+      name,
+      email: userId + '@example.com',
+      createdAt: new Date().toISOString(),
+    }),
+  )
+}
+
+test('server classroom roles hydrate into synchronous route access', () => {
+  setSession('server-user', 'Server User')
+  memberships.replaceServerMembershipsForUser({
+    userId: 'server-user',
+    userName: 'Server User',
+    classrooms: [
+      {
+        id: 'server-class-1',
+        class_code: 'AB12CD',
+        membership_role: 'student',
+        is_creator: false,
+        created_at: '2026-10-08T00:00:00.000Z',
+      },
+      {
+        id: 'server-class-2',
+        class_code: 'EF34GH',
+        membership_role: 'teacher',
+        is_creator: true,
+        created_at: '2026-10-08T00:00:00.000Z',
+      },
+    ],
+  })
+
+  assert.equal(memberships.getClassRole('server-user', 'server-class-1'), 'student')
+  assert.equal(memberships.canStudentAccessClass('server-user', 'server-class-1'), true)
+  assert.equal(memberships.getClassRole('server-user', 'server-class-2'), 'owner')
+  assert.equal(memberships.canManageClass('server-user', 'server-class-2'), true)
+})
+
+test('signing out clears server classroom compatibility caches', () => {
+  setSession('server-user', 'Server User')
+  localStorage.setItem('kakshya:server-classes:v1', JSON.stringify([{ id: 'class-a' }]))
+  localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{ id: 'membership-a' }]))
+  localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{ id: 'request-a' }]))
+  localStorage.setItem('kakshya:server-class-resources:v1', JSON.stringify({ 'class-a': [{ id: 'resource-a' }] }))
+  localStorage.setItem('kakshya:server-class-memories:v1', JSON.stringify({ 'class-a': [{ id: 'memory-a' }] }))
+
+  auth.clearAuthenticatedSession()
+
+  assert.equal(localStorage.getItem('kakshya:server-classes:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-resources:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-memories:v1'), null)
+})
+
+test('account settings are isolated per signed-in user', () => {
+  setSession('alice', 'Alice')
+  settings.saveProfile('account', { phone: '111', institution: 'College A' })
+  settings.savePreferences('account', {
+    live: { cameraOn: true },
+  })
+
+  setSession('bob', 'Bob')
+  assert.equal(settings.getUserProfile('account').phone, '')
+  assert.equal(settings.getPreferences('account').live.cameraOn, false)
+  settings.saveProfile('account', { phone: '222' })
+
+  setSession('alice', 'Alice')
+  assert.equal(settings.getUserProfile('account').phone, '111')
+  assert.equal(settings.getUserProfile('account').institution, 'College A')
+  assert.equal(settings.getPreferences('account').live.cameraOn, true)
+})
+
+test('new account email is not marked verified without verification', () => {
+  const result = auth.registerAccount({
+    name: 'New User',
+    email: 'new-user@example.com',
+    password: 'password123',
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.account.emailVerified, false)
+  assert.equal(auth.getAccount(result.account.id).emailVerified, false)
+})
+
+test('Library sharing creates a class-scoped resource association', () => {
+  const resource = {
+    id: 'resource-1',
+    name: 'Lesson.pdf',
+    type: 'pdf',
+    size: '1 MB',
+  }
+
+  const result = classResources.shareResourceWithClass('class-a', resource)
+  assert.equal(result.ok, true)
+  assert.equal(classResources.getClassResources('class-a').length, 1)
+  assert.equal(classResources.getClassResources('class-a')[0].id, 'resource-1')
+  assert.equal(classResources.getClassResources('class-b').length, 0)
+})
+
+
+test('server file resource normalization keeps protected download metadata', () => {
+  const resource = serverResources.normalizeServerResource({
+    id: 'resource-server-1',
+    classroom_id: 'class-server-1',
+    name: 'Lesson.pdf',
+    kind: 'pdf',
+    visibility: 'class-visible',
+    asset_id: 'asset-server-1',
+    size_bytes: 2097152,
+    download_url: '/api/resources/resource-server-1/file/',
+    created_at: '2026-10-09T00:00:00Z',
+  })
+
+  assert.equal(resource.assetId, 'asset-server-1')
+  assert.equal(resource.downloadUrl, '/api/resources/resource-server-1/file/')
+  assert.equal(resource.access, 'downloadable')
+  assert.equal(resource.size, '2.0 MB')
+  assert.equal(resource.visibility, 'class-visible')
+})
+
+test('server library asset normalization preserves reuse information', () => {
+  const asset = libraryAssets.normalizeLibraryAsset({
+    id: 'asset-1',
+    original_name: 'Deck.pptx',
+    kind: 'pptx',
+    size_bytes: 1048576,
+    classes: ['DBMS'],
+    class_ids: ['class-1'],
+    created_at: '2026-10-09T00:00:00Z',
+  })
+
+  assert.equal(asset.serverAsset, true)
+  assert.equal(asset.assetId, 'asset-1')
+  assert.equal(asset.type, 'slides')
+  assert.equal(asset.size, '1.0 MB')
+  assert.deepEqual(asset.classes, ['DBMS'])
+  assert.deepEqual(asset.classIds, ['class-1'])
+})
+
+test('server Class Memory normalization preserves teaching order and marks', () => {
+  const memory = teachingApi.normalizeServerMemory({
+    id: 'memory-server-1',
+    session_id: 'session-server-1',
+    classroom_id: 'class-server-1',
+    title: 'Normalization',
+    created_at: '2026-10-09T01:01:00Z',
+    snapshot: {
+      teaching_mode: 'classroom',
+      started_at: '2026-10-09T01:00:00Z',
+      ended_at: '2026-10-09T01:01:00Z',
+      trace: [
+        {
+          id: 'moment-resource',
+          client_key: 'moment-1',
+          kind: 'resource',
+          resource: {
+            id: 'resource-1',
+            name: 'Normalization.pptx',
+            kind: 'pptx',
+            position: 7,
+          },
+          whiteboard: null,
+        },
+        {
+          id: 'moment-board',
+          client_key: 'moment-2',
+          kind: 'whiteboard',
+          resource: null,
+          whiteboard: {
+            id: 'board-1',
+            name: 'Whiteboard 1',
+            position: 1,
+          },
+        },
+      ],
+      annotations: [
+        {
+          target_key: 'resource:resource-1:7',
+          strokes: [{ id: 'resource-mark', space: 'workspace-v1', points: [] }],
+        },
+        {
+          target_key: 'whiteboard:board-1',
+          strokes: [{ id: 'board-mark', points: [] }],
+        },
+      ],
+      whiteboards: [
+        {
+          id: 'board-1',
+          client_key: 'board-client-1',
+          name: 'Whiteboard 1',
+          position: 1,
+        },
+      ],
+    },
+  })
+
+  assert.equal(memory.memoryVersion, 4)
+  assert.equal(memory.durationSeconds, 60)
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.kind), ['resource', 'whiteboard'])
+  assert.equal(memory.teachingTrace[0].resourceKind, 'slides')
+  assert.equal(memory.teachingTrace[0].strokes[0].id, 'resource-mark')
+  assert.equal(memory.teachingTrace[0].strokes[0].space, 'workspace-v1')
+  assert.equal(memory.whiteboards[0].strokes[0].id, 'board-mark')
+  assert.equal(memory.resourceArtifacts.length, 1)
+})
+
+test('server Class Memory cache becomes authoritative after hydration', () => {
+  sessions.replaceServerClassMemories('server-class', [
+    {
+      id: 'memory-1',
+      classId: 'server-class',
+      memoryVersion: 4,
+      endedAt: '2026-10-09T01:00:00Z',
+      teachingTrace: [],
+    },
+  ])
+
+  const memories = sessions.getClassMemories('server-class')
+  assert.equal(memories.length, 1)
+  assert.equal(memories[0].id, 'memory-1')
+})
+
+test('server teaching session maps to the live-room compatibility shape', () => {
+  const state = teachingApi.liveRoomStateFromServerSession({
+    id: 'session-1',
+    teachingMode: 'hybrid',
+    status: 'active',
+    revision: 5,
+    currentStage: {
+      mode: 'resource',
+      resource: { id: 'resource-1', name: 'Lesson.pdf', kind: 'pdf', total: 12 },
+      page: 4,
+      annotations: [{ id: 'stroke-1', space: 'workspace-v1', points: [] }],
+      viewport: { zoom: 1.75, panX: 120, panY: -80 },
+    },
+  })
+
+  assert.equal(state.liveSessionId, 'session-1')
+  assert.equal(state.status, 'live')
+  assert.equal(state.teachingMode, 'hybrid')
+  assert.equal(state.page, 4)
+  assert.equal(state.annotations[0].id, 'stroke-1')
+  assert.equal(state.annotations[0].space, 'workspace-v1')
+  assert.deepEqual(state.viewport, { zoom: 1.75, panX: 120, panY: -80 })
+})
+
+test('server class resource cache suppresses local fixtures after hydration', () => {
+  const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
+
+  classResources.replaceServerClassResources('server-class', [])
+  assert.deepEqual(classResources.getClassResources('server-class', fallback), [])
+
+  classResources.replaceServerClassResources('server-class', [
+    {
+      id: 'server-resource',
+      name: 'Server link',
+      type: 'link',
+      visibility: 'class-visible',
+      sourceUrl: 'https://example.com/resource',
+      serverBacked: true,
+    },
+  ])
+
+  const resources = classResources.getClassResources('server-class', fallback)
+  assert.equal(resources.length, 1)
+  assert.equal(resources[0].id, 'server-resource')
+  assert.equal(resources[0].visibility, 'class-visible')
+})
+
+test('teaching session mode is normalized and preserved on the active session', () => {
+  assert.equal(teachingModes.normalizeTeachingMode('classroom'), 'classroom')
+  assert.equal(teachingModes.normalizeTeachingMode('hybrid'), 'hybrid')
+  assert.equal(teachingModes.normalizeTeachingMode('unsupported'), 'online')
+
+  const started = teachingAccess.recordTeachingSessionStarted(
+    'teacher-suresh',
+    'dbms-tuition',
+    'classroom',
+  )
+
+  assert.equal(started.ok, true)
+  assert.equal(started.access.activeSession.teachingMode, 'classroom')
+  assert.equal(
+    teachingAccess.canEnterTeachingSession('teacher-suresh', 'dbms-tuition'),
+    true,
+  )
+})
+
+test('live room publishes the teaching mode for student follow behavior', () => {
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-classroom',
+    teachingMode: 'classroom',
+    status: 'live',
+    mode: 'resource',
+  })
+
+  const room = liveRoom.getLiveRoomState('class-a')
+  assert.equal(room.teachingMode, 'classroom')
+  assert.equal(room.status, 'live')
+})
+
+test('annotation style preserves teacher color and thickness with safe legacy fallbacks', () => {
+  const custom = annotationStyles.annotationStrokeStyle({
+    tool: 'pen',
+    color: '#D92D20',
+    width: 8,
+    opacity: 0.8,
+  })
+  assert.equal(custom.color, '#D92D20')
+  assert.equal(custom.width, 8)
+  assert.equal(custom.opacity, 0.8)
+
+  const legacyPen = annotationStyles.annotationStrokeStyle({ tool: 'pen' })
+  assert.equal(legacyPen.color, '#155EEF')
+  assert.equal(legacyPen.width, 4)
+
+  const legacyHighlight = annotationStyles.annotationStrokeStyle({ tool: 'highlight' })
+  assert.equal(legacyHighlight.color, '#F79009')
+  assert.equal(legacyHighlight.width, 18)
+  assert.equal(legacyHighlight.opacity, 0.32)
+})
+
+test('new live session resets state and rejects stale session mutations', () => {
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-a',
+    status: 'live',
+  })
+  liveRoom.updateLiveParticipantSignal(
+    'class-a',
+    'student-1',
+    { name: 'Student One' },
+    'session-a',
+  )
+  liveRoom.addLiveQuestion(
+    'class-a',
+    { id: 'q1', text: 'Question?', userId: 'student-1' },
+    'session-a',
+  )
+
+  liveRoom.publishLiveRoomState('class-a', {
+    liveSessionId: 'session-b',
+    status: 'live',
+  })
+
+  let room = liveRoom.getLiveRoomState('class-a')
+  assert.equal(room.liveSessionId, 'session-b')
+  assert.equal(Object.keys(room.participantSignals || {}).length, 0)
+  assert.equal((room.questions || []).length, 0)
+
+  liveRoom.addLiveQuestion(
+    'class-a',
+    { id: 'stale', text: 'Old question' },
+    'session-a',
+  )
+  room = liveRoom.getLiveRoomState('class-a')
+  assert.equal((room.questions || []).length, 0)
+})
+
+test('class-visible slide fixtures remain eligible for Class Memory', () => {
+  const resources = classResources.getClassResources('dbms-tuition', [
+    {
+      id: 'normalization-slides',
+      name: 'Normalization Slides.pptx',
+      type: 'slides',
+    },
+  ])
+
+  assert.equal(resources[0].visibility, 'class-visible')
+  assert.equal(resources[0].access, 'class-visible')
+  assert.equal(classMemory.isResourceEligibleForClassMemory(resources[0]), true)
+})
+
+test('changing class resource visibility also updates access semantics', () => {
+  classResources.shareResourceWithClass(
+    'class-a',
+    { id: 'resource-visibility', name: 'Lesson.pdf', type: 'pdf' },
+    'present-only',
+  )
+
+  let resource = classResources.getClassResources('class-a')[0]
+  assert.equal(resource.visibility, 'present-only')
+  assert.equal(resource.access, 'present-only')
+
+  classResources.setClassResourceVisibility('class-a', resource.id, 'class-visible')
+  resource = classResources.getClassResources('class-a')[0]
+
+  assert.equal(resource.visibility, 'class-visible')
+  assert.equal(resource.access, 'class-visible')
+})
+
+test('present-only and private resources are excluded from Class Memory', () => {
+  assert.equal(
+    classMemory.isResourceEligibleForClassMemory({ access: 'present-only' }),
+    false,
+  )
+  assert.equal(
+    classMemory.isResourceEligibleForClassMemory({ visibility: 'teacher-private' }),
+    false,
+  )
+  assert.equal(
+    classMemory.isResourceEligibleForClassMemory({ access: 'class-visible' }),
+    true,
+  )
+})
+
+test('legacy synthetic Class Memory snapshots fall back to neutral resource context', () => {
+  const snapshot = classMemory.resolveTeachingContextSnapshot({
+    resourceId: 'slides-1',
+    resourceName: 'Lesson Slides.pptx',
+    resourceKind: 'slides',
+    page: 7,
+    contextSnapshot: {
+      format: 'teaching-slide',
+      title: 'Second Normal Form (2NF)',
+      body: 'Synthetic lesson copy',
+      page: 7,
+    },
+  })
+
+  assert.equal(snapshot.format, 'resource-placeholder')
+  assert.equal(snapshot.title, 'Lesson Slides.pptx')
+  assert.equal(snapshot.page, 7)
+})
+
+test('known live teaching fixtures render teaching content while arbitrary slides stay neutral', () => {
+  const known = classMemory.buildTeachingContextSnapshot(
+    {
+      id: 'normalization-slides',
+      name: 'Normalization Slides.pptx',
+      type: 'slides',
+    },
+    13,
+  )
+  const unknown = classMemory.buildTeachingContextSnapshot(
+    {
+      id: 'uploaded-slides',
+      name: 'Uploaded Lesson.pptx',
+      type: 'slides',
+    },
+    1,
+  )
+
+  assert.equal(known.format, 'teaching-slide')
+  assert.equal(known.title, 'Second Normal Form (2NF)')
+  assert.equal(known.page, 13)
+  assert.equal(unknown.format, 'resource-placeholder')
+  assert.equal(unknown.title, 'Uploaded Lesson.pptx')
+})
+
+test('known demo classroom materials keep their captured teaching snapshot', () => {
+  const snapshot = classMemory.resolveTeachingContextSnapshot({
+    resourceId: 'normalization-slides',
+    resourceName: 'Normalization Slides.pptx',
+    resourceKind: 'slides',
+    page: 22,
+    contextSnapshot: {
+      resourceId: 'normalization-slides',
+      resourceName: 'Normalization Slides.pptx',
+      resourceKind: 'slides',
+      format: 'teaching-slide',
+      title: 'Second Normal Form (2NF)',
+      page: 22,
+    },
+  })
+
+  assert.equal(snapshot.format, 'teaching-slide')
+  assert.equal(snapshot.title, 'Second Normal Form (2NF)')
+  assert.equal(snapshot.page, 22)
+})
+
+test('Class Memory display title prefers the saved lesson topic', () => {
+  const title = sessions.getMemoryDisplayTitle({
+    topic: 'Normalization',
+    resourceArtifacts: [
+      {
+        resourceId: 'slides-1',
+        resourceName: 'Lesson Slides.pptx',
+        resourceKind: 'slides',
+        page: 7,
+        contextSnapshot: {
+          format: 'teaching-slide',
+          title: 'Second Normal Form (2NF)',
+        },
+      },
+    ],
+  })
+
+  assert.equal(title, 'Normalization')
+})
+
+test('teaching moment marks resolve from the authoritative annotation map', () => {
+  const resourceEntry = {
+    kind: 'resource',
+    resourceId: 'normalization-slides',
+    page: 23,
+    strokes: [{ id: 'stale-resource-mark' }],
+  }
+  const boardEntry = {
+    kind: 'whiteboard',
+    boardId: 'board-2',
+    strokes: [{ id: 'stale-board-mark' }],
+  }
+  const annotations = {
+    'normalization-slides:23': [
+      { id: 'resource-mark-1' },
+      { id: 'resource-mark-2' },
+    ],
+    'whiteboard:board-2': [
+      { id: 'board-mark-1' },
+    ],
+  }
+
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(resourceEntry, annotations).map((stroke) => stroke.id),
+    ['resource-mark-1', 'resource-mark-2'],
+  )
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(boardEntry, annotations).map((stroke) => stroke.id),
+    ['board-mark-1'],
+  )
+})
+
+test('teaching moment marks fall back to the trace snapshot when no annotation map entry exists', () => {
+  const entry = {
+    kind: 'resource',
+    resourceId: 'resource-a',
+    page: 2,
+    strokes: [{ id: 'trace-mark' }],
+  }
+
+  assert.deepEqual(
+    classMemory.resolveTeachingMomentStrokes(entry, {}).map((stroke) => stroke.id),
+    ['trace-mark'],
+  )
+})
+
+test('Class Memory presentation describes lesson flow and revisits', () => {
+  const trace = [
+    { id: 'a', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'b', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+    { id: 'c', kind: 'whiteboard', boardId: 'board-2', boardName: 'Whiteboard 2' },
+    { id: 'd', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'e', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 24 },
+  ]
+
+  assert.equal(memoryPresentation.memoryFlowLabel(trace[3], 3, trace), 'Slide 23 again')
+  const repeatedBoard = [
+    { id: 'w1', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+    { id: 'w2', kind: 'resource', resourceId: 'slides', resourceKind: 'slides', page: 23 },
+    { id: 'w3', kind: 'whiteboard', boardId: 'board-1', boardName: 'Whiteboard 1' },
+  ]
+  assert.equal(
+    memoryPresentation.memoryFlowLabel(repeatedBoard[2], 2, repeatedBoard),
+    'Whiteboard 1 again',
+  )
+  assert.equal(
+    memoryPresentation.memoryTransitionLabel(trace[1], trace[0], 1, trace),
+    'Teacher moved from Slide 23 to the board',
+  )
+  assert.equal(
+    memoryPresentation.memoryTransitionLabel(trace[3], trace[2], 3, trace),
+    'Teacher returned to Slide 23',
+  )
+
+  const preview = memoryPresentation.memoryFlowPreview(trace, 3)
+  assert.deepEqual(preview.items.map((item) => item.label), ['Slide 23', 'Whiteboard 1', 'Whiteboard 2'])
+  assert.equal(preview.remaining, 2)
+})
+
+test('Class Memory keeps repeated teaching moments in classroom order', () => {
+  const trace = sessions.getMemoryTraceItems({
+    teachingTrace: [
+      { id: 'a', kind: 'resource', resourceId: 'r1', page: 2 },
+      { id: 'b', kind: 'whiteboard', boardId: 'board-1' },
+      { id: 'c', kind: 'resource', resourceId: 'r1', page: 2 },
+      { id: 'd', kind: 'screen' },
+    ],
+  })
+
+  assert.deepEqual(trace.map((entry) => entry.id), ['a', 'b', 'c'])
+})
+
+test('normalizePresentationViewport safely defaults when given null, undefined, or partial values', () => {
+  const fromNull = presentationWorkspace.normalizePresentationViewport(null)
+  assert.deepEqual(fromNull, { zoom: 1, panX: 0, panY: 0 })
+
+  const fromUndefined = presentationWorkspace.normalizePresentationViewport(undefined)
+  assert.deepEqual(fromUndefined, { zoom: 1, panX: 0, panY: 0 })
+
+  const fromEmpty = presentationWorkspace.normalizePresentationViewport({})
+  assert.deepEqual(fromEmpty, { zoom: 1, panX: 0, panY: 0 })
+
+  const fromCustom = presentationWorkspace.normalizePresentationViewport({ zoom: 1.5, panX: 50, panY: -30 })
+  assert.deepEqual(fromCustom, { zoom: 1.5, panX: 50, panY: -30 })
+})
+
+test('in-person preflight does not request a webcam, while historical live mode safeguards remain', () => {
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+
+  assert.match(preflight, /const teachingMode = 'classroom'/)
+  assert.doesNotMatch(preflight, /Camera preview/)
+  assert.ok(!preflight.includes('if (mode.requiresMicrophone && !microphone) return'))
+  assert.ok(live.includes('teacherVideoRef'))
+  assert.ok(live.includes('syncMediaStreams'))
+})
+
+test('localLiveRoom isLiveRoomStateEqual and publishLiveRoomState deduplication', () => {
+  const base = {
+    classId: 'test-room-dedup-1',
+    liveSessionId: 'sess-1',
+    status: 'live',
+    mode: 'resource',
+    page: 1,
+    teachingMode: 'whiteboard',
+    resource: { id: 'r1' },
+    board: { id: 'b1' },
+    viewport: { zoom: 1, panX: 0, panY: 0 },
+    annotations: [{ id: 'a1' }],
+    questions: [],
+    participantSignals: {},
+  }
+  const same = { ...base }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, same), true)
+
+  const changedMode = { ...base, mode: 'board' }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, changedMode), false)
+
+  const changedPage = { ...base, page: 2 }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, changedPage), false)
+
+  const changedResource = { ...base, resource: { id: 'r2' } }
+  assert.equal(liveRoom.isLiveRoomStateEqual(base, changedResource), false)
+
+  // Deduplication check on publishLiveRoomState
+  const first = liveRoom.publishLiveRoomState(base.classId, base)
+  assert.ok(first.updatedAt)
+
+  // Publishing identical state returns the current object without re-publishing
+  const second = liveRoom.publishLiveRoomState(base.classId, base)
+  assert.equal(second.updatedAt, first.updatedAt)
+  assert.deepEqual(second, first)
+})
+
+test('LiveAudioMesh initializes room and manages peer presence safely', async () => {
+  const { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } = await import('../src/lib/liveAudioMesh.js')
+  const classId = 'test-audio-mesh-1'
+  const mesh = getOrCreateLiveAudioMesh(classId)
+  assert.ok(mesh)
+
+  mesh.joinRoom({
+    classId,
+    peerId: 'student-1',
+    name: 'Aarav Shrestha',
+    role: 'student',
+  })
+
+  assert.equal(mesh.classId, classId)
+  assert.equal(mesh.peerId, 'student-1')
+  assert.equal(mesh.isMuted, true)
+
+  mesh.setMuted(false)
+  assert.equal(mesh.isMuted, false)
+
+  mesh.setMuted(true)
+  assert.equal(mesh.isMuted, true)
+
+  destroyLiveAudioMesh(classId)
+  assert.equal(mesh.peerList.size, 0)
+})
+
+
+test('MVP starts in-person teaching only without altering historical mode metadata', () => {
+  assert.equal(teachingModes.isTeachingModeAvailable('classroom'), true)
+  assert.equal(teachingModes.isTeachingModeAvailable('online'), false)
+  assert.equal(teachingModes.isTeachingModeAvailable('hybrid'), false)
+  assert.equal(teachingModes.isTeachingModeAvailable('unsupported'), false)
+
+  // Existing session metadata must continue to render old modes accurately.
+  assert.equal(teachingModes.normalizeTeachingMode('hybrid'), 'hybrid')
+  assert.equal(teachingModes.getTeachingMode('online').shortLabel, 'Online')
+  assert.equal(teachingModes.supportsRemoteParticipation('online'), true)
+  assert.equal(teachingModes.getTeachingMode('classroom').requiresMicrophone, false)
+})
+
+test('teaching preflight stays in-person only while preserving server mode guards', () => {
+  const preflight = readFileSync(
+    new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8',
+  )
+  assert.match(preflight, /const teachingMode = 'classroom'/)
+  assert.doesNotMatch(preflight, /function TeachingModeCard/)
+  assert.doesNotMatch(preflight, /Coming soon/)
+  assert.match(preflight, /if \(!isTeachingModeAvailable\(teachingMode\)\)/)
+  assert.match(preflight, /startServerTeachingSession\(item\.id, teachingMode\)/)
+  assert.match(preflight, /Class Memory/)
+  assert.match(preflight, /started\.session\.teachingMode !== 'classroom'/)
+  assert.match(preflight, /An Online or Hybrid session is still active/)
+})
+
+test('in-person presenter gives the teaching stage priority without removing tools', () => {
+  const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /const \[materialsOpen, setMaterialsOpen\] = useState\(!classroomTeaching\)/)
+  assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
+  assert.match(presenter, /\(!classroomTeaching \|\| \(materialsOpen && !presentationFocus\)\) \? <DeskRail/)
+  assert.match(presenter, /<PanelLeft size=\{15\}/)
+  assert.match(presenter, /stageMode === 'whiteboard'/)
+  assert.match(presenter, /classroomTeaching \? 'pb-\[74px\] lg:pb-0'/)
+  assert.match(presenter, /<ControlDock/)
+  assert.match(presenter, /classroomTeaching \? 'lg:hidden' : ''/)
+  assert.doesNotMatch(presenter, /participantCount \+ ' following'/)
+  // The clock ticks every second; buttons must not re-render or animate.
+  assert.match(presenter, /const InPersonStageControls = memo\(function InPersonStageControls/)
+  assert.match(presenter, /const toggleMaterials = useCallback\(/)
+  assert.match(presenter, /const showPresentation = useCallback\(/)
+  assert.match(presenter, /const showWhiteboard = useCallback\(/)
+  assert.match(presenter, /onToggleMaterials=\{toggleMaterials\}/)
+  assert.match(presenter, /onPresent=\{showPresentation\}/)
+  assert.match(presenter, /onWhiteboard=\{showWhiteboard\}/)
+  assert.match(presenter, /<TeachingSaveIndicator state=\{memorySaveState\} \/>/)
+  const saveBadge = readFileSync(new URL('../src/components/TeachingSaveIndicator.jsx', import.meta.url), 'utf8')
+  assert.match(saveBadge, /shrink-0 items-center justify-center/)
+  assert.match(saveBadge, /Save issue — changes may not be committed/)
+})
+
+test('in-person image reading view remains separate from saved annotation canvas', () => {
+  const presenter = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(presenter, /imageReadingAvailable=\{classroomTeaching && activeResource\?\.kind === 'image'/)
+  assert.match(presenter, /setImageReading\(false\)/)
+  assert.match(presenter, /Back to annotation canvas/)
+  assert.match(presenter, /Reading view · Scroll to read the full image/)
+  assert.match(presenter, /<ResourceDocumentSurface[\s\S]*?reading[\s\S]*?\/>/)
+  assert.match(surface, /function ImageSurface\(\{ preview, reading = false \}\)/)
+  assert.match(surface, /reading \? "block h-auto w-full object-contain"/)
+})
+
+test('presentation workspace ctrl-wheel zoom has a safe clamp implementation', () => {
+  const workspace = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /function clamp\(value, min, max\)/)
+  assert.match(workspace, /clamp\(normalized.zoom \+ direction, 0\.75, 2\.5\)/)
+})
+
+test('live teaching keeps essential tools visible and moves only ink styling to optional controls', () => {
+  const page = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /function PresenterToolbar\(/)
+  for (const tool of ["'Pointer'", "'Pen'", "'Highlighter'", "'Eraser'"]) {
+    assert.ok(page.includes(tool), 'Essential teaching tool must stay available: ' + tool)
+  }
+  assert.match(page, /aria-label="Undo annotation"/)
+  assert.match(page, /aria-label="Redo annotation"/)
+  assert.match(page, /aria-label="Previous page"/)
+  assert.match(page, /aria-label="Next page"/)
+  assert.match(page, /aria-label="Previous whiteboard sheet"/)
+  assert.match(page, /aria-label="Next whiteboard sheet"/)
+  assert.match(page, /aria-label="Reset zoom and fit presentation"/)
+  assert.match(page, /aria-label="Fit document width"/)
+  assert.match(page, /aria-label=\{\(activeTool === 'highlight' \? 'Highlighter' : 'Pen'\) \+ ' color and size'\}/)
+  assert.match(page, /aria-expanded=\{styleOpen\}/)
+  assert.match(page, /\}, \[activeTool, mode\]\)/)
+  assert.match(page, /drawingTool && annotationEnabled && styleOpen/)
+  assert.match(page, /id="live-ink-style-controls"/)
+  assert.match(page, /onClick=\{\(\) => chooseColor\(option.value\)\}/)
+  assert.match(page, /onClick=\{\(\) => chooseSize\(option.width\)\}/)
+  assert.match(page, /styleButtonRef\.current\?\.focus\(\)/)
+  assert.match(page, /<TeachingSaveIndicator/)
+  assert.match(page, /<EndTeachingSessionDialog/)
+})
+
+test('classroom keyboard shortcuts navigate and activate the expected tools', () => {
+  const action = (key, options = {}, state = {}) =>
+    classroomKeyboard.resolveTeachingShortcut({ key, ...options }, state)
+  assert.equal(action('ArrowRight'), 'next')
+  assert.equal(action('PageDown'), 'next')
+  assert.equal(action('ArrowLeft'), 'previous')
+  assert.equal(action('PageUp'), 'previous')
+  assert.equal(action('p'), 'present')
+  assert.equal(action('B'), 'whiteboard')
+  assert.equal(action('m'), 'materials')
+  assert.equal(action('f'), 'fit')
+  assert.equal(action('F', { shiftKey: true }), 'fit-width')
+  assert.equal(action('f', { shiftKey: true }, { imageReading: true }), null)
+  assert.equal(action('f', { shiftKey: true }, { mode: 'whiteboard' }), null)
+  assert.equal(action('f', {}, { mode: 'whiteboard' }), null)
+  assert.equal(action('1'), 'pointer')
+  assert.equal(action('2'), 'pan')
+  assert.equal(action('2', {}, { mode: 'whiteboard' }), null)
+  assert.equal(action('3'), 'pen')
+  assert.equal(action('4'), 'highlight')
+  assert.equal(action('5'), 'eraser')
+  assert.equal(action('?', { shiftKey: true }), 'open-help')
+  assert.equal(action('?'), 'open-help')
+  assert.equal(action('Escape', {}, { helpOpen: true }), 'close-help')
+  assert.equal(action('ArrowRight', {}, { helpOpen: true }), null)
+  assert.equal(action('ArrowRight', {}, { imageReading: true }), null)
+  assert.equal(action('3', {}, { imageReading: true }), null)
+})
+
+test('classroom keyboard shortcuts preserve browser and form keyboard behavior', () => {
+  const action = (key, options = {}, state = {}) =>
+    classroomKeyboard.resolveTeachingShortcut({ key, ...options }, state)
+  assert.equal(action('z', { ctrlKey: true }), 'undo')
+  assert.equal(action('z', { metaKey: true, shiftKey: true }), 'redo')
+  assert.equal(action('r', { ctrlKey: true }), null)
+  assert.equal(action('l', { ctrlKey: true }), null)
+  assert.equal(action('ArrowRight', { shiftKey: true }), null)
+  assert.equal(action('m', { altKey: true }), null)
+  assert.equal(action('b', { isComposing: true }), null)
+  assert.equal(action('m', { defaultPrevented: true }), null)
+  assert.equal(action('m', { repeat: true }), null)
+  assert.equal(action('ArrowRight', { repeat: true }), 'next')
+  const typingTarget = (selector) => ({ closest: () => selector })
+  assert.equal(action('b', { target: typingTarget('input') }), null)
+  assert.equal(action('3', { target: typingTarget('textarea') }), null)
+  assert.equal(action('ArrowRight', { target: typingTarget('[role="dialog"]') }), null)
+  assert.equal(action('z', { ctrlKey: true, target: typingTarget('[contenteditable]') }), null)
+  assert.equal(action('m', { target: { isContentEditable: true } }), null)
+  assert.equal(action('Delete'), null)
+  assert.equal(action('Enter'), null)
+  assert.equal(action('Backspace'), null)
+  assert.equal(action('Escape'), null)
+})
+
+test('in-person teaching screen exposes keyboard help and respects confirmation dialogs', () => {
+  const page = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const InPersonStageControls = memo\(/)
+  assert.match(page, /Show keyboard shortcuts/)
+  assert.match(page, /previousFocusRef\.current = document\.activeElement/)
+  assert.match(page, /previousFocusRef\.current\?\.isConnected/)
+  assert.match(page, /event\.key === 'Tab'/)
+  const visionBrowser = readFileSync(new URL('./browser_teaching_vision.py', import.meta.url), 'utf8')
+  assert.match(visionBrowser, /teacher\.keyboard\.press\("Shift\+Tab"\)/)
+  assert.match(visionBrowser, /expect\(help_trigger\)\.to_be_focused\(\)/)
+  assert.match(page, /const \[shortcutsOpen, setShortcutsOpen\] = useState\(false\)/)
+  assert.match(page, /window\.addEventListener\('keydown', handleTeachingKeydown\)/)
+  assert.match(page, /window\.removeEventListener\('keydown', handleTeachingKeydown\)/)
+  assert.match(page, /if \(!shortcutsOpen && \(endOpen \|\| resourceModalOpen\)\) return/)
+  assert.match(page, /<ShortcutsHelpModal open=\{classroomTeaching && shortcutsOpen\}/)
+  assert.match(page, /case 'undo': undoCurrentAnnotation\(\)/)
+  assert.match(page, /case 'redo': redoCurrentAnnotation\(\)/)
+  assert.match(page, /case 'next': mode === 'whiteboard' \? changeBoard\(1\) : changePage\(1\)/)
+})
+
+test('browser checkpoint recovers only the exact active session and recent exit state', () => {
+  const now = Date.parse('2026-10-16T10:00:00Z')
+  const checkpoint = {
+    liveSessionId: 'second-session',
+    pagehideCheckpoint: true,
+    savedAt: '2026-10-16T09:59:59Z',
+    activeId: 'slide-4',
+    positions: { 'slide-4': 4 },
+  }
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint(checkpoint, 'second-session', now), checkpoint)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint(checkpoint, 'first-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint({ ...checkpoint, pagehideCheckpoint: false }, 'second-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint({ ...checkpoint, savedAt: '2026-10-15T09:00:00Z' }, 'second-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint({ ...checkpoint, savedAt: '2026-10-16T10:00:10Z' }, 'second-session', now), null)
+  assert.equal(teachingRecovery.matchingTeachingCheckpoint(null, 'second-session', now), null)
+})
+
+test('recovered strokes include pending local edits without losing other server targets', () => {
+  const server = [
+    { target_key: 'resource:slide-id:4', strokes: [{ id: 'server-mark' }] },
+    { target_key: 'whiteboard:board-id', strokes: [{ id: 'server-board' }] },
+    { target_key: 'resource:slide-id:2', strokes: [{ id: 'other-slide' }] },
+  ]
+  const local = {
+    annotations: {
+      'slide-id:4': [{ id: 'server-mark' }, { id: 'last-second-mark' }],
+      'whiteboard:board-id': [{ id: 'last-second-board-mark' }],
+    },
+  }
+  const merged = teachingRecovery.mergeRecoveredAnnotations(server, local)
+  assert.deepEqual(merged['slide-id:4'].map(s => s.id), ['server-mark', 'last-second-mark'])
+  assert.deepEqual(merged['whiteboard:board-id'].map(s => s.id), ['last-second-board-mark'])
+  assert.deepEqual(merged['slide-id:2'].map(s => s.id), ['other-slide'])
+  assert.deepEqual(teachingRecovery.mergeRecoveredAnnotations(server)['slide-id:4'], [{ id: 'server-mark' }])
+  assert.deepEqual(teachingRecovery.checkpointAnnotationTargets(local), [
+    { kind: 'resource', resourceId: 'slide-id', page: 4, strokes: local.annotations['slide-id:4'] },
+    { kind: 'whiteboard', boardId: 'board-id', strokes: local.annotations['whiteboard:board-id'] },
+  ])
+})
+
+test('classroom persists a complete checkpoint on pagehide and blocks unsafe hydration', () => {
+  const src = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /window\.addEventListener\('pagehide', checkpoint\)/)
+  assert.match(src, /document\.addEventListener\('visibilitychange', handleVisibility\)/)
+  assert.match(src, /pagehideCheckpoint: true/)
+  assert.match(src, /latestDraftRef\.current = \{/)
+  assert.match(src, /presentationViewports,/)
+  assert.match(src, /if \(!existingBoards\.ok \|\| !serverAnnotations\.ok \|\| !serverMoments\.ok\)/)
+  assert.match(src, /matchingTeachingCheckpoint\(getClassMemoryDraft\(item\.id\), realSessionId\)/)
+  assert.match(src, /checkpointAnnotationTargets\(safeCheckpoint\)/)
+  assert.match(src, /canEnd=\{!serverBacked \|\| serverHydrated\}/)
+  assert.match(src, /disabled=\{!canEnd\}/)
+  assert.match(src, /Cannot safely load the classroom from Django/)
+  assert.match(src, /Check the backend server and/)
+  assert.match(src, /pagehideCheckpoint: false/)
+  assert.match(src, /\(!serverBacked \? latestSession\?\.resourcePositions/)
+})
+
+test('reuse request takes saved material order without copying classroom writing', () => {
+  const oldMemory = {
+    id: 'memory-1',
+    classId: 'class-A',
+    usedResourceIds: ['extra'],
+    teachingTrace: [
+      { kind: 'whiteboard', boardId: 'board-old', strokes: [{ id: 'private-ink' }] },
+      { kind: 'resource', resourceId: 'slide-B', page: 9, strokes: [{ id: 'old-ink' }] },
+      { kind: 'resource', resourceId: 'slide-A', page: 3, strokes: [{ id: 'other-ink' }] },
+      { kind: 'resource', resourceId: 'slide-B', page: 10 },
+    ],
+  }
+  const request = lessonReuse.buildLessonReuseRequest(oldMemory, 'class-A')
+  assert.deepEqual(request, {
+    classId: 'class-A',
+    memoryId: 'memory-1',
+    resourceIds: ['slide-B', 'slide-A'],
+  })
+  assert.equal('strokes' in request, false)
+  assert.equal('teachingTrace' in request, false)
+  assert.equal('whiteboards' in request, false)
+  assert.equal(lessonReuse.buildLessonReuseRequest(oldMemory, 'class-B'), null)
+  assert.equal(lessonReuse.buildLessonReuseRequest({
+    id: 'board-only', classId: 'class-A', teachingTrace: [{ kind: 'whiteboard' }],
+  }, 'class-A'), null)
+})
+
+test('reusing a saved lesson filters out removed materials and cross-class IDs', () => {
+  const request = {
+    classId: 'class-A', memoryId: 'memory-1',
+    resourceIds: ['slide-B', 'removed', 'slide-A', 'slide-B'],
+  }
+  const current = [{ id: 'slide-A' }, { id: 'slide-B' }, { id: 'another' }]
+  assert.deepEqual(lessonReuse.resolveLessonReuseSelection(request, 'class-A', current), {
+    memoryId: 'memory-1',
+    selectedIds: ['slide-B', 'slide-A'],
+    requestedCount: 3,
+    unavailableCount: 1,
+  })
+  assert.equal(lessonReuse.resolveLessonReuseSelection(request, 'class-B', current), null)
+  assert.deepEqual(lessonReuse.resolveLessonReuseSelection(request, 'class-A', []).selectedIds, [])
+  assert.equal(lessonReuse.resolveLessonReuseSelection({
+    ...request, resourceIds: 'not-an-array',
+  }, 'class-A', current), null)
+  assert.deepEqual(current.map(row => row.id), ['slide-A', 'slide-B', 'another'])
+})
+
+test('teacher-only Class Memory reuse opens a fresh preflight and honors explicit selection', () => {
+  const memoryPage = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  const classroom = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(memoryPage, /teacherView \? buildLessonReuseRequest\(memory, classId\) : null/)
+  assert.match(memoryPage, /state=\{\{ lessonReuse: reuseRequest \}\}/)
+  assert.match(memoryPage, /Teach again with these materials/)
+  assert.match(preflight, /resolveLessonReuseSelection\(/)
+  assert.match(preflight, /selectionEditedRef/)
+  assert.match(preflight, /if \(!selectionEditedRef\.current\) return reuseSelection\.selectedIds/)
+  assert.match(preflight, /selectionEditedRef\.current = true/)
+  assert.match(preflight, /if \(reuseSelection && started\.resumed\)/)
+  assert.match(preflight, /End it before starting a new lesson from Class Memory/)
+  assert.match(preflight, /reuseSelection\.selectedIds/)
+  assert.match(preflight, /New lesson, clean annotations/)
+  assert.match(classroom, /const explicitPreparation = Array\.isArray\(location\.state\?\.resources\)/)
+  assert.match(classroom, /preparedResources = \[\.\.\.new Set\(preparedIds\.map\(String\)\)\]/)
+  assert.match(classroom, /explicitPreparation \? preparedResources : baseResources/)
+  assert.match(classroom, /initialResource \? 'resource' : 'whiteboard'/)
+})
+
+test('teacher-readable lesson titles simplify upload filenames without mutating saved data', () => {
+  const saved = {
+    id: 'memory-readable-1',
+    topic: 'grade11_digital_media_images_animation_audio_video.pptx',
+  }
+  assert.equal(sessions.getReadableMemoryTitle(saved), 'Grade11 digital media images animation audio video')
+  assert.equal(saved.topic, 'grade11_digital_media_images_animation_audio_video.pptx')
+  assert.equal(sessions.getReadableMemoryTitle({ topic: 'Introduction to vectors' }), 'Introduction to vectors')
+  assert.equal(sessions.getReadableMemoryTitle(null, 'Mathematics'), 'Mathematics')
+})
+
+test('teacher class workspace exposes persistent past lessons with a protected route', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  assert.match(app, /path="\/classes\/:classId\/memories"/)
+  assert.match(app, /<RequireTeachingClassAccess><ClassNotebookPage audience="teacher"\s*\/>/)
+  assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
+  assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
+  assert.match(overview, /function TeachingHomeHero/)
+  assert.match(overview, /function RecentLessonsCard/)
+  assert.match(overview, /hydrateClassMemories\(item\.id\)/)
+  assert.match(overview, /subscribeToClassMemories/)
+  assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
+  assert.match(overview, /Past lessons/)
+})
+
+test('teachers can browse all committed memories and recover from API failures', () => {
+  const history = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(history, /function ClassNotebookPage\(\{ audience = 'student' \}\)/)
+  assert.match(history, /teacherView \? resolveClassWorkspace\(classId\) : getStudentClass\(classId\)/)
+  assert.match(history, /const memories = allMemories/)
+  assert.match(history, /featuredMemory \? memoryPath\(featuredMemory\.id\) : ''/)
+  assert.match(history, /to=\{featuredLink\}/)
+  assert.match(history, /!teacherView \? resumeMemoryPath\(classId, memory, savedPosition\) : memoryPath\(memory\.id\)/)
+  assert.match(history, /role="alert"/)
+  assert.match(history, /Retry/)
+  assert.match(memory, /classHomePath \+ '\/memories'/)
+  assert.match(memory, /Opening your saved lesson/)
+  assert.match(memory, /async function retryLoading\(\)/)
+  assert.match(memory, /getReadableMemoryTitle\(memory, classSubject\)/)
+  assert.match(memory, /Teach again with these materials/)
+})
+
+test('in-person preflight shows materials and past lessons instead of disabled remote choices', () => {
+  const preflight = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(preflight, /Prepare lesson/)
+  assert.match(preflight, /Past lessons/)
+  assert.match(preflight, /Teaching materials/)
+  assert.match(preflight, /No materials selected — start directly on a whiteboard/)
+  assert.match(preflight, /<StartSummary/)
+  assert.doesNotMatch(preflight, /Object\.keys\(TEACHING_MODES\)\.map/)
+})
+
+test('idle classroom does not autosave each clock tick or flash saving on quick writes', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const EMPTY_STROKES = Object\.freeze\(\[\]\)/)
+  assert.match(live, /const currentStrokes = annotations\[currentAnnotationKey\] \|\| EMPTY_STROKES/)
+  assert.match(live, /const revision = \+\+saveRevisionRef\.current/)
+  assert.match(live, /const statusTimer = window\.setTimeout\(\(\) => \{/)
+  assert.match(live, /saveRevisionRef\.current === revision/)
+  assert.match(live, /\}, 750\)/)
+  assert.match(live, /window\.clearTimeout\(statusTimer\)/)
+  assert.match(live, /if \(!result\.ok\) setMemorySaveState\('error'\)/)
+  assert.doesNotMatch(live, /setMemorySaveState\('saving'\)\s*const timer = window\.setTimeout\(async/)
+})
+
+test('teaching UX uses low-distraction neutral surfaces rather than navy panels', () => {
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(overview, /function TeachingHomeHero/)
+  assert.match(overview, /Pick up where teaching happens/)
+  assert.doesNotMatch(overview, /bg-\[#14254D\]/)
+  assert.match(overview, /<ClassWorkspaceHeader item=\{item\} showActions=\{false\}/)
+  assert.match(header, /showActions = true/)
+  assert.match(live, /border-b border-\[#E4E9F1\] bg-white px-4 text-ink/)
+  assert.match(live, /border-r border-\[#E3E9F3\] bg-\[#F8FAFD\]/)
+})
+
+test('ink keeps fine pointer samples and renders curves instead of magnetic straight segments', () => {
+  const points = [{ x: 100, y: 100 }]
+  const withSamples = ink.appendInkSamples(points, [
+    { x: 105, y: 107 }, { x: 108, y: 116 }, { x: 114, y: 120 },
+    { x: 114, y: 120 }, { x: Infinity, y: 99 },
+  ])
+  assert.equal(withSamples.length, 4)
+  assert.deepEqual(points, [{ x: 100, y: 100 }])
+  assert.equal(ink.inkStrokePath([]), '')
+  assert.match(ink.inkStrokePath([{ x: 0, y: 0 }]), /l 0\.01 0/)
+  assert.equal(ink.inkStrokePath([{ x: 0, y: 0 }, { x: 8, y: 8 }]), 'M 0 0 L 8 8')
+  const curve = ink.inkStrokePath(withSamples)
+  assert.match(curve, /^M 100 100 Q /)
+  assert.match(curve, / Q /)
+  assert.match(curve, / L 114 120$/)
+})
+
+test('live pen previews coalesced pointer movement without updating the full classroom on every event', () => {
+  const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const replay = readFileSync(new URL('../src/components/ClassMemoryCanvas.jsx', import.meta.url), 'utf8')
+  assert.match(teaching, /getCoalescedEvents/)
+  assert.match(teaching, /requestAnimationFrame\(\(\) => \{/)
+  assert.match(teaching, /draftRef\.current/)
+  assert.match(teaching, /onAddStroke\(stroke\)/)
+  assert.match(teaching, /d=\{inkStrokePath\(stroke\.points, stroke\.space\)\}/)
+  assert.match(teaching, /d=\{inkStrokePath\(preview\.points, preview\.space\)\}/)
+  assert.doesNotMatch(teaching, /onUpdateStroke=\{updateStroke\}/)
+  assert.match(replay, /d=\{inkStrokePath\(stroke\.points, stroke\.space\)\}/)
+  assert.doesNotMatch(replay, /<polyline/)
+})
+
+test('Django classroom hydration keeps the teacher chosen whiteboard-only start', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const prepared = Array\.isArray\(location\.state\?\.resources\)/)
+  assert.match(live, /if \(!current\.length\) return prepared \? candidates : hydrated/)
+  assert.match(live, /return candidates\[0\]\?\.id \|\| \(prepared \? current : hydrated\[0\]\?\.id \|\| current\)/)
+})
+
+test('canvas fit-width respects document aspect ratio without touching stored lesson state', () => {
+  const portraitWidth = presentationWorkspace.presentationContentWidth(0.7727, 'pdf')
+  const wideWidth = presentationWorkspace.presentationContentWidth(16 / 9, 'slides')
+  const portrait = presentationWorkspace.fitPresentationViewportToWidth(portraitWidth)
+  const wide = presentationWorkspace.fitPresentationViewportToWidth(wideWidth)
+  assert.ok(portrait.zoom > 2 && portrait.zoom <= 2.5)
+  assert.deepEqual(wide, { zoom: 1, panX: 0, panY: 0 })
+  assert.deepEqual(presentationWorkspace.fitPresentationViewportToWidth('5%'), {
+    zoom: 2.5, panX: 0, panY: 0,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationViewportToWidth('invalid'), {
+    zoom: 1, panX: 0, panY: 0,
+  })
+  assert.deepEqual(presentationWorkspace.normalizePresentationViewport(null), {
+    zoom: 1, panX: 0, panY: 0,
+  })
+  assert.deepEqual(
+    presentationWorkspace.panPresentationViewport(
+      { zoom: 1.6, panX: 10, panY: 20 },
+      80, -40, 800, 400,
+    ),
+    { zoom: 1.6, panX: 110, panY: -80 },
+  )
+  assert.deepEqual(
+    presentationWorkspace.panPresentationViewport(
+      { zoom: 1, panX: 300, panY: -300 },
+      1000, -1000, 800, 400,
+    ),
+    { zoom: 1, panX: 320, panY: -320 },
+  )
+})
+
+test('presentation fits its real teaching area without losing slide or ink aspect ratio', () => {
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 630), {
+    width: 1120, height: 630,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(800, 800), {
+    width: 800, height: 450,
+  })
+  assert.deepEqual(presentationWorkspace.fitPresentationStageBounds(1600, 720), {
+    width: 1280, height: 720,
+  })
+  assert.equal(presentationWorkspace.presentationFitPageWidth(16 / 9, 'slides'), '100.00%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(null, 'slides'), '100.00%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(null, 'pdf'), '43.46%')
+  assert.equal(presentationWorkspace.presentationFitPageWidth(4 / 3, 'image'), '75.00%')
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /new ResizeObserver\(measure\)/)
+  assert.match(surface, /observer\.observe\(parent\)/)
+  assert.match(surface, /const next = \{ width: Math\.floor\(rect\.width\), height: Math\.floor\(rect\.height\) \}/)
+  const frame = presentationWorkspace.presentationWritingFrame(1600, 630)
+  assert.equal(frame.width, 1600)
+  assert.equal(frame.height, 630)
+  assert.equal(frame.slideWidth, 1120)
+  assert.equal(frame.slideHeight, 630)
+  assert.equal(frame.left, 240)
+  assert.equal(frame.top, 0)
+  const rect = { left: 0, top: 0, width: 1600, height: 630 }
+  assert.deepEqual(presentationWorkspace.presentationWritingPoint(240, 315, rect, frame), { x: 0, y: 500 })
+  assert.deepEqual(presentationWorkspace.presentationWritingPoint(800, 315, rect, frame), { x: 500, y: 500 })
+  assert.ok(presentationWorkspace.presentationWritingPoint(100, 315, rect, frame).x < 0)
+  assert.ok(presentationWorkspace.presentationWritingPoint(1500, 315, rect, frame).x > 1000)
+  assert.equal(presentationWorkspace.presentationWritingFrame(1280, 720).viewBox, '0 0 1000 1000')
+  assert.equal(ink.sanitizeInkPoints([{ x: -215, y: 400 }, { x: -150, y: 440 }], 'workspace-v2').length, 2)
+  assert.match(ink.inkStrokePath([{ x: -215, y: 400 }, { x: -150, y: 440 }], 'workspace-v2'), /^M -215 400 L -150 440/)
+  assert.match(surface, /PresentationInkFrameContext\.Provider value=\{writingFrame\}/)
+  assert.match(surface, /data-presentation-slide-frame/)
+  const saved = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(saved, /savedWritingAspect=\{hasWideWriting \? wideWritingAspect : null\}/)
+  assert.match(saved, /viewBox=\{savedInkViewBox\}/)
+  assert.match(live, /space=\{mode === 'resource' \? 'workspace-v2' : null\}/)
+  assert.match(live, /presentationWritingPoint\(clientX, clientY, rect, writingFrame\)/)
+  assert.match(surface, /style=\{\{ width: pageWidth \|\| contentWidth \}\}/)
+  assert.doesNotMatch(surface, /max-w-\[1180px\]/)
+  assert.match(live, /pageWidth=\{presentationFitPageWidth\(aspectRatio, resource\?\.kind\)\}/)
+  assert.match(live, /'h-full min-h-0 items-center'/)
+  assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
+})
+
+test('cancelled presentation drags do not save ghost pan changes', () => {
+  const initial = { zoom: 1.4, panX: 20, panY: -10 }
+  const moved = presentationWorkspace.panPresentationViewport(initial, 80, -30, 800, 400)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, moved), true)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, moved, true), false)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, initial), false)
+  assert.equal(presentationWorkspace.shouldCommitPanViewport(initial, {
+    zoom: 2, panX: initial.panX, panY: initial.panY,
+  }), false)
+})
+
+test('pan drag previews locally and commits only once on pointer release', () => {
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /const \[panPreview, setPanPreview\] = useState\(null\)/)
+  assert.match(surface, /drag\.latest = getDragViewport\(drag, event\)/)
+  assert.match(surface, /requestAnimationFrame\(\(\) =>/)
+  assert.match(surface, /if \(dragRef\.current === drag\) setPanPreview\(drag\.latest\)/)
+  assert.match(surface, /function finishPan\(event, cancelled = false\)/)
+  assert.match(surface, /onViewportChange\?\.\(finalViewport\)/)
+  assert.match(surface, /onPointerCancel=\{\(event\) => finishPan\(event, true\)\}/)
+  assert.match(surface, /onLostPointerCapture=\{\(event\) => finishPan\(event, true\)\}/)
+  assert.match(surface, /const finalViewport = cancelled \? drag\.initial : getDragViewport\(drag, event\)/)
+  assert.match(surface, /shouldCommitPanViewport\(drag\.initial, finalViewport, cancelled\)/)
+  assert.match(surface, /event\.isPrimary === false/)
+  assert.match(surface, /if \(panEnabled \|\| !dragRef\.current\) return/)
+  assert.match(surface, /setPanPreview\(null\)\n  \}, \[panEnabled\]\)/)
+  assert.doesNotMatch(surface, /function pointerMove\(event\) \{[\s\S]*?updateViewport\(\{\s*panX:/)
+})
+
+test('teaching canvas offers fit page and fit width without mixing page dimensions', () => {
+  const surface = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(surface, /Fit page/)
+  assert.match(surface, /Fit width/)
+  assert.match(surface, /fitPresentationViewportToWidth\(contentWidth\)/)
+  assert.match(live, /const documentKey = String\(resource\?\.id \|\| ''\) \+ ':' \+ String\(page \|\| 1\)/)
+  assert.match(live, /documentDimensions\?\.key === documentKey/)
+  assert.match(live, /onDocumentInfo\?\.\(\{ \.\.\.info, documentPage: page \}\)/)
+  assert.match(live, /const \[documentRatios, setDocumentRatios\] = useState\(\{\}\)/)
+  assert.match(live, /current\[key\] === ratio \? current/)
+  assert.match(live, /fitPresentationViewportToWidth\(width\)/)
+  assert.match(live, /onFitWidthView=\{fitPresentationWidthView\}/)
+  assert.match(live, /case 'fit-width': fitPresentationWidthView\(\); break/)
+})
+
+test('single-screen presentation focus hides ordinary classroom chrome but keeps teaching controls', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const \[presentationFocus, setPresentationFocus\] = useState\(false\)/)
+  assert.match(live, /if \(!classroomTeaching\) return/)
+  assert.match(live, /onFocus=\{enterPresentationFocus\}/)
+  assert.match(live, /requestFullscreen\(\)/)
+  assert.match(live, /document\.addEventListener\('fullscreenchange', syncFullscreenExit\)/)
+  assert.match(live, /document\.exitFullscreen\?\.\(\)/)
+  assert.match(live, /event\.key === 'Escape'/)
+  assert.match(live, /presentationFocus && classroomTeaching \? \(/)
+  assert.match(live, /onClick=\{exitPresentationFocus\}/)
+  assert.match(live, /onClick=\{showWhiteboard\}/)
+  assert.match(live, /onClick=\{showShortcutHelp\}/)
+  assert.match(live, /memorySaveState === 'error'/)
+  assert.match(live, /!classroomTeaching \|\| \(materialsOpen && !presentationFocus\)/)
+  assert.match(live, /onAddStroke=\{addStroke\}/)
+  assert.match(live, /onEraseAt=\{eraseAt\}/)
+  assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
+  assert.match(workspace, /focusMode = false/)
+  assert.match(workspace, /const fillTeachingArea = Boolean\(onViewportChange\) && !readerMode && !savedWritingAspect/)
+  assert.match(workspace, /'max-w-none '/)
+  assert.doesNotMatch(workspace, /150dvh/)
+  assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
+  assert.match(live, /focusMode \? 'min-h-\[46px\] flex-wrap px-2 py-1 '/)
+  assert.match(live, /focusMode \? 'flex max-w-full overflow-x-auto'/)
+})
+
+test('focus does not destroy lesson controls, keyboard navigation or Class Memory', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /<PresenterToolbar/)
+  assert.match(live, /const stageAnnotationLayer/)
+  assert.match(live, /appendServerTeachingMoment/)
+  assert.match(live, /endServerTeachingSession/)
+  assert.match(live, /if \(presentationFocus && event\.key === 'Escape' &&/)
+  assert.match(live, /!shortcutsOpen && !endOpen && !resourceModalOpen/)
+  assert.doesNotMatch(live, /onEnd=\{endSession\}[^\n]*presentationFocus/)
+})
+
+test('presentation focus can switch teaching materials and displays durable save state', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /ref=\{focusMaterialSelectRef\}/)
+  assert.match(live, /aria-label="Choose teaching material"/)
+  assert.match(live, /value=\{mode === 'resource' \? activeId : ''\}/)
+  assert.match(live, /onChange=\{\(event\) => selectResource\(event\.target\.value\)\}/)
+  assert.match(live, /resources\.map\(\(resource\) => \(/)
+  assert.match(live, /case 'materials':\s*if \(presentationFocus\) focusMaterialSelectRef\.current\?\.focus\(\)/)
+  assert.match(live, /<TeachingSaveIndicator state=\{memorySaveState\} compact \/>/)
+  const indicator = readFileSync(new URL('../src/components/TeachingSaveIndicator.jsx', import.meta.url), 'utf8')
+  assert.match(indicator, /state === 'saved'/)
+  assert.match(indicator, /state === 'error' \|\| state === 'conflict'/)
+  assert.match(indicator, /role=\{failed \? 'alert' : 'status'\}/)
+  assert.match(live, /aria-label="Exit presentation focus"/)
+  assert.match(live, /!\['INPUT', 'SELECT', 'TEXTAREA'\]\.includes\(event\.target\?\.tagName\)/)
+})
+
+test('revision guard serializes sequential stage saves and advances only on success', async () => {
+  const guard = teachingStageRevision.createTeachingStageRevisionGuard()
+  assert.equal(guard.hydrate({ id: 'lesson-a', revision: 4 }), true)
+  const accepted = []
+  const write = async (id, stage, revision) => {
+    accepted.push({ id, stage, revision })
+    return { ok: true, session: { revision: revision + 1 } }
+  }
+  const one = await guard.save('lesson-a', { page: 1 }, write)
+  const two = await guard.save('lesson-a', { page: 2 }, write)
+  assert.equal(one.ok, true)
+  assert.equal(two.ok, true)
+  assert.deepEqual(accepted.map((item) => item.revision), [4, 5])
+  assert.equal(guard.currentRevision(), 6)
+  assert.equal(guard.isConflicted(), false)
+  const wrongSession = await guard.save('lesson-b', { page: 3 }, write)
+  assert.equal(wrongSession.ok, false)
+  assert.equal(accepted.length, 2)
+})
+
+test('revision guard stops saving after another teacher tab changes the stage', async () => {
+  const guard = teachingStageRevision.createTeachingStageRevisionGuard()
+  guard.hydrate({ id: 'lesson', revision: 3 })
+  const revisions = []
+  const write = async (_id, _stage, revision) => {
+    revisions.push(revision)
+    return { ok: false, conflict: true, error: 'Stale stage revision' }
+  }
+  const conflict = await guard.save('lesson', { page: 8 }, write)
+  assert.equal(conflict.ok, false)
+  assert.equal(conflict.conflict, true)
+  assert.equal(guard.isConflicted(), true)
+  const prevented = await guard.save('lesson', { page: 9 }, write)
+  assert.equal(prevented.ok, false)
+  assert.equal(prevented.conflict, true)
+  assert.deepEqual(revisions, [3])
+  guard.hydrate({ id: 'next-lesson', revision: 0 })
+  assert.equal(guard.isConflicted(), false)
+})
+
+test('in-person classroom uses guarded stage writes and cannot end on revision conflicts', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  assert.match(api, /expected_revision: expectedRevision/)
+  assert.match(api, /payload\?\.code === 'stale_stage_revision'/)
+  assert.match(live, /stageRevisionGuard\.hydrate\(activeSession\.session\)/)
+  assert.match(live, /stageRevisionGuard\.save\(sessionId, stage, patchTeachingStage\)/)
+  assert.match(live, /saveStageWithRevision\(liveSessionId, \{/)
+  assert.match(live, /saveStageWithRevision\(realSessionId, \{/)
+  assert.match(live, /if \(stageRevisionGuard\.isConflicted\(\)\)/)
+  assert.match(live, /Another tab or device updated this lesson/)
+})
+
+test('annotation revision guard uses independent versions for each teaching surface', async () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  assert.equal(guard.hydrate('session-a', [
+    { target_key: 'resource:file-a:1', revision: 3, strokes: [{ id: 'old' }] },
+    { target_key: 'whiteboard:board-a', revision: 6, strokes: [] },
+  ]), true)
+  const accepted = []
+  const persist = async (id, target, revision) => {
+    accepted.push({ id, key: annotationRevision.annotationTargetKey(target), revision })
+    return { ok: true, annotation: { revision: revision + 1 } }
+  }
+  const resource = { kind: 'resource', resourceId: 'file-a', page: 1, strokes: [{ id: 'new' }] }
+  const board = { kind: 'whiteboard', boardId: 'board-a', strokes: [{ id: 'board' }] }
+  assert.equal((await guard.save('session-a', resource, persist)).ok, true)
+  assert.equal((await guard.save('session-a', board, persist)).ok, true)
+  assert.equal((await guard.save('session-a', resource, persist)).ok, true)
+  // The third save contains exactly the same resource strokes; it must
+  // not make a redundant PUT or consume another server revision.
+  assert.deepEqual(accepted.map((item) => item.revision), [3, 6])
+  assert.deepEqual(guard.snapshot(), {
+    'resource:file-a:1': 4,
+    'whiteboard:board-a': 7,
+  })
+  assert.equal((await guard.save('wrong-session', resource, persist)).ok, false)
+  assert.equal(accepted.length, 2)
+})
+
+test('annotation conflicts stop later ink writes rather than overwriting the server', async () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [])
+  let writeCount = 0
+  const persist = async () => {
+    writeCount += 1
+    return { ok: false, conflict: true, error: 'Stale annotation revision' }
+  }
+  const target = { kind: 'whiteboard', boardId: 'whiteboard-x', strokes: [{ id: 'local-ink' }] }
+  assert.equal((await guard.save('lesson', target, persist)).conflict, true)
+  assert.equal(guard.isConflicted(), true)
+  assert.equal((await guard.save('lesson', target, persist)).conflict, true)
+  assert.equal(writeCount, 1)
+})
+
+test('checkpoint recovery refuses an annotation version mismatch before autosave', () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [
+    { target_key: 'whiteboard:board-x', revision: 5, strokes: [{ id: 'server' }] },
+  ])
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'draft' }] },
+    annotationRevisions: { 'whiteboard:board-x': 4 },
+  }), false)
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'draft' }] },
+    annotationRevisions: { 'whiteboard:board-x': 5 },
+  }), true)
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'draft' }] },
+  }), false)
+  assert.equal(guard.canRecover({
+    annotations: { 'whiteboard:board-x': [{ id: 'server' }] },
+  }), true)
+})
+
+test('live teacher sends annotation revisions, blocks conflicting saves and keeps local draft', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  assert.match(api, /expected_revision: expectedRevision/)
+  assert.match(api, /stale_annotation_revision/)
+  assert.match(live, /annotationRevisionGuard\.hydrate\(realSessionId, serverAnnotations\.annotations\)/)
+  assert.match(live, /annotationRevisionGuard\.recoveryPlan\(checkpoint\)/)
+  assert.match(live, /recoveryPlan\.conflictedKeys\.length/)
+  assert.match(live, /annotationRevisionGuard\.save\(sessionId, target, saveServerAnnotations\)/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, target\)/)
+  assert.match(live, /annotationRevisions: annotationRevisionGuard\.snapshot\(\)/)
+  assert.match(live, /annotationRevisionGuard\.isConflicted\(\)/)
+  assert.match(live, /Handwriting changed in another tab or device/)
+})
+
+test('conflict recovery copies preserve separate tabs and filter by teacher/class/session', () => {
+  const common = {
+    classId: 'class-42',
+    sessionId: 'session-42',
+    userId: 'teacher-1',
+    capturedAt: '2026-10-18T13:00:00.000Z',
+  }
+  const original = {
+    ...common,
+    draft: { liveSessionId: 'session-42', annotations: {
+      'whiteboard:board-a': [{ id: 'stroke-from-tab-a' }],
+    }, resources: [], boards: [{ id: 'board-a', name: 'Board A' }] },
+  }
+  const changed = {
+    ...common,
+    capturedAt: '2026-10-18T13:01:00.000Z',
+    draft: { liveSessionId: 'session-42', annotations: {
+      'whiteboard:board-b': [{ id: 'stroke-from-tab-b' }],
+    }, resources: [], boards: [{ id: 'board-b', name: 'Board B' }] },
+  }
+  assert.equal(teachingConflictRecovery.saveTeachingRecoveryCopy(original, { tabId: 'tab-a' }).ok, true)
+  assert.equal(teachingConflictRecovery.saveTeachingRecoveryCopy(changed, { tabId: 'tab-b' }).ok, true)
+  const copies = teachingConflictRecovery.listTeachingRecoveryCopies(common)
+  assert.equal(copies.length, 2)
+  assert.equal(copies[0].draft.annotations['whiteboard:board-b'][0].id, 'stroke-from-tab-b')
+  assert.equal(copies[1].draft.annotations['whiteboard:board-a'][0].id, 'stroke-from-tab-a')
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({ ...common, userId: 'student' }).length, 0)
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({ ...common, classId: 'other' }).length, 0)
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({ ...common, sessionId: 'another-session' }).length, 0)
+})
+
+test('conflict recovery snapshots are lesson-specific and retain ink and revision baselines', () => {
+  assert.equal(teachingConflictRecovery.buildTeachingRecoveryCopy({
+    classId: 'class-1', sessionId: 'session-1', userId: 'teacher',
+    draft: { liveSessionId: 'another-session' },
+  }), null)
+  const copy = teachingConflictRecovery.buildTeachingRecoveryCopy({
+    classId: 'class-1', sessionId: 'session-1', userId: 'teacher',
+    reason: 'annotation-save-conflict', capturedAt: '2026-10-18T13:02:00.000Z',
+    draft: {
+      liveSessionId: 'session-1',
+      annotations: {
+        'resource:abc:2': [{ id: 'first' }, { id: 'second' }],
+        'whiteboard:board-1': [{ id: 'third' }],
+      },
+      annotationRevisions: { 'resource:abc:2': 4 },
+      resources: [{ id: 'abc', name: 'Slides' }],
+      boards: [{ id: 'board-1', name: 'Worked example' }],
+    },
+  })
+  const summary = teachingConflictRecovery.summarizeTeachingRecoveryCopy(copy)
+  assert.equal(copy.draft.annotationRevisions['resource:abc:2'], 4)
+  assert.equal(copy.reason, 'annotation-save-conflict')
+  assert.equal(summary.strokeCount, 3)
+  assert.deepEqual(summary.targets, [
+    { label: 'Slides · page 2', strokes: 2 },
+    { label: 'Worked example', strokes: 1 },
+  ])
+  assert.equal(teachingConflictRecovery.teachingRecoveryFilename(copy),
+    'kakshya-unsaved-teaching-20261018130200.json')
+  assert.equal(teachingConflictRecovery.listTeachingRecoveryCopies({
+    classId: 'class-1', sessionId: 'session-1', userId: 'teacher',
+  }).length, 0)
+})
+
+test('classroom archives conflicted drafts separately instead of replacing shared recovery checkpoints', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const panel = readFileSync(new URL('../src/components/TeachingConflictRecoveryPanel.jsx', import.meta.url), 'utf8')
+  assert.match(live, /preserveLocalConflictCopy\('annotation-save-conflict', sessionId\)/)
+  assert.match(live, /preserveLocalConflictCopy\('stage-save-conflict', sessionId\)/)
+  assert.match(live, /preserveLocalConflictCopy\('checkpoint-revision-conflict', realSessionId, checkpoint\)/)
+  assert.match(live, /saveTeachingRecoveryCopy\(\{[\s\S]*?reason: 'conflict-page-exit'/)
+  assert.match(live, /<TeachingConflictRecoveryPanel/)
+  assert.match(live, /downloadTeachingRecoveryCopy\(copy\)/)
+  assert.match(panel, /Download recovery copy/)
+  assert.match(panel, /This is not the authoritative Class Memory/)
+})
+
+test('a checkpoint with identical strokes is safe even if the acknowledged revision was older', () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [{
+    target_key: 'whiteboard:board-a', revision: 9,
+    strokes: [{ id: 'same-stroke' }],
+  }, {
+    target_key: 'resource:pdf-a:4', revision: 3,
+    strokes: [{ id: 'server-only' }],
+  }])
+  const checkpoint = {
+    annotations: {
+      'whiteboard:board-a': [{ id: 'same-stroke' }],
+      'pdf-a:4': [{ id: 'server-only' }],
+    },
+    annotationRevisions: {
+      'whiteboard:board-a': 8,
+      'resource:pdf-a:4': 2,
+    },
+  }
+  assert.equal(guard.canRecover(checkpoint), true)
+  assert.deepEqual(guard.recoveryPlan(checkpoint), { pendingKeys: [], conflictedKeys: [] })
+})
+
+test('recovery replays only unpublished marks, not Django documents that were already saved', () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  guard.hydrate('lesson', [{
+    target_key: 'resource:pdf-a:1', revision: 2,
+    strokes: [{ id: 'already-in-django' }],
+  }, {
+    target_key: 'whiteboard:board-b', revision: 4,
+    strokes: [{ id: 'newer-from-another-tab' }],
+  }])
+  const plan = guard.recoveryPlan({
+    annotations: {
+      'pdf-a:1': [{ id: 'already-in-django' }],
+      'pdf-a:2': [{ id: 'pending-local-mark' }],
+      'whiteboard:board-b': [{ id: 'old-mark' }],
+    },
+    annotationRevisions: {
+      'resource:pdf-a:1': 1,
+      'resource:pdf-a:2': 0,
+      'whiteboard:board-b': 3,
+    },
+  })
+  assert.deepEqual(plan.pendingKeys, ['pdf-a:2'])
+  assert.deepEqual(plan.conflictedKeys, ['whiteboard:board-b'])
+})
+
+test('recovery failures distinguish a Django connection problem from a checkpoint mismatch', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /setRestoreIssue\('checkpoint-conflict'\)/)
+  assert.match(live, /setRestoreIssue\('server'\)/)
+  assert.match(live, /Django is available, but this browser has older unsaved teaching changes/)
+  assert.match(live, /Open saved Django lesson \(keep recovery copy\)/)
+  assert.match(live, /skipRecoveryCheckpoint\s*\?\s*null/)
+  assert.match(live, /stageRevision: stageRevisionGuard\.currentRevision\(\)/)
+  assert.match(live, /recoveryPlan\.pendingKeys\.map/)
+  assert.match(live, /checkpointAnnotationTargets\(safeCheckpoint\)/)
+  assert.match(live, /preserveLocalConflictCopy\('checkpoint-stage-superseded'/)
+})
+
+test('whiteboard backgrounds expose safe presets with accessible dark surfaces', () => {
+  const expected = ['grid', 'white', 'ruled', 'dots', 'cream', 'dark', 'green']
+  assert.deepEqual(whiteboardBackgrounds.WHITEBOARD_BACKGROUNDS.map((preset) => preset.id), expected)
+  assert.equal(whiteboardBackgrounds.normalizeWhiteboardBackground('arbitrary-css'), 'grid')
+  assert.equal(whiteboardBackgrounds.whiteboardBackgroundStyle('dark').backgroundColor, '#131a2b')
+  assert.equal(whiteboardBackgrounds.whiteboardBackgroundStyle('green').backgroundColor, '#164b3b')
+  assert.equal(whiteboardBackgrounds.whiteboardBackgroundStyle('grid').backgroundSize, '30px 30px')
+  assert.equal(whiteboardBackgrounds.isDarkWhiteboardBackground('dark'), true)
+  assert.equal(whiteboardBackgrounds.isDarkWhiteboardBackground('cream'), false)
+  assert.ok(annotationStyles.PEN_COLORS.some((color) => color.value === '#FFFFFF'))
+})
+
+test('live whiteboard uses a full-stage surface instead of 16:9 or fixed 900px paper', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  // Search by function boundaries instead of literal LF separators: Git on
+  // Windows can check out this JSX file with CRLF line endings.
+  function whiteboardDefinition(source) {
+    const start = source.indexOf('function WhiteboardStage(')
+    const end = source.indexOf('function LinkStage(', start + 1)
+    return start >= 0 && end > start ? source.slice(start, end) : null
+  }
+  const board = whiteboardDefinition(live)
+  assert.ok(board, 'WhiteboardStage definition is present')
+  const windowsBoard = whiteboardDefinition(live.replace(/\r?\n/g, '\r\n'))
+  assert.ok(windowsBoard, 'WhiteboardStage must also be locatable with Windows CRLF line endings')
+  assert.match(windowsBoard, /h-full min-h-0 w-full flex-1 overflow-hidden/)
+  assert.match(board, /h-full min-h-0 w-full flex-1 overflow-hidden/)
+  assert.match(board, /whiteboardBackgroundStyle\(backgroundStyle\)/)
+  assert.doesNotMatch(board, /aspect-\[16\/9\]|max-w-\[900px\]|150dvh/)
+  assert.match(live, /mode === 'whiteboard'\s*\? 'overflow-hidden p-0 '/)
+  assert.match(live, /mode === 'whiteboard'\s*\? 'h-full min-h-0 items-stretch'/)
+  assert.match(live, /mode === 'whiteboard' \? activeBoardId/)
+  assert.match(live, /aria-label="Whiteboard background"/)
+  assert.match(live, /onBoardBackgroundChange=\{changeWhiteboardBackground\}/)
+})
+
+test('whiteboard background is versioned on the API and preserved in server Class Memory', () => {
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const memoryCanvas = readFileSync(new URL('../src/components/ClassMemoryCanvas.jsx', import.meta.url), 'utf8')
+  assert.match(api, /export async function updateServerWhiteboardBackground\(/)
+  assert.match(api, /background_style: backgroundStyle, expected_revision: expectedRevision/)
+  assert.match(api, /backgroundStyle: board\.background_style \|\| 'grid'/)
+  assert.match(api, /backgroundRevision: Number\(board\.background_revision \|\| 0\)/)
+  assert.match(live, /updateServerWhiteboardBackground\(/)
+  assert.match(live, /backgroundRevision: result\.board\.backgroundRevision/)
+  assert.match(memoryCanvas, /whiteboardBackgroundStyle\(board\?\.backgroundStyle \|\| board\?\.background_style\)/)
+})
+
+test('server Class Memory preserves ink from each visit rather than final page state', () => {
+  const raw = {
+    id: 'memory-capture-1',
+    session_id: 'lesson-1',
+    classroom_id: 'class-1',
+    title: 'Teaching fractions',
+    snapshot: {
+      started_at: '2026-10-18T10:00:00Z',
+      ended_at: '2026-10-18T10:25:00Z',
+      teaching_mode: 'classroom',
+      trace: [
+        {
+          id: 'm1', client_key: 'first-board', kind: 'whiteboard',
+          created_at: '2026-10-18T10:02:00Z',
+          strokes_snapshot: [{ id: 'early-example' }],
+          background_style_snapshot: 'white',
+          whiteboard: { id: 'board-a', name: 'Problems' },
+        },
+        {
+          id: 'm2', client_key: 'slide-one', kind: 'resource',
+          created_at: '2026-10-18T10:05:10Z',
+          strokes_snapshot: [],
+          resource: { id: 'resource-a', name: 'Notes', kind: 'pdf', position: 1 },
+        },
+        {
+          id: 'm3', client_key: 'second-board', kind: 'whiteboard',
+          created_at: '2026-10-18T10:17:04Z',
+          strokes_snapshot: [{ id: 'early-example' }, { id: 'later-example' }],
+          background_style_snapshot: 'green',
+          whiteboard: { id: 'board-a', name: 'Problems' },
+        },
+      ],
+      annotations: [
+        { target_key: 'whiteboard:board-a', strokes: [{ id: 'final-page-ink' }] },
+        { target_key: 'resource:resource-a:1', strokes: [{ id: 'late-slide-mark' }] },
+      ],
+      whiteboards: [
+        { id: 'board-a', name: 'Problems', background_style: 'dark' },
+      ],
+    },
+  }
+  const memory = teachingApi.normalizeServerMemory(raw)
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.atSeconds), [120, 310, 1024])
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.captureStatus), ['moment', 'moment', 'moment'])
+  assert.deepEqual(memory.teachingTrace.map((entry) => entry.strokes.map((stroke) => stroke.id)), [
+    ['early-example'], [], ['early-example', 'later-example'],
+  ])
+  assert.deepEqual(memory.teachingTrace.filter((entry) => entry.kind === 'whiteboard')
+    .map((entry) => entry.backgroundStyle), ['white', 'green'])
+  assert.deepEqual(memory.resourceArtifacts[0].strokes, [])
+  assert.equal(memory.whiteboards[0].backgroundStyle, 'dark')
+  assert.equal(memoryPresentation.memoryMomentTimeLabel(memory.teachingTrace[1]), '05:10')
+  assert.equal(memoryPresentation.memoryMomentCaptureLabel(memory.teachingTrace[1]), 'Captured during this visit')
+})
+
+test('old saved lessons display their final ink without falsely claiming exact moment capture', () => {
+  const memory = teachingApi.normalizeServerMemory({
+    id: 'memory-old',
+    snapshot: {
+      started_at: '2026-10-18T10:00:00Z',
+      trace: [{
+        kind: 'whiteboard',
+        whiteboard: { id: 'board-legacy', name: 'Old board' },
+        created_at: null,
+      }],
+      annotations: [
+        { target_key: 'whiteboard:board-legacy', strokes: [{ id: 'final-only' }] },
+      ],
+      whiteboards: [{ id: 'board-legacy', background_style: 'cream' }],
+    },
+  })
+  const entry = memory.teachingTrace[0]
+  assert.equal(entry.atSeconds, null)
+  assert.equal(entry.captureStatus, 'legacy-final')
+  assert.deepEqual(entry.strokes, [{ id: 'final-only' }])
+  assert.equal(entry.backgroundStyle, 'cream')
+  assert.equal(memoryPresentation.memoryMomentTimeLabel(entry), '')
+  assert.match(memoryPresentation.memoryMomentCaptureLabel(entry), /final saved annotations/)
+})
+
+test('teaching moment fidelity is recorded in Django-backed session and Class Memory views', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /strokes: Array\.isArray\(moment\.strokes_snapshot\)/)
+  assert.match(live, /teachingMomentSeconds\(/)
+  assert.match(memory, /memoryMomentTimeLabel\(entry\)/)
+  assert.match(memory, /memoryMomentCaptureLabel\(entry\)/)
+  assert.match(memory, /backgroundStyle: entry\.backgroundStyle \|\| board\?\.backgroundStyle/)
+})
+
+test('navigating away flushes pending annotations before next moment capture', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const previousInkTargetRef = useRef\(null\)/)
+  assert.match(live, /previous\.key !== currentAnnotationKey/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, departingTarget\)/)
+  assert.match(live, /previousInkTargetRef\.current = target/)
+  assert.match(live, /Navigation cancels the ordinary 320ms ink debounce/)
+})
+
+test('cross-class lesson destinations include only other active teacher classes', () => {
+  const payload = [
+    { id: 'source', name: 'Original', membership_role: 'teacher', operational_status: 'active' },
+    { id: 'batch-b', name: 'Second batch', membership_role: 'teacher', operational_status: 'active' },
+    { id: 'batch-c', name: 'Other subject', membership_role: 'teacher', operational_status: 'active' },
+    { id: 'student', name: 'Student class', membership_role: 'student', operational_status: 'active' },
+    { id: 'archived', name: 'Archive', membership_role: 'teacher', operational_status: 'archived' },
+    { id: 'paused', name: 'Paused', membership_role: 'teacher', operational_status: 'suspended' },
+  ]
+  assert.deepEqual(lessonReuseApi.eligibleReuseDestinations(payload, 'source'), [
+    { id: 'batch-b', name: 'Second batch' },
+    { id: 'batch-c', name: 'Other subject' },
+  ])
+  assert.deepEqual(lessonReuseApi.eligibleReuseDestinations({}, 'source'), [])
+})
+
+test('cross-class lesson reuse requires an explicit destination and only transfers material IDs', () => {
+  const api = readFileSync(new URL('../src/lib/lessonReuseApi.js', import.meta.url), 'utf8')
+  const ui = readFileSync(new URL('../src/components/ReuseLessonAcrossClasses.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(api, /reuse-memory\/.*memoryId/)
+  assert.match(api, /shareWithStudents \? 'class-visible' : 'teacher-private'/)
+  assert.match(api, /await hydrateClassResources\(targetClassId\)/)
+  assert.match(api, /resourceIds: payload\.resource_ids/)
+  assert.doesNotMatch(api, /strokes:|whiteboards:|teachingTrace:|annotations:/)
+  assert.match(ui, /Make copied materials visible to students/)
+  assert.match(ui, /checked=\{share\}/)
+  assert.match(ui, /navigate\('\/classes\/'.*targetId.*'\/start'/)
+  assert.match(ui, /state: \{ lessonReuse: result\.lessonReuse \}/)
+  assert.match(memory, /<ReuseLessonAcrossClasses sourceClassId=\{classId\} memoryId=\{memory\.id\}/)
+  assert.match(memory, /memory\.serverBacked \? \(/)
+})
+
+test('acknowledged handwriting does not resend identical document or consume another revision', async () => {
+  const guard = annotationRevision.createAnnotationRevisionGuard()
+  assert.equal(guard.hydrate('lesson', [{
+    target_key: 'resource:deck-a:2', revision: 8, strokes: [{ id: 'saved-stroke' }],
+    }, {
+    target_key: 'whiteboard:board-a', revision: 2, strokes: [],
+  }]), true)
+  let calls = 0
+  const persist = async (_id, _target, revision) => {
+    calls += 1
+    return { ok: true, annotation: { revision: revision + 1 } }
+  }
+  const saved = {
+    kind: 'resource', resourceId: 'deck-a', page: 2,
+    strokes: [{ id: 'saved-stroke' }],
+  }
+  const result = await guard.save('lesson', saved, persist)
+  assert.equal(result.ok, true)
+  assert.equal(result.unchanged, true)
+  assert.equal(calls, 0)
+  assert.equal(guard.snapshot()['resource:deck-a:2'], 8)
+  assert.equal((await guard.save('lesson',
+    { kind: 'whiteboard', boardId: 'board-a', strokes: [] }, persist)).unchanged, true)
+  assert.equal(calls, 0)
+  assert.equal(guard.hasUnsavedAnnotations({
+    'deck-a:2': [{ id: 'saved-stroke' }], 'whiteboard:board-a': [],
+  }), false)
+
+  const changed = await guard.save('lesson',
+    { ...saved, strokes: [{ id: 'new-stroke' }] }, persist)
+  assert.equal(changed.ok, true)
+  assert.equal(changed.unchanged, undefined)
+  assert.equal(calls, 1)
+  assert.equal(guard.snapshot()['resource:deck-a:2'], 9)
+  assert.equal(guard.hasUnsavedAnnotations({ 'deck-a:2': [{ id: 'unsaved' }] }), true)
+  assert.equal(guard.hasUnsavedAnnotations({ 'deck-a:2': [{ id: 'new-stroke' }] }), false)
+})
+
+test('manual in-person save retry is serialized, ordered and recoverable after a network failure', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  const order = []
+  let failInk = true
+  const request = {
+    sessionId: 'lesson-1', queue, moments: [{ clientKey: 'moment-1' }],
+    annotationTargets: [{ kind: 'whiteboard', boardId: 'board-1', strokes: [{ id: 'ink' }] }],
+    stage: { mode: 'whiteboard', board: { id: 'board-1' } },
+    appendMoment: async (_id, moment) => {
+      order.push('moment:' + moment.clientKey)
+      return { ok: true }
+    },
+    saveAnnotation: async () => {
+      order.push('ink')
+      return failInk ? { ok: false, error: 'Network unavailable' } : { ok: true }
+    },
+    saveStage: async () => { order.push('stage'); return { ok: true } },
+    isConflicted: () => false,
+  }
+  const first = await teachingSaveRetry.retryTeachingSaves(request)
+  assert.equal(first.ok, false)
+  assert.equal(first.phase, 'handwriting')
+  assert.equal(first.error, 'Network unavailable')
+  assert.deepEqual(order, ['moment:moment-1', 'ink'])
+  failInk = false
+  const second = await teachingSaveRetry.retryTeachingSaves(request)
+  assert.equal(second.ok, true)
+  assert.deepEqual(order, ['moment:moment-1', 'ink',
+    'moment:moment-1', 'ink', 'stage'])
+})
+
+test('manual retry never writes after a real revision conflict', async () => {
+  const queue = asyncWriteQueue.createAsyncWriteQueue()
+  let calls = 0
+  let conflicted = false
+  const args = {
+    sessionId: 'lesson-a', queue, moments: [{ clientKey: 'm-1' }],
+    annotationTargets: [{ kind: 'whiteboard', boardId: 'board-a', strokes: [{ id: 'ink' }] }],
+    stage: { mode: 'whiteboard' },
+    appendMoment: async () => { calls++; return { ok: true } },
+    saveAnnotation: async () => { calls++; conflicted = true; return { ok: false, conflict: true, error: 'Stale ink' } },
+    saveStage: async () => { calls++; return { ok: true } },
+    isConflicted: () => conflicted,
+  }
+  const result = await teachingSaveRetry.retryTeachingSaves(args)
+  assert.equal(result.ok, false)
+  assert.equal(result.conflict, true)
+  assert.equal(result.error, 'Stale ink')
+  assert.equal(calls, 2)
+  const again = await teachingSaveRetry.retryTeachingSaves(args)
+  assert.equal(again.conflict, true)
+  assert.equal(calls, 2)
+})
+
+test('in-person classroom presents an actionable save retry without hiding existing conflicts', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /async function retryClassroomSaves\(\)/)
+  assert.match(live, /retryTeachingSaves\(\{/)
+  assert.match(live, /onClick=\{retryClassroomSaves\}/)
+  assert.match(live, /!stageConflict && !annotationConflict/)
+  assert.match(live, /Retry saves/)
+  assert.match(live, /retrySavingRef\.current/)
+  assert.match(live, /stageAckRevisionRef\.current === saveRevisionRef\.current/)
+  assert.match(live, /hasUnsavedAnnotations\(latestDraftRef\.current\?\.annotations \|\| \{\}\)/)
+})
+
+
+test('refresh bootstrap loads authenticated class data concurrently and splits heavy routes', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const classesApi = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
+  assert.match(app, /const LiveTeachingPage = lazy\(\(\) => import\('\.\/pages\/LiveTeachingPage'\)\)/)
+  assert.match(app, /const ClassMemoryPage = lazy\(\(\) => import\('\.\/pages\/ClassMemoryPage'\)\)/)
+  assert.match(app, /<Suspense fallback=\{<LoadingWorkspace \/>\}>/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)\.catch\(/)
+  assert.match(app, /response: \{ ok: false, status: 0 \}/)
+  assert.match(app, /void refreshClassroomDirectory\(/)
+  assert.doesNotMatch(app, /hydrateClassrooms\(classesRequest\)/)
+  assert.match(classesApi, /hydrateClassrooms\(prefetchedRequest = null\)/)
+  assert.match(classesApi, /prefetchedRequest \|\| requestKakshya\('\/api\/classes\/', \{ timeoutMs: 15000 \}\)/)
+})
+
+
+test('focused student study navigation preserves pages, whiteboards and visit order', () => {
+  const memory = {
+    teachingTrace: [
+      { id: 'm1', kind: 'resource', resourceId: 'pdf-a', resourceName: 'Handout.pdf', page: 1, atSeconds: 20 },
+      { id: 'm2', kind: 'whiteboard', boardId: 'board-one', boardName: 'Whiteboard 1', atSeconds: 75 },
+      { id: 'm3', kind: 'resource', resourceId: 'slides-b', resourceName: 'Deck.pptx', resourceKind: 'slides', page: 4, atSeconds: 105 },
+      { id: 'm4', kind: 'whiteboard', boardId: 'board-one', boardName: 'Whiteboard 1', atSeconds: 180 },
+      { id: 'hidden', kind: 'screen' },
+    ],
+    resourceArtifacts: [
+      { momentId: 'm1', resourceId: 'pdf-a', page: 1, strokes: [] },
+      { momentId: 'm3', resourceId: 'slides-b', page: 4, strokes: [{ id: 'a' }] },
+    ],
+  }
+  const pages = [{ page: 1, strokes: [] }, { page: 2, strokes: [{ id: 'ink' }] }]
+  const result = studentStudyNavigation.buildClassStudyNavigation(memory, 'pdf-a', pages)
+  assert.deepEqual(result.pages.map((x) => x.key), ['page:1', 'page:2'])
+  assert.equal(result.pages[1].annotated, true)
+  assert.deepEqual(result.boards.map((x) => x.key), ['board:board-one'])
+  assert.deepEqual(result.moments.map((x) => x.key), ['moment:0', 'moment:1', 'moment:2', 'moment:3'])
+  assert.equal(result.moments[1].time, '01:15')
+  assert.equal(result.moments[2].label, 'Slide 4')
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('page:1', result), result.pages)
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('board:board-one', result), result.boards)
+  assert.deepEqual(studentStudyNavigation.studyNavigationSequence('moment:2', result), result.moments)
+  assert.equal(studentStudyNavigation.findStudyMomentArtifact(memory, memory.teachingTrace[2]).momentId, 'm3')
+  assert.equal(studentStudyNavigation.findStudyMomentArtifact(memory, memory.teachingTrace[1]), null)
+})
+
+test('student study workspace puts focused viewer and study navigation in one layout', () => {
+  const page = readFileSync(new URL('../src/pages/StudentResourcePage.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  assert.match(page, /<StudentStudyWorkspace/)
+  assert.match(page, /subscribeToClassMemories/)
+  assert.match(page, /requestedBoard/)
+  assert.match(page, /requestedMoment/)
+  assert.match(workspace, /aria-label="Study navigation"/)
+  assert.match(workspace, /Class flow/)
+  assert.match(workspace, /Chronological class flow/)
+  assert.match(workspace, /isBoard \? NotebookTabs/)
+  assert.match(workspace, /Jump to a teaching moment/)
+  assert.match(workspace, /h-\[100dvh\]/)
+  assert.match(workspace, /overflow-hidden/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
+  assert.match(workspace, /onDocumentPageCount/)
+  assert.match(workspace, /hideSidebar hideTopbar>/)
+  assert.match(workspace, /Hide writing/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused/)
+  assert.match(shell, /!hideSidebar \? <WorkspaceSidebar/)
+})
+
+
+test('class replay opens the real chronological moment and respects page/board deep links', () => {
+  const trace = [
+    { id: 'm1', kind: 'resource', resourceId: 'a', page: 1, atSeconds: 0 },
+    { id: 'm2', kind: 'whiteboard', boardId: 'w1', atSeconds: 20 },
+    { id: 'm3', kind: 'resource', resourceId: 'a', page: 1, atSeconds: 30 },
+    { id: 'm4', kind: 'resource', resourceId: 'b', page: 9, atSeconds: 50 },
+  ]
+  const nav = studentStudyNavigation.buildClassStudyNavigation(
+    { teachingTrace: trace }, 'a', [{ page: 1, strokes: [] }],
+  )
+  const target = studentStudyNavigation.resolveClassReplayTarget
+  assert.equal(target(nav, { resourceId: 'a' }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', page: 1 }), 'moment:2')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 0 }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 3 }), 'moment:3')
+  assert.equal(target(nav, { resourceId: 'a', momentIndex: 44 }), 'moment:0')
+  assert.equal(target(nav, { resourceId: 'a', boardId: 'w1' }), 'moment:1')
+  assert.equal(target({ pages: [{ key: 'page:1' }], moments: [] }, {}), 'page:1')
+})
+
+
+test('PPTX type scales with slide geometry instead of overflowing fixed-pixel boxes', () => {
+  const pptxLayout = readFileSync(new URL('../src/lib/pptxSlideLayout.js', import.meta.url), 'utf8')
+  const docSurface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const canvas = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(pptxLayout, /PPTX_LAYOUT_REFERENCE_WIDTH = 960/)
+  assert.match(pptxLayout, /return .*\+ 'cqw'/)
+  assert.match(docSurface, /containerType: 'inline-size'/)
+  assert.match(docSurface, /fontSize: pptxTextSizeCqw\(element\.fontSize\)/)
+  assert.doesNotMatch(docSurface, /fontSize: Math\.max\(Number\(element\.fontSize/)
+  assert.match(canvas, /contentWidth=\{workspaceContentWidth\}/)
+})
+
+test('student Focus mode gives more space to the lesson with an always-available exit', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /\{!focused \? <header/)
+  assert.match(workspace, /aria-label="Exit focused study view"/)
+  assert.match(workspace, /onClick=\{\(\) => setFocused\(false\)\}/)
+  assert.match(workspace, /ref=\{viewerRef\}/)
+})
+
+
+test('student reader supports page-fit and width-fit without altering ink coordinates', () => {
+  assert.equal(studyViewerSizing.studyFitWidthZoom(1600, 800), 197)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(640, 800), 100)
+  assert.equal(studyViewerSizing.studyFitWidthZoom(3600, 600), 300)
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /aria-label="Fit entire material to viewer"/)
+  assert.match(workspace, /aria-label="Fit material to viewer width"/)
+  assert.match(workspace, /studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
+})
+
+
+test('study reader fits the full slide by default with opt-in Width reading', () => {
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
+  assert.match(workspace, /fitMode === 'width'\s*\? studyFitWidthZoom\(viewerSize\.width, fitWidth\)/)
+  assert.match(workspace, /onClick=\{\(\) => \{ setZoom\(100\); setFitMode\('page'\) \}\}/)
+  assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
+  assert.match(workspace, /Reading options · \{effectiveZoom\}%/)
+  assert.match(workspace, /readingCrop=\{fitMode === 'width'\}/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
+  assert.match(stage, /readerCrop = false/)
+  assert.match(stage, /readerScale = null/)
+  assert.match(stage, /visibleViewport\.zoom \* \(readerScale \|\| \(readerCrop \? 1\.1 : 1\)\)/)
+  assert.match(stage, /\{overlay\}/)
+})
+
+
+test('study canvas crop must not hide teacher ink drawn near any stage boundary', () => {
+  const guard = studyViewerSizing.canCropSavedPresentationInk
+  assert.equal(guard([{ points: [{ x: 500, y: 500 }] }]), true)
+  assert.equal(guard([{ points: [{ x: 10, y: 500 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 990, y: 500 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 500, y: 10 }] }]), false)
+  assert.equal(guard([{ points: [{ x: 500, y: 990 }] }]), false)
+  assert.equal(guard([], 1.1), true)
+})
+
+
+test('Page fit keeps complete teaching stage inside the visible student viewer', () => {
+  const fit = studyViewerSizing.studyFitPageWidth
+  // Wide screen: page stays within the available height, with safe letterbox.
+  assert.equal(Math.round(fit(1300, 500, 16 / 9)), 839)
+  // Tall view: width is the limiting dimension.
+  assert.equal(fit(600, 900, 16 / 9), 572)
+  // A portrait document is fitted by its height, not stretched.
+  assert.equal(Math.round(fit(900, 600, 0.75)), 429)
+  // Tiny views should never force a 260px canvas past available width.
+  assert.equal(fit(200, 120, 16 / 9) <= 172, true)
+  assert.equal(fit(200, 120, 16 / 9) / (16 / 9) <= 92, true)
+
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
+  assert.match(workspace, /const fitAspect = displayedBoard \? 16 \/ 9 : materialBounds\?\.aspectRatio \|\| contentAspect/)
+  assert.match(workspace, /studyFitPageWidth\(/)
+  assert.match(workspace, /aria-pressed=\{fitMode === 'page'\}/)
+  assert.match(workspace, /Show the whole slide, page and saved writing without scrolling/)
+  assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
+})
+
+
+test('student Full Class Memory reuses focused study reader while teacher view keeps reuse tools', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /if \(!teacherView && trace\.length\)/)
+  assert.match(memory, /<StudentClassMemoryView/)
+  assert.match(memory, /<ReuseLessonAcrossClasses/)
+  assert.match(memory, /buildLessonReuseRequest\(memory, classId\)/)
+  assert.match(student, /<StudentStudyWorkspace/)
+  assert.match(student, /fullMemoryMode/)
+  assert.match(student, /backLabel="Class notebook"/)
+  assert.match(student, /buildClassStudyNavigation\(memory, resourceId, memoryPages\)/)
+  assert.match(student, /memory\.resourceArtifacts/)
+  assert.match(student, /'moment:' \+ startingIndex/)
+  assert.match(student, /onNavigate=\{navigate\}/)
+  assert.match(workspace, /!fullMemoryMode && memoryVersions\.length/)
+  assert.match(workspace, /!fullMemoryMode \? \(/)
+  assert.match(workspace, /!fullMemoryMode && navigation\.moments\.length && navigation\.pages\.length/)
+})
+
+test('full lesson class-reader navigation stays in Class Memory and handles board-only sessions', () => {
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  assert.match(student, /firstResource\?\.resourceId \|\| 'class-memory-' \+ memory\.id/)
+  assert.match(student, /view="class"/)
+  assert.match(student, /cleanAllowed=\{false\}/)
+  assert.match(student, /navigation\.moments\.some/)
+  assert.match(student, /setSearchParams\(key\.startsWith\('moment:'\)/)
+  assert.match(student, /\{ replace: true \}/)
+})
+
+
+test('student memory disables competing legacy keyboard/timeline listeners', () => {
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(memory, /!teacherView \|\| viewMode !== 'showcase'/)
+  assert.match(memory, /!teacherView \|\| viewMode !== 'timeline'/)
+})
+
+
+test('Class Memory replays landscape slides with more screen coverage without shifting annotations', () => {
+  const context = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(context, /materialStageBounds\(/)
+  assert.match(context, /readerBounds=\{readerBounds\}/)
+  assert.match(stage, /visibleViewport\.zoom \* \(readerScale \|\| \(readerCrop \? 1\.1 : 1\)\)/)
+  assert.match(stage, /\{overlay\}/)
+  assert.match(reader, /aria-label="Saved full-screen classroom whiteboard"/)
+  assert.match(reader, /<TeachingTraceOverlay strokes=\{displayedBoard\.strokes \|\| \[\]\}/)
+  assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
+  assert.match(reader, /aria-label="Class pace"/)
+})
+
+
+test('student lesson maximizes real slide area instead of showing a giant empty gray reader', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /<nav className="min-h-0 flex-1 space-y-1 overflow-y-auto/)
+  assert.match(reader, /aria-label="Class pace"/)
+  assert.match(reader, /aria-label="Jump to a teaching moment"/)
+  assert.match(reader, /aria-label="Study navigation"/)
+  assert.match(reader, /className="mb-1 grid shrink-0 gap-2/)
+  assert.doesNotMatch(reader, /mb-2 flex shrink-0 items-center gap-3 rounded-\[9px\]/)
+  assert.match(reader, /!focused && view === 'clean' \? <footer/)
+  assert.match(stage, /readerMode = false/)
+  assert.match(stage, /readerMode[\s\S]*?bg-\[#F8FAFC\]/)
+  assert.match(surface, /readerMode=\{reading\}/)
+  assert.match(reader, /reading readingCrop=\{fitMode === 'width'\}/)
+})
+
+
+test('reader removes nested 900px slide and 1120px canvas ceilings without changing the teacher stage', () => {
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(stage, /focusMode \|\| readerMode \? 'max-w-none '/)
+  assert.match(stage, /'max-w-\[1180px\] '/)
+  assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
+  assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
+  assert.match(surface, /const readerBounds = reading \? stableReaderBounds \|\| materialStageBounds\(/)
+  assert.match(surface, /readerMode=\{reading\}/)
+})
+
+
+
+test('student material-aware bounds enlarge slide without cutting off teacher writing', () => {
+  const crop = materialStage.materialStageBounds
+  const slide = crop(16 / 9, 'slides', [])
+  assert.ok(slide.aspectRatio > 1.7 && slide.aspectRatio < 1.85)
+  assert.ok(slide.xMin >= 0 && slide.xMax <= 1000)
+  assert.ok(slide.xMax - slide.xMin < 860)
+  assert.ok(slide.yMax - slide.yMin < 860)
+  // The complete slide grows by ~20% compared with fitting the padded stage.
+  assert.ok((1000 / (slide.xMax - slide.xMin)) > 1.18)
+  const edgeWriting = crop(16 / 9, 'slides', [
+    { points: [{ x: 4, y: 500 }, { x: 980, y: 970 }] },
+  ])
+  assert.equal(edgeWriting.xMin, 0)
+  assert.ok(edgeWriting.xMax >= 980 && edgeWriting.yMax >= 970)
+  // Portrait PDFs keep their original portrait geometry.
+  const portrait = crop(0.75, 'pdf', [])
+  assert.ok(portrait.aspectRatio < 0.9)
+  assert.ok(portrait.xMax - portrait.xMin < slide.xMax - slide.xMin)
+  // Don't gamble with invalid/unknown stroke coordinates.
+  assert.equal(crop(16 / 9, 'slides', [{ points: [] }]).xMin, 0)
+  assert.equal(crop(16 / 9, 'slides', [{ points: [{ x: -10, y: 500 }] }]).xMax, 1000)
+})
+
+test('Class Memory fits actual material bounds and keeps ink and slide in one stage', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /materialBounds\?\.aspectRatio/)
+  assert.match(reader, /lessonMaterialBounds\(selectedVersion\?\.session, activeResourceId, contentAspect, displayKind\)/)
+  assert.doesNotMatch(reader, /<StudyLessonContext/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
+  assert.match(stage, /readerBounds = null/)
+  assert.match(stage, /readerWindow = readerMode && readerBounds/)
+  assert.match(stage, /width: \(100000 \/ cropWidth\) \+ '%'/)
+  assert.match(stage, /height: \(100000 \/ cropHeight\) \+ '%'/)
+  assert.match(stage, /\{overlay\}/)
+  assert.match(reader, /aria-label="Saved full-screen classroom whiteboard"/)
+})
+
+
+// Stability is product behavior: no shifting when repeating a slide or
+// toggling annotations, even if the first visit has fewer strokes.
+test('repeated saved material uses one crop across all teaching moments', () => {
+  const stable = materialStage.lessonMaterialBounds
+  const memory = {
+    resourceArtifacts: [
+      { resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 120, y: 180 }] }] },
+      { resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 915, y: 812 }] }] },
+      { resourceId: 'deck-2', page: 1,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 3, y: 3 }] }] },
+    ],
+    teachingTrace: [
+      { kind: 'resource', resourceId: 'deck-1', page: 2,
+        strokes: [{ space: 'workspace-v1', points: [{ x: 50, y: 500 }] }] },
+      { kind: 'whiteboard', boardId: 'b1', strokes: [{ points: [{ x: 0, y: 0 }] }] },
+    ],
+  }
+  const crop = stable(memory, 'deck-1', 16 / 9, 'slides')
+  assert.ok(crop.xMin <= 50)
+  assert.ok(crop.xMax >= 915)
+  assert.ok(crop.yMax >= 812)
+  assert.ok(crop.xMin > 3) // Do not mix unrelated document ink.
+  assert.deepEqual(crop, stable(memory, 'deck-1', 16 / 9, 'slides'))
+  assert.equal(stable(memory, 'clean', 16 / 9, 'slides'), null)
+  assert.equal(stable(null, 'deck-1', 16 / 9, 'slides'), null)
+  const malformed = { resourceArtifacts: [{
+    resourceId: 'deck-1', strokes: [{ space: 'workspace-v1', points: [{ x: -2, y: 15 }] }],
+  }] }
+  assert.equal(stable(malformed, 'deck-1', 16 / 9, 'slides').xMax, 1000)
+})
+
+test('hiding lesson annotations changes visibility, not presentation size', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact/)
+  assert.match(reader, /stableReaderBounds=\{materialBounds\}/)
+  assert.match(reader, /showWriting=\{showMarks\}/)
+  assert.match(reader, /const \[documentAspects, setDocumentAspects\] = useState\(\{\}\)/)
+  assert.match(surface, /!workspaceStrokes\.length && !\(reading && stableReaderBounds\)/)
+  assert.match(surface, /showWriting && contentStrokes\.length/)
+  assert.match(surface, /showWriting \? <TeachingTraceOverlay strokes=\{workspaceStrokes\}/)
+  assert.match(surface, /readerBounds=\{readerBounds\}/)
+})
+
+
+test('Page view centers content while custom zoom retains natural scrolling', () => {
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /fitMode === 'page' && !fullBoard \? ' flex flex-col justify-center' : ''/)
+  assert.match(reader, /const fullBoard = Boolean\(showingMemory && displayedBoard && fitMode === 'page'\)/)
+})
+
+
+test('teacher writing review skips blank visits and uses saved per-moment ink', () => {
+  const trace = [
+    { id: 'plain', kind: 'resource', resourceId: 'deck', page: 1, strokes: [] },
+    { id: 'marked', kind: 'resource', resourceId: 'deck', page: 2, strokes: [{ id: 'ink' }] },
+    { id: 'board', kind: 'whiteboard', boardId: 'b1', strokes: [{ id: 'stroke' }] },
+    { id: 'blank-visit', kind: 'resource', resourceId: 'deck', page: 2, strokes: [] },
+    { id: 'legacy', kind: 'resource', resourceId: 'old', page: 4 },
+  ]
+  const artifacts = [
+    { momentId: 'marked', resourceId: 'deck', page: 2, strokes: [{ id: 'saved' }] },
+    { resourceId: 'old', page: 4, strokes: [{ id: 'legacy-stroke' }] },
+  ]
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices(trace, artifacts, []), [1, 2, 4])
+  assert.deepEqual(memoryPresentation.memoryWrittenMomentIndices([
+    { kind: 'whiteboard', boardId: 'b1', strokes: [] },
+  ], [], [{ id: 'b1', strokes: [{ id: 'final' }] }]), [])
+  const student = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(student, /function reviewNextWrittenMoment\(\)/)
+  assert.match(student, /navigate\('moment:' \+ nextWritten\)/)
+  assert.match(student, /Next written moment/)
+  assert.match(student, /Review teacher writing/)
+  assert.match(teacher, /teacherView && writtenMomentIndices\.length/)
+  assert.match(teacher, /setActiveMoment\(next \?\? writtenMomentIndices\[0\]\)/)
+})
+
+
+test('study progress stays account-scoped, rejects invalid positions and never stores lesson content', () => {
+  assert.equal(studyProgress.readStudyProgress('class-1', 'student-a'), null)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', 2, 7, 'student-a'), true)
+  assert.deepEqual(
+    { ...studyProgress.readStudyProgress('class-1', 'student-a'), viewedAt: 0 },
+    { sessionId: 'lesson-1', momentIndex: 2, totalMoments: 7, viewedAt: 0 },
+  )
+  assert.equal(studyProgress.readStudyProgress('class-1', 'student-b'), null)
+  assert.equal(studyProgress.readStudyProgress('class-2', 'student-a'), null)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', 7, 7, 'student-a'), false)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', -1, 7, 'student-a'), false)
+  assert.equal(studyProgress.saveStudyProgress('class-1', 'lesson-1', 1, 0, 'student-a'), false)
+  assert.equal(studyProgress.resumeMomentIndex(studyProgress.readStudyProgress('class-1', 'student-a'), 'lesson-1', 7), 2)
+  assert.equal(studyProgress.resumeMomentIndex(studyProgress.readStudyProgress('class-1', 'student-a'), 'other', 7), 0)
+  assert.equal(studyProgress.resumeMomentIndex(studyProgress.readStudyProgress('class-1', 'student-a'), 'lesson-1', 2), 0)
+  assert.equal(
+    studyProgress.resumeMemoryPath('class-1', { id: 'lesson-1', teachingTrace: Array(7).fill({}) },
+      studyProgress.readStudyProgress('class-1', 'student-a')),
+    '/student/classes/class-1/memory/lesson-1?moment=2',
+  )
+  assert.ok(!window.localStorage.getItem('kakshya:student-study-position:v1:student-a:class-1').includes('strokes'))
+})
+
+test('student study experience offers a consistent last-position return path', () => {
+  const view = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const classPage = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(view, /hasValidDeepLink \? Number\(requestedMoment\) : storedIndex/)
+  assert.match(view, /saveStudyProgress\(classId, memory\.id, Number\(studyTarget\.slice\(7\)\), navigation\.moments\.length\)/)
+  assert.match(classPage, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
+  assert.match(notebook, /Continue where you left off/)
+  assert.match(notebook, /resumeMemoryPath\(classId, featuredMemory, savedPosition\)/)
+  assert.match(notebook, /teacherView \? 'Review this lesson'/)
+})
+
+
+test('student and teacher notebook filters only visible lesson history', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)\.toLocaleLowerCase\(\)/)
+  assert.match(notebook, /getReadableMemoryTitle\(memory, classItem\?\.subject\)/)
+  assert.match(notebook, /dateLabel\(memory\.endedAt\)/)
+  assert.match(notebook, /const grouped = visibleMemories\.reduce/)
+  assert.match(notebook, /id="student-lesson-search"/)
+  assert.match(notebook, /placeholder="Search lesson titles or class dates"/)
+  assert.match(notebook, /No lessons found/)
+  assert.match(notebook, /setLessonQuery\(''\)/)
+})
+
+
+test('Class Notebook calendar uses local class dates, leap years and month boundaries', () => {
+  const localLesson = new Date(2026, 9, 22, 23, 55, 0)
+  assert.equal(notebookDates.classMemoryDayKey(localLesson.toISOString()), '2026-10-22')
+  assert.equal(notebookDates.classMemoryDayKey(null), '')
+  assert.equal(notebookDates.classMemoryDayKey('not-a-date'), '')
+  assert.equal(notebookDates.classMemoryMonthKey('2026-10-22'), '2026-10')
+  assert.equal(notebookDates.classMemoryMonthKey('2026-13-01'), '')
+  assert.equal(notebookDates.stepClassMemoryMonth('2026-12', 1), '2027-01')
+  assert.equal(notebookDates.stepClassMemoryMonth('2026-01', -1), '2025-12')
+  assert.equal(notebookDates.stepClassMemoryMonth('invalid', 1), '')
+  assert.ok(notebookDates.classMemoryMonthLabel('2026-10'))
+  const october = notebookDates.classMemoryCalendarDays('2026-10')
+  assert.deepEqual(october.slice(0, 3), [null, null, null])
+  assert.equal(october[3], '2026-10-01')
+  assert.ok(october.includes('2026-10-31'))
+  assert.equal(october.length % 7, 0)
+  const leapFebruary = notebookDates.classMemoryCalendarDays('2028-02')
+  assert.ok(leapFebruary.includes('2028-02-29'))
+  assert.ok(!leapFebruary.includes('2028-02-30'))
+  assert.equal(notebookDates.classMemoryCalendarDays('invalid').length, 0)
+  assert.ok(notebookDates.classMemoryCalendarDayLabel('2026-10-22').length > 0)
+  assert.equal(notebookDates.classMemoryCalendarDayLabel('2026-02-30'), '')
+})
+
+test('student Class Notebook has day-based calendar controls without exposing other classes', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(notebook, /!teacherView && memories\.length/)
+  assert.match(notebook, /memoriesVerified \? getClassMemories\(classId\) : \[\]/)
+  assert.match(notebook, /const dayLessonCounts = new Map\(\)/)
+  assert.match(notebook, /memories\.forEach\(\(memory\) =>/)
+  assert.match(notebook, /classMemoryCalendarDays\(calendarMonth\)/)
+  assert.match(notebook, /dateKey\(memory\.endedAt\) === selectedDay/)
+  assert.match(notebook, /Find class notes by date/)
+  assert.match(notebook, /type="month" value=\{calendarMonth\}/)
+  assert.match(notebook, /aria-label="Previous month"/)
+  assert.match(notebook, /aria-label="Next month"/)
+  assert.match(notebook, /disabled=\{!count\}/)
+  assert.match(notebook, /aria-pressed=\{active\}/)
+  assert.match(notebook, /aria-haspopup="dialog"/)
+  assert.match(notebook, /aria-expanded=\{calendarOpen\}/)
+  assert.match(notebook, /\{calendarOpen \? \(/)
+  assert.match(notebook, /document.addEventListener\('pointerdown', dismissOutside\)/)
+  assert.match(notebook, /document.addEventListener\('keydown', dismissEscape\)/)
+  assert.match(notebook, /setCalendarOpen\(false\)/)
+  assert.match(notebook, /role="region" aria-label="Saved lesson results"/)
+  assert.match(notebook, /Clear date/)
+  assert.match(notebook, /selectedDay && !teacherView/)
+  assert.match(notebook, /searchParams\.get\('day'\)/)
+  assert.match(notebook, /setCalendarDayFilter\(''\)/)
+  assert.match(notebook, /setSearchParams\(\(current\) =>/)
+  assert.match(notebook, /setLessonQuery\(''\)/)
+  assert.match(notebook, /resumeMemoryPath\(classId, memory, savedPosition\)/)
+})
+
+test('student class overview removes unscheduled dead space but preserves real sessions', () => {
+  const has = studentClassOverview.hasUpcomingStudentClass
+  assert.equal(has('No class scheduled'), false)
+  assert.equal(has('No class scheduled at the moment'), false)
+  assert.equal(has(''), false)
+  assert.equal(has('Not scheduled'), false)
+  assert.equal(has('Tomorrow · 09:00'), true)
+  assert.equal(has('Monday at 10:30'), true)
+  assert.equal(studentClassOverview.readableStudentMaterialName('Research_Discussion_Rev3.pptx'),
+    'Research Discussion Rev3.pptx')
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const hasSchedule = !isLive && hasUpcomingStudentClass\(item\.nextLabel\)/)
+  assert.match(page, /\{hasSchedule \? \(/)
+  assert.doesNotMatch(page, /'Next session'/)
+  assert.match(page, /isLive \? \(/)
+  assert.doesNotMatch(page, /if \(!item\) return null/)
+  assert.match(page, /return <StudentClassAccessMessage/)
+})
+
+test('student class overview puts study first, materials immediately below, and no phantom right column', () => {
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /aria-label="Class learning navigation"/)
+  assert.match(page, /to=\{classPath \+ '\/notebook'\}/)
+  assert.match(page, /to=\{classPath \+ '\/resources'\}/)
+  assert.match(page, /aria-labelledby="continue-lesson-title"/)
+  assert.match(page, /getReadableMemoryTitle\(featuredMemory, item\.subject\)/)
+  assert.match(page, /resumeMemoryPath\(item\.id, featuredMemory, savedPosition\)/)
+  assert.match(page, /aria-labelledby="class-materials-title"/)
+  assert.match(page, /announcement \? 'xl:grid-cols/)
+  assert.match(page, /getStudentVisibleResources\(item\.id\)/)
+  assert.match(page, /readableStudentMaterialName\(resource\.name\)/)
+  assert.match(page, /min-h-\[54px\]/)
+  assert.match(page, /className="mt-3 break-words/)
+})
+
+
+test('public landing restores the established animated pre-October-19 homepage', () => {
+  const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/styles/PublicLandingPage.css', import.meta.url), 'utf8')
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+
+  assert.match(page, /function LandingHeader\(/)
+  assert.match(page, /function HeroOrbit\(/)
+  assert.match(page, /<HeroOrbit side="left"/)
+  assert.match(page, /<HeroOrbit side="right"/)
+  assert.match(page, /A calmer way to teach\./)
+  assert.match(page, /Teach · Connect · Continue/)
+  assert.match(page, /getAuthSession\(\)/)
+  assert.match(page, /canCreateClass\(/)
+  assert.match(page, /getLearningClassIds\(/)
+  assert.match(page, /to=\{teacherHref\}/)
+  assert.match(page, /to=\{studentHref\}/)
+  assert.match(page, /aria-expanded=\{menuOpen\}/)
+  assert.match(page, /href="#how-it-works"/)
+  assert.match(page, /href="#teachers"/)
+  assert.match(page, /href="#students"/)
+  assert.match(page, /prefers-reduced-motion: reduce/)
+  assert.match(css, /\.landing-v6-hero/)
+  assert.match(css, /@media \(max-width:/)
+  assert.match(css, /prefers-reduced-motion: reduce/)
+  assert.doesNotMatch(page, /landing-v7|demoSlides/)
+  assert.match(html, /Kakshya — one classroom workspace for learning/)
+  assert.match(html, /<title>Kakshya<\/title>/)
+})
+
+test('slow Django class hydration does not hide the authenticated app or existing classes', async () => {
+  auth.acceptServerIdentity({
+    id: 'teacher-startup', name: 'Teacher', teaching_enabled: true,
+    email: 'teacher@example.com',
+  })
+  classroomsApi.normalizeServerClass({ id: 'abc', name: 'Sample' })
+  const initialPayload = [{
+    id: 'class-a', name: 'Chemistry', membership_role: 'teacher',
+    is_creator: true, student_count: 2,
+  }, {
+    id: 'class-b', name: 'Physics', membership_role: 'student',
+    is_creator: false,
+  }]
+  await classroomsApi.hydrateClassrooms(Promise.resolve({
+    response: { ok: true, status: 200 }, payload: initialPayload,
+  }))
+  assert.equal(memberships.getTeachingClassIds('teacher-startup').length, 1)
+  assert.equal(memberships.getLearningClassIds('teacher-startup').length, 1)
+
+  classroomStartup.resetClassroomLoadState()
+  let resolveRequest
+  const delayedResponse = new Promise((resolve) => { resolveRequest = resolve })
+  const refresh = classroomStartup.refreshClassroomDirectory(delayedResponse)
+  assert.equal(classroomStartup.getClassroomLoadState().status, 'loading')
+  assert.equal(memberships.getLearningClassIds('teacher-startup').length, 1)
+  assert.equal(memberships.getTeachingClassIds('teacher-startup').length, 1)
+  resolveRequest({
+    response: { ok: true, status: 200 },
+    payload: [...initialPayload, {
+      id: 'class-c', name: 'Mathematics', membership_role: 'student', student_count: 0,
+    }],
+  })
+  const result = await refresh
+  assert.equal(result.ok, true)
+  assert.equal(classroomStartup.getClassroomLoadState().status, 'ready')
+  assert.equal(memberships.getLearningClassIds('teacher-startup').length, 2)
+  assert.equal(memberships.getTeachingClassIds('teacher-startup').length, 1)
+})
+
+test('a failed or timed-out class refresh preserves the last confirmed membership cache', async () => {
+  auth.acceptServerIdentity({ id: 'student-slow', name: 'Student', teaching_enabled: false })
+  const payload = [{ id: 'class-1', name: 'English', membership_role: 'student' }]
+  await classroomsApi.hydrateClassrooms(Promise.resolve({
+    response: { ok: true, status: 200 }, payload,
+  }))
+  const failure = await classroomStartup.refreshClassroomDirectory(Promise.reject(
+    new Error('backend temporarily unreachable'),
+  ))
+  assert.equal(failure.ok, false)
+  assert.equal(classroomStartup.getClassroomLoadState().status, 'error')
+  assert.deepEqual(memberships.getLearningClassIds('student-slow'), ['class-1'])
+  assert.equal(classroomsApi.normalizeServerClass(payload[0]).title, 'English')
+
+  const serverFailure = await classroomsApi.hydrateClassrooms(Promise.resolve({
+    response: { ok: false, status: 503 },
+    payload: { detail: 'Database is restarting.' },
+  }))
+  assert.equal(serverFailure.ok, false)
+  assert.deepEqual(memberships.getLearningClassIds('student-slow'), ['class-1'])
+})
+
+test('startup routes never await the slow class list before showing verified dashboard', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const home = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
+  const classes = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  const studentClasses = readFileSync(new URL('../src/pages/StudentClassesPage.jsx', import.meta.url), 'utf8')
+  const authApi = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  assert.match(app, /void refreshClassroomDirectory\(/)
+  assert.doesNotMatch(app, /result\.authenticated \? hydrateClassrooms\(/)
+  assert.match(app, /setAuthReady\(true\)/)
+  assert.match(app, /useState\(\(\) => !getAuthSession\(\)\)/)
+  assert.match(app, /setAuthReady\(!cachedIdentity\)/)
+  assert.match(app, /if \(cachedIdentity\) setAuthUnavailable\(true\)/)
+  assert.match(app, /<Route path="\/" element={<PublicLandingPage \/>} \/>/)
+  assert.match(app, /could not verify your session/)
+  assert.match(app, /import PublicLandingPage from '\.\/pages\/PublicLandingPage'/)
+  assert.match(authApi, /timeoutMs: 5000/)
+  assert.match(home, /useClassroomDirectory\(\)/)
+  assert.match(classes, /directory\.revision/)
+  assert.match(studentClasses, /<ClassroomLoadNotice directory=\{directory\}/)
+})
+
+test('real classroom announcement UI waits for Django confirmation', () => {
+  const teacher = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classAnnouncementsApi.js', import.meta.url), 'utf8')
+  assert.match(teacher, /postClassAnnouncement\(item.id, text\)/)
+  assert.match(teacher, /if \(result\?\.ok\)/)
+  assert.match(teacher, /setAnnouncement\(result.announcement\)/)
+  assert.match(student, /fetchLatestClassAnnouncement\(classId\)/)
+  assert.match(student, /serverAnnouncement\?\.classId === item\.id/)
+  assert.match(student, /window\.setInterval\(refreshAnnouncement, 30000\)/)
+  assert.match(student, /announcement\.author, announcement\.posted/)
+  assert.match(api, /classId: item\.class_id/)
+  assert.match(teacher, /announcementLoading/)
+  assert.match(api, /method: 'POST', csrf: true/)
+  assert.match(api, /timeoutMs: 12000/)
+})
+
+test('Django accounts never receive fabricated notification seed activity', async () => {
+  const notifications = await import('../src/lib/localNotifications.js')
+  auth.acceptServerIdentity({
+    id: 'account116', name: 'Teacher', email: 'account116@example.com',
+    teaching_enabled: true,
+  })
+  assert.deepEqual(notifications.getNotifications('account'), [])
+  assert.equal(notifications.getUnreadNotificationCount('account'), 0)
+  assert.equal(notifications.getNotificationLoadState().status, 'loading')
+  assert.equal(typeof notifications.hydrateAccountNotifications, 'function')
+  assert.equal(typeof notifications.getNotificationLoadState, 'function')
+})
+
+test('real notifications page and bell use server-confirmed account events and read state', () => {
+  const api = readFileSync(new URL('../src/lib/localNotifications.js', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/NotificationsPage.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const backend = readFileSync(new URL('../backend/classrooms/notification_api.py', import.meta.url), 'utf8')
+  assert.match(api, /requestKakshya\('\/api\/notifications\/'/)
+  assert.match(api, /method: 'PATCH', csrf: true, body: \{ ids \}/)
+  assert.match(api, /session\?\.authSource === 'django'/)
+  assert.match(page, /Retry notifications/)
+  assert.match(page, /Classroom updates are unavailable/)
+  assert.match(page, /setActionError\(result\.error \|\| 'Could not mark the notification as read\.'\)/)
+  assert.match(page, /return\s*\}\s*\}\s*navigate\(item\.target\)/)
+  assert.match(page, /await markAllNotificationsRead/)
+  assert.match(shell, /hydrateAccountNotifications\(\)/)
+  assert.match(backend, /ClassNotificationRead\.objects\.get_or_create/)
+  assert.match(backend, /ClassMembership\.objects\.filter/)
+  assert.match(backend, /ClassAnnouncement\.objects\.filter/)
+})
+
+test('students load fresh Django materials instead of trusting stale browser-only data', () => {
+  const overview = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const allMaterials = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const perClass = readFileSync(new URL('../src/pages/StudentClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/data/studentExperience.js', import.meta.url), 'utf8')
+  for (const page of [overview, allMaterials, perClass]) {
+    assert.match(page, /hydrateClassResources\(/)
+    assert.match(page, /subscribeToClassResourceChanges\(/)
+    assert.match(page, /visibilitychange/)
+    assert.match(page, /45000/)
+  }
+  assert.match(allMaterials, /\[classes, revision, materialStatus\.verifiedClassIds\]/)
+  assert.match(allMaterials, /verifiedClassIds: serverIds\.filter/)
+  assert.match(allMaterials, /loading: false,\s*error:/)
+  assert.match(overview, /resourceState\.error/)
+  assert.match(source, /resource\.visibility === 'class-visible'/)
+  assert.match(source, /getStudentVisibleResources\(classItem\.id\)\.find/)
+})
+test('Django profile UI requires server save and authenticates email changes', () => {
+  const settingsPage = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  const localAuth = readFileSync(new URL('../src/lib/localAuth.js', import.meta.url), 'utf8')
+  assert.match(settingsPage, /await updateKakshyaProfile\(/)
+  assert.match(settingsPage, /currentPassword/)
+  assert.match(settingsPage, /aria-invalid=\{errorField === 'email'\}/)
+  assert.match(settingsPage, /aria-invalid=\{errorField === 'current_password'\}/)
+  assert.match(settingsPage, /emailChanged/)
+  assert.match(settingsPage, /if \(!result.ok\)/)
+  assert.match(api, /method: 'PATCH', csrf: true/)
+  assert.match(api, /return \{ ok: true, session: acceptServerIdentity\(payload\) \}/)
+  assert.match(localAuth, /phone: String\(user.phone \|\| ''\)/)
+})
+
+test('teacher class guard never renders a different demo class for an unknown ID', async () => {
+  const workspace = await import('../src/lib/classWorkspace.js')
+  const { teacherClassAccessState } = await import('../src/lib/teacherClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/lib/classWorkspace.js', import.meta.url), 'utf8')
+
+  assert.equal(workspace.resolveClassWorkspace('unknown-teacher-class-117'), null)
+  assert.doesNotMatch(source, /if \(!summary\) return withSessionMemory\(classOverviewData\['dbms-tuition'\]\)/)
+  assert.match(app, /teacherClassAccessState\(/)
+  assert.match(app, /useClassroomDirectory\(/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/'/)
+  assert.match(app, /Retry class access/)
+  assert.match(app, /Back to classes/)
+  assert.match(app, /if \(status !== 'ready'\)/)
+
+  const django = { isDjango: true, sessionUserId: 'teacher117', directoryUserId: 'teacher117' }
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'loading' }), 'loading')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'error', classFound: true, canManage: true }), 'unavailable')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'missing' }), 'missing')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, probeStatus: 'denied' }), 'denied')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'archived' }), 'archived')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canManage: true, operationalStatus: 'paused' }), 'paused')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canManage: true, operationalStatus: 'active' }), 'ready')
+  assert.equal(teacherClassAccessState({ ...django, directoryStatus: 'ready', directoryUserId: 'other-user', classFound: true, canManage: true }), 'loading')
+  assert.equal(teacherClassAccessState({ classFound: false }), 'missing')
+  assert.equal(teacherClassAccessState({ classFound: true, canManage: false }), 'denied')
+})
+
+test('student class deep links show real loading, denied and missing states instead of blank pages', async () => {
+  const { studentClassAccessState } = await import('../src/lib/studentClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const message = readFileSync(new URL('../src/components/StudentClassAccessMessage.jsx', import.meta.url), 'utf8')
+
+  assert.match(app, /studentClassAccessState\(/)
+  assert.match(app, /useClassroomDirectory\(/)
+  assert.match(app, /requestKakshya\('\/api\/classes\/'/)
+  assert.match(app, /if \(status !== 'ready'\)/)
+  assert.match(app, /setProbe\(\{ key: '', status: 'idle' \}\)/)
+  assert.match(page, /if \(!item\) \{/)
+  assert.doesNotMatch(page, /if \(!item\) return null/)
+  assert.match(page, /StudentClassAccessMessage/)
+  assert.match(message, /Back to your classes/)
+  assert.match(message, /Retry class access/)
+  const sharedPanel = readFileSync(new URL('../src/components/RouteStatusPanel.jsx', import.meta.url), 'utf8')
+  assert.match(message, /<RouteStatusPanel/)
+  assert.match(sharedPanel, /aria-busy=\{loading\}/)
+
+  const django = { isDjango: true, sessionUserId: 'student118', directoryUserId: 'student118' }
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'idle', classFound: true, canLearn: true }), 'loading')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'loading', classFound: true, canLearn: true }), 'loading')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'error', classFound: true, canLearn: true }), 'unavailable')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canLearn: true, operationalStatus: 'active' }), 'ready')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'missing' }), 'missing')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, probeStatus: 'denied' }), 'denied')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, probeStatus: 'archived' }), 'archived')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: true, canLearn: true, operationalStatus: 'paused' }), 'paused')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', classFound: false, canLearn: true, probeStatus: 'unavailable' }), 'unavailable')
+  assert.equal(studentClassAccessState({ ...django, directoryStatus: 'ready', directoryUserId: 'other-student', classFound: true, canLearn: true }), 'loading')
+  assert.equal(studentClassAccessState({ classFound: false }), 'missing')
+  assert.equal(studentClassAccessState({ classFound: true, canLearn: false }), 'denied')
+})
+
+// Retired local-only assignments must not appear in active search or navigation.
+// Keep old bookmarked URLs safe and honest, without reviving submission screens.
+test('retired assignment routes show a truthful landing state with working alternatives', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const search = readFileSync(new URL('../src/components/GlobalSearchDialog.jsx', import.meta.url), 'utf8')
+  const workspaceShell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const retired = readFileSync(new URL('../src/pages/RetiredAssignmentsPage.jsx', import.meta.url), 'utf8')
+  const language = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
+
+  assert.match(app, /path="\/classes\/:classId\/assignments"[\s\S]*?<RetiredAssignmentsPage audience="teacher"/)
+  assert.match(app, /path="\/student\/assignments"[\s\S]*?<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/assignments\/:assignmentId"[\s\S]*?<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/downloads"[\s\S]*?<Navigate to="\/materials"/)
+  assert.doesNotMatch(app, /<ClassAssignmentsPage|<StudentAssignmentsPage|<StudentAssignmentSubmissionPage/)
+
+  assert.doesNotMatch(search, /getAssignments|assignmentItems|\/student\/assignments|\/assignments['"]/)
+  assert.match(search, /getStudentVisibleResources\(classItem\.id\)/)
+  assert.match(search, /Search classes and materials/)
+  assert.doesNotMatch(search, /Search classes, resources and tasks|Try a class name, resource title or assignment/)
+
+  assert.doesNotMatch(workspaceShell, /label: WORKSPACE_TERMS\.tasks/)
+  assert.match(workspaceShell, /label: WORKSPACE_TERMS\.sharedMaterials.*to: '\/materials'/)
+  assert.match(language, /'nav\.materials': 'Materials'/)
+  assert.match(language, /'nav\.materials': 'सामग्री'/)
+
+  assert.match(retired, /Assignments are not available here/)
+  assert.match(retired, /No work can be submitted from this page/)
+  assert.match(retired, /classHref/)
+  assert.match(retired, /to="\/materials"/)
+  assert.match(retired, /to="\/app"/)
+  assert.match(retired, /focus-ring/)
+});
+
+test('class membership batch keeps join statuses, roster actions and mixed-role class lists truthful', () => {
+  const join = readFileSync(new URL('../src/pages/JoinClassPage.jsx', import.meta.url), 'utf8')
+  const roster = readFileSync(new URL('../src/pages/ClassStudentsPage.jsx', import.meta.url), 'utf8')
+  const classes = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
+  const membership = readFileSync(new URL('../src/lib/localMemberships.js', import.meta.url), 'utf8')
+  assert.match(api, /fetchMyClassJoinStatus/)
+  assert.match(api, /join-requests\/mine\//)
+  assert.match(api, /retry_declined: retryDeclined/)
+  assert.match(join, /fetchMyClassJoinStatus\(classItem\.id\)/)
+  assert.match(join, /document\.hidden/)
+  assert.match(join, /visibilitychange/)
+  assert.match(join, /requestState === 'declined'/)
+  assert.match(join, /Request again/)
+  assert.match(join, /status === 'approved'/)
+  assert.match(join, /hydrateClassrooms\(\)/)
+  assert.match(roster, /busyRequestId/)
+  assert.match(roster, /disabled=\{Boolean\(busyRequestId\)\}/)
+  assert.match(roster, /window\.confirm\(/)
+  assert.match(roster, /Retry roster/)
+  assert.match(roster, /active learners/)
+  assert.match(membership, /status: item\.status \|\| 'active'/)
+  assert.match(classes, /Filter classes by role/)
+  assert.match(classes, /Paused by administrator/)
+  assert.match(classes, /retryClassroomDirectory\(\)/)
+  assert.match(classes, /Last confirmed list/)
+})
+
+test('paused membership blocks re-request and shows a non-actionable pause state', () => {
+  const page = readFileSync(new URL('../src/pages/JoinClassPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../backend/classrooms/views.py', import.meta.url), 'utf8')
+  assert.match(page, /Class membership paused/)
+  assert.match(page, /setRequestState\('paused'\)/)
+  assert.match(page, /const declined = requestState === 'declined'/)
+  assert.match(page, /\{declined \? \(/)
+  assert.match(api, /existing_membership\.status == ClassMembership\.Status\.PAUSED/)
+  assert.match(api, /"request_status": "paused"/)
+})
+
+test('teacher prep batch prioritizes an authorized teaching action over learner shortcuts', async () => {
+  const { chooseFocus } = await import('../src/lib/teacherHomePriority.js')
+  const inactive = { id: 'archived', archived: true, operationalStatus: 'archived', state: 'live' }
+  const paused = { id: 'paused', operationalStatus: 'suspended', state: 'live' }
+  const teaching = { id: 'teacher-a', operationalStatus: 'active', serverBacked: true, state: 'noSchedule' }
+  const learning = { id: 'learner-b', state: 'live' }
+  assert.equal(chooseFocus([], []), null)
+  assert.equal(chooseFocus([teaching], [])?.item.id, teaching.id)
+  assert.equal(chooseFocus([teaching], [learning])?.mode, 'teaching')
+  assert.equal(chooseFocus([paused, inactive, teaching], [learning])?.item.id, teaching.id)
+  assert.equal(chooseFocus([paused, inactive], [learning])?.mode, 'learning')
+  assert.equal(chooseFocus([paused, inactive], [])?.item, undefined)
+  assert.equal(chooseFocus([{ id: 'scheduled', state: 'upcoming' }, teaching], [])?.item.id, teaching.id)
+  const source = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
+  assert.match(source, /chooseFocus\(teaching, learning\)/)
+  assert.match(source, /hydrateClassMemories\(focusedClassId\)/)
+  assert.match(source, /getLatestClassMemory\(focusedClassId\)/)
+  assert.match(source, /Prepare to teach/)
+  assert.match(source, /Review: \{getReadableMemoryTitle/)
+  assert.match(source, /Could not verify your classes/)
+  assert.doesNotMatch(source, /\{learning\.length \? <MaterialsPanel/)
+})
+
+test('teacher class creation and overview respect server statuses and do not mistake failures for emptiness', () => {
+  const create = readFileSync(new URL('../src/pages/CreateClassPage.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const workspace = readFileSync(new URL('../src/lib/classWorkspace.js', import.meta.url), 'utf8')
+  assert.match(create, /if \(creatingRef\.current \|\| busy\) return/)
+  assert.match(create, /creatingRef\.current = true/)
+  assert.match(create, /creatingRef\.current = false/)
+  assert.match(create, /disabled=\{busy \|\| !name\.trim\(\) \|\| schedulePartial\}/)
+  assert.match(create, /aria-invalid=\{invalid\}/)
+  assert.match(create, /schedule-validation/)
+  assert.match(create, /role=\{schedulePartial \? 'alert'/)
+  assert.match(create, /navigate\('\/classes\/' \+ result\.classItem\.id, \{ replace: true \}\)/)
+  assert.match(overview, /Teaching unavailable · \{item\.operationalStatus\}/)
+  assert.match(overview, /Could not verify the latest saved lesson/)
+  assert.match(overview, /hydrateClassResources\(item\.id\)/)
+  assert.match(overview, /Retry resources/)
+  assert.match(overview, /resourceLoading/)
+  assert.match(overview, /!resourceLoading && !resourceError/)
+  assert.match(header, /Teaching paused/)
+  assert.match(header, /showActions && \(!item\.operationalStatus \|\| item\.operationalStatus === 'active'\)/)
+  assert.match(workspace, /operationalStatus: summary\.operationalStatus \|\| 'active'/)
+  assert.match(workspace, /summary\.serverBacked \? \[\] : libraryData\.resources/)
+})
+
+test('teacher material attachment validates upload metadata and explains all three permissions', async () => {
+  const { validateLibraryUpload } = await import('../src/lib/resourceFileValidation.js')
+  const { resourceVisibilityOptions, visibilityHint, canStudentBrowseResource } = await import('../src/lib/resourceVisibility.js')
+  assert.equal(validateLibraryUpload(null), 'Choose a file to upload.')
+  assert.match(validateLibraryUpload({ name: 'slides.ppt', size: 1000 }), /Unsupported file/)
+  assert.match(validateLibraryUpload({ name: 'notes.pdf', size: 0 }), /empty/)
+  assert.match(validateLibraryUpload({ name: 'Lesson.pdf', size: 100 }, ['lesson.PDF']), /already exists/)
+  assert.equal(validateLibraryUpload({ name: 'notes.pdf', size: 100 }), '')
+  assert.equal(validateLibraryUpload({ name: 'slides.pptx', size: 100 }), '')
+  assert.equal(resourceVisibilityOptions.length, 3)
+  assert.match(visibilityHint('present-only'), /Not in student materials/)
+  assert.match(visibilityHint('class-visible'), /Enrolled students/)
+  assert.match(visibilityHint('teacher-private'), /Students cannot/)
+  assert.equal(canStudentBrowseResource({ visibility: 'teacher-private' }), false)
+  assert.equal(canStudentBrowseResource({ visibility: 'present-only' }), false)
+  assert.equal(canStudentBrowseResource({ visibility: 'class-visible' }), true)
+})
+
+test('class and Library sharing uses real Django confirmation and never claims an unauthorized upload worked', () => {
+  const composer = readFileSync(new URL('../src/components/ClassMaterialComposer.jsx', import.meta.url), 'utf8')
+  const resourcePage = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classResourcesApi.js', import.meta.url), 'utf8')
+  for (const action of ['fetchLibraryAssets', 'uploadLibraryAsset', 'createClassResource']) {
+    assert.match(composer, new RegExp(action + '\\('))
+  }
+  assert.match(composer, /onAdded\(created\.resource\)/)
+  assert.match(composer, /classItem\.operationalStatus !== 'active'/)
+  assert.match(composer, /resourceVisibilityOptions/)
+  assert.match(composer, /aria-labelledby="attach-class-material-title"/)
+  assert.match(resourcePage, /ClassMaterialComposer/)
+  assert.match(resourcePage, /updateServerResourceVisibility\(item\.id, resource\.id, visibility\)/)
+  assert.match(resourcePage, /deleteServerResource\(item\.id, resource\.id\)/)
+  assert.match(resourcePage, /window\.confirm\(/)
+  assert.match(resourcePage, /resourceLoading \|\| resourceError \|\| verifiedClassId !== classId/)
+  assert.match(resourcePage, /Retry resources/)
+  assert.match(library, /validateLibraryUpload\(file, knownNames\)/)
+  assert.match(library, /selected\.entries\(\)/)
+  assert.match(library, /uploadProgress/)
+  assert.match(library, /multiple/)
+  assert.match(library, /visibilityHint\(visibility\)/)
+  assert.match(library, /onShare\(selectedClass, visibility\)/)
+  assert.match(library, /item\.classIds\.map\(String\)\.includes\(String\(classItem\.id\)\)/)
+  assert.match(library, /window\.confirm\(/)
+  assert.match(library, /event\.key === 'Escape'/)
+  assert.match(library, /controls\[controls\.length - 1\]\.focus\(\)/)
+  assert.match(library, /linkButtonRef\.current\?\.focus\(\)/)
+  assert.match(library, /valid https:\/\//)
+  assert.doesNotMatch(library, /accept="\.pdf,\.ppt,\.pptx/)
+  assert.match(api, /forbidden: response\.status === 403/)
+})
+
+test('student materials must verify Django permissions, honor revocation and explain offline/stale files', () => {
+  const page = readFileSync(new URL('../src/pages/StudentClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/data/studentExperience.js', import.meta.url), 'utf8')
+  assert.match(page, /const verifiedResources = verified \? resources : \[\]/)
+  assert.match(page, /setVerifiedClassId\(result\.ok \? classId : ''\)/)
+  assert.match(page, /setAccessRevoked\(Boolean\(result\.forbidden \|\| result\.missing\)\)/)
+  assert.match(page, /Retry shared materials/)
+  assert.match(page, /Checking your current access to class materials/)
+  assert.match(page, /Offline ready · last downloaded/)
+  assert.match(page, /cached copy may be stale/)
+  assert.match(page, /View in Kakshya · not downloadable/)
+  assert.match(source, /resource\.visibility === 'class-visible'/)
+})
+
+test('cached Django student resource reader rechecks permission before opening a file', () => {
+  const src = readFileSync(new URL('../src/pages/StudentResourcePage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /verifyCleanFile = serverResourceId && !memoryResource/)
+  assert.match(src, /fetchServerResource\(resourceId\)/)
+  assert.match(src, /verified: Boolean\(result\.ok\)/)
+  assert.match(src, /forbidden: Boolean\(result\.forbidden\)/)
+  assert.match(src, /Resource access denied/)
+  assert.match(src, /Retry verifying resource/)
+  assert.match(src, /!resourceLookup\.verified/)
+  // A saved Class Memory moment can still be read as a snapshot; it must not
+  // turn into permission to fetch the current clean file.
+  assert.match(src, /cleanResource \|\| memoryResource/)
+})
+
+test('preflight blocks unverified materials, suspended classes and duplicate server starts', () => {
+  const p = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(p, /setVerifiedClassId\(result\.ok \? classId : ''\)/)
+  assert.match(p, /resourcesVerified=\{resourcesVerified\}/)
+  assert.match(p, /blockedClass=\{blockedClass\}/)
+  assert.match(p, /if \(startLock\.current \|\| phase !== 'preflight'\) return/)
+  assert.match(p, /startLock\.current = true/)
+  assert.match(p, /startLock\.current = false/)
+  assert.match(p, /Retry class materials/)
+  assert.match(p, /Manage materials/)
+  assert.match(p, /No materials selected — start directly on a whiteboard/)
+  assert.match(p, /const teachingMode = 'classroom'/)
+  assert.match(p, /if \(reuseSelection && started\.resumed\)/)
+})
+
+test('live teaching end dialog and saving indicator do not modify ink persistence', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  const dialog = readFileSync(new URL('../src/components/EndTeachingSessionDialog.jsx', import.meta.url), 'utf8')
+  const indicator = readFileSync(new URL('../src/components/TeachingSaveIndicator.jsx', import.meta.url), 'utf8')
+  assert.match(live, /<EndTeachingSessionDialog/)
+  assert.match(live, /saving=\{endSaving\}/)
+  assert.match(live, /<TeachingSaveIndicator state=\{memorySaveState\} \/>/)
+  assert.match(live, /<TeachingSaveIndicator state=\{memorySaveState\} compact \/>/)
+  assert.match(dialog, /role="dialog" aria-modal="true"/)
+  assert.match(dialog, /aria-busy=\{saving\}/)
+  assert.match(dialog, /onKeyDown=\{\(event\) => \{/)
+  assert.match(dialog, /event\.key === 'Escape' && !saving/)
+  assert.match(dialog, /cancelRef\.current\?\.focus\(\)/)
+  assert.match(dialog, /aria-describedby="end-class-description"/)
+  assert.match(dialog, /Save, end & review/)
+  assert.match(dialog, /If any save fails, teaching remains open/)
+  assert.match(indicator, /Save issue — changes may not be committed/)
+  assert.match(live, /await liveWriteQueue\.drain\(\)/)
+  assert.match(live, /stageRevisionGuard\.isConflicted\(\)/)
+  assert.match(live, /annotationRevisionGuard\.isConflicted\(\)/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, target\)/)
+  assert.match(live, /endServerTeachingSession\(liveSessionId, \{/)
+  assert.match(live, /Retry saves/)
+})
+
+test('summary only celebrates a verified Django Class Memory and supports retry', () => {
+  const p = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
+  assert.match(p, /hydrateClassMemories\(classId\)/)
+  assert.match(p, /result\.memories\.find\(\(memory\) => memory\.id === routeMemory\.id\)/)
+  assert.match(p, /verifiedServer/)
+  assert.match(p, /saved = Boolean\(source\?\.memoryVersion/)
+  assert.match(p, /Retry checking the save/)
+  assert.match(p, /Lesson ID: \{source\.id\}/)
+  assert.match(p, /Review Class Memory/)
+  assert.match(p, /Go to class/)
+  assert.match(p, /This local demonstration is not a server-confirmed lesson/)
+})
+
+test('past lessons, chronology and cross-class reuse offer truthful review actions', () => {
+  const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  const memory = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const reuse = readFileSync(new URL('../src/components/ReuseLessonAcrossClasses.jsx', import.meta.url), 'utf8')
+  const reuseApi = readFileSync(new URL('../src/lib/lessonReuseApi.js', import.meta.url), 'utf8')
+  assert.match(notebook, /const normalizedQuery = lessonQuery\.trim\(\)/)
+  assert.match(notebook, /Review lesson/)
+  assert.match(notebook, /No replayable moments · lesson record still available/)
+  assert.match(memory, /Teaching moments in chronological order/)
+  assert.match(memory, /aria-label=\{'Moment ' \+ \(index \+ 1\)/)
+  assert.match(memory, /Review teacher writing/)
+  assert.match(reuse, /This copies material references only/)
+  assert.match(reuse, /New material references: \{share/)
+  assert.match(reuse, /submitLock\.current = true/)
+  assert.match(reuse, /Already-attached files retain their existing visibility/)
+  assert.match(reuseApi, /copied: true/)
+  assert.match(reuseApi, /repeating may create duplicates/)
+})
+
+test('workspace next-action card keeps class details readable beside long lesson review titles', () => {
+  const source = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
+  // Old md:grid-cols-[minmax(0,1fr)_auto] let the long Review link consume
+  // the entire card, crushing "OOP" into "O…" despite plenty of screen width.
+  assert.doesNotMatch(source, /md:grid-cols-\[minmax\(0,1fr\)_auto\]/)
+  assert.match(source, /grid min-w-0 gap-4 p-4/)
+  assert.match(source, /<h2 className="min-w-0 break-words text-\[19px\]/)
+  assert.match(source, /flex-1/)
+  assert.match(source, /border-t border-line pt-3/)
+  assert.match(source, /sm:max-w-\[28rem\]/)
+  assert.match(source, /<span className="min-w-0 truncate">Review:/)
+  assert.match(source, /to=\{primaryHref\}/)
+  assert.match(source, /\/memory\/' \+ latestMemory\.id/)
+})
+
+test('student class status does not present cached timetable or paused access as verified live', async () => {
+  const { studentClassStatus } = await import('../src/lib/studentClassStatus.js')
+  assert.equal(studentClassStatus({ operationalStatus: 'suspended', serverBacked: true }).label, 'Paused')
+  assert.equal(studentClassStatus({ operationalStatus: 'archived', serverBacked: true }).label, 'Archived')
+  assert.match(studentClassStatus({ serverBacked: true }, 'loading').label, /verifying/)
+  assert.match(studentClassStatus({ serverBacked: true, state: 'live' }, 'ready').label, /check for live class/)
+  assert.equal(studentClassStatus({ serverBacked: false, state: 'live' }).label, 'Live now')
+  assert.equal(studentClassStatus({ serverBacked: false, state: 'recent' }).label, 'Recent')
+})
+
+test('student joined class list distinguishes membership, materials permission and Django outages', () => {
+  const page = readFileSync(new URL('../src/pages/StudentClassesPage.jsx', import.meta.url), 'utf8')
+  const data = readFileSync(new URL('../src/data/studentExperience.js', import.meta.url), 'utf8')
+  assert.match(page, /getTeachingClassIds\(session\?\.userId\)/)
+  assert.match(page, /View teaching classes/)
+  assert.match(page, /const verified = !isDjango \|\| directory\.status === 'ready'/)
+  assert.match(page, /previously loaded classes/i)
+  assert.match(page, /getStudentVisibleResources\(item\.id\)/)
+  assert.match(page, /resources === null \? 'Check shared materials'/)
+  assert.match(page, /Retry class list/)
+  assert.match(page, /Pending join requests stay on the invitation page/)
+  assert.match(data, /operationalStatus: summary\.operationalStatus \|\| 'active'/)
+  assert.doesNotMatch(page, /item\.resources \|\| \[\]\)\.filter/)
+})
+
+test('student class overview verifies its latest lesson and material list before offering cached links', () => {
+  const page = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const memoriesVerified = !item\.serverBacked/)
+  assert.match(page, /memoryState\.verified/)
+  assert.match(page, /getClassMemories\(item\.id\) : \[\]/)
+  assert.match(page, /Retry lessons/)
+  assert.match(page, /saved on this device/)
+  assert.match(page, /const resourcesVerified = !item\.serverBacked/)
+  assert.match(page, /resourcesVerified \? getStudentVisibleResources\(item\.id\) : \[\]/)
+  assert.match(page, /liveStatus\.classId === item\.id && liveStatus\.verified/)
+  assert.match(page, /document\.addEventListener\('visibilitychange', refreshMemories\)/)
+  assert.match(page, /fetchLatestClassAnnouncement\(classId\)/)
+  assert.match(page, /StudentClassAccessMessage/)
+})
+
+test('in-person Follow Class rechecks server permission and never requires camera or microphone setup', () => {
+  const page = readFileSync(new URL('../src/pages/StudentLiveJoinPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  assert.match(page, /hydrateActiveLiveRoom\(classId\)/)
+  assert.match(page, /if \(result\.forbidden\)/)
+  assert.match(page, /result\.ok && result\.session\?\.id/)
+  assert.match(page, /phase: result\.ok \|\| result\.notFound \? 'ended'/)
+  assert.match(page, /document\.hidden \|\| checking/)
+  assert.match(page, /const timer = window\.setInterval\(refreshLive, 12000\)/)
+  assert.match(page, /function followClass\(/)
+  assert.match(page, /if \(!confirmedLive \|\| joiningRef\.current/)
+  assert.match(page, /state: \{/)
+  assert.match(page, /microphone: false, camera: false/)
+  assert.match(page, /Retry checking session/)
+  assert.match(page, /Teaching session finished/)
+  assert.match(page, /if \(!item\) \{/)
+  assert.doesNotMatch(page, /getUserMedia|DeviceToggle|liveDefaults|setMicrophone|setCamera/)
+  assert.match(api, /forbidden: response\.status === 401 \|\| response\.status === 403/)
+})
+
+test('student live stage only claims Following after current Django confirmation', () => {
+  const page = readFileSync(new URL('../src/pages/StudentLiveStagePage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /setServerStatus\(\{ classId, phase: 'checking'/)
+  assert.match(page, /result\.forbidden/)
+  assert.match(page, /result\.session\?\.id/)
+  assert.match(page, /phase: 'unavailable'/)
+  assert.match(page, /const sessionVerified = !item\?\.serverBacked/)
+  assert.match(page, /serverStatus\.sessionId === liveSessionId/)
+  assert.match(page, /item\.serverBacked && !sessionVerified/)
+  assert.match(page, /Retry live connection/)
+  assert.match(page, /document\.hidden \|\| checking/)
+  assert.match(page, /window\.setInterval\(checkTeacherStage, 5000\)/)
+  assert.match(page, /if \(!classId \|\| !session\?\.userId \|\| classroom\) return undefined/)
+  assert.match(page, /aspect-\[16\/9\] w-full min-w-0 max-w-\[900px\]/)
+  assert.match(page, /min-h-\[220px\]/)
+  assert.doesNotMatch(page, /window\.setInterval\(\(\) => hydrateActiveLiveRoom\(classId\), 1000\)/)
+})
+
+test('student reader shows next/previous and whole-page fit while keeping advanced controls optional', () => {
+  const study = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  assert.match(study, /aria-label="Lesson page and moment controls"/)
+  assert.match(study, /aria-label="Previous page or lesson moment"/)
+  assert.match(study, /aria-label="Next page or lesson moment"/)
+  assert.match(study, /Reading options · \{effectiveZoom\}%/)
+  assert.match(study, /<details className="group min-w-0">/)
+  assert.match(study, /role="group" aria-label="Fit, zoom and saved handwriting options"/)
+  assert.match(study, /Fit entire material to viewer/)
+  assert.match(study, /setFitMode\('page'\)/)
+  assert.match(study, /setFitMode\('width'\)/)
+  assert.match(study, /aria-pressed=\{showMarks\}/)
+  assert.match(study, /fitMode === 'page'/)
+  assert.match(study, /onClick=\{onDownload\}/)
+  assert.match(study, /whiteboardBackgroundStyle\(displayedBoard\.backgroundStyle\)/)
+})
+
+test('student saved Class Memory never renders unverified cached Django snapshots', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const memoryKey = classId \+ ':' \+ sessionId/)
+  assert.match(page, /item\.id === sessionId && item\.classId === classId/)
+  assert.match(page, /detail\.memory\?\.id === sessionId/)
+  assert.match(page, /detail\.memory\?\.classId === classId/)
+  assert.match(page, /setVerifiedMemoryKey\(verified \? memoryKey : ''\)/)
+  assert.match(page, /classItem\?\.serverBacked && verifiedMemoryKey !== memoryKey/)
+  assert.match(page, /This saved lesson is not accessible from your account/)
+  assert.match(page, /<StudentClassMemoryView/)
+  assert.match(student, /readStudyProgress\(classId\)/)
+  assert.match(student, /saveStudyProgress\(classId, memory\.id/)
+  assert.match(student, /cleanAllowed=\{false\}/)
+  assert.match(student, /downloadable=\{false\}/)
+})
+
+test('student notebook requires verified class history and keeps blank lesson records without pretending they replay', () => {
+  const src = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /setVerifiedClassId\(result\.ok \? classId : ''\)/)
+  assert.match(src, /verifiedClassId === classId && !loading && !loadError/)
+  assert.match(src, /memoriesVerified \? getClassMemories\(classId\) : \[\]/)
+  assert.match(src, /const memories = allMemories/)
+  assert.match(src, /const playableMemories = memories\.filter/)
+  assert.match(src, /const latest = !teacherView \? playableMemories\[0\]/)
+  assert.match(src, /resumeMomentIndex\(savedPosition, featuredMemory\.id/)
+  assert.match(src, /saved on this device/)
+  assert.match(src, /They remain in the chronology/)
+  assert.match(src, /No replayable moments · lesson record still available/)
+  assert.match(src, /role="alert"/)
+  assert.match(src, /Retry/)
+})
+
+test('aggregated student materials link to the exact origin class and hide failed membership fetches', () => {
+  const src = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const data = readFileSync(new URL('../src/data/studentExperience.js', import.meta.url), 'utf8')
+  assert.match(src, /directory\.status === 'ready' && directory\.userId === session\?\.userId/)
+  assert.match(src, /verifiedClassIds: serverIds\.filter/)
+  assert.match(src, /classItem\.serverBacked && !materialStatus\.verifiedClassIds\.includes\(classItem\.id\)/)
+  assert.match(src, /Unconfirmed links are hidden/)
+  assert.match(src, /const materialHref = '\/student\/resources\/' \+ encodeURIComponent\(resource\.id\)/)
+  assert.match(src, /encodeURIComponent\(resource\.classId\)/)
+  assert.match(src, /From \{resource\.classTitle\}/)
+  assert.match(src, /verifyOfflineResource\(resource\)/)
+  assert.match(src, /Saved file missing/)
+  assert.match(src, /Online only/)
+  assert.match(src, /role="alert"/)
+  assert.match(data, /getStudentResource\(resourceId, preferredClassId = ''\)/)
+  assert.match(data, /String\(classItem\.id\) !== String\(preferredClassId\)/)
+})
+
+test('offline download labels depend on proven cached bytes rather than local metadata', async () => {
+  const src = readFileSync(new URL('../src/lib/localDownloads.js', import.meta.url), 'utf8')
+  const cache = readFileSync(new URL('../src/lib/offlineResourceCache.js', import.meta.url), 'utf8')
+  const reader = readFileSync(new URL('../src/pages/StudentResourcePage.jsx', import.meta.url), 'utf8')
+  const study = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const classFiles = readFileSync(new URL('../src/pages/StudentClassResourcesPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /STORAGE_KEY \+ ':' \+ encodeURIComponent/)
+  assert.match(src, /const verifiedCacheUrls = new Set\(\)/)
+  assert.match(src, /hasCachedResourceFile\(record\.cachedUrl\)/)
+  assert.match(src, /state: 'checking'/)
+  assert.match(src, /state: 'unavailable'/)
+  assert.match(src, /readCachedResourceFile\(status\.download\.cachedUrl\)/)
+  assert.match(src, /URL\.createObjectURL\(blob\)/)
+  assert.doesNotMatch(src, /const seedDownloads =/)
+  assert.match(cache, /content-type/)
+  assert.match(cache, /bytes\.size === 0/)
+  assert.match(cache, /export async function readCachedResourceFile/)
+  assert.match(reader, /verifyOfflineResource\(resource\)/)
+  assert.match(reader, /openVerifiedOfflineFile\(resource\)/)
+  assert.match(reader, /URL\.revokeObjectURL\(blobUrl\)/)
+  assert.match(reader, /setOfflineRevision\(\(count\) => count \+ 1\)/)
+  assert.match(reader, /getStudentResource\(resourceId, requestedClassId\)/)
+  assert.match(study, /Open saved copy/)
+  assert.match(study, /The in-app preview may need a connection/)
+  assert.match(classFiles, /verifyOfflineResource\(resource\)/)
+  assert.match(classFiles, /Saved file missing/)
+  const { getDownloadState } = await import('../src/lib/localDownloads.js')
+  assert.equal(getDownloadState({ id: 'not-saved-anywhere', access: 'downloadable' }).state, 'not-downloaded')
+})
+
+test('workspace vocabulary and contextual nav remain consistent for teaching and learning', async () => {
+  const { WORKSPACE_TERMS } = await import('../src/lib/workspaceVocabulary.js')
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const header = readFileSync(new URL('../src/components/ClassWorkspaceHeader.jsx', import.meta.url), 'utf8')
+  const docs = readFileSync(new URL('../docs/ui-vocabulary-and-recovery.md', import.meta.url), 'utf8')
+  assert.equal(WORKSPACE_TERMS.sharedMaterials, 'Shared Materials')
+  assert.equal(WORKSPACE_TERMS.myLibrary, 'My Library')
+  assert.equal(WORKSPACE_TERMS.classMemory, 'Class Memory')
+  assert.equal(WORKSPACE_TERMS.followClass, 'Follow Class')
+  assert.match(shell, /label: WORKSPACE_TERMS.sharedMaterials/)
+  assert.match(shell, /label: WORKSPACE_TERMS.myLibrary/)
+  assert.match(shell, /location\.pathname\.startsWith\('\/student\/classes'\)/)
+  assert.match(header, /aria-label="Class breadcrumb"/)
+  assert.match(header, /aria-current="page"/)
+  assert.match(header, /Class code copied/)
+  assert.match(header, /Class code unavailable/)
+  assert.match(header, /role="alert"/)
+  assert.match(docs, /Class notebook/)
+})
+
+test('shared route panel differentiates loading, failed access, empty and retry states', () => {
+  const panel = readFileSync(new URL('../src/components/RouteStatusPanel.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/components/StudentClassAccessMessage.jsx', import.meta.url), 'utf8')
+  const directory = readFileSync(new URL('../src/components/ClassroomLoadNotice.jsx', import.meta.url), 'utf8')
+  assert.match(panel, /'filtered-empty'/)
+  assert.match(panel, /offline:/)
+  assert.match(panel, /forbidden:/)
+  assert.match(panel, /unavailable:/)
+  assert.match(panel, /aria-busy=\{loading\}/)
+  assert.match(panel, /role=\{nonError \? 'status' : 'alert'\}/)
+  assert.match(panel, /!\['empty', 'filtered-empty', 'archived'\]\.includes\(state\)/)
+  assert.match(teacher, /<RouteStatusPanel/)
+  assert.match(student, /<RouteStatusPanel/)
+  assert.match(teacher, /retryLabel="Retry class access"/)
+  assert.match(student, /backLabel="Back to your classes"/)
+  assert.match(directory, /Previously loaded classes remain available/)
+})
+
+test('mobile navigation is a trapped and accessible dialog with focus restored on close', () => {
+  const shell = readFileSync(new URL('../src/components/WorkspaceShell.jsx', import.meta.url), 'utf8')
+  const endDialog = readFileSync(new URL('../src/components/EndTeachingSessionDialog.jsx', import.meta.url), 'utf8')
+  assert.match(shell, /aria-modal="true" aria-label="Navigation menu"/)
+  assert.match(shell, /ref=\{drawerRef\}/)
+  assert.match(shell, /aria-controls="workspace-mobile-navigation"/)
+  assert.match(shell, /event\.key === 'Escape'/)
+  assert.match(shell, /event\.key !== 'Tab'/)
+  assert.match(shell, /event\.shiftKey/)
+  assert.match(shell, /document\.activeElement === first/)
+  assert.match(shell, /document\.activeElement === last/)
+  assert.match(shell, /closeButtonRef\.current\?\.focus\(\)/)
+  assert.match(shell, /previous\?\.isConnected/)
+  assert.match(shell, /mobileMenuButtonRef\.current\?\.focus\(\)/)
+  assert.match(shell, /document\.body\.style\.overflow = 'hidden'/)
+  assert.match(shell, /location\.pathname/)
+  assert.match(shell, /accountButtonRef\.current\?\.focus\(\)/)
+  assert.match(shell, /aria-controls="workspace-account-menu"/)
+  assert.match(endDialog, /event\.key === 'Escape' && !saving/)
+  assert.match(endDialog, /cancelRef\.current\?\.focus\(\)/)
+})
+
+test('teaching access never offers cached Django approval when status check failed', () => {
+  const page = readFileSync(new URL('../src/pages/TeachingAccessPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const verified = !isDjango \|\|/)
+  assert.match(page, /check\.userId === userId && check\.status === 'ready'/)
+  assert.match(page, /const teachingEnabled = verified && hasTeachingAccess\(userId\)/)
+  assert.match(page, /const creationAvailable = teachingEnabled && canCreateClass\(userId\)/)
+  assert.match(page, /const liveAvailable = teachingEnabled && canStartTeachingSession\(userId\)/)
+  assert.match(page, /Checking server permissions/)
+  assert.match(page, /Previously cached teaching access does not authorize/)
+  assert.match(page, /Retry eligibility check/)
+  assert.match(page, /document\.hidden \|\| refreshing/)
+  const api = readFileSync(new URL('../src/lib/teachingAccessApi.js', import.meta.url), 'utf8')
+  assert.match(api, /getAuthSession\(\)\?\.userId !== requestedBy/)
+  assert.match(api, /Your account changed during the eligibility check/)
+  assert.match(api, /Your account changed while sending the request/)
+  assert.match(page, /window\.setInterval\(refresh, 30000\)/)
+  assert.match(page, /<ApprovedState creationAvailable=\{creationAvailable\}/)
+  assert.match(page, /Teaching is paused/)
+  assert.match(page, /Your account stays in learning mode until/)
+  assert.match(page, /if \(submitting\) return/)
+})
+
+test('coalesced classroom requests only share in-flight same-account same-class reads', async () => {
+  const { coalesceClassroomRead } = await import('../src/lib/classroomRequestCoalescer.js')
+  const { resetClassroomTimings, getClassroomTimingSummary, recordClassroomTiming } =
+    await import('../src/lib/classroomPerformance.js')
+  resetClassroomTimings()
+  let resolveFirst
+  let count = 0
+  const pending = () => {
+    count++
+    return new Promise((resolve) => { resolveFirst = resolve })
+  }
+  const first = coalesceClassroomRead('active-session-request', 'same-class', pending)
+  const second = coalesceClassroomRead('active-session-request', 'same-class', pending)
+  assert.equal(first, second, 'same pending request should be shared')
+  await Promise.resolve()
+  assert.equal(count, 1)
+  const independent = coalesceClassroomRead('active-session-request', 'different-class', async () => ({ ok: true }))
+  assert.notEqual(independent, first)
+  resolveFirst({ ok: true, session: { id: 's-1' } })
+  assert.deepEqual(await first, await second)
+  await independent
+  const third = await coalesceClassroomRead('active-session-request', 'same-class', async () => {
+    count++
+    return { ok: false, forbidden: true }
+  })
+  assert.equal(count, 2)
+  assert.equal(third.forbidden, true)
+  assert.equal(recordClassroomTiming('student-stage-ready', 325, true)?.durationMs, 325)
+  assert.equal(recordClassroomTiming('invalid-user-id-or-class', 325), null)
+  const stats = getClassroomTimingSummary()
+  const active = stats.find((item) => item.label === 'active-session-request')
+  assert.equal(active.count, 3)
+  assert.equal(active.failures, 1)
+  assert.ok(stats.find((item) => item.label === 'student-stage-ready').p50Ms === 325)
+  resetClassroomTimings()
+})
+
+test('classroom poll intervals pause hidden tabs and stop duplicate class and stage requests', () => {
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  const files = readFileSync(new URL('../src/lib/classResourcesApi.js', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const stage = readFileSync(new URL('../src/pages/StudentLiveStagePage.jsx', import.meta.url), 'utf8')
+  const guide = readFileSync(new URL('../docs/classroom-reliability-qa.md', import.meta.url), 'utf8')
+  assert.match(api, /coalesceClassroomRead\('active-session-request', classId/)
+  assert.match(api, /coalesceClassroomRead\('class-memories-request', classId/)
+  assert.match(files, /coalesceClassroomRead\('class-materials-request', classId/)
+  assert.match(student, /if \(document\.hidden \|\| checking\) return/)
+  assert.match(student, /window\.setInterval\(refreshAnnouncement, 30000\)/)
+  assert.match(student, /window\.setInterval\(refreshResources, 45000\)/)
+  assert.match(student, /recordClassroomTiming\('student-class-ready'/)
+  assert.match(stage, /window\.setInterval\(checkTeacherStage, 5000\)/)
+  assert.match(stage, /recordClassroomTiming\('student-stage-ready'/)
+  assert.match(stage, /window\.requestAnimationFrame/)
+  assert.match(stage, /if \(document\.hidden \|\| !sessionVerified/)
+  assert.match(stage, /document\.addEventListener\('visibilitychange', publishPresence\)/)
+  assert.match(guide, /p50\/p95/)
+  assert.match(guide, /PR #67/)
+})
+
+test('not-found links recover by active role without assuming class membership', async () => {
+  const { describeMissingRoute } = await import('../src/lib/missingRouteRecovery.js')
+  assert.equal(describeMissingRoute('/student/classes/missing/unknown', true).backTo, '/student/classes')
+  assert.equal(describeMissingRoute('/classes/missing/start/unknown', true).backTo, '/classes?view=teaching')
+  assert.equal(describeMissingRoute('/bad-link', true).backTo, '/classes')
+  assert.equal(describeMissingRoute('/student/classes/missing', false).backTo, '/auth/login')
+  const page = readFileSync(new URL('../src/pages/NotFoundPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /role="alert"/)
+  const helper = readFileSync(new URL('../src/lib/missingRouteRecovery.js', import.meta.url), 'utf8')
+  assert.match(helper, /A missing page does not grant class access/)
+  assert.match(page, /pathname=\{location\.pathname\}/)
+})
+
+test('settings disclose device-local preferences and locale rather than claiming synchronization', () => {
+  const page = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /Preferences save in this browser for this account/)
+  assert.match(page, /not synced to another device/)
+  assert.match(page, /Language preferences saved in this browser/)
+  assert.match(page, /Class codes and verification codes remain in Latin characters/)
+})
+
+test('support distinguishes failed history retrieval from an empty account and permits retry', () => {
+  const page = readFileSync(new URL('../src/pages/SupportPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /const \[historyError, setHistoryError\]/)
+  assert.match(page, /const \[historyVerified, setHistoryVerified\]/)
+  assert.match(page, /setHistoryError\(err\.message/)
+  assert.match(page, /role="alert" className="p-5 text-center"/)
+  assert.match(page, /Retry support history/)
+  assert.match(page, /Previously loaded cases are hidden/)
+  assert.match(page, /role="status" className="rounded-\[9px\] bg-success-soft/)
+  assert.match(page, /if \(submitting\) return/)
+})
+
+test('route performance marks do not encode student or class identifiers', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const support = readFileSync(new URL('../src/pages/SupportPage.jsx', import.meta.url), 'utf8')
+  assert.match(app, /performance\.mark\('kakshya:route-open'\)/)
+  assert.doesNotMatch(app, /performance\.mark\('kakshya:route:' \+ pathname\)/)
+  assert.doesNotMatch(support, /acknowledged within 1 business day/)
+})
+
+test('auth form validation handles invalid names, emails and passwords before hitting Django', async () => {
+  const { validateEmail, validateLogin, validateRegistration, validatePasswordPair } =
+    await import('../src/lib/authFormValidation.js')
+  assert.equal(validateEmail('   '), 'Enter your email address.')
+  assert.equal(validateEmail('not-an-email'), 'Enter a valid email address.')
+  assert.equal(validateEmail(' valid@example.com '), '')
+  assert.equal(validateLogin({ identifier: '', password: 'password123' }), 'Enter your email or username.')
+  assert.equal(validateLogin({ identifier: ' student ', password: 'password123' }), '')
+  assert.equal(validateRegistration({ name: ' ', email: 'a@b.co', password: 'password123' }), 'Enter your full name.')
+  assert.equal(validateRegistration({ name: 'Student', email: 'wrong', password: 'password123' }), 'Enter a valid email address.')
+  assert.equal(validateRegistration({ name: 'Student', email: 's@b.co', password: 'short' }), 'Use at least 8 characters for your password.')
+  assert.equal(validateRegistration({ name: 'Student', email: 's@b.co', password: 'password123' }), '')
+  assert.equal(validatePasswordPair({ password: 'password123', confirm: 'password321' }), 'Passwords do not match.')
+  assert.equal(validatePasswordPair({ password: 'password123', confirm: 'password123' }), '')
+})
+
+test('public/mobile keyboard navigation and auth forms preserve honest failure/retry UX', () => {
+  const publicPage = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  const authPages = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  assert.match(publicPage, /menuButtonRef\.current\?\.focus\(\)/)
+  assert.match(publicPage, /aria-controls="landing-mobile-navigation"/)
+  assert.match(publicPage, /aria-label="Mobile navigation"/)
+  assert.match(publicPage, /event\.key !== 'Escape'/)
+  assert.match(authPages, /aria-pressed=\{visible\}/)
+  assert.match(authPages, /if \(busy\) return/g)
+  assert.match(authPages, /validateRegistration\(\{ name, email, password \}\)/)
+  assert.match(authPages, /validatePasswordPair\(\{ password, confirm \}\)/)
+  assert.match(authPages, /<ErrorMessage>\{error\}<\/ErrorMessage>/)
+  assert.match(api, /could not reach the authentication service/)
+  assert.match(api, /csrfToken = ''/)
+})
+
+test('dormant demo-era pages and shells are removed without losing deep-link recovery', () => {
+  const oldFiles = ["src/components/AppShell.jsx","src/components/StudentShell.jsx","src/pages/TeacherHome.jsx","src/pages/ClassesPage.jsx","src/pages/StudentHome.jsx","src/pages/ClassAssignmentsPage.jsx","src/pages/StudentAssignmentSubmissionPage.jsx","src/pages/StudentAssignmentsPage.jsx","src/pages/StudentDownloadsPage.jsx"]
+  for (const path of oldFiles) {
+    assert.equal(existsSync(new URL('../' + path, import.meta.url)), false, path + ' must remain retired')
+  }
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  assert.match(app, /<RetiredAssignmentsPage audience="teacher"/)
+  assert.match(app, /<RetiredAssignmentsPage audience="student"/)
+  assert.match(app, /path="\/student\/downloads" element=\{<RequireAuth><Navigate to="\/materials"/)
+  assert.doesNotMatch(app, /import[^\n]*\/(?:TeacherHome|StudentHome|ClassesPage|StudentDownloadsPage|StudentShell|AppShell)(?:['".]|$)/)
+  const guide = readFileSync(new URL('../docs/dormant-ui-retirement.md', import.meta.url), 'utf8')
+  assert.match(guide, /WorkspaceShell/)
+  assert.match(guide, /RetiredAssignmentsPage/)
+})
+
+test('admin staff operations require confirmation before impactful subscription, roster and support changes', () => {
+  const subs = readFileSync(new URL('../src/pages/AdminSubscriptionsPage.jsx', import.meta.url), 'utf8')
+  const cases = readFileSync(new URL('../src/pages/AdminSupportCasesPage.jsx', import.meta.url), 'utf8')
+  const requests = readFileSync(new URL('../src/pages/AdminTeachingRequestsPage.jsx', import.meta.url), 'utf8')
+  const users = readFileSync(new URL('../src/pages/AdminUserManagePage.jsx', import.meta.url), 'utf8')
+  assert.match(subs, /Remove this teacher from the institution/)
+  assert.match(subs, /Pausing, canceling or expiring a subscription/)
+  assert.match(subs, /Reduce teacher seat capacity/)
+  assert.match(cases, /Mark this support case resolved/)
+  assert.match(requests, /This enables teacher-only class operations/)
+  assert.match(users, /if \(busy\) return/)
+  assert.match(cases, /role="alert"/)
+})
+
+test('public landing animations never measure SVG paths hidden at mobile widths', () => {
+  const src = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  assert.match(src, /orbitPaths\.forEach\(\(path, index\) => \{/)
+  assert.match(src, /if \(!path\.getClientRects\(\)\.length\) return/)
+  assert.match(src, /length = path\.getTotalLength\?\.\(\) \|\| 900/)
+  assert.match(src, /catch \{\s*return\s*\}/)
+})
+
+test('staff-impact review requires explicit consequence copy', async () => {
+  const { describeAdminImpact } = await import('../src/lib/adminImpactReview.js')
+  assert.match(describeAdminImpact('remove-roster-member', { subject: 'Sita' }), /institutional seat/)
+  assert.match(describeAdminImpact('institution-status', { subject: 'School', after: 'paused' }), /Pause School/)
+  assert.match(describeAdminImpact('create-subscription', { subject: 'School', after: 'institution' }), /commercial and seat-access/)
+  assert.match(describeAdminImpact('subscription-update', {
+    subject: 'School', field: 'teacher_seats', before: 4, after: 2,
+  }), /teacher seats for School from "4" to "2"/)
+  assert.match(describeAdminImpact('class-moderation', { subject: 'Math', before: 'active', after: 'suspended' }), /stops active teaching sessions/)
+  assert.throws(() => describeAdminImpact('unknown'), /Unknown admin action/)
+})
+
+test('admin audit does not misrepresent failed fetch as empty history', () => {
+  const audit = readFileSync(new URL('../src/pages/AdminAuditPage.jsx', import.meta.url), 'utf8')
+  const subs = readFileSync(new URL('../src/pages/AdminSubscriptionsPage.jsx', import.meta.url), 'utf8')
+  const classes = readFileSync(new URL('../src/pages/AdminClassesPage.jsx', import.meta.url), 'utf8')
+  const users = readFileSync(new URL('../src/pages/AdminUsersPage.jsx', import.meta.url), 'utf8')
+  assert.match(audit, /Could not verify the audit log/)
+  assert.match(audit, /Retry audit log/)
+  assert.match(audit, /loading \? \(/)
+  assert.match(subs, /describeAdminImpact\('create-subscription'/)
+  assert.match(subs, /describeAdminImpact\('institution-status'/)
+  assert.match(subs, /event\.currentTarget\.value = currentValue/)
+  assert.match(classes, /describeAdminImpact\('class-moderation'/)
+  assert.match(users, /Account access change saved for/)
+})
+
+test('stylus cancellation and palm contacts cannot persist ghost ink', async () => {
+  const { canStartInkPointer, shouldCommitInkStroke, inkStrokePath } =
+    await import('../src/lib/inkStroke.js')
+  assert.equal(canStartInkPointer({ pointerType: 'pen', isPrimary: true, button: 0 }), true)
+  assert.equal(canStartInkPointer({ pointerType: 'touch', isPrimary: true, button: 0 }), true)
+  assert.equal(canStartInkPointer({ pointerType: 'mouse', button: 0 }), true)
+  assert.equal(canStartInkPointer({ pointerType: 'pen', isPrimary: false, button: 0 }), false)
+  assert.equal(canStartInkPointer({ pointerType: 'touch', isPrimary: false, button: 0 }), false)
+  assert.equal(canStartInkPointer({ pointerType: 'pen', isPrimary: true, button: 2 }), false)
+  assert.equal(canStartInkPointer({ pointerType: 'mouse', button: 2 }), false)
+  assert.equal(canStartInkPointer(null), false)
+
+  assert.equal(shouldCommitInkStroke({ type: 'pointerup' }), true)
+  for (const type of ['pointercancel', 'lostpointercapture', 'pointerleave', 'pointermove']) {
+    assert.equal(shouldCommitInkStroke({ type }), false, type)
+  }
+  assert.equal(shouldCommitInkStroke(undefined), false)
+  assert.match(inkStrokePath([{ x: 150, y: 220 }, { x: 460, y: 450 }]), /L 460 450$/)
+
+  const teaching = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(teaching, /if \(!canStartInkPointer\(event\)\) return/)
+  assert.match(teaching, /const committed = shouldCommitInkStroke\(event\)/)
+  assert.match(teaching, /if \(committed && stroke\.points\.length > 0\)/)
+  assert.match(teaching, /onPointerCancel=\{stopDrawing\}/)
+  assert.match(teaching, /onLostPointerCapture=\{stopDrawing\}/)
+  assert.match(teaching, /event\.isPrimary !== false && \(event\.buttons & 1\) === 1/)
+})
+
+
+test('a reused lesson material order is editable without mutating past memory', async () => {
+  const { moveSelectedLessonResource, resolveLessonReuseSelection } = await import('../src/lib/lessonReuse.js')
+  const request = { classId: 'class-a', memoryId: 'memory-a', resourceIds: ['slide-2', 'slide-1', 'missing', 'slide-2'] }
+  const resources = [{ id: 'slide-1' }, { id: 'slide-2' }]
+  const selection = resolveLessonReuseSelection(request, 'class-a', resources)
+  assert.deepEqual(selection.selectedIds, ['slide-2', 'slide-1'])
+  assert.equal(selection.unavailableCount, 1)
+  const reordered = moveSelectedLessonResource(selection.selectedIds, 'slide-1', 'up')
+  assert.deepEqual(reordered, ['slide-1', 'slide-2'])
+  assert.deepEqual(selection.selectedIds, ['slide-2', 'slide-1'])
+  assert.deepEqual(request.resourceIds, ['slide-2', 'slide-1', 'missing', 'slide-2'])
+  assert.strictEqual(moveSelectedLessonResource(reordered, 'slide-1', 'up'), reordered)
+  assert.strictEqual(moveSelectedLessonResource(reordered, 'missing', 'up'), reordered)
+  assert.deepEqual(moveSelectedLessonResource(reordered, 'slide-1', 'down'), ['slide-2', 'slide-1'])
+  assert.strictEqual(moveSelectedLessonResource(reordered, 'slide-1', 'sideways'), reordered)
+  const page = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /Teaching material order/)
+  assert.match(page, /aria-label="Selected material teaching order"/)
+  assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
+  assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
+})
+
+test('teacher and student Class Memory moment navigation supports keyboard history', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /function handleMomentKeyboard\(event\)/)
+  assert.match(page, /onKeyDown=\{handleMomentKeyboard\}/)
+  assert.match(page, /data-moment-index=\{index\}/)
+  assert.match(page, /case 'ArrowRight'/)
+  assert.match(page, /case 'ArrowLeft'/)
+  assert.match(page, /case 'Home'/)
+  assert.match(page, /case 'End'/)
+  assert.match(page, /buttons\[next\]\?\.focus\(\)/)
+  assert.match(page, /aria-pressed=\{viewMode === 'showcase'\}/)
+  assert.match(page, /aria-pressed=\{viewMode === 'timeline'\}/)
+})
+
+
+test('teacher-authored moment notes are separate from immutable Class Memory and private', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/memoryBookmarksApi.js', import.meta.url), 'utf8')
+  assert.match(page, /Teacher moment bookmarks/)
+  assert.match(page, /teacherView && memory\?\.serverBacked && trace\.length/)
+  assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
+  assert.match(page, /setActiveMoment\(bookmark\.moment_index\)/)
+  assert.match(page, /Remove bookmark/)
+  assert.match(api, /method: 'POST', csrf: true/)
+  assert.match(api, /method: 'DELETE', csrf: true/)
+})
+
+
+test('bookmark writes do not update a different lesson after navigation', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /currentMemoryKeyRef\.current = memoryKey/)
+  assert.match(page, /const requestedKey = memoryKey/)
+  assert.equal(
+    (page.match(/if \(currentMemoryKeyRef\.current !== requestedKey\) return/g) || []).length,
+    2,
+    'save and delete must both disregard responses for a previous memory',
+  )
+  assert.match(page, /setTopicLabel\(''\)\s+setBookmarkBusy\(false\)\s+setBookmarkLoading\(false\)\s+\}, \[memoryKey\]/)
+})
+
+
+test('server classroom ink waits for Django hydration before accepting strokes', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(
+    live,
+    /mode !== 'screen' && \(!serverBacked \|\| serverHydrated\) \? \(/,
+    'the annotation layer must not accept input while persisted annotations are loading',
+  )
+  assert.match(live, /Restoring the lesson and saved handwriting from Django/)
+  assert.match(live, /setServerHydrated\(true\)/)
+})
+
+
+test('class materials provide teacher-only rename with accurate save/error and authorized previews', () => {
+  const page = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/classResourcesApi.js', import.meta.url), 'utf8')
+  assert.match(api, /export async function renameServerClassResource/)
+  assert.match(api, /method: 'PATCH', csrf: true, body: \{ name: trimmed \}/)
+  assert.match(api, /upsertServerClassResource\(classId \|\| resource\.classId, resource\)/)
+  assert.match(page, /canEdit \? \(/)
+  assert.match(page, /onClick=\{\(\) => onRename\(item\)\}/)
+  assert.match(page, /role="dialog" aria-modal="true" aria-label="Rename class material"/)
+  assert.match(page, /\{renameError \? <p role="alert"/)
+  assert.match(page, /resourceId=\{previewResource\.id\}/)
+  assert.match(page, /onDocumentInfo=\{handlePreviewInfo\}/)
+  assert.match(page, /aria-label="Close class material preview"/)
+  assert.match(page, /item\.serverBacked && item\.type !== 'link'/)
+})
+
+
+test('Django-backed teaching navigation is disabled until the authoritative lesson is restored', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /const stageNavigationReady = !serverBacked \|\| serverHydrated/)
+  assert.match(live, /navigationDisabled=\{!stageNavigationReady\}/)
+  assert.match(live, /disabled=\{navigationDisabled\}/)
+  assert.match(live, /function selectResource\(resourceId\) \{\s+\/\/[^\n]*\n[^\n]*\n\s+if \(serverBacked && !serverHydrated\) return/)
+  assert.match(live, /function openWhiteboard\(boardId = activeBoardId\) \{\s+if \(serverBacked && !serverHydrated\) return/)
+  assert.match(live, /disabled=\{!stageNavigationReady \|\| !resources\.length\}/)
+})
+
+
+test('fast stage switches flush the latest departing ink and never show stale Saved state', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /latestDraftRef\.current\?\.annotations\?\.\[previous\.key\]/)
+  assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, departingTarget\)/)
+  assert.match(live, /function addStroke\(stroke\) \{\s+if \(serverBacked\)/)
+  assert.match(live, /setMemorySaveState\(\(state\) => state === 'error' \? state : 'saving'\)/)
+})
+
+
+test('projector focus keeps Save and Exit pinned outside a scrollable teacher control strip', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /role="group" aria-label="Focus teaching controls"/)
+  assert.match(live, /justify-end gap-2 overflow-x-auto py-1/)
+  assert.match(live, /<\/div>\s*<TeachingSaveIndicator state=\{memorySaveState\} compact \/>\s*<button type="button" ref=\{focusExitButtonRef\}/)
+  assert.match(live, /aria-label="Exit presentation focus" title="Exit presentation focus \(Esc\)"/)
+})
+
+
+test('Windows stylus contact suppresses palms but preserves finger-only drawing', () => {
+  const activity = { activePointerId: 23, lastSeen: 1000 }
+  const pen = { pointerType: 'pen', pointerId: 23, isPrimary: true, button: 0 }
+  const palm = { pointerType: 'touch', pointerId: 31, isPrimary: true, button: 0 }
+  const finger = { pointerType: 'touch', pointerId: 47, isPrimary: true, button: 0 }
+  assert.equal(ink.isPalmContactNearPen(pen, activity, 1010), false)
+  assert.equal(ink.isPalmContactNearPen({ pointerType: 'mouse' }, activity, 1010), false)
+  assert.equal(ink.isPalmContactNearPen(palm, activity, 1010), true,
+    'a palm can be primary in a separate touch pointer stream')
+  activity.activePointerId = null
+  assert.equal(ink.isPalmContactNearPen(palm, activity, 1650), true)
+  assert.equal(ink.isPalmContactNearPen(finger, activity, 1900), false,
+    'intentional finger input should resume after the proximity window')
+  assert.equal(ink.isPalmContactNearPen(finger, activity, 2000), false)
+  assert.equal(ink.isPalmContactNearPen(finger, { lastSeen: 0 }, 2000), false)
+  assert.equal(ink.isPalmContactNearPen(finger, null, 2000), false)
+
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /onPointerEnter=\{observePen\}/)
+  assert.match(live, /if \(isPalmContactNearPen\(event, penActivityRef\.current\)\) return/)
+  assert.match(live, /const touch = draftRef\.current/)
+  assert.match(live, /if \(touch\?\.pointerType === 'touch'\)/)
+  assert.match(live, /event\.currentTarget\.releasePointerCapture\(touch\.pointerId\)/)
+  assert.match(live, /onPointerCancel=\{stopDrawing\}/)
+  assert.match(live, /onLostPointerCapture=\{stopDrawing\}/)
+})
+
+
+test('PDFs render as private PDF.js canvases without native Firefox or Chrome toolbar', () => {
+  const surface = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const renderer = readFileSync(new URL('../src/lib/pdfCanvasRenderer.js', import.meta.url), 'utf8')
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(packageJson.dependencies['pdfjs-dist'], '4.10.38')
+  assert.match(renderer, /pdfjs-dist\/build\/pdf\.worker\.min\.mjs\?url/)
+  assert.match(renderer, /GlobalWorkerOptions\.workerSrc = pdfWorkerUrl/)
+  assert.match(renderer, /getDocument\(\{ url: fileUrl, withCredentials: true \}\)/)
+  assert.match(renderer, /if \(!userId\)/)
+  assert.match(renderer, /MAX_CACHED_DOCUMENTS = 3/)
+  assert.match(renderer, /canvas\.width = Math\.max\(1, Math\.round\(viewport\.width\)\)/)
+  assert.match(surface, /<canvas[\s\S]*?aria-label=\{preview\.name \+ ' page ' \+ page\}/)
+  assert.match(surface, /data-pdf-state=\{error \? 'error' : ready \? 'ready' : 'loading'\}/)
+  assert.doesNotMatch(surface, /<iframe\b/, 'No nested browser PDF toolbar may be rendered')
+  assert.doesNotMatch(surface, /toolbar=0/, 'Do not rely on unsupported PDF URL fragments')
+})
+
+test('institution lesson uses the actual student Class Memory reader with scoped material previews', () => {
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const overview = readFileSync(new URL('../src/pages/InstitutionPage.jsx', import.meta.url), 'utf8')
+  const reader = readFileSync(new URL('../src/pages/InstitutionLessonReaderPage.jsx', import.meta.url), 'utf8')
+  const shared = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
+  const study = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const document = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+
+  assert.match(app, /path="\/institutions\/:orgId\/memories\/:memoryId\/read"/)
+  assert.match(overview, /View full Class Memory/)
+  assert.match(reader, /<StudentClassMemoryView/)
+  assert.match(reader, /rememberPosition=\{false\}/)
+  assert.match(reader, /previewLoader=\{previewLoader\}/)
+  assert.match(reader, /Institution oversight · Read-only Class Memory/)
+  assert.match(shared, /previewLoader=\{previewLoader\}/)
+  assert.match(study, /<TeachingContextSurface[\s\S]*?previewLoader=\{previewLoader\}/)
+  assert.match(surface, /<ResourceDocumentSurface[\s\S]*?previewLoader=\{previewLoader\}/)
+  assert.match(document, /previewLoader\(resourceId, \{ refresh: retryCount > 0 \}\)/)
+  assert.doesNotMatch(reader, /fetchServerMemory\(|hydrateClassMemories\(/,
+    'Institution inspection must not bypass scoped permissions using the student endpoints')
+})
+
+test('institution workspace separates overview, people, and classes without exposing all forms by default', () => {
+  const page = readFileSync(new URL('../src/pages/InstitutionPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /mode="study"/, 'institution area should not display generic class-creation header')
+  assert.match(page, /id: 'overview', text: 'Overview'/)
+  assert.match(page, /id: 'people', text: 'People'/)
+  assert.match(page, /id: 'classes', text: 'Classes'/)
+  assert.match(page, /activeTab === 'overview'/)
+  assert.match(page, /activeTab === 'people'/)
+  assert.match(page, /activeTab === 'classes'/)
+  assert.match(page, /openModal\('create-person'\)/)
+  assert.match(page, /openModal\('create-class'\)/)
+  assert.match(page, /modal === 'invite-person'/)
+  assert.match(page, /role="dialog" aria-modal="true"/)
+  assert.match(page, /modal === 'credentials' && issued/)
+  assert.match(page, /modal !== 'credentials' && event.target === event.currentTarget/)
+  assert.match(page, /aria-label=\{'View full Class Memory: ' \+ item.title\}/)
+  assert.match(page, /aria-label="Pending institution invitations"/)
+})
+
+test('workspace usability keeps advanced teacher controls optional and rosters focused', () => {
+  const prep = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  const roster = readFileSync(new URL('../src/pages/ClassStudentsPage.jsx', import.meta.url), 'utf8')
+  const home = readFileSync(new URL('../src/pages/WorkspaceHome.jsx', import.meta.url), 'utf8')
+  const browser = readFileSync(new URL('./browser_teaching_vision.py', import.meta.url), 'utf8')
+  assert.match(prep, /<details className="group border-t border-line px-5 py-3">/)
+  assert.match(prep, /Teaching material order/)
+  assert.match(prep, /Selected material teaching order/)
+  assert.match(prep, /Teaching order: \{selectedInOrder\[0\]\.name\}/)
+  assert.match(prep, /Checking class materials before teaching/)
+  assert.match(prep, /moveResource\(resource.id, 'up'\)/)
+  assert.match(prep, /moveResource\(resource.id, 'down'\)/)
+  assert.match(browser, /get_by_text\("Teaching material order"\)\.click\(\)/)
+
+  assert.match(roster, /<details className="group mt-4/)
+  assert.match(roster, /Invite or add students/)
+  assert.match(roster, /InvitePanel item=\{item\}/)
+  assert.match(roster, /!institutionManaged && requests\.length > 0/)
+  assert.match(roster, /readOnly=\{institutionManaged\}/)
+  assert.match(roster, /No matching students/)
+  assert.match(roster, /No students enrolled yet/)
+  assert.match(roster, /Add your first student/)
+  assert.match(roster, /rosterLoading \? 'Loading class roster/)
+  assert.match(home, /workspace-greeting relative mb-4/)
+  assert.match(home, /<FocusPanel focus=\{focus\}/)
+})
+
+test('saved teaching memory shows the real lesson before optional teacher tools', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const content = page.indexOf('aria-label="Saved teaching content"')
+  const timelineActions = page.indexOf("viewMode === 'timeline' ? optionalLessonActions")
+  const showcaseActions = page.indexOf("viewMode !== 'timeline' ? optionalLessonActions")
+  assert.ok(timelineActions > 0 && timelineActions < content,
+    'Timeline utilities should be reachable before the long moment list')
+  assert.ok(showcaseActions > content,
+    'Showcase must keep the saved PDF/whiteboard before optional teacher controls')
+  assert.match(page, /aria-label="Optional lesson actions"/)
+  assert.match(page, /trace\.length > 1 && lastTeachingPositionLabel\(trace\)/,
+    'A single-moment lesson should not show a redundant final-moment button')
+  assert.match(page, /<summary[^>]*>[\s\S]*?Reuse lesson materials/)
+  assert.match(page, /<summary[^>]*>[\s\S]*?Teaching bookmarks/)
+  assert.match(page, /aria-label="Teacher moment bookmarks"/)
+  assert.match(page, /<TeachingContextSurface artifact=\{artifact\} reading \/>/)
+  assert.match(page, /<MemoryWhiteboard/)
+  assert.match(page, /saveTeacherMemoryBookmark\(memory\.id, activeMoment, topicLabel\.trim\(\)\)/)
+})
+
+test('material management separates viewing from changes and makes class attachment a single decision', () => {
+  const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  const classResources = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
+
+  assert.match(library, /Add to selected class/)
+  assert.match(library, /Select a teaching class/)
+  assert.match(library, /onShare\(selectedClass, visibility\)/)
+  assert.match(library, /disabled=\{!selectedClass \|\| Boolean\(sharingClassId\)\}/)
+  assert.match(library, /visibilityHint\(visibility\)/)
+  assert.match(library, /const directory = useClassroomDirectory\(\)/)
+  assert.match(library, /\[session\?\.userId, directory\.revision\]/)
+  assert.match(library, /directoryStatus === 'loading'/)
+  assert.match(library, /directoryStatus === 'error'/)
+  assert.match(library, /<ClassroomLoadNotice directory=\{directory\} compact \/>/)
+  assert.match(library, /useState\('teacher-private'\)/,
+    'Do not silently change the conservative student access default')
+  assert.match(classResources, /aria-label=\{'Manage ' \+ item\.name\}/)
+  assert.match(classResources, /aria-expanded=\{manageOpen\}/)
+  assert.match(classResources, /canEdit && manageOpen/)
+  assert.match(classResources, /event\.currentTarget\.value = item\.visibility \|\| 'teacher-private'/)
+  assert.match(classResources, /onVisibility\(item, requested\)/)
+  assert.match(classResources, /onRename\(item\)/)
+  assert.match(classResources, /onRemove\(item\)/)
+  assert.match(classResources, /onPreview\(item\)/)
+  assert.match(classResources, /Use in class/)
+})

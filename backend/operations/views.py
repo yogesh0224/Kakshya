@@ -1,0 +1,713 @@
+import re
+
+from django.db import transaction
+from django.db.models import Count, Max, Q, Sum
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import IsAdminUser
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
+from classrooms.models import Classroom, ClassMembership, Resource, ResourceAsset
+from teaching.models import ClassMemory, TeachingSession
+
+from .models import AdminAuditEvent, Institution, Subscription, SupportCase
+from .services import record_admin_action
+from .support_views import serialize_support_case
+
+
+def teaching_enabled(user):
+    entitlement = getattr(user, "teaching_entitlement", None)
+    return bool(entitlement and entitlement.enabled)
+
+
+def serialize_teaching_request(record):
+    return {
+        "id": str(record.id),
+        "status": record.status,
+        "teaching_context": record.teaching_context,
+        "subjects": record.subjects,
+        "student_count": record.student_count,
+        "phone": record.phone,
+        "note": record.note,
+        "requested_at": record.requested_at,
+        "resolved_at": record.resolved_at,
+        "user": {
+            "id": str(record.user_id),
+            "name": record.user.display_name,
+            "email": record.user.email,
+            "username": record.user.username,
+            "is_active": record.user.is_active,
+        },
+    }
+
+
+def serialize_audit_event(event):
+    return {
+        "id": str(event.id),
+        "action": event.action,
+        "target_type": event.target_type,
+        "target_id": event.target_id,
+        "summary": event.summary,
+        "metadata": event.metadata,
+        "created_at": event.created_at,
+        "actor": {
+            "id": str(event.actor_id),
+            "name": event.actor.display_name,
+            "email": event.actor.email,
+        },
+    }
+
+
+def serialize_admin_user(user):
+    created_class_count = getattr(user, "created_class_count", None)
+    if created_class_count is None:
+        created_class_count = user.created_classrooms.count()
+
+    teaching_class_count = getattr(user, "teaching_class_count", None)
+    if teaching_class_count is None:
+        teaching_class_count = user.class_memberships.filter(
+            role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        ).count()
+
+    learning_class_count = getattr(user, "learning_class_count", None)
+    if learning_class_count is None:
+        learning_class_count = user.class_memberships.filter(
+            role=ClassMembership.Role.STUDENT,
+            status=ClassMembership.Status.ACTIVE,
+        ).count()
+
+    return {
+        "id": str(user.id),
+        "name": user.display_name,
+        "email": user.email,
+        "username": user.username,
+        "is_active": user.is_active,
+        "is_staff": user.is_staff,
+        "is_superuser": user.is_superuser,
+        "must_change_password": user.must_change_password,
+        "teaching_enabled": teaching_enabled(user),
+        "date_joined": user.date_joined,
+        "last_login": user.last_login,
+        "created_class_count": created_class_count,
+        "teaching_class_count": teaching_class_count,
+        "learning_class_count": learning_class_count,
+    }
+
+
+def admin_user_queryset():
+    return User.objects.select_related("teaching_entitlement").annotate(
+        created_class_count=Count("created_classrooms", distinct=True),
+        teaching_class_count=Count(
+            "class_memberships",
+            filter=Q(
+                class_memberships__role=ClassMembership.Role.TEACHER,
+                class_memberships__status=ClassMembership.Status.ACTIVE,
+            ),
+            distinct=True,
+        ),
+        learning_class_count=Count(
+            "class_memberships",
+            filter=Q(
+                class_memberships__role=ClassMembership.Role.STUDENT,
+                class_memberships__status=ClassMembership.Status.ACTIVE,
+            ),
+            distinct=True,
+        ),
+    )
+
+
+def serialize_admin_class(classroom):
+    return {
+        "id": str(classroom.id),
+        "name": classroom.name,
+        "subject": classroom.subject,
+        "institution": classroom.institution,
+        "class_code": classroom.class_code,
+        "created_at": classroom.created_at,
+        "operational_status": classroom.operational_status,
+        "moderation_reason": classroom.moderation_reason,
+        "moderated_at": classroom.moderated_at,
+        "moderated_by": (
+            {
+                "id": str(classroom.moderated_by_id),
+                "name": classroom.moderated_by.display_name,
+                "email": classroom.moderated_by.email,
+            }
+            if classroom.moderated_by_id
+            else None
+        ),
+        "created_by": {
+            "id": str(classroom.created_by_id),
+            "name": classroom.created_by.display_name,
+            "email": classroom.created_by.email,
+        },
+        "student_count": classroom.student_count,
+        "teacher_count": classroom.teacher_count,
+        "resource_count": classroom.resource_count,
+        "memory_count": classroom.memory_count,
+        "session_count": classroom.session_count,
+        "active_session_count": classroom.active_session_count,
+        "latest_session_started_at": classroom.latest_session_started_at,
+    }
+
+
+def admin_class_queryset():
+    return Classroom.objects.select_related("created_by", "moderated_by").annotate(
+        student_count=Count(
+            "memberships",
+            filter=Q(
+                memberships__role=ClassMembership.Role.STUDENT,
+                memberships__status=ClassMembership.Status.ACTIVE,
+            ),
+            distinct=True,
+        ),
+        teacher_count=Count(
+            "memberships",
+            filter=Q(
+                memberships__role=ClassMembership.Role.TEACHER,
+                memberships__status=ClassMembership.Status.ACTIVE,
+            ),
+            distinct=True,
+        ),
+        resource_count=Count("resources", distinct=True),
+        memory_count=Count("class_memories", distinct=True),
+        session_count=Count("teaching_sessions", distinct=True),
+        active_session_count=Count(
+            "teaching_sessions",
+            filter=Q(teaching_sessions__status=TeachingSession.Status.ACTIVE),
+            distinct=True,
+        ),
+        latest_session_started_at=Max("teaching_sessions__started_at"),
+    )
+
+
+class AdminOverviewView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        asset_bytes = ResourceAsset.objects.aggregate(total=Sum("size_bytes"))["total"] or 0
+        recent_users = admin_user_queryset().order_by("-date_joined")[:5]
+        recent_classes = admin_class_queryset().order_by("-created_at")[:5]
+        active_sessions = (
+            TeachingSession.objects.filter(status=TeachingSession.Status.ACTIVE)
+            .select_related("classroom", "started_by")
+            .order_by("-started_at")[:10]
+        )
+
+        return Response(
+            {
+                "totals": {
+                    "users": User.objects.count(),
+                    "active_users": User.objects.filter(is_active=True).count(),
+                    "staff_users": User.objects.filter(is_staff=True).count(),
+                    "teaching_enabled": TeachingEntitlement.objects.filter(enabled=True).count(),
+                    "pending_teaching_requests": TeachingAccessRequest.objects.filter(
+                        status=TeachingAccessRequest.Status.PENDING
+                    ).count(),
+                    "open_support_cases": SupportCase.objects.exclude(
+                        status=SupportCase.Status.RESOLVED
+                    ).count(),
+                    "audit_events": AdminAuditEvent.objects.count(),
+                    "institutions": Institution.objects.count(),
+                    "active_subscriptions": Subscription.objects.filter(
+                        status__in=[Subscription.Status.ACTIVE, Subscription.Status.TRIALING],
+                    ).count(),
+                    "classrooms": Classroom.objects.count(),
+                    "active_studentships": ClassMembership.objects.filter(
+                        role=ClassMembership.Role.STUDENT,
+                        status=ClassMembership.Status.ACTIVE,
+                    ).count(),
+                    "active_sessions": TeachingSession.objects.filter(
+                        status=TeachingSession.Status.ACTIVE
+                    ).count(),
+                    "resources": Resource.objects.count(),
+                    "class_memories": ClassMemory.objects.count(),
+                    "library_assets": ResourceAsset.objects.count(),
+                    "asset_bytes": asset_bytes,
+                },
+                "recent_users": [serialize_admin_user(user) for user in recent_users],
+                "recent_classes": [serialize_admin_class(item) for item in recent_classes],
+                "active_sessions": [
+                    {
+                        "id": str(session.id),
+                        "classroom_id": str(session.classroom_id),
+                        "classroom_name": session.classroom.name,
+                        "mode": session.mode,
+                        "started_at": session.started_at,
+                        "started_by": {
+                            "id": str(session.started_by_id),
+                            "name": session.started_by.display_name,
+                            "email": session.started_by.email,
+                        },
+                    }
+                    for session in active_sessions
+                ],
+            }
+        )
+
+
+class AdminUserListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        queryset = admin_user_queryset().order_by("-date_joined")
+        query = str(request.query_params.get("q", "")).strip()
+        account_status = str(request.query_params.get("status", "all")).strip().lower()
+        teaching = str(request.query_params.get("teaching", "all")).strip().lower()
+
+        if query:
+            queryset = queryset.filter(
+                Q(display_name__icontains=query)
+                | Q(email__icontains=query)
+                | Q(username__icontains=query)
+            )
+
+        if account_status == "active":
+            queryset = queryset.filter(is_active=True)
+        elif account_status == "inactive":
+            queryset = queryset.filter(is_active=False)
+
+        if teaching == "enabled":
+            queryset = queryset.filter(teaching_entitlement__enabled=True)
+        elif teaching == "disabled":
+            queryset = queryset.filter(
+                Q(teaching_entitlement__isnull=True) | Q(teaching_entitlement__enabled=False)
+            )
+
+        count = queryset.count()
+        return Response(
+            {
+                "count": count,
+                "results": [serialize_admin_user(user) for user in queryset[:200]],
+            }
+        )
+
+
+class AdminUserDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request, user_id):
+        user = admin_user_queryset().filter(id=user_id).first()
+        if not user:
+            return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(serialize_admin_user(user))
+
+    @transaction.atomic
+    def patch(self, request, user_id):
+        user = admin_user_queryset().filter(id=user_id).first()
+        if not user:
+            return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        changes = {}
+
+        identity_fields_requested = any(
+            field in request.data for field in ("name", "email", "username")
+        )
+        if identity_fields_requested and user.is_staff:
+            return Response(
+                {"detail": "Staff identity fields must be changed through Django administration."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if "name" in request.data:
+            name = str(request.data.get("name", "")).strip()
+            if not name:
+                return Response({"detail": "Name cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            if len(name) > 150:
+                return Response({"detail": "Name is too long."}, status=status.HTTP_400_BAD_REQUEST)
+            if user.display_name != name:
+                changes["name"] = {"from": user.display_name, "to": name}
+                user.display_name = name
+
+        if "email" in request.data:
+            email = str(request.data.get("email", "") or "").strip().lower()
+            if email and User.objects.filter(email__iexact=email).exclude(id=user.id).exists():
+                return Response(
+                    {"detail": "Another account already uses this email."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            next_email = email or None
+            if user.email != next_email:
+                changes["email"] = {"from": user.email, "to": next_email}
+                user.email = next_email
+
+        if "username" in request.data:
+            username = re.sub(
+                r"[^a-zA-Z0-9_.-]+",
+                "-",
+                str(request.data.get("username", "")).strip(),
+            ).strip("-_.")[:150]
+            if not username:
+                return Response({"detail": "Username cannot be empty."}, status=status.HTTP_400_BAD_REQUEST)
+            if User.objects.filter(username__iexact=username).exclude(id=user.id).exists():
+                return Response(
+                    {"detail": "Another account already uses this username."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if user.username != username:
+                changes["username"] = {"from": user.username, "to": username}
+                user.username = username
+
+        identity_update_fields = []
+        if "name" in changes:
+            identity_update_fields.append("display_name")
+        if "email" in changes:
+            identity_update_fields.append("email")
+        if "username" in changes:
+            identity_update_fields.append("username")
+        if identity_update_fields:
+            user.save(update_fields=identity_update_fields)
+
+        if "teaching_enabled" in request.data:
+            enabled = request.data.get("teaching_enabled")
+            if not isinstance(enabled, bool):
+                return Response(
+                    {"detail": "teaching_enabled must be true or false."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            before_teaching = teaching_enabled(user)
+            if enabled:
+                entitlement, created = TeachingEntitlement.objects.get_or_create(user=user)
+                if created or not entitlement.enabled:
+                    entitlement.enabled_at = timezone.now()
+                entitlement.enabled = True
+                entitlement.granted_by = request.user
+                entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
+                pending_request = TeachingAccessRequest.objects.filter(
+                    user=user,
+                    status=TeachingAccessRequest.Status.PENDING,
+                ).first()
+                if pending_request:
+                    pending_request.status = TeachingAccessRequest.Status.APPROVED
+                    pending_request.resolved_at = timezone.now()
+                    pending_request.resolved_by = request.user
+                    pending_request.save(update_fields=["status", "resolved_at", "resolved_by"])
+            else:
+                entitlement = TeachingEntitlement.objects.filter(user=user).first()
+                if entitlement:
+                    entitlement.enabled = False
+                    entitlement.enabled_at = None
+                    entitlement.granted_by = None
+                    entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
+
+            if before_teaching != enabled:
+                changes["teaching_enabled"] = {"from": before_teaching, "to": enabled}
+
+        if "is_active" in request.data:
+            is_active = request.data.get("is_active")
+            if not isinstance(is_active, bool):
+                return Response(
+                    {"detail": "is_active must be true or false."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if user.id == request.user.id and not is_active:
+                return Response(
+                    {"detail": "You cannot deactivate your own admin account."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if user.is_staff and user.is_active != is_active:
+                return Response(
+                    {"detail": "Staff account activation must be changed through Django administration."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if user.is_active != is_active:
+                before_active = user.is_active
+                user.is_active = is_active
+                user.save(update_fields=["is_active"])
+                changes["is_active"] = {"from": before_active, "to": is_active}
+
+        if changes:
+            changed_keys = set(changes)
+            identity_keys = {"name", "email", "username"}
+            access_keys = {"teaching_enabled", "is_active"}
+            if changed_keys <= identity_keys:
+                action = "user.identity.updated"
+                summary = f"Updated identity for {user.display_name or user.email or user.username}."
+            elif changed_keys <= access_keys:
+                action = "user.access.updated"
+                summary = f"Updated access for {user.display_name or user.email or user.username}."
+            else:
+                action = "user.updated"
+                summary = f"Updated account {user.display_name or user.email or user.username}."
+
+            record_admin_action(
+                actor=request.user,
+                action=action,
+                target_type="user",
+                target_id=user.id,
+                summary=summary,
+                metadata={"changes": changes},
+            )
+
+        refreshed = admin_user_queryset().get(id=user.id)
+        return Response(serialize_admin_user(refreshed))
+
+
+class AdminTeachingRequestListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        request_status = str(request.query_params.get("status", "pending")).strip().lower()
+        queryset = TeachingAccessRequest.objects.select_related("user").order_by("-requested_at")
+
+        valid_statuses = {
+            TeachingAccessRequest.Status.PENDING,
+            TeachingAccessRequest.Status.APPROVED,
+            TeachingAccessRequest.Status.DECLINED,
+        }
+        if request_status in valid_statuses:
+            queryset = queryset.filter(status=request_status)
+        elif request_status != "all":
+            return Response(
+                {"detail": "Unknown teaching request status."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [serialize_teaching_request(item) for item in queryset[:200]],
+            }
+        )
+
+
+class AdminTeachingRequestDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    @transaction.atomic
+    def patch(self, request, request_id):
+        record = (
+            TeachingAccessRequest.objects.select_for_update()
+            .select_related("user")
+            .filter(id=request_id)
+            .first()
+        )
+        if not record:
+            return Response(
+                {"detail": "Teaching request not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        if record.status != TeachingAccessRequest.Status.PENDING:
+            return Response(
+                {"detail": "Only pending teaching requests can be resolved."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        decision = str(request.data.get("status", "")).strip().lower()
+        if decision not in {
+            TeachingAccessRequest.Status.APPROVED,
+            TeachingAccessRequest.Status.DECLINED,
+        }:
+            return Response(
+                {"detail": "Choose approved or declined."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if decision == TeachingAccessRequest.Status.APPROVED and not record.user.is_active:
+            return Response(
+                {"detail": "Reactivate this account before approving teaching access."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        record.status = decision
+        record.resolved_at = timezone.now()
+        record.resolved_by = request.user
+        record.save(update_fields=["status", "resolved_at", "resolved_by"])
+
+        if decision == TeachingAccessRequest.Status.APPROVED:
+            entitlement, created = TeachingEntitlement.objects.get_or_create(user=record.user)
+            if created or not entitlement.enabled:
+                entitlement.enabled_at = timezone.now()
+            entitlement.enabled = True
+            entitlement.granted_by = request.user
+            entitlement.save(update_fields=["enabled", "enabled_at", "granted_by"])
+
+        record_admin_action(
+            actor=request.user,
+            action=f"teaching_request.{decision}",
+            target_type="teaching_access_request",
+            target_id=record.id,
+            summary=f"{decision.title()} teaching access for {record.user.display_name or record.user.email}.",
+            metadata={"user_id": str(record.user_id)},
+        )
+
+        return Response(serialize_teaching_request(record))
+
+
+class AdminSupportCaseListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        case_status = str(request.query_params.get("status", "open")).strip().lower()
+        query = str(request.query_params.get("q", "")).strip()
+        queryset = SupportCase.objects.select_related(
+            "created_by",
+            "classroom",
+            "assigned_to",
+        ).order_by("-created_at")
+
+        valid_statuses = {choice for choice, _ in SupportCase.Status.choices}
+        if case_status in valid_statuses:
+            queryset = queryset.filter(status=case_status)
+        elif case_status == "active":
+            queryset = queryset.exclude(status=SupportCase.Status.RESOLVED)
+        elif case_status != "all":
+            return Response({"detail": "Unknown support case status."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if query:
+            queryset = queryset.filter(
+                Q(subject__icontains=query)
+                | Q(message__icontains=query)
+                | Q(created_by__display_name__icontains=query)
+                | Q(created_by__email__icontains=query)
+                | Q(classroom__name__icontains=query)
+            )
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [
+                    {
+                        **serialize_support_case(case),
+                        "created_by": {
+                            "id": str(case.created_by_id),
+                            "name": case.created_by.display_name,
+                            "email": case.created_by.email,
+                        },
+                    }
+                    for case in queryset[:200]
+                ],
+            }
+        )
+
+
+class AdminSupportCaseDetailView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def patch(self, request, case_id):
+        case = SupportCase.objects.select_related("created_by", "classroom", "assigned_to").filter(id=case_id).first()
+        if not case:
+            return Response({"detail": "Support case not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        next_status = str(request.data.get("status", case.status)).strip().lower()
+        resolution_note = str(request.data.get("resolution_note", case.resolution_note or "")).strip()
+
+        if next_status not in {choice for choice, _ in SupportCase.Status.choices}:
+            return Response({"detail": "Choose a valid support status."}, status=status.HTTP_400_BAD_REQUEST)
+        if len(resolution_note) > 5000:
+            return Response({"detail": "Resolution note must be 5000 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
+        if next_status == SupportCase.Status.RESOLVED and not resolution_note:
+            return Response(
+                {"detail": "Add a resolution note before resolving the support case."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        before = {
+            "status": case.status,
+            "assigned_to": str(case.assigned_to_id) if case.assigned_to_id else None,
+        }
+        case.status = next_status
+        case.resolution_note = resolution_note
+
+        if next_status == SupportCase.Status.OPEN:
+            case.assigned_to = None
+            case.resolved_at = None
+        elif next_status == SupportCase.Status.IN_PROGRESS:
+            case.assigned_to = request.user
+            case.resolved_at = None
+        else:
+            case.assigned_to = request.user
+            case.resolved_at = timezone.now()
+
+        case.save(
+            update_fields=[
+                "status",
+                "resolution_note",
+                "assigned_to",
+                "resolved_at",
+                "updated_at",
+            ]
+        )
+
+        record_admin_action(
+            actor=request.user,
+            action="support_case.updated",
+            target_type="support_case",
+            target_id=case.id,
+            summary=f"Updated support case: {case.subject}.",
+            metadata={
+                "before": before,
+                "after": {
+                    "status": case.status,
+                    "assigned_to": str(case.assigned_to_id) if case.assigned_to_id else None,
+                },
+            },
+        )
+
+        return Response(
+            {
+                **serialize_support_case(case),
+                "created_by": {
+                    "id": str(case.created_by_id),
+                    "name": case.created_by.display_name,
+                    "email": case.created_by.email,
+                },
+            }
+        )
+
+
+class AdminAuditListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        query = str(request.query_params.get("q", "")).strip()
+        action = str(request.query_params.get("action", "")).strip()
+        queryset = AdminAuditEvent.objects.select_related("actor").order_by("-created_at")
+
+        if query:
+            queryset = queryset.filter(
+                Q(summary__icontains=query)
+                | Q(actor__display_name__icontains=query)
+                | Q(actor__email__icontains=query)
+                | Q(target_id__icontains=query)
+                | Q(target_type__icontains=query)
+            )
+        if action:
+            queryset = queryset.filter(action=action)
+
+        return Response(
+            {
+                "count": queryset.count(),
+                "results": [serialize_audit_event(event) for event in queryset[:300]],
+            }
+        )
+
+
+class AdminClassListView(APIView):
+    permission_classes = [IsAdminUser]
+
+    def get(self, request):
+        queryset = admin_class_queryset().order_by("-created_at")
+        query = str(request.query_params.get("q", "")).strip()
+
+        if query:
+            queryset = queryset.filter(
+                Q(name__icontains=query)
+                | Q(subject__icontains=query)
+                | Q(institution__icontains=query)
+                | Q(class_code__icontains=query)
+                | Q(created_by__display_name__icontains=query)
+                | Q(created_by__email__icontains=query)
+            )
+
+        count = queryset.count()
+        return Response(
+            {
+                "count": count,
+                "results": [serialize_admin_class(item) for item in queryset[:200]],
+            }
+        )

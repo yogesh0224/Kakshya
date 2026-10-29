@@ -1,0 +1,508 @@
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import PublicLandingPage from './pages/PublicLandingPage'
+const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
+const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLessonReaderPage'))
+import WorkspaceHome from './pages/WorkspaceHome'
+const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
+const TeachingAccessPage = lazy(() => import('./pages/TeachingAccessPage'))
+import UnifiedClassesPage from './pages/UnifiedClassesPage'
+const CreateClassPage = lazy(() => import('./pages/CreateClassPage'))
+const ClassOverviewPage = lazy(() => import('./pages/ClassOverviewPage'))
+const ClassResourcesPage = lazy(() => import('./pages/ClassResourcesPage'))
+const ClassStudentsPage = lazy(() => import('./pages/ClassStudentsPage'))
+const LibraryPage = lazy(() => import('./pages/LibraryPage'))
+const LivePreflightPage = lazy(() => import('./pages/LivePreflightPage'))
+const LiveTeachingPage = lazy(() => import('./pages/LiveTeachingPage'))
+const SessionSummaryPage = lazy(() => import('./pages/SessionSummaryPage'))
+const StudentClassesPage = lazy(() => import('./pages/StudentClassesPage'))
+const StudentClassPage = lazy(() => import('./pages/StudentClassPage'))
+const StudentLiveJoinPage = lazy(() => import('./pages/StudentLiveJoinPage'))
+const StudentLiveStagePage = lazy(() => import('./pages/StudentLiveStagePage'))
+const StudentClassResourcesPage = lazy(() => import('./pages/StudentClassResourcesPage'))
+const ClassMemoryPage = lazy(() => import('./pages/ClassMemoryPage'))
+const ClassNotebookPage = lazy(() => import('./pages/ClassNotebookPage'))
+const StudentResourcePage = lazy(() => import('./pages/StudentResourcePage'))
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const JoinClassPage = lazy(() => import('./pages/JoinClassPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
+const RetiredAssignmentsPage = lazy(() => import('./pages/RetiredAssignmentsPage'))
+const AdminOverviewPage = lazy(() => import('./pages/AdminOverviewPage'))
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'))
+const AdminClassesPage = lazy(() => import('./pages/AdminClassesPage'))
+const AdminTeachingRequestsPage = lazy(() => import('./pages/AdminTeachingRequestsPage'))
+const AdminSupportCasesPage = lazy(() => import('./pages/AdminSupportCasesPage'))
+const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'))
+const AdminAccountCreatePage = lazy(() => import('./pages/AdminAccountCreatePage'))
+const AdminUserManagePage = lazy(() => import('./pages/AdminUserManagePage'))
+const AdminSubscriptionsPage = lazy(() => import('./pages/AdminSubscriptionsPage'))
+const SupportPage = lazy(() => import('./pages/SupportPage'))
+import { SkeletonWorkspacePage } from './components/SkeletonLoaders'
+import { Loader2, WifiOff } from 'lucide-react'
+import {
+  AccountLoginPage,
+  AccountRegisterPage,
+  ForgotPasswordPage,
+  ManagedPasswordChangePage,
+  ResetPasswordPage,
+} from './pages/AuthPages'
+import { clearAuthenticatedSession, getAuthSession } from './lib/localAuth'
+import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
+import { replaceServerClasses } from './lib/localClasses'
+import { replaceServerMembershipsForUser } from './lib/localMemberships'
+import { refreshClassroomDirectory } from './lib/classroomStartup'
+import { useClassroomDirectory } from './lib/useClassroomDirectory'
+import { resolveClassWorkspace } from './lib/classWorkspace'
+import { teacherClassAccessState } from './lib/teacherClassAccess'
+import { studentClassAccessState } from './lib/studentClassAccess'
+import StudentClassAccessMessage from './components/StudentClassAccessMessage'
+import { getStudentClass } from './data/studentExperience'
+import WorkspaceShell from './components/WorkspaceShell'
+import RouteStatusPanel from './components/RouteStatusPanel'
+import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
+import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
+
+function ScrollToTop() {
+  const { pathname } = useLocation()
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      try {
+        performance.mark('kakshya:route-open')
+      } catch {
+        // Safe fallback if performance marking is unavailable
+      }
+    }
+  }, [pathname])
+
+  return null
+}
+
+function RequireAuth({ children }) {
+  const location = useLocation()
+  const session = getAuthSession()
+
+  if (!session) {
+    return <Navigate to="/auth/login" replace state={{ from: location.pathname + location.search }} />
+  }
+
+  if (session.mustChangePassword && location.pathname !== '/auth/change-password') {
+    return <Navigate to="/auth/change-password" replace />
+  }
+
+  return children
+}
+
+function RequireAdmin({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!session.isStaff) return <Navigate to="/app" replace />
+
+  return children
+}
+
+function RequireTeachingEntitlement({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!hasTeachingAccess(session.userId)) return <Navigate to="/teach" replace />
+
+  return children
+}
+
+function RequireClassCreationAccess({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!canCreateClass(session.userId)) return <Navigate to="/teach" replace />
+
+  return children
+}
+
+function RequireLiveTeachingStartAccess({ children }) {
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!canStartTeachingSession(session.userId)) return <Navigate to="/teach" replace />
+
+  return children
+}
+
+function RequireActiveTeachingSession({ children }) {
+  const { classId } = useParams()
+  const session = getAuthSession()
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  if (!canEnterTeachingSession(session.userId, classId)) return <Navigate to={'/classes/' + classId + '/start'} replace />
+
+  return children
+}
+
+function TeacherClassAccessMessage({ state, error = '', onRetry }) {
+  const details = {
+    loading: ['Checking class access', 'Loading your latest teaching classes…'],
+    missing: ['Class not found', 'This class link is outdated, incorrect or refers to a deleted class.'],
+    denied: ['Class access denied', 'This class is not available to your current teaching account.'],
+    archived: ['Class archived', 'This class is archived and is not available as an active teaching workspace.'],
+    paused: ['Class temporarily paused', 'Teaching actions are unavailable while this class is paused.'],
+    unavailable: ['Could not verify class access', error || 'Kakshya cannot reach the classroom service. Your class access has not been verified.'],
+  }
+  const [title, description] = details[state] || details.unavailable
+  return (
+    <WorkspaceShell>
+      <main className="app-page-enter ui-container-reading ui-page">
+        <RouteStatusPanel
+          state={state} title={title} description={description}
+          onRetry={['unavailable', 'missing', 'denied'].includes(state) ? onRetry : undefined}
+          retryLabel="Retry class access"
+          backTo="/classes" backLabel="Back to classes"
+        />
+      </main>
+    </WorkspaceShell>
+  )
+}
+
+function RequireTeachingClassAccess({ children }) {
+  const { classId } = useParams()
+  const session = getAuthSession()
+  const directory = useClassroomDirectory()
+  const [probe, setProbe] = useState({ key: '', status: 'idle' })
+  const isDjango = session?.authSource === 'django'
+  const canManage = Boolean(session?.userId && canManageClass(session.userId, classId))
+  const classItem = resolveClassWorkspace(classId)
+  const key = String(session?.userId || '') + ':' + classId
+
+  useEffect(() => {
+    if (isDjango && directory.status === 'idle') void refreshClassroomDirectory()
+  }, [isDjango, directory.status])
+
+  useEffect(() => {
+    if (!isDjango || canManage || directory.status !== 'ready' || directory.userId !== session.userId) {
+      return undefined
+    }
+    let active = true
+    setProbe({ key, status: 'loading' })
+    requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/', { timeoutMs: 12000 })
+      .then(({ response, payload }) => {
+        if (!active) return
+        let status = 'unavailable'
+        if (response.status === 404) status = 'missing'
+        else if (response.status === 403 || response.status === 401) status = 'denied'
+        else if (response.ok) {
+          if (payload?.membership_role === 'teacher' && payload?.operational_status === 'archived') status = 'archived'
+          else if (payload?.membership_role === 'teacher' && payload?.operational_status !== 'active') status = 'paused'
+          else status = 'denied'
+        }
+        setProbe({ key, status })
+      })
+      .catch(() => { if (active) setProbe({ key, status: 'unavailable' }) })
+    return () => { active = false }
+  }, [isDjango, canManage, directory.status, directory.userId, session?.userId, classId, key])
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  const status = teacherClassAccessState({
+    isDjango, directoryStatus: directory.status,
+    directoryUserId: directory.userId, sessionUserId: session.userId,
+    canManage, classFound: Boolean(classItem),
+    operationalStatus: classItem?.operationalStatus || '',
+    probeStatus: probe.key === key ? probe.status : 'idle',
+  })
+  if (status !== 'ready') {
+    return <TeacherClassAccessMessage state={status} error={directory.error}
+      onRetry={() => { setProbe({ key: '', status: 'idle' }); void refreshClassroomDirectory() }} />
+  }
+  return children
+}
+
+function PublicAuthRoute({ children }) {
+  const session = getAuthSession()
+  if (session) return <Navigate to="/app" replace />
+  return children
+}
+
+function RequireStudentClassAccess({ children }) {
+  const { classId } = useParams()
+  const session = getAuthSession()
+  const directory = useClassroomDirectory()
+  const [probe, setProbe] = useState({ key: '', status: 'idle' })
+  const isDjango = session?.authSource === 'django'
+  const canLearn = Boolean(session?.userId && canStudentAccessClass(session.userId, classId))
+  const classItem = getStudentClass(classId)
+  const key = String(session?.userId || '') + ':' + classId
+
+  useEffect(() => {
+    // Do not redirect a valid deep link before the server class list has
+    // finished loading, including when changing accounts in this browser.
+    if (isDjango && (directory.status === 'idle' || directory.userId !== session.userId)) {
+      void refreshClassroomDirectory()
+    }
+  }, [isDjango, directory.status, directory.userId, session?.userId])
+
+  useEffect(() => {
+    if (!isDjango || directory.status !== 'ready' || directory.userId !== session.userId ||
+        (canLearn && classItem)) return undefined
+
+    let active = true
+    setProbe({ key, status: 'loading' })
+    requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/', { timeoutMs: 12000 })
+      .then(({ response, payload }) => {
+        if (!active) return
+        let status = 'unavailable'
+        if (response.status === 404) status = 'missing'
+        else if (response.status === 403 || response.status === 401) status = 'denied'
+        else if (response.ok) {
+          if (payload?.membership_role === 'student' && payload?.operational_status === 'archived') status = 'archived'
+          else if (payload?.membership_role === 'student' && payload?.operational_status !== 'active') status = 'paused'
+          // An authorized class absent from the confirmed class directory
+          // needs another load; never invent class details from a fixture.
+          else if (payload?.membership_role === 'student') status = 'unavailable'
+          else status = 'denied'
+        }
+        setProbe({ key, status })
+      })
+      .catch(() => { if (active) setProbe({ key, status: 'unavailable' }) })
+    return () => { active = false }
+  }, [isDjango, directory.status, directory.userId, session?.userId, canLearn, classItem?.id, classId, key])
+
+  if (!session) return <Navigate to="/auth/login" replace />
+  const status = studentClassAccessState({
+    isDjango,
+    directoryStatus: directory.status,
+    directoryUserId: directory.userId,
+    sessionUserId: session.userId,
+    canLearn, classFound: Boolean(classItem),
+    operationalStatus: classItem?.operationalStatus || '',
+    probeStatus: probe.key === key ? probe.status : 'idle',
+  })
+  if (status !== 'ready') {
+    return <StudentClassAccessMessage state={status} error={directory.error}
+      canRetry={isDjango}
+      onRetry={() => {
+        setProbe({ key: '', status: 'idle' })
+        void refreshClassroomDirectory()
+      }} />
+  }
+  return children
+}
+
+function LoadingWorkspace() {
+  return <SkeletonWorkspacePage label="Loading your classroom workspace…" />
+}
+
+function AppRoutes() {
+  return (
+    <BrowserRouter
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true,
+      }}
+    >
+      <ScrollToTop />
+      <Suspense fallback={<LoadingWorkspace />}>
+        <Routes>
+        <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
+        <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
+        <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
+        <Route path="/auth/teacher/login" element={<Navigate to="/auth/login" replace />} />
+        <Route path="/auth/teacher/register" element={<Navigate to="/auth/register" replace />} />
+        <Route path="/auth/student/login" element={<Navigate to="/auth/login" replace />} />
+        <Route path="/auth/forgot-password" element={<PublicAuthRoute><ForgotPasswordPage /></PublicAuthRoute>} />
+        <Route path="/auth/reset-password" element={<PublicAuthRoute><ResetPasswordPage /></PublicAuthRoute>} />
+        <Route path="/auth/change-password" element={<RequireAuth><ManagedPasswordChangePage /></RequireAuth>} />
+
+        <Route path="/join" element={<JoinClassPage />} />
+        <Route path="/join/:code" element={<JoinClassPage />} />
+
+        <Route path="/" element={<PublicLandingPage />} />
+        <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
+
+        <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
+        <Route path="/institutions" element={<RequireAuth><InstitutionPage /></RequireAuth>} />
+        <Route path="/institutions/:orgId/memories/:memoryId/read" element={<RequireAuth><InstitutionLessonReaderPage /></RequireAuth>} />
+        <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
+        <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
+        <Route path="/classes" element={<RequireAuth><UnifiedClassesPage /></RequireAuth>} />
+        <Route path="/teaching/classes" element={<RequireAuth><Navigate to="/classes" replace /></RequireAuth>} />
+        <Route path="/classes/new" element={<RequireAuth><RequireClassCreationAccess><CreateClassPage /></RequireClassCreationAccess></RequireAuth>} />
+        <Route path="/classes/:classId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassOverviewPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/resources" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassResourcesPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/memories" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassNotebookPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/students" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassStudentsPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/assignments" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><RetiredAssignmentsPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/library" element={<RequireAuth><RequireTeachingEntitlement><LibraryPage /></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/start" element={<RequireAuth><RequireLiveTeachingStartAccess><RequireTeachingClassAccess><LivePreflightPage /></RequireTeachingClassAccess></RequireLiveTeachingStartAccess></RequireAuth>} />
+        <Route path="/classes/:classId/live" element={<RequireAuth><RequireActiveTeachingSession><RequireTeachingClassAccess><LiveTeachingPage /></RequireTeachingClassAccess></RequireActiveTeachingSession></RequireAuth>} />
+        <Route path="/classes/:classId/live/summary" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><SessionSummaryPage /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireTeachingEntitlement><RequireTeachingClassAccess><ClassMemoryPage audience="teacher" /></RequireTeachingClassAccess></RequireTeachingEntitlement></RequireAuth>} />
+        <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+        <Route path="/support" element={<RequireAuth><SupportPage /></RequireAuth>} />
+        <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
+        <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />
+        <Route path="/settings/preferences" element={<RequireAuth><SettingsPage section="preferences" /></RequireAuth>} />
+        <Route path="/settings/language" element={<RequireAuth><SettingsPage section="language" /></RequireAuth>} />
+
+        <Route path="/student" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
+        <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
+        <Route path="/student/classes/:classId" element={<RequireAuth><RequireStudentClassAccess><StudentClassPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/join" element={<RequireAuth><RequireStudentClassAccess><StudentLiveJoinPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/live" element={<RequireAuth><RequireStudentClassAccess><StudentLiveStagePage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/assignments" element={<RequireAuth><RetiredAssignmentsPage audience="student" /></RequireAuth>} />
+        <Route path="/student/assignments/:assignmentId" element={<RequireAuth><RetiredAssignmentsPage audience="student" /></RequireAuth>} />
+        <Route path="/student/classes/:classId/resources" element={<RequireAuth><RequireStudentClassAccess><StudentClassResourcesPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/memory/:sessionId" element={<RequireAuth><RequireStudentClassAccess><ClassMemoryPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/classes/:classId/notebook" element={<RequireAuth><RequireStudentClassAccess><ClassNotebookPage /></RequireStudentClassAccess></RequireAuth>} />
+        <Route path="/student/resources/:resourceId" element={<RequireAuth><StudentResourcePage /></RequireAuth>} />
+        <Route path="/student/downloads" element={<RequireAuth><Navigate to="/materials" replace /></RequireAuth>} />
+        <Route path="/student/notifications" element={<RequireAuth><Navigate to="/notifications" replace /></RequireAuth>} />
+        <Route path="/student/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
+        <Route path="/student/settings/profile" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
+        <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
+        <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
+
+        <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  )
+}
+
+function App() {
+  const [authReady, setAuthReady] = useState(() => !getAuthSession())
+  const [authUnavailable, setAuthUnavailable] = useState(false)
+  const [authAttempt, setAuthAttempt] = useState(0)
+  const [retrying, setRetrying] = useState(false)
+  const [, setAuthSessionRevision] = useState(0)
+
+  useEffect(() => {
+    const handleAuthChange = () => setAuthSessionRevision((revision) => revision + 1)
+    window.addEventListener('kakshya:auth-changed', handleAuthChange)
+    return () => window.removeEventListener('kakshya:auth-changed', handleAuthChange)
+  }, [])
+
+  // Auto-retry connection every 3 seconds if Django is restarting or momentarily offline
+  useEffect(() => {
+    if (!authUnavailable) return undefined
+    const interval = setInterval(() => {
+      setAuthAttempt((count) => count + 1)
+    }, 3000)
+    return () => clearInterval(interval)
+  }, [authUnavailable])
+
+  useEffect(() => {
+    let active = true
+    setAuthUnavailable(false)
+    // Start fetching the classes while verifying the cookie, but never
+    // present private cached classes until /auth/me confirmed identity.
+    const cachedIdentity = getAuthSession()
+    // Guests render immediately; any cookie-based session check continues in the background.
+    setAuthReady(!cachedIdentity)
+    const classesRequest = cachedIdentity?.authSource === 'django'
+      ? requestKakshya('/api/classes/', { timeoutMs: 15000 }).catch(() => ({
+          response: { ok: false, status: 0 },
+          payload: { detail: 'Kakshya could not reach your classrooms. Please retry.' },
+        }))
+      : null
+
+    hydrateAuthentication()
+      .then((result) => {
+        if (!active) return
+        setRetrying(false)
+        if (result.unavailable) {
+          if (cachedIdentity) setAuthUnavailable(true)
+          return
+        }
+        if (result.authenticated) {
+          if (cachedIdentity?.userId && cachedIdentity.userId !== result.session.userId) {
+            // Avoid showing account A's cached class names under account B.
+            replaceServerClasses([])
+            replaceServerMembershipsForUser({
+              userId: cachedIdentity.userId, classrooms: [],
+            })
+          }
+          // Do not block the entire router waiting for /api/classes/.
+          // Cached records (for this verified identity) can paint immediately.
+          void refreshClassroomDirectory(
+            cachedIdentity?.userId === result.session.userId ? classesRequest : null,
+          )
+        }
+        setAuthReady(true)
+      })
+      .catch(() => {
+        if (active) {
+          setRetrying(false)
+          if (cachedIdentity) setAuthUnavailable(true)
+        }
+      })
+    return () => { active = false }
+  }, [authAttempt])
+
+  function handleManualRetry() {
+    setRetrying(true)
+    setAuthAttempt((count) => count + 1)
+  }
+
+  function handleSignOut() {
+    clearAuthenticatedSession()
+    window.location.href = '/auth/login'
+  }
+
+  if (authUnavailable) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
+        <div role="alert" className="w-full max-w-[460px] rounded-2xl border border-line bg-white p-7 text-center shadow-[0_12px_40px_rgba(16,24,40,0.08)]">
+          <div className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-full bg-danger-soft text-danger">
+            <WifiOff size={22} strokeWidth={2} aria-hidden="true" />
+          </div>
+          <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+            Check that Django is running. Your local classroom data has not been cleared.
+          </p>
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-medium text-brand">
+            <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            <span>Auto-reconnecting to classroom service…</span>
+          </div>
+          <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={handleManualRetry}
+              disabled={retrying}
+              className="focus-ring inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:opacity-75"
+            >
+              {retrying ? (
+                <>
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  <span>Connecting…</span>
+                </>
+              ) : (
+                'Retry connection'
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="focus-ring inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-4 text-[13px] font-medium text-ink hover:bg-subtle"
+            >
+              Sign in again
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+  if (!authReady) return <LoadingWorkspace />
+  return <AppRoutes />
+}
+
+export default App

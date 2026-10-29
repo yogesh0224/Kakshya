@@ -1,0 +1,513 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Bell,
+  BookOpen,
+  Building2,
+  ChevronDown,
+  FileText,
+  FolderOpen,
+  GraduationCap,
+  HelpCircle,
+  Home,
+  LogOut,
+  Menu,
+  Plus,
+  Settings,
+  ShieldCheck,
+  X,
+} from 'lucide-react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import BrandMark from './BrandMark'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+import { logoutFromKakshya } from '../lib/authenticateApi'
+import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
+import { useClassroomDirectory } from '../lib/useClassroomDirectory'
+import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
+import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
+import { subscribeToSettingsChanges } from '../lib/localSettings'
+import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
+import { listInstitutions } from '../lib/institutionApi'
+
+function initialsFromName(name) {
+  return String(name || 'Kakshya')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+}
+
+function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
+  drawerRef, closeButtonRef }) {
+  const location = useLocation()
+  const session = getAuthSession()
+  const teachingEnabled = hasTeachingAccess(session?.userId)
+  const learningCount = getLearningClassIds(session?.userId).length
+  const [managesInstitution, setManagesInstitution] = useState(false)
+
+  useEffect(() => {
+    if (session?.authSource !== 'django') return undefined
+    let active = true
+    void listInstitutions().then((result) => {
+      if (active) setManagesInstitution(Boolean(result.ok && (
+        result.data?.institutions?.length || result.data?.invitations?.length
+      )))
+    })
+    return () => { active = false }
+  }, [session?.userId, session?.authSource])
+
+  const navItems = [
+    { label: WORKSPACE_TERMS.home, icon: Home, to: '/app', end: true },
+    { label: WORKSPACE_TERMS.classes, icon: BookOpen, to: '/classes' },
+    ...(learningCount ? [{ label: WORKSPACE_TERMS.sharedMaterials, icon: FileText, to: '/materials' }] : []),
+    ...(teachingEnabled
+      ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
+      : []),
+    ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
+    ...((session?.authSource === 'django' && (session?.isStaff || managesInstitution))
+      ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
+      : []),
+    { label: 'Settings', icon: Settings, to: '/settings/profile' },
+  ]
+
+  return (
+    <>
+      <aside className="sticky top-0 hidden h-screen w-[240px] shrink-0 border-r border-line bg-surface lg:flex lg:flex-col">
+        <div className="flex h-[60px] items-center border-b border-line px-5">
+          <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+            <BrandMark />
+          </Link>
+        </div>
+
+        <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
+          {navItems.map(({ label, icon: Icon, to, end }) => (
+            <NavLink
+              key={label}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                [
+                  'ui-transition focus-ring flex h-10 w-full items-center gap-3 rounded-[9px] px-3 text-left text-[13.5px] font-medium transition-colors',
+                  isActive || (to === '/classes' && location.pathname.startsWith('/student/classes')) ||
+                    (to === '/settings/profile' && location.pathname.startsWith('/settings/'))
+                    ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                    : 'text-[#475467] hover:bg-subtle hover:text-ink',
+                ].join(' ')
+              }
+            >
+              <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+              <span className="truncate">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="mt-auto border-t border-line p-3">
+          <Link
+            to="/settings/profile"
+            className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80 hover:ring-1 hover:ring-line"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+              {initialsFromName(session?.name)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
+              <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
+            </div>
+          </Link>
+        </div>
+      </aside>
+
+      {mobileOpen ? (
+        <div id="workspace-mobile-navigation" ref={drawerRef} className="fixed inset-0 z-50 lg:hidden"
+          role="dialog" aria-modal="true" aria-label="Navigation menu"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              onCloseMobile()
+              return
+            }
+            if (event.key !== 'Tab') return
+            const controls = [...drawerRef.current.querySelectorAll(
+              'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            )].filter((node) => node.getClientRects().length)
+            if (!controls.length) return
+            const first = controls[0]
+            const last = controls[controls.length - 1]
+            if (event.shiftKey && (document.activeElement === first || !drawerRef.current.contains(document.activeElement))) {
+              event.preventDefault()
+              last.focus()
+            } else if (!event.shiftKey && (document.activeElement === last || !drawerRef.current.contains(document.activeElement))) {
+              event.preventDefault()
+              first.focus()
+            }
+          }}>
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs transition-opacity"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative flex h-full w-[280px] max-w-[85vw] flex-col border-r border-line bg-surface shadow-2xl animate-in slide-in-from-left duration-200">
+            <div className="flex h-[60px] items-center justify-between border-b border-line px-4">
+              <Link to="/app" onClick={onCloseMobile} aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+                <BrandMark />
+              </Link>
+              <button
+                type="button"
+                ref={closeButtonRef}
+                onClick={onCloseMobile}
+                aria-label="Close navigation menu"
+                className="focus-ring grid h-10 w-10 place-items-center rounded-[8px] text-[#475467] hover:bg-subtle hover:text-ink"
+              >
+                <X size={18} strokeWidth={2} />
+              </button>
+            </div>
+
+            <nav aria-label="Mobile workspace navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
+              {navItems.map(({ label, icon: Icon, to, end }) => (
+                <NavLink
+                  key={label}
+                  to={to}
+                  end={end}
+                  onClick={onCloseMobile}
+                  className={({ isActive }) =>
+                    [
+                      'ui-transition focus-ring flex h-11 w-full items-center gap-3 rounded-[9px] px-3.5 text-left text-[14px] font-medium transition-colors',
+                      isActive || (to === '/classes' && location.pathname.startsWith('/student/classes')) ||
+                        (to === '/settings/profile' && location.pathname.startsWith('/settings/'))
+                        ? 'bg-brand-soft text-brand font-semibold shadow-xs'
+                        : 'text-[#475467] hover:bg-subtle hover:text-ink',
+                    ].join(' ')
+                  }
+                >
+                  <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+                  <span className="truncate">{label}</span>
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="border-t border-line p-3">
+              <Link
+                to="/settings/profile"
+                onClick={onCloseMobile}
+                className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80"
+              >
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
+                  {initialsFromName(session?.name)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
+                  <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
+                </div>
+              </Link>
+            </div>
+          </aside>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen = false,
+  onToggleMobileNav = () => {}, mobileMenuButtonRef }) {
+  useClassroomDirectory()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [session, setSession] = useState(() => getAuthSession())
+  const [accountOpen, setAccountOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('account'))
+  const accountRef = useRef(null)
+  const accountButtonRef = useRef(null)
+  const initials = initialsFromName(session?.name)
+  const teachingAccess = getTeachingAccess(session?.userId)
+  const teachingEnabled = hasTeachingAccess(session?.userId)
+  const teachingCount = teachingEnabled ? getTeachingClassIds(session?.userId).length : 0
+  const learningCount = getLearningClassIds(session?.userId).length
+  const creationAvailable = canCreateClass(session?.userId)
+  const learningFirst = learningCount > 0 && teachingCount === 0
+
+
+  useEffect(() => {
+    const refreshSession = (event) => {
+      setSession(event.detail?.session || getAuthSession())
+      setUnreadCount(getUnreadNotificationCount('account'))
+    }
+    return subscribeToAuthChanges(refreshSession)
+  }, [])
+
+  useEffect(() => {
+    const refreshUnread = () => setUnreadCount(getUnreadNotificationCount('account'))
+    const unsubscribeNotifications = subscribeToNotificationChanges(refreshUnread)
+    const unsubscribeSettings = subscribeToSettingsChanges(refreshUnread)
+
+    return () => {
+      unsubscribeNotifications()
+      unsubscribeSettings()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (session?.authSource !== 'django' || !session.userId) return undefined
+    const refresh = () => { if (!document.hidden) void hydrateAccountNotifications() }
+    void hydrateAccountNotifications()
+    // No false "live" promise: ordinary event feed refreshes while visible.
+    const timer = window.setInterval(refresh, 45000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [session?.userId, session?.authSource])
+
+  useEffect(() => {
+    if (!accountOpen) return undefined
+
+    function handlePointer(event) {
+      if (!accountRef.current?.contains(event.target)) setAccountOpen(false)
+    }
+
+    function handleKey(event) {
+      if (event.key === 'Escape') {
+        setAccountOpen(false)
+        accountButtonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointer)
+    document.addEventListener('keydown', handleKey)
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointer)
+      document.removeEventListener('keydown', handleKey)
+    }
+  }, [accountOpen])
+
+  async function signOut() {
+    setAccountOpen(false)
+    await logoutFromKakshya()
+    navigate('/auth/login', { replace: true })
+  }
+
+  return (
+    <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+      <div className="flex items-center gap-2.5 lg:hidden">
+        <button
+          type="button"
+          ref={mobileMenuButtonRef}
+          onClick={onToggleMobileNav}
+          aria-controls="workspace-mobile-navigation"
+          aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileNavOpen}
+          className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line bg-surface text-[#475467] hover:bg-subtle hover:text-ink"
+        >
+          {mobileNavOpen ? <X size={18} strokeWidth={2} /> : <Menu size={18} strokeWidth={2} />}
+        </button>
+        <Link to="/app" aria-label="Kakshya home" className="focus-ring rounded-[8px]">
+          <BrandMark />
+        </Link>
+      </div>
+
+      <div className="hidden lg:flex lg:items-center lg:gap-2">
+        {mode === 'study' ? (
+          <span className="grid h-7 w-7 place-items-center rounded-[8px] bg-brand-soft text-brand">
+            <BookOpen size={14.5} strokeWidth={1.8} aria-hidden="true" />
+          </span>
+        ) : (
+          <span className="h-1.5 w-1.5 rounded-full bg-brand/50" aria-hidden="true" />
+        )}
+        <p className={mode === 'study' ? 'ui-label font-semibold text-[#344054]' : 'text-[12.5px] font-semibold text-[#42516A]'}>
+          {label}
+        </p>
+      </div>
+
+      <div className="ml-auto flex items-center gap-2">
+        {mode !== 'study' && location.pathname !== '/teach' &&
+          (teachingEnabled || teachingAccess.status === 'requested') ? (
+          <Link
+            to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
+            className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] border border-line bg-surface px-3.5 text-[12px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
+          >
+            {creationAvailable
+              ? learningFirst
+                ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
+                : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+              : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
+            {creationAvailable
+              ? learningFirst
+                ? 'Create class'
+                : 'Join class'
+              : teachingAccess.status === 'requested'
+                ? 'Teaching request'
+                : teachingEnabled
+                  ? 'Teaching access'
+                  : 'Teach on Kakshya'}
+          </Link>
+        ) : null}
+
+        {mode !== 'study' ? (
+        <Link
+          to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
+          className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-brand-strong sm:inline-flex"
+        >
+          {location.pathname === '/teach' || !creationAvailable || learningFirst
+            ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+            : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
+          {location.pathname === '/teach' || !creationAvailable || learningFirst ? 'Join class' : 'Create class'}
+        </Link>
+        ) : null}
+
+        <Link
+          to="/notifications"
+          aria-label={unreadCount ? 'Notifications, ' + unreadCount + ' unread' : 'Notifications'}
+          className={
+            'ui-icon-button focus-ring relative rounded-full border border-transparent ' +
+            (location.pathname === '/notifications'
+              ? 'bg-brand-soft text-brand'
+              : 'text-[#526077] hover:bg-subtle hover:text-ink')
+          }
+        >
+          <Bell size={18} strokeWidth={1.8} aria-hidden="true" />
+          {unreadCount ? (
+            <span className="absolute -right-0.5 -top-0.5 grid min-h-[16px] min-w-[16px] place-items-center rounded-full border-2 border-white bg-danger px-1 text-[10px] font-bold leading-none text-white">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          ) : null}
+        </Link>
+
+        <span className="hidden h-5 w-px bg-line sm:block" />
+
+        <div ref={accountRef} className="relative ml-1">
+          <button
+            type="button"
+            ref={accountButtonRef}
+            onClick={() => setAccountOpen((value) => !value)}
+            aria-controls="workspace-account-menu"
+            aria-expanded={accountOpen}
+            aria-label={'Open account menu for ' + (session?.name || 'account')}
+            className="focus-ring flex min-h-9 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
+          >
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-live-chrome text-[11px] font-semibold text-white">
+              {initials}
+            </span>
+            <div className="hidden text-left md:block">
+              <p className="max-w-[140px] truncate text-[12px] font-semibold leading-4 text-ink">{session?.name}</p>
+              <p className="text-[11px] leading-[13px] text-muted">Kakshya account</p>
+            </div>
+            <ChevronDown size={13} className="hidden text-muted sm:block" aria-hidden="true" />
+          </button>
+
+          {accountOpen ? (
+            <div id="workspace-account-menu" className="app-panel-enter absolute right-0 top-[48px] z-50 w-[260px] overflow-hidden rounded-[12px] border border-line bg-surface p-1.5 shadow-[0_18px_48px_rgba(16,24,40,0.16)]">
+              <div className="px-3 py-2.5">
+                <p className="truncate text-[13px] font-semibold text-ink">{session?.name}</p>
+                <p className="mt-0.5 truncate ui-meta text-muted">{session?.email || session?.username || 'Kakshya account'}</p>
+              </div>
+
+              <div className="border-t border-line pt-1.5">
+                <Link
+                  to="/settings/profile"
+                  onClick={() => setAccountOpen(false)}
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                >
+                  <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Account settings
+                </Link>
+                <Link
+                  to="/teach"
+                  onClick={() => setAccountOpen(false)}
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                >
+                  <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />
+                  {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
+                </Link>
+                {session?.canCreatePersonalClass && session?.authSource === 'django' ? (
+                  <Link to="/institutions"
+                    onClick={() => setAccountOpen(false)}
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle">
+                    <Building2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                    Manage an institution
+                  </Link>
+                ) : null}
+                <Link
+                  to="/support"
+                  onClick={() => setAccountOpen(false)}
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                >
+                  <HelpCircle size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Help & support
+                </Link>
+                {session?.isStaff ? (
+                  <Link
+                    to="/admin"
+                    onClick={() => setAccountOpen(false)}
+                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
+                  >
+                    <ShieldCheck size={15} strokeWidth={1.8} aria-hidden="true" />
+                    Admin Console
+                  </Link>
+                ) : null}
+              </div>
+
+              <div className="mt-1 border-t border-line pt-1.5">
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left ui-label text-danger hover:bg-danger-soft"
+                >
+                  <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
+                  Sign out
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  )
+}
+
+function WorkspaceShell({ children, mode = 'default', label = 'Workspace', hideSidebar = false, hideTopbar = false }) {
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const mobileMenuButtonRef = useRef(null)
+  const drawerRef = useRef(null)
+  const closeButtonRef = useRef(null)
+  const location = useLocation()
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined
+    const previous = document.activeElement
+    const originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    closeButtonRef.current?.focus()
+    return () => {
+      document.body.style.overflow = originalOverflow
+      if (previous?.isConnected) previous.focus()
+      else mobileMenuButtonRef.current?.focus()
+    }
+  }, [mobileOpen])
+
+  return (
+    <div className="flex min-h-screen bg-[#F8FAFD]">
+      {!hideSidebar ? <WorkspaceSidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)}
+        drawerRef={drawerRef} closeButtonRef={closeButtonRef} /> : null}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!hideTopbar ? (
+          <WorkspaceTopbar
+            mode={mode}
+            label={label}
+            mobileNavOpen={mobileOpen}
+            onToggleMobileNav={() => setMobileOpen((open) => !open)}
+            mobileMenuButtonRef={mobileMenuButtonRef}
+          />
+        ) : null}
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
+    </div>
+  )
+}
+
+export default WorkspaceShell

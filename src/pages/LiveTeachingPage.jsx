@@ -1,0 +1,3863 @@
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  CheckCircle2,
+  BookOpen,
+  PanelLeft,
+  Palette,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Database,
+  Eraser,
+  FileText,
+  Hand,
+  Highlighter,
+  Keyboard,
+  Laptop,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  Mic,
+  MicOff,
+  Minus,
+  MousePointer2,
+  Pencil,
+  Plus,
+  Presentation,
+  Redo2,
+  Trash2,
+  Undo2,
+  UsersRound,
+  Video,
+  VideoOff,
+  Wifi,
+} from 'lucide-react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { classOverviewData } from '../data/classOverview'
+import { libraryData } from '../data/libraryData'
+import { getLibraryResources } from '../lib/localLibrary'
+import {
+  clearClassMemoryDraft,
+  getClassMemoryDraft,
+  getLatestClassSession,
+  saveClassMemoryDraft,
+  saveClassSession,
+} from '../lib/localSessions'
+import { getPreferences } from '../lib/localSettings'
+import { getAuthSession } from '../lib/localAuth'
+import { endTeachingSession, getTeachingAccess, recordTeachingSessionStarted } from '../lib/localTeachingAccess'
+import {
+  endLiveRoom,
+  getLiveRoomState,
+  publishLiveRoomState,
+  resolveLiveQuestion,
+  subscribeToLiveRoomState,
+} from '../lib/localLiveRoom'
+import { resolveClassWorkspace } from '../lib/classWorkspace'
+import { hydrateClassResources } from '../lib/classResourcesApi'
+import { createAsyncWriteQueue } from '../lib/asyncWriteQueue'
+import { retryTeachingSaves } from '../lib/teachingSaveRetry'
+import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
+import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
+import {
+  WHITEBOARD_BACKGROUNDS,
+  normalizeWhiteboardBackground,
+  whiteboardBackgroundStyle,
+  isDarkWhiteboardBackground,
+} from '../lib/whiteboardBackground'
+import {
+  downloadTeachingRecoveryCopy,
+  listTeachingRecoveryCopies,
+  saveTeachingRecoveryCopy,
+} from '../lib/teachingConflictRecovery'
+import { TeachingConflictRecoveryPanel } from '../components/TeachingConflictRecoveryPanel'
+import EndTeachingSessionDialog from '../components/EndTeachingSessionDialog'
+import TeachingSaveIndicator from '../components/TeachingSaveIndicator'
+import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
+import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
+import { PresentationWorkspace, PresentationInkFrameContext, fitPresentationViewportToWidth, normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth } from '../components/PresentationWorkspace'
+import { presentationWritingPoint } from '../lib/presentationViewport'
+import { getOrCreateLiveAudioMesh, destroyLiveAudioMesh } from '../lib/liveAudioMesh'
+import { getTeachingMode, isClassroomTeaching, normalizeTeachingMode } from '../lib/teachingSessionMode'
+import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachingKeyboardShortcuts'
+import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
+import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
+import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
+import {
+  appendServerTeachingMoment,
+  createServerWhiteboard,
+  endServerTeachingSession,
+  fetchActiveTeachingSession,
+  fetchServerAnnotations,
+  fetchServerTeachingMoments,
+  fetchSessionWhiteboards,
+  patchTeachingStage,
+  teachingMomentSeconds,
+  saveServerAnnotations,
+  updateServerWhiteboardBackground,
+} from '../lib/teachingApi'
+
+const participantSeed = [
+  { id: 'arjun', name: 'Arjun Rai', initials: 'AR', status: 'online' },
+  { id: 'pratiksha', name: 'Pratiksha Karki', initials: 'PK', status: 'online' },
+  { id: 'roshan', name: 'Roshan Maharjan', initials: 'RM', status: 'online', hand: true },
+  { id: 'nisha', name: 'Nisha Shrestha', initials: 'NS', status: 'online' },
+  { id: 'kriti', name: 'Kriti Verma', initials: 'KV', status: 'online' },
+  { id: 'sabin', name: 'Sabin Thapa', initials: 'ST', status: 'online' },
+  { id: 'aayush', name: 'Aayush K.C.', initials: 'AK', status: 'online' },
+  { id: 'manisha', name: 'Manisha Gurung', initials: 'MG', status: 'online' },
+]
+
+const questionSeed = [
+  { id: 'q1', name: 'Roshan Maharjan', question: 'Can you explain why 2NF still allows transitive dependency?', time: '1 min ago' },
+  { id: 'q2', name: 'Pratiksha Karki', question: 'Will this example be available in the notes after class?', time: '3 min ago' },
+]
+
+function formatDuration(seconds) {
+  const safeSeconds = Math.max(0, Math.floor(seconds || 0))
+  const hours = Math.floor(safeSeconds / 3600)
+  const minutes = Math.floor((safeSeconds % 3600) / 60)
+  const remaining = safeSeconds % 60
+  if (hours > 0) {
+    return (
+      String(hours).padStart(2, '0') +
+      ':' +
+      String(minutes).padStart(2, '0') +
+      ':' +
+      String(remaining).padStart(2, '0')
+    )
+  }
+  return String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0')
+}
+
+export function buildResourceList(source, serverBacked = false) {
+  if (!source.length) {
+    if (serverBacked) return []
+    return [
+      { id: 'notes', name: 'Class Notes.pdf', kind: 'pdf', position: 1, total: 24 },
+      { id: 'slides', name: 'Teaching Slides.pptx', kind: 'slides', position: 1, total: 18 },
+    ]
+  }
+
+  return source.map((resource) => {
+    const kind =
+      resource.type === 'slides'
+        ? 'slides'
+        : resource.type === 'image'
+          ? 'image'
+          : resource.type === 'link'
+            ? 'link'
+            : 'pdf'
+    const demoPosition =
+      resource.id === 'normalization-slides' || resource.id === 'dbms-notes' ? 14 : 1
+    const demoTotal =
+      resource.id === 'normalization-slides'
+        ? 28
+        : resource.id === 'dbms-notes'
+          ? 42
+          : 1
+    const knownTotal = Math.max(Number(resource.total || resource.pageCount || 0), 0)
+
+    return {
+      ...resource,
+      kind,
+      position: Number(resource.position || (resource.serverBacked || serverBacked ? 1 : demoPosition)),
+      total: knownTotal || (resource.serverBacked || serverBacked ? 1 : demoTotal),
+    }
+  })
+}
+
+function buildResources(item) {
+  const source = item.resources?.length ? item.resources : classOverviewData[item.id]?.resources || []
+  return buildResourceList(source, Boolean(item.serverBacked))
+}
+
+function libraryToLiveResource(resource) {
+  const kind =
+    resource.type === 'slides'
+      ? 'slides'
+      : resource.type === 'image'
+        ? 'image'
+        : resource.type === 'link'
+          ? 'link'
+          : 'pdf'
+
+  const totalMatch = String(resource.detail || '').match(/(\d+)/)
+  const total = kind === 'image' || kind === 'link' ? 1 : Math.max(Number(totalMatch?.[1] || 1), 1)
+
+  return {
+    id: resource.id,
+    name: resource.name,
+    kind,
+    position: 1,
+    total,
+    source: 'library',
+    visibility: resource.visibility || 'present-only',
+    access: resource.access || 'present-only',
+    version: resource.version || null,
+    updatedAt: resource.updatedAt || null,
+    downloadUrl: resource.downloadUrl || null,
+    versionUrls: resource.versionUrls || null,
+  }
+}
+
+function isServerUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || ''),
+  )
+}
+
+// Keep the idle annotation dependency stable across timer renders. A fresh
+// [] on every second used to trigger unnecessary stage PATCH requests.
+const EMPTY_STROKES = Object.freeze([])
+
+function annotationKey(mode, resourceId, page, boardId = 'board-1') {
+  if (mode === 'whiteboard') return 'whiteboard:' + boardId
+  if (mode === 'screen') return 'screen'
+  return resourceId + ':' + page
+}
+
+// This group must not repaint when the class timer or save status ticks.
+// Avoid motion/transitions here: stable controls should remain visually still.
+const InPersonStageControls = memo(function InPersonStageControls({
+  materialsOpen,
+  onToggleMaterials,
+  onPresent,
+  onWhiteboard,
+  onShowShortcuts,
+  stageMode,
+  navigationDisabled = false,
+}) {
+  return (
+    <div className="hidden shrink-0 items-center gap-1 rounded-[9px] border border-[#E4E9F1] bg-[#F6F8FC] p-1 lg:flex" aria-label="Teaching workspace">
+      <button
+        type="button"
+        onClick={onToggleMaterials}
+        aria-pressed={materialsOpen}
+        className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
+          (materialsOpen ? 'border border-[#D2DFFF] bg-white text-brand shadow-[0_1px_3px_rgba(16,24,40,0.06)]' : 'text-[#475467] hover:bg-white')}
+      >
+        <PanelLeft size={15} aria-hidden="true" /> Materials
+      </button>
+      <button
+        type="button"
+        onClick={onPresent}
+        disabled={navigationDisabled}
+        aria-pressed={stageMode === 'resource'}
+        className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
+          (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
+      >
+        <Presentation size={15} aria-hidden="true" /> Present
+      </button>
+      <button
+        type="button"
+        onClick={onWhiteboard}
+        disabled={navigationDisabled}
+        aria-pressed={stageMode === 'whiteboard'}
+        className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
+          (stageMode === 'whiteboard' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
+      >
+        <FileText size={15} aria-hidden="true" /> Board
+      </button>
+      <button
+        type="button"
+        onClick={onShowShortcuts}
+        title="Keyboard shortcuts (press ?)"
+        aria-label="Show keyboard shortcuts"
+        className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold text-[#475467] hover:bg-white"
+      >
+        <Keyboard size={15} aria-hidden="true" />
+        <span className="hidden xl:inline">Shortcuts</span>
+      </button>
+    </div>
+  )
+})
+
+function ShortcutsHelpModal({ open, onClose }) {
+  const closeButtonRef = useRef(null)
+  const previousFocusRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    // The modal is opened both from the toolbar and with '?'. Restore the
+    // initiating control when help closes, rather than leaving focus on the stage.
+    previousFocusRef.current = document.activeElement
+    closeButtonRef.current?.focus()
+    return () => {
+      if (previousFocusRef.current?.isConnected) previousFocusRef.current.focus()
+      previousFocusRef.current = null
+    }
+  }, [open])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-[85] grid place-items-center bg-black/60 px-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="classroom-shortcuts-title"
+        onKeyDown={(event) => {
+          // Close is deliberately the sole focusable control in this help dialog.
+          // Tab and Shift+Tab must not reach live stage actions underneath.
+          if (event.key === 'Tab') {
+            event.preventDefault()
+            closeButtonRef.current?.focus()
+          }
+        }}
+        className="w-full max-w-[500px] rounded-[14px] bg-white p-5 shadow-[0_25px_65px_rgba(0,0,0,0.3)]">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 id="classroom-shortcuts-title" className="text-[18px] font-semibold text-ink">Classroom shortcuts</h2>
+            <p className="mt-1 text-[12px] text-muted">Navigate and teach without reaching for the toolbar.</p>
+          </div>
+          <button type="button" ref={closeButtonRef} onClick={onClose}
+            className="focus-ring rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-[#42516A] hover:bg-subtle"
+            aria-label="Close keyboard shortcuts">Close</button>
+        </div>
+        <dl className="mt-4 divide-y divide-line">
+          {TEACHING_SHORTCUT_GUIDE.map(({ keys, label }) => (
+            <div key={keys} className="flex items-center justify-between gap-4 py-2.5">
+              <dt className="text-[12px] text-[#34415B]">{label}</dt>
+              <dd className="shrink-0 rounded-[6px] border border-line bg-[#F8FAFC] px-2 py-1 font-mono text-[11px] font-semibold text-[#34415B]">{keys}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-[11px] leading-5 text-muted">
+          Shortcuts are available only in In classroom mode. They pause while you type, open a modal, or read an image.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function LiveTopBar({
+  item,
+  elapsed,
+  participantCount,
+  totalStudents,
+  connectionState,
+  teachingMode,
+  memorySaveState,
+  onEnd,
+  canEnd = true,
+  materialsOpen = true,
+  onToggleMaterials,
+  onFocus,
+  focusButtonRef,
+  onPresent,
+  onWhiteboard,
+  onShowShortcuts,
+  stageMode,
+  navigationDisabled = false,
+}) {
+  const classroom = isClassroomTeaching(teachingMode)
+  const modeMeta = getTeachingMode(teachingMode)
+  const connection = classroom
+    ? null
+    : {
+        degraded: { label: 'Weak network', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+        reconnecting: { label: 'Reconnecting', dot: 'text-attention', shell: 'bg-attention/10 text-[#FEC84B]' },
+      }[connectionState]
+
+  return (
+    <header className="flex h-[64px] shrink-0 items-center border-b border-[#E4E9F1] bg-white px-4 text-ink sm:px-5">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span
+            className={
+              'rounded-full px-2 py-0.5 text-[12px] font-semibold tracking-[0.04em] ' +
+              (classroom ? 'bg-brand-soft text-brand' : 'bg-danger-soft text-danger')
+            }
+          >
+            {classroom ? 'IN CLASS' : modeMeta.shortLabel.toUpperCase()}
+          </span>
+          <h1 className="truncate text-[14px] font-semibold">{item.name}</h1>
+        </div>
+        {item.subject && item.subject !== 'No subject selected' ? (
+          <p className="mt-0.5 truncate text-[12px] text-[#667085]">{item.subject}</p>
+        ) : null}
+      </div>
+
+      <div className="ml-auto flex items-center gap-2 sm:gap-3">
+        {classroom ? (
+          <>
+            <InPersonStageControls
+              materialsOpen={materialsOpen}
+              onToggleMaterials={onToggleMaterials}
+              onPresent={onPresent}
+              onWhiteboard={onWhiteboard}
+              onShowShortcuts={onShowShortcuts}
+              stageMode={stageMode}
+              navigationDisabled={navigationDisabled}
+            />
+            <button type="button" ref={focusButtonRef} onClick={onFocus}
+              aria-label="Enter presentation focus"
+              className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              title="Enter distraction-free presentation focus">
+              <Maximize2 size={15} aria-hidden="true" /> Focus
+            </button>
+          </>
+        ) : null}
+        {connection ? (
+          <span className={'live-status-pop hidden items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12px] font-medium sm:inline-flex ' + connection.shell}>
+            <Wifi size={13} strokeWidth={1.9} className={connection.dot} aria-hidden="true" />
+            {connection.label}
+          </span>
+        ) : null}
+
+        <TeachingSaveIndicator state={memorySaveState} />
+
+        {!classroom ? (
+          <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
+            <UsersRound size={13.5} strokeWidth={1.9} aria-hidden="true" />
+            {participantCount + ' / ' + Math.max(totalStudents || participantCount, participantCount)}
+          </span>
+        ) : null}
+
+        <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-ink">
+          {formatDuration(elapsed)}
+        </span>
+
+        <button
+          type="button"
+          onClick={onEnd}
+          disabled={!canEnd}
+          title={canEnd ? 'End class' : 'Wait until the classroom recovery finishes'}
+          className="focus-ring h-9 rounded-control bg-danger px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          End class
+        </button>
+      </div>
+    </header>
+  )
+}
+
+function DeskRail({
+  resources,
+  positions,
+  activeId,
+  onSelect,
+  boards,
+  activeBoardId,
+  onWhiteboard,
+  onAddWhiteboard,
+  onAddResource,
+  mode,
+  navigationDisabled = false,
+}) {
+  return (
+    <aside className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
+      <div className="shrink-0 pb-3">
+        <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Teaching desk</p>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+        {resources.map((resource) => {
+          const active = mode === 'resource' && activeId === resource.id
+          return (
+            <button
+              key={resource.id}
+              type="button"
+              onClick={() => onSelect(resource.id)}
+              disabled={navigationDisabled}
+              title={resource.name}
+              className={
+                'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
+                (active
+                  ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
+                  : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
+              }
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
+                  {resource.kind === 'slides' ? (
+                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
+                  ) : resource.kind === 'image' ? (
+                    <span className="text-[15px]" aria-hidden="true">▧</span>
+                  ) : (
+                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[12px] font-semibold text-ink">{resource.name}</span>
+                  <span className="mt-0.5 block text-[12px] text-[#667085]">
+                    {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : resource.kind === 'link' ? 'Link' : 'PDF'}
+                    {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
+                  </span>
+                  {!isResourceEligibleForClassMemory(resource) ? (
+                    <span className="mt-1 block text-[11px] font-semibold text-attention-strong">
+                      Not saved to Class Memory
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            </button>
+          )
+        })}
+
+        <div className="pt-1">
+          <div className="mb-1.5 flex items-center justify-between px-1">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#667085]">Whiteboard sheets</p>
+            <button
+              type="button"
+              onClick={onAddWhiteboard}
+              disabled={navigationDisabled}
+              className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+            >
+              + New sheet
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {boards.map((board, boardIndex) => {
+              const active = mode === 'whiteboard' && activeBoardId === board.id
+              return (
+                <button
+                  key={board.id}
+                  type="button"
+                  onClick={() => onWhiteboard(board.id)}
+                  disabled={navigationDisabled}
+                  className={
+                    'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
+                    (active
+                      ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
+                      : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
+                  }
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
+                      <span className="text-[16px]" aria-hidden="true">✎</span>
+                    </span>
+                    <span>
+                      <span className="block text-[12px] font-semibold text-ink">{board.name}</span>
+                      <span className="mt-0.5 block text-[12px] text-[#667085]">Sheet {boardIndex + 1} · Saved to class memory</span>
+                    </span>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onAddResource}
+        disabled={navigationDisabled}
+        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-[#BFCDE5] text-[12px] font-semibold text-brand hover:bg-brand-soft"
+      >
+        + Add resource
+      </button>
+    </aside>
+  )
+}
+
+function ResourceStage({
+  resource,
+  page,
+  focusMode = false,
+  workspaceOverlay,
+  legacyStrokes,
+  onDocumentInfo,
+  viewport,
+  panEnabled,
+  onViewportChange,
+  onZoomChange,
+}) {
+  // A resource switch must not reuse the previous PDF/image aspect ratio.
+  // The same PDF can even contain pages of different dimensions.
+  const [documentDimensions, setDocumentDimensions] = useState(null)
+  const documentKey = String(resource?.id || '') + ':' + String(page || 1)
+  const aspectRatio = documentDimensions?.key === documentKey
+    ? documentDimensions.ratio
+    : null
+
+  function handleInfo(info) {
+    const ratio = Number(info?.aspectRatio)
+    if (String(info?.resourceId || '') === String(resource?.id || '') && ratio > 0) {
+      setDocumentDimensions((current) => current?.key === documentKey && current.ratio === ratio
+        ? current
+        : { key: documentKey, ratio })
+    }
+    onDocumentInfo?.({ ...info, documentPage: page })
+  }
+
+  return (
+    <PresentationWorkspace
+      focusMode={focusMode}
+      viewport={viewport}
+      panEnabled={panEnabled}
+      onViewportChange={onViewportChange}
+      onZoomChange={onZoomChange}
+      overlay={workspaceOverlay}
+      contentWidth={presentationContentWidth(aspectRatio, resource?.kind)}
+      pageWidth={presentationFitPageWidth(aspectRatio, resource?.kind)}
+      ariaLabel={(resource?.name || 'Class material') + ' presentation workspace'}
+    >
+      <TeachingContextSurface
+        resource={resource}
+        page={page}
+        strokes={legacyStrokes}
+        onDocumentInfo={handleInfo}
+      />
+    </PresentationWorkspace>
+  )
+}
+
+function PdfStage(props) {
+  return <ResourceStage {...props} />
+}
+
+function SlidesStage(props) {
+  return <ResourceStage {...props} />
+}
+
+function ImageStage(props) {
+  return <ResourceStage {...props} page={1} />
+}
+
+function WhiteboardStage({ name, overlay, backgroundStyle = 'grid' }) {
+  return (
+    <div
+      className="relative h-full min-h-0 w-full flex-1 overflow-hidden"
+      style={whiteboardBackgroundStyle(backgroundStyle)}
+      aria-label={name + ' drawing surface'}
+    >
+      <span className={'pointer-events-none absolute left-4 top-3 z-10 rounded-full px-2.5 py-1 text-[12px] font-semibold shadow-sm ' +
+        (isDarkWhiteboardBackground(backgroundStyle)
+          ? 'bg-white/15 text-white'
+          : 'bg-white/90 text-[#475467]')}>
+        {name}
+      </span>
+      {overlay}
+    </div>
+  )
+}
+
+function LinkStage(props) {
+  return <ResourceStage {...props} page={1} />
+}
+
+function ScreenShareStage() {
+  return (
+    <div className="mx-auto flex h-full min-h-[520px] w-full max-w-[900px] items-center justify-center rounded-[8px] bg-[#101828] shadow-[0_20px_60px_rgba(16,24,40,0.22)]">
+      <div className="text-center">
+        <Laptop size={46} strokeWidth={1.5} className="mx-auto text-[#84ADFF]" aria-hidden="true" />
+        <p className="mt-4 text-[16px] font-semibold text-white">Screen share preview</p>
+        <p className="mt-1 text-[12px] text-[#98A2B3]">The selected application or screen appears here for students.</p>
+      </div>
+    </div>
+  )
+}
+
+function AnnotationLayer({
+  tool,
+  color,
+  width,
+  opacity,
+  strokes,
+  space = null,
+  onAddStroke,
+  onEraseAt,
+}) {
+  const [pointer, setPointer] = useState(null)
+  // Keep pointer sampling out of the parent classroom render loop. Redrawing
+  // every stroke point previously stalled pointer events and produced jagged
+  // straight-line handwriting, especially on quick pen gestures.
+  const [preview, setPreview] = useState(null)
+  const draftRef = useRef(null)
+  const frameRef = useRef(null)
+  const penActivityRef = useRef({ activePointerId: null, lastSeen: 0 })
+  const writingFrame = useContext(PresentationInkFrameContext)
+
+  function observePen(event, down = false) {
+    if (event.pointerType !== 'pen') return
+    penActivityRef.current.lastSeen = Date.now()
+    if (down) penActivityRef.current.activePointerId = event.pointerId
+    // Some Windows digitizers deliver the palm before the pen hover event.
+    // Cancel its unfinished touch preview as soon as the pen is detected,
+    // even if the pen never makes contact with the screen.
+    const touch = draftRef.current
+    if (touch?.pointerType === 'touch') {
+      draftRef.current = null
+      if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+      if (event.currentTarget?.hasPointerCapture?.(touch.pointerId)) {
+        try {
+          event.currentTarget.releasePointerCapture(touch.pointerId)
+        } catch {
+          // The operating system may already have dropped touch capture.
+        }
+      }
+      setPreview(null)
+    }
+  }
+
+  useEffect(() => () => {
+    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
+  }, [])
+
+  function pointFromEvent(event, rect) {
+    if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
+    const clientX = typeof event.clientX === 'number' ? event.clientX : null
+    const clientY = typeof event.clientY === 'number' ? event.clientY : null
+    if (clientX === null || clientY === null) return null
+
+    // Reject degenerate zero coordinates dispatched on stylus release / cancel / hover loss
+    if (clientX === 0 && clientY === 0 && (rect.left > 10 || rect.top > 10)) {
+      return null
+    }
+
+    // Within a resource, coordinates stay anchored to the centred slide:
+    // its original strokes remain at 0..1000, with negative or >1000 x
+    // available for notes in the real workspace gutters.
+    if (space === 'workspace-v2' && writingFrame) {
+      const screenX = (clientX - rect.left) / rect.width
+      const screenY = (clientY - rect.top) / rect.height
+      if (screenX < -0.08 || screenX > 1.08 || screenY < -0.08 || screenY > 1.08) return null
+      return presentationWritingPoint(clientX, clientY, rect, writingFrame)
+    }
+    const x = ((clientX - rect.left) / rect.width) * 1000
+    const y = ((clientY - rect.top) / rect.height) * 1000
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    if (x < -80 || x > 1080 || y < -80 || y > 1080) return null
+
+    return {
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+    }
+  }
+
+  function collectPoints(event, targetRect) {
+    const rect = targetRect || event.currentTarget?.getBoundingClientRect?.() || draftRef.current?.rect
+    if (!rect || rect.width <= 0 || rect.height <= 0) return []
+    // Browser-provided coalesced PointerEvents retain stylus movements that
+    // occurred between render frames; fall back to normal pointer events.
+    const native = event.nativeEvent || event
+    const coalesced = typeof native.getCoalescedEvents === 'function'
+      ? native.getCoalescedEvents()
+      : []
+    const samples = coalesced?.length ? [...coalesced, event] : [event]
+    const valid = []
+    for (const sample of samples) {
+      const pt = pointFromEvent(sample, rect)
+      if (pt) valid.push(pt)
+    }
+    return valid
+  }
+
+  function schedulePreview() {
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      setPreview(draftRef.current?.stroke || null)
+    })
+  }
+
+  function handlePointerDown(event) {
+    observePen(event, event.button === 0 && event.isPrimary !== false)
+    // Active-pen hover/contact and an incidental palm may both be primary.
+    // A physical pen gets priority over a finger contact that began first.
+    if (isPalmContactNearPen(event, penActivityRef.current)) return
+    // Reject secondary pointers and pen barrel/right-click actions.
+    if (!canStartInkPointer(event)) return
+    if (tool === 'eraser') {
+      const rect = event.currentTarget.getBoundingClientRect()
+      const pt = pointFromEvent(event, rect)
+      if (pt) onEraseAt(pt)
+      return
+    }
+    if (tool !== 'pen' && tool !== 'highlight') return
+    if (draftRef.current) return
+
+    const rect = event.currentTarget.getBoundingClientRect()
+    const firstPoint = pointFromEvent(event, rect)
+    if (!firstPoint) return
+
+    const id = 'stroke-' + Date.now() + '-' + event.pointerId
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const stroke = {
+      id, tool, color, width, opacity,
+      ...(space ? { space } : {}),
+      ...(space === 'workspace-v2' && writingFrame
+        ? { workspaceAspectRatio: writingFrame.width / writingFrame.height } : {}),
+      points: [firstPoint],
+    }
+    draftRef.current = { pointerId: event.pointerId, pointerType: event.pointerType, stroke, rect }
+    setPreview(stroke)
+  }
+
+  function handlePointerMove(event) {
+    observePen(event)
+    if (isPalmContactNearPen(event, penActivityRef.current)) return
+    if (tool === 'pointer') {
+      const rect = event.currentTarget?.getBoundingClientRect?.()
+      const pt = pointFromEvent(event, rect)
+      if (pt) setPointer(pt)
+      return
+    }
+    if (tool === 'eraser' && event.isPrimary !== false && (event.buttons & 1) === 1) {
+      const rect = event.currentTarget?.getBoundingClientRect?.()
+      const pt = pointFromEvent(event, rect)
+      if (pt) onEraseAt(pt)
+      return
+    }
+
+    const draft = draftRef.current
+    if (!draft || draft.pointerId !== event.pointerId) return
+    const newPoints = collectPoints(event, draft.rect)
+    if (!newPoints.length) return
+    draft.stroke = {
+      ...draft.stroke,
+      points: appendInkSamples(draft.stroke.points, newPoints),
+    }
+    schedulePreview()
+  }
+
+  function stopDrawing(event) {
+    if (event.pointerType === 'pen') {
+      observePen(event)
+      if (penActivityRef.current.activePointerId === event.pointerId) {
+        penActivityRef.current.activePointerId = null
+      }
+    }
+    const draft = draftRef.current
+    if (!draft || draft.pointerId !== event.pointerId) return
+
+    const committed = shouldCommitInkStroke(event)
+    let finalPoints = draft.stroke.points
+    if (committed && !(event.clientX === 0 && event.clientY === 0)) {
+      const endPoints = collectPoints(event, draft.rect)
+      if (endPoints.length) {
+        finalPoints = appendInkSamples(draft.stroke.points, endPoints)
+      }
+    }
+
+    const stroke = {
+      ...draft.stroke,
+      points: sanitizeInkPoints(finalPoints, draft.stroke.space),
+    }
+    draftRef.current = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+      try {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      } catch {
+        // Pointer capture might already be released
+      }
+    }
+    // A pointercancel/lost capture discards the preview, never sending a
+    // ghost mark to Django autosave or the next Class Memory snapshot.
+    if (committed && stroke.points.length > 0) {
+      onAddStroke(stroke)
+    }
+    setPreview(null)
+  }
+
+  return (
+    <svg
+      viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
+      preserveAspectRatio="none"
+      className={
+        'absolute inset-0 z-20 h-full w-full touch-none ' +
+        (tool === 'pointer'
+          ? 'cursor-default'
+          : tool === 'pan'
+            ? 'cursor-grab'
+            : tool === 'eraser'
+              ? 'cursor-cell'
+              : 'cursor-crosshair')
+      }
+      onPointerDown={handlePointerDown}
+      onPointerEnter={observePen}
+      onPointerMove={handlePointerMove}
+      onPointerUp={stopDrawing}
+      onPointerCancel={stopDrawing}
+      onLostPointerCapture={stopDrawing}
+      onPointerLeave={() => {
+        if (tool === 'pointer') setPointer(null)
+      }}
+      aria-label="Presentation annotation layer"
+    >
+      {strokes.map((stroke) => {
+        const style = annotationStrokeStyle(stroke)
+        return (
+          <path
+            key={stroke.id}
+            d={inkStrokePath(stroke.points, stroke.space)}
+            fill="none"
+            stroke={style.color}
+            strokeWidth={style.width}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={style.opacity}
+            vectorEffect="non-scaling-stroke"
+          />
+        )
+      })}
+      {preview ? (
+        <path
+          d={inkStrokePath(preview.points, preview.space)}
+          fill="none"
+          stroke={preview.color}
+          strokeWidth={preview.width}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity={preview.opacity}
+          vectorEffect="non-scaling-stroke"
+        />
+      ) : null}
+      {tool === 'pointer' && pointer ? (
+        <>
+          <circle cx={pointer.x} cy={pointer.y} r="17" fill="#F04438" opacity="0.16" />
+          <circle cx={pointer.x} cy={pointer.y} r="7" fill="#F04438" />
+        </>
+      ) : null}
+    </svg>
+  )
+}
+
+function AddResourceModal({ open, available, onClose, onAdd }) {
+  if (!open) return null
+
+  return (
+    <div className="live-overlay-enter fixed inset-0 z-[75] grid place-items-center bg-black/60 px-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="live-add-resource-title"
+        className="live-sheet-enter w-full max-w-[520px] rounded-[14px] border border-white/10 bg-[#101828] p-4 text-white shadow-[0_24px_70px_rgba(0,0,0,0.35)]"
+      >
+        <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Today’s Desk</p>
+        <h2 id="live-add-resource-title" className="mt-1 text-[18px] font-semibold">Add from Library</h2>
+        <p className="mt-1 text-[12px] leading-4 text-[#98A2B3]">
+          Add material without leaving the live class. Existing desk resources are hidden here.
+        </p>
+
+        <div className="mt-4 max-h-[340px] space-y-2 overflow-y-auto pr-1">
+          {available.length ? (
+            available.map((resource) => (
+              <div key={resource.id} className="flex items-center gap-3 rounded-[10px] border border-white/10 bg-white/[0.03] p-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-white/5 text-[#84ADFF]">
+                  {resource.type === 'slides' ? (
+                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
+                  ) : (
+                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12px] font-semibold text-white">{resource.name}</p>
+                  <p className="mt-0.5 truncate text-[12px] text-[#98A2B3]">
+                    {resource.typeLabel || resource.type} · {resource.subject || 'Unassigned'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onAdd(resource)}
+                  className="focus-ring h-8 shrink-0 rounded-[7px] bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-strong"
+                >
+                  Add
+                </button>
+              </div>
+            ))
+          ) : (
+            <div className="rounded-[10px] border border-dashed border-white/15 px-4 py-8 text-center text-[12px] text-[#98A2B3]">
+              Every Library resource is already on Today’s Desk.
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          className="focus-ring mt-4 h-9 w-full rounded-control border border-white/10 text-[12px] font-semibold text-[#D0D5DD] hover:bg-white/[0.05]"
+        >
+          Close
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PresenterToolbar({
+  mode,
+  classroom = false,
+  focusMode = false,
+  imageReadingAvailable = false,
+  imageReading = false,
+  onToggleImageReading,
+  resource,
+  page,
+  onPrevious,
+  onNext,
+  boardName,
+  boardIndex,
+  boardCount,
+  onPreviousBoard,
+  onNextBoard,
+  onNewBoard,
+  boardBackground = 'grid',
+  onBoardBackgroundChange,
+  backgroundUpdating = false,
+  activeTool,
+  onToolChange,
+  penColor,
+  highlightColor,
+  penSize,
+  highlightSize,
+  onPenColorChange,
+  onHighlightColorChange,
+  onPenSizeChange,
+  onHighlightSizeChange,
+  onUndo,
+  onRedo,
+  onClear,
+  canUndo,
+  canRedo,
+  viewZoom = 1,
+  onZoomIn,
+  onZoomOut,
+  onFitView,
+  onFitWidthView,
+}) {
+  const paged = mode === 'resource' && resource && resource.total > 1
+  const boardPaged = mode === 'whiteboard'
+  const annotationEnabled = mode !== 'screen'
+  const tools = [
+    ['pointer', MousePointer2, 'Pointer'],
+    ...(mode === 'resource' ? [['pan', Hand, 'Move canvas']] : []),
+    ['pen', Pencil, 'Pen'],
+    ['highlight', Highlighter, 'Highlighter'],
+    ['eraser', Eraser, 'Eraser'],
+  ]
+  const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
+  const [styleOpen, setStyleOpen] = useState(false)
+  const styleButtonRef = useRef(null)
+  // Tool changes also arrive via keyboard shortcuts and stage controls,
+  // not only this toolbar's buttons. Never leave a stale style panel open.
+  useEffect(() => {
+    setStyleOpen(false)
+  }, [activeTool, mode])
+  const palette = activeTool === 'highlight' ? HIGHLIGHT_COLORS : PEN_COLORS
+  const selectedColor = activeTool === 'highlight' ? highlightColor : penColor
+  const sizes = drawingTool ? STROKE_SIZES[activeTool] : []
+  const selectedSize = activeTool === 'highlight' ? highlightSize : penSize
+  const memoryEligible = mode !== 'resource' || isResourceEligibleForClassMemory(resource)
+
+  const stageLabel =
+    mode === 'whiteboard'
+      ? 'Sheet ' + (boardIndex + 1) + ' of ' + boardCount
+      : mode === 'screen'
+        ? 'Screen share'
+        : resource?.kind === 'slides'
+          ? 'Slide ' + page + ' of ' + resource.total
+          : resource?.kind === 'pdf'
+            ? 'Page ' + page + ' of ' + resource.total
+            : resource?.kind === 'link'
+              ? 'External reference'
+              : 'Image'
+
+  function chooseColor(value) {
+    if (activeTool === 'highlight') onHighlightColorChange(value)
+    else onPenColorChange(value)
+  }
+
+  function chooseSize(value) {
+    if (activeTool === 'highlight') onHighlightSizeChange(value)
+    else onPenSizeChange(value)
+  }
+
+  return (
+    <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
+    <div className={'flex items-center justify-between gap-3 ' +
+      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
+      <div className="min-w-0">
+        <p className="truncate text-[13px] font-semibold text-ink">
+          {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
+        </p>
+        <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
+          {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
+        </p>
+        {classroom && imageReadingAvailable && mode === 'resource' ? (
+          <button
+            type="button"
+            onClick={onToggleImageReading}
+            aria-pressed={imageReading}
+            className={'focus-ring mt-1 inline-flex items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-semibold ' +
+              (imageReading ? 'bg-brand text-white' : 'bg-brand-soft text-brand hover:bg-[#DCE9FF]')}
+          >
+            <BookOpen size={13} aria-hidden="true" />
+            {imageReading ? 'Back to annotation canvas' : 'Read full image'}
+          </button>
+        ) : null}
+      </div>
+
+      <div className={'ml-auto items-center gap-1.5 ' +
+        (focusMode ? 'flex max-w-full overflow-x-auto' : 'hidden md:flex')}>
+        <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+          {tools.map(([id, Icon, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                if (id !== activeTool) setStyleOpen(false)
+                onToolChange(id)
+              }}
+              disabled={!annotationEnabled}
+              aria-label={label}
+              aria-pressed={activeTool === id}
+              title={label}
+              className={
+                'focus-ring grid h-9 w-9 place-items-center rounded-[8px] transition-colors ' +
+                (activeTool === id && annotationEnabled
+                  ? 'bg-brand text-white'
+                  : 'text-[#42516A] hover:bg-white disabled:cursor-not-allowed disabled:opacity-30')
+              }
+            >
+              <Icon size={16} strokeWidth={1.9} />
+            </button>
+          ))}
+        </div>
+
+        {drawingTool && annotationEnabled ? (
+          <button
+            type="button"
+            ref={styleButtonRef}
+            onClick={() => setStyleOpen((open) => !open)}
+            aria-expanded={styleOpen}
+            aria-controls="live-ink-style-controls"
+            aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
+            className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+              (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
+          >
+            <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
+            <span>{activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
+          </button>
+        ) : null}
+
+        {mode === 'resource' ? (
+          <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+            <button
+              type="button"
+              onClick={onZoomOut}
+              disabled={viewZoom <= 0.75}
+              aria-label="Zoom out"
+              title="Zoom out"
+              className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
+            >
+              <Minus size={15} strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              onClick={onFitView}
+              aria-label="Reset zoom and fit presentation"
+              title="Reset zoom / fit presentation"
+              className="focus-ring min-w-[58px] rounded-[8px] px-2 py-2 text-[11px] font-semibold tabular-nums text-[#42516A] hover:bg-white"
+            >
+              {Math.round(viewZoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              disabled={viewZoom >= 2.5}
+              aria-label="Zoom in"
+              title="Zoom in"
+              className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:opacity-30"
+            >
+              <Plus size={15} strokeWidth={1.9} />
+            </button>
+            <button
+              type="button"
+              onClick={onFitWidthView}
+              aria-label="Fit document width"
+              title="Fit document to width (Shift+F)"
+              className="focus-ring h-9 rounded-[8px] border-l border-line px-2 text-[11px] font-semibold text-[#42516A] hover:bg-white"
+            >
+              Width
+            </button>
+          </div>
+        ) : null}
+
+        <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
+          <button
+            type="button"
+            onClick={onUndo}
+            disabled={!canUndo || !annotationEnabled}
+            aria-label="Undo annotation"
+            title="Undo"
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <Undo2 size={16} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            onClick={onRedo}
+            disabled={!canRedo || !annotationEnabled}
+            aria-label="Redo annotation"
+            title="Redo"
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-[#42516A] hover:bg-white disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <Redo2 size={16} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            onClick={onClear}
+            disabled={!canUndo || !annotationEnabled}
+            aria-label="Clear annotations"
+            title="Clear annotations"
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <Trash2 size={16} strokeWidth={1.9} />
+          </button>
+        </div>
+      </div>
+
+      {mode === 'whiteboard' ? (
+        <label className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A]">
+          <Palette size={15} aria-hidden="true" />
+          <span className="hidden sm:inline">Background</span>
+          <select
+            aria-label="Whiteboard background"
+            value={normalizeWhiteboardBackground(boardBackground)}
+            onChange={(event) => onBoardBackgroundChange?.(event.target.value)}
+            disabled={backgroundUpdating}
+            className="focus-ring min-w-[108px] bg-transparent py-2 text-[12px] font-medium text-ink disabled:opacity-60"
+          >
+            {WHITEBOARD_BACKGROUNDS.map((preset) => (
+              <option key={preset.id} value={preset.id}>{preset.label}</option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+
+      {paged ? (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onPrevious}
+            disabled={page <= 1}
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle disabled:opacity-40"
+            aria-label="Previous page"
+          >
+            <ChevronLeft size={15} strokeWidth={1.9} />
+          </button>
+          <span className="min-w-[50px] text-center text-[12px] font-semibold tabular-nums text-[#42516A]">
+            {page}/{resource.total}
+          </span>
+          <button
+            type="button"
+            onClick={onNext}
+            disabled={page >= resource.total}
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle disabled:opacity-40"
+            aria-label="Next page"
+          >
+            <ChevronRight size={15} strokeWidth={1.9} />
+          </button>
+        </div>
+      ) : boardPaged ? (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onPreviousBoard}
+            disabled={boardIndex <= 0}
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle disabled:opacity-40"
+            aria-label="Previous whiteboard sheet"
+          >
+            <ChevronLeft size={15} strokeWidth={1.9} />
+          </button>
+          <span className="min-w-[58px] text-center text-[12px] font-semibold tabular-nums text-[#42516A]">
+            {boardIndex + 1}/{boardCount}
+          </span>
+          <button
+            type="button"
+            onClick={onNextBoard}
+            disabled={boardIndex >= boardCount - 1}
+            className="focus-ring grid h-9 w-9 place-items-center rounded-[8px] border border-line text-[#42516A] hover:bg-subtle disabled:opacity-40"
+            aria-label="Next whiteboard sheet"
+          >
+            <ChevronRight size={15} strokeWidth={1.9} />
+          </button>
+          <button
+            type="button"
+            onClick={onNewBoard}
+            className="focus-ring h-9 rounded-[8px] border border-brand/20 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand hover:bg-[#E8F0FF]"
+          >
+            + New sheet
+          </button>
+        </div>
+      ) : null}
+
+    </div>
+    {drawingTool && annotationEnabled && styleOpen ? (
+      <div id="live-ink-style-controls" role="group"
+        aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
+        className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
+        <span className="shrink-0 text-[12px] font-semibold text-muted">
+          {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
+        </span>
+        <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
+            {palette.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => chooseColor(option.value)}
+                aria-label={option.label + ' ' + (activeTool === 'highlight' ? 'highlighter' : 'pen')}
+                aria-pressed={selectedColor === option.value}
+                title={option.label}
+                className={
+                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
+                  (selectedColor === option.value ? 'bg-[#EEF4FF]' : 'hover:bg-subtle')
+                }
+              >
+                <span
+                  className={
+                    'block rounded-full border border-black/10 ' +
+                    (selectedColor === option.value ? 'h-5 w-5 ring-2 ring-brand/30 ring-offset-1' : 'h-4 w-4')
+                  }
+                  style={{ backgroundColor: option.value }}
+                />
+              </button>
+            ))}
+
+        </div>
+        <span className="hidden h-5 w-px bg-line sm:block" aria-hidden="true" />
+        <div role="group" aria-label="Stroke sizes" className="flex flex-wrap items-center gap-1">
+
+            {sizes.map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => chooseSize(option.width)}
+                aria-label={option.label + ' stroke'}
+                aria-pressed={selectedSize === option.width}
+                title={option.label}
+                className={
+                  'focus-ring grid h-8 w-8 place-items-center rounded-[7px] ' +
+                  (selectedSize === option.width ? 'bg-brand-soft text-brand' : 'text-[#526077] hover:bg-subtle')
+                }
+              >
+                <span
+                  className="block rounded-full bg-current"
+                  style={{
+                    width: activeTool === 'highlight' ? Math.max(10, option.width * 0.55) : Math.max(6, option.width + 3),
+                    height: activeTool === 'highlight' ? 5 : Math.max(3, option.width * 0.55),
+                  }}
+                />
+              </button>
+            ))}
+
+        </div>
+        <button type="button" onClick={() => {
+          setStyleOpen(false)
+          styleButtonRef.current?.focus()
+        }}
+          className="focus-ring ml-auto min-h-8 rounded-[7px] px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+          Done
+        </button>
+      </div>
+    ) : null}
+    </div>
+  )
+}
+
+function ParticipantRail({
+  tab,
+  setTab,
+  participants,
+  questions,
+  answeredCount,
+  onLowerHand,
+  onAnswerQuestion,
+}) {
+  return (
+    <aside className="hidden h-full min-h-0 flex-col overflow-hidden border-l border-white/10 bg-[#101828] text-white xl:flex">
+      <div className="shrink-0 border-b border-white/10 p-3">
+        <div className="grid grid-cols-2 rounded-[9px] bg-white/[0.04] p-1">
+          <button
+            type="button"
+            onClick={() => setTab('participants')}
+            className={
+              'focus-ring h-9 rounded-[7px] text-[12px] font-semibold ' +
+              (tab === 'participants' ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
+            }
+          >
+            Students · {participants.length}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('qa')}
+            className={
+              'focus-ring relative h-9 rounded-[7px] text-[12px] font-semibold ' +
+              (tab === 'qa' ? 'bg-white/10 text-white' : 'text-[#98A2B3] hover:text-white')
+            }
+          >
+            Q&A
+            {questions.length ? (
+              <span className="ml-1.5 rounded-full bg-brand/25 px-1.5 py-0.5 text-[12px] text-[#84ADFF]">
+                {questions.length}
+              </span>
+            ) : null}
+          </button>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+        {tab === 'participants' ? (
+          <div className="space-y-1">
+            {participants.map((person, index) => (
+              <div key={person.id} className="flex min-h-[48px] items-center gap-2.5 rounded-[8px] px-2 hover:bg-white/[0.04]">
+                <span className={
+                  'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-semibold ' +
+                  (index % 3 === 0 ? 'bg-brand/20 text-[#84ADFF]' : index % 3 === 1 ? 'bg-success/20 text-[#6CE9A6]' : 'bg-secondary/20 text-[#BDB4FE]')
+                }>
+                  {person.initials}
+                </span>
+                <p className="min-w-0 flex-1 truncate text-[12px] font-medium text-white">{person.name}</p>
+                {person.hand ? (
+                  <button
+                    type="button"
+                    onClick={() => onLowerHand(person.id)}
+                    className="focus-ring rounded-full bg-attention/20 px-2.5 py-1.5 text-[12px] font-semibold text-[#FEC84B] hover:bg-attention/30"
+                  >
+                    Hand raised
+                  </button>
+                ) : (
+                  <span className="h-2 w-2 rounded-full bg-success" aria-label="Online" />
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Open questions</p>
+              <span className="text-[12px] text-[#98A2B3]">{answeredCount} answered</span>
+            </div>
+
+            <div className="space-y-2">
+              {questions.length ? questions.map((question) => (
+                <div key={question.id} className="rounded-[9px] border border-white/10 bg-white/[0.03] p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="truncate text-[12px] font-semibold text-white">{question.name}</p>
+                    <span className="shrink-0 text-[12px] text-[#667085]">{question.time}</span>
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-4 text-[#D0D5DD]">{question.question}</p>
+                  <button
+                    type="button"
+                    onClick={() => onAnswerQuestion(question.id)}
+                    className="focus-ring mt-2 rounded-[6px] px-1 py-1 text-[12px] font-semibold text-[#84ADFF] hover:bg-white/[0.05]"
+                  >
+                    Mark answered
+                  </button>
+                </div>
+              )) : (
+                <div className="rounded-[9px] border border-dashed border-white/10 px-3 py-7 text-center">
+                  <p className="text-[12px] font-medium text-[#D0D5DD]">No open questions</p>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </aside>
+  )
+}
+
+function ControlDock({
+  micOn,
+  camOn,
+  mode,
+  communicationEnabled,
+  onMic,
+  onCam,
+  onPresent,
+  onWhiteboard,
+}) {
+  const modes = [
+    { id: 'present', label: 'Present', icon: Presentation, active: mode === 'resource', onClick: onPresent },
+    { id: 'whiteboard', label: 'Board', icon: FileText, active: mode === 'whiteboard', onClick: onWhiteboard },
+  ]
+
+  return (
+    <div className="live-dock-enter pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-[14px] border border-white/10 bg-[#0B1220]/95 p-1.5 shadow-[0_16px_48px_rgba(0,0,0,0.34)] backdrop-blur">
+        {communicationEnabled ? (
+          <>
+            <button
+              type="button"
+              onClick={onMic}
+              aria-pressed={micOn}
+              aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (micOn ? 'bg-white/10 text-white' : 'bg-danger/20 text-danger hover:bg-danger/30')}
+            >
+              {micOn ? <Mic size={17} strokeWidth={1.9} /> : <MicOff size={17} strokeWidth={1.9} />}
+            </button>
+            <button
+              type="button"
+              onClick={onCam}
+              aria-pressed={camOn}
+              aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}
+              className={'focus-ring grid h-11 w-11 place-items-center rounded-[9px] transition-colors ' + (camOn ? 'bg-white/10 text-white' : 'text-[#667085] hover:bg-white/[0.05]')}
+            >
+              {camOn ? <Video size={17} strokeWidth={1.9} /> : <VideoOff size={17} strokeWidth={1.9} />}
+            </button>
+            <span className="mx-1 h-7 w-px bg-white/10" />
+          </>
+        ) : null}
+
+        {modes.map(({ id, label, icon: Icon, active, onClick }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={onClick}
+            aria-pressed={active}
+            className={
+              'focus-ring flex h-11 min-w-[58px] flex-col items-center justify-center rounded-[9px] px-2 text-[12px] font-medium transition-all ' +
+              (active ? 'bg-brand/25 text-[#A9C7FF]' : 'text-[#98A2B3] hover:-translate-y-0.5 hover:bg-white/[0.05] hover:text-white')
+            }
+          >
+            <Icon size={16.5} strokeWidth={1.9} aria-hidden="true" />
+            <span className="mt-0.5 hidden sm:block">{label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function LiveTeachingPage() {
+  const { classId } = useParams()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const session = getAuthSession()
+  const item = resolveClassWorkspace(classId)
+  const serverBacked = Boolean(item.serverBacked)
+  const teachingAccess = getTeachingAccess(session?.userId)
+  const [liveSessionId, setLiveSessionId] = useState(() => {
+    return (
+      location.state?.liveSessionId ||
+      teachingAccess.activeSession?.id ||
+      getLiveRoomState(classId)?.liveSessionId ||
+      ''
+    )
+  })
+  const lowBandwidthAuto = useMemo(() => getPreferences('account').live.lowBandwidthAuto, [])
+  const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
+  const storedDraft = useMemo(() => getClassMemoryDraft(classId), [classId])
+  const memoryDraft = useMemo(() => {
+    if (!storedDraft?.savedAt || !liveSessionId || storedDraft.liveSessionId !== liveSessionId) return null
+    const age = Date.now() - new Date(storedDraft.savedAt).getTime()
+    return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000 ? storedDraft : null
+  }, [storedDraft, liveSessionId])
+  const teachingMode = normalizeTeachingMode(
+    memoryDraft?.teachingMode ||
+    location.state?.teachingMode ||
+    teachingAccess.activeSession?.teachingMode ||
+    latestSession?.teachingMode ||
+    'online',
+  )
+  const classroomTeaching = isClassroomTeaching(teachingMode)
+  const baseResources = useMemo(() => buildResources(item), [item])
+  const libraryResources = useMemo(
+    () => getLibraryResources(libraryData.resources, session?.userId),
+    [session?.userId],
+  )
+
+  // Preflight's list is an explicit, ordered teaching plan. An empty list
+  // means whiteboard-only; it must not silently re-add every class resource.
+  const explicitPreparation = Array.isArray(location.state?.resources)
+  const preparedIds = explicitPreparation
+    ? location.state.resources
+    : baseResources.map((resource) => resource.id)
+  const resourceById = new Map(baseResources.map((resource) => [String(resource.id), resource]))
+  const preparedResources = [...new Set(preparedIds.map(String))]
+    .map((id) => resourceById.get(id))
+    .filter(Boolean)
+  const recoveredResources =
+    Array.isArray(memoryDraft?.resources) && memoryDraft.resources.length
+      ? memoryDraft.resources
+      : null
+  const initialResource =
+    recoveredResources?.find((resource) => resource.id === memoryDraft?.activeId) ||
+    (!serverBacked ? preparedResources.find((resource) => resource.id === latestSession?.lastResourceId) : null) ||
+    preparedResources[0] ||
+    (explicitPreparation ? null : baseResources[0])
+
+  const [resources, setResources] = useState(
+    recoveredResources || (explicitPreparation ? preparedResources : baseResources),
+  )
+  const [activeId, setActiveId] = useState(memoryDraft?.activeId || initialResource?.id || '')
+  const [positions, setPositions] = useState(() =>
+    memoryDraft?.positions ||
+    Object.fromEntries(
+      baseResources.map((resource) => [
+        resource.id,
+        (!serverBacked ? latestSession?.resourcePositions?.[resource.id] : null) || resource.position,
+      ]),
+    ),
+  )
+  const [mode, setMode] = useState(memoryDraft?.mode || (initialResource ? 'resource' : 'whiteboard'))
+  const [materialsOpen, setMaterialsOpen] = useState(!classroomTeaching)
+  const [imageReading, setImageReading] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [presentationFocus, setPresentationFocus] = useState(false)
+  const focusRootRef = useRef(null)
+  const focusMaterialSelectRef = useRef(null)
+  const focusEnterButtonRef = useRef(null)
+  const focusExitButtonRef = useRef(null)
+  const focusRestorePendingRef = useRef(false)
+  const ownedFullscreenRef = useRef(false)
+  const showShortcutHelp = useCallback(() => setShortcutsOpen(true), [])
+
+  function enterPresentationFocus() {
+    if (!classroomTeaching) return
+    setPresentationFocus(true)
+    // Request fullscreen from a user click, with a focused in-app fallback.
+    const root = focusRootRef.current
+    if (root?.requestFullscreen && !document.fullscreenElement) {
+      ownedFullscreenRef.current = true
+      try {
+        Promise.resolve(root.requestFullscreen()).catch(() => {
+          ownedFullscreenRef.current = false
+        })
+      } catch {
+        ownedFullscreenRef.current = false
+      }
+    }
+  }
+
+  function exitPresentationFocus() {
+    focusRestorePendingRef.current = true
+    setPresentationFocus(false)
+    ownedFullscreenRef.current = false
+    if (document.fullscreenElement === focusRootRef.current) {
+      Promise.resolve(document.exitFullscreen?.()).catch(() => {})
+    }
+  }
+
+  useEffect(() => {
+    function syncFullscreenExit() {
+      if (ownedFullscreenRef.current && document.fullscreenElement !== focusRootRef.current) {
+        exitPresentationFocus()
+      }
+    }
+    document.addEventListener('fullscreenchange', syncFullscreenExit)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreenExit)
+  }, [])
+  // Moving from the normal header to the focus header unmounts the active
+  // button. Give keyboard users a predictable focus target in either mode.
+  useEffect(() => {
+    if (!presentationFocus && !focusRestorePendingRef.current) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      if (presentationFocus) focusExitButtonRef.current?.focus()
+      else if (focusRestorePendingRef.current) {
+        focusRestorePendingRef.current = false
+        focusEnterButtonRef.current?.focus()
+      }
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [presentationFocus])
+
+  // These callbacks are stable across one-second timer updates so the
+  // memoized header controls do not repaint or restart visual transitions.
+  const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
+  const showPresentation = useCallback(() => {
+    setImageReading(false)
+    setMode('resource')
+  }, [])
+  const showWhiteboard = useCallback(() => {
+    setImageReading(false)
+    setMode('whiteboard')
+  }, [])
+  const [micOn, setMicOn] = useState(classroomTeaching ? false : (location.state?.microphone ?? true))
+  const [camOn, setCamOn] = useState(classroomTeaching ? false : (location.state?.camera ?? true))
+  const [railTab, setRailTab] = useState('participants')
+  const [elapsed, setElapsed] = useState(Number(memoryDraft?.elapsed || 0))
+  const [endOpen, setEndOpen] = useState(false)
+  const [endSaving, setEndSaving] = useState(false)
+  const localStreamRef = useRef(null)
+  const teacherVideoRef = useRef(null)
+  const [, setMediaError] = useState('')
+
+  // Live Audio Mesh: Connect teacher to voice mesh room
+  useEffect(() => {
+    if (classroomTeaching || !classId) return undefined
+
+    const mesh = getOrCreateLiveAudioMesh(classId)
+    mesh.joinRoom({
+      classId,
+      peerId: 'teacher-' + classId,
+      name: item?.teacher || session?.name || 'Teacher',
+      role: 'teacher',
+    })
+    mesh.setMuted(!micOn)
+
+    return () => {
+      destroyLiveAudioMesh(classId)
+    }
+  }, [classroomTeaching, classId, item?.teacher, session?.name])
+
+  useEffect(() => {
+    if (classroomTeaching) {
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
+      return undefined
+    }
+
+    let active = true
+
+    async function syncMediaStreams() {
+      const mesh = getOrCreateLiveAudioMesh(classId)
+
+      if (!camOn && !micOn) {
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => track.stop())
+          localStreamRef.current = null
+        }
+        if (teacherVideoRef.current) {
+          teacherVideoRef.current.srcObject = null
+        }
+        mesh.setMuted(true)
+        return
+      }
+
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMediaError('Media devices not supported in this browser.')
+        return
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: camOn ? { width: { ideal: 640 }, height: { ideal: 360 } } : false,
+          audio: micOn,
+        })
+
+        if (!active) {
+          stream.getTracks().forEach((track) => track.stop())
+          return
+        }
+
+        if (localStreamRef.current) {
+          localStreamRef.current.getTracks().forEach((track) => track.stop())
+        }
+        localStreamRef.current = stream
+
+        if (teacherVideoRef.current && camOn) {
+          teacherVideoRef.current.srcObject = stream
+        }
+
+        if (stream.getAudioTracks().length > 0) {
+          mesh.attachLocalStream(stream)
+        }
+        mesh.setMuted(!micOn)
+
+        setMediaError('')
+      } catch (err) {
+        if (!active) return
+        console.warn('Could not acquire media streams for teaching session:', err)
+        setMediaError('Media device access was unavailable or denied.')
+      }
+    }
+
+    syncMediaStreams()
+
+    return () => {
+      active = false
+    }
+  }, [classroomTeaching, camOn, micOn, classId])
+
+  useEffect(() => {
+    return () => {
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop())
+        localStreamRef.current = null
+      }
+    }
+  }, [])
+  const [usedIds, setUsedIds] = useState(
+    () => new Set(memoryDraft?.usedIds || (initialResource ? [initialResource.id] : [])),
+  )
+  const [activeTool, setActiveTool] = useState('pointer')
+  const [penColor, setPenColor] = useState(memoryDraft?.annotationTools?.penColor || '#155EEF')
+  const [highlightColor, setHighlightColor] = useState(memoryDraft?.annotationTools?.highlightColor || '#FEC84B')
+  const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || 5))
+  const [highlightSize, setHighlightSize] = useState(Number(memoryDraft?.annotationTools?.highlightSize || 22))
+  const [boards, setBoards] = useState(
+    Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
+      ? memoryDraft.boards
+      : [{ id: 'board-1', name: 'Whiteboard 1' }],
+  )
+  const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
+  const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
+  const [presentationViewports, setPresentationViewports] = useState(memoryDraft?.presentationViewports || {})
+  const [redoAnnotations, setRedoAnnotations] = useState({})
+  const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
+  const [resourceModalOpen, setResourceModalOpen] = useState(false)
+  const [participants, setParticipants] = useState([])
+  const [questions, setQuestions] = useState([])
+  const [answeredCount, setAnsweredCount] = useState(0)
+  const [connectionState, setConnectionState] = useState('stable')
+  const [memorySaveState, setMemorySaveState] = useState('saving')
+  const [serverHydrated, setServerHydrated] = useState(!serverBacked)
+  const [endError, setEndError] = useState('')
+  const [saveRetryError, setSaveRetryError] = useState('')
+  const [retrySaving, setRetrySaving] = useState(false)
+  const retrySavingRef = useRef(false)
+  const liveWriteQueue = useMemo(() => createAsyncWriteQueue(), [])
+  const stageRevisionGuard = useMemo(() => createTeachingStageRevisionGuard(), [])
+  const annotationRevisionGuard = useMemo(() => createAnnotationRevisionGuard(), [])
+  const [stageConflict, setStageConflict] = useState(false)
+  const [annotationConflict, setAnnotationConflict] = useState(false)
+  const [backgroundUpdating, setBackgroundUpdating] = useState(false)
+  const [backgroundSaveIssue, setBackgroundSaveIssue] = useState('')
+  const [recoveryCopy, setRecoveryCopy] = useState(() =>
+    listTeachingRecoveryCopies({
+      classId: item.id, sessionId: liveSessionId, userId: session?.userId,
+    })[0] || null,
+  )
+  const [recoveryError, setRecoveryError] = useState('')
+  const [restoreIssue, setRestoreIssue] = useState('')
+  const [restoreDetail, setRestoreDetail] = useState('')
+  const [skipRecoveryCheckpoint, setSkipRecoveryCheckpoint] = useState(false)
+
+  function preserveLocalConflictCopy(reason, sessionId = liveSessionId, draft = latestDraftRef.current) {
+    const result = saveTeachingRecoveryCopy({
+      classId: item.id,
+      sessionId,
+      userId: session?.userId,
+      draft,
+      reason,
+    })
+    if (result.copy) setRecoveryCopy(result.copy)
+    if (!result.ok) setRecoveryError(result.error)
+    return result
+  }
+
+  function exportLocalConflictCopy() {
+    const copy = (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted())
+      ? preserveLocalConflictCopy('teacher-requested-export').copy
+      : recoveryCopy
+    if (!downloadTeachingRecoveryCopy(copy)) {
+      setRecoveryError('The browser could not download this copy. Keep this tab open and check downloads permissions.')
+    }
+  }
+
+  const saveAnnotationsWithRevision = useCallback(async (sessionId, target) => {
+    if (stageRevisionGuard.isConflicted()) {
+      return { ok: false, conflict: true, error: 'Another tab has changed this lesson. Ink saving is paused.' }
+    }
+    const result = await annotationRevisionGuard.save(sessionId, target, saveServerAnnotations)
+    if (result?.ok && latestDraftRef.current) {
+      // Revision acknowledgements do not necessarily cause a React render:
+      // refresh the synchronous exit checkpoint before another pagehide.
+      latestDraftRef.current.annotationRevisions = annotationRevisionGuard.snapshot()
+      if (!annotationRevisionGuard.hasUnsavedAnnotations(latestDraftRef.current.annotations) &&
+          stageAckRevisionRef.current === saveRevisionRef.current) {
+        setMemorySaveState((current) => current === 'error' ? current : 'saved')
+      }
+    }
+    if (result?.conflict) {
+      preserveLocalConflictCopy('annotation-save-conflict', sessionId)
+      setAnnotationConflict(true)
+      setMemorySaveState('error')
+    }
+    return result
+  }, [annotationRevisionGuard, stageRevisionGuard])
+  const saveStageWithRevision = useCallback(async (sessionId, stage) => {
+    if (annotationRevisionGuard.isConflicted()) {
+      return { ok: false, conflict: true, error: 'Handwriting changed in another tab. Stage saving is paused.' }
+    }
+    const result = await stageRevisionGuard.save(sessionId, stage, patchTeachingStage)
+    if (result?.ok && latestDraftRef.current) {
+      latestDraftRef.current.stageRevision = stageRevisionGuard.currentRevision()
+    }
+    if (result?.conflict) {
+      preserveLocalConflictCopy('stage-save-conflict', sessionId)
+      setStageConflict(true)
+      setMemorySaveState('error')
+    }
+    return result
+  }, [stageRevisionGuard, annotationRevisionGuard])
+  const saveRevisionRef = useRef(0)
+  const stageAckRevisionRef = useRef(0)
+  const endingRef = useRef(false)
+  // Keep a complete snapshot updated synchronously with each render. A
+  // browser page-exit event cannot wait for React's debounced effects.
+  const latestDraftRef = useRef(null)
+  latestDraftRef.current = {
+    liveSessionId,
+    teachingMode,
+    resources,
+    activeId,
+    positions,
+    mode,
+    elapsed,
+    usedIds: [...usedIds],
+    boards,
+    activeBoardId,
+    annotations,
+    annotationRevisions: annotationRevisionGuard.snapshot(),
+    stageRevision: stageRevisionGuard.currentRevision(),
+    presentationViewports,
+    annotationTools: { penColor, highlightColor, penSize, highlightSize },
+    teachingTrace,
+  }
+
+  useEffect(() => {
+    if (!liveSessionId || (serverBacked && !serverHydrated)) return undefined
+    function checkpoint() {
+      if (endingRef.current || !latestDraftRef.current) return
+      // A losing tab must never replace the shared page-exit checkpoint with
+      // a draft that would be unsafe for the winning tab to replay.
+      if (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) {
+        saveTeachingRecoveryCopy({
+          classId: item.id, userId: session?.userId, sessionId: liveSessionId,
+          draft: latestDraftRef.current, reason: 'conflict-page-exit',
+        })
+        return
+      }
+      saveClassMemoryDraft(item.id, {
+        ...latestDraftRef.current,
+        pagehideCheckpoint: true,
+      })
+    }
+    function handleVisibility() {
+      if (document.visibilityState === 'hidden') checkpoint()
+    }
+    window.addEventListener('pagehide', checkpoint)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.removeEventListener('pagehide', checkpoint)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
+  }, [item.id, liveSessionId, serverBacked, serverHydrated])
+
+  useEffect(() => {
+    if (!serverBacked) return undefined
+
+    let active = true
+    hydrateClassResources(classId).then((result) => {
+      if (!active || !result.ok) return
+
+      const hydrated = buildResourceList(result.resources || [], true)
+      // An explicitly empty preparation is a whiteboard-only lesson,
+      // not permission to silently reattach every resource after hydration.
+      const prepared = Array.isArray(location.state?.resources)
+        ? new Set(location.state.resources.map(String))
+        : null
+
+      setResources((current) => {
+        const currentIds = new Set(current.map((resource) => String(resource.id)))
+        const candidates = prepared
+          ? hydrated.filter((resource) => prepared.has(String(resource.id)))
+          : hydrated
+
+        if (!current.length) return prepared ? candidates : hydrated
+
+        const byId = new Map(hydrated.map((resource) => [String(resource.id), resource]))
+        const merged = current.map((resource) => ({
+          ...resource,
+          ...(byId.get(String(resource.id)) || {}),
+        }))
+        const extras = candidates.filter((resource) => !currentIds.has(String(resource.id)))
+        return [...merged, ...extras]
+      })
+
+      setPositions((current) => {
+        const next = { ...current }
+        hydrated.forEach((resource) => {
+          if (!next[resource.id]) next[resource.id] = Number(resource.position || 1)
+        })
+        return next
+      })
+
+      setActiveId((current) => {
+        if (hydrated.some((resource) => String(resource.id) === String(current))) return current
+        const candidates = prepared
+          ? hydrated.filter((resource) => prepared.has(String(resource.id)))
+          : hydrated
+        return candidates[0]?.id || (prepared ? current : hydrated[0]?.id || current)
+      })
+    })
+
+    return () => {
+      active = false
+    }
+  }, [serverBacked, classId])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
+    if (!serverBacked) return undefined
+
+    let active = true
+    setServerHydrated(false)
+
+    async function hydrateServerSession() {
+      const activeSession = await fetchActiveTeachingSession(item.id)
+      if (!active) return
+      if (!activeSession.ok || !activeSession.session) {
+        setRestoreIssue('server')
+        setRestoreDetail(activeSession.error ||
+          'No active in-person lesson was returned. Check the class and Django server.')
+        setMemorySaveState('error')
+        return
+      }
+
+      const realSessionId = String(activeSession.session.id)
+      setRecoveryCopy(listTeachingRecoveryCopies({
+        classId: item.id, sessionId: realSessionId, userId: session?.userId,
+      })[0] || null)
+      if (!stageRevisionGuard.hydrate(activeSession.session)) {
+        setMemorySaveState('error')
+        return
+      }
+      setStageConflict(false)
+      const checkpoint = skipRecoveryCheckpoint
+        ? null
+        : matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
+      // Local access can point to an earlier completed session. Never carry
+      // its marks and document positions into a new server session.
+      if (String(liveSessionId) !== realSessionId && !checkpoint) {
+        setAnnotations({})
+        setPresentationViewports({})
+        setTeachingTrace([])
+        setUsedIds(new Set())
+        setPositions({})
+      }
+      setLiveSessionId(realSessionId)
+
+      recordTeachingSessionStarted(
+        session?.userId,
+        item.id,
+        activeSession.session.teachingMode || teachingMode,
+        activeSession.session,
+      )
+
+      const [existingBoards, serverAnnotations, serverMoments] = await Promise.all([
+        fetchSessionWhiteboards(realSessionId),
+        fetchServerAnnotations(realSessionId),
+        fetchServerTeachingMoments(realSessionId),
+      ])
+      if (!active) return
+      // Recovery must fail closed: treating failed annotation/history reads
+      // as empty would let autosave overwrite Django's stored teaching work.
+      if (!existingBoards.ok || !serverAnnotations.ok || !serverMoments.ok) {
+        setRestoreIssue('server')
+        setRestoreDetail(
+          [
+            !existingBoards.ok && 'Whiteboards: ' + existingBoards.error,
+            !serverAnnotations.ok && 'Annotations: ' + serverAnnotations.error,
+            !serverMoments.ok && 'Teaching history: ' + serverMoments.error,
+          ].filter(Boolean).join(' · '),
+        )
+        setMemorySaveState('error')
+        return
+      }
+      if (!annotationRevisionGuard.hydrate(realSessionId, serverAnnotations.annotations)) {
+        setRestoreIssue('server')
+        setRestoreDetail('The Django annotation API returned invalid revision data. Check that the backend is updated and its migrations have run.')
+        setMemorySaveState('error')
+        return
+      }
+      setAnnotationConflict(false)
+      const recoveryPlan = annotationRevisionGuard.recoveryPlan(checkpoint)
+      if (recoveryPlan.conflictedKeys.length) {
+        preserveLocalConflictCopy('checkpoint-revision-conflict', realSessionId, checkpoint)
+        setRestoreIssue('checkpoint-conflict')
+        setAnnotationConflict(true)
+        setMemorySaveState('error')
+        return
+      }
+
+      let nextBoards = existingBoards.whiteboards
+      if (!nextBoards.length) {
+        const created = await createServerWhiteboard(realSessionId, {
+          name: 'Whiteboard 1',
+          clientKey: 'board-1',
+        })
+        if (!active || !created.ok || !created.whiteboard) {
+          setMemorySaveState('error')
+          return
+        }
+        nextBoards = [created.whiteboard]
+      }
+
+      const stage = activeSession.session.currentStage || {}
+      // Only use a local board selection when its stage revision still matches.
+      // Otherwise the Django board is authoritative after a conflicting save.
+      const restoreStage = checkpoint && Number.isInteger(checkpoint.stageRevision) &&
+        checkpoint.stageRevision === activeSession.session.revision
+      const checkpointBoard = restoreStage && checkpoint?.activeBoardId && nextBoards.some(
+        (board) => String(board.id) === String(checkpoint.activeBoardId),
+      ) ? checkpoint.activeBoardId : null
+      setBoards(nextBoards)
+      setBackgroundSaveIssue('')
+      setActiveBoardId(
+        checkpointBoard ||
+          (stage.board?.id && nextBoards.some((board) => board.id === stage.board.id)
+            ? stage.board.id
+            : nextBoards[0]?.id || 'board-1'),
+      )
+
+      if (stage.resource?.id) {
+        const stageResourceId = String(stage.resource.id)
+        const stagePage = Number(stage.page || stage.position || 1)
+        setActiveId(stageResourceId)
+        setPositions((current) => ({
+          ...current,
+          [stageResourceId]: stagePage,
+        }))
+        setUsedIds((current) => new Set([...current, stageResourceId]))
+        if (stage.viewport) {
+          setPresentationViewports((current) => ({
+            ...current,
+            [stageResourceId + ':' + stagePage]: normalizePresentationViewport(stage.viewport),
+          }))
+        }
+      }
+      // A checkpoint's stage must not supersede a newer Django revision.
+      if (restoreStage && (checkpoint.mode === 'resource' || checkpoint.mode === 'whiteboard')) {
+        setMode(checkpoint.mode)
+      } else if (stage.mode) {
+        setMode(stage.mode)
+      } else if (!resources.length) {
+        setMode('whiteboard')
+      }
+
+      if (checkpoint && !restoreStage) {
+        const checkpointResource = String(checkpoint.activeId || '')
+        const djangoResource = String(stage.resource?.id || stage.resource_id || '')
+        const checkpointPage = Number(checkpoint.positions?.[checkpointResource] || 1)
+        const djangoPage = Number(stage.page || stage.position || 1)
+        const stageDiffers = checkpoint.mode !== stage.mode ||
+          (checkpoint.mode === 'resource' &&
+            (checkpointResource !== djangoResource || checkpointPage !== djangoPage)) ||
+          (checkpoint.mode === 'whiteboard' &&
+            String(checkpoint.activeBoardId || '') !== String(stage.board?.id || ''))
+        if (stageDiffers) {
+          // Stage changed in Django after pagehide. Keep the checkpoint for
+          // review but never overwrite the newer teacher's presentation.
+          preserveLocalConflictCopy('checkpoint-stage-superseded', realSessionId, checkpoint)
+        }
+      }
+
+      const safeCheckpoint = checkpoint
+        ? {
+            ...checkpoint,
+            annotations: Object.fromEntries(
+              recoveryPlan.pendingKeys.map((key) => [key, checkpoint.annotations[key]]),
+            ),
+          }
+        : null
+      const nextAnnotations = mergeRecoveredAnnotations(serverAnnotations.annotations, safeCheckpoint)
+      setAnnotations(nextAnnotations)
+      if (restoreStage) {
+        if (checkpoint.activeId) setActiveId(checkpoint.activeId)
+        setPositions((current) => ({ ...current, ...(checkpoint.positions || {}) }))
+        setPresentationViewports((current) => ({
+          ...current, ...(checkpoint.presentationViewports || {}),
+        }))
+        setUsedIds(new Set(checkpoint.usedIds || []))
+      }
+
+      {
+        const resourceById = new Map(resources.map((resource) => [String(resource.id), resource]))
+        const boardById = new Map(nextBoards.map((board) => [String(board.id), board]))
+        const trace = serverMoments.moments
+          .map((moment) => {
+            if (moment.kind === 'resource' && moment.resource_id) {
+              const resource = resourceById.get(String(moment.resource_id))
+              return {
+                id: moment.client_key || 'moment-' + moment.sequence,
+                kind: 'resource',
+                resourceId: String(moment.resource_id),
+                resourceName: resource?.name || 'Class resource',
+                resourceKind: resource?.kind || resource?.type || 'pdf',
+                page: Number(moment.resource_position || 1),
+                atSeconds: teachingMomentSeconds(
+                  activeSession.session.startedAt, moment.created_at,
+                ),
+                strokes: Array.isArray(moment.strokes_snapshot) ? moment.strokes_snapshot : [],
+              }
+            }
+            if (moment.kind === 'whiteboard' && moment.whiteboard_id) {
+              const board = boardById.get(String(moment.whiteboard_id))
+              return {
+                id: moment.client_key || 'moment-' + moment.sequence,
+                kind: 'whiteboard',
+                boardId: String(moment.whiteboard_id),
+                boardName: board?.name || 'Whiteboard',
+                backgroundStyle: moment.background_style_snapshot || board?.backgroundStyle || 'grid',
+                atSeconds: teachingMomentSeconds(
+                  activeSession.session.startedAt, moment.created_at,
+                ),
+                strokes: Array.isArray(moment.strokes_snapshot) ? moment.strokes_snapshot : [],
+              }
+            }
+            return null
+          })
+          .filter(Boolean)
+        setTeachingTrace(restoreStage ? (checkpoint.teachingTrace || trace) : trace)
+        if (!restoreStage) {
+          setUsedIds(
+            new Set(
+              trace
+                .filter((entry) => entry.kind === 'resource')
+                .map((entry) => entry.resourceId),
+            ),
+          )
+        }
+      }
+
+      // Reconcile a synchronous page-exit checkpoint before turning autosave
+      // back on; otherwise a refresh during Django's debounce can lose marks.
+      if (checkpoint) {
+        for (const target of checkpointAnnotationTargets(safeCheckpoint)) {
+          if (target.kind === 'resource' && !isServerUuid(target.resourceId)) continue
+          if (target.kind === 'whiteboard' && !nextBoards.some(
+            (board) => String(board.id) === String(target.boardId),
+          )) continue
+          const result = await liveWriteQueue.enqueue(() =>
+            saveAnnotationsWithRevision(realSessionId, target),
+          )
+          if (!active) return
+          if (!result.ok) {
+            setMemorySaveState('error')
+            return
+          }
+        }
+        if (restoreStage) {
+          const restoredResource = (checkpoint.resources || []).find(
+            (resource) => String(resource.id) === String(checkpoint.activeId),
+          ) || stage.resource || null
+          const restoredMode = checkpoint.mode === 'whiteboard' ? 'whiteboard' : 'resource'
+          const restoredPage = Number(checkpoint.positions?.[checkpoint.activeId] || 1)
+          const stageResult = await liveWriteQueue.enqueue(() =>
+            saveStageWithRevision(realSessionId, {
+              mode: restoredMode,
+              teaching_mode: activeSession.session.teachingMode || teachingMode,
+              resource: restoredResource ? {
+                id: restoredResource.id, name: restoredResource.name,
+                kind: restoredResource.kind, total: restoredResource.total,
+              } : null,
+              page: restoredPage,
+              board: restoredMode === 'whiteboard' ? {
+                id: checkpointBoard || nextBoards[0]?.id,
+                name: nextBoards.find((board) => board.id === checkpointBoard)?.name ||
+                  nextBoards[0]?.name || 'Whiteboard',
+              } : null,
+              annotations: restoredMode === 'whiteboard'
+                ? nextAnnotations['whiteboard:' + (checkpointBoard || nextBoards[0]?.id)] || []
+                : nextAnnotations[String(checkpoint.activeId) + ':' + restoredPage] || [],
+              viewport: restoredMode === 'resource'
+                ? checkpoint.presentationViewports?.[String(checkpoint.activeId) + ':' + restoredPage] || null
+                : null,
+            }),
+          )
+          if (!active) return
+          if (!stageResult.ok) {
+            preserveLocalConflictCopy('checkpoint-stage-save-failed', realSessionId, checkpoint)
+            setMemorySaveState('error')
+            return
+          }
+        }
+        // Record the reconciled server versions in the shared checkpoint.
+        // A second refresh must not replay stale revision baselines.
+        saveClassMemoryDraft(item.id, {
+          ...checkpoint,
+          annotationRevisions: annotationRevisionGuard.snapshot(),
+          stageRevision: stageRevisionGuard.currentRevision(),
+          pagehideCheckpoint: false,
+        })
+      }
+
+      const startedAt = new Date(activeSession.session.startedAt || 0).getTime()
+      if (Number.isFinite(startedAt) && startedAt > 0) {
+        const diffSeconds = Math.max(Math.floor((Date.now() - startedAt) / 1000), 0)
+        if (diffSeconds > 8 * 3600) {
+          setElapsed(Number(memoryDraft?.elapsed || 0))
+        } else {
+          setElapsed(diffSeconds)
+        }
+      }
+
+      setRestoreIssue('')
+      setRestoreDetail('')
+      setMemorySaveState('saved')
+      setServerHydrated(true)
+    }
+
+    hydrateServerSession()
+    return () => {
+      active = false
+    }
+  }, [serverBacked, item.id, skipRecoveryCheckpoint])
+
+  useEffect(() => {
+    if (!liveSessionId) return undefined
+    if (serverBacked && !serverHydrated) return undefined
+    if (!serverBacked) setMemorySaveState('saving')
+    const timer = window.setTimeout(() => {
+      const conflicted = stageRevisionGuard.isConflicted() ||
+        annotationRevisionGuard.isConflicted()
+      if (conflicted) {
+        saveTeachingRecoveryCopy({
+          classId: item.id, userId: session?.userId, sessionId: liveSessionId,
+          draft: latestDraftRef.current, reason: 'conflict-autosave',
+        })
+        return
+      }
+      const saved = saveClassMemoryDraft(item.id, {
+        ...latestDraftRef.current,
+        pagehideCheckpoint: false,
+      })
+      if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
+    }, 500)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    item.id,
+    liveSessionId,
+    teachingMode,
+    resources,
+    activeId,
+    positions,
+    mode,
+    usedIds,
+    boards,
+    activeBoardId,
+    annotations,
+    presentationViewports,
+    penColor,
+    highlightColor,
+    penSize,
+    highlightSize,
+    teachingTrace,
+  ])
+
+  useEffect(() => {
+    if (!liveSessionId || elapsed <= 0 || elapsed % 10 !== 0) return
+    if (serverBacked && !serverHydrated) return
+    if (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) {
+      saveTeachingRecoveryCopy({
+        classId: item.id, userId: session?.userId, sessionId: liveSessionId,
+        draft: latestDraftRef.current, reason: 'conflict-periodic-checkpoint',
+      })
+      return
+    }
+    const saved = saveClassMemoryDraft(item.id, {
+      ...latestDraftRef.current,
+      pagehideCheckpoint: false,
+    })
+    if (!serverBacked) setMemorySaveState(saved ? 'saved' : 'error')
+  }, [elapsed, teachingMode, serverBacked])
+
+  useEffect(() => {
+    if (classroomTeaching) {
+      setConnectionState('stable')
+      return undefined
+    }
+
+    function handleOffline() {
+      setConnectionState('reconnecting')
+    }
+
+    function handleOnline() {
+      setConnectionState('reconnecting')
+      window.setTimeout(() => setConnectionState('stable'), 1200)
+    }
+
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('online', handleOnline)
+
+    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection
+    if (lowBandwidthAuto && connection && ['slow-2g', '2g'].includes(connection.effectiveType)) {
+      setConnectionState('degraded')
+    }
+
+    return () => {
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('online', handleOnline)
+    }
+  }, [lowBandwidthAuto, classroomTeaching])
+
+  useEffect(() => {
+    function syncRoom(state) {
+      if (!state) return
+      if (liveSessionId && state.liveSessionId && state.liveSessionId !== liveSessionId) {
+        if (state.status === 'live' && !serverBacked) {
+          setLiveSessionId(state.liveSessionId)
+        } else {
+          return
+        }
+      } else if (!liveSessionId && state.liveSessionId) {
+        setLiveSessionId(state.liveSessionId)
+      }
+
+      const now = Date.now()
+      const signals = Object.values(state?.participantSignals || {})
+        .filter((signal) => {
+          const updated = new Date(signal.updatedAt || 0).getTime()
+          return Number.isFinite(updated) && now - updated < 90000
+        })
+        .map((signal) => ({
+          id: signal.id,
+          name: signal.name || 'Student',
+          initials: signal.initials || 'ST',
+          status: 'online',
+          hand: Boolean(signal.handRaised),
+          audioActive: Boolean(signal.audioActive),
+        }))
+
+      setParticipants((current) =>
+        JSON.stringify(signals) === JSON.stringify(current) ? current : signals,
+      )
+
+      if (Array.isArray(state?.questions)) {
+        const openLive = state.questions
+          .filter((question) => !question.answered)
+          .map((question) => ({
+            id: question.id,
+            name: question.name || 'Student',
+            question: question.text,
+            time: question.time || 'just now',
+            userId: question.userId,
+          }))
+        setQuestions((current) =>
+          JSON.stringify(openLive) === JSON.stringify(current) ? current : openLive,
+        )
+        setAnsweredCount(state.questions.filter((question) => question.answered).length)
+      }
+    }
+
+    syncRoom(getLiveRoomState(item.id))
+    const unsubscribe = subscribeToLiveRoomState(item.id, syncRoom)
+    const timer = window.setInterval(() => syncRoom(getLiveRoomState(item.id)), 2000)
+
+    return () => {
+      unsubscribe()
+      window.clearInterval(timer)
+    }
+  }, [item.id, liveSessionId, serverBacked])
+
+  const stageNavigationReady = !serverBacked || serverHydrated
+  const activeResource = resources.find((resource) => resource.id === activeId) || initialResource
+  const page = activeResource ? positions[activeResource.id] || 1 : 1
+
+  const activeBoard = boards.find((board) => board.id === activeBoardId) || boards[0]
+  const currentAnnotationKey = annotationKey(mode, activeResource?.id || 'none', page, activeBoardId)
+  const currentStrokes = annotations[currentAnnotationKey] || EMPTY_STROKES
+  const previousInkTargetRef = useRef(null)
+
+  useEffect(() => {
+    if (!serverBacked || !serverHydrated || !liveSessionId || mode === 'screen') {
+      previousInkTargetRef.current = null
+      return
+    }
+    const target = mode === 'whiteboard'
+      ? isServerUuid(activeBoardId)
+        ? { kind: 'whiteboard', boardId: activeBoardId, strokes: currentStrokes }
+        : null
+      : isServerUuid(activeResource?.id)
+        ? { kind: 'resource', resourceId: activeResource.id, page, strokes: currentStrokes }
+        : null
+    const previous = previousInkTargetRef.current
+    if (previous && previous.sessionId === liveSessionId &&
+        previous.key !== currentAnnotationKey && !endingRef.current) {
+      // Navigation cancels the ordinary 320ms ink debounce. Flush the page
+      // being left *before* the next teaching moment is appended, so the
+      // previous moment retains what was written during that visit.
+      // The pen can finish on the same React render as a navigation click.
+      // The cached previous.target may still contain its earlier strokes.
+      // Capture the latest committed draft for the sheet being left, so
+      // even an immediate switch cannot flush an outdated snapshot.
+      const departingStrokes = latestDraftRef.current?.annotations?.[previous.key] ||
+        previous.target.strokes
+      const departingTarget = { ...previous.target, strokes: departingStrokes }
+      liveWriteQueue.enqueue(() =>
+        saveAnnotationsWithRevision(liveSessionId, departingTarget),
+      ).then((result) => {
+        if (!result.ok) setMemorySaveState('error')
+      })
+    }
+    previousInkTargetRef.current = target
+      ? { key: currentAnnotationKey, sessionId: liveSessionId, target }
+      : null
+  }, [serverBacked, serverHydrated, liveSessionId, currentAnnotationKey,
+    currentStrokes, mode, activeResource?.id, page, activeBoardId])
+
+  const currentViewportKey =
+    mode === 'resource' && activeResource ? String(activeResource.id) + ':' + Number(page || 1) : ''
+  const currentViewport = normalizePresentationViewport(
+    currentViewportKey ? presentationViewports?.[currentViewportKey] : null,
+  )
+  const [documentRatios, setDocumentRatios] = useState({})
+  const workspaceStrokes =
+    mode === 'resource'
+      ? currentStrokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
+      : currentStrokes
+  const legacyContentStrokes =
+    mode === 'resource'
+      ? currentStrokes.filter((stroke) => !['workspace-v1', 'workspace-v2'].includes(stroke?.space))
+      : []
+  function updateCurrentViewport(nextViewport) {
+    if (!currentViewportKey) return
+    setPresentationViewports((current) => ({
+      ...current,
+      [currentViewportKey]: normalizePresentationViewport(nextViewport),
+    }))
+  }
+
+  function changePresentationZoom(delta) {
+    updateCurrentViewport({
+      ...currentViewport,
+      zoom: Number((currentViewport.zoom + delta).toFixed(2)),
+    })
+  }
+
+  function fitPresentationView() {
+    updateCurrentViewport({ zoom: 1, panX: 0, panY: 0 })
+  }
+
+  function fitPresentationWidthView() {
+    if (!activeResource || !currentViewportKey) return
+    const width = presentationContentWidth(documentRatios[currentViewportKey], activeResource.kind)
+    updateCurrentViewport(fitPresentationViewportToWidth(width))
+  }
+
+  const availableLibraryResources = serverBacked
+    ? []
+    : libraryResources.filter(
+        (resource) => !resources.some((deskResource) => deskResource.id === resource.id),
+      )
+
+  useEffect(() => {
+    if (serverBacked && !serverHydrated) return
+    if (mode === 'resource' && !activeResource) return
+
+    const entry =
+      mode === 'whiteboard'
+        ? {
+            id: 'trace-' + Date.now(),
+            kind: 'whiteboard',
+            boardId: activeBoardId,
+            boardName: activeBoard?.name || 'Whiteboard',
+            atSeconds: elapsed,
+            strokes: currentStrokes,
+          }
+        : mode === 'resource'
+          ? {
+              id: 'trace-' + Date.now(),
+              kind: 'resource',
+              resourceId: activeResource.id,
+              resourceName: activeResource.name,
+              resourceKind: activeResource.kind,
+              page,
+              atSeconds: elapsed,
+              strokes: currentStrokes,
+            }
+          : {
+              id: 'trace-' + Date.now(),
+              kind: 'screen',
+              atSeconds: elapsed,
+            }
+
+    setTeachingTrace((current) => {
+      const previous = current[current.length - 1]
+      const same =
+        previous &&
+        previous.kind === entry.kind &&
+        (entry.kind === 'whiteboard'
+          ? previous.boardId === entry.boardId
+          : entry.kind === 'resource'
+            ? previous.resourceId === entry.resourceId && previous.page === entry.page
+            : true)
+
+      if (same) return current
+      const nextEntry = {
+        ...entry,
+        id: 'moment-' + (current.length + 1),
+      }
+      return [...current, nextEntry]
+    })
+  }, [mode, activeResource?.id, activeResource?.name, activeResource?.kind, page, activeBoardId, activeBoard?.name])
+
+  useEffect(() => {
+    setTeachingTrace((current) => {
+      if (!current.length) return current
+      const last = current[current.length - 1]
+      const matches =
+        (mode === 'resource' &&
+          last.kind === 'resource' &&
+          last.resourceId === activeResource?.id &&
+          Number(last.page || 1) === Number(page || 1)) ||
+        (mode === 'whiteboard' && last.kind === 'whiteboard' && last.boardId === activeBoardId)
+
+      if (!matches) return current
+      if (JSON.stringify(last.strokes || []) === JSON.stringify(currentStrokes)) return current
+      return [...current.slice(0, -1), { ...last, strokes: currentStrokes }]
+    })
+  }, [mode, activeResource?.id, page, activeBoardId, currentStrokes])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || !serverHydrated || !teachingTrace.length) return
+    if (endingRef.current ||
+        stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) return
+
+    const entry = teachingTrace[teachingTrace.length - 1]
+    if (entry.kind === 'screen') return
+    if (entry.kind === 'resource' && !isServerUuid(entry.resourceId)) return
+    if (entry.kind === 'whiteboard' && !isServerUuid(entry.boardId)) return
+
+    liveWriteQueue.enqueue(() =>
+      appendServerTeachingMoment(liveSessionId, {
+        ...entry,
+        clientKey: entry.id,
+      }),
+    ).then((result) => {
+      if (!result.ok) setMemorySaveState('error')
+    })
+  }, [serverBacked, liveSessionId, teachingTrace.length])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || !serverHydrated || mode === 'screen') return undefined
+    if (mode === 'resource' && !isServerUuid(activeResource?.id)) return undefined
+    if (mode === 'whiteboard' && !isServerUuid(activeBoardId)) return undefined
+
+    const timer = window.setTimeout(() => {
+      if (endingRef.current) return
+      liveWriteQueue.enqueue(() =>
+        saveAnnotationsWithRevision(
+          liveSessionId,
+          mode === 'whiteboard'
+            ? {
+                kind: 'whiteboard',
+                boardId: activeBoardId,
+                strokes: currentStrokes,
+              }
+            : {
+                kind: 'resource',
+                resourceId: activeResource.id,
+                page,
+                strokes: currentStrokes,
+              },
+        ),
+      ).then((result) => {
+        if (!result.ok) setMemorySaveState('error')
+      })
+    }, 320)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    serverBacked,
+    liveSessionId,
+    mode,
+    activeResource?.id,
+    page,
+    activeBoardId,
+    currentStrokes,
+  ])
+
+  useEffect(() => {
+    if (serverBacked && !serverHydrated) return undefined
+    const timer = window.setTimeout(() => {
+      publishLiveRoomState(item.id, {
+        liveSessionId,
+        teachingMode,
+        status: 'live',
+        mode,
+        resource: activeResource
+          ? {
+              id: activeResource.id,
+              name: activeResource.name,
+              kind: activeResource.kind,
+              total: activeResource.total,
+            }
+          : null,
+        page,
+        board: mode === 'whiteboard'
+          ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+          : null,
+        annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
+      })
+    }, 45)
+
+    return () => window.clearTimeout(timer)
+  }, [item.id, liveSessionId, teachingMode, mode, activeResource?.id, activeResource?.name, activeResource?.kind, activeResource?.total, page, activeBoardId, activeBoard?.name, currentStrokes, currentViewport.zoom, currentViewport.panX, currentViewport.panY])
+
+  useEffect(() => {
+    if (!serverBacked || !liveSessionId || !serverHydrated) return undefined
+
+    const revision = ++saveRevisionRef.current
+    // Quick autosaves should not make the header flicker. Only show Saving
+    // when the newest edit really takes long enough to be noticeable.
+    const statusTimer = window.setTimeout(() => {
+      if (!endingRef.current && saveRevisionRef.current === revision) {
+        setMemorySaveState((current) => current === 'error' ? current : 'saving')
+      }
+    }, 750)
+    const timer = window.setTimeout(async () => {
+      if (endingRef.current) return
+      const result = await liveWriteQueue.enqueue(() =>
+        saveStageWithRevision(liveSessionId, {
+          mode,
+          teaching_mode: teachingMode,
+          resource: activeResource
+            ? {
+                id: activeResource.id,
+                name: activeResource.name,
+                kind: activeResource.kind,
+                total: activeResource.total,
+              }
+            : null,
+          page,
+          board:
+            mode === 'whiteboard'
+              ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+              : null,
+          annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
+        }),
+      )
+      window.clearTimeout(statusTimer)
+      if (!result.ok) setMemorySaveState('error')
+      else if (saveRevisionRef.current === revision) {
+        stageAckRevisionRef.current = revision
+        // The stage PATCH may complete while the ink debounce is still
+        // pending. Report Saved only after both have reached Django.
+        setMemorySaveState((current) => current === 'error' ? current :
+          annotationRevisionGuard.hasUnsavedAnnotations(latestDraftRef.current?.annotations || {})
+            ? 'saving' : 'saved')
+      }
+    }, 220)
+
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(statusTimer)
+    }
+  }, [
+    serverBacked,
+    liveSessionId,
+    teachingMode,
+    mode,
+    activeResource?.id,
+    activeResource?.name,
+    activeResource?.kind,
+    activeResource?.total,
+    page,
+    activeBoardId,
+    activeBoard?.name,
+    currentStrokes,
+    currentViewport.zoom,
+    currentViewport.panX,
+    currentViewport.panY,
+  ])
+
+  function addStroke(stroke) {
+    if (serverBacked) {
+      // A new pen stroke is unsaved immediately, even before debounce.
+      // Never leave the old green Saved badge visible during fast switches.
+      setMemorySaveState((state) => state === 'error' ? state : 'saving')
+    }
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), stroke],
+    }))
+    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const lenSq = dx * dx + dy * dy
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1)
+    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq
+    t = Math.max(0, Math.min(1, t))
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+  }
+
+  function eraseAt(point) {
+    if (!point || typeof point.x !== 'number' || typeof point.y !== 'number') return
+    const threshold = 44
+    setAnnotations((current) => {
+      const strokes = current[currentAnnotationKey] || []
+      const editable = mode === 'resource'
+        ? strokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
+        : strokes
+      let closestId = ''
+      let closestDistance = Infinity
+
+      editable.forEach((stroke) => {
+        const pts = stroke.points || []
+        if (pts.length === 1) {
+          const distance = Math.hypot(pts[0].x - point.x, pts[0].y - point.y)
+          if (distance < closestDistance) {
+            closestDistance = distance
+            closestId = stroke.id
+          }
+        } else {
+          for (let i = 0; i < pts.length - 1; i++) {
+            const distance = distToSegment(point.x, point.y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y)
+            if (distance < closestDistance) {
+              closestDistance = distance
+              closestId = stroke.id
+            }
+          }
+        }
+      })
+
+      if (!closestId || closestDistance > threshold) return current
+
+      return {
+        ...current,
+        [currentAnnotationKey]: strokes.filter((stroke) => stroke.id !== closestId),
+      }
+    })
+  }
+
+  function undoCurrentAnnotation() {
+    const strokes = annotations[currentAnnotationKey] || []
+    const editable = mode === 'resource'
+      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : strokes
+    if (!editable.length) return
+    const removed = editable[editable.length - 1]
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: (current[currentAnnotationKey] || []).filter(
+        (stroke) => stroke.id !== removed.id,
+      ),
+    }))
+    setRedoAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), removed],
+    }))
+  }
+
+  function redoCurrentAnnotation() {
+    const redo = redoAnnotations[currentAnnotationKey] || []
+    if (!redo.length) return
+    const restored = redo[redo.length - 1]
+    setRedoAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: (current[currentAnnotationKey] || []).slice(0, -1),
+    }))
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), restored],
+    }))
+  }
+
+  function clearCurrentAnnotations() {
+    const strokes = annotations[currentAnnotationKey] || []
+    const editable = mode === 'resource'
+      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
+      : strokes
+    if (!editable.length) return
+    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
+    setAnnotations((current) => ({
+      ...current,
+      [currentAnnotationKey]:
+        mode === 'resource'
+          ? strokes.filter((stroke) => stroke?.space !== 'workspace-v1')
+          : [],
+    }))
+  }
+
+  function addLibraryResource(resource) {
+    const liveResource = libraryToLiveResource(resource)
+    setResources((current) => [...current, liveResource])
+    setPositions((current) => ({ ...current, [liveResource.id]: liveResource.position }))
+    setResourceModalOpen(false)
+    selectResource(liveResource.id)
+  }
+
+  function selectResource(resourceId) {
+    // Server restoration is authoritative. Do not allow early navigation
+    // to be silently overwritten by the asynchronous hydrate response.
+    if (serverBacked && !serverHydrated) return
+    setImageReading(false)
+    setActiveId(resourceId)
+    setMode('resource')
+    setUsedIds((current) => new Set([...current, resourceId]))
+  }
+
+  function openWhiteboard(boardId = activeBoardId) {
+    if (serverBacked && !serverHydrated) return
+    setImageReading(false)
+    setActiveBoardId(boardId)
+    setMode('whiteboard')
+  }
+
+  async function changeWhiteboardBackground(choice) {
+    const style = normalizeWhiteboardBackground(choice)
+    const board = boards.find((entry) => String(entry.id) === String(activeBoardId))
+    if (!board || style === normalizeWhiteboardBackground(board.backgroundStyle) || backgroundUpdating) return
+    if (serverBacked && (!serverHydrated || stageRevisionGuard.isConflicted() ||
+      annotationRevisionGuard.isConflicted())) {
+      setBackgroundSaveIssue('The lesson must finish loading and be conflict-free before changing its background.')
+      return
+    }
+
+    setBackgroundSaveIssue('')
+    setBoards((current) => current.map((entry) =>
+      entry.id === board.id ? { ...entry, backgroundStyle: style } : entry))
+    if (!serverBacked) return
+
+    setBackgroundUpdating(true)
+    const result = await liveWriteQueue.enqueue(() =>
+      updateServerWhiteboardBackground(
+        liveSessionId, board.id, style, Number(board.backgroundRevision || 0),
+      ),
+    )
+    if (result.ok) {
+      setBoards((current) => current.map((entry) =>
+        entry.id === board.id
+          ? { ...entry, backgroundStyle: result.board.backgroundStyle,
+              backgroundRevision: result.board.backgroundRevision }
+          : entry))
+    } else {
+      setBoards((current) => current.map((entry) =>
+        entry.id === board.id ? { ...entry, backgroundStyle: board.backgroundStyle || 'grid' } : entry))
+      setBackgroundSaveIssue(result.error || 'Could not save this whiteboard background.')
+      setMemorySaveState('error')
+    }
+    setBackgroundUpdating(false)
+  }
+
+  async function addWhiteboard() {
+    if (serverBacked && !serverHydrated) return
+    const number = boards.length + 1
+    const name = 'Whiteboard ' + number
+
+    if (serverBacked && liveSessionId) {
+      const result = await liveWriteQueue.enqueue(() =>
+        createServerWhiteboard(liveSessionId, {
+          name,
+          clientKey: 'board-' + number,
+        }),
+      )
+      if (!result.ok || !result.whiteboard) {
+        setMemorySaveState('error')
+        return
+      }
+
+      const board = result.whiteboard
+      setBoards((current) =>
+        current.some((item) => item.id === board.id) ? current : [...current, board],
+      )
+      setActiveBoardId(board.id)
+      setMode('whiteboard')
+      return
+    }
+
+    const board = {
+      id: 'board-' + Date.now(),
+      name,
+    }
+    setBoards((current) => [...current, board])
+    setActiveBoardId(board.id)
+    setMode('whiteboard')
+  }
+
+  function changeBoard(delta) {
+    if (serverBacked && !serverHydrated) return
+    const index = Math.max(boards.findIndex((board) => board.id === activeBoardId), 0)
+    const nextIndex = Math.min(Math.max(index + delta, 0), boards.length - 1)
+    const nextBoard = boards[nextIndex]
+    if (nextBoard) openWhiteboard(nextBoard.id)
+  }
+
+  function changePage(delta) {
+    if ((serverBacked && !serverHydrated) || !activeResource) return
+    setPositions((current) => {
+      const next = Math.min(Math.max((current[activeResource.id] || 1) + delta, 1), activeResource.total)
+      return { ...current, [activeResource.id]: next }
+    })
+  }
+
+  function handleDocumentInfo(info) {
+    const resourceId = String(info?.resourceId || '')
+    const pageCount = Math.max(Number(info?.pageCount || 1), 1)
+    if (!resourceId) return
+
+    const ratio = Number(info?.aspectRatio)
+    const key = resourceId + ':' + Number(info?.documentPage || 1)
+    if (Number.isFinite(ratio) && ratio > 0) {
+      setDocumentRatios((current) =>
+        current[key] === ratio ? current : { ...current, [key]: ratio },
+      )
+    }
+
+    setResources((current) => {
+      let changed = false
+      const next = current.map((resource) => {
+        if (String(resource.id) !== resourceId || Number(resource.total || 1) === pageCount) {
+          return resource
+        }
+        changed = true
+        return { ...resource, total: pageCount, pageCount }
+      })
+      return changed ? next : current
+    })
+
+    setPositions((current) => {
+      const currentPage = Number(current[resourceId] || 1)
+      const clamped = Math.min(Math.max(currentPage, 1), pageCount)
+      if (currentPage === clamped) return current
+      return { ...current, [resourceId]: clamped }
+    })
+  }
+
+  function lowerHand(participantId) {
+    setParticipants((current) =>
+      current.map((participant) =>
+        participant.id === participantId ? { ...participant, hand: false } : participant,
+      ),
+    )
+    const room = getLiveRoomState?.(item.id)
+    if (room?.participantSignals?.[participantId]) {
+      publishLiveRoomState(item.id, {
+        liveSessionId,
+        participantSignals: {
+          ...room.participantSignals,
+          [participantId]: {
+            ...room.participantSignals[participantId],
+            handRaised: false,
+          },
+        },
+      })
+    }
+  }
+
+  function answerQuestion(questionId) {
+    const question = questions.find((item) => item.id === questionId)
+    setQuestions((current) => current.filter((item) => item.id !== questionId))
+    setAnsweredCount((count) => count + 1)
+    if (question?.userId) resolveLiveQuestion(item.id, questionId, liveSessionId)
+  }
+
+  async function retryClassroomSaves() {
+    if (!serverBacked || !serverHydrated || !liveSessionId ||
+        retrySavingRef.current || endingRef.current) return
+    if (stageRevisionGuard.isConflicted() || annotationRevisionGuard.isConflicted()) {
+      setSaveRetryError('This tab has a revision conflict. Keep its recovery copy; do not overwrite the other tab.')
+      return
+    }
+
+    retrySavingRef.current = true
+    setRetrySaving(true)
+    setSaveRetryError('')
+    setMemorySaveState('saving')
+    // Capture a consistent point in the teacher's edits; changes made during
+    // the retry remain Saving and are picked up by the normal autosave effects.
+    const initialSaveRevision = saveRevisionRef.current
+    const momentCopies = teachingTrace
+      .filter((entry) =>
+        (entry.kind === 'resource' && isServerUuid(entry.resourceId)) ||
+        (entry.kind === 'whiteboard' && isServerUuid(entry.boardId)))
+      .map((entry) => ({ ...entry, clientKey: entry.id }))
+    const targets = checkpointAnnotationTargets({ annotations }).filter((target) =>
+      target.kind === 'whiteboard'
+        ? isServerUuid(target.boardId)
+        : isServerUuid(target.resourceId))
+    const currentStage = {
+      mode,
+      teaching_mode: teachingMode,
+      resource: activeResource
+        ? {
+            id: activeResource.id, name: activeResource.name,
+            kind: activeResource.kind, total: activeResource.total,
+          } : null,
+      page,
+      board: mode === 'whiteboard'
+        ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' } : null,
+      annotations: currentStrokes,
+      viewport: mode === 'resource' ? currentViewport : null,
+    }
+
+    try {
+      const result = await retryTeachingSaves({
+        sessionId: liveSessionId,
+        queue: liveWriteQueue,
+        moments: momentCopies,
+        annotationTargets: targets,
+        stage: currentStage,
+        appendMoment: appendServerTeachingMoment,
+        saveAnnotation: saveAnnotationsWithRevision,
+        saveStage: saveStageWithRevision,
+        isConflicted: () => stageRevisionGuard.isConflicted() ||
+          annotationRevisionGuard.isConflicted(),
+      })
+      if (!result.ok) {
+        setMemorySaveState('error')
+        setSaveRetryError(result.error || 'Django could not save your changes. Please retry.')
+      } else if (
+        saveRevisionRef.current === initialSaveRevision &&
+        !annotationRevisionGuard.hasUnsavedAnnotations(latestDraftRef.current?.annotations || {})
+      ) {
+        stageAckRevisionRef.current = initialSaveRevision
+        setMemorySaveState('saved')
+      } else {
+        // New handwriting/position edits happened during the retry; avoid
+        // claiming those later changes have reached Django.
+        setMemorySaveState('saving')
+      }
+    } finally {
+      retrySavingRef.current = false
+      setRetrySaving(false)
+    }
+  }
+
+  async function endSession() {
+    if (retrySavingRef.current) {
+      setEndError('Wait for the classroom save retry to finish before ending the lesson.')
+      return
+    }
+    if (endingRef.current) return
+    endingRef.current = true
+    setEndSaving(true)
+    setEndError('')
+
+    const resourceById = new Map(resources.map((resource) => [resource.id, resource]))
+    const memoryTrace = teachingTrace
+      .map((entry) => ({
+        ...entry,
+        strokes: resolveTeachingMomentStrokes(entry, annotations),
+      }))
+      .filter((entry) => {
+        if (entry.kind === 'whiteboard') return true
+        if (entry.kind !== 'resource') return false
+
+        const resource = resourceById.get(entry.resourceId)
+        return isResourceEligibleForClassMemory(resource)
+      })
+
+    const resourceArtifacts = memoryTrace
+      .filter((entry) => entry.kind === 'resource')
+      .map((entry) => {
+        const resource = resourceById.get(entry.resourceId) || {
+          id: entry.resourceId,
+          name: entry.resourceName,
+          kind: entry.resourceKind,
+        }
+
+        return {
+          id: 'artifact-' + entry.id,
+          momentId: entry.id,
+          resourceId: entry.resourceId,
+          resourceName: entry.resourceName,
+          resourceKind: entry.resourceKind,
+          page: entry.page || 1,
+          contextSnapshot: buildTeachingContextSnapshot(resource, entry.page || 1),
+          strokes: entry.strokes || [],
+        }
+      })
+
+    const usedBoardIds = new Set(
+      memoryTrace.filter((entry) => entry.kind === 'whiteboard').map((entry) => entry.boardId),
+    )
+    const whiteboards = boards
+      .map((board) => ({
+        ...board,
+        strokes: annotations['whiteboard:' + board.id] || [],
+      }))
+      .filter((board) => usedBoardIds.has(board.id) || board.strokes.length)
+
+    const contextualTopic = resourceArtifacts
+      .map((artifact) => artifact?.contextSnapshot?.title)
+      .find((title) => String(title || '').trim())
+
+    const completedSession = {
+      id: 'session-' + Date.now(),
+      classId: item.id,
+      memoryVersion: 3,
+      preservation: 'captured-classroom-context',
+      topic: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
+      teacherName: session?.name || 'Teacher',
+      teachingMode,
+      endedAt: new Date().toISOString(),
+      durationSeconds: elapsed,
+      participantCount: participants.length,
+      liveFollowerCount: participants.length,
+      totalStudents: item.students,
+      resourcesUsed: usedIds.size,
+      usedResourceIds: [...usedIds],
+      lastResourceId: mode === 'resource' ? activeResource?.id || null : mode,
+      lastResourceName:
+        mode === 'whiteboard'
+          ? activeBoard?.name || 'Whiteboard'
+          : mode === 'screen'
+            ? 'Screen Share'
+            : activeResource?.name || 'Class resource',
+      lastPosition: mode === 'resource' && activeResource?.total > 1 ? page : null,
+      resourcePositions: positions,
+      annotationCount: Object.values(annotations).reduce((total, strokes) => total + strokes.length, 0),
+      teachingTrace: memoryTrace,
+      resourceArtifacts,
+      whiteboards,
+    }
+
+    if (serverBacked && liveSessionId) {
+      setMemorySaveState('saving')
+      await liveWriteQueue.drain()
+      // Do not end and commit a lesson from a tab that has lost the stage
+      // revision race. Keep its unsaved work visible for the teacher.
+      if (stageRevisionGuard.isConflicted()) {
+        setMemorySaveState('error')
+        setEndError(
+          'Another tab or device updated this lesson. This tab cannot safely end the class. ' +
+          'Keep this tab open and return to the active teaching tab.',
+        )
+        endingRef.current = false
+        setEndSaving(false)
+        return
+      }
+      if (annotationRevisionGuard.isConflicted()) {
+        setMemorySaveState('error')
+        setEndError(
+          'Handwriting on this lesson was changed in another tab or device. ' +
+          'Your local marks have been retained; do not end the class from this tab.',
+        )
+        endingRef.current = false
+        setEndSaving(false)
+        return
+      }
+
+      const persistableMoments = teachingTrace.filter((entry) => {
+        if (entry.kind === 'resource') return isServerUuid(entry.resourceId)
+        if (entry.kind === 'whiteboard') return isServerUuid(entry.boardId)
+        return false
+      })
+
+      const momentResults = []
+      for (const entry of persistableMoments) {
+        const result = await liveWriteQueue.enqueue(() =>
+          appendServerTeachingMoment(liveSessionId, {
+            ...entry,
+            clientKey: entry.id,
+          }),
+        )
+        momentResults.push(result)
+        if (!result.ok) break
+      }
+      if (momentResults.some((result) => !result.ok)) {
+        const failed = momentResults.find((result) => !result.ok)
+        setMemorySaveState('error')
+        setEndError(
+          (failed?.error ? failed.error + ' ' : '') +
+          'Kakshya could not finish saving the teaching sequence. Keep the class open and try again.',
+        )
+        endingRef.current = false
+        setEndSaving(false)
+        return
+      }
+
+      const annotationTargets = Object.entries(annotations)
+        .map(([key, strokes]) => {
+          if (key.startsWith('whiteboard:')) {
+            const boardId = key.slice('whiteboard:'.length)
+            return isServerUuid(boardId)
+              ? { kind: 'whiteboard', boardId, strokes }
+              : null
+          }
+
+          const separator = key.lastIndexOf(':')
+          if (separator < 1) return null
+          const resourceId = key.slice(0, separator)
+          const resourcePage = Number(key.slice(separator + 1) || 1)
+          return isServerUuid(resourceId)
+            ? { kind: 'resource', resourceId, page: resourcePage, strokes }
+            : null
+        })
+        .filter(Boolean)
+
+      const annotationResults = []
+      for (const target of annotationTargets) {
+        const result = await liveWriteQueue.enqueue(() =>
+          saveAnnotationsWithRevision(liveSessionId, target),
+        )
+        annotationResults.push(result)
+        if (!result.ok) break
+      }
+      if (annotationResults.some((result) => !result.ok)) {
+        const failed = annotationResults.find((result) => !result.ok)
+        setMemorySaveState('error')
+        setEndError(
+          (failed?.error ? failed.error + ' ' : '') +
+          'Kakshya could not finish saving the annotations. Keep the class open and try again.',
+        )
+        endingRef.current = false
+        setEndSaving(false)
+        return
+      }
+
+      const finalStage = await liveWriteQueue.enqueue(() =>
+        saveStageWithRevision(liveSessionId, {
+          mode,
+          teaching_mode: teachingMode,
+          resource: activeResource
+            ? {
+                id: activeResource.id,
+                name: activeResource.name,
+                kind: activeResource.kind,
+                total: activeResource.total,
+              }
+            : null,
+          page,
+          board:
+            mode === 'whiteboard'
+              ? { id: activeBoardId, name: activeBoard?.name || 'Whiteboard' }
+              : null,
+          annotations: currentStrokes,
+        viewport: mode === 'resource' ? currentViewport : null,
+        }),
+      )
+      if (!finalStage.ok && !finalStage.ended) {
+        setMemorySaveState('error')
+        setEndError((finalStage.error ? finalStage.error + ' ' : '') + 'Kakshya could not save the final teaching position. Keep the class open and try again.')
+        endingRef.current = false
+        setEndSaving(false)
+        return
+      }
+
+      const ended = await endServerTeachingSession(liveSessionId, {
+        title: contextualTopic || item.nextClass?.topic || item.nextTopic || item.subject || 'Class session',
+      })
+      if (!ended.ok || !ended.memory) {
+        setMemorySaveState('error')
+        setEndError(ended.error || 'Kakshya could not commit this Class Memory. Keep the class open and try again.')
+        endingRef.current = false
+        setEndSaving(false)
+        return
+      }
+
+      const serverSummary = {
+        ...ended.memory,
+        teacherName: session?.name || 'Teacher',
+        participantCount: participants.length,
+        liveFollowerCount: participants.length,
+        totalStudents: item.students,
+        resourcesUsed: usedIds.size,
+        usedResourceIds: [...usedIds],
+        lastResourceId: completedSession.lastResourceId,
+        lastResourceName: completedSession.lastResourceName,
+        lastPosition: completedSession.lastPosition,
+        resourcePositions: positions,
+      }
+
+      setMemorySaveState('saved')
+      clearClassMemoryDraft(item.id)
+      endLiveRoom(item.id, liveSessionId)
+      endTeachingSession(getAuthSession()?.userId, item.id)
+
+      navigate('/classes/' + item.id + '/live/summary', {
+        replace: true,
+        state: serverSummary,
+      })
+      return
+    }
+
+    const savedSession = saveClassSession(completedSession)
+    if (!savedSession) {
+      setEndError('Kakshya could not save this class memory. Keep the class open and try again.')
+      endingRef.current = false
+        setEndSaving(false)
+      return
+    }
+
+    clearClassMemoryDraft(item.id)
+    endLiveRoom(item.id, liveSessionId)
+    endTeachingSession(getAuthSession()?.userId, item.id)
+
+    navigate('/classes/' + item.id + '/live/summary', {
+      replace: true,
+      state: completedSession,
+    })
+  }
+
+  // Keyboard shortcuts reuse the toolbar's existing actions and respect
+  // focused editors, other dialogs and the image reading view.
+  useEffect(() => {
+    if (!classroomTeaching) return undefined
+    function handleTeachingKeydown(event) {
+      if (presentationFocus && event.key === 'Escape' &&
+          !shortcutsOpen && !endOpen && !resourceModalOpen &&
+          !['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target?.tagName)) {
+        event.preventDefault()
+        exitPresentationFocus()
+        return
+      }
+      if (!shortcutsOpen && (endOpen || resourceModalOpen)) return
+      const action = resolveTeachingShortcut(event, {
+        helpOpen: shortcutsOpen, mode, imageReading,
+      })
+      if (!action) return
+      // Keyboard navigation is subject to the same hydration gate as the
+      // visible desk controls. Help and materials visibility are harmless.
+      if (!stageNavigationReady && !['open-help', 'close-help', 'materials'].includes(action)) return
+      event.preventDefault()
+      switch (action) {
+        case 'close-help': setShortcutsOpen(false); break
+        case 'open-help': setShortcutsOpen(true); break
+        case 'next': mode === 'whiteboard' ? changeBoard(1) : changePage(1); break
+        case 'previous': mode === 'whiteboard' ? changeBoard(-1) : changePage(-1); break
+        case 'present': showPresentation(); break
+        case 'whiteboard': showWhiteboard(); break
+        case 'materials':
+          if (presentationFocus) focusMaterialSelectRef.current?.focus()
+          else toggleMaterials()
+          break
+        case 'fit': fitPresentationView(); break
+        case 'fit-width': fitPresentationWidthView(); break
+        case 'undo': undoCurrentAnnotation(); break
+        case 'redo': redoCurrentAnnotation(); break
+        case 'pointer': setActiveTool('pointer'); break
+        case 'pan': setActiveTool('pan'); break
+        case 'pen': setActiveTool('pen'); break
+        case 'highlight': setActiveTool('highlight'); break
+        case 'eraser': setActiveTool('eraser'); break
+        default: break
+      }
+    }
+    window.addEventListener('keydown', handleTeachingKeydown)
+    return () => window.removeEventListener('keydown', handleTeachingKeydown)
+  }, [classroomTeaching, presentationFocus, shortcutsOpen, endOpen, resourceModalOpen,
+    mode, imageReading, showPresentation, showWhiteboard, toggleMaterials,
+    stageNavigationReady, changeBoard, changePage, fitPresentationView, fitPresentationWidthView,
+    undoCurrentAnnotation, redoCurrentAnnotation])
+
+  // A server-backed desk is not ready for ink until Django annotations
+  // and any browser recovery checkpoint have been reconciled. Showing the
+  // SVG early lets a gesture be overwritten by hydration a moment later.
+  const stageAnnotationLayer =
+    mode !== 'screen' && (!serverBacked || serverHydrated) ? (
+      <AnnotationLayer
+        tool={activeTool}
+        color={activeTool === 'highlight' ? highlightColor : penColor}
+        width={activeTool === 'highlight' ? highlightSize : penSize}
+        opacity={activeTool === 'highlight' ? 0.3 : 0.95}
+        strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
+        space={mode === 'resource' ? 'workspace-v2' : null}
+        onAddStroke={addStroke}
+        onEraseAt={eraseAt}
+      />
+    ) : null
+
+  return (
+    <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {presentationFocus && classroomTeaching ? (
+          <div className="flex min-h-[44px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
+            <div className="hidden min-w-0 max-w-[24%] truncate text-[13px] font-semibold text-ink xl:block">
+              {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
+            </div>
+            {/* A projector/window at 200% zoom must never wrap the focus
+                header into a wall of controls. Keep Save and Exit pinned;
+                the remaining teacher actions scroll without shrinking ink. */}
+            <div role="group" aria-label="Focus teaching controls"
+              className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto py-1">
+              <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
+                <span className="sr-only">Choose teaching material</span>
+                <select
+                  ref={focusMaterialSelectRef}
+                  aria-label="Choose teaching material"
+                  value={mode === 'resource' ? activeId : ''}
+                  onChange={(event) => selectResource(event.target.value)}
+                  disabled={!stageNavigationReady || !resources.length}
+                  className="focus-ring h-9 w-[120px] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[180px]"
+                >
+                  <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
+                  {resources.map((resource) => (
+                    <option key={resource.id} value={resource.id}>{resource.name}</option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
+                aria-label="Switch to whiteboard"
+                className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
+                  (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
+                <Pencil size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">Whiteboard</span>
+                <span className="sm:hidden">Board</span>
+              </button>
+              <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+                className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
+                <Keyboard size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <TeachingSaveIndicator state={memorySaveState} compact />
+            <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
+              aria-label="Exit presentation focus" title="Exit presentation focus (Esc)"
+              className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-ink hover:bg-subtle">
+              <Minimize2 size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Exit focus</span><span className="hidden text-muted lg:inline">(Esc)</span>
+            </button>
+          </div>
+        ) : <LiveTopBar
+          item={item}
+          elapsed={elapsed}
+          participantCount={participants.length}
+          totalStudents={item.students}
+          connectionState={connectionState}
+          teachingMode={teachingMode}
+          memorySaveState={memorySaveState}
+          canEnd={!serverBacked || serverHydrated}
+          onEnd={() => {
+            if (!serverBacked || serverHydrated) setEndOpen(true)
+          }}
+          materialsOpen={materialsOpen}
+          onToggleMaterials={toggleMaterials}
+          onFocus={enterPresentationFocus}
+          focusButtonRef={focusEnterButtonRef}
+          onPresent={showPresentation}
+          onWhiteboard={showWhiteboard}
+          onShowShortcuts={showShortcutHelp}
+          stageMode={mode}
+          navigationDisabled={!stageNavigationReady}
+        />}
+
+        {serverBacked && serverHydrated && memorySaveState === 'error' &&
+          !stageConflict && !annotationConflict && !backgroundSaveIssue ? (
+          <div role="alert" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-danger/20 bg-danger-soft px-3 py-2 text-[12px] text-danger sm:px-5">
+            <div>
+              <span className="font-semibold">Some lesson changes may be unsaved.</span>{' '}
+              Check Django, then retry without refreshing the teaching desk.
+              {saveRetryError ? <span className="block font-medium">{saveRetryError}</span> : null}
+            </div>
+            <button type="button" onClick={retryClassroomSaves} disabled={retrySaving}
+              className="focus-ring min-h-9 rounded-[8px] border border-danger/30 bg-white px-3 font-semibold text-danger hover:bg-danger-soft disabled:cursor-wait disabled:opacity-60">
+              {retrySaving ? 'Retrying saves…' : 'Retry saves'}
+            </button>
+          </div>
+        ) : null}
+
+        <div
+          className={
+            'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
+            (classroomTeaching
+              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
+              : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
+          }
+        >
+        {(!classroomTeaching || (materialsOpen && !presentationFocus)) ? <DeskRail
+          resources={resources}
+          positions={positions}
+          activeId={activeId}
+          onSelect={selectResource}
+          boards={boards}
+          activeBoardId={activeBoardId}
+          onWhiteboard={openWhiteboard}
+          onAddWhiteboard={addWhiteboard}
+          onAddResource={() => setResourceModalOpen(true)}
+          mode={mode}
+          navigationDisabled={!stageNavigationReady}
+        /> : null}
+
+        <main className={'flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA] ' +
+          (presentationFocus && classroomTeaching ? 'pb-0' : classroomTeaching ? 'pb-[74px] lg:pb-0' : 'pb-[74px]')}>
+          <PresenterToolbar
+            mode={mode}
+            classroom={classroomTeaching}
+            focusMode={presentationFocus && classroomTeaching}
+            imageReadingAvailable={classroomTeaching && activeResource?.kind === 'image' && isServerUuid(activeResource?.id)}
+            imageReading={imageReading}
+            onToggleImageReading={() => setImageReading((current) => !current)}
+            resource={activeResource}
+            page={page}
+            onPrevious={() => changePage(-1)}
+            onNext={() => changePage(1)}
+            boardName={activeBoard?.name || 'Whiteboard'}
+            boardIndex={Math.max(boards.findIndex((board) => board.id === activeBoardId), 0)}
+            boardCount={boards.length}
+            onPreviousBoard={() => changeBoard(-1)}
+            onNextBoard={() => changeBoard(1)}
+            onNewBoard={addWhiteboard}
+            boardBackground={activeBoard?.backgroundStyle || 'grid'}
+            onBoardBackgroundChange={changeWhiteboardBackground}
+            backgroundUpdating={backgroundUpdating || (serverBacked && !serverHydrated)}
+            activeTool={activeTool}
+            onToolChange={setActiveTool}
+            penColor={penColor}
+            highlightColor={highlightColor}
+            penSize={penSize}
+            highlightSize={highlightSize}
+            onPenColorChange={setPenColor}
+            onHighlightColorChange={setHighlightColor}
+            onPenSizeChange={setPenSize}
+            onHighlightSizeChange={setHighlightSize}
+            onUndo={undoCurrentAnnotation}
+            onRedo={redoCurrentAnnotation}
+            onClear={clearCurrentAnnotations}
+            canUndo={(mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
+            canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
+            viewZoom={currentViewport.zoom}
+            onZoomOut={() => changePresentationZoom(-0.25)}
+            onZoomIn={() => changePresentationZoom(0.25)}
+            onFitView={fitPresentationView}
+            onFitWidthView={fitPresentationWidthView}
+          />
+
+          {backgroundSaveIssue ? (
+            <p role="alert" className="mx-3 mt-2 rounded-[8px] border border-danger/30 bg-danger-soft px-3 py-2 text-[12px] font-semibold text-danger">
+              {backgroundSaveIssue}
+            </p>
+          ) : null}
+
+          {annotationConflict ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-semibold text-danger">
+              Handwriting changed in another tab or device. Saving is paused here to protect the
+              newer strokes. Your local draft has not been discarded. Do not refresh this tab
+              until you have checked the other tab.
+            </div>
+          ) : null}
+
+          {recoveryCopy ? (
+            <TeachingConflictRecoveryPanel
+              copy={recoveryCopy}
+              error={recoveryError}
+              onDownload={exportLocalConflictCopy}
+            />
+          ) : null}
+
+          {stageConflict ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-2.5 text-[12px] font-semibold text-danger">
+              Another tab or device updated this lesson. Saving has stopped here so this tab
+              cannot overwrite newer work. Keep this tab open and return to the active tab;
+              changes made here may not have reached Django.
+            </div>
+          ) : null}
+
+          {serverBacked && !serverHydrated && memorySaveState === 'error' ? (
+            <div role="alert" className="mx-3 mt-3 rounded-[9px] border border-danger/30 bg-danger-soft px-3 py-3 text-[12px] font-medium text-danger">
+              {restoreIssue === 'checkpoint-conflict' ? (
+                <>
+                  <p className="font-semibold">Django is available, but this browser has older unsaved teaching changes.</p>
+                  <p className="mt-1">
+                    A recovery copy was prepared above. Your older strokes were not sent to Django,
+                    so this tab cannot accidentally erase newer work.
+                  </p>
+                  <button type="button" onClick={() => {
+                    preserveLocalConflictCopy('teacher-chose-django-version')
+                    setSkipRecoveryCheckpoint(true)
+                  }}
+                    className="focus-ring mt-2 rounded-[7px] border border-danger/30 bg-white px-3 py-2 font-semibold text-danger hover:bg-danger-soft">
+                    Open saved Django lesson (keep recovery copy)
+                  </button>
+                </>
+              ) : (
+                <>
+                  Cannot safely load the classroom from Django. Check the backend server and
+                  retry without clearing browser data.
+                  {restoreDetail ? <p className="mt-1 break-words font-semibold">{restoreDetail}</p> : null}
+                  <p className="mt-1">Your browser draft has not been cleared.</p>
+                </>
+              )}
+            </div>
+          ) : null}
+
+          {serverBacked && !serverHydrated && memorySaveState !== 'error' ? (
+            <p role="status" className="mx-3 mt-3 rounded-[8px] border border-line bg-white px-3 py-2 text-[12px] font-medium text-[#475467]">
+              Restoring the lesson and saved handwriting from Django. Drawing will be available after loading.
+            </p>
+          ) : null}
+
+          {connectionState !== 'stable' ? (
+            <div
+              role="status"
+              className="live-status-pop mx-3 mt-3 flex shrink-0 items-center gap-2.5 rounded-[9px] border border-attention/25 bg-attention-soft px-3 py-2.5 text-[12px] font-medium text-[#7A4A05]"
+            >
+              <Wifi size={15} strokeWidth={1.8} className="shrink-0 text-attention" aria-hidden="true" />
+              <span>
+                {connectionState === 'reconnecting'
+                  ? 'Reconnecting · your stage and annotations are preserved'
+                  : 'Weak network · prioritizing audio and the teaching stage'}
+              </span>
+            </div>
+          ) : null}
+
+          <div className={'relative flex min-h-0 flex-1 ' +
+            (mode === 'whiteboard'
+              ? 'overflow-hidden p-0 '
+              : (imageReading && mode === 'resource' ? 'overflow-auto ' : 'overflow-hidden ') +
+                (presentationFocus && classroomTeaching ? 'p-1 sm:p-2 ' : 'p-2 sm:p-3 ')) +
+            (mode === 'whiteboard'
+              ? 'items-stretch justify-stretch'
+              : imageReading && mode === 'resource'
+                ? 'items-start justify-start'
+                : 'items-center justify-center')}>
+            <div
+              key={mode + ':' + (mode === 'whiteboard' ? activeBoardId : activeResource?.id || 'none') + ':' + page}
+              className={'live-stage-swap flex w-full justify-center ' +
+                (mode === 'whiteboard'
+                  ? 'h-full min-h-0 items-stretch'
+                  : imageReading && mode === 'resource'
+                    ? 'min-h-full items-start'
+                    : 'h-full min-h-0 items-center')}
+            >
+              {imageReading && mode === 'resource' && activeResource?.kind === 'image' && isServerUuid(activeResource?.id) ? (
+                <div className="mx-auto w-full max-w-[900px] rounded-[12px] border border-[#DDE4EE] bg-white p-4 shadow-sm">
+                  <p className="mb-3 text-[12px] font-medium text-[#526077]">
+                    Reading view · Scroll to read the full image. Return to the annotation canvas to mark it.
+                  </p>
+                  <ResourceDocumentSurface
+                    resourceId={activeResource.id}
+                    resourceName={activeResource.name}
+                    resourceKind="image"
+                    reading
+                  />
+                </div>
+              ) : mode === 'whiteboard' ? (
+                <WhiteboardStage
+                  name={activeBoard?.name || 'Whiteboard'}
+                  backgroundStyle={activeBoard?.backgroundStyle || 'grid'}
+                  overlay={stageAnnotationLayer}
+                />
+              ) : mode === 'screen' ? (
+                <ScreenShareStage />
+              ) : activeResource?.kind === 'slides' ? (
+                <SlidesStage
+                  resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
+              ) : activeResource?.kind === 'image' ? (
+                <ImageStage
+                  resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
+              ) : activeResource?.kind === 'link' ? (
+                <LinkStage
+                  resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                />
+              ) : (
+                <PdfStage
+                  resource={activeResource}
+                  focusMode={presentationFocus && classroomTeaching}
+                  page={page}
+                  workspaceOverlay={stageAnnotationLayer}
+                  legacyStrokes={legacyContentStrokes}
+                  viewport={currentViewport}
+                  panEnabled={activeTool === 'pan'}
+                  onViewportChange={updateCurrentViewport}
+                  onZoomChange={(zoom) => updateCurrentViewport({ ...currentViewport, zoom })}
+                  onDocumentInfo={handleDocumentInfo}
+                />
+              )}
+            </div>
+          </div>
+        </main>
+
+        {!classroomTeaching ? (
+          <ParticipantRail
+            tab={railTab}
+            setTab={setRailTab}
+            participants={participants}
+            questions={questions}
+            answeredCount={answeredCount}
+            onLowerHand={lowerHand}
+            onAnswerQuestion={answerQuestion}
+          />
+        ) : null}
+        </div>
+      </div>
+
+      {/* Floating Teacher Video Tile (Picture-in-Picture) */}
+      {!classroomTeaching && camOn ? (
+        <div className="pointer-events-auto fixed bottom-20 right-4 z-40 overflow-hidden rounded-[12px] border border-white/15 bg-[#0B1220]/95 shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur transition-all w-48 sm:w-56 aspect-video xl:right-[336px]">
+          <video
+            ref={teacherVideoRef}
+            autoPlay
+            playsInline
+            muted
+            className="h-full w-full object-cover scale-x-[-1]"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/85 via-black/40 to-transparent px-2.5 py-1.5 text-white">
+            <span className="truncate text-[11px] font-medium text-white/90">You (Teacher)</span>
+            <div className="flex items-center gap-1.5">
+              <span className={
+                'grid h-4 w-4 place-items-center rounded-full text-[9px] ' +
+                (micOn ? 'bg-success text-white' : 'bg-danger text-white')
+              }>
+                {micOn ? <Mic size={9} /> : <MicOff size={9} />}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-danger/90 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-white">
+                LIVE
+              </span>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {!presentationFocus ? <div className={classroomTeaching ? 'lg:hidden' : ''}>
+      <ControlDock
+        micOn={micOn}
+        camOn={camOn}
+        mode={mode}
+        communicationEnabled={!classroomTeaching}
+        onMic={() => setMicOn((value) => !value)}
+        onCam={() => setCamOn((value) => !value)}
+        onPresent={() => { if (stageNavigationReady) setMode('resource') }}
+        onWhiteboard={() => openWhiteboard()}
+      />
+      </div> : null}
+
+      <AddResourceModal
+        open={resourceModalOpen}
+        available={availableLibraryResources}
+        onClose={() => setResourceModalOpen(false)}
+        onAdd={addLibraryResource}
+      />
+
+      <ShortcutsHelpModal open={classroomTeaching && shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)} />
+      <EndTeachingSessionDialog
+        open={endOpen}
+        elapsedLabel={formatDuration(elapsed)}
+        saving={endSaving}
+        resourcesUsed={usedIds.size}
+        participantCount={participants.length}
+        error={endError}
+        onCancel={() => {
+          if (endSaving) return
+          setEndError('')
+          setEndOpen(false)
+        }}
+        onEnd={endSession}
+      />
+    </div>
+  )
+}
+
+export default LiveTeachingPage
