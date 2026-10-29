@@ -190,6 +190,11 @@ class ChangePasswordView(APIView):
                 {"detail": "Current password is incorrect."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if new_password == current_password:
+            return Response(
+                {"detail": "Choose a new password different from your current password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         try:
             validate_password(new_password, user=request.user)
