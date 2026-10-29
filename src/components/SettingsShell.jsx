@@ -1,5 +1,4 @@
 import {
-  Languages,
   KeyRound,
   SlidersHorizontal,
   UserRound,
@@ -12,15 +11,14 @@ const settingsNav = [
   { id: 'profile', icon: UserRound, labelKey: 'settings.profile' },
   { id: 'security', icon: KeyRound, label: 'Security' },
   { id: 'preferences', icon: SlidersHorizontal, labelKey: 'settings.preferences' },
-  { id: 'language', icon: Languages, labelKey: 'settings.language' },
 ]
 
 function SettingsShell({ children }) {
-  const { language, t } = useLocale('account')
+  const { t } = useLocale('account')
 
   return (
     <WorkspaceShell>
-      <div className={language === 'ne' ? 'font-devanagari' : ''}>
+      <div>
         <div className="app-page-enter ui-container-standard ui-page">
           <div>
             <p className="ui-label text-muted">Kakshya account</p>

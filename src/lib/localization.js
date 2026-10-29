@@ -1,10 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
-import {
-  getLocaleSettings,
-  saveLocaleSettings,
-  subscribeToSettingsChanges,
-} from './localSettings'
-
+// English-only interface copy. Keep stable message keys for classroom flows.
 const messages = {
   en: {
     'nav.home': 'Home',
@@ -20,29 +14,11 @@ const messages = {
     'role.teacher': 'Teacher',
     'role.student': 'Student',
     'settings.title': 'Settings',
-    'settings.subtitle': 'Account, live class defaults and language preferences.',
+    'settings.subtitle': 'Manage your account, security, and preferences.',
     'settings.profile': 'Profile & Account',
     'settings.preferences': 'Preferences',
-    'settings.language': 'Language & Locale',
     'settings.saveChanges': 'Save changes',
     'settings.savePreferences': 'Save preferences',
-    'settings.applyLanguage': 'Apply language',
-    'settings.languageHelp': 'Choose a language for supported interface labels and how times and numerals appear. Most classroom and teaching screens still use English. These preferences are saved only in this browser for this account.',
-    'settings.languageChoice': 'Interface language',
-    'settings.englishDetail': 'English interface',
-    'settings.nepaliDetail': 'Partial Nepali translation',
-    'settings.translationNotice': 'Nepali translation is not yet complete. Classroom workflows, teaching tools and many error messages still appear in English.',
-    'settings.timeFormat': 'Time format',
-    'settings.hour12': '12-hour',
-    'settings.hour24': '24-hour',
-    'settings.numerals': 'Numerals',
-    'settings.latin': 'Latin',
-    'settings.devanagari': 'Devanagari',
-    'settings.preview': 'Preview',
-    'settings.date': 'Date',
-    'settings.classTime': 'Class time',
-    'settings.students': 'Students',
-    'settings.localeNote': 'Name, email, phone and institution sync through your Kakshya account. Language and display preferences stay in this browser. Class codes and verification codes remain in Latin characters for clarity.',
     'join.class': "Class",
     'join.classes': "Classes",
     'join.back': "Back",
@@ -254,331 +230,27 @@ const messages = {
     'preflight.errorStart': "Kakshya could not start this teaching session.",
     'preflight.errorConnection': "Teaching could not start. Check your connection and try again.",
   },
-  ne: {
-    'nav.home': 'गृहपृष्ठ',
-    'nav.classes': 'कक्षाहरू',
-    'nav.library': 'सामग्री',
-    'nav.materials': 'सामग्री',
-    'nav.settings': 'सेटिङ्स',
-    'nav.tasks': 'कार्यहरू',
-    'nav.downloads': 'डाउनलोड',
-    'utility.search': 'खोज्नुहोस्',
-    'utility.notifications': 'सूचनाहरू',
-    'role.account': 'Kakshya खाता',
-    'role.teacher': 'शिक्षक',
-    'role.student': 'विद्यार्थी',
-    'settings.title': 'सेटिङ्स',
-    'settings.subtitle': 'खाता, प्रत्यक्ष कक्षाका पूर्वनिर्धारित विकल्प र भाषा प्राथमिकता।',
-    'settings.profile': 'प्रोफाइल र खाता',
-    'settings.preferences': 'प्राथमिकताहरू',
-    'settings.language': 'भाषा र क्षेत्रीय ढाँचा',
-    'settings.saveChanges': 'परिवर्तन सुरक्षित गर्नुहोस्',
-    'settings.savePreferences': 'प्राथमिकता सुरक्षित गर्नुहोस्',
-    'settings.applyLanguage': 'भाषा लागू गर्नुहोस्',
-    'settings.languageHelp': 'समर्थित इन्टरफेसका शब्दहरूका लागि भाषा र समय तथा अङ्क देखाउने ढाँचा छान्नुहोस्। धेरै कक्षा र शिक्षण पृष्ठहरू अझै अंग्रेजीमै छन्। यी प्राथमिकताहरू यस खाताका लागि यही ब्राउजरमा मात्र सुरक्षित हुन्छन्।',
-    'settings.languageChoice': 'इन्टरफेसको भाषा',
-    'settings.englishDetail': 'अंग्रेजी इन्टरफेस',
-    'settings.nepaliDetail': 'आंशिक नेपाली अनुवाद',
-    'settings.translationNotice': 'नेपाली अनुवाद अझै पूरा भएको छैन। कक्षाका प्रक्रियाहरू, शिक्षण उपकरण र धेरै त्रुटि सन्देशहरू अंग्रेजीमै देखिन्छन्।',
-    'settings.timeFormat': 'समयको ढाँचा',
-    'settings.hour12': '१२-घण्टे',
-    'settings.hour24': '२४-घण्टे',
-    'settings.numerals': 'अङ्कहरू',
-    'settings.latin': 'ल्याटिन',
-    'settings.devanagari': 'देवनागरी',
-    'settings.preview': 'पूर्वावलोकन',
-    'settings.date': 'मिति',
-    'settings.classTime': 'कक्षाको समय',
-    'settings.students': 'विद्यार्थीहरू',
-    'settings.localeNote': 'नाम, इमेल, फोन र संस्थाको विवरण Kakshya खातासँग सिंक हुन्छ। भाषा र प्रदर्शन प्राथमिकताहरू यही ब्राउजरमा रहन्छन्। कक्षा कोड र प्रमाणीकरण कोड स्पष्टताका लागि ल्याटिन अक्षरमा रहन्छन्।',
-    'join.class': "कक्षा",
-    'join.classes': "कक्षाहरू",
-    'join.back': "पछाडि",
-    'join.learning': "सिकाइ",
-    'join.joinTitle': "कक्षामा सामेल हुनुहोस्",
-    'join.joinHint': "शिक्षकले दिनुभएको कक्षा कोड लेख्नुहोस्।",
-    'join.joinGuestHint': "कक्षा फेला पार्न कक्षा कोड लेख्नुहोस् वा निमन्त्रणाको लिङ्क खोल्नुहोस्।",
-    'join.classCode': "कक्षा कोड",
-    'join.codeLabel': "कोड",
-    'join.checking': "जाँच हुँदैछ…",
-    'join.continue': "अगाडि बढ्नुहोस्",
-    'join.memberHint': "तपाईं पहिले नै यो कक्षामा हुनुहुन्छ भने Kakshya ले सिधै कक्षामा लैजान्छ।",
-    'join.alreadyAccount': "पहिलेदेखि Kakshya खाता छ?",
-    'join.signIn': "साइन इन",
-    'join.signInTitle': "सामेल हुन साइन इन गर्नुहोस्",
-    'join.signInHint': "यो कक्षा सिकाइ कार्यक्षेत्रमा थप्न आफ्नो Kakshya खाताबाट साइन इन गर्नुहोस्।",
-    'join.createAccount': "खाता बनाउनुहोस्",
-    'join.requestTitle': "कक्षामा पहुँच माग्नुहोस्",
-    'join.requestHint': "सिकाइमा कक्षा देखिनुअघि शिक्षकले तपाईंको अनुरोध स्वीकृत गर्नुपर्छ।",
-    'join.joiningAs': "यस रूपमा सामेल हुँदै",
-    'join.sending': "पठाउँदैछ…",
-    'join.requestAccess': "पहुँच माग्नुहोस्",
-    'join.memberTitle': "तपाईं पहिले नै यो कक्षामा हुनुहुन्छ",
-    'join.memberSubtitle': "यो कक्षा तपाईंको सिकाइ कार्यक्षेत्रमा पहिले नै छ।",
-    'join.openClass': "कक्षा खोल्नुहोस्",
-    'join.teacherTitle': "तपाईं पहिले नै यो कक्षा पढाउनुहुन्छ",
-    'join.teacherSubtitle': "विद्यार्थीका रूपमा सामेल हुनुभन्दा शिक्षण कार्यक्षेत्र खोल्नुहोस्।",
-    'join.openTeaching': "शिक्षण कार्यक्षेत्र खोल्नुहोस्",
-    'join.pausedTitle': "कक्षाको सदस्यता रोकिएको छ",
-    'join.declinedTitle': "अनुरोध अस्वीकृत भयो",
-    'join.existingTitle': "अनुरोध पहिले नै पठाइएको छ",
-    'join.sentTitle': "अनुरोध पठाइयो",
-    'join.pausedSubtitle': "कक्षाको सदस्यता रोकिएको छ। सहयोगका लागि शिक्षकलाई सम्पर्क गर्नुहोस्।",
-    'join.declinedSubtitle': "शिक्षकले तपाईंको अनुरोध अस्वीकार गर्नुभयो। आवश्यक भए फेरि अनुरोध गर्न सक्नुहुन्छ।",
-    'join.pendingSubtitle': "यो ट्याब खुला हुँदा Kakshya ले अनुरोध जाँच गर्छ र स्वीकृत भएपछि कक्षा खोल्छ।",
-    'join.pausedStatus': "पहुँच अस्थायी रूपमा रोकिएको छ",
-    'join.notApproved': "स्वीकृत भएको छैन",
-    'join.waiting': "शिक्षकको स्वीकृतिको प्रतीक्षामा",
-    'join.pausedDetail': "सामेल हुनुअघि शिक्षकले तपाईंको पहुँच पुनः सक्रिय गर्नुपर्छ।",
-    'join.declinedDetail': "तपाईंलाई पहुँच दिइएको छैन। सहयोग चाहिए शिक्षकलाई सम्पर्क गर्नुहोस्।",
-    'join.waitingDetail': "Kakshya ले अनुरोध दर्ता गरेको छ। शिक्षकले समीक्षा गर्दा अन्य सामग्री पढ्न सक्नुहुन्छ।",
-    'join.requestingAgain': "फेरि अनुरोध पठाउँदैछ…",
-    'join.requestAgain': "फेरि अनुरोध गर्नुहोस्",
-    'join.returnWorkspace': "कार्यस्थलमा फर्कनुहोस्",
-    'join.invalidInvite': "यो निमन्त्रणा अब सक्रिय छैन। कक्षा कोड जाँच्नुहोस् वा शिक्षकसँग नयाँ निमन्त्रणा माग्नुहोस्।",
-    'join.invalidClass': "यो कोडबाट सक्रिय कक्षा फेला परेन। कोड जाँचेर फेरि प्रयास गर्नुहोस्।",
-    'join.refreshFailed': "स्वीकृत कक्षा अद्यावधिक गर्न सकिएन।",
-    'join.statusFailed': "अनुरोधको अवस्था जाँच्न सकिएन।",
-    'join.approvalRefreshFailed': "अनुरोध स्वीकृत भयो तर कक्षाको पहुँच अद्यावधिक भएन।",
-    'classes.workspace': "कार्यस्थल",
-    'classes.heading': "कक्षाहरू",
-    'classes.intro': "एउटै Kakshya खाताबाट पढाउनुहोस् र सिक्नुहोस्।",
-    'classes.join': "कक्षामा सामेल हुनुहोस्",
-    'classes.create': "कक्षा बनाउनुहोस्",
-    'classes.teachingRequest': "शिक्षण अनुरोध",
-    'classes.teachingAccess': "शिक्षण पहुँच",
-    'classes.teachOn': "Kakshya मा पढाउनुहोस्",
-    'classes.teaching': "शिक्षण",
-    'classes.learning': "सिकाइ",
-    'classes.all': "सबै",
-    'classes.filterLabel': "भूमिकाअनुसार कक्षा छान्नुहोस्",
-    'classes.search': "कक्षाहरू खोज्नुहोस्",
-    'classes.allClasses': "सबै कक्षाहरू",
-    'classes.teachingClasses': "शिक्षण कक्षाहरू",
-    'classes.learningClasses': "सिकाइ कक्षाहरू",
-    'classes.noTeaching': "अहिलेसम्म शिक्षण कक्षा छैन",
-    'classes.noLearning': "अहिलेसम्म सिकाइ कक्षा छैन",
-    'classes.noClasses': "अहिलेसम्म कक्षा छैन",
-    'classes.pausedPrivileges': "शिक्षण अनुमति रोकिएको छ",
-    'classes.joinHint': "कक्षा कोड वा निमन्त्रणा लिङ्कबाट सामेल हुनुहोस्।",
-    'classes.noClassesHint': "सिक्न कक्षामा सामेल हुनुहोस् वा पढाउन शिक्षक दर्ता सुरु गर्नुहोस्।",
-    'classes.createHint': "विद्यार्थीहरूलाई सामेल गराउन तयार भएपछि कक्षा बनाउनुहोस्।",
-    'classes.requestTeachingHint': "कक्षा बनाउन र चलाउन शिक्षण पहुँच अनुरोध गर्नुहोस्।",
-    'classes.underReview': "तपाईंको शिक्षण अनुरोध समीक्षामा छ। यसबीच सिकाइ जारी राख्न सक्नुहुन्छ।",
-    'classes.pausedHint': "शिक्षण पहुँच हाल रोकिएको छ। सिकाइ कक्षा र सामग्रीमा असर परेको छैन।",
-    'classes.contactSupport': "सहयोगका लागि सम्पर्क गर्नुहोस्",
-    'classes.viewRequest': "शिक्षण अनुरोध हेर्नुहोस्",
-    'classes.classError': "कक्षाहरूको सूची पुष्टि गर्न सकिएन। यसको अर्थ कक्षा छैन भन्ने होइन।",
-    'classes.retryClasses': "कक्षाहरू फेरि लोड गर्नुहोस्",
-    'classes.loadingClasses': "तपाईंका सिकाइ र शिक्षण कक्षाहरू ल्याउँदैछ…",
-    'classes.loadingHint': "तपाईंको खातामा कुन-कुन कक्षाहरू छन् भनेर जाँच्दैछ…",
-    'classes.noMatches': "मेल खाने कक्षा भेटिएन",
-    'classes.clearSearch': "खोजी हटाउनुहोस्",
-    'classes.trySearch': "अर्को नाम खोज्नुहोस् वा खोजी हटाउनुहोस्।",
-    'classes.requestPanel': "कक्षा पहुँचका अनुरोधहरू",
-    'classes.requestsSeparate': "अनुरोधहरू सामेल भइसकेका कक्षाभन्दा अलग छन्।",
-    'classes.refreshStatus': "अवस्था अद्यावधिक गर्नुहोस्",
-    'classes.checkingRequests': "कक्षा अनुरोधहरू जाँच्दैछ…",
-    'classes.requestAgain': "फेरि अनुरोध गर्नुहोस्",
-    'classes.checkRequest': "अनुरोध जाँच्नुहोस्",
-    'classes.reviewInvitation': "निमन्त्रणा हेर्नुहोस्",
-    'classes.awaitingApproval': "शिक्षकको स्वीकृतिको प्रतीक्षामा",
-    'classes.requestDeclined': "अनुरोध अस्वीकृत भयो",
-    'classes.membershipPaused': "सदस्यता रोकिएको छ",
-    'classes.approvalRecorded': "स्वीकृति दर्ता भयो — कक्षा सूची जाँच्नुहोस्",
-    'classes.noMatchPrefix': "कुनै कक्षा मेल खाँदैन:",
-    'classes.noMatchSuffix': "यस सूचीमा।",
-    'teaching.stepsHeading': "अब के हुन्छ",
-    'teaching.stepsIntro': "छोटो प्रारम्भिक शिक्षण प्रक्रिया।",
-    'teaching.stepRequest': "अनुरोध",
-    'teaching.stepRequestDetail': "तपाईंले के पढाउनुहुन्छ बताउनुहोस्।",
-    'teaching.stepTry': "प्रयोग",
-    'teaching.stepTryDetail': "दुईवटा प्रत्यक्ष कक्षा निःशुल्क लिनुहोस्।",
-    'teaching.stepContinue': "जारी राख्नुहोस्",
-    'teaching.stepContinueDetail': "परीक्षण अवधि सकिएपछि योजना छान्नुहोस्।",
-    'teaching.learningStays': "शिक्षण प्रक्रिया चल्दा पनि तपाईंका सिकाइ कक्षाहरू उपलब्ध रहन्छन्।",
-    'teaching.onboarding': "शिक्षक दर्ता प्रक्रिया",
-    'teaching.aboutTeaching': "तपाईंको शिक्षणबारे बताउनुहोस्।",
-    'teaching.twoAnswers': "दुई प्रश्नको उत्तर अनिवार्य छ। बाँकी प्रक्रियामा हामी सहयोग गर्छौं।",
-    'teaching.context': "शिक्षणको प्रकार *",
-    'teaching.chooseOne': "एउटा छान्नुहोस्",
-    'teaching.school': "विद्यालय / कलेज",
-    'teaching.coaching': "ट्युसन / कोचिङ",
-    'teaching.tutor': "स्वतन्त्र शिक्षक",
-    'teaching.peer': "सहपाठी / अध्ययन समूह",
-    'teaching.other': "अन्य",
-    'teaching.subject': "तपाईं के पढाउनुहुन्छ? *",
-    'teaching.subjectPlaceholder': "जस्तै: DBMS, गणित",
-    'teaching.learners': "सामान्य विद्यार्थी सङ्ख्या",
-    'teaching.contact': "फोन / सम्पर्क",
-    'teaching.optional': "ऐच्छिक",
-    'teaching.sending': "अनुरोध पठाउँदैछ…",
-    'teaching.submit': "शिक्षण अनुरोध पठाउनुहोस्",
-    'teaching.received': "अनुरोध प्राप्त भयो · समीक्षामा छ",
-    'teaching.coordinateTrial': "तपाईंको परीक्षण शिक्षणको व्यवस्था मिलाउँछौं।",
-    'teaching.requestedDescription': "Kakshya टोलीले शिक्षण पहुँच सक्रिय नगरेसम्म तपाईंको खाता सिकाइ मोडमै रहन्छ। अनुरोध समीक्षामा हुँदा पनि तपाईं आफ्ना सिकाइ कक्षाहरू प्रयोग गर्न सक्नुहुन्छ।",
-    'teaching.backClasses': "कक्षाहरूमा फर्कनुहोस्",
-    'teaching.home': "गृहपृष्ठ",
-    'teaching.support': "सहयोग",
-    'teaching.declined': "अघिल्लो अनुरोध स्वीकृत भएन",
-    'teaching.declinedDescription': "शिक्षण विवरण सच्याएर नयाँ अनुरोध पठाउन वा सहयोगका लागि Kakshya लाई सम्पर्क गर्न सक्नुहुन्छ।",
-    'teaching.trial': "परीक्षण शिक्षण",
-    'teaching.trialActive': "तपाईंको निःशुल्क परीक्षण सक्रिय छ।",
-    'teaching.trialComplete': "तपाईंका निःशुल्क प्रत्यक्ष कक्षाहरू पूरा भए।",
-    'teaching.trialActiveDescription': "वास्तविक विद्यार्थीहरूसँग परीक्षण गर्नुहोस्। तपाईंका सिकाइ कक्षाहरू पनि उपलब्ध रहन्छन्।",
-    'teaching.trialCompleteDescription': "सिकाइ पहुँच जारी रहन्छ। योजना सक्रिय भएपछि शिक्षण फेरि सुरु हुन्छ।",
-    'teaching.remainingOne': "{max} मध्ये {remaining} निःशुल्क प्रत्यक्ष कक्षा बाँकी",
-    'teaching.remainingMany': "{max} मध्ये {remaining} निःशुल्क प्रत्यक्ष कक्षाहरू बाँकी",
-    'teaching.createTrial': "परीक्षण कक्षा बनाउनुहोस्",
-    'teaching.openTeaching': "शिक्षण कक्षा खोल्नुहोस्",
-    'teaching.myLibrary': "मेरो पुस्तकालय",
-    'teaching.active': "शिक्षण सक्रिय",
-    'teaching.readyToTeach': "तपाईं पढाउन तयार हुनुहुन्छ।",
-    'teaching.approvedDescription': "कक्षाहरू बनाउनुहोस्, पुनः प्रयोग गर्न मिल्ने सामग्री तयार गर्नुहोस् र प्रत्यक्ष कक्षा सञ्चालन गर्नुहोस्।",
-    'teaching.createClass': "कक्षा बनाउनुहोस्",
-    'teaching.viewTeaching': "शिक्षण कक्षाहरू हेर्नुहोस्",
-    'teaching.paused': "शिक्षण रोकिएको छ",
-    'teaching.pausedDescription': "शिक्षण अनुमति रोकिएको छ। सिकाइ कक्षा र सामग्री उपलब्ध छन्। पुनः सक्रिय गर्न सहयोग टोलीलाई सम्पर्क गर्नुहोस्।",
-    'teaching.pageKicker': "शिक्षण",
-    'teaching.pageTitle': "Kakshya मा पढाउनुहोस्।",
-    'teaching.pageIntro': "एकपटक आवेदन दिनुहोस्, दुईवटा वास्तविक प्रत्यक्ष कक्षा परीक्षण गर्नुहोस्, र उपयोगी लागे मात्र जारी राख्नुहोस्।",
-    'teaching.checkingPermissions': "सर्भरको अनुमति जाँच्दैछ",
-    'teaching.checkingEligibility': "Django मार्फत शिक्षण योग्यता जाँच्दैछ…",
-    'teaching.retryEligibility': "योग्यता फेरि जाँच्नुहोस्",
-    'teaching.cachedNotAuthorization': "पहिले सुरक्षित गरिएको शिक्षण पहुँचले नयाँ कक्षा बनाउन वा सुरु गर्न अनुमति दिँदैन।",
-    'teaching.badgeReview': "टोलीको समीक्षा बाँकी",
-    'teaching.badgeTrial': "प्रमाणित परीक्षण शिक्षण",
-    'teaching.badgeTrialEnded': "परीक्षण अवधि सकियो",
-    'teaching.badgeSubscription': "शिक्षक सदस्यता सक्रिय",
-    'teaching.badgeInactive': "सदस्यता निष्क्रिय",
-    'teaching.badgePaused': "शिक्षण रोकिएको",
-    'teaching.badgeLearning': "सिकाइ खाता",
-    'preflight.title': "पाठको तयारी",
-    'preflight.location': "प्रत्यक्ष कक्षाकोठा",
-    'preflight.past': "अघिल्ला पाठहरू",
-    'preflight.materials': "शिक्षण सामग्री",
-    'preflight.manage': "सामग्री व्यवस्थापन",
-    'preflight.retry': "कक्षाका सामग्री फेरि जाँच्नुहोस्",
-    'preflight.noSelection': "कुनै सामग्री छानिएको छैन — ह्वाइटबोर्डबाट सिधै सुरु गर्नुहोस्।",
-    'preflight.noMaterials': "कुनै सामग्री संलग्न छैन",
-    'preflight.blankHint': "खाली ह्वाइटबोर्डबाट सुरु गर्नुहोस् वा सामग्री थप्नुहोस्।",
-    'preflight.order': "पढाउने सामग्रीको क्रम",
-    'preflight.orderAria': "छानिएका शिक्षण सामग्रीहरूको क्रम",
-    'preflight.orderHelp': "सामग्री यही क्रममा खुल्छन्। आवश्यक भए मात्र क्रम बदल्नुहोस्।",
-    'preflight.orderInstruction': "पाठको क्रम बदल्न पढाउने सामग्रीको क्रम खोल्नुहोस्।",
-    'preflight.orderPrefix': "पढाउने क्रम:",
-    'preflight.startWith': "यसबाट सुरु गर्नुहोस्:",
-    'preflight.selectedInfo': "{count} छानिएका · PDF, स्लाइड, चित्र र ह्वाइटबोर्ड",
-    'preflight.orderSelected': "{count} छानिएका · क्रम बदल्न खोल्नुहोस्",
-    'preflight.moveEarlier': "{name} लाई अगाडि सार्नुहोस्",
-    'preflight.moveLater': "{name} लाई पछाडि सार्नुहोस्",
-    'preflight.checkingBefore': "पढाउनुअघि कक्षा सामग्री जाँच्दैछ…",
-    'preflight.verifying': "तपाईंको कक्षा पहुँचअनुसार सामग्री जाँच्दैछ…",
-    'preflight.unavailable': "कक्षा सामग्री उपलब्ध छैनन्। फेरि प्रयास गर्नुहोस् वा माथिबाट व्यवस्थापन गर्नुहोस्।",
-    'preflight.unconfirmed': "पहिले छानिएका सामग्रीहरू पुष्टि भएका छैनन्।",
-    'preflight.blockedState': "यो कक्षा {status} अवस्थामा छ; सक्रिय नभएसम्म पढाउन मिल्दैन।",
-    'preflight.memoryExcluded': "कक्षा स्मृतिमा सुरक्षित हुँदैन",
-    'preflight.memorySave': "कक्षा स्मृति सुरक्षित हुनेछ",
-    'preflight.setup': "सेटअप जाँच्नुहोस्",
-    'preflight.ready': "शिक्षण कार्यक्षेत्र तयार छ",
-    'preflight.materialCount': "{count} सामग्री",
-    'preflight.materialCountOne': "{count} सामग्री",
-    'preflight.excludedCount': "छानिएका {count} सामग्री कक्षा स्मृतिमा सुरक्षित हुँदैनन्",
-    'preflight.excludedOne': "छानिएको {count} सामग्री कक्षा स्मृतिमा सुरक्षित हुँदैन",
-    'preflight.start': "पढाउन सुरु गर्नुहोस्",
-    'preflight.opening': "शिक्षण कार्यक्षेत्र खोल्दैछ…",
-    'preflight.modeUnavailable': "अनलाइन र हाइब्रिड शिक्षण चाँडै आउँदैछ",
-    'preflight.connectOnline': "अनलाइन कक्षामा जडान गर्नुहोस्",
-    'preflight.classBlocked': "यो कक्षा रोकिएको वा अभिलेखमा राखिएको छ; पढाउन मिल्दैन।",
-    'preflight.verifyFirst': "सुरु गर्नुअघि कक्षा सामग्री पुष्टि गर्नुहोस्। तलबाट फेरि जाँच्नुहोस्।",
-    'preflight.micMuted': "माइक्रोफोन बन्द छ (कक्षा चल्दा खोल्न सक्नुहुन्छ)",
-    'preflight.reusing': "कक्षा स्मृतिबाट फेरि पढाउँदै",
-    'preflight.reuseDetail': "{requested} मध्ये {available} सामग्री उपलब्ध · नयाँ पाठ, नयाँ टिप्पणी",
-    'preflight.reuseUnavailable': "पहिले प्रयोग भएका {count} सामग्री अब यस कक्षामा उपलब्ध छैनन्।",
-    'preflight.previous': "पहिले पढाइएको:",
-    'preflight.usedLast': "पछिल्लो कक्षामा प्रयोग भएको",
-    'preflight.readyForClass': "कक्षाका लागि तयार",
-    'preflight.errorVerify': "कक्षा सामग्री पुष्टि गर्न सकिएन।",
-    'preflight.errorStart': "Kakshya ले शिक्षण सत्र सुरु गर्न सकेन।",
-    'preflight.errorConnection': "पढाउन सुरु हुन सकेन। जडान जाँचेर फेरि प्रयास गर्नुहोस्।",
-  },
 }
 
-export function translate(language, key, params = {}) {
-  const fallback = messages.en[key] || ''
-  const template = messages[language]?.[key] || fallback
-
+export function translate(_language, key, params = {}) {
+  const template = messages.en[key] || ''
   return Object.entries(params).reduce(
     (value, [name, replacement]) => value.replaceAll('{' + name + '}', String(replacement)),
     template,
   )
 }
 
-export function formatAppDateLabel(dateLabel, localeSettings) {
+export function formatAppDateLabel(dateLabel) {
   const parsed = new Date(dateLabel)
   if (Number.isNaN(parsed.getTime())) return dateLabel
-
-  const language = localeSettings.language === 'ne' ? 'ne-NP' : 'en-NP'
-  const numberingSystem = localeSettings.numerals === 'deva' ? 'deva' : 'latn'
-  const locale = language + '-u-nu-' + numberingSystem
-
-  return new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+  return new Intl.DateTimeFormat('en-NP-u-nu-latn', {
+    weekday: 'short', year: 'numeric', month: 'short', day: 'numeric',
   }).format(parsed)
 }
 
-export function formatLocalePreview(localeSettings) {
-  const language = localeSettings.language === 'ne' ? 'ne-NP' : 'en-NP'
-  const numberingSystem = localeSettings.numerals === 'deva' ? 'deva' : 'latn'
-  const locale = language + '-u-nu-' + numberingSystem
-  const sample = new Date('2026-10-04T18:00:00')
+const translateEnglish = (key, params) => translate('en', key, params)
 
-  const date = new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  }).format(sample)
-
-  const time = new Intl.DateTimeFormat(locale, {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: localeSettings.timeFormat !== '24',
-  }).format(sample)
-
-  const students = new Intl.NumberFormat(locale).format(28)
-
-  return { date, time, students }
-}
-
-export function useLocale(role = 'account') {
-  const [localeSettings, setLocaleState] = useState(() => getLocaleSettings(role))
-
-  useEffect(() => {
-    setLocaleState(getLocaleSettings(role))
-    return subscribeToSettingsChanges((event) => {
-      if (!event.detail?.role || event.detail.role === role) {
-        setLocaleState(getLocaleSettings(role))
-      }
-    })
-  }, [role])
-
-  const t = useMemo(
-    () => (key, params) => translate(localeSettings.language, key, params),
-    [localeSettings.language],
-  )
-
-  function setLanguage(language) {
-    saveLocaleSettings(role, { language })
-  }
-
-  return {
-    language: localeSettings.language,
-    localeSettings,
-    setLanguage,
-    t,
-  }
+// The language switcher is retired. Return a stable translator for callers.
+export function useLocale() {
+  return { language: 'en', t: translateEnglish }
 }
