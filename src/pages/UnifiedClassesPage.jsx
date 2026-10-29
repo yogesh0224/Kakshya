@@ -478,7 +478,7 @@ function UnifiedClassesPage() {
               <h2 className="mt-3 ui-panel-title text-ink">{t('classes.noMatches')}</h2>
               <p className="mx-auto mt-1.5 max-w-[460px] ui-body-sm text-muted">
                 {t('classes.noMatchPrefix')} <strong className="break-words text-ink">“{query.trim()}”</strong> {t('classes.noMatchSuffix')}
-                Try another name or clear your search.
+                {t('classes.trySearch')}
               </p>
               <button type="button" onClick={() => setQuery('')}
                 className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong">
