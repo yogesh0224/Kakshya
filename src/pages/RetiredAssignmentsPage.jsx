@@ -12,7 +12,7 @@ export default function RetiredAssignmentsPage({ audience = 'student' }) {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <section role="status"
           className="rounded-panel border border-line bg-surface p-6 text-center shadow-panel sm:p-8">
           <h1 className="ui-section-title text-ink">Assignments are not available here</h1>
@@ -36,7 +36,7 @@ export default function RetiredAssignmentsPage({ audience = 'student' }) {
             </Link>
           </div>
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

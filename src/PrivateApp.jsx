@@ -434,7 +434,7 @@ function PrivateApp() {
           </div>
           <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted">
-            Check that Django is running. Your local classroom data has not been cleared.
+            Kakshya's classroom service is temporarily unreachable. Check your connection and retry. Previously loaded classes are still saved on this device.
           </p>
           <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-medium text-brand">
             <Loader2 size={12} className="animate-spin" aria-hidden="true" />

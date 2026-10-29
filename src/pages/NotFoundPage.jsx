@@ -66,9 +66,9 @@ function NotFoundPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-reading ui-page">
+      <div className="app-page-enter ui-container-reading ui-page">
         <NotFoundContent authenticated pathname={location.pathname} />
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

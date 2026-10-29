@@ -76,7 +76,7 @@ export default function SessionSummaryPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <section aria-labelledby="session-summary-title"
           className="mx-auto max-w-[1030px] overflow-hidden rounded-[18px] border border-line bg-white shadow-[0_14px_42px_rgba(16,24,40,0.06)]">
           <div className="px-5 pb-7 pt-6 sm:px-9 sm:pb-8 sm:pt-8">
@@ -194,7 +194,7 @@ export default function SessionSummaryPage() {
             </div>
           ) : null}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

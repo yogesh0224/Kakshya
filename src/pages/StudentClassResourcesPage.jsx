@@ -117,7 +117,7 @@ function StudentClassResourcesPage() {
 
   return (
     <WorkspaceShell>
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={'/student/classes/' + item.id}
@@ -271,7 +271,7 @@ function StudentClassResourcesPage() {
             </div>
           )}
         </section>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

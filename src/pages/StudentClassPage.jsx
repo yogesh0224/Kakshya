@@ -232,7 +232,7 @@ export default function StudentClassPage() {
 
   return (
     <WorkspaceShell mode="study" label="Class overview">
-      <main className="app-page-enter ui-container-standard ui-page">
+      <div className="app-page-enter ui-container-standard ui-page">
         <Link to="/student/classes"
           className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] text-[12px] font-medium text-[#526077] hover:text-brand">
           <ArrowLeft size={15} aria-hidden="true" /> All classes
@@ -432,7 +432,7 @@ export default function StudentClassPage() {
             </aside>
           ) : null}
         </div>
-      </main>
+      </div>
     </WorkspaceShell>
   )
 }

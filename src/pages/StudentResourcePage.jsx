@@ -226,7 +226,7 @@ function StudentResourcePage() {
     const missing = currentLookup?.notFound
     return (
       <WorkspaceShell>
-        <main className="ui-container-reading ui-page text-center">
+        <div className="ui-container-reading ui-page text-center">
           <FileText size={24} strokeWidth={1.7} className={'mx-auto ' + (loading ? 'text-brand animate-pulse' : 'text-muted')} />
           <h1 className="mt-2 ui-section-title text-ink">
             {loading ? 'Verifying resource access…' : forbidden ? 'Resource access denied' : missing ? 'Resource not found' : currentLookup?.error ? 'Could not verify resource' : 'Resource not found'}
@@ -260,7 +260,7 @@ function StudentResourcePage() {
               </Link>
             </div>
           ) : null}
-        </main>
+        </div>
       </WorkspaceShell>
     )
   }
@@ -268,7 +268,7 @@ function StudentResourcePage() {
   if (resource.access === 'present-only' && !memoryVersions.length) {
     return (
       <WorkspaceShell>
-        <main className="ui-container-reading ui-page">
+        <div className="ui-container-reading ui-page">
           <Link
             to={'/student/classes/' + resource.classId}
             className="focus-ring inline-flex items-center gap-1.5 rounded-[7px] ui-label text-muted hover:text-brand"
@@ -283,7 +283,7 @@ function StudentResourcePage() {
               Your teacher presented “{resource.name}” during class but did not share it for later access.
             </p>
           </section>
-        </main>
+        </div>
       </WorkspaceShell>
     )
   }

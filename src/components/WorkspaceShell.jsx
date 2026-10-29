@@ -20,7 +20,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import BrandMark from './BrandMark'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { logoutFromKakshya } from '../lib/authenticateApi'
-import { getLearningClassIds, getTeachingClassIds } from '../lib/localMemberships'
+import { getLearningClassIds } from '../lib/localMemberships'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
 import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/localTeachingAccess'
 import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
@@ -221,10 +221,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   const initials = initialsFromName(session?.name)
   const teachingAccess = getTeachingAccess(session?.userId)
   const teachingEnabled = hasTeachingAccess(session?.userId)
-  const teachingCount = teachingEnabled ? getTeachingClassIds(session?.userId).length : 0
-  const learningCount = getLearningClassIds(session?.userId).length
   const creationAvailable = canCreateClass(session?.userId)
-  const learningFirst = learningCount > 0 && teachingCount === 0
 
 
   useEffect(() => {
@@ -321,39 +318,41 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        {mode !== 'study' && location.pathname !== '/teach' &&
-          (teachingEnabled || teachingAccess.status === 'requested') ? (
+        {mode !== 'study' ? (
           <Link
-            to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
-            className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] border border-line bg-surface px-3.5 text-[12px] font-semibold text-[#42516A] hover:border-brand/25 hover:bg-brand-soft sm:inline-flex"
+            to="/join"
+            className={
+              'ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] px-3.5 text-[12px] font-semibold sm:inline-flex ' +
+              (creationAvailable || teachingEnabled || teachingAccess.status === 'requested'
+                ? 'border border-line bg-surface text-[#42516A] hover:border-brand/25 hover:bg-brand-soft'
+                : 'bg-brand text-white shadow-xs hover:bg-brand-strong')
+            }
           >
-            {creationAvailable
-              ? learningFirst
-                ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
-                : <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-              : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
-            {creationAvailable
-              ? learningFirst
-                ? 'Create class'
-                : 'Join class'
-              : teachingAccess.status === 'requested'
-                ? 'Teaching request'
-                : teachingEnabled
-                  ? 'Teaching access'
-                  : 'Teach on Kakshya'}
+            <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
+            Join class
           </Link>
         ) : null}
 
-        {mode !== 'study' ? (
-        <Link
-          to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
-          className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-brand-strong sm:inline-flex"
-        >
-          {location.pathname === '/teach' || !creationAvailable || learningFirst
-            ? <BookOpen size={15} strokeWidth={1.8} aria-hidden="true" />
-            : <Plus size={15} strokeWidth={2} aria-hidden="true" />}
-          {location.pathname === '/teach' || !creationAvailable || learningFirst ? 'Join class' : 'Create class'}
-        </Link>
+        {mode !== 'study' && location.pathname !== '/teach' &&
+          (creationAvailable || teachingEnabled || teachingAccess.status === 'requested') ? (
+          <Link
+            to={creationAvailable ? '/classes/new' : '/teach'}
+            className={
+              'ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] px-3.5 text-[12px] font-semibold sm:inline-flex ' +
+              (creationAvailable
+                ? 'bg-brand text-white shadow-xs hover:bg-brand-strong'
+                : 'border border-line bg-surface text-[#42516A] hover:border-brand/25 hover:bg-brand-soft')
+            }
+          >
+            {creationAvailable
+              ? <Plus size={15} strokeWidth={2} aria-hidden="true" />
+              : <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />}
+            {creationAvailable
+              ? 'Create class'
+              : teachingAccess.status === 'requested'
+                ? 'Teaching request'
+                : 'Teaching access'}
+          </Link>
         ) : null}
 
         <Link
