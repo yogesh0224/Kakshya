@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   ChevronRight,
+  Clock3,
   GraduationCap,
   Plus,
   Search,
@@ -10,6 +11,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import { fetchMyClassJoinRequests } from '../lib/classroomsApi'
 import { useClassroomDirectory, retryClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentClass } from '../data/studentExperience'
@@ -120,6 +122,127 @@ function EmptyClasses({ view, creationAvailable, teachingStatus }) {
         ) : null}
       </div>
     </div>
+  )
+}
+
+function ClassRequestsPanel({ session }) {
+  const userId = session?.userId
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState({ userId: null, status: 'loading', requests: [], error: '' })
+
+  useEffect(() => {
+    if (!userId || session?.authSource !== 'django') return undefined
+    let active = true
+    let fetching = false
+
+    async function load() {
+      if (document.hidden || fetching) return
+      fetching = true
+      setResult({ userId, status: 'loading', requests: [], error: '' })
+      try {
+        const response = await fetchMyClassJoinRequests()
+        if (!active || getAuthSession()?.userId !== userId) return
+        setResult(response.ok
+          ? { userId, status: 'ready', requests: response.requests, error: '' }
+          : { userId, status: 'error', requests: [], error: response.error })
+      } finally {
+        fetching = false
+      }
+    }
+
+    function onFocus() {
+      if (document.hidden) return
+      void load()
+      // A teacher can approve a request while this learner is away.
+      // Revalidate memberships separately; an approval is never a
+      // substitute for the active class directory.
+      void retryClassroomDirectory()
+    }
+
+    function onVisible() {
+      if (!document.hidden) onFocus()
+    }
+
+    void load()
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      active = false
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [userId, session?.authSource, revision])
+
+  if (!userId || session?.authSource !== 'django') return null
+  const current = result.userId === userId
+    ? result
+    : { userId, status: 'loading', requests: [], error: '' }
+  if (current.status === 'ready' && !current.requests.length) return null
+
+  return (
+    <section aria-labelledby="class-requests-heading" className="mt-4 rounded-panel border border-line bg-surface shadow-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+        <div>
+          <h2 id="class-requests-heading" className="ui-panel-title text-ink">Class access requests</h2>
+          <p className="mt-0.5 ui-meta text-muted">Requests are separate from joined classes.</p>
+        </div>
+        <button type="button" onClick={() => {
+          setRevision((value) => value + 1)
+          void retryClassroomDirectory()
+        }} className="focus-ring rounded-control border border-line px-3 py-2 ui-label font-semibold text-brand hover:bg-brand-soft">
+          Refresh status
+        </button>
+      </div>
+      {current.status === 'loading' ? (
+        <p role="status" className="px-4 py-5 ui-body-sm text-muted">Checking your class requests…</p>
+      ) : current.status === 'error' ? (
+        <div role="alert" className="px-4 py-5">
+          <p className="ui-body-sm text-danger">{current.error || 'Could not verify your class requests.'}</p>
+          <p className="mt-1 ui-meta text-muted">This does not mean your previous requests were deleted.</p>
+        </div>
+      ) : (
+        <div className="divide-y divide-line">
+          {current.requests.map((item) => {
+            const pending = item.status === 'pending'
+            const declined = item.status === 'declined'
+            const paused = item.status === 'paused'
+            const active = item.operationalStatus === 'active'
+            const canReopen = Boolean(item.classCode && active && !paused)
+            const statusLabel = pending ? 'Awaiting teacher approval'
+              : declined ? 'Request declined'
+                : paused ? 'Membership paused'
+                  : 'Approval recorded — check class list'
+            const detail = !active ? 'This class is unavailable. Contact your teacher.'
+              : paused ? 'Your teacher must restore access before you can join.'
+                : declined ? 'You can request again using your class invitation.'
+                  : pending ? 'Your teacher has not approved this request yet.'
+                    : 'Refresh your joined classes to verify access.'
+            return (
+              <div key={item.classId} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand">
+                    <Clock3 size={18} strokeWidth={1.8} aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="break-words text-[15px] font-semibold text-ink">{item.title}</p>
+                    {item.subject ? <p className="mt-0.5 ui-meta text-muted">{item.subject}</p> : null}
+                    <p className="mt-1 ui-label font-semibold text-[#42516A]">{statusLabel}</p>
+                    <p className="mt-0.5 ui-body-sm text-muted">{detail}</p>
+                  </div>
+                </div>
+                {canReopen ? (
+                  <Link to={'/join/' + encodeURIComponent(item.classCode)}
+                    className="ui-control ui-control-md ui-button focus-ring w-full shrink-0 border border-line bg-white text-brand hover:bg-brand-soft sm:w-auto">
+                    {declined ? 'Request again' : pending ? 'Check request' : 'Review invitation'}
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </Link>
+                ) : null}
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -258,6 +381,8 @@ function UnifiedClassesPage() {
             </label>
           </div>
         </section>
+
+        {view !== 'teaching' ? <ClassRequestsPanel session={session} /> : null}
 
         <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
           <div className="flex min-h-[54px] items-center justify-between gap-3 border-b border-line px-4">
