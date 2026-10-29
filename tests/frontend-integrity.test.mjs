@@ -4327,3 +4327,18 @@ test('material management separates viewing from changes and makes class attachm
   assert.match(classResources, /onPreview\(item\)/)
   assert.match(classResources, /Use in class/)
 })
+
+test('language preferences disclose partial Nepali coverage and local-only storage', () => {
+  const locale = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
+  const settings = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  assert.ok(locale.includes("'settings.nepaliDetail': 'Partial Nepali translation'"))
+  assert.ok(locale.includes("'settings.nepaliDetail': 'आंशिक नेपाली अनुवाद'"))
+  assert.ok(locale.includes('Classroom workflows, teaching tools and many error messages still appear in English'))
+  assert.ok(locale.includes('अंग्रेजीमै देखिन्छन्'))
+  assert.ok(settings.includes("t('settings.translationNotice')"))
+  assert.ok(settings.includes("t('settings.languageHelp')"))
+  assert.ok(settings.includes("t('settings.timeFormat')"))
+  assert.ok(settings.includes("t('settings.numerals')"))
+  assert.ok(settings.includes("t('settings.localeNote')"))
+  assert.ok(settings.includes('saveLocaleSettings(role, locale)'))
+})
