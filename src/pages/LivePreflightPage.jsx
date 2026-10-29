@@ -11,6 +11,7 @@ import {
   NotebookTabs,
   Mic,
   MicOff,
+  LoaderCircle,
   School,
   TriangleAlert,
   UsersRound,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { useLocale } from '../lib/localization'
 import { classesPage } from '../data/classesPage'
 import { getLatestClassSession } from '../lib/localSessions'
 import { getPreferences } from '../lib/localSettings'
@@ -75,6 +77,7 @@ function ToggleRow({ icon: Icon, title, detail, enabled, onToggle, optional = fa
 }
 
 function ResourceRow({ item, checked, onToggle }) {
+  const { t } = useLocale('account')
   return (
     <button
       type="button"
@@ -89,7 +92,7 @@ function ResourceRow({ item, checked, onToggle }) {
         <span className="block truncate ui-label text-ink">{item.name}</span>
         <span className="mt-0.5 block truncate ui-meta text-muted">{item.type} · {item.context}</span>
         {!item.memoryEligible ? (
-          <span className="mt-1 block ui-meta font-semibold text-attention">Not saved to Class Memory</span>
+          <span className="mt-1 block ui-meta font-semibold text-attention">{t('preflight.memoryExcluded')}</span>
         ) : null}
       </span>
       <span className={
@@ -115,14 +118,15 @@ function StartSummary({
   blockedClass,
   onEnter,
 }) {
+  const { t } = useLocale('account')
   const mode = getTeachingMode(teachingMode)
   const blockers = [
-    !isTeachingModeAvailable(teachingMode) ? 'Online and Hybrid teaching are coming soon' : null,
-    mode.requiresLiveConnection && !providerReady ? 'Connect the online classroom' : null,
-    blockedClass ? 'This class is paused or archived; teaching cannot start.' : null,
-    !resourcesVerified ? 'Confirm class materials before starting. Retry the fetch below.' : null,
+    !isTeachingModeAvailable(teachingMode) ? t('preflight.modeUnavailable') : null,
+    mode.requiresLiveConnection && !providerReady ? t('preflight.connectOnline') : null,
+    blockedClass ? t('preflight.classBlocked') : null,
+    !resourcesVerified ? t('preflight.verifyFirst') : null,
   ].filter(Boolean)
-  const micMutedWarning = mode.requiresMicrophone && !microphone ? 'Microphone is muted (you can unmute during session)' : null
+  const micMutedWarning = mode.requiresMicrophone && !microphone ? t('preflight.micMuted') : null
   const canEnter = blockers.length === 0 && phase === 'preflight'
   const classroom = teachingMode === 'classroom'
 
@@ -139,13 +143,13 @@ function StartSummary({
             : <Check size={17} strokeWidth={2.1} aria-hidden="true" />}
         </span>
         <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? 'Check your setup' : 'Teaching desk ready'}</h2>
+          <h2 className="text-[17px] font-semibold text-ink">{blockers.length ? t('preflight.setup') : t('preflight.ready')}</h2>
           <p className="mt-0.5 ui-meta text-muted">
             {blockers.length
               ? blockers[0]
               : micMutedWarning
                 ? micMutedWarning
-                : mode.shortLabel + ' · ' + selectedCount + ' ' + (selectedCount === 1 ? 'material' : 'materials')}
+                : (classroom ? t('preflight.location') : mode.shortLabel) + ' · ' + t(selectedCount === 1 ? 'preflight.materialCountOne' : 'preflight.materialCount', { count: selectedCount })}
           </p>
         </div>
       </div>
@@ -153,11 +157,11 @@ function StartSummary({
       <div className="mt-3 flex flex-wrap items-center gap-2 ui-meta">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1.5 font-semibold text-success-strong">
           <Check size={12.5} strokeWidth={2.1} />
-          Class Memory will save
+          {t('preflight.memorySave')}
         </span>
         {excludedCount ? (
           <span className="rounded-full bg-attention-soft px-2.5 py-1.5 font-semibold text-[#7A4A05]">
-            {excludedCount} selected {excludedCount === 1 ? 'material won’t' : 'materials won’t'} be saved to Class Memory
+            {t(excludedCount === 1 ? 'preflight.excludedOne' : 'preflight.excludedCount', { count: excludedCount })}
           </span>
         ) : null}
         {!classroom ? (
@@ -189,9 +193,9 @@ function StartSummary({
           ? <School size={17} strokeWidth={2} aria-hidden="true" />
           : <Video size={17} strokeWidth={2} aria-hidden="true" />}
         {phase === 'joining'
-          ? 'Opening teaching desk…'
+          ? t('preflight.opening')
           : classroom
-            ? 'Start teaching'
+            ? t('preflight.start')
             : teachingMode === 'hybrid'
               ? 'Start hybrid class'
               : 'Start online class'}
@@ -201,6 +205,7 @@ function StartSummary({
 }
 
 function LivePreflightPage() {
+  const { t } = useLocale('account')
   const { classId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -226,7 +231,7 @@ function LivePreflightPage() {
       hydrateClassResources(classId).then((result) => {
         if (!active) return
         setResourcesLoading(false)
-        setResourcesError(result.ok ? '' : result.error || 'Could not verify available class resources.')
+        setResourcesError(result.ok ? '' : result.error || t('preflight.errorVerify'))
         setVerifiedClassId(result.ok ? classId : '')
       })
     }
@@ -235,7 +240,7 @@ function LivePreflightPage() {
       active = false
       unsubscribe()
     }
-  }, [classId, item.serverBacked, resourceRetry])
+  }, [classId, item.serverBacked, resourceRetry, t])
   const liveDefaults = useMemo(() => getPreferences('account').live, [])
   const latestSession = useMemo(() => getLatestClassSession(classId), [classId])
   const classSummary = useMemo(
@@ -260,11 +265,11 @@ function LivePreflightPage() {
             savedPosition && resource.type !== 'image'
               ? 'Resume at ' + (resource.type === 'slides' ? 'slide ' : 'page ') + savedPosition
               : isLastResource
-                ? 'Used in your last class'
-                : 'Ready for class',
+                ? t('preflight.usedLast')
+                : t('preflight.readyForClass'),
         }
       }),
-    [item.resources, latestSession],
+    [item.resources, latestSession, t],
   )
 
   // Do not restore previously selected remote modes into a new session.
@@ -497,7 +502,7 @@ function LivePreflightPage() {
     if (item.serverBacked) {
       const started = await startServerTeachingSession(item.id, teachingMode)
       if (!started.ok || !started.session) {
-        setStartError(started.error || 'Kakshya could not start this teaching session.')
+        setStartError(started.error || t('preflight.errorStart'))
         setPhase('preflight')
         return
       }
@@ -541,7 +546,7 @@ function LivePreflightPage() {
       },
     })
     } catch {
-      setStartError('Teaching could not start. Check your connection and try again.')
+      setStartError(t('preflight.errorConnection'))
       setPhase('preflight')
     } finally {
       startLock.current = false
@@ -558,13 +563,13 @@ function LivePreflightPage() {
               <ArrowLeft size={15} aria-hidden="true" /> {item.name}
             </Link>
             <h1 className="mt-2 text-[25px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink">
-              Prepare lesson
+              {t('preflight.title')}
             </h1>
-            <p className="mt-1 text-[12px] text-muted">In-person classroom · {item.name}</p>
+            <p className="mt-1 text-[12px] text-muted">{t('preflight.location')} · {item.name}</p>
           </div>
           <Link to={'/classes/' + item.id + '/memories'}
             className="focus-ring inline-flex h-10 items-center gap-2 rounded-[9px] border border-line bg-white px-3.5 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
-            <NotebookTabs size={15} aria-hidden="true" /> Past lessons
+            <NotebookTabs size={15} aria-hidden="true" /> {t('preflight.past')}
           </Link>
         </div>
 
@@ -572,37 +577,34 @@ function LivePreflightPage() {
           <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-brand/20 bg-brand-soft/50 px-4 py-3">
             <div className="flex min-w-0 items-center gap-2">
               <BookOpenText size={17} className="shrink-0 text-brand" aria-hidden="true" />
-              <span className="text-[12px] font-semibold text-ink">Teaching again from Class Memory</span>
+              <span className="text-[12px] font-semibold text-ink">{t('preflight.reusing')}</span>
             </div>
             <span className="text-[12px] text-[#526077]">
-              {reuseSelection.selectedIds.length} of {reuseSelection.requestedCount} materials available · New lesson, clean annotations
+              {t('preflight.reuseDetail', { available: reuseSelection.selectedIds.length, requested: reuseSelection.requestedCount })}
             </span>
             {reuseSelection.unavailableCount > 0 ? (
               <p className="w-full text-[12px] font-medium text-attention-strong">
-                {reuseSelection.unavailableCount} former material(s) are no longer available in this class.
+                {t('preflight.reuseUnavailable', { count: reuseSelection.unavailableCount })}
               </p>
             ) : null}
           </div>
         ) : continueFrom ? (
-          <p className="mt-3 text-[12px] font-medium text-[#526077]">Previously taught: {continueFrom}</p>
+          <p className="mt-3 text-[12px] font-medium text-[#526077]">{t('preflight.previous')} {continueFrom}</p>
         ) : null}
 
-        {item.serverBacked && resourcesLoading ? (
-          <p role="status" className="mt-4 ui-body-sm text-muted">Checking authorized class materials…</p>
-        ) : null}
         {resourcesError ? (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-2 rounded-[10px] border border-danger/20 bg-danger-soft px-3 py-2.5 text-[12px] text-danger">
-            <span>{resourcesError} Your previous material choices are not confirmed.</span>
+            <span>{resourcesError} {t('preflight.unconfirmed')}</span>
             <button type="button" onClick={() => setResourceRetry((value) => value + 1)}
-              className="focus-ring font-semibold underline">Retry class materials</button>
+              className="focus-ring font-semibold underline">{t('preflight.retry')}</button>
             <Link to={'/classes/' + item.id + '/resources'} className="focus-ring font-semibold underline">
-              Manage materials
+              {t('preflight.manage')}
             </Link>
           </div>
         ) : null}
         {blockedClass ? (
           <p role="alert" className="mt-4 ui-body-sm text-attention-strong">
-            This class is {item.operationalStatus}; teaching cannot start until it is active.
+            {t('preflight.blockedState', { status: item.operationalStatus })}
           </p>
         ) : null}
         {startError ? (
@@ -615,20 +617,27 @@ function LivePreflightPage() {
           <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
               <div>
-                <h2 className="text-[17px] font-semibold text-ink">Teaching materials</h2>
+                <h2 className="text-[17px] font-semibold text-ink">{t('preflight.materials')}</h2>
                 <p className="mt-1 text-[12px] text-muted">
-                  {selectedResources.length} selected · PDF, slides, images and whiteboard
+                  {t('preflight.selectedInfo', { count: selectedResources.length })}
                 </p>
               </div>
               <Link to={'/classes/' + item.id + '/resources'}
                 className="focus-ring inline-flex items-center gap-1.5 rounded-[8px] border border-line px-3 py-2 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-                Manage materials
+                {t('preflight.manage')}
               </Link>
             </div>
             {item.serverBacked && !resourcesVerified ? (
-              <p role="status" className="px-5 py-8 text-[12px] text-muted">
-                {resourcesError ? 'Class materials unavailable. Retry or manage the class above.' : 'Checking materials against your class access…'}
-              </p>
+              <div role="status" aria-live="polite" className="flex min-h-[192px] flex-col items-center justify-center gap-3 px-5 py-8 text-center">
+                {!resourcesError ? (
+                  <LoaderCircle size={25} className="animate-spin text-brand motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <TriangleAlert size={25} className="text-attention" aria-hidden="true" />
+                )}
+                <p className="max-w-[330px] ui-body-sm text-muted">
+                  {resourcesError ? t('preflight.unavailable') : t('preflight.verifying')}
+                </p>
+              </div>
             ) : resources.length ? (
               <div className="max-h-[440px] overflow-y-auto px-5">
                 {resources.map((resource) => (
@@ -643,36 +652,36 @@ function LivePreflightPage() {
             ) : (
               <div className="px-5 py-8 text-center">
                 <FileText size={22} className="mx-auto text-muted" aria-hidden="true" />
-                <p className="mt-2 text-[13px] font-medium text-ink">No materials attached</p>
-                <p className="mt-1 text-[12px] text-muted">Start with a blank whiteboard or add a resource.</p>
+                <p className="mt-2 text-[13px] font-medium text-ink">{t('preflight.noMaterials')}</p>
+                <p className="mt-1 text-[12px] text-muted">{t('preflight.blankHint')}</p>
               </div>
             )}
             {resourcesVerified && selectedInOrder.length > 1 ? (
               <details className="group border-t border-line px-5 py-3">
                 <summary className="focus-ring flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-md text-left [&::-webkit-details-marker]:hidden">
                   <span>
-                    <span className="block text-[13px] font-semibold text-brand">Teaching material order</span>
+                    <span className="block text-[13px] font-semibold text-brand">{t('preflight.order')}</span>
                     <span className="mt-0.5 block text-[12px] text-muted">
-                      {selectedInOrder.length} selected · Open to rearrange
+                      {t('preflight.orderSelected', { count: selectedInOrder.length })}
                     </span>
                   </span>
                   <ArrowDown size={16} aria-hidden="true" className="shrink-0 text-brand transition-transform group-open:rotate-180" />
                 </summary>
                 <p className="mt-2 text-[12px] text-muted">
-                  Materials open in this order. Adjust only if you want to change it.
+                  {t('preflight.orderHelp')}
                 </p>
-                <ol aria-label="Selected material teaching order" className="mt-3 space-y-2">
+                <ol aria-label={t('preflight.orderAria')} className="mt-3 space-y-2">
                   {selectedInOrder.map((resource, index) => (
                     <li key={resource.id} className="flex min-w-0 items-center gap-2 rounded-[8px] border border-line bg-white px-3 py-2">
                       <span className="w-6 shrink-0 text-center text-[12px] font-semibold text-brand">{index + 1}</span>
                       <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-ink">{resource.name}</span>
                       <button type="button" onClick={() => moveResource(resource.id, 'up')}
-                        disabled={index === 0} aria-label={'Move ' + resource.name + ' earlier'}
+                        disabled={index === 0} aria-label={t('preflight.moveEarlier', { name: resource.name })}
                         className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-35">
                         <ArrowUp size={15} aria-hidden="true" />
                       </button>
                       <button type="button" onClick={() => moveResource(resource.id, 'down')}
-                        disabled={index === selectedInOrder.length - 1} aria-label={'Move ' + resource.name + ' later'}
+                        disabled={index === selectedInOrder.length - 1} aria-label={t('preflight.moveLater', { name: resource.name })}
                         className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-35">
                         <ArrowDown size={15} aria-hidden="true" />
                       </button>
@@ -683,22 +692,22 @@ function LivePreflightPage() {
             ) : null}
             <div className="border-t border-line bg-[#FAFBFD] px-5 py-3 text-[12px] text-[#526077]">
               {item.serverBacked && !resourcesVerified ? (
-                <p role="status">Checking class materials before teaching.</p>
+                <p role="status">{t('preflight.checkingBefore')}</p>
               ) : selectedInOrder.length > 1 ? (
                 <>
                   <p className="truncate font-medium text-ink"
                     title={selectedInOrder.map((resource) => resource.name).join(' → ')}>
-                    Teaching order: {selectedInOrder[0].name} → {selectedInOrder[1].name}
+                    {t('preflight.orderPrefix')} {selectedInOrder[0].name} → {selectedInOrder[1].name}
                     {selectedInOrder.length > 2 ? ' → +' + (selectedInOrder.length - 2) + ' more' : ''}
                   </p>
-                  <p className="mt-1">Open Teaching material order to rearrange your lesson.</p>
+                  <p className="mt-1">{t('preflight.orderInstruction')}</p>
                 </>
               ) : selectedInOrder.length === 1 ? (
                 <p className="truncate" title={selectedInOrder[0].name}>
-                  Start with: {selectedInOrder[0].name}
+                  {t('preflight.startWith')} {selectedInOrder[0].name}
                 </p>
               ) : (
-                <p>No materials selected — start directly on a whiteboard.</p>
+                <p>{t('preflight.noSelection')}</p>
               )}
             </div>
           </section>
