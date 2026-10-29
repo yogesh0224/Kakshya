@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CheckCircle2, Eye, EyeOff, KeyRound, LogOut, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { changeKakshyaPassword, logoutFromKakshya } from '../lib/authenticateApi'
+import { changeKakshyaPassword, requestKakshya } from '../lib/authenticateApi'
 import { clearAuthenticatedSession, getAuthSession } from '../lib/localAuth'
 import { validatePasswordPair } from '../lib/authFormValidation'
 
@@ -46,6 +46,7 @@ export default function SecuritySettings() {
   const [notice, setNotice] = useState({ type: '', text: '' })
   const [busy, setBusy] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
 
   async function changePassword(event) {
     event.preventDefault()
@@ -87,17 +88,23 @@ export default function SecuritySettings() {
   async function signOut() {
     if (signingOut || busy) return
     setSigningOut(true)
+    setSignOutError('')
     try {
       if (serverAccount) {
-        await logoutFromKakshya()
-      } else {
-        clearAuthenticatedSession()
+        const { response } = await requestKakshya('/api/auth/logout/', {
+          method: 'POST',
+          csrf: true,
+          timeoutMs: 12000,
+        })
+        if (!response.ok) throw new Error('Logout was not confirmed.')
       }
-    } catch {
-      // A failed network request must not leave a cached account visible here.
       clearAuthenticatedSession()
-    } finally {
       navigate('/auth/login', { replace: true })
+    } catch {
+      // Do not claim sign-out if the authenticated server session may remain.
+      setSignOutError('Could not confirm sign-out with Kakshya. Check your connection and try again.')
+    } finally {
+      setSigningOut(false)
     }
   }
 
@@ -188,6 +195,9 @@ export default function SecuritySettings() {
               <LogOut size={16} aria-hidden="true" />
               {signingOut ? 'Signing out…' : 'Sign out'}
             </button>
+            {signOutError ? (
+              <p role="alert" className="mt-3 ui-body-sm text-danger">{signOutError}</p>
+            ) : null}
           </div>
         </div>
       </section>
