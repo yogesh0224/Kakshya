@@ -4386,3 +4386,32 @@ test('learner class requests are server-confirmed and distinct from enrolled cla
   assert.match(views, /if membership and membership\.status == ClassMembership\.Status\.ACTIVE:/)
   assert.match(urls, /path\("classes\/join-requests\/mine\/", MyClassJoinRequestsListView/)
 })
+
+test('standard pages use readable semantic tokens and materials filters', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  const materials = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const section = css.split('.ui-page {')[1]?.split('}')[0] || ''
+  for (const token of ['--ui-text-meta: 13px', '--ui-text-label: 14px', '--ui-text-body: 15px', '--ui-line-caption: 19px']) {
+    assert.ok(section.includes(token), 'Standard page type scale missing ' + token)
+  }
+  assert.ok(materials.includes('text-[13px] font-semibold uppercase tracking-wider'))
+  assert.ok(materials.includes('text-[13px] font-medium transition-colors'))
+  assert.ok(materials.includes('flex flex-wrap items-center gap-2 self-start sm:self-auto'))
+  assert.ok(materials.includes('inline-flex min-h-10 items-center gap-1.5'))
+  assert.ok(materials.includes('inline-flex min-h-10 items-center gap-1'))
+})
+
+test('language preferences disclose partial Nepali coverage and local-only storage', () => {
+  const locale = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
+  const settings = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  assert.ok(locale.includes("'settings.nepaliDetail': 'Partial Nepali translation'"))
+  assert.ok(locale.includes("'settings.nepaliDetail': 'आंशिक नेपाली अनुवाद'"))
+  assert.ok(locale.includes('Classroom workflows, teaching tools and many error messages still appear in English'))
+  assert.ok(locale.includes('अंग्रेजीमै देखिन्छन्'))
+  assert.ok(settings.includes("t('settings.translationNotice')"))
+  assert.ok(settings.includes("t('settings.languageHelp')"))
+  assert.ok(settings.includes("t('settings.timeFormat')"))
+  assert.ok(settings.includes("t('settings.numerals')"))
+  assert.ok(settings.includes("t('settings.localeNote')"))
+  assert.ok(settings.includes('saveLocaleSettings(role, locale)'))
+})
