@@ -4519,6 +4519,11 @@ test('account Security settings use the real password API and safe session actio
   assert.match(privateApp, /path="\/settings\/security" element=\{<RequireAuth>/)
   assert.match(settings, /<SecuritySettings \/>/)
   assert.match(settings, /to="\/settings\/security"/)
+  assert.match(security, /max-w-\\[680px\\]/)
+  assert.match(security, /max-w-\\[500px\\]/)
+  assert.match(security, /id="new-password-guidance"/)
+  assert.match(security, /id="confirm-password-guidance"/)
+  assert.match(security, /sm:flex-row sm:items-center/)
   assert.match(security, /authSource === 'django'/)
   assert.match(security, /validatePasswordPair\(\{ password: newPassword, confirm: confirmPassword \}\)/)
   assert.match(security, /currentPassword === newPassword/)
@@ -4536,4 +4541,19 @@ test('account Security settings use the real password API and safe session actio
   assert.match(api, /csrf: true/)
   assert.match(backend, /new_password == current_password/)
   assert.match(backend, /update_session_auth_hash\(request, request\.user\)/)
+})
+
+test('saved Nepali preferences no longer override English or Latin numerals', () => {
+  localStorage.setItem('kakshya:user-settings:v1', JSON.stringify({
+    'account:anonymous': {
+      locale: { language: 'ne', numerals: 'deva', timeFormat: '24' },
+    },
+  }))
+  assert.equal(settings.getUserSettings('account').locale, undefined)
+  assert.deepEqual(settings.getLocaleSettings('account'), {
+    language: 'en', timeFormat: '12', numerals: 'latin',
+  })
+  settings.applyDocumentSettings('account')
+  assert.equal(document.documentElement.lang, 'en')
+  assert.equal(document.documentElement.dataset.numerals, 'latin')
 })
