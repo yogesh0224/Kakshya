@@ -4327,3 +4327,17 @@ test('material management separates viewing from changes and makes class attachm
   assert.match(classResources, /onPreview\(item\)/)
   assert.match(classResources, /Use in class/)
 })
+
+test('standard pages use readable semantic tokens and materials filters', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  const materials = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const section = css.split('.ui-page {')[1]?.split('}')[0] || ''
+  for (const token of ['--ui-text-meta: 13px', '--ui-text-label: 14px', '--ui-text-body: 15px', '--ui-line-caption: 19px']) {
+    assert.ok(section.includes(token), 'Standard page type scale missing ' + token)
+  }
+  assert.ok(materials.includes('text-[13px] font-semibold uppercase tracking-wider'))
+  assert.ok(materials.includes('text-[13px] font-medium transition-colors'))
+  assert.ok(materials.includes('flex flex-wrap items-center gap-2 self-start sm:self-auto'))
+  assert.ok(materials.includes('inline-flex min-h-10 items-center gap-1.5'))
+  assert.ok(materials.includes('inline-flex min-h-10 items-center gap-1'))
+})

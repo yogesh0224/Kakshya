@@ -611,6 +611,18 @@ html[data-reduced-motion='true'] *::after {
 .ui-page {
   padding-top: var(--ui-page-top);
   padding-bottom: var(--ui-page-bottom);
+
+  /* Use readable copy sizes on standard pages without reflowing compact
+     teaching/live-stage chrome or changing the global layout scale. */
+  --ui-text-micro: 12px;
+  --ui-text-meta: 13px;
+  --ui-text-label: 14px;
+  --ui-text-sm: 14px;
+  --ui-text-body: 15px;
+  --ui-line-micro: 18px;
+  --ui-line-caption: 19px;
+  --ui-line-label: 21px;
+  --ui-line-body: 23px;
 }
 
 .ui-micro {

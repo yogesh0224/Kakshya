@@ -290,14 +290,14 @@ function SharedMaterialsPage() {
           {classes.length > 1 ? (
             <div className="mt-3.5 border-t border-line/70 pt-3">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <span className="text-[13px] font-semibold uppercase tracking-wider text-muted">
                   Class filter
                 </span>
                 {classFilter !== 'all' ? (
                   <button
                     type="button"
                     onClick={() => setClassFilter('all')}
-                    className="focus-ring text-[11.5px] font-medium text-brand hover:underline"
+                    className="focus-ring text-[13px] font-medium text-brand hover:underline"
                   >
                     Reset to all classes
                   </button>
@@ -310,7 +310,7 @@ function SharedMaterialsPage() {
                   aria-selected={classFilter === 'all'}
                   onClick={() => setClassFilter('all')}
                   className={
-                    'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-colors ' +
+                    'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[13px] font-medium transition-colors ' +
                     (classFilter === 'all'
                       ? 'border-brand bg-brand-soft text-brand font-semibold shadow-xs'
                       : 'border-line bg-white text-[#42516A] hover:bg-subtle hover:text-ink')
@@ -318,7 +318,7 @@ function SharedMaterialsPage() {
                 >
                   <Layers3 size={13} aria-hidden="true" />
                   <span>All classes</span>
-                  <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[10.5px]">
+                  <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[12px]">
                     {materials.length}
                   </span>
                 </button>
@@ -332,7 +332,7 @@ function SharedMaterialsPage() {
                       aria-selected={classFilter === c.id}
                       onClick={() => setClassFilter(c.id)}
                       className={
-                        'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[12px] font-medium transition-colors ' +
+                        'focus-ring inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-[13px] font-medium transition-colors ' +
                         (classFilter === c.id
                           ? 'border-brand bg-brand-soft text-brand font-semibold shadow-xs'
                           : 'border-line bg-white text-[#42516A] hover:bg-subtle hover:text-ink')
@@ -340,7 +340,7 @@ function SharedMaterialsPage() {
                     >
                       <School size={13} aria-hidden="true" />
                       <span className="max-w-[150px] truncate">{c.title}</span>
-                      <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[10.5px]">
+                      <span className="rounded-full bg-black/5 px-1.5 py-0.2 text-[12px]">
                         {count}
                       </span>
                     </button>
@@ -386,29 +386,29 @@ function SharedMaterialsPage() {
                           {group.classTitle}
                         </Link>
                         {group.subject ? (
-                          <span className="inline-flex rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted border border-line">
+                          <span className="inline-flex rounded-full bg-surface px-2 py-0.5 text-[12px] font-medium text-muted border border-line">
                             {group.subject}
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-0.5 text-[12px] text-muted truncate">
+                      <p className="mt-0.5 text-[13px] text-muted truncate">
                         {group.institution ? `${group.institution} · ` : ''}
                         {group.materials.length} {group.materials.length === 1 ? 'material' : 'materials'} in this class
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     <Link
                       to={'/student/classes/' + group.classId + '/resources'}
-                      className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] border border-line bg-white px-2.5 text-[12px] font-medium text-[#42516A] hover:bg-subtle hover:text-ink transition-colors"
+                      className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-[7px] border border-line bg-white px-3 text-[13px] font-medium text-[#42516A] hover:bg-subtle hover:text-ink transition-colors"
                     >
                       <FolderOpen size={14} strokeWidth={1.8} aria-hidden="true" />
                       <span>Class files</span>
                     </Link>
                     <Link
                       to={'/student/classes/' + group.classId}
-                      className="focus-ring inline-flex h-8 items-center gap-1 rounded-[7px] border border-brand/20 bg-brand-soft px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft/80 transition-colors"
+                      className="focus-ring inline-flex min-h-10 items-center gap-1 rounded-[7px] border border-brand/20 bg-brand-soft px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft/80 transition-colors"
                     >
                       <span>Open class</span>
                       <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
