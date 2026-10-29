@@ -8,6 +8,8 @@ import {
   Video,
 } from 'lucide-react'
 import SettingsShell from '../components/SettingsShell'
+import SecuritySettings from '../components/SecuritySettings'
+import { Link } from 'react-router-dom'
 import { getAuthSession, updateCurrentAccountProfile } from '../lib/localAuth'
 import { updateKakshyaProfile } from '../lib/authenticateApi'
 import { formatLocalePreview, useLocale } from '../lib/localization'
@@ -232,8 +234,12 @@ function ProfileSettings({ role }) {
           <div>
             <h2 className="ui-panel-title text-ink">Sign-in & security</h2>
             <p className="mt-1 ui-body-sm text-muted">
-              You’re signed in on this browser. Use the account menu to sign out when you’re finished on a shared device.
+              Manage your password and sign out when using a shared device.
             </p>
+            <Link to="/settings/security"
+              className="focus-ring mt-3 inline-flex min-h-10 items-center rounded-control border border-line bg-white px-3 ui-label font-semibold text-brand hover:bg-brand-soft">
+              Open security settings
+            </Link>
           </div>
         </div>
       </section>
@@ -457,7 +463,9 @@ function LanguageSettings({ role }) {
 function SettingsPage({ role = 'account', section = 'profile' }) {
   return (
     <SettingsShell role={role}>
-      {section === 'preferences' ? (
+      {section === 'security' ? (
+        <SecuritySettings />
+      ) : section === 'preferences' ? (
         <PreferencesSettings role={role} />
       ) : section === 'language' ? (
         <LanguageSettings role={role} />

@@ -143,6 +143,63 @@ class AuthApiTests(APITestCase):
         allowed = self.client.get("/api/classes/")
         self.assertEqual(allowed.status_code, status.HTTP_200_OK)
 
+    def test_signed_in_password_change_requires_current_secret_and_preserves_session(self):
+        user = User.objects.create_user(
+            username="password-security-user",
+            email="security@example.com",
+            display_name="Account Security",
+            password="Current-Horse-71!",
+        )
+        self.client.force_login(user)
+
+        incorrect = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "incorrect-password",
+                "new_password": "New-Horse-82!",
+            },
+            format="json",
+        )
+        self.assertEqual(incorrect.status_code, status.HTTP_400_BAD_REQUEST)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Current-Horse-71!"))
+
+        reused = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "Current-Horse-71!",
+                "new_password": "Current-Horse-71!",
+            },
+            format="json",
+        )
+        self.assertEqual(reused.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("different", reused.data["detail"])
+
+        weak = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "Current-Horse-71!",
+                "new_password": "short",
+            },
+            format="json",
+        )
+        self.assertEqual(weak.status_code, status.HTTP_400_BAD_REQUEST)
+
+        success = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "Current-Horse-71!",
+                "new_password": "Replacement-Horse-82!",
+            },
+            format="json",
+        )
+        self.assertEqual(success.status_code, status.HTTP_200_OK)
+        self.assertFalse(success.data["must_change_password"])
+        user.refresh_from_db()
+        self.assertFalse(user.check_password("Current-Horse-71!"))
+        self.assertTrue(user.check_password("Replacement-Horse-82!"))
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, status.HTTP_200_OK)
+
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         FRONTEND_ORIGIN="http://localhost:5173",

@@ -1,5 +1,6 @@
 import {
   Languages,
+  KeyRound,
   SlidersHorizontal,
   UserRound,
 } from 'lucide-react'
@@ -9,6 +10,7 @@ import { useLocale } from '../lib/localization'
 
 const settingsNav = [
   { id: 'profile', icon: UserRound, labelKey: 'settings.profile' },
+  { id: 'security', icon: KeyRound, label: 'Security' },
   { id: 'preferences', icon: SlidersHorizontal, labelKey: 'settings.preferences' },
   { id: 'language', icon: Languages, labelKey: 'settings.language' },
 ]
@@ -31,7 +33,7 @@ function SettingsShell({ children }) {
               aria-label="Settings navigation"
               className="flex gap-1 overflow-x-auto rounded-row border border-line bg-surface p-1 shadow-panel lg:sticky lg:top-[84px] lg:flex-col lg:overflow-visible"
             >
-              {settingsNav.map(({ id, icon: Icon, labelKey }) => (
+              {settingsNav.map(({ id, icon: Icon, labelKey, label }) => (
                 <NavLink
                   key={id}
                   to={'/settings/' + id}
@@ -43,7 +45,7 @@ function SettingsShell({ children }) {
                   }
                 >
                   <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{t(labelKey)}</span>
+                  <span>{label || t(labelKey)}</span>
                 </NavLink>
               ))}
             </nav>
