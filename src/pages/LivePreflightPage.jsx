@@ -149,7 +149,7 @@ function StartSummary({
               ? blockers[0]
               : micMutedWarning
                 ? micMutedWarning
-                : (classroom ? t('preflight.location') : mode.shortLabel) + ' · ' + t('preflight.materialCount', { count: selectedCount })}
+                : (classroom ? t('preflight.location') : mode.shortLabel) + ' · ' + t(selectedCount === 1 ? 'preflight.materialCountOne' : 'preflight.materialCount', { count: selectedCount })}
           </p>
         </div>
       </div>
@@ -161,7 +161,7 @@ function StartSummary({
         </span>
         {excludedCount ? (
           <span className="rounded-full bg-attention-soft px-2.5 py-1.5 font-semibold text-[#7A4A05]">
-            {t('preflight.excludedCount', { count: excludedCount })}
+            {t(excludedCount === 1 ? 'preflight.excludedOne' : 'preflight.excludedCount', { count: excludedCount })}
           </span>
         ) : null}
         {!classroom ? (
