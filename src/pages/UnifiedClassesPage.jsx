@@ -11,6 +11,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import CenteredPageLoader from '../components/CenteredPageLoader'
 import { fetchMyClassJoinRequests } from '../lib/classroomsApi'
 import { useClassroomDirectory, retryClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
@@ -467,8 +468,11 @@ function UnifiedClassesPage() {
               </button>
             </div>
           ) : session?.authSource === 'django' && directory.status !== 'ready' && !counts[view] ? (
-            <div role="status" className="px-5 py-10 text-center text-[13px] text-muted">
-              {t('classes.loadingClasses')}
+            <div className="flex min-h-[310px] items-center justify-center px-4 py-6">
+              <CenteredPageLoader
+                title={t('classes.loadingClasses')}
+                description={t('classes.loadingHint')}
+              />
             </div>
           ) : query.trim() && counts[view] > 0 ? (
             <div role="status" className="px-5 py-12 text-center">
