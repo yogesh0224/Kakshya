@@ -73,6 +73,9 @@ jobs:
       - name: Django system check
         run: python backend/manage.py check
 
+      - name: Django production security warnings
+        run: python backend/manage.py check --deploy
+
       - name: Check migrations
         run: python backend/manage.py makemigrations --check --dry-run
 

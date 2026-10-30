@@ -24,6 +24,11 @@ do not treat failed-to-start workflows as successful test results.
   multi-worker deployment and add edge-level/account-level abuse protection.
 - Classroom session starts lock the classroom row transactionally. A partial
   unique database index allows only one active session per classroom.
+- Uploads now require format signatures, and PPTX ZIP entries are inspected for
+  expansion, path, count, compression and XML limits before parsing or serving.
+  PDF preview page counts and embedded PPTX media responses are bounded.
+  These are defense-in-depth controls, not full malware scanning or parser
+  process isolation; valid but complex source documents still need staging tests.
 - The frontend does not discard its browser identity when server logout fails;
   both user and admin menus display an error and allow retrying.
 
@@ -54,6 +59,7 @@ npm ci
 npm run check
 python -m pip install -r backend/requirements.txt
 python backend/manage.py check
+python backend/manage.py check --deploy
 python backend/manage.py makemigrations --check --dry-run
 python backend/manage.py migrate --noinput
 python backend/manage.py test authenticate teaching classrooms operations

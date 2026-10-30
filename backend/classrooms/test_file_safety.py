@@ -1,0 +1,108 @@
+"""Untrusted classroom document boundaries: uploads and legacy previews."""
+import io
+import zipfile
+from types import SimpleNamespace
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, override_settings
+from pypdf import PdfWriter
+
+from .file_safety import validate_uploaded_asset
+from .previews import pdf_manifest, pptx_media_bytes
+from .serializers import ResourceAssetSerializer
+
+
+def small_pptx(*, extra=None):
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "ppt/presentation.xml",
+            '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>',
+        )
+        for name, body in (extra or {}).items():
+            archive.writestr(name, body)
+    return output.getvalue()
+
+
+def upload(filename, content):
+    return ResourceAssetSerializer(
+        data={"file": SimpleUploadedFile(filename, content)}
+    )
+
+
+class ClassroomFileSafetyTests(SimpleTestCase):
+    def test_rejects_masquerading_files_not_just_extension_or_mime(self):
+        for filename, content in [
+            ("fake.pdf", b"<html>spoofed PDF</html>"),
+            ("fake.png", b"<svg>spoofed image</svg>"),
+            ("fake.jpg", b"GIF89a not a JPEG"),
+            ("fake.webp", b"RIFF____NOT_WEBP"),
+            ("fake.pptx", b"PK-not-really-zip"),
+        ]:
+            with self.subTest(filename=filename):
+                serializer = upload(filename, content)
+                self.assertFalse(serializer.is_valid())
+                self.assertIn("file", serializer.errors)
+
+    def test_accepts_pdf_and_restore_uploaded_file_position(self):
+        document = SimpleUploadedFile("lesson.pdf", b"%PDF-1.4 fixture")
+        validate_uploaded_asset(document, ".pdf")
+        self.assertEqual(document.tell(), 0)
+        self.assertTrue(upload("lesson.pdf", b"%PDF-1.4 fixture").is_valid())
+
+    def test_accepts_small_pptx(self):
+        self.assertTrue(upload("lesson.pptx", small_pptx()).is_valid())
+
+    @override_settings(KAKSHYA_PPTX_MAX_UNCOMPRESSED_BYTES=1024)
+    def test_rejects_high_expansion_zip_at_upload(self):
+        data = small_pptx(extra={"ppt/media/image1.png": b"Z" * 4096})
+        serializer = upload("unsafe.pptx", data)
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("file", serializer.errors)
+
+    def test_rejects_archive_entry_path_traversal(self):
+        data = small_pptx(extra={"../escape.txt": b"bad"})
+        self.assertFalse(upload("unsafe.pptx", data).is_valid())
+
+    def test_rejects_pptx_with_non_presentation_root(self):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w") as archive:
+            archive.writestr("ppt/presentation.xml", "<html/>")
+        self.assertFalse(upload("invalid.pptx", output.getvalue()).is_valid())
+
+    @override_settings(KAKSHYA_PDF_MAX_PREVIEW_PAGES=2)
+    def test_previews_refuse_overlarge_pdf_page_count(self):
+        pdf = io.BytesIO()
+        writer = PdfWriter()
+        for _ in range(3):
+            writer.add_blank_page(width=612, height=792)
+        writer.write(pdf)
+        with self.assertRaisesMessage(ValueError, "page limit"):
+            pdf_manifest(io.BytesIO(pdf.getvalue()))
+
+    def test_legacy_pptx_media_must_be_bounded_and_actual_image(self):
+        data = small_pptx(extra={
+            "ppt/media/preview.png": b"\\x89PNG\\r\\n\\x1a\\n" + b"A" * 100,
+            "ppt/media/attack.html": b"<script>alert(1)</script>",
+        })
+        resource = SimpleNamespace(
+            asset_id="test",
+            asset=SimpleNamespace(
+                file=SimpleNamespace(open=lambda mode: io.BytesIO(data))
+            ),
+        )
+        body, mime = pptx_media_bytes(resource, "ppt/media/preview.png")
+        self.assertTrue(body.startswith(b"\\x89PNG"))
+        self.assertEqual(mime, "image/png")
+        with self.assertRaises(FileNotFoundError):
+            pptx_media_bytes(resource, "ppt/media/attack.html")
+
+    @override_settings(KAKSHYA_PPTX_MAX_MEDIA_BYTES=50)
+    def test_legacy_pptx_media_obeys_response_limit(self):
+        data = small_pptx(extra={"ppt/media/large.png": b"A" * 100})
+        resource = SimpleNamespace(
+            asset_id="test",
+            asset=SimpleNamespace(file=SimpleNamespace(open=lambda mode: io.BytesIO(data))),
+        )
+        with self.assertRaisesMessage(ValueError, "response limit"):
+            pptx_media_bytes(resource, "ppt/media/large.png")

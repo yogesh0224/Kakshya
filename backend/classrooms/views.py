@@ -763,8 +763,14 @@ class ResourcePptxMediaView(APIView):
             )
         except (FileNotFoundError, KeyError, OSError, zipfile.BadZipFile):
             return Response(status=status.HTTP_404_NOT_FOUND)
+        except ValueError:
+            return Response(
+                {"detail": "This presentation media is invalid or exceeds safety limits."},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
 
         response = HttpResponse(payload, content_type=content_type)
-        response["Cache-Control"] = "private, max-age=300"
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 

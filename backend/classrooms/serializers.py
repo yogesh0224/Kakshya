@@ -7,6 +7,7 @@ from authenticate.models import User
 from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
+from .file_safety import validate_uploaded_asset
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -193,6 +194,11 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 f"Files must be {limit_mb} MB or smaller."
             )
+
+        try:
+            validate_uploaded_asset(value, suffix)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
         value.kakshya_kind = kind_by_suffix[suffix]
         return value
