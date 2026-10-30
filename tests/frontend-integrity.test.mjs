@@ -607,6 +607,40 @@ test('uploaded offline resources have separate caches for separate teachers', ()
   )
 })
 
+test('teacher API and class cache refuse resources from other uploaders', () => {
+  setSession('teacher-a', 'Teacher A')
+  const owned = serverResources.normalizeServerResource({
+    id: 'mine', classroom_id: 'same-class', name: 'A material',
+    kind: 'pdf', visibility: 'class-visible', uploaded_by_id: 'teacher-a',
+  })
+  const other = serverResources.normalizeServerResource({
+    id: 'theirs', classroom_id: 'same-class', name: 'B material',
+    kind: 'pdf', visibility: 'class-visible', uploaded_by_id: 'teacher-b',
+  })
+  assert.equal(owned.ownerUserId, 'teacher-a')
+  assert.equal(other.ownerUserId, 'teacher-b')
+  assert.equal(serverResources.accountCanUseServerResource(owned, 'same-class'), true)
+  assert.equal(serverResources.accountCanUseServerResource(other, 'same-class'), false)
+  classResources.replaceServerClassResources('same-class', [owned, other, {
+    id: 'legacy', name: 'Missing uploader', kind: 'pdf', visibility: 'class-visible',
+  }])
+  assert.deepEqual(classResources.getClassResources('same-class').map((r) => r.id), ['mine'])
+  setSession('teacher-b', 'Teacher B')
+  assert.equal(serverResources.accountCanUseServerResource(owned, 'same-class'), false)
+  assert.equal(serverResources.accountCanUseServerResource(other, 'same-class'), true)
+})
+
+test('legacy ownerless local resources are not shared with arbitrary co-teachers', () => {
+  localStorage.setItem('kakshya:class-resources:v1', JSON.stringify({
+    'shared-class': [{ id: 'old-personal-file', name: 'Old material',
+      type: 'pdf', visibility: 'class-visible' }],
+  }))
+  setSession('teacher-a', 'Teacher A')
+  assert.deepEqual(classResources.getClassResources('shared-class'), [])
+  setSession('teacher-b', 'Teacher B')
+  assert.deepEqual(classResources.getClassResources('shared-class'), [])
+})
+
 test('server class resource cache suppresses local fixtures after hydration', () => {
   setSession('server-cache-user', 'Server Cache User')
   const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
@@ -617,6 +651,7 @@ test('server class resource cache suppresses local fixtures after hydration', ()
   classResources.replaceServerClassResources('server-class', [
     {
       id: 'server-resource',
+      ownerUserId: 'server-cache-user',
       name: 'Server link',
       type: 'link',
       visibility: 'class-visible',
@@ -634,7 +669,7 @@ test('server class resource cache suppresses local fixtures after hydration', ()
 test('server classroom does not reuse unverified demo or previous-login materials', () => {
   setSession('first-teacher', 'First Teacher')
   classResources.replaceServerClassResources('shared-class', [
-    { id: 'first-material', name: 'First teacher lesson', serverBacked: true },
+    { id: 'first-material', name: 'First teacher lesson', ownerUserId: 'first-teacher', serverBacked: true },
   ])
   setSession('second-teacher', 'Second Teacher')
   const fixture = [{ id: 'demo-item', name: 'Demo lesson' }]
@@ -675,14 +710,14 @@ test('local demo material owned by teacher A is not listed to teacher B', () => 
 test('class material cache never leaks between two teachers on the same device', () => {
   setSession('first-teacher', 'First Teacher')
   classResources.replaceServerClassResources('shared-class', [
-    { id: 'first-material', name: 'First teacher lesson', serverBacked: true },
+    { id: 'first-material', name: 'First teacher lesson', ownerUserId: 'first-teacher', serverBacked: true },
   ])
   assert.equal(classResources.getClassResources('shared-class')[0].id, 'first-material')
 
   setSession('second-teacher', 'Second Teacher')
   assert.deepEqual(classResources.getClassResources('shared-class'), [])
   classResources.replaceServerClassResources('shared-class', [
-    { id: 'second-material', name: 'Second teacher lesson', serverBacked: true },
+    { id: 'second-material', name: 'Second teacher lesson', ownerUserId: 'second-teacher', serverBacked: true },
   ])
   assert.equal(classResources.getClassResources('shared-class')[0].id, 'second-material')
 
