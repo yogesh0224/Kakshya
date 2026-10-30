@@ -24,30 +24,30 @@ import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
 const features = [
-  { label: 'Classroom or online', icon: School, tone: 'blue' },
-  { label: 'Slides & PDFs', icon: FileText, tone: 'green' },
-  { label: 'Teacher writing', icon: PenLine, tone: 'violet' },
+  { label: 'In-person teaching', icon: School, tone: 'blue' },
+  { label: 'Slides, PDFs & boards', icon: FileText, tone: 'green' },
+  { label: 'Live annotations', icon: PenLine, tone: 'violet' },
   { label: 'Class Memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
 const steps = [
   { number: '1', label: 'Prepare materials', icon: Plus, tone: 'blue' },
-  { number: '2', label: 'Teach your way', icon: Video, tone: 'violet' },
-  { number: '3', label: 'Students continue', icon: BookOpen, tone: 'green' },
+  { number: '2', label: 'Present & annotate', icon: Video, tone: 'violet' },
+  { number: '3', label: 'Revisit lessons by date', icon: BookOpen, tone: 'green' },
 ]
 
 const teacherItems = [
   { label: 'Create classes', icon: Plus, tone: 'blue' },
   { label: 'Reuse resources', icon: Layers3, tone: 'green' },
-  { label: 'Teach your way', icon: Video, tone: 'violet' },
-  { label: 'Keep class memory', icon: NotebookTabs, tone: 'orange' },
+  { label: 'Present & annotate', icon: Video, tone: 'violet' },
+  { label: 'Save Class Memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
 const studentItems = [
   { label: 'Join a class', icon: UsersRound, tone: 'blue' },
-  { label: 'Access resources', icon: BookOpen, tone: 'green' },
-  { label: 'Follow class', icon: Video, tone: 'violet' },
-  { label: 'Revisit the lesson', icon: Repeat2, tone: 'orange' },
+  { label: 'Open shared materials', icon: BookOpen, tone: 'green' },
+  { label: 'Follow live class', icon: Video, tone: 'violet' },
+  { label: 'Find notes by date', icon: Repeat2, tone: 'orange' },
 ]
 
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -533,7 +533,7 @@ function PublicLandingPage() {
               />
 
               <p data-motion-hidden data-hero-note className="landing-v6-hero-note">
-                Teach in the room, online, or both. Kakshya keeps the lesson connected to the student notebook.
+                Teach in person with slides, PDFs and whiteboards. Save teaching materials and annotations so students can revisit lessons by date.
               </p>
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
