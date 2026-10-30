@@ -23,7 +23,8 @@ NS = {"a": A_NS, "p": P_NS, "r": R_NS, "rel": REL_NS}
 def _xml(archive, path):
     try:
         return ET.fromstring(safe_pptx_member(archive, path))
-    except (KeyError, ET.ParseError):
+    except (KeyError, FileNotFoundError, ET.ParseError):
+        # Optional slide relationship files are often absent.
         return None
 
 
