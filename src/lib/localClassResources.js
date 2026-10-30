@@ -1,4 +1,6 @@
 import { getClassRole } from './localMemberships.js'
+import { getLibraryResources } from './localLibrary.js'
+import { libraryData } from '../data/libraryData.js'
 
 const STORAGE_KEY = 'kakshya:class-resources:v1'
 const SERVER_STORAGE_KEY = 'kakshya:server-class-resources:v2'
@@ -106,10 +108,28 @@ function visibleDemoResource(resource, classId) {
   const userId = currentAccountId()
   const role = userId ? getClassRole(userId, classId) : null
   if (role === 'student') return resource.visibility === 'class-visible'
-  // Old local demo data shares a browser store. Do not treat that as a
-  // permission to use materials belonging to another signed-in teacher.
-  if (resource.ownerUserId) return Boolean(userId) && String(resource.ownerUserId) === userId
-  return true // Unowned, checked-in demo fixtures are not personal uploads.
+  if (!userId) return !resource.ownerUserId
+  if (resource.ownerUserId) return String(resource.ownerUserId) === userId
+
+  // Previous builds stored attachments under the CLASS alone, with no owner.
+  // Recover them only for the current teacher when their own Library proves
+  // ownership. Unknown legacy attachments must not be shared implicitly.
+  if (getLibraryResources([], userId).some((item) => String(item.id) === resource.id)) {
+    return true
+  }
+  // Static demo materials belong only to the bundled demo teacher account.
+  return userId === 'teacher-suresh' && libraryData.resources.some(
+    (item) => String(item.id) === resource.id,
+  )
+}
+
+function visibleServerResource(resource, classId) {
+  const userId = currentAccountId()
+  if (!userId || !resource.ownerUserId) return false
+  if (getClassRole(userId, classId) === 'student') {
+    return resource.visibility === 'class-visible'
+  }
+  return String(resource.ownerUserId) === userId
 }
 
 export function getClassResources(classId, fallbackResources = [], serverBacked = false) {
@@ -118,7 +138,8 @@ export function getClassResources(classId, fallbackResources = [], serverBacked 
   const serverStore = readServerStore()
   if (Object.prototype.hasOwnProperty.call(serverStore, classId)) {
     const serverResources = Array.isArray(serverStore[classId]) ? serverStore[classId] : []
-    return serverResources.map((resource) => normalizeResource(resource)).filter(Boolean)
+    return serverResources.map((resource) => normalizeResource(resource))
+      .filter((resource) => resource && visibleServerResource(resource, classId))
   }
 
   // A Django class must never fall back to legacy demo data or another
