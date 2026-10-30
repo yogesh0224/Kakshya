@@ -317,26 +317,30 @@ function LibraryPage() {
   const shareLock = useRef(false)
 
   useEffect(() => {
-    if (session?.authSource !== 'django') return undefined
-
+    // The Library component can survive account changes on the same device.
+    // Never carry a previous teacher's links into the new teacher's state.
+    const ownLocal = getLibraryResources(libraryData.resources, session?.userId)
+    if (session?.authSource !== 'django') {
+      setResources(ownLocal)
+      return undefined
+    }
+    setResources(ownLocal.filter((item) => !item.serverAsset))
     let active = true
+    const accountId = session.userId
     fetchLibraryAssets().then((result) => {
-      if (!active) return
+      if (!active || getAuthSession()?.userId !== accountId) return
       if (!result.ok) {
         setLibraryError(result.error)
         return
       }
 
       setLibraryError('')
-      setResources((current) => {
-        const localLinks = current.filter((item) => !item.serverAsset && item.type === 'link')
-        return [...result.assets, ...localLinks]
-      })
+      const localLinks = getLibraryResources([], accountId)
+        .filter((item) => !item.serverAsset && item.type === 'link')
+      setResources([...result.assets, ...localLinks])
     })
 
-    return () => {
-      active = false
-    }
+    return () => { active = false }
   }, [session?.authSource, session?.userId])
 
   const teachingClasses = useMemo(
