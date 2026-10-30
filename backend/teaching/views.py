@@ -39,12 +39,20 @@ from .services import (
 
 def serialize_session_for_member(session, membership):
     payload = TeachingSessionSerializer(session).data
-    if membership.role != ClassMembership.Role.TEACHER:
+    if membership.role == ClassMembership.Role.TEACHER:
+        if session.started_by_id != membership.user_id:
+            # Other teachers can see that the classroom is busy, but not
+            # inspect the presenting teacher's material, ink or stage data.
+            payload["current_stage"] = {"mode": "hidden"}
+    else:
         payload["current_stage"] = student_stage(session)
     return payload
 
 
 def serialize_memory_for_member(memory, membership):
+    if (membership.role == ClassMembership.Role.TEACHER
+            and memory.session.started_by_id != membership.user_id):
+        return None
     payload = ClassMemorySerializer(memory).data
     if membership.role != ClassMembership.Role.TEACHER:
         payload["snapshot"] = student_memory_snapshot(memory)
@@ -95,7 +103,11 @@ def member_session_or_403(request, session_id):
         TeachingSession.objects.select_related("classroom"),
         id=session_id,
     )
-    if not active_membership(request.user, session.classroom):
+    membership = active_membership(request.user, session.classroom)
+    if not membership:
+        return session, Response(status=status.HTTP_403_FORBIDDEN)
+    if (membership.role == ClassMembership.Role.TEACHER
+            and session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
     return session, None
 
@@ -574,9 +586,10 @@ class ClassMemoryReuseView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         memory = get_object_or_404(
-            ClassMemory.objects.select_related("classroom"), id=memory_id,
+            ClassMemory.objects.select_related("classroom", "session"), id=memory_id,
         )
-        if not active_teacher_membership(request.user, memory.classroom):
+        if (not active_teacher_membership(request.user, memory.classroom)
+                or memory.session.started_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         if memory.classroom_id == destination.id:
             return Response(
@@ -605,7 +618,10 @@ class ClassMemoryListView(APIView):
         if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        memories = ClassMemory.objects.filter(classroom=classroom).select_related("session").order_by("-created_at")
+        memories = ClassMemory.objects.filter(classroom=classroom)
+        if membership.role == ClassMembership.Role.TEACHER:
+            memories = memories.filter(session__started_by=request.user)
+        memories = memories.select_related("session").order_by("-created_at")
         payloads = [serialize_memory_for_member(item, membership) for item in memories]
         return Response([item for item in payloads if item is not None])
 
@@ -627,9 +643,10 @@ class ClassMemoryDetailView(APIView):
 
 def bookmark_memory_or_forbidden(request, memory_id):
     memory = get_object_or_404(
-        ClassMemory.objects.select_related("classroom"), id=memory_id,
+        ClassMemory.objects.select_related("classroom", "session"), id=memory_id,
     )
-    if not active_teacher_membership(request.user, memory.classroom):
+    if (not active_teacher_membership(request.user, memory.classroom)
+            or memory.session.started_by_id != request.user.id):
         return memory, Response(status=status.HTTP_403_FORBIDDEN)
     return memory, None
 

@@ -138,6 +138,77 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.assertEqual(denied_other.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_second_teacher_cannot_read_live_or_saved_material_from_first_teacher(self):
+        co_teacher = User.objects.create_user(
+            username="other-teacher-private-lessons",
+            display_name="Other Teacher",
+            email="other-teacher-private-lessons@example.test",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=co_teacher, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=co_teacher, role=ClassMembership.Role.TEACHER,
+        )
+        session_id = self.start_session()
+        root = f"/api/teaching-sessions/{session_id}/"
+        stage = self.client.patch(root + "state/", {
+            "expected_revision": 0,
+            "current_stage": {
+                "mode": "resource", "resource": {
+                    "id": str(self.resource.id), "name": self.resource.name,
+                },
+            },
+        }, format="json")
+        self.assertEqual(stage.status_code, 200)
+        moment = self.client.post(root + "moments/", {
+            "kind": "resource", "resource_id": str(self.resource.id),
+            "resource_position": 1,
+        }, format="json")
+        self.assertEqual(moment.status_code, 201)
+
+        self.client.force_login(co_teacher)
+        active = self.client.get(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/active/"
+        )
+        self.assertEqual(active.status_code, 200)
+        self.assertEqual(active.data["current_stage"], {"mode": "hidden"})
+
+        for path in ("state/", "moments/", "annotations/", "whiteboards/"):
+            with self.subTest(endpoint=path):
+                self.assertEqual(self.client.get(root + path).status_code, 403)
+
+        self.client.force_login(self.teacher)
+        ended = self.client.post(root + "end/", {
+            "title": "My teaching materials",
+        }, format="json")
+        self.assertEqual(ended.status_code, 201)
+        memory_id = ended.data["id"]
+
+        self.client.force_login(co_teacher)
+        list_url = f"/api/classes/{self.classroom.id}/memories/"
+        self.assertEqual(self.client.get(list_url).data, [])
+        self.assertEqual(self.client.get(f"/api/memories/{memory_id}/").status_code, 404)
+        self.assertEqual(
+            self.client.get(f"/api/memories/{memory_id}/bookmarks/").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(f"/api/memories/{memory_id}/bookmarks/", {
+                "moment_index": 0, "label": "Not mine",
+            }, format="json").status_code, 403,
+        )
+
+        # Students continue to see deliberately class-visible teaching.
+        self.client.force_login(self.student)
+        student = self.client.get(f"/api/memories/{memory_id}/")
+        self.assertEqual(student.status_code, 200)
+        self.assertEqual(
+            str(student.data["snapshot"]["trace"][0]["resource"]["id"]),
+            str(self.resource.id),
+        )
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(f"/api/memories/{memory_id}/").status_code, 200)
+
     def test_classroom_session_commits_exact_teaching_trace_and_annotation_style(self):
         session_id = self.start_session()
 

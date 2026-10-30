@@ -1,4 +1,5 @@
 import { applyDocumentSettings, saveProfile } from './localSettings.js'
+import { clearPrivateResourceCaches } from './offlineResourceCache.js'
 
 const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
 const LEGACY_ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'
@@ -164,6 +165,10 @@ export function getAuthSession() {
 export function acceptServerIdentity(user) {
   if (!user?.id) return null
 
+  const previousUserId = getAuthSession()?.userId
+  if (previousUserId && String(previousUserId) !== String(user.id)) {
+    void clearPrivateResourceCaches()
+  }
   const session = {
     id: 'django-session:' + user.id,
     userId: String(user.id),
@@ -195,6 +200,7 @@ export function acceptServerIdentity(user) {
 }
 
 export function clearAuthenticatedSession() {
+  void clearPrivateResourceCaches()
   clearServerSessionCaches()
   publishSession(null)
   applyDocumentSettings('account')

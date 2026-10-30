@@ -32,12 +32,17 @@ from .serializers import (
 def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
     if not membership:
         return False
-    # Class membership does not make one teacher the owner of another
-    # teacher's private lesson material. Explicitly shared material remains
-    # readable by all class members (including co-teachers), but not teachable.
-    if (membership.role == ClassMembership.Role.TEACHER
-            and resource.uploaded_by_id == membership.user_id):
-        return True
+    # Teachers may read ONLY material they uploaded. A "class-visible" flag
+    # grants STUDENTS access, not the other teachers assigned to this class.
+    # Apply this before the student sharing rules to protect direct URLs too.
+    if membership.role == ClassMembership.Role.TEACHER:
+        return (
+            resource.uploaded_by_id == membership.user_id
+            and (
+                not resource.asset_id
+                or resource.asset.uploaded_by_id == membership.user_id
+            )
+        )
     if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
         return True
     if (

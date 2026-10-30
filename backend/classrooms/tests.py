@@ -609,7 +609,7 @@ class ClassroomApiTests(APITestCase):
         names_b = [entry["name"] for entry in self.client.get(endpoint).data]
         self.assertEqual(names_b, ["Teacher B shared"])
         self.assertEqual(self.client.get(f"/api/resources/{first_private.id}/").status_code, 403)
-        self.assertEqual(self.client.get(f"/api/resources/{first_shared.id}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/resources/{first_shared.id}/").status_code, 403)
         self.assertEqual(self.client.patch(
             f"/api/resources/{first_shared.id}/",
             {"name": "Stolen rename"}, format="json",
@@ -621,6 +621,61 @@ class ClassroomApiTests(APITestCase):
         self.client.force_login(self.student)
         student_names = [entry["name"] for entry in self.client.get(endpoint).data]
         self.assertCountEqual(student_names, ["Teacher A shared", "Teacher B shared"])
+
+    def test_other_teacher_cannot_fetch_file_or_preview_even_if_shared_with_students(self):
+        classroom = self.create_classroom()
+        second = User.objects.create_user(
+            username="resource-reader-b",
+            email="reader-b@example.com",
+            display_name="Resource Reader B",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=second, enabled=True)
+        ClassMembership.objects.create(
+            classroom=classroom, user=second, role=ClassMembership.Role.TEACHER,
+        )
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.student, role=ClassMembership.Role.STUDENT,
+        )
+        pdf = io.BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        writer.write(pdf)
+        data = pdf.getvalue()
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="shared.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=len(data),
+            file=SimpleUploadedFile("shared.pdf", data, content_type="application/pdf"),
+        )
+        resource = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher,
+            name="Shared for students only", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE, asset=asset,
+        )
+        urls = [
+            f"/api/resources/{resource.id}/",
+            f"/api/resources/{resource.id}/file/",
+            f"/api/resources/{resource.id}/file/?download=1",
+            f"/api/resources/{resource.id}/preview/",
+            f"/api/resources/{resource.id}/pptx-media/?path=ppt/media/example.png",
+        ]
+        self.client.force_login(second)
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+        # Student sharing is independent from teacher ownership.
+        self.client.force_login(self.student)
+        self.assertEqual(self.client.get(f"/api/resources/{resource.id}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/resources/{resource.id}/preview/").status_code, 200)
+        download = self.client.get(f"/api/resources/{resource.id}/file/")
+        self.assertEqual(download.status_code, 200)
+        self.assertEqual(b"".join(download.streaming_content), data)
+        close_file_response(download)
+
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(f"/api/resources/{resource.id}/").status_code, 200)
+        self.assertEqual(self.client.get(f"/api/resources/{resource.id}/preview/").status_code, 200)
 
     def test_library_rejects_unsupported_upload_type(self):
         self.client.force_login(self.teacher)

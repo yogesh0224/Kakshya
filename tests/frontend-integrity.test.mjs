@@ -98,6 +98,7 @@ const materialStage = await import('../src/lib/materialStageBounds.js')
 const studyProgress = await import('../src/lib/studentStudyProgress.js')
 const notebookDates = await import('../src/lib/classNotebookDates.js')
 const studentClassOverview = await import('../src/lib/studentClassOverview.js')
+const offlineResourceCache = await import('../src/lib/offlineResourceCache.js')
 
 beforeEach(() => {
   localStorage.clear()
@@ -581,6 +582,21 @@ test('server teaching session maps to the live-room compatibility shape', () => 
   assert.equal(state.annotations[0].id, 'stroke-1')
   assert.equal(state.annotations[0].space, 'workspace-v1')
   assert.deepEqual(state.viewport, { zoom: 1.75, panX: 120, panY: -80 })
+})
+
+test('uploaded offline resources have separate caches for separate teachers', () => {
+  assert.equal(offlineResourceCache.resourceCacheNameForUrl('/api/resources/test/file/'), null)
+  setSession('teacher-a', 'Teacher A')
+  const firstCache = offlineResourceCache.resourceCacheNameForUrl('/api/resources/test/file/')
+  setSession('teacher-b', 'Teacher B')
+  const secondCache = offlineResourceCache.resourceCacheNameForUrl('/api/resources/test/file/')
+  assert.notEqual(firstCache, secondCache)
+  assert.match(firstCache, /teacher-a/)
+  assert.match(secondCache, /teacher-b/)
+  assert.equal(
+    offlineResourceCache.resourceCacheNameForUrl('/resources/dbms-notes-v1.pdf'),
+    offlineResourceCache.RESOURCE_CACHE_NAME,
+  )
 })
 
 test('server class resource cache suppresses local fixtures after hydration', () => {
