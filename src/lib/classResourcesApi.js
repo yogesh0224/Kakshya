@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { getAuthSession } from './localAuth'
+import { getClassRole } from './localMemberships'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import {
   removeServerClassResource,
@@ -44,6 +45,7 @@ export function normalizeServerResource(payload) {
   const visibility = payload.visibility || 'class-visible'
   const sourceUrl = payload.source_url || ''
   const assetId = payload.asset_id ? String(payload.asset_id) : ''
+  const ownerUserId = payload.uploaded_by_id ? String(payload.uploaded_by_id) : ''
   const downloadUrl = payload.download_url || ''
   const sizeBytes = Number(payload.size_bytes || 0)
   const typeLabel =
@@ -97,6 +99,7 @@ export function normalizeServerResource(payload) {
     source_url: sourceUrl,
     assetId,
     asset_id: assetId,
+    ownerUserId,
     downloadUrl,
     detail: sourceUrl || '',
     storageKey: payload.storage_key || '',
@@ -104,6 +107,16 @@ export function normalizeServerResource(payload) {
     serverBacked: true,
     createdAt: payload.created_at || '',
   }
+}
+
+// Student sharing is separate from teacher ownership. A teacher MUST see only
+// resources whose original uploader matches this authenticated account.
+export function accountCanUseServerResource(resource, classId, userId = getAuthSession()?.userId) {
+  if (!userId || !resource?.ownerUserId) return false
+  if (getClassRole(String(userId), String(classId)) === 'student') {
+    return resource.visibility === 'class-visible'
+  }
+  return String(resource.ownerUserId) === String(userId)
 }
 
 export function hydrateClassResources(classId) {
@@ -133,6 +146,17 @@ export function hydrateClassResources(classId) {
     }
 
     const resources = payload.map(normalizeServerResource).filter(Boolean)
+    if (resources.some((resource) => !resource.ownerUserId)) {
+      replaceServerClassResources(classId, [])
+      return { ok: false, error:
+        'The backend did not return resource owners. Restart the updated Django server.' }
+    }
+    if (resources.some((resource) =>
+      !accountCanUseServerResource(resource, classId, requestedBy))) {
+      replaceServerClassResources(classId, [])
+      return { ok: false, error:
+        'The backend returned another account\'s class materials. Check your server deployment.' }
+    }
     replaceServerClassResources(classId, resources)
     return { ok: true, resources }
   } catch {
@@ -156,8 +180,11 @@ export async function fetchServerResource(resourceId) {
     }
 
     const resource = normalizeServerResource(payload)
-    if (resource?.classId) upsertServerClassResource(resource.classId, resource)
-    return { ok: Boolean(resource), resource }
+    if (!resource || !accountCanUseServerResource(resource, resource.classId)) {
+      return { ok: false, error: 'This material does not belong to your account.' }
+    }
+    if (resource.classId) upsertServerClassResource(resource.classId, resource)
+    return { ok: true, resource }
   } catch {
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
@@ -208,8 +235,11 @@ export async function createClassResource(classId, resource, visibility = 'class
     }
 
     const created = normalizeServerResource(payload)
-    if (created) upsertServerClassResource(classId, created)
-    return { ok: Boolean(created), resource: created }
+    if (!created || !accountCanUseServerResource(created, classId)) {
+      return { ok: false, error: 'The backend did not confirm your ownership of this material.' }
+    }
+    upsertServerClassResource(classId, created)
+    return { ok: true, resource: created }
   } catch {
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
@@ -229,7 +259,9 @@ export async function renameServerClassResource(classId, resourceId, name) {
       return { ok: false, error: apiError(payload, 'Could not rename this class material.') }
     }
     const resource = normalizeServerResource(payload)
-    if (!resource) return { ok: false, error: 'The server returned an invalid class material.' }
+    if (!resource || !accountCanUseServerResource(resource, classId || resource.classId)) {
+      return { ok: false, error: 'The backend did not confirm ownership of this material.' }
+    }
     upsertServerClassResource(classId || resource.classId, resource)
     return { ok: true, resource }
   } catch {
@@ -255,8 +287,11 @@ export async function updateServerResourceVisibility(classId, resourceId, visibi
     }
 
     const resource = normalizeServerResource(payload)
-    if (resource) upsertServerClassResource(classId || resource.classId, resource)
-    return { ok: Boolean(resource), resource }
+    if (!resource || !accountCanUseServerResource(resource, classId || resource.classId)) {
+      return { ok: false, error: 'The backend did not confirm ownership of this material.' }
+    }
+    upsertServerClassResource(classId || resource.classId, resource)
+    return { ok: true, resource }
   } catch {
     return { ok: false, error: 'Could not reach the classroom service.' }
   }
