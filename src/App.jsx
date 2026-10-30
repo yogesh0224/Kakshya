@@ -350,8 +350,9 @@ function AppRoutes() {
         <Route path="/support" element={<RequireAuth><SupportPage /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />
+        <Route path="/settings/security" element={<RequireAuth><SettingsPage section="security" /></RequireAuth>} />
         <Route path="/settings/preferences" element={<RequireAuth><SettingsPage section="preferences" /></RequireAuth>} />
-        <Route path="/settings/language" element={<RequireAuth><SettingsPage section="language" /></RequireAuth>} />
+        <Route path="/settings/language" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
 
         <Route path="/student" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
@@ -369,7 +370,7 @@ function AppRoutes() {
         <Route path="/student/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/profile" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
-        <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
+        <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
 
         <Route path="*" element={<NotFoundPage />} />
         </Routes>

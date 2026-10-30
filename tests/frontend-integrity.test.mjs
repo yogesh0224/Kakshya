@@ -3100,7 +3100,7 @@ test('retired assignment routes show a truthful landing state with working alter
   assert.doesNotMatch(workspaceShell, /label: WORKSPACE_TERMS\.tasks/)
   assert.match(workspaceShell, /label: WORKSPACE_TERMS\.sharedMaterials.*to: '\/materials'/)
   assert.match(language, /'nav\.materials': 'Materials'/)
-  assert.match(language, /'nav\.materials': 'सामग्री'/)
+  assert.doesNotMatch(language, /  ne: \{/)
 
   assert.match(retired, /Assignments are not available here/)
   assert.match(retired, /No work can be submitted from this page/)
@@ -3697,12 +3697,24 @@ test('not-found links recover by active role without assuming class membership',
   assert.match(page, /pathname=\{location\.pathname\}/)
 })
 
-test('settings disclose device-local preferences and locale rather than claiming synchronization', () => {
+test('settings retain device-local preferences but no longer offer language selection', async () => {
   const page = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  const shell = readFileSync(new URL('../src/components/SettingsShell.jsx', import.meta.url), 'utf8')
+  const router = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const localization = readFileSync(new URL('../src/lib/localization.js', import.meta.url), 'utf8')
+  const storage = readFileSync(new URL('../src/lib/localSettings.js', import.meta.url), 'utf8')
+  const { translate, useLocale } = await import('../src/lib/localization.js')
   assert.match(page, /Preferences save in this browser for this account/)
   assert.match(page, /not synced to another device/)
-  assert.match(page, /Language preferences saved in this browser/)
-  assert.match(page, /Class codes and verification codes remain in Latin characters/)
+  assert.doesNotMatch(page, /LanguageSettings|saveLocaleSettings|formatLocalePreview/)
+  assert.doesNotMatch(shell, /id: 'language'/)
+  assert.match(shell, /id: 'security'/)
+  assert.match(router, /path="\/settings\/language".*<Navigate to="\/settings\/profile" replace/)
+  assert.doesNotMatch(localization, /  ne: \{/)
+  assert.equal(translate('ne', 'nav.home'), 'Home')
+  assert.equal(useLocale().language, 'en')
+  assert.doesNotMatch(storage, /export function saveLocaleSettings/)
+  assert.match(storage, /document\.documentElement\.lang = 'en'/)
 })
 
 test('support distinguishes failed history retrieval from an empty account and permits retry', () => {
@@ -4149,4 +4161,36 @@ test('ported readability tokens and student material filters are present', () =>
   }
   assert.match(materials, /text-\[13px\] font-semibold uppercase tracking-wider/)
   assert.match(materials, /flex flex-wrap items-center gap-2 self-start sm:self-auto/)
+})
+
+test('Security settings use authenticated server APIs and preserve failed logout', () => {
+  const shell = readFileSync(new URL('../src/components/SettingsShell.jsx', import.meta.url), 'utf8')
+  const settingsPage = readFileSync(new URL('../src/pages/SettingsPage.jsx', import.meta.url), 'utf8')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const component = readFileSync(new URL('../src/components/SecuritySettings.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  const backend = readFileSync(new URL('../backend/authenticate/views.py', import.meta.url), 'utf8')
+  assert.match(shell, /id: 'security', icon: KeyRound/)
+  assert.match(app, /path="\/settings\/security" element=\{<RequireAuth>/)
+  assert.match(settingsPage, /<SecuritySettings \/>/)
+  assert.match(component, /authSource === 'django'/)
+  assert.match(component, /await changeKakshyaPassword/)
+  assert.match(component, /await requestKakshya\('\/api\/auth\/logout\/'/)
+  assert.match(component, /if \(!response\.ok\) throw new Error/)
+  assert.match(component, /clearAuthenticatedSession\(\)/)
+  assert.match(api, /'\/api\/auth\/change-password\/'/)
+  assert.match(backend, /check_password\(new_password\)/)
+})
+
+test('stored Nepali preferences do not enable a retired language setting', () => {
+  localStorage.setItem('kakshya:user-settings:v1', JSON.stringify({
+    'account:anonymous': { locale: { language: 'ne', numerals: 'deva', timeFormat: '24' } },
+  }))
+  assert.equal(settings.getUserSettings('account').locale, undefined)
+  assert.deepEqual(settings.getLocaleSettings('account'), {
+    language: 'en', timeFormat: '12', numerals: 'latin',
+  })
+  settings.applyDocumentSettings('account')
+  assert.equal(document.documentElement.lang, 'en')
+  assert.equal(document.documentElement.dataset.numerals, 'latin')
 })
