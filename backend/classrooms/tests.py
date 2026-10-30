@@ -630,6 +630,61 @@ class ClassroomApiTests(APITestCase):
         student_names = [entry["name"] for entry in self.client.get(endpoint).data]
         self.assertCountEqual(student_names, ["Teacher A shared", "Teacher B shared"])
 
+    def test_class_files_must_exist_in_this_teachers_library(self):
+        classroom = self.create_classroom()
+        other = User.objects.create_user(
+            username="original-upload-owner",
+            email="original-upload-owner@example.test",
+            display_name="Original Upload Owner",
+            password="Correct-Horse-71!",
+        )
+        foreign_asset = ResourceAsset.objects.create(
+            uploaded_by=other, original_name="other.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=4,
+            file=SimpleUploadedFile("other.pdf", b"%PDF", content_type="application/pdf"),
+        )
+        own_asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="mine.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=4,
+            file=SimpleUploadedFile("mine.pdf", b"%PDF", content_type="application/pdf"),
+        )
+        own_file = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, name="My Library file",
+            kind=Resource.Kind.PDF, asset=own_asset,
+        )
+        # These rows can remain from earlier versions or broken imports.
+        # Even if their Resource.uploaded_by points at the current teacher,
+        # their file does not belong to this teacher's Library.
+        foreign_file = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, name="Other teacher's file",
+            kind=Resource.Kind.PDF, asset=foreign_asset,
+        )
+        orphan_file = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, name="Old file without asset",
+            kind=Resource.Kind.PDF, storage_key="old-uploads/orphan.pdf",
+        )
+        own_link = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, name="My link",
+            kind=Resource.Kind.LINK, source_url="https://example.test/teaching",
+        )
+        self.client.force_login(self.teacher)
+        endpoint = f"/api/classes/{classroom.id}/resources/"
+        listed = self.client.get(endpoint)
+        self.assertEqual(listed.status_code, 200)
+        self.assertCountEqual(
+            [str(row["id"]) for row in listed.data],
+            [str(own_file.id), str(own_link.id)],
+        )
+        for hidden in (foreign_file, orphan_file):
+            with self.subTest(resource=hidden.name):
+                self.assertEqual(self.client.get(f"/api/resources/{hidden.id}/").status_code, 403)
+                self.assertEqual(self.client.get(f"/api/resources/{hidden.id}/file/").status_code, 403)
+                self.assertEqual(self.client.get(f"/api/resources/{hidden.id}/preview/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/resources/{own_file.id}/").status_code, 200)
+        library = self.client.get("/api/library/assets/")
+        self.assertEqual(library.status_code, 200)
+        self.assertEqual([str(row["id"]) for row in library.data], [str(own_asset.id)])
+
     def test_other_teacher_cannot_fetch_file_or_preview_even_if_shared_with_students(self):
         classroom = self.create_classroom()
         second = User.objects.create_user(

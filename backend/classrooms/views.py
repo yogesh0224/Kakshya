@@ -36,12 +36,15 @@ def resource_read_allowed(membership, resource, *, allow_live_present_only=False
     # grants STUDENTS access, not the other teachers assigned to this class.
     # Apply this before the student sharing rules to protect direct URLs too.
     if membership.role == ClassMembership.Role.TEACHER:
-        return (
-            resource.uploaded_by_id == membership.user_id
-            and (
-                not resource.asset_id
-                or resource.asset.uploaded_by_id == membership.user_id
-            )
+        if resource.uploaded_by_id != membership.user_id:
+            return False
+        if resource.kind == Resource.Kind.LINK:
+            return not resource.asset_id
+        # Old Resource rows can exist without a My Library asset. They are
+        # not usable uploads and must never appear as personal teaching files.
+        return bool(
+            resource.asset_id
+            and resource.asset.uploaded_by_id == membership.user_id
         )
     if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
         return True
@@ -524,8 +527,12 @@ class ResourceListCreateView(APIView):
 
         resources = classroom.resources.select_related("asset").all()
         if membership.role == ClassMembership.Role.TEACHER:
+            # Upload ownership is represented in BOTH tables. Historically
+            # some classroom Resource rows were not linked to a Library asset;
+            # don't include those ghost files or another user's assets.
             resources = resources.filter(uploaded_by=request.user).filter(
-                Q(asset__isnull=True) | Q(asset__uploaded_by=request.user)
+                Q(kind=Resource.Kind.LINK, asset__isnull=True)
+                | (~Q(kind=Resource.Kind.LINK) & Q(asset__uploaded_by=request.user))
             )
         else:
             resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
