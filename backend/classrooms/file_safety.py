@@ -12,7 +12,7 @@ from django.conf import settings
 
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-PPTX_MEDIA_SUFFIXES = IMAGE_SUFFIXES - {".gif"} | {".gif"}
+PPTX_MEDIA_SUFFIXES = IMAGE_SUFFIXES
 
 
 def validate_pptx_archive(archive):
@@ -54,7 +54,7 @@ def validate_pptx_archive(archive):
         total += item.file_size
         if total > max_total:
             raise ValueError("PowerPoint uncompressed content exceeds the safety limit.")
-        if re.fullmatch(r"ppt/slides/slide\\d+\\.xml", name):
+        if re.fullmatch(r"ppt/slides/slide\d+\.xml", name):
             slides += 1
     if "ppt/presentation.xml" not in names:
         raise ValueError("PowerPoint presentation.xml is missing.")
@@ -90,9 +90,9 @@ def validate_uploaded_asset(upload, suffix):
         if suffix == ".pdf":
             valid = magic.startswith(b"%PDF-")
         elif suffix == ".png":
-            valid = magic.startswith(b"\\x89PNG\\r\\n\\x1a\\n")
+            valid = magic.startswith(b"\x89PNG\r\n\x1a\n")
         elif suffix in (".jpg", ".jpeg"):
-            valid = magic.startswith(b"\\xff\\xd8\\xff")
+            valid = magic.startswith(b"\xff\xd8\xff")
         elif suffix == ".webp":
             valid = magic.startswith(b"RIFF") and magic[8:12] == b"WEBP"
         elif suffix == ".pptx":

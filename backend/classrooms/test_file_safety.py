@@ -50,6 +50,11 @@ class ClassroomFileSafetyTests(SimpleTestCase):
         self.assertEqual(document.tell(), 0)
         self.assertTrue(upload("lesson.pdf", b"%PDF-1.4 fixture").is_valid())
 
+    def test_accepts_image_signatures(self):
+        self.assertTrue(upload("photo.png", b"\x89PNG\r\n\x1a\n" + b"x" * 20).is_valid())
+        self.assertTrue(upload("photo.jpg", b"\xff\xd8\xff" + b"x" * 20).is_valid())
+        self.assertTrue(upload("photo.webp", b"RIFF" + b"x" * 4 + b"WEBP" + b"x" * 20).is_valid())
+
     def test_accepts_small_pptx(self):
         self.assertTrue(upload("lesson.pptx", small_pptx()).is_valid())
 
@@ -82,7 +87,7 @@ class ClassroomFileSafetyTests(SimpleTestCase):
 
     def test_legacy_pptx_media_must_be_bounded_and_actual_image(self):
         data = small_pptx(extra={
-            "ppt/media/preview.png": b"\\x89PNG\\r\\n\\x1a\\n" + b"A" * 100,
+            "ppt/media/preview.png": b"\x89PNG\r\n\x1a\n" + b"A" * 100,
             "ppt/media/attack.html": b"<script>alert(1)</script>",
         })
         resource = SimpleNamespace(
@@ -92,7 +97,7 @@ class ClassroomFileSafetyTests(SimpleTestCase):
             ),
         )
         body, mime = pptx_media_bytes(resource, "ppt/media/preview.png")
-        self.assertTrue(body.startswith(b"\\x89PNG"))
+        self.assertTrue(body.startswith(b"\x89PNG"))
         self.assertEqual(mime, "image/png")
         with self.assertRaises(FileNotFoundError):
             pptx_media_bytes(resource, "ppt/media/attack.html")
