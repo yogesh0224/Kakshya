@@ -92,7 +92,7 @@ foreach ($entry in $items.GetEnumerator()) {
         $remoteTagSha = ($remoteLines[0] -split '\s+')[0].ToLowerInvariant()
         if ($remoteTagSha -ne $entry.Value) { throw "Remote tag conflicts: $tag" }
     } else {
-        & git push origin "refs/tags/$tag:refs/tags/$tag"
+        & git push origin "refs/tags/${tag}:refs/tags/${tag}"
         RequireSuccess "Push tag $tag"
     }
 }
