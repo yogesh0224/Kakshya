@@ -662,8 +662,8 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(TeachingSession.objects.count(), 1)
 
     def test_database_prevents_duplicate_active_sessions_for_a_class(self):
-        first = self.start_session()
-        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        session_id = self.start_session()
+        self.assertTrue(TeachingSession.objects.filter(pk=session_id).exists())
 
         # The constraint protects even code paths that bypass the HTTP handler.
         with self.assertRaises(IntegrityError):
