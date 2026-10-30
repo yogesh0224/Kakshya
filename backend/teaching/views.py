@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
-from .access import student_annotations, student_memory_snapshot, student_moments, student_stage
+from .access import student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -54,7 +54,9 @@ def serialize_memory_for_member(memory, membership):
             and memory.session.started_by_id != membership.user_id):
         return None
     payload = ClassMemorySerializer(memory).data
-    if membership.role != ClassMembership.Role.TEACHER:
+    if membership.role == ClassMembership.Role.TEACHER:
+        payload["snapshot"] = teacher_memory_snapshot(memory, membership.user)
+    else:
         payload["snapshot"] = student_memory_snapshot(memory)
         if not payload["snapshot"]["trace"]:
             return None

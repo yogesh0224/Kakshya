@@ -209,6 +209,70 @@ class TeachingSessionApiTests(APITestCase):
         self.client.force_login(self.teacher)
         self.assertEqual(self.client.get(f"/api/memories/{memory_id}/").status_code, 200)
 
+    def test_legacy_lesson_hides_other_teachers_material_from_its_session_owner(self):
+        other_teacher = User.objects.create_user(
+            username="legacy-second-teacher",
+            email="legacy-other-teacher@example.test",
+            display_name="Legacy Second Teacher",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=other_teacher, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=other_teacher,
+            role=ClassMembership.Role.TEACHER,
+        )
+        foreign = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=other_teacher,
+            name="Other teacher's private slides",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        # Historical rows can predate the ownership rule. They must remain
+        # intact in the database but cannot disclose another teacher's files.
+        session = TeachingSession.objects.create(
+            classroom=self.classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        memory = ClassMemory.objects.create(
+            classroom=self.classroom, session=session,
+            committed_by=self.teacher, title="Legacy combined lesson",
+            snapshot={
+                "trace": [
+                    {"kind": "resource", "resource": {
+                        "id": str(self.resource.id), "name": self.resource.name,
+                    }},
+                    {"kind": "resource", "resource": {
+                        "id": str(foreign.id), "name": foreign.name,
+                    }},
+                    {"kind": "whiteboard", "whiteboard": {
+                        "id": "board-1", "name": "Whiteboard",
+                    }},
+                ],
+                "annotations": [
+                    {"target_kind": "resource", "resource_id": str(foreign.id),
+                     "strokes": [{"id": "private-ink"}]},
+                ],
+                "whiteboards": [{"id": "board-1", "name": "Whiteboard"}],
+            },
+        )
+        response = self.client.get(f"/api/memories/{memory.id}/")
+        self.assertEqual(response.status_code, 200)
+        snapshot = response.data["snapshot"]
+        self.assertEqual(
+            [str(item["resource"]["id"]) for item in snapshot["trace"]
+             if item.get("kind") == "resource"],
+            [str(self.resource.id)],
+        )
+        self.assertEqual(len(snapshot["whiteboards"]), 1)
+        self.assertEqual(snapshot["annotations"], [])
+
+        other = APIClient()
+        other.force_login(other_teacher)
+        self.assertEqual(other.get(f"/api/memories/{memory.id}/").status_code, 404)
+        memory.refresh_from_db()
+        self.assertEqual(len(memory.snapshot["trace"]), 3)
+
     def test_classroom_session_commits_exact_teaching_trace_and_annotation_style(self):
         session_id = self.start_session()
 
