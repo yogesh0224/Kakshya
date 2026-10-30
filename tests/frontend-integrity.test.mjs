@@ -4132,3 +4132,21 @@ test('material management separates viewing from changes and makes class attachm
   assert.match(classResources, /onPreview\(item\)/)
   assert.match(classResources, /Use in class/)
 })
+
+test('ported homepage text describes the supported in-person classroom workflow', () => {
+  const page = readFileSync(new URL('../src/pages/PublicLandingPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /In-person teaching/)
+  assert.match(page, /Teach in person with slides, PDFs and whiteboards/)
+  assert.doesNotMatch(page, /Teach in the room, online, or both/)
+})
+
+test('ported readability tokens and student material filters are present', () => {
+  const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+  const materials = readFileSync(new URL('../src/pages/SharedMaterialsPage.jsx', import.meta.url), 'utf8')
+  const section = css.split('.ui-page {')[1]?.split('}')[0] || ''
+  for (const token of ['--ui-text-meta: 13px', '--ui-text-label: 14px', '--ui-text-body: 15px']) {
+    assert.ok(section.includes(token), 'Missing readable page token: ' + token)
+  }
+  assert.match(materials, /text-\[13px\] font-semibold uppercase tracking-wider/)
+  assert.match(materials, /flex flex-wrap items-center gap-2 self-start sm:self-auto/)
+})
