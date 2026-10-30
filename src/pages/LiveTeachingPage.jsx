@@ -1549,9 +1549,12 @@ function LiveTeachingPage() {
   const storedDraft = useMemo(() => getClassMemoryDraft(classId), [classId])
   const memoryDraft = useMemo(() => {
     if (!storedDraft?.savedAt || !liveSessionId || storedDraft.liveSessionId !== liveSessionId) return null
+    // A class-scoped checkpoint from another teacher is never a valid
+    // recovery source, even when both teachers share this classroom.
+    if (serverBacked && String(storedDraft.userId || '') !== String(session?.userId || '')) return null
     const age = Date.now() - new Date(storedDraft.savedAt).getTime()
     return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000 ? storedDraft : null
-  }, [storedDraft, liveSessionId])
+  }, [storedDraft, liveSessionId, serverBacked, session?.userId])
   const teachingMode = normalizeTeachingMode(
     memoryDraft?.teachingMode ||
     location.state?.teachingMode ||
@@ -1890,6 +1893,7 @@ function LiveTeachingPage() {
   // browser page-exit event cannot wait for React's debounced effects.
   const latestDraftRef = useRef(null)
   latestDraftRef.current = {
+    userId: session?.userId || '',
     liveSessionId,
     teachingMode,
     resources,
@@ -2027,7 +2031,10 @@ function LiveTeachingPage() {
       setStageConflict(false)
       const checkpoint = skipRecoveryCheckpoint
         ? null
-        : matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
+        : matchingTeachingCheckpoint(
+            serverBacked ? memoryDraft : getClassMemoryDraft(item.id),
+            realSessionId,
+          )
       // Local access can point to an earlier completed session. Never carry
       // its marks and document positions into a new server session.
       if (String(liveSessionId) !== realSessionId && !checkpoint) {

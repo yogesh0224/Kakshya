@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { getAuthSession } from './localAuth'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import {
   removeServerClassResource,
@@ -107,11 +108,17 @@ export function normalizeServerResource(payload) {
 
 export function hydrateClassResources(classId) {
   if (!classId) return Promise.resolve({ ok: false, error: 'Class is required.' })
+  const requestedBy = String(getAuthSession()?.userId || '')
   return coalesceClassroomRead('class-materials-request', classId, async () => {
   try {
     const { response, payload } = await requestKakshya(
       '/api/classes/' + classId + '/resources/',
     )
+    // In-flight responses from a previous login must never populate the
+    // current teacher's material cache after an account switch.
+    if (String(getAuthSession()?.userId || '') !== requestedBy) {
+      return { ok: false, error: 'Your account changed. Reload class materials.' }
+    }
     if (!response.ok || !Array.isArray(payload)) {
       if ([403, 404].includes(response.status)) {
         replaceServerClassResources(classId, [])
