@@ -225,6 +225,8 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
 
 class ResourceSerializer(serializers.ModelSerializer):
     classroom_id = serializers.UUIDField(source="classroom.id", read_only=True)
+    # Identity is needed to reject stale or cross-account browser material.
+    uploaded_by_id = serializers.UUIDField(read_only=True)
     asset_id = UUIDPrimaryKeyRelatedField(
         source="asset",
         queryset=ResourceAsset.objects.all(),
@@ -240,6 +242,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "classroom_id",
+            "uploaded_by_id",
             "name",
             "kind",
             "visibility",
@@ -253,6 +256,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "classroom_id",
+            "uploaded_by_id",
             "storage_key",
             "size_bytes",
             "download_url",

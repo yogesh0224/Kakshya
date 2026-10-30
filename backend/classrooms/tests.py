@@ -604,10 +604,18 @@ class ClassroomApiTests(APITestCase):
         self.client.force_login(self.teacher)
         names_a = [entry["name"] for entry in self.client.get(endpoint).data]
         self.assertCountEqual(names_a, ["Teacher A private", "Teacher A shared"])
+        self.assertEqual(
+            self.client.get(f"/api/resources/{first_shared.id}/").data["uploaded_by_id"],
+            str(self.teacher.id),
+        )
 
         self.client.force_login(second)
         names_b = [entry["name"] for entry in self.client.get(endpoint).data]
         self.assertEqual(names_b, ["Teacher B shared"])
+        self.assertEqual(
+            self.client.get(f"/api/resources/{second_shared.id}/").data["uploaded_by_id"],
+            str(second.id),
+        )
         self.assertEqual(self.client.get(f"/api/resources/{first_private.id}/").status_code, 403)
         self.assertEqual(self.client.get(f"/api/resources/{first_shared.id}/").status_code, 403)
         self.assertEqual(self.client.patch(

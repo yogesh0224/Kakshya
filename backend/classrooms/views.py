@@ -524,8 +524,9 @@ class ResourceListCreateView(APIView):
 
         resources = classroom.resources.select_related("asset").all()
         if membership.role == ClassMembership.Role.TEACHER:
-            # Each teacher prepares and manages only their own material.
-            resources = resources.filter(uploaded_by=request.user)
+            resources = resources.filter(uploaded_by=request.user).filter(
+                Q(asset__isnull=True) | Q(asset__uploaded_by=request.user)
+            )
         else:
             resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
 
