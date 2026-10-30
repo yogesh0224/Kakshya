@@ -23,7 +23,6 @@
   -moz-osx-font-smoothing: grayscale;
 
   --ui-font-sans: 'Manrope', 'Noto Sans Devanagari', ui-sans-serif, system-ui, sans-serif;
-  --ui-font-devanagari: 'Noto Sans Devanagari', 'Manrope', ui-sans-serif, system-ui, sans-serif;
   --ui-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
 
   --ui-ink: #0d1730;
@@ -173,10 +172,6 @@ button {
 ::selection {
   background: #dbe8ff;
   color: #0d1730;
-}
-
-.font-devanagari {
-  font-family: var(--ui-font-devanagari);
 }
 
 .font-mono {
