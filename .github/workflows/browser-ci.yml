@@ -30,6 +30,10 @@ jobs:
     env:
       DJANGO_SECRET_KEY: browser-ci-only-not-production
       DJANGO_DEBUG: "0"
+      # Browser CI intentionally serves HTTP on loopback, not public production.
+      DJANGO_SECURE_SSL_REDIRECT: "0"
+      DJANGO_SECURE_COOKIES: "0"
+      DJANGO_SECURE_HSTS_SECONDS: "0"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       POSTGRES_DB: kakshya_test
       POSTGRES_USER: kakshya

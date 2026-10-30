@@ -36,6 +36,13 @@ class TeachingSession(models.Model):
 
     class Meta:
         ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["classroom"],
+                condition=models.Q(status="active"),
+                name="uniq_active_teaching_session_per_class",
+            ),
+        ]
 
 
 class WhiteboardSheet(models.Model):

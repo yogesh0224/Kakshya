@@ -238,10 +238,23 @@ export async function changeKakshyaPassword({ currentPassword, newPassword }) {
 
 export async function logoutFromKakshya() {
   try {
-    await requestKakshya('/api/auth/logout/', { method: 'POST', csrf: true })
-  } finally {
+    const { response, payload } = await requestKakshya('/api/auth/logout/', {
+      method: 'POST',
+      csrf: true,
+      timeoutMs: 12000,
+    })
+    if (!response.ok) {
+      return {
+        ok: false,
+        error: errorMessage(payload, 'Could not confirm sign-out. Please retry.'),
+      }
+    }
+    // Clear the browser identity only once Django has revoked the session.
     clearAuthenticatedSession()
     csrfToken = ''
+    return { ok: true }
+  } catch {
+    return { ok: false, error: 'Could not reach Kakshya to sign out. Please retry.' }
   }
 }
 

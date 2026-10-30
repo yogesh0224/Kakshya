@@ -1,0 +1,75 @@
+# Production-hardening batch 1 (2026-10-30)
+
+This batch intentionally does **not** declare the application production-ready.
+GitHub Actions runner provisioning may still be blocked (see issue #234);
+do not treat failed-to-start workflows as successful test results.
+
+## Changes
+
+- Django keeps convenient local defaults with `DJANGO_DEBUG=1`, but refuses to
+  start with `DJANGO_DEBUG=0` if the secret is missing or is a known placeholder.
+- Production mode defaults to HTTPS redirects, secure session/CSRF cookies and
+  a one-hour HSTS policy. Do not enable HSTS preload or all subdomains until
+  every relevant domain is HTTPS-only.
+- If TLS terminates at a proxy, set `DJANGO_TRUST_PROXY_SSL_HEADER=1` only
+  if that trusted proxy **removes inbound X-Forwarded-Proto** and rewrites it.
+  Otherwise, Django may accept spoofed scheme information.
+- Backend password changes now refuse reuse of the current password.
+- Classroom session starts lock the classroom row transactionally. A partial
+  unique database index allows only one active session per classroom.
+- The frontend does not discard its browser identity when server logout fails;
+  both user and admin menus display an error and allow retrying.
+
+## Migrations: check existing live data first
+
+The new constraint may fail to install if a database already contains multiple
+active teaching sessions for the same classroom. Check and resolve those
+sessions **manually**, preserving legitimate lesson history, before migration:
+
+```sql
+SELECT classroom_id, COUNT(*)
+FROM teaching_teachingsession
+WHERE status = 'active'
+GROUP BY classroom_id
+HAVING COUNT(*) > 1;
+```
+
+If the query returns rows, inspect the affected lessons with their teachers.
+End incorrect/stale sessions using the normal workflow before running migrate.
+Do not blindly delete old rows or teaching memories.
+
+## Local verification (PostgreSQL recommended)
+
+From the repository root with your local backend environment set:
+
+```bash
+npm ci
+npm run check
+python -m pip install -r backend/requirements.txt
+python backend/manage.py check
+python backend/manage.py makemigrations --check --dry-run
+python backend/manage.py migrate --noinput
+python backend/manage.py test authenticate teaching classrooms operations
+```
+
+Try manually: managed-password change with the same password must return 400;
+a second simultaneous lesson start must not create another active lesson;
+logout when Django is unavailable should show a retry error and keep the
+browser identity; after reconnecting, logout must clear it.
+
+## Production settings checklist
+
+Set `DJANGO_DEBUG=0`, a random `DJANGO_SECRET_KEY` (at least 50 characters),
+`DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and `FRONTEND_ORIGIN`
+for the real HTTPS hostnames. Configure TLS, a trusted reverse proxy,
+persistent storage, external email, database backups, health checks and
+observability. Production settings should pass:
+
+```bash
+python backend/manage.py check --deploy
+```
+
+The local browser CI explicitly sets HTTPS redirects and secure cookies off
+because it runs Django on loopback HTTP. **Do not copy that CI override to the
+production environment.** Rate limits, file-content validation, robust
+production deployments and remaining audit items are still outstanding.

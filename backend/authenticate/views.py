@@ -191,6 +191,12 @@ class ChangePasswordView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if request.user.check_password(new_password):
+            return Response(
+                {"detail": "Choose a password different from the current password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         try:
             validate_password(new_password, user=request.user)
         except DjangoValidationError as exc:

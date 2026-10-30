@@ -165,6 +165,29 @@ class AuthApiTests(APITestCase):
         allowed = self.client.get("/api/classes/")
         self.assertEqual(allowed.status_code, status.HTTP_200_OK)
 
+    def test_managed_password_change_rejects_reusing_current_password(self):
+        user = User.objects.create_user(
+            username="unchanged-managed-password",
+            display_name="Managed Learner",
+            password="Temporary-Horse-71!",
+            must_change_password=True,
+        )
+        self.client.force_login(user)
+        response = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "Temporary-Horse-71!",
+                "new_password": "Temporary-Horse-71!",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("different", response.data["detail"])
+        user.refresh_from_db()
+        self.assertTrue(user.must_change_password)
+        self.assertTrue(user.check_password("Temporary-Horse-71!"))
+        self.assertEqual(self.client.get("/api/classes/").status_code, 403)
+
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
         FRONTEND_ORIGIN="http://localhost:5173",

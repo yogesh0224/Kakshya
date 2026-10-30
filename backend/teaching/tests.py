@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -659,6 +660,43 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(resumed.status_code, status.HTTP_200_OK)
         self.assertEqual(resumed.data["id"], default.data["id"])
         self.assertEqual(TeachingSession.objects.count(), 1)
+
+    def test_database_prevents_duplicate_active_sessions_for_a_class(self):
+        first = self.start_session()
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+
+        # The constraint protects even code paths that bypass the HTTP handler.
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TeachingSession.objects.create(
+                    classroom=self.classroom,
+                    started_by=self.teacher,
+                    mode=TeachingSession.Mode.CLASSROOM,
+                )
+        self.assertEqual(
+            TeachingSession.objects.filter(
+                classroom=self.classroom, status=TeachingSession.Status.ACTIVE
+            ).count(),
+            1,
+        )
+
+    def test_service_blocks_new_active_session_after_one_was_started(self):
+        first = start_teaching_session(
+            classroom=self.classroom,
+            user=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        with self.assertRaisesMessage(ValidationError, "already has an active"):
+            start_teaching_session(
+                classroom=self.classroom,
+                user=self.teacher,
+                mode=TeachingSession.Mode.CLASSROOM,
+            )
+        self.assertEqual(TeachingSession.objects.count(), 1)
+        self.assertEqual(
+            TeachingSession.objects.first().id,
+            first.id,
+        )
 
     def test_service_blocks_new_remote_sessions_without_changing_mode_history(self):
         for requested_mode in ("online", "hybrid"):
