@@ -607,6 +607,13 @@ test('uploaded offline resources have separate caches for separate teachers', ()
   )
 })
 
+test('lesson preparation cannot show unverified cached materials', () => {
+  const source = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
+  assert.match(source, /const verifiedMaterials = resourcesVerified \? \(item\.resources \|\| \[\]\) : \[\]/)
+  assert.match(source, /selectedCount=\{selectedInOrder\.length\}/)
+  assert.match(source, /\{selectedInOrder\.length\} selected · PDF/)
+})
+
 test('teacher API and class cache refuse resources from other uploaders', () => {
   setSession('teacher-a', 'Teacher A')
   const owned = serverResources.normalizeServerResource({

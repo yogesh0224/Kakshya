@@ -244,9 +244,14 @@ function LivePreflightPage() {
   )
 
   const providerInitiallyReady = classSummary?.state !== 'setup'
+  // Never prepare or preselect materials from stale account-scoped browser
+  // cache before Django has confirmed this teacher's ownership.
+  const resourcesVerified = !item.serverBacked ||
+    (verifiedClassId === classId && !resourcesLoading && !resourcesError)
   const resources = useMemo(
-    () =>
-      (item.resources || []).map((resource) => {
+    () => {
+      const verifiedMaterials = resourcesVerified ? (item.resources || []) : []
+      return verifiedMaterials.map((resource) => {
         const savedPosition = latestSession?.resourcePositions?.[resource.id]
         const isLastResource = latestSession?.lastResourceId === resource.id
         const type = resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : resource.type === 'link' ? 'Link' : 'PDF'
@@ -263,8 +268,9 @@ function LivePreflightPage() {
                 ? 'Used in your last class'
                 : 'Ready for class',
         }
-      }),
-    [item.resources, latestSession],
+      })
+    },
+    [item.resources, latestSession, resourcesVerified],
   )
 
   // Do not restore previously selected remote modes into a new session.
@@ -433,8 +439,6 @@ function LivePreflightPage() {
   ).length
 
   const mode = getTeachingMode(teachingMode)
-  const resourcesVerified = !item.serverBacked ||
-    (verifiedClassId === classId && !resourcesLoading && !resourcesError)
   const blockedClass = Boolean(item.operationalStatus &&
     item.operationalStatus !== 'active')
   const continueFrom = latestSession
@@ -617,7 +621,7 @@ function LivePreflightPage() {
               <div>
                 <h2 className="text-[17px] font-semibold text-ink">Teaching materials</h2>
                 <p className="mt-1 text-[12px] text-muted">
-                  {selectedResources.length} selected · PDF, slides, images and whiteboard
+                  {selectedInOrder.length} selected · PDF, slides, images and whiteboard
                 </p>
               </div>
               <Link to={'/classes/' + item.id + '/resources'}
@@ -708,7 +712,7 @@ function LivePreflightPage() {
             providerReady={providerReady}
             microphone={microphone}
             camera={camera}
-            selectedCount={selectedResources.length}
+            selectedCount={selectedInOrder.length}
             excludedCount={selectedMemoryExcludedCount}
             phase={phase}
             resourcesVerified={resourcesVerified}
