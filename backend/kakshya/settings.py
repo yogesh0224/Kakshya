@@ -180,7 +180,16 @@ DEFAULT_FROM_EMAIL = os.environ.get(
     "Kakshya <no-reply@kakshya.local>",
 )
 
+# Per-IP limits on anonymous authentication endpoints. For a multi-worker
+# deployment use a shared Django cache, not the default per-process LocMemCache.
+# Rate limits are an abuse mitigation, not a substitute for edge controls.
 REST_FRAMEWORK = {
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": os.environ.get("KAKSHYA_AUTH_LOGIN_RATE", "60/min"),
+        "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
+        "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
+        "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
+    },
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
     ],

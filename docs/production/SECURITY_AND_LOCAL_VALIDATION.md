@@ -17,6 +17,11 @@ do not treat failed-to-start workflows as successful test results.
   if that trusted proxy **removes inbound X-Forwarded-Proto** and rewrites it.
   Otherwise, Django may accept spoofed scheme information.
 - Backend password changes now refuse reuse of the current password.
+- Anonymous registration, login and password reset endpoints have scoped
+  per-IP DRF throttles (429 when exceeded); rates are configurable via
+  `KAKSHYA_AUTH_*_RATE` environment variables. These rates need tuning.
+  **LocMemCache is per process**, so configure a shared cache for real
+  multi-worker deployment and add edge-level/account-level abuse protection.
 - Classroom session starts lock the classroom row transactionally. A partial
   unique database index allows only one active session per classroom.
 - The frontend does not discard its browser identity when server logout fails;
@@ -73,5 +78,8 @@ python backend/manage.py check --deploy
 
 The local browser CI explicitly sets HTTPS redirects and secure cookies off
 because it runs Django on loopback HTTP. **Do not copy that CI override to the
-production environment.** Rate limits, file-content validation, robust
-production deployments and remaining audit items are still outstanding.
+production environment.** CI also raises throttling limits to avoid its shared
+loopback IP exhausting a scope; the backend test separately verifies a 429.
+Distributed rate-limit storage, account-level abuse protections, file-content
+validation, robust production deployments and remaining audit items are still
+outstanding.
