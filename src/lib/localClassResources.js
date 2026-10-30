@@ -100,7 +100,7 @@ function normalizeResource(resource, visibilityOverride = '') {
   }
 }
 
-export function getClassResources(classId, fallbackResources = []) {
+export function getClassResources(classId, fallbackResources = [], serverBacked = false) {
   if (!classId) return []
 
   const serverStore = readServerStore()
@@ -108,6 +108,10 @@ export function getClassResources(classId, fallbackResources = []) {
     const serverResources = Array.isArray(serverStore[classId]) ? serverStore[classId] : []
     return serverResources.map((resource) => normalizeResource(resource)).filter(Boolean)
   }
+
+  // A Django class must never fall back to legacy demo data or another
+  // account's cached lesson while its own server hydration is pending.
+  if (serverBacked) return []
 
   const stored = Array.isArray(readStore()[classId]) ? readStore()[classId] : []
   const keyed = new Map()

@@ -584,6 +584,7 @@ test('server teaching session maps to the live-room compatibility shape', () => 
 })
 
 test('server class resource cache suppresses local fixtures after hydration', () => {
+  setSession('server-cache-user', 'Server Cache User')
   const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
 
   classResources.replaceServerClassResources('server-class', [])
@@ -604,6 +605,16 @@ test('server class resource cache suppresses local fixtures after hydration', ()
   assert.equal(resources.length, 1)
   assert.equal(resources[0].id, 'server-resource')
   assert.equal(resources[0].visibility, 'class-visible')
+})
+
+test('server classroom does not reuse unverified demo or previous-login materials', () => {
+  setSession('first-teacher', 'First Teacher')
+  classResources.replaceServerClassResources('shared-class', [
+    { id: 'first-material', name: 'First teacher lesson', serverBacked: true },
+  ])
+  setSession('second-teacher', 'Second Teacher')
+  const fixture = [{ id: 'demo-item', name: 'Demo lesson' }]
+  assert.deepEqual(classResources.getClassResources('shared-class', fixture, true), [])
 })
 
 test('class material cache never leaks between two teachers on the same device', () => {
