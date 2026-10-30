@@ -641,6 +641,24 @@ test('legacy ownerless local resources are not shared with arbitrary co-teachers
   assert.deepEqual(classResources.getClassResources('shared-class'), [])
 })
 
+test('legacy class association is usable only by the matching Library owner', () => {
+  localStorage.setItem('kakshya:library-resources:v2', JSON.stringify([
+    { id: 'older-upload', ownerUserId: 'teacher-a', name: 'Original upload' },
+  ]))
+  localStorage.setItem('kakshya:class-resources:v1', JSON.stringify({
+    'shared-class': [
+      { id: 'older-upload', name: 'Original upload', type: 'pdf', visibility: 'class-visible' },
+    ],
+  }))
+  setSession('teacher-a', 'Teacher A')
+  assert.deepEqual(
+    classResources.getClassResources('shared-class').map((resource) => resource.id),
+    ['older-upload'],
+  )
+  setSession('teacher-b', 'Teacher B')
+  assert.deepEqual(classResources.getClassResources('shared-class'), [])
+})
+
 test('server class resource cache suppresses local fixtures after hydration', () => {
   setSession('server-cache-user', 'Server Cache User')
   const fallback = [{ id: 'fixture-resource', name: 'Fixture.pdf', type: 'pdf' }]
