@@ -1,3 +1,5 @@
+import { getClassRole } from './localMemberships.js'
+
 const STORAGE_KEY = 'kakshya:class-resources:v1'
 const SERVER_STORAGE_KEY = 'kakshya:server-class-resources:v2'
 const AUTH_SESSION_KEY = 'kakshya:auth-session:v2'
@@ -100,6 +102,16 @@ function normalizeResource(resource, visibilityOverride = '') {
   }
 }
 
+function visibleDemoResource(resource, classId) {
+  const userId = currentAccountId()
+  const role = userId ? getClassRole(userId, classId) : null
+  if (role === 'student') return resource.visibility === 'class-visible'
+  // Old local demo data shares a browser store. Do not treat that as a
+  // permission to use materials belonging to another signed-in teacher.
+  if (resource.ownerUserId) return Boolean(userId) && String(resource.ownerUserId) === userId
+  return true // Unowned, checked-in demo fixtures are not personal uploads.
+}
+
 export function getClassResources(classId, fallbackResources = [], serverBacked = false) {
   if (!classId) return []
 
@@ -126,7 +138,7 @@ export function getClassResources(classId, fallbackResources = [], serverBacked 
     .filter(Boolean)
     .forEach((resource) => keyed.set(resource.id, resource))
 
-  return [...keyed.values()]
+  return [...keyed.values()].filter((resource) => visibleDemoResource(resource, classId))
 }
 
 export function replaceServerClassResources(classId, resources = []) {
@@ -180,7 +192,14 @@ export function shareResourceWithClass(classId, resource, visibility = 'class-vi
 
   const store = readStore()
   const current = Array.isArray(store[classId]) ? store[classId] : []
-  const shared = normalizeResource(resource, visibility)
+  const accountId = currentAccountId()
+  if (resource.ownerUserId && String(resource.ownerUserId) !== accountId) {
+    return { ok: false, error: 'You can share only materials from your own Library.' }
+  }
+  const shared = normalizeResource({
+    ...resource,
+    ownerUserId: resource.ownerUserId || accountId || '',
+  }, visibility)
   const next = [
     ...current.filter((item) => item.id !== shared.id),
     shared,
@@ -202,6 +221,10 @@ export function setClassResourceVisibility(classId, resourceId, visibility) {
   const current = Array.isArray(store[classId]) ? store[classId] : []
   const index = current.findIndex((item) => String(item.id) === String(resourceId))
   if (index < 0) return { ok: false, error: 'Resource is not attached to this class.' }
+  if (!isServerClass && current[index].ownerUserId &&
+      String(current[index].ownerUserId) !== currentAccountId()) {
+    return { ok: false, error: 'Only the resource owner may change its visibility.' }
+  }
 
   const next = [...current]
   next[index] = normalizeResource(current[index], visibility)

@@ -648,6 +648,30 @@ test('lesson recovery must check its stored owner before using it for another te
   assert.match(source, /serverBacked \? memoryDraft : getClassMemoryDraft\(item\.id\)/)
 })
 
+test('local demo material owned by teacher A is not listed to teacher B', () => {
+  setSession('teacher-a', 'Teacher A')
+  const mine = classResources.shareResourceWithClass('local-class', {
+    id: 'private-teacher-file', name: 'Teacher A notes.pdf',
+    type: 'pdf', ownerUserId: 'teacher-a',
+  }, 'class-visible')
+  assert.equal(mine.ok, true)
+  assert.equal(classResources.getClassResources('local-class').length, 1)
+
+  setSession('teacher-b', 'Teacher B')
+  assert.deepEqual(classResources.getClassResources('local-class'), [])
+  assert.equal(classResources.shareResourceWithClass('local-class', {
+    id: 'private-teacher-file', name: 'Teacher A notes.pdf',
+    ownerUserId: 'teacher-a',
+  }).ok, false)
+  assert.equal(
+    classResources.setClassResourceVisibility('local-class', 'private-teacher-file', 'teacher-private').ok,
+    false,
+  )
+
+  setSession('teacher-a', 'Teacher A')
+  assert.equal(classResources.getClassResources('local-class')[0].id, 'private-teacher-file')
+})
+
 test('class material cache never leaks between two teachers on the same device', () => {
   setSession('first-teacher', 'First Teacher')
   classResources.replaceServerClassResources('shared-class', [
