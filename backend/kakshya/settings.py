@@ -19,7 +19,8 @@ def env_list(name, default=""):
     return [item.strip() for item in value.split(",") if item.strip()]
 
 
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+# Debug must be explicitly opted into for local development via backend/.env.
+DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 configured_secret = os.environ.get("DJANGO_SECRET_KEY", "").strip()
 if not DEBUG and configured_secret in {"", "dev-only-change-me", "replace-me"}:
     raise ImproperlyConfigured(

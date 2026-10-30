@@ -6,8 +6,10 @@ do not treat failed-to-start workflows as successful test results.
 
 ## Changes
 
-- Django keeps convenient local defaults with `DJANGO_DEBUG=1`, but refuses to
-  start with `DJANGO_DEBUG=0` if the secret is missing or is a known placeholder.
+- Django defaults to `DJANGO_DEBUG=0` unless explicitly opted into local
+  development with `DJANGO_DEBUG=1` in `backend/.env`. With debug disabled,
+  startup refuses a missing or known placeholder secret. The checked-in
+  `.env.example` retains the local development opt-in.
 - Production mode defaults to HTTPS redirects, secure session/CSRF cookies and
   a one-hour HSTS policy. Do not enable HSTS preload or all subdomains until
   every relevant domain is HTTPS-only.
