@@ -96,7 +96,8 @@ def validate_uploaded_asset(upload, suffix):
         elif suffix == ".webp":
             valid = magic.startswith(b"RIFF") and magic[8:12] == b"WEBP"
         elif suffix == ".pptx":
-            valid = zipfile.is_zipfile(upload)
+            # Reject self-extracting/polyglot files prepended to a ZIP archive.
+            valid = magic.startswith(b"PK\x03\x04") and zipfile.is_zipfile(upload)
             upload.seek(0)
             if valid:
                 with zipfile.ZipFile(upload) as archive:

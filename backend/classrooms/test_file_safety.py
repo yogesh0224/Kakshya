@@ -69,6 +69,9 @@ class ClassroomFileSafetyTests(SimpleTestCase):
         data = small_pptx(extra={"../escape.txt": b"bad"})
         self.assertFalse(upload("unsafe.pptx", data).is_valid())
 
+    def test_rejects_prefixed_zip_polyglot(self):
+        self.assertFalse(upload("polyglot.pptx", b"<html/>" + small_pptx()).is_valid())
+
     def test_rejects_pptx_with_non_presentation_root(self):
         output = io.BytesIO()
         with zipfile.ZipFile(output, "w") as archive:

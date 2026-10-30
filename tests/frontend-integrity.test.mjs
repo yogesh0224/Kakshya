@@ -3059,6 +3059,8 @@ test('teacher material attachment validates upload metadata and explains all thr
   assert.equal(validateLibraryUpload(null), 'Choose a file to upload.')
   assert.match(validateLibraryUpload({ name: 'slides.ppt', size: 1000 }), /Unsupported file/)
   assert.match(validateLibraryUpload({ name: 'notes.pdf', size: 0 }), /empty/)
+  assert.match(validateLibraryUpload({ name: 'large.pdf', size: 25 * 1024 * 1024 + 1 }), /25 MB/)
+  assert.equal(validateLibraryUpload({ name: 'limit.pdf', size: 25 * 1024 * 1024 }), '')
   assert.match(validateLibraryUpload({ name: 'Lesson.pdf', size: 100 }, ['lesson.PDF']), /already exists/)
   assert.equal(validateLibraryUpload({ name: 'notes.pdf', size: 100 }), '')
   assert.equal(validateLibraryUpload({ name: 'slides.pptx', size: 100 }), '')
