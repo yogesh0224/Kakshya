@@ -1,5 +1,5 @@
 import { getClassRole } from './localMemberships.js'
-import { getLibraryResources } from './localLibrary.js'
+import { hasOwnedLibraryResource } from './localLibrary.js'
 import { libraryData } from '../data/libraryData.js'
 
 const STORAGE_KEY = 'kakshya:class-resources:v1'
@@ -114,7 +114,7 @@ function visibleDemoResource(resource, classId) {
   // Previous builds stored attachments under the CLASS alone, with no owner.
   // Recover them only for the current teacher when their own Library proves
   // ownership. Unknown legacy attachments must not be shared implicitly.
-  if (getLibraryResources([], userId).some((item) => String(item.id) === resource.id)) {
+  if (hasOwnedLibraryResource(resource.id, userId)) {
     return true
   }
   // Static demo materials belong only to the bundled demo teacher account.
