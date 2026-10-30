@@ -619,9 +619,9 @@ test('server classroom does not reuse unverified demo or previous-login material
 
 test('lesson recovery must check its stored owner before using it for another teacher', () => {
   const source = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
-  assert.match(source, /storedDraft\\.userId/)
-  assert.match(source, /userId: session\\?\\.userId/)
-  assert.match(source, /serverBacked \\? memoryDraft : getClassMemoryDraft\\(item\\.id\\)/)
+  assert.match(source, /storedDraft\.userId/)
+  assert.match(source, /userId: session\?\.userId/)
+  assert.match(source, /serverBacked \? memoryDraft : getClassMemoryDraft\(item\.id\)/)
 })
 
 test('class material cache never leaks between two teachers on the same device', () => {
