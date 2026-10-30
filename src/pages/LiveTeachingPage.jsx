@@ -1989,7 +1989,7 @@ function LiveTeachingPage() {
         const candidates = prepared
           ? hydrated.filter((resource) => prepared.has(String(resource.id)))
           : hydrated
-        return candidates[0]?.id || hydrated[0]?.id || ''
+        return candidates[0]?.id || (prepared ? current : hydrated[0]?.id || current)
       })
     })
 
