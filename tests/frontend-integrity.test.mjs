@@ -606,6 +606,24 @@ test('server class resource cache suppresses local fixtures after hydration', ()
   assert.equal(resources[0].visibility, 'class-visible')
 })
 
+test('class material cache never leaks between two teachers on the same device', () => {
+  setSession('first-teacher', 'First Teacher')
+  classResources.replaceServerClassResources('shared-class', [
+    { id: 'first-material', name: 'First teacher lesson', serverBacked: true },
+  ])
+  assert.equal(classResources.getClassResources('shared-class')[0].id, 'first-material')
+
+  setSession('second-teacher', 'Second Teacher')
+  assert.deepEqual(classResources.getClassResources('shared-class'), [])
+  classResources.replaceServerClassResources('shared-class', [
+    { id: 'second-material', name: 'Second teacher lesson', serverBacked: true },
+  ])
+  assert.equal(classResources.getClassResources('shared-class')[0].id, 'second-material')
+
+  setSession('first-teacher', 'First Teacher')
+  assert.equal(classResources.getClassResources('shared-class')[0].id, 'first-material')
+})
+
 test('teaching session mode is normalized and preserved on the active session', () => {
   assert.equal(teachingModes.normalizeTeachingMode('classroom'), 'classroom')
   assert.equal(teachingModes.normalizeTeachingMode('hybrid'), 'hybrid')

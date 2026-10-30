@@ -402,7 +402,7 @@ function ClassResourcesPage() {
             <p className="ui-label text-muted">Class workspace</p>
             <h2 className="mt-1 ui-section-title text-ink">Resources</h2>
             <p className="mt-1 ui-body text-muted">
-              Prepare what you teach with and decide what learners can keep afterward.
+              Your teaching materials are personal to your account, even when other teachers share this class. Choose what students can access.
             </p>
           </div>
 

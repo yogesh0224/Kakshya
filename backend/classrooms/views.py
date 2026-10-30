@@ -32,7 +32,11 @@ from .serializers import (
 def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
     if not membership:
         return False
-    if membership.role == ClassMembership.Role.TEACHER:
+    # Class membership does not make one teacher the owner of another
+    # teacher's private lesson material. Explicitly shared material remains
+    # readable by all class members (including co-teachers), but not teachable.
+    if (membership.role == ClassMembership.Role.TEACHER
+            and resource.uploaded_by_id == membership.user_id):
         return True
     if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
         return True
@@ -514,7 +518,10 @@ class ResourceListCreateView(APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         resources = classroom.resources.select_related("asset").all()
-        if membership.role != ClassMembership.Role.TEACHER:
+        if membership.role == ClassMembership.Role.TEACHER:
+            # Each teacher prepares and manages only their own material.
+            resources = resources.filter(uploaded_by=request.user)
+        else:
             resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
 
         return Response(ResourceSerializer(resources, many=True).data)
@@ -540,6 +547,8 @@ class ResourceListCreateView(APIView):
             else None
         )
         if existing:
+            if existing.uploaded_by_id != request.user.id:
+                return Response(status=status.HTTP_403_FORBIDDEN)
             serializer = ResourceSerializer(
                 existing,
                 data=request.data,
@@ -571,10 +580,7 @@ class ResourceDetailView(APIView):
         membership = active_membership(request.user, resource.classroom)
         if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
-        if (
-            membership.role != ClassMembership.Role.TEACHER
-            and resource.visibility != Resource.Visibility.CLASS_VISIBLE
-        ):
+        if not resource_read_allowed(membership, resource):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         return Response(ResourceSerializer(resource).data)
@@ -584,7 +590,8 @@ class ResourceDetailView(APIView):
             Resource.objects.select_related("classroom"),
             id=resource_id,
         )
-        if not active_teacher_membership(request.user, resource.classroom):
+        if (not active_teacher_membership(request.user, resource.classroom)
+                or resource.uploaded_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(resource.classroom)
         if blocked:
@@ -605,7 +612,8 @@ class ResourceDetailView(APIView):
             Resource.objects.select_related("classroom"),
             id=resource_id,
         )
-        if not active_teacher_membership(request.user, resource.classroom):
+        if (not active_teacher_membership(request.user, resource.classroom)
+                or resource.uploaded_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(resource.classroom)
         if blocked:

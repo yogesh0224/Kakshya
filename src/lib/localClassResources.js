@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'kakshya:class-resources:v1'
-const SERVER_STORAGE_KEY = 'kakshya:server-class-resources:v1'
+const SERVER_STORAGE_KEY = 'kakshya:server-class-resources:v2'
+const AUTH_SESSION_KEY = 'kakshya:auth-session:v2'
 const EVENT_NAME = 'kakshya:class-resources-changed'
 
 function readStoreKey(key) {
@@ -19,8 +20,23 @@ function readStore() {
   return readStoreKey(STORAGE_KEY)
 }
 
+function currentAccountId() {
+  if (typeof window === 'undefined') return ''
+  try {
+    const raw = window.localStorage.getItem(AUTH_SESSION_KEY)
+    const session = raw ? JSON.parse(raw) : null
+    return session?.userId ? String(session.userId) : ''
+  } catch {
+    return ''
+  }
+}
+
 function readServerStore() {
-  return readStoreKey(SERVER_STORAGE_KEY)
+  const accountId = currentAccountId()
+  if (!accountId) return {}
+  const accounts = readStoreKey(SERVER_STORAGE_KEY)
+  return accounts[accountId] && typeof accounts[accountId] === 'object'
+    ? accounts[accountId] : {}
 }
 
 function writeStoreKey(key, store) {
@@ -40,7 +56,10 @@ function writeStore(store) {
 }
 
 function writeServerStore(store) {
-  return writeStoreKey(SERVER_STORAGE_KEY, store)
+  const accountId = currentAccountId()
+  if (!accountId) return false
+  const accounts = readStoreKey(SERVER_STORAGE_KEY)
+  return writeStoreKey(SERVER_STORAGE_KEY, { ...accounts, [accountId]: store })
 }
 
 function defaultVisibility(resource) {

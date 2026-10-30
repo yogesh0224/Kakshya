@@ -57,6 +57,87 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         return response.data["id"]
 
+    def test_co_teacher_cannot_present_or_change_another_teachers_material(self):
+        second = User.objects.create_user(
+            username="second-teacher-teaching",
+            email="second-teacher-teaching@example.com",
+            display_name="Second Teacher",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=second, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=second, role=ClassMembership.Role.TEACHER,
+        )
+        other_material = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=second,
+            name="Teacher B own slides", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        session_id = self.start_session()
+        endpoint = f"/api/teaching-sessions/{session_id}/"
+
+        # Teacher A must not publish Teacher B's file, even via direct API calls.
+        stage = self.client.patch(
+            endpoint + "state/",
+            {"current_stage": {
+                "mode": "resource", "resource": {"id": str(other_material.id)}
+            }, "expected_revision": 0},
+            format="json",
+        )
+        self.assertEqual(stage.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(TeachingSession.objects.get(id=session_id).revision, 0)
+
+        moment = self.client.post(
+            endpoint + "moments/",
+            {"kind": "resource", "resource_id": str(other_material.id), "resource_position": 1},
+            format="json",
+        )
+        self.assertEqual(moment.status_code, status.HTTP_403_FORBIDDEN)
+        annotation = self.client.put(
+            endpoint + "annotations/",
+            {"target_kind": "resource", "resource_id": str(other_material.id),
+             "resource_position": 1, "expected_revision": 0, "strokes": []},
+            format="json",
+        )
+        self.assertEqual(annotation.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(TeachingSession.objects.get(id=session_id).moments.count(), 0)
+
+        # A co-teacher cannot take over the ongoing lesson.
+        self.client.force_login(second)
+        self.assertEqual(self.client.post(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/",
+            {"mode": "classroom"}, format="json",
+        ).status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(self.client.patch(
+            endpoint + "state/",
+            {"current_stage": {"mode": "whiteboard"}, "expected_revision": 0},
+            format="json",
+        ).status_code, status.HTTP_403_FORBIDDEN)
+
+        # After A ends the lesson, B can start their own session with their file.
+        self.client.force_login(self.teacher)
+        finished = self.client.post(endpoint + "end/", {"title": "Teacher A lesson"}, format="json")
+        self.assertEqual(finished.status_code, status.HTTP_201_CREATED)
+        self.client.force_login(second)
+        new_lesson = self.client.post(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/",
+            {"mode": "classroom"}, format="json",
+        )
+        self.assertEqual(new_lesson.status_code, status.HTTP_201_CREATED)
+        own_stage = self.client.patch(
+            f"/api/teaching-sessions/{new_lesson.data['id']}/state/",
+            {"current_stage": {"mode": "resource", "resource_id": str(other_material.id)},
+             "expected_revision": 0},
+            format="json",
+        )
+        self.assertEqual(own_stage.status_code, status.HTTP_200_OK)
+        denied_other = self.client.post(
+            f"/api/teaching-sessions/{new_lesson.data['id']}/moments/",
+            {"kind": "resource", "resource_id": str(self.resource.id), "resource_position": 1},
+            format="json",
+        )
+        self.assertEqual(denied_other.status_code, status.HTTP_403_FORBIDDEN)
+
     def test_classroom_session_commits_exact_teaching_trace_and_annotation_style(self):
         session_id = self.start_session()
 

@@ -1960,10 +1960,14 @@ function LiveTeachingPage() {
         if (!current.length) return prepared ? candidates : hydrated
 
         const byId = new Map(hydrated.map((resource) => [String(resource.id), resource]))
-        const merged = current.map((resource) => ({
-          ...resource,
-          ...(byId.get(String(resource.id)) || {}),
-        }))
+        // Never preserve a stale or another account's resource merely
+        // because it existed in a browser checkpoint or old class cache.
+        const merged = current
+          .filter((resource) => byId.has(String(resource.id)))
+          .map((resource) => ({
+            ...resource,
+            ...byId.get(String(resource.id)),
+          }))
         const extras = candidates.filter((resource) => !currentIds.has(String(resource.id)))
         return [...merged, ...extras]
       })

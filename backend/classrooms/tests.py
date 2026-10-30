@@ -566,6 +566,62 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("asset_id", response.data)
 
+    def test_two_teachers_have_separate_class_materials_and_management_permissions(self):
+        classroom = self.create_classroom()
+        second = User.objects.create_user(
+            username="second-teacher-class-materials",
+            email="second-teacher-materials@example.com",
+            display_name="Second Teacher",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=second, enabled=True)
+        ClassMembership.objects.create(
+            classroom=classroom, user=second, role=ClassMembership.Role.TEACHER,
+        )
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.student, role=ClassMembership.Role.STUDENT,
+        )
+        first_private = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher,
+            name="Teacher A private", kind=Resource.Kind.LINK,
+            source_url="https://example.test/private",
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        first_shared = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher,
+            name="Teacher A shared", kind=Resource.Kind.LINK,
+            source_url="https://example.test/shared",
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        second_shared = Resource.objects.create(
+            classroom=classroom, uploaded_by=second,
+            name="Teacher B shared", kind=Resource.Kind.LINK,
+            source_url="https://example.test/second",
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        endpoint = f"/api/classes/{classroom.id}/resources/"
+
+        self.client.force_login(self.teacher)
+        names_a = [entry["name"] for entry in self.client.get(endpoint).data]
+        self.assertCountEqual(names_a, ["Teacher A private", "Teacher A shared"])
+
+        self.client.force_login(second)
+        names_b = [entry["name"] for entry in self.client.get(endpoint).data]
+        self.assertEqual(names_b, ["Teacher B shared"])
+        self.assertEqual(self.client.get(f"/api/resources/{first_private.id}/").status_code, 403)
+        self.assertEqual(self.client.get(f"/api/resources/{first_shared.id}/").status_code, 200)
+        self.assertEqual(self.client.patch(
+            f"/api/resources/{first_shared.id}/",
+            {"name": "Stolen rename"}, format="json",
+        ).status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/resources/{first_shared.id}/").status_code, 403)
+        first_shared.refresh_from_db()
+        self.assertEqual(first_shared.name, "Teacher A shared")
+
+        self.client.force_login(self.student)
+        student_names = [entry["name"] for entry in self.client.get(endpoint).data]
+        self.assertCountEqual(student_names, ["Teacher A shared", "Teacher B shared"])
+
     def test_library_rejects_unsupported_upload_type(self):
         self.client.force_login(self.teacher)
         response = self.client.post(
