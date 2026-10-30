@@ -84,7 +84,7 @@ export function normalizeServerResource(payload) {
         ? 'Present only'
         : visibility === 'teacher-private'
           ? 'Private'
-          : 'Shared with class',
+          : 'Shared with students',
     access:
       visibility === 'present-only'
         ? 'present-only'

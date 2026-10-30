@@ -39,7 +39,7 @@ const fallbackResources = [
     type: 'pdf',
     meta: '2.4 MB · PDF',
     visibility: 'class-visible',
-    visibilityLabel: 'Shared with class',
+    visibilityLabel: 'Shared with students',
     lastUsed: 'Last taught at page 14',
   },
   {
@@ -57,7 +57,7 @@ const fallbackResources = [
     type: 'image',
     meta: '1.2 MB · PNG',
     visibility: 'class-visible',
-    visibilityLabel: 'Shared with class',
+    visibilityLabel: 'Shared with students',
     lastUsed: 'Used in last class',
   },
   {
@@ -117,7 +117,7 @@ function VisibilityBadge({ item }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2.5 py-1 ui-meta font-semibold text-success-strong">
       <UsersRound size={12.5} strokeWidth={1.8} />
-      Shared
+      Students
     </span>
   )
 }
@@ -303,7 +303,7 @@ function ClassResourcesPage() {
               ...source,
               meta: source.meta || source.type?.toUpperCase() || 'Resource',
               visibility: source.visibility || 'class-visible',
-              visibilityLabel: source.visibilityLabel || 'Shared with class',
+              visibilityLabel: source.visibilityLabel || 'Shared with students',
               lastUsed: source.lastUsed || 'Not presented yet',
             }
       })

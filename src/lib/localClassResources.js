@@ -95,7 +95,7 @@ function normalizeResource(resource, visibilityOverride = '') {
         ? 'Present only'
         : visibility === 'teacher-private'
           ? 'Private'
-          : 'Shared with class',
+          : 'Shared with students',
     access,
   }
 }

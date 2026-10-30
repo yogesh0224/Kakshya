@@ -584,6 +584,14 @@ test('server teaching session maps to the live-room compatibility shape', () => 
   assert.deepEqual(state.viewport, { zoom: 1.75, panX: 120, panY: -80 })
 })
 
+test('class-visible server material is labelled student-shared, not teacher-shared', () => {
+  const resource = serverResources.normalizeServerResource({
+    id: 'resource-for-students', classroom_id: 'class-a',
+    kind: 'pdf', visibility: 'class-visible',
+  })
+  assert.equal(resource.visibilityLabel, 'Shared with students')
+})
+
 test('uploaded offline resources have separate caches for separate teachers', () => {
   assert.equal(offlineResourceCache.resourceCacheNameForUrl('/api/resources/test/file/'), null)
   setSession('teacher-a', 'Teacher A')

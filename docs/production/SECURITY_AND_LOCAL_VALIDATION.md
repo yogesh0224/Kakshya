@@ -4,6 +4,24 @@ This batch intentionally does **not** declare the application production-ready.
 GitHub Actions runner provisioning may still be blocked (see issue #234);
 do not treat failed-to-start workflows as successful test results.
 
+## Per-teacher material ownership
+
+A classroom may have multiple teachers, but **each teacher can access only
+their own uploaded files and links** through class resource lists, direct
+resource/detail/download/preview/media APIs, and teaching endpoints.
+The `class-visible` flag means **shared with enrolled students**, not
+shared with co-teachers. Old saved lessons containing another uploader's
+materials are redacted at the read boundary without rewriting their immutable
+history. Co-teachers cannot read or modify each other's teaching sessions or
+private bookmarks. Institution owner/coordinator/manager oversight is a
+separate explicitly authorized administrative workflow.
+
+Private offline resource bytes are cached per signed-in account and cleared
+on sign-out; the previous shared resource cache is not used for authenticated
+files. Retest on a fresh browser session and ensure both Django and Vite
+servers run the latest code. Class-wide student materials remain accessible
+to students when explicitly shared.
+
 ## Changes
 
 - Django defaults to `DJANGO_DEBUG=0` unless explicitly opted into local
