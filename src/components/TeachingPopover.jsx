@@ -30,9 +30,11 @@ export function useTeachingPopover({ width = 300, align = 'start' } = {}) {
     reposition()
     window.addEventListener('resize', reposition)
     document.addEventListener('scroll', reposition, true)
+    document.addEventListener('fullscreenchange', reposition)
     return () => {
       window.removeEventListener('resize', reposition)
       document.removeEventListener('scroll', reposition, true)
+      document.removeEventListener('fullscreenchange', reposition)
     }
   }, [open, width, align])
 
@@ -84,6 +86,9 @@ export function TeachingPopoverPanel({ popover, children, label, id }) {
     >
       {children}
     </div>,
-    document.body,
+    // Browsers render only document.fullscreenElement and its descendants
+    // during fullscreen. A portal on body is invisible there, even when
+    // the focus header's trigger remains visible.
+    document.fullscreenElement || document.body,
   )
 }

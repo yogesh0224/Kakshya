@@ -8,13 +8,17 @@ export default function TeachingSurfaceSwitcher({
   onSelectResource, onSelectBoard, disabled = false, compact = false,
   triggerRef = null,
 }) {
-  const popover = useTeachingPopover({ width: 310, align: compact ? 'end' : 'start' })
+  const popover = useTeachingPopover({ width: 278, align: compact ? 'end' : 'start' })
   const menuId = useId()
   const activeResource = resources.find((item) => String(item.id) === String(activeId))
   const activeBoard = boards.find((item) => String(item.id) === String(activeBoardId))
-  const title = mode === 'whiteboard'
-    ? activeBoard?.name || 'Whiteboard'
-    : activeResource?.name || 'Choose a teaching surface'
+  // Focus mode already shows the active surface in the teaching toolbar.
+  // Name the action instead of repeating long, clipped upload filenames.
+  const title = compact
+    ? 'Materials'
+    : mode === 'whiteboard'
+      ? activeBoard?.name || 'Whiteboard'
+      : activeResource?.name || 'Choose material'
 
   function registerTrigger(node) {
     popover.triggerRef.current = node
@@ -47,14 +51,12 @@ export default function TeachingSurfaceSwitcher({
         <ChevronDown size={14} className="shrink-0 text-muted" aria-hidden="true" />
       </button>
       <TeachingPopoverPanel popover={popover} id={menuId} label="Choose teaching material or whiteboard">
-        <p className="px-1 text-[13px] font-semibold text-ink">Switch teaching surface</p>
-        <p className="mb-3 px-1 text-[11px] text-muted">Move between your materials and whiteboard sheets.</p>
-        <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Materials · {resources.length}</p>
+        <p className="mb-2 px-1 text-[13px] font-semibold text-ink">Choose material</p>
         <div role="group" aria-label="Lesson materials" className="space-y-1">
           {resources.length ? resources.map((resource, index) => {
             const active = mode === 'resource' && String(activeId) === String(resource.id)
             return <button key={resource.id} type="button"
-              data-popover-first={active || (mode === 'resource' && !activeResource && index === 0) ? '' : undefined} aria-pressed={active}
+              data-popover-first={active || (!activeResource && index === 0) ? '' : undefined} aria-pressed={active}
               onClick={() => chooseResource(resource.id)}
               className={'focus-ring flex min-h-11 w-full items-center gap-2 rounded-[9px] px-2.5 py-2 text-left text-[12px] ' +
                 (active ? 'bg-brand-soft text-brand' : 'text-ink hover:bg-subtle')}>
@@ -65,9 +67,12 @@ export default function TeachingSurfaceSwitcher({
             </button>
           }) : <p className="rounded-[8px] bg-[#F7F9FC] p-3 text-[12px] text-muted">No materials selected. Open Materials to add one.</p>}
         </div>
-        <div className="my-3 border-t border-line" />
-        <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Whiteboard sheets · {boards.length}</p>
-        <div role="group" aria-label="Whiteboard sheets" className="max-h-[184px] space-y-1 overflow-y-auto">
+        {/* The Board button already opens the current board. Only show a
+            separate sheet list when direct sheet selection actually helps. */}
+        {boards.length > 1 ? <>
+        <div className="my-2 border-t border-line" />
+        <p className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Other whiteboard sheets</p>
+        <div role="group" aria-label="Whiteboard sheets" className="max-h-[144px] space-y-1 overflow-y-auto">
           {boards.map((board, index) => {
             const active = mode === 'whiteboard' && String(activeBoardId) === String(board.id)
             return <button key={board.id} type="button"
@@ -81,6 +86,7 @@ export default function TeachingSurfaceSwitcher({
             </button>
           })}
         </div>
+        </> : null}
       </TeachingPopoverPanel>
     </>
   )

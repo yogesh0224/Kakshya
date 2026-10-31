@@ -1220,19 +1220,30 @@ function PresenterToolbar({
     <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
     <div className={'flex items-center justify-between gap-3 ' +
       (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
-      <div className="min-w-0">
-        {mode !== 'screen' ? (
-          <TeachingSurfaceSwitcher
-            resources={resources}
-            boards={boards}
-            mode={mode}
-            activeId={activeId}
-            activeBoardId={activeBoardId}
-            onSelectResource={onSelectResource}
-            onSelectBoard={onSelectBoard}
-            disabled={navigationDisabled}
-          />
-        ) : <p className="truncate text-[13px] font-semibold text-ink">Screen share</p>}
+      <div className="min-w-0 max-w-[300px]">
+        {/* Desktop teachers already have the Materials desk. Don't show
+            a second document menu beside its exact same resource list. */}
+        <p className={'truncate text-[13px] font-semibold text-ink ' +
+          (mode !== 'screen' && !focusMode ? 'hidden lg:block' : '')}
+          title={mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}>
+          {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
+        </p>
+        {/* The desk is hidden below lg, so small screens still need a
+            direct way to select a different material or board. */}
+        {mode !== 'screen' && !focusMode ? (
+          <div className="lg:hidden">
+            <TeachingSurfaceSwitcher
+              resources={resources}
+              boards={boards}
+              mode={mode}
+              activeId={activeId}
+              activeBoardId={activeBoardId}
+              onSelectResource={onSelectResource}
+              onSelectBoard={onSelectBoard}
+              disabled={navigationDisabled}
+            />
+          </div>
+        ) : null}
         <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
           {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
         </p>
@@ -3569,7 +3580,9 @@ function LiveTeachingPage() {
         case 'present': showPresentation(); break
         case 'whiteboard': showWhiteboard(); break
         case 'materials':
-          if (presentationFocus) focusMaterialSelectRef.current?.focus()
+          // Focus mode hides the sidebar. Open the material choices rather
+          // than merely focusing a closed button.
+          if (presentationFocus) focusMaterialSelectRef.current?.click()
           else toggleMaterials()
           break
         case 'fit': fitPresentationView(); break
