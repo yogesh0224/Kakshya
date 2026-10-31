@@ -254,7 +254,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
       <button
         type="button"
         onClick={onPresent}
-        disabled={navigationDisabled}
+        disabled={navigationDisabled || !materialsCount}
         aria-pressed={stageMode === 'resource'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
           (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
@@ -1928,9 +1928,12 @@ function LiveTeachingPage() {
   // memoized header controls do not repaint or restart visual transitions.
   const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
   const showPresentation = useCallback(() => {
+    // A whiteboard-only lesson has no resource to present. Avoid switching
+    // into an empty resource stage via the header, dock or keyboard.
+    if (!resources.length) return
     setImageReading(false)
     setMode('resource')
-  }, [])
+  }, [resources.length])
   const showWhiteboard = useCallback(() => {
     setImageReading(false)
     setMode('whiteboard')
@@ -4071,7 +4074,7 @@ function LiveTeachingPage() {
         communicationEnabled={!classroomTeaching}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
-        onPresent={() => { if (stageNavigationReady) setMode('resource') }}
+        onPresent={() => { if (stageNavigationReady) showPresentation() }}
         onWhiteboard={() => openWhiteboard()}
       />
       </div> : null}
