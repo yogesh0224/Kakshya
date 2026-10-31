@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   BookOpen,
   PanelLeft,
-  Palette,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -61,7 +60,6 @@ import { retryTeachingSaves } from '../lib/teachingSaveRetry'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
 import {
-  WHITEBOARD_BACKGROUNDS,
   normalizeWhiteboardBackground,
   whiteboardBackgroundStyle,
   isDarkWhiteboardBackground,
@@ -228,6 +226,7 @@ function annotationKey(mode, resourceId, page, boardId = 'board-1') {
 // Avoid motion/transitions here: stable controls should remain visually still.
 const InPersonStageControls = memo(function InPersonStageControls({
   materialsOpen,
+  materialsCount = 0,
   onToggleMaterials,
   onPresent,
   onWhiteboard,
@@ -241,10 +240,14 @@ const InPersonStageControls = memo(function InPersonStageControls({
         type="button"
         onClick={onToggleMaterials}
         aria-pressed={materialsOpen}
+        aria-expanded={materialsOpen}
+        aria-controls="teaching-materials-sidebar"
+        title={materialsOpen ? 'Hide lesson materials' : 'Browse lesson materials and whiteboards'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
           (materialsOpen ? 'border border-[#D2DFFF] bg-white text-brand shadow-[0_1px_3px_rgba(16,24,40,0.06)]' : 'text-[#475467] hover:bg-white')}
       >
         <PanelLeft size={15} aria-hidden="true" /> Materials
+        {materialsCount > 0 ? <span className="rounded-full bg-white px-1.5 text-[11px] text-brand">{materialsCount}</span> : null}
       </button>
       <button
         type="button"
@@ -345,6 +348,7 @@ function LiveTopBar({
   onEnd,
   canEnd = true,
   materialsOpen = true,
+  materialsCount = 0,
   onToggleMaterials,
   onFocus,
   focusButtonRef,
@@ -387,6 +391,7 @@ function LiveTopBar({
           <>
             <InPersonStageControls
               materialsOpen={materialsOpen}
+              materialsCount={materialsCount}
               onToggleMaterials={onToggleMaterials}
               onPresent={onPresent}
               onWhiteboard={onWhiteboard}
@@ -450,12 +455,19 @@ function DeskRail({
   navigationDisabled = false,
 }) {
   return (
-    <aside className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
+    <aside id="teaching-materials-sidebar" aria-label="Lesson materials and whiteboards"
+      className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
       <div className="shrink-0 pb-3">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Teaching desk</p>
+        <h2 className="text-[14px] font-semibold text-ink">Lesson materials</h2>
+        <p className="mt-1 text-[12px] text-muted">Select what to show your class.</p>
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+        {resources.length === 0 ? (
+          <p className="rounded-[10px] border border-dashed border-line bg-white p-3 text-[12px] leading-5 text-muted">
+            No materials in this lesson. You can start with a whiteboard or add a material below.
+          </p>
+        ) : null}
         {resources.map((resource) => {
           const active = mode === 'resource' && activeId === resource.id
           return (
@@ -464,6 +476,7 @@ function DeskRail({
               type="button"
               onClick={() => onSelect(resource.id)}
               disabled={navigationDisabled}
+              aria-pressed={active}
               title={resource.name}
               className={
                 'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
@@ -521,6 +534,8 @@ function DeskRail({
                   type="button"
                   onClick={() => onWhiteboard(board.id)}
                   disabled={navigationDisabled}
+                  aria-pressed={active}
+                  title={board.name || 'Whiteboard sheet'}
                   className={
                     'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
                     (active
@@ -550,7 +565,7 @@ function DeskRail({
         disabled={navigationDisabled}
         className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-[#BFCDE5] text-[12px] font-semibold text-brand hover:bg-brand-soft"
       >
-        + Add resource
+        + Add material
       </button>
     </aside>
   )
@@ -3652,6 +3667,7 @@ function LiveTeachingPage() {
             if (!serverBacked || serverHydrated) setEndOpen(true)
           }}
           materialsOpen={materialsOpen}
+          materialsCount={resources.length}
           onToggleMaterials={toggleMaterials}
           onFocus={enterPresentationFocus}
           focusButtonRef={focusEnterButtonRef}

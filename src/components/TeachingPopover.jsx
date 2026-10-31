@@ -69,6 +69,15 @@ export function TeachingPopoverPanel({ popover, children, label, id }) {
   return createPortal(
     <div ref={popover.panelRef} id={id} role="group" aria-label={label}
       data-teaching-popover
+      onKeyDownCapture={(event) => {
+        // Classroom arrows/number shortcuts must not fire while editing a popover.
+        if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation()
+      }}
+      onBlur={(event) => {
+        const target = event.relatedTarget
+        if (target && !popover.panelRef.current?.contains(target) &&
+            !popover.triggerRef.current?.contains(target)) popover.setOpen(false)
+      }}
       className="fixed z-[120] max-h-[min(70vh,440px)] overflow-y-auto rounded-[14px] border border-[#DDE4EE] bg-white p-3 shadow-[0_18px_46px_rgba(16,24,40,0.20)]"
       style={{ left: popover.position.left, top: popover.position.top,
         width: 'min(' + popover.width + 'px, calc(100vw - 24px))' }}
