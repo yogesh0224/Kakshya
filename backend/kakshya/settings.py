@@ -98,6 +98,19 @@ else:
         }
     }
 
+# Optional shared cache for multi-worker production deployments. DRF scoped
+# throttles use Django's "default" cache and otherwise fall back to the
+# per-process local-memory cache, which is unsuitable for distributed limits.
+redis_url = os.environ.get("KAKSHYA_REDIS_URL", "").strip()
+if redis_url:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": redis_url,
+        },
+    }
+
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
