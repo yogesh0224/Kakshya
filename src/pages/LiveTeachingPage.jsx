@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   BookOpen,
@@ -85,6 +85,8 @@ import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachin
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
+import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
+import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, eraseInkAlongSegment } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -656,15 +658,20 @@ function AnnotationLayer({
   opacity,
   strokes,
   space = null,
+  targetKey = '',
   onAddStroke,
-  onEraseAt,
+  onEraseCommit,
+  eraserRadius = PRECISE_ERASER_RADIUS,
 }) {
   const [pointer, setPointer] = useState(null)
   // Keep pointer sampling out of the parent classroom render loop. Redrawing
   // every stroke point previously stalled pointer events and produced jagged
   // straight-line handwriting, especially on quick pen gestures.
   const [preview, setPreview] = useState(null)
+  const [eraserPreview, setEraserPreview] = useState(null)
+  const eraserRef = useRef(null)
   const draftRef = useRef(null)
+  const surfaceRef = useRef(null)
   const frameRef = useRef(null)
   const penActivityRef = useRef({ activePointerId: null, lastSeen: 0 })
   const writingFrame = useContext(PresentationInkFrameContext)
@@ -676,6 +683,20 @@ function AnnotationLayer({
     // Some Windows digitizers deliver the palm before the pen hover event.
     // Cancel its unfinished touch preview as soon as the pen is detected,
     // even if the pen never makes contact with the screen.
+    const erasingTouch = eraserRef.current
+    if (erasingTouch?.pointerType === 'touch') {
+      eraserRef.current = null
+      if (event.currentTarget?.hasPointerCapture?.(erasingTouch.pointerId)) {
+        try { event.currentTarget.releasePointerCapture(erasingTouch.pointerId) } catch {
+          // Pen input takes priority over accidental palm contact.
+        }
+      }
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
+      setEraserPreview(null)
+    }
     const touch = draftRef.current
     if (touch?.pointerType === 'touch') {
       draftRef.current = null
@@ -695,6 +716,34 @@ function AnnotationLayer({
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
+
+  useLayoutEffect(() => {
+    // A tool, page, or slide frame resize discards unfinished pen/eraser
+    // gestures before paint, rather than saving screen points that cross
+    // from normal into fullscreen coordinates.
+    // A tool or page switch discards *both* kinds of unfinished gesture.
+    // Until pointerup, the eraser is preview-only: no Django write can slip
+    // through during a canceled touch/palm or digitizer capture loss.
+    const draft = draftRef.current
+    const eraser = eraserRef.current
+    draftRef.current = null
+    eraserRef.current = null
+    penActivityRef.current.activePointerId = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    const surface = surfaceRef.current
+    for (const gesture of [draft, eraser]) {
+      if (gesture && surface?.hasPointerCapture?.(gesture.pointerId)) {
+        try { surface.releasePointerCapture(gesture.pointerId) } catch {
+          // The digitizer may have released capture already.
+        }
+      }
+    }
+    if (draft) setPreview(null)
+    if (eraser) setEraserPreview(null)
+  }, [tool, space, targetKey, eraserRadius, writingFrame?.viewBox])
 
   function pointFromEvent(event, rect) {
     if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
@@ -753,6 +802,32 @@ function AnnotationLayer({
     })
   }
 
+  function scheduleEraserPreview() {
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      const draft = eraserRef.current
+      setEraserPreview(draft?.changed ? draft.edited : null)
+      // Move the visible eraser tip with the real pointer, even while
+      // crossing blank space; updates are capped to one per animation frame.
+      if (draft) setPointer(draft.last)
+    })
+  }
+
+  function advanceErasure(draft, points) {
+    for (const point of points) {
+      const result = eraseInkAlongSegment(draft.edited, draft.last, point, {
+        radius: draft.radius, mode: space ? 'resource' : 'whiteboard',
+      })
+      if (result.changed) {
+        draft.edited = result.strokes
+        draft.changed = true
+      }
+      draft.last = point
+    }
+    if (points.length) scheduleEraserPreview()
+  }
+
   function handlePointerDown(event) {
     observePen(event, event.button === 0 && event.isPrimary !== false)
     // Active-pen hover/contact and an incidental palm may both be primary.
@@ -761,9 +836,18 @@ function AnnotationLayer({
     // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
     if (tool === 'eraser') {
+      if (eraserRef.current) return
       const rect = event.currentTarget.getBoundingClientRect()
       const pt = pointFromEvent(event, rect)
-      if (pt) onEraseAt(pt)
+      if (!pt) return
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      const draft = {
+        pointerId: event.pointerId, pointerType: event.pointerType, rect,
+        last: pt, edited: strokes, changed: false, radius: eraserRadius,
+      }
+      eraserRef.current = draft
+      advanceErasure(draft, [pt])
+      setPointer(pt)
       return
     }
     if (tool !== 'pen' && tool !== 'highlight') return
@@ -795,10 +879,14 @@ function AnnotationLayer({
       if (pt) setPointer(pt)
       return
     }
-    if (tool === 'eraser' && event.isPrimary !== false && (event.buttons & 1) === 1) {
-      const rect = event.currentTarget?.getBoundingClientRect?.()
-      const pt = pointFromEvent(event, rect)
-      if (pt) onEraseAt(pt)
+    if (tool === 'eraser') {
+      const draft = eraserRef.current
+      if (draft && draft.pointerId === event.pointerId) {
+        advanceErasure(draft, collectPoints(event, draft.rect))
+      } else if (!draft) {
+        const pt = pointFromEvent(event, event.currentTarget?.getBoundingClientRect?.())
+        if (pt) setPointer(pt)
+      }
       return
     }
 
@@ -819,6 +907,25 @@ function AnnotationLayer({
       if (penActivityRef.current.activePointerId === event.pointerId) {
         penActivityRef.current.activePointerId = null
       }
+    }
+    const eraser = eraserRef.current
+    if (eraser?.pointerId === event.pointerId) {
+      if (shouldCommitInkStroke(event)) {
+        advanceErasure(eraser, collectPoints(event, eraser.rect))
+        if (eraser.changed) onEraseCommit(eraser.edited)
+      }
+      eraserRef.current = null
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
+      setEraserPreview(null)
+      if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+        try { event.currentTarget.releasePointerCapture(event.pointerId) } catch {
+          // Capture may already be gone.
+        }
+      }
+      return
     }
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
@@ -858,6 +965,7 @@ function AnnotationLayer({
 
   return (
     <svg
+      ref={surfaceRef}
       viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
       className={
@@ -877,11 +985,11 @@ function AnnotationLayer({
       onPointerCancel={stopDrawing}
       onLostPointerCapture={stopDrawing}
       onPointerLeave={() => {
-        if (tool === 'pointer') setPointer(null)
+        if (tool === 'pointer' || (tool === 'eraser' && !eraserRef.current)) setPointer(null)
       }}
       aria-label="Presentation annotation layer"
     >
-      {strokes.map((stroke) => {
+      {(eraserPreview || strokes).map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
           <path
@@ -908,6 +1016,11 @@ function AnnotationLayer({
           opacity={preview.opacity}
           vectorEffect="non-scaling-stroke"
         />
+      ) : null}
+      {tool === 'eraser' && pointer ? (
+        <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="none"
+          stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke" pointerEvents="none" />
       ) : null}
       {tool === 'pointer' && pointer ? (
         <>
@@ -1007,6 +1120,8 @@ function PresenterToolbar({
   highlightColor,
   penSize,
   highlightSize,
+  eraserRadius,
+  onEraserRadiusChange,
   onPenColorChange,
   onHighlightColorChange,
   onPenSizeChange,
@@ -1033,6 +1148,7 @@ function PresenterToolbar({
     ['eraser', Eraser, 'Eraser'],
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
+  const resizableTool = drawingTool || activeTool === 'eraser'
   const [styleOpen, setStyleOpen] = useState(false)
   const styleButtonRef = useRef(null)
   // Tool changes also arrive via keyboard shortcuts and stage controls,
@@ -1121,19 +1237,21 @@ function PresenterToolbar({
           ))}
         </div>
 
-        {drawingTool && annotationEnabled ? (
+        {resizableTool && annotationEnabled ? (
           <button
             type="button"
             ref={styleButtonRef}
             onClick={() => setStyleOpen((open) => !open)}
             aria-expanded={styleOpen}
             aria-controls="live-ink-style-controls"
-            aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
+            aria-label={activeTool === 'eraser' ? 'Eraser size' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
             className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
               (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
           >
-            <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
-            <span>{activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            {activeTool === 'eraser'
+              ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
+              : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
+            <span>{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1291,10 +1409,35 @@ function PresenterToolbar({
       ) : null}
 
     </div>
-    {drawingTool && annotationEnabled && styleOpen ? (
+    {resizableTool && annotationEnabled && styleOpen ? (
       <div id="live-ink-style-controls" role="group"
-        aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
+        aria-label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
         className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
+        {activeTool === 'eraser' ? (
+          <div className="flex w-full flex-wrap items-center gap-3">
+            <label htmlFor="live-eraser-radius" className="text-[12px] font-semibold text-muted">
+              Fine-tune eraser size
+            </label>
+            <input id="live-eraser-radius" aria-label="Fine-tune eraser size" type="range"
+              min={MIN_ERASER_RADIUS} max={MAX_ERASER_RADIUS} step="1"
+              value={eraserRadius}
+              onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value))}
+              className="focus-ring h-9 w-40 cursor-pointer accent-[#155EEF]" />
+            <output htmlFor="live-eraser-radius" className="w-6 text-[12px] font-semibold tabular-nums text-ink">{eraserRadius}</output>
+            <div role="group" aria-label="Eraser sizes" className="flex flex-wrap gap-1">
+              {[6, 8, 14, 24, 36].map((radius) => (
+                <button key={radius} type="button" onClick={() => onEraserRadiusChange(radius)}
+                  aria-label={'Eraser size ' + radius}
+                  aria-pressed={eraserRadius === radius}
+                  className={'focus-ring min-h-9 rounded-[7px] px-2.5 text-[11px] font-semibold ' +
+                    (eraserRadius === radius ? 'bg-brand-soft text-brand ring-1 ring-brand/30' : 'text-[#526077] hover:bg-subtle')}>
+                  {radius}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
         <span className="shrink-0 text-[12px] font-semibold text-muted">
           {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
         </span>
@@ -1350,6 +1493,8 @@ function PresenterToolbar({
             ))}
 
         </div>
+          </>
+        )}
         <button type="button" onClick={() => {
           setStyleOpen(false)
           styleButtonRef.current?.focus()
@@ -1790,6 +1935,8 @@ function LiveTeachingPage() {
   const [highlightColor, setHighlightColor] = useState(memoryDraft?.annotationTools?.highlightColor || '#FEC84B')
   const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || 5))
   const [highlightSize, setHighlightSize] = useState(Number(memoryDraft?.annotationTools?.highlightSize || 22))
+  const [eraserRadius, setEraserRadius] = useState(() =>
+    normalizeEraserRadius(memoryDraft?.annotationTools?.eraserRadius))
   const [boards, setBoards] = useState(
     Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
       ? memoryDraft.boards
@@ -1797,8 +1944,12 @@ function LiveTeachingPage() {
   )
   const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
   const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
+  // Track one reversible snapshot for each completed pen or eraser gesture.
+  // Keep the latest draft available to page-exit recovery before React paints.
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  const annotationHistoryRef = useRef({ undo: {}, redo: {} })
   const [presentationViewports, setPresentationViewports] = useState(memoryDraft?.presentationViewports || {})
-  const [redoAnnotations, setRedoAnnotations] = useState({})
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState([])
@@ -1908,7 +2059,7 @@ function LiveTeachingPage() {
     annotationRevisions: annotationRevisionGuard.snapshot(),
     stageRevision: stageRevisionGuard.currentRevision(),
     presentationViewports,
-    annotationTools: { penColor, highlightColor, penSize, highlightSize },
+    annotationTools: { penColor, highlightColor, penSize, highlightSize, eraserRadius },
     teachingTrace,
   }
 
@@ -2774,115 +2925,71 @@ function LiveTeachingPage() {
     currentViewport.panY,
   ])
 
-  function addStroke(stroke) {
+  function installAnnotationSnapshot(key, strokes) {
+    const next = { ...annotationsRef.current, [key]: strokes }
+    annotationsRef.current = next
+    // Page-exit checkpoints can fire before React's next commit.
+    if (latestDraftRef.current) latestDraftRef.current.annotations = next
+    setAnnotations(next)
     if (serverBacked) {
-      // A new pen stroke is unsaved immediately, even before debounce.
-      // Never leave the old green Saved badge visible during fast switches.
       setMemorySaveState((state) => state === 'error' ? state : 'saving')
     }
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), stroke],
-    }))
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
   }
 
-  function distToSegment(px, py, x1, y1, x2, y2) {
-    const dx = x2 - x1
-    const dy = y2 - y1
-    const lenSq = dx * dx + dy * dy
-    if (lenSq === 0) return Math.hypot(px - x1, py - y1)
-    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq
-    t = Math.max(0, Math.min(1, t))
-    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+  function commitAnnotationEdit(nextStrokes, key = currentAnnotationKey) {
+    const before = annotationsRef.current[key] || EMPTY_STROKES
+    if (nextStrokes === before) return
+    const history = annotationHistoryRef.current
+    history.undo[key] = [...(history.undo[key] || []), before].slice(-40)
+    history.redo[key] = []
+    installAnnotationSnapshot(key, nextStrokes)
   }
 
-  function eraseAt(point) {
-    if (!point || typeof point.x !== 'number' || typeof point.y !== 'number') return
-    const threshold = 44
-    setAnnotations((current) => {
-      const strokes = current[currentAnnotationKey] || []
-      const editable = mode === 'resource'
-        ? strokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-        : strokes
-      let closestId = ''
-      let closestDistance = Infinity
+  function addStroke(stroke) {
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    commitAnnotationEdit([...before, stroke])
+  }
 
-      editable.forEach((stroke) => {
-        const pts = stroke.points || []
-        if (pts.length === 1) {
-          const distance = Math.hypot(pts[0].x - point.x, pts[0].y - point.y)
-          if (distance < closestDistance) {
-            closestDistance = distance
-            closestId = stroke.id
-          }
-        } else {
-          for (let i = 0; i < pts.length - 1; i++) {
-            const distance = distToSegment(point.x, point.y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y)
-            if (distance < closestDistance) {
-              closestDistance = distance
-              closestId = stroke.id
-            }
-          }
-        }
-      })
-
-      if (!closestId || closestDistance > threshold) return current
-
-      return {
-        ...current,
-        [currentAnnotationKey]: strokes.filter((stroke) => stroke.id !== closestId),
-      }
-    })
+  function commitEraserGesture(remainingEditable) {
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    const next = [...retainedAnnotationStrokes(before, mode), ...remainingEditable]
+    commitAnnotationEdit(next)
   }
 
   function undoCurrentAnnotation() {
-    const strokes = annotations[currentAnnotationKey] || []
-    const editable = mode === 'resource'
-      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
-      : strokes
-    if (!editable.length) return
-    const removed = editable[editable.length - 1]
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).filter(
-        (stroke) => stroke.id !== removed.id,
-      ),
-    }))
-    setRedoAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), removed],
-    }))
+    const key = currentAnnotationKey
+    const current = annotationsRef.current[key] || EMPTY_STROKES
+    const history = annotationHistoryRef.current
+    const undo = history.undo[key] || []
+    let previous
+    if (undo.length) {
+      previous = undo.pop()
+    } else {
+      // Existing saved annotations still support Undo after a reload.
+      const editable = editableAnnotationStrokes(current, mode)
+      if (!editable.length) return
+      const removed = editable[editable.length - 1]
+      previous = current.filter((stroke) => stroke !== removed)
+    }
+    history.redo[key] = [...(history.redo[key] || []), current].slice(-40)
+    installAnnotationSnapshot(key, previous)
   }
 
   function redoCurrentAnnotation() {
-    const redo = redoAnnotations[currentAnnotationKey] || []
+    const key = currentAnnotationKey
+    const history = annotationHistoryRef.current
+    const redo = history.redo[key] || []
     if (!redo.length) return
-    const restored = redo[redo.length - 1]
-    setRedoAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).slice(0, -1),
-    }))
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), restored],
-    }))
+    const current = annotationsRef.current[key] || EMPTY_STROKES
+    const next = redo.pop()
+    history.undo[key] = [...(history.undo[key] || []), current].slice(-40)
+    installAnnotationSnapshot(key, next)
   }
 
   function clearCurrentAnnotations() {
-    const strokes = annotations[currentAnnotationKey] || []
-    const editable = mode === 'resource'
-      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
-      : strokes
-    if (!editable.length) return
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]:
-        mode === 'resource'
-          ? strokes.filter((stroke) => stroke?.space !== 'workspace-v1')
-          : [],
-    }))
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    if (!editableAnnotationStrokes(before, mode).length) return
+    commitAnnotationEdit(retainedAnnotationStrokes(before, mode))
   }
 
   function addLibraryResource(resource) {
@@ -3461,7 +3568,8 @@ function LiveTeachingPage() {
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
         space={mode === 'resource' ? 'workspace-v2' : null}
         onAddStroke={addStroke}
-        onEraseAt={eraseAt}
+        onEraseCommit={commitEraserGesture}
+        eraserRadius={eraserRadius}
       />
     ) : null
 
@@ -3603,6 +3711,8 @@ function LiveTeachingPage() {
             highlightColor={highlightColor}
             penSize={penSize}
             highlightSize={highlightSize}
+            eraserRadius={eraserRadius}
+            onEraserRadiusChange={setEraserRadius}
             onPenColorChange={setPenColor}
             onHighlightColorChange={setHighlightColor}
             onPenSizeChange={setPenSize}
@@ -3610,8 +3720,9 @@ function LiveTeachingPage() {
             onUndo={undoCurrentAnnotation}
             onRedo={redoCurrentAnnotation}
             onClear={clearCurrentAnnotations}
-            canUndo={(mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
-            canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
+            canUndo={Boolean(annotationHistoryRef.current.undo[currentAnnotationKey]?.length) ||
+              (mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
+            canRedo={Boolean(annotationHistoryRef.current.redo[currentAnnotationKey]?.length)}
             viewZoom={currentViewport.zoom}
             onZoomOut={() => changePresentationZoom(-0.25)}
             onZoomIn={() => changePresentationZoom(0.25)}

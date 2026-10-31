@@ -1237,10 +1237,10 @@ test('live teaching keeps essential tools visible and moves only ink styling to 
   assert.match(page, /aria-label="Next whiteboard sheet"/)
   assert.match(page, /aria-label="Reset zoom and fit presentation"/)
   assert.match(page, /aria-label="Fit document width"/)
-  assert.match(page, /aria-label=\{\(activeTool === 'highlight' \? 'Highlighter' : 'Pen'\) \+ ' color and size'\}/)
+  assert.match(page, /aria-label=\{activeTool === 'eraser' \? 'Eraser size'/)
   assert.match(page, /aria-expanded=\{styleOpen\}/)
   assert.match(page, /\}, \[activeTool, mode\]\)/)
-  assert.match(page, /drawingTool && annotationEnabled && styleOpen/)
+  assert.match(page, /resizableTool && annotationEnabled && styleOpen/)
   assert.match(page, /id="live-ink-style-controls"/)
   assert.match(page, /onClick=\{\(\) => chooseColor\(option.value\)\}/)
   assert.match(page, /onClick=\{\(\) => chooseSize\(option.width\)\}/)
@@ -1710,7 +1710,7 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /memorySaveState === 'error'/)
   assert.match(live, /!classroomTeaching \|\| \(materialsOpen && !presentationFocus\)/)
   assert.match(live, /onAddStroke=\{addStroke\}/)
-  assert.match(live, /onEraseAt=\{eraseAt\}/)
+  assert.match(live, /onEraseCommit=\{commitEraserGesture\}/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
   assert.match(workspace, /focusMode = false/)
   assert.match(workspace, /const fillTeachingArea = Boolean\(onViewportChange\) && !readerMode && !savedWritingAspect/)
@@ -4218,4 +4218,77 @@ test('Kakshya branding uses the supplied blue mark across shared navigation and 
   assert.doesNotMatch(favicon, /L16 7L6 12\.5/)
   assert.match(styles, /@keyframes kakshya-brand-breathe/)
   assert.match(styles, /prefers-reduced-motion: reduce/)
+})
+
+test('precise eraser clips only touched handwriting while retaining original content ink', async () => {
+  const { eraseInkAlongSegment } = await import('../src/lib/annotationEraser.js')
+  const owned = { id: 'long-letter', space: 'workspace-v2', width: 3, color: '#155EEF', tool: 'pen',
+    points: [{ x: 0, y: 500 }, { x: 1000, y: 500 }] }
+  const neighbor = { id: 'neighbor', space: 'workspace-v2',
+    points: [{ x: 0, y: 620 }, { x: 1000, y: 620 }] }
+  const originalInk = { id: 'document-ink', space: 'content',
+    points: [{ x: 0, y: 500 }, { x: 1000, y: 500 }] }
+  const source = [owned, neighbor, originalInk]
+  const unchanged = eraseInkAlongSegment(source, { x: 100, y: 800 }, { x: 200, y: 800 })
+  assert.equal(unchanged.changed, false)
+  assert.equal(unchanged.strokes, source)
+  const cut = eraseInkAlongSegment(source, { x: 500, y: 460 }, { x: 500, y: 540 }, { radius: 8 })
+  assert.equal(cut.changed, true)
+  assert.equal(cut.strokes.length, 4)
+  assert.equal(cut.strokes[2], neighbor)
+  assert.equal(cut.strokes[3], originalInk)
+  for (const fragment of cut.strokes.slice(0, 2)) {
+    assert.equal(fragment.space, owned.space)
+    assert.equal(fragment.width, owned.width)
+    assert.equal(fragment.color, owned.color)
+    assert.equal(fragment.tool, owned.tool)
+  }
+  assert.ok(cut.strokes[0].points.some((point) => point.x < 300))
+  assert.ok(cut.strokes[1].points.some((point) => point.x > 700))
+})
+
+test('precise eraser respects slider bounds, single-point marks and long legacy paths', async () => {
+  const { eraseInkAlongSegment, normalizeEraserRadius, PRECISE_ERASER_RADIUS } =
+    await import('../src/lib/annotationEraser.js')
+  assert.equal(PRECISE_ERASER_RADIUS, 8)
+  assert.equal(normalizeEraserRadius(''), 8)
+  assert.equal(normalizeEraserRadius(0), 5)
+  assert.equal(normalizeEraserRadius(100), 40)
+  const dot = { id: 'dot', points: [{ x: 300, y: 300 }] }
+  const removed = eraseInkAlongSegment([dot], { x: 300, y: 300 }, { x: 300, y: 300 }, { mode: 'whiteboard' })
+  assert.equal(removed.changed, true)
+  assert.equal(removed.strokes.length, 0)
+  const huge = { id: 'huge', points: [{ x: -1000000, y: 500 }, { x: 1000000, y: 500 }] }
+  const cut = eraseInkAlongSegment([huge], { x: 0, y: 480 }, { x: 0, y: 520 }, { mode: 'whiteboard' })
+  assert.equal(cut.changed, true)
+  assert.ok(cut.strokes.length >= 2)
+  assert.ok(cut.strokes.reduce((count, stroke) => count + stroke.points.length, 0) < 200)
+})
+
+test('classroom eraser commits only completed gestures into one undoable snapshot', () => {
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(live, /useLayoutEffect\(\(\) => \{/)
+  assert.match(live, /\[tool, space, targetKey, eraserRadius, writingFrame\?\.viewBox\]/)
+  assert.match(live, /if \(shouldCommitInkStroke\(event\)\)/)
+  assert.match(live, /if \(eraser\.changed\) onEraseCommit\(eraser\.edited\)/)
+  assert.match(live, /onPointerCancel=\{stopDrawing\}/)
+  assert.match(live, /setEraserPreview\(null\)/)
+  assert.match(live, /commitAnnotationEdit\(next\)/)
+  assert.match(live, /history\.undo\[key\] = \[\.\.\.\(history\.undo\[key\] \|\| \[\]\), before\]\.slice\(-40\)/)
+  assert.match(live, /annotationsRef\.current = next/)
+  assert.match(live, /annotationTools: \{ penColor, highlightColor, penSize, highlightSize, eraserRadius \}/)
+  assert.match(live, /aria-label="Eraser sizes"/)
+  assert.match(live, /aria-label="Fine-tune eraser size"/)
+  assert.match(live, /onEraseCommit=\{commitEraserGesture\}/)
+  assert.match(live, /canRedo=\{Boolean\(annotationHistoryRef\.current\.redo/)
+})
+
+test('annotation editing retains legacy resource content and supports both editable workspace formats', async () => {
+  const editing = await import('../src/lib/annotationEditing.js')
+  const content = { id: 'content', space: 'document' }
+  const v1 = { id: 'v1', space: 'workspace-v1' }
+  const v2 = { id: 'v2', space: 'workspace-v2' }
+  assert.deepEqual(editing.editableAnnotationStrokes([content, v1, v2], 'resource'), [v1, v2])
+  assert.deepEqual(editing.retainedAnnotationStrokes([content, v1, v2], 'resource'), [content])
+  assert.deepEqual(editing.editableAnnotationStrokes([content, v1, v2], 'whiteboard'), [content, v1, v2])
 })
