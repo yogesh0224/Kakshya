@@ -23,6 +23,12 @@ npm ci
 npm run check
 ```
 
+On Windows, PostgreSQL test database creation may fail if the local
+`POSTGRES_USER` role lacks `CREATEDB`. See
+[Windows / PostgreSQL test database permissions](../development/LOCAL_POSTGRESQL.md#running-django-tests-without-database-creation-permission)
+for a disposable SQLite smoke test and a separately verified local PostgreSQL
+test run. Do not elevate the production database role.
+
 The class-notification tests cover inactive organizations, mismatched or disabled
 institution memberships, revoked teaching entitlement, and denied read receipts.
 Public class-code lookup is rate-limited; its test temporarily lowers the
