@@ -4382,3 +4382,13 @@ test('desktop teaching navigation is not duplicated and fullscreen resources rem
   assert.match(picker, /onSelectResource\?\.\(id\)/)
   assert.match(picker, /onSelectBoard\?\.\(id\)/)
 })
+
+test('desktop presenter keeps one zoom control set while phones retain canvas fit actions', () => {
+  const stage = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(stage, /absolute bottom-2 right-2 z-50[^"]*md:hidden/)
+  assert.match(stage, />\s*Fit page\s*<\/button>/)
+  assert.match(stage, />\s*Fit width\s*<\/button>/)
+  assert.match(live, /aria-label="Reset zoom and fit presentation"/)
+  assert.match(live, /aria-label="Fit document width"/)
+})
