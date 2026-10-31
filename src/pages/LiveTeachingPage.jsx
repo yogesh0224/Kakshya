@@ -1483,8 +1483,9 @@ function PresenterToolbar({
           {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
         </span>
         <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
-            {palette.map((option) => (
+            {palette.map((option, index) => (
               <button
+                data-popover-first={index === 0 ? '' : undefined}
                 key={option.id}
                 type="button"
                 onClick={() => chooseColor(option.value)}
