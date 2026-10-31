@@ -15,7 +15,7 @@ export default function WhiteboardBackgroundPicker({ value, onChange, disabled =
       <button type="button" ref={popover.triggerRef} disabled={disabled}
         onClick={() => popover.setOpen((open) => !open)}
         aria-label="Whiteboard background" aria-expanded={popover.open}
-        aria-haspopup="true" aria-controls="whiteboard-background-menu"
+        aria-haspopup="dialog" aria-controls="whiteboard-background-menu"
         className="focus-ring flex h-9 max-w-[190px] items-center gap-2 rounded-[9px] border border-line bg-white px-2.5 text-[12px] font-semibold text-ink hover:bg-subtle disabled:cursor-wait disabled:opacity-50"
       >
         <Palette size={15} className="shrink-0 text-muted" aria-hidden="true" />

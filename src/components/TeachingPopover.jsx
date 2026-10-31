@@ -67,7 +67,7 @@ export function useTeachingPopover({ width = 300, align = 'start' } = {}) {
 export function TeachingPopoverPanel({ popover, children, label, id }) {
   if (!popover.open) return null
   return createPortal(
-    <div ref={popover.panelRef} id={id} role="group" aria-label={label}
+    <div ref={popover.panelRef} id={id} role="dialog" aria-modal={false} aria-label={label}
       data-teaching-popover
       onKeyDownCapture={(event) => {
         // Classroom arrows/number shortcuts must not fire while editing a popover.
