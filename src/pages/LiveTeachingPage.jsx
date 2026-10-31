@@ -463,7 +463,7 @@ function DeskRail({
     <aside
       id="teaching-materials-sidebar"
       aria-label="Lesson materials and whiteboards"
-      className="hidden h-full min-h-0 flex-col border-r border-[#E5EAF2] bg-[#FBFCFE] text-ink lg:flex"
+      className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] text-ink lg:flex"
     >
       <div className="shrink-0 border-b border-[#E9EDF4] bg-white px-4 pb-3 pt-4">
         <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Lesson content</h2>
@@ -3713,7 +3713,7 @@ function LiveTeachingPage() {
                 activeBoardId={activeBoardId}
                 onSelectResource={selectResource}
                 onSelectBoard={openWhiteboard}
-                disabled={!stageNavigationReady}
+                disabled={!stageNavigationReady || !resources.length}
               />
               <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
                 aria-label="Switch to whiteboard"
