@@ -3,7 +3,10 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from authenticate.access import has_teaching_entitlement
+from operations.models import InstitutionMembership
 from teaching.models import TeachingSession
+from .access import institution_role_allows_class_role
 from .models import (
     ClassAnnouncement, ClassJoinRequest, ClassMembership,
     ClassNotificationRead, Classroom, Resource,
@@ -12,11 +15,61 @@ from .models import (
 
 def real_classroom_events(user):
     """Only events from currently accessible classes; never seeded or guessed."""
-    members = ClassMembership.objects.filter(
-        user=user, status=ClassMembership.Status.ACTIVE,
-    ).exclude(classroom__operational_status=Classroom.OperationalStatus.ARCHIVED)
-    teacher_ids = list(members.filter(role=ClassMembership.Role.TEACHER).values_list("classroom_id", flat=True))
-    student_ids = list(members.filter(role=ClassMembership.Role.STUDENT).values_list("classroom_id", flat=True))
+    members = list(
+        ClassMembership.objects.filter(
+            user=user, status=ClassMembership.Status.ACTIVE,
+        )
+        .exclude(classroom__operational_status=Classroom.OperationalStatus.ARCHIVED)
+        .select_related("classroom")
+    )
+
+    # Notifications are a separate read surface: do not let a stale class
+    # assignment disclose activity after institution permissions are revoked.
+    # Match the checks used by the classroom directory without a per-class
+    # institution query.
+    institution_ids = {
+        member.classroom.organization_id
+        for member in members if member.classroom.organization_id
+    }
+    institution_roles = (
+        dict(
+            InstitutionMembership.objects.filter(
+                user=user, institution_id__in=institution_ids,
+                active=True, institution__active=True,
+            ).values_list("institution_id", "role")
+        )
+        if institution_ids else {}
+    )
+    entitled_teacher = (
+        has_teaching_entitlement(user)
+        if any(
+            member.classroom.organization_id
+            and member.role == ClassMembership.Role.TEACHER
+            for member in members
+        )
+        else False
+    )
+
+    def permitted(member):
+        institution_id = member.classroom.organization_id
+        return not institution_id or (
+            institution_role_allows_class_role(
+                institution_roles.get(institution_id), member.role,
+            )
+            and (
+                member.role != ClassMembership.Role.TEACHER
+                or entitled_teacher
+            )
+        )
+
+    teacher_ids = [
+        member.classroom_id for member in members
+        if member.role == ClassMembership.Role.TEACHER and permitted(member)
+    ]
+    student_ids = [
+        member.classroom_id for member in members
+        if member.role == ClassMembership.Role.STUDENT and permitted(member)
+    ]
     all_ids = list(set(teacher_ids + student_ids))
     events = []
 
