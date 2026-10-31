@@ -3859,7 +3859,9 @@ test('stylus cancellation and palm contacts cannot persist ghost ink', async () 
   assert.match(teaching, /if \(committed && stroke\.points\.length > 0\)/)
   assert.match(teaching, /onPointerCancel=\{stopDrawing\}/)
   assert.match(teaching, /onLostPointerCapture=\{stopDrawing\}/)
+  assert.match(teaching, /draft && draft\.pointerId === event\.pointerId/)
   assert.match(teaching, /event\.isPrimary !== false && \(event\.buttons & 1\) === 1/)
+  assert.match(teaching, /if \(shouldCommitInkStroke\(event\)\) \{[\s\S]*?onEraseCommit\(eraser\.edited\)/)
 })
 
 
@@ -3970,8 +3972,22 @@ test('fast stage switches flush the latest departing ink and never show stale Sa
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /latestDraftRef\.current\?\.annotations\?\.\[previous\.key\]/)
   assert.match(live, /saveAnnotationsWithRevision\(liveSessionId, departingTarget\)/)
-  assert.match(live, /function addStroke\(stroke\) \{\s+if \(serverBacked\)/)
-  assert.match(live, /setMemorySaveState\(\(state\) => state === 'error' \? state : 'saving'\)/)
+  // Pen and eraser now share a per-target annotation snapshot editor.
+  // Every committed edit updates the latest page-exit draft *synchronously*
+  // and marks Django saving before the next debounce or stage navigation.
+  const addStroke = live.match(/function addStroke\(stroke\) \{([\s\S]*?)\n  \}/)?.[1]
+  assert.ok(addStroke, 'The teacher pen handler must exist')
+  assert.match(addStroke, /commitAnnotationEdit\(\[\.\.\.before, stroke\]\)/)
+  const edit = live.match(/function commitAnnotationEdit\(nextStrokes, key = currentAnnotationKey\) \{([\s\S]*?)\n  \}/)?.[1]
+  assert.ok(edit, 'The shared pen/eraser snapshot editor must exist')
+  assert.match(edit, /installAnnotationSnapshot\(key, nextStrokes\)/)
+  const snapshot = live.match(/function installAnnotationSnapshot\(key, strokes\) \{([\s\S]*?)\n  \}/)?.[1]
+  assert.ok(snapshot, 'The latest ink snapshot installer must exist')
+  assert.match(snapshot, /annotationsRef\.current = next/)
+  assert.match(snapshot, /latestDraftRef\.current\.annotations = next/)
+  assert.match(snapshot, /setAnnotations\(next\)/)
+  assert.match(snapshot, /if \(serverBacked\) \{/)
+  assert.match(snapshot, /setMemorySaveState\(\(state\) => state === 'error' \? state : 'saving'\)/)
 })
 
 

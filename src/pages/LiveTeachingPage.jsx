@@ -882,7 +882,11 @@ function AnnotationLayer({
     if (tool === 'eraser') {
       const draft = eraserRef.current
       if (draft && draft.pointerId === event.pointerId) {
-        advanceErasure(draft, collectPoints(event, draft.rect))
+        // Pointer capture can outlive physical contact on some digitizers.
+        // Hover, lost button contact and non-primary events must not erase ink.
+        if (event.isPrimary !== false && (event.buttons & 1) === 1) {
+          advanceErasure(draft, collectPoints(event, draft.rect))
+        }
       } else if (!draft) {
         const pt = pointFromEvent(event, event.currentTarget?.getBoundingClientRect?.())
         if (pt) setPointer(pt)
