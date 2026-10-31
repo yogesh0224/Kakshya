@@ -76,6 +76,9 @@ import EndTeachingSessionDialog from '../components/EndTeachingSessionDialog'
 import TeachingSaveIndicator from '../components/TeachingSaveIndicator'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import TeachingSurfaceSwitcher from '../components/TeachingSurfaceSwitcher'
+import WhiteboardBackgroundPicker from '../components/WhiteboardBackgroundPicker'
+import { TeachingPopoverPanel, useTeachingPopover } from '../components/TeachingPopover'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
 import { PresentationWorkspace, PresentationInkFrameContext, fitPresentationViewportToWidth, normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth } from '../components/PresentationWorkspace'
 import { presentationWritingPoint } from '../lib/presentationViewport'
@@ -1106,6 +1109,13 @@ function PresenterToolbar({
   imageReading = false,
   onToggleImageReading,
   resource,
+  resources = [],
+  boards = [],
+  activeId,
+  activeBoardId,
+  onSelectResource,
+  onSelectBoard,
+  navigationDisabled = false,
   page,
   onPrevious,
   onNext,
@@ -1153,8 +1163,10 @@ function PresenterToolbar({
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
   const resizableTool = drawingTool || activeTool === 'eraser'
-  const [styleOpen, setStyleOpen] = useState(false)
-  const styleButtonRef = useRef(null)
+  const stylePopover = useTeachingPopover({ width: 306, align: 'end' })
+  const styleOpen = stylePopover.open
+  const setStyleOpen = stylePopover.setOpen
+  const styleButtonRef = stylePopover.triggerRef
   // Tool changes also arrive via keyboard shortcuts and stage controls,
   // not only this toolbar's buttons. Never leave a stale style panel open.
   useEffect(() => {
@@ -1194,9 +1206,18 @@ function PresenterToolbar({
     <div className={'flex items-center justify-between gap-3 ' +
       (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
       <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-ink">
-          {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
-        </p>
+        {mode !== 'screen' ? (
+          <TeachingSurfaceSwitcher
+            resources={resources}
+            boards={boards}
+            mode={mode}
+            activeId={activeId}
+            activeBoardId={activeBoardId}
+            onSelectResource={onSelectResource}
+            onSelectBoard={onSelectBoard}
+            disabled={navigationDisabled}
+          />
+        ) : <p className="truncate text-[13px] font-semibold text-ink">Screen share</p>}
         <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
           {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
         </p>
@@ -1338,21 +1359,11 @@ function PresenterToolbar({
       </div>
 
       {mode === 'whiteboard' ? (
-        <label className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A]">
-          <Palette size={15} aria-hidden="true" />
-          <span className="hidden sm:inline">Background</span>
-          <select
-            aria-label="Whiteboard background"
-            value={normalizeWhiteboardBackground(boardBackground)}
-            onChange={(event) => onBoardBackgroundChange?.(event.target.value)}
-            disabled={backgroundUpdating}
-            className="focus-ring min-w-[108px] bg-transparent py-2 text-[12px] font-medium text-ink disabled:opacity-60"
-          >
-            {WHITEBOARD_BACKGROUNDS.map((preset) => (
-              <option key={preset.id} value={preset.id}>{preset.label}</option>
-            ))}
-          </select>
-        </label>
+        <WhiteboardBackgroundPicker
+          value={boardBackground}
+          onChange={onBoardBackgroundChange}
+          disabled={backgroundUpdating || navigationDisabled}
+        />
       ) : null}
 
       {paged ? (
@@ -1414,26 +1425,37 @@ function PresenterToolbar({
 
     </div>
     {resizableTool && annotationEnabled && styleOpen ? (
-      <div id="live-ink-style-controls" role="group"
-        aria-label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
-        className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
+      <TeachingPopoverPanel id="live-ink-style-controls" popover={stylePopover}
+        label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}>
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[13px] font-semibold text-ink">
+            {activeTool === 'eraser' ? 'Eraser tip' : activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
+          </span>
+          <button type="button" onClick={() => {
+            setStyleOpen(false)
+            styleButtonRef.current?.focus()
+          }} className="focus-ring rounded-[6px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+            Done
+          </button>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
         {activeTool === 'eraser' ? (
-          <div className="flex w-full flex-wrap items-center gap-3">
-            <label htmlFor="live-eraser-radius" className="text-[12px] font-semibold text-muted">
-              Fine-tune eraser size
-            </label>
-            <input id="live-eraser-radius" aria-label="Fine-tune eraser size" type="range"
+          <div className="w-full space-y-2">
+            <div className="flex items-center justify-between">
+              <label htmlFor="live-eraser-radius" className="text-[12px] font-semibold text-muted">Fine-tune eraser size</label>
+              <output htmlFor="live-eraser-radius" className="text-[12px] font-semibold tabular-nums text-brand">{eraserRadius}</output>
+            </div>
+            <input id="live-eraser-radius" aria-label="Fine-tune eraser size" data-popover-first type="range"
               min={MIN_ERASER_RADIUS} max={MAX_ERASER_RADIUS} step="1"
               value={eraserRadius}
               onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value))}
-              className="focus-ring h-9 w-40 cursor-pointer accent-[#155EEF]" />
-            <output htmlFor="live-eraser-radius" className="w-6 text-[12px] font-semibold tabular-nums text-ink">{eraserRadius}</output>
-            <div role="group" aria-label="Eraser sizes" className="flex flex-wrap gap-1">
+              className="focus-ring h-8 w-full cursor-pointer accent-[#155EEF]" />
+            <div role="group" aria-label="Eraser sizes" className="grid grid-cols-5 gap-1">
               {[6, 8, 14, 24, 36].map((radius) => (
                 <button key={radius} type="button" onClick={() => onEraserRadiusChange(radius)}
                   aria-label={'Eraser size ' + radius}
                   aria-pressed={eraserRadius === radius}
-                  className={'focus-ring min-h-9 rounded-[7px] px-2.5 text-[11px] font-semibold ' +
+                  className={'focus-ring min-h-9 rounded-[7px] px-1 text-[11px] font-semibold ' +
                     (eraserRadius === radius ? 'bg-brand-soft text-brand ring-1 ring-brand/30' : 'text-[#526077] hover:bg-subtle')}>
                   {radius}
                 </button>
@@ -1499,14 +1521,8 @@ function PresenterToolbar({
         </div>
           </>
         )}
-        <button type="button" onClick={() => {
-          setStyleOpen(false)
-          styleButtonRef.current?.focus()
-        }}
-          className="focus-ring ml-auto min-h-8 rounded-[7px] px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-          Done
-        </button>
-      </div>
+        </div>
+      </TeachingPopoverPanel>
     ) : null}
     </div>
   )
@@ -3590,22 +3606,18 @@ function LiveTeachingPage() {
                 the remaining teacher actions scroll without shrinking ink. */}
             <div role="group" aria-label="Focus teaching controls"
               className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto py-1">
-              <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
-                <span className="sr-only">Choose teaching material</span>
-                <select
-                  ref={focusMaterialSelectRef}
-                  aria-label="Choose teaching material"
-                  value={mode === 'resource' ? activeId : ''}
-                  onChange={(event) => selectResource(event.target.value)}
-                  disabled={!stageNavigationReady || !resources.length}
-                  className="focus-ring h-9 w-[120px] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[180px]"
-                >
-                  <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
-                  {resources.map((resource) => (
-                    <option key={resource.id} value={resource.id}>{resource.name}</option>
-                  ))}
-                </select>
-              </label>
+              <TeachingSurfaceSwitcher
+                compact
+                triggerRef={focusMaterialSelectRef}
+                resources={resources}
+                boards={boards}
+                mode={mode}
+                activeId={activeId}
+                activeBoardId={activeBoardId}
+                onSelectResource={selectResource}
+                onSelectBoard={openWhiteboard}
+                disabled={!stageNavigationReady}
+              />
               <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
                 aria-label="Switch to whiteboard"
                 className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
@@ -3697,6 +3709,13 @@ function LiveTeachingPage() {
             imageReading={imageReading}
             onToggleImageReading={() => setImageReading((current) => !current)}
             resource={activeResource}
+            resources={resources}
+            boards={boards}
+            activeId={activeId}
+            activeBoardId={activeBoardId}
+            onSelectResource={selectResource}
+            onSelectBoard={openWhiteboard}
+            navigationDisabled={!stageNavigationReady}
             page={page}
             onPrevious={() => changePage(-1)}
             onNext={() => changePage(1)}
