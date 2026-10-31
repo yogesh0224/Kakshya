@@ -12,7 +12,9 @@ import {
   FileText,
   Hand,
   Highlighter,
+  Image as ImageIcon,
   Keyboard,
+  Link2,
   Laptop,
   Loader2,
   Maximize2,
@@ -454,119 +456,185 @@ function DeskRail({
   mode,
   navigationDisabled = false,
 }) {
+  const resourceCount = resources.length
+  const boardCount = boards.length
+
   return (
-    <aside id="teaching-materials-sidebar" aria-label="Lesson materials and whiteboards"
-      className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
-      <div className="shrink-0 pb-3">
-        <h2 className="text-[14px] font-semibold text-ink">Lesson materials</h2>
-        <p className="mt-1 text-[12px] text-muted">Select what to show your class.</p>
+    <aside
+      id="teaching-materials-sidebar"
+      aria-label="Lesson materials and whiteboards"
+      className="hidden h-full min-h-0 flex-col border-r border-[#E5EAF2] bg-[#FBFCFE] text-ink lg:flex"
+    >
+      <div className="shrink-0 border-b border-[#E9EDF4] bg-white px-4 pb-3 pt-4">
+        <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Lesson content</h2>
+        <p className="mt-1 text-[11px] text-muted">
+          {resourceCount} {resourceCount === 1 ? 'material' : 'materials'} · {boardCount} {boardCount === 1 ? 'board' : 'boards'}
+        </p>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {resources.length === 0 ? (
-          <p className="rounded-[10px] border border-dashed border-line bg-white p-3 text-[12px] leading-5 text-muted">
-            No materials in this lesson. You can start with a whiteboard or add a material below.
-          </p>
-        ) : null}
-        {resources.map((resource) => {
-          const active = mode === 'resource' && activeId === resource.id
-          return (
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-5 pt-3">
+        <section aria-labelledby="teaching-desk-material-heading">
+          <div className="mb-2 flex min-w-0 items-center gap-2 px-2">
+            <h3 id="teaching-desk-material-heading"
+              className="min-w-0 text-[11px] font-semibold uppercase tracking-[0.075em] text-[#66758C]">
+              Materials
+            </h3>
+            <span className="rounded-[6px] bg-[#E9EDF5] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#526077]">
+              {resourceCount}
+            </span>
             <button
-              key={resource.id}
               type="button"
-              onClick={() => onSelect(resource.id)}
+              onClick={onAddResource}
               disabled={navigationDisabled}
-              aria-pressed={active}
-              title={resource.name}
-              className={
-                'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
-                (active
-                  ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
-                  : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
-              }
+              title="Add lesson material"
+              aria-label="Add lesson material"
+              className="focus-ring ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[11px] font-semibold text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
-                  {resource.kind === 'slides' ? (
-                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
-                  ) : resource.kind === 'image' ? (
-                    <span className="text-[15px]" aria-hidden="true">▧</span>
-                  ) : (
-                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-semibold text-ink">{resource.name}</span>
-                  <span className="mt-0.5 block text-[12px] text-[#667085]">
-                    {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : resource.kind === 'link' ? 'Link' : 'PDF'}
-                    {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
-                  </span>
-                  {!isResourceEligibleForClassMemory(resource) ? (
-                    <span className="mt-1 block text-[11px] font-semibold text-attention-strong">
-                      Not saved to Class Memory
-                    </span>
-                  ) : null}
-                </span>
-              </div>
+              <Plus size={13} strokeWidth={2} aria-hidden="true" />
+              Add
             </button>
-          )
-        })}
+          </div>
 
-        <div className="pt-1">
-          <div className="mb-1.5 flex items-center justify-between px-1">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#667085]">Whiteboard sheets</p>
+          {resourceCount === 0 ? (
+            <div className="mx-1 rounded-[9px] border border-dashed border-[#D8E2F0] bg-white px-3 py-3">
+              <p className="text-[12px] font-medium leading-5 text-muted">
+                No materials in this lesson. Add a file or start with a whiteboard.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-0.5" role="group" aria-label="Lesson materials">
+              {resources.map((resource) => {
+                const active = mode === 'resource' && activeId === resource.id
+                const fullName = String(resource.name || 'Untitled material')
+                const displayName = fullName
+                  .replace(/_/g, ' ')
+                  .replace(/\.(pdf|pptx?|jpe?g|png|webp)$/i, '')
+                  .trim() || fullName
+                const kindLabel = resource.kind === 'slides' ? 'Slides'
+                  : resource.kind === 'image' ? 'Image'
+                    : resource.kind === 'link' ? 'Link' : 'PDF'
+                const position = positions[resource.id] || resource.position || 1
+                return (
+                  <button
+                    key={resource.id}
+                    type="button"
+                    onClick={() => onSelect(resource.id)}
+                    disabled={navigationDisabled}
+                    aria-pressed={active}
+                    title={fullName}
+                    className={'focus-ring group relative flex min-h-[58px] w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ' +
+                      (active ? 'bg-[#E8F0FF]' : 'hover:bg-[#EFF3F9]')}
+                  >
+                    {active ? (
+                      <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-brand" aria-hidden="true" />
+                    ) : null}
+                    <span className={'grid h-8 w-8 shrink-0 place-items-center rounded-[8px] ' +
+                      (active ? 'bg-white text-brand' : 'bg-[#EEF2F8] text-[#4C678F]')}>
+                      {resource.kind === 'slides' ? (
+                        <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
+                      ) : resource.kind === 'image' ? (
+                        <ImageIcon size={16} strokeWidth={1.8} aria-hidden="true" />
+                      ) : resource.kind === 'link' ? (
+                        <Link2 size={16} strokeWidth={1.8} aria-hidden="true" />
+                      ) : (
+                        <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={'block line-clamp-2 break-words text-[12px] font-semibold leading-[1.4] ' +
+                        (active ? 'text-[#174AB5]' : 'text-[#25344C]')}>
+                        {displayName}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
+                        {kindLabel}
+                        {resource.total > 1 ? ' · ' + position + '/' + resource.total : ''}
+                      </span>
+                      {!isResourceEligibleForClassMemory(resource) ? (
+                        <span className="mt-0.5 block text-[10px] font-semibold text-attention-strong">
+                          Not saved to Class Memory
+                        </span>
+                      ) : null}
+                    </span>
+                    {active ? <CheckCircle2 size={15} className="shrink-0 text-brand" aria-hidden="true" /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        <div className="mx-2 my-4 border-t border-[#E6EBF3]" role="separator" />
+
+        <section aria-labelledby="teaching-desk-board-heading">
+          <div className="mb-2 flex min-w-0 items-center gap-2 px-2">
+            <h3 id="teaching-desk-board-heading"
+              className="min-w-0 text-[11px] font-semibold uppercase tracking-[0.075em] text-[#66758C]">
+              Whiteboards
+            </h3>
+            <span className="rounded-[6px] bg-[#E9EDF5] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#526077]">
+              {boardCount}
+            </span>
             <button
               type="button"
               onClick={onAddWhiteboard}
               disabled={navigationDisabled}
-              className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              title="Create a whiteboard sheet"
+              aria-label="Create a whiteboard sheet"
+              className="focus-ring ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[11px] font-semibold text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40"
             >
-              + New sheet
+              <Plus size={13} strokeWidth={2} aria-hidden="true" />
+              New
             </button>
           </div>
 
-          <div className="space-y-2">
-            {boards.map((board, boardIndex) => {
-              const active = mode === 'whiteboard' && activeBoardId === board.id
-              return (
-                <button
-                  key={board.id}
-                  type="button"
-                  onClick={() => onWhiteboard(board.id)}
-                  disabled={navigationDisabled}
-                  aria-pressed={active}
-                  title={board.name || 'Whiteboard sheet'}
-                  className={
-                    'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
-                    (active
-                      ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
-                      : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
-                  }
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
-                      <span className="text-[16px]" aria-hidden="true">✎</span>
+          {boardCount === 0 ? (
+            <p className="mx-1 rounded-[9px] bg-white px-3 py-3 text-[12px] text-muted">
+              No whiteboards yet.
+            </p>
+          ) : (
+            <div className="space-y-0.5" role="group" aria-label="Whiteboard sheets">
+              {boards.map((board, boardIndex) => {
+                const active = mode === 'whiteboard' && activeBoardId === board.id
+                const name = board.name || 'Whiteboard ' + (boardIndex + 1)
+                const dark = isDarkWhiteboardBackground(board.backgroundStyle || 'grid')
+                return (
+                  <button
+                    key={board.id}
+                    type="button"
+                    onClick={() => onWhiteboard(board.id)}
+                    disabled={navigationDisabled}
+                    aria-pressed={active}
+                    title={name}
+                    className={'focus-ring group relative flex min-h-[54px] w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ' +
+                      (active ? 'bg-[#E8F0FF]' : 'hover:bg-[#EFF3F9]')}
+                  >
+                    {active ? (
+                      <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-brand" aria-hidden="true" />
+                    ) : null}
+                    <span
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-black/10"
+                      style={whiteboardBackgroundStyle(board.backgroundStyle || 'grid')}
+                      aria-hidden="true"
+                    >
+                      <Pencil size={15} strokeWidth={1.8} className={dark ? 'text-white' : 'text-[#42516A]'} />
                     </span>
-                    <span>
-                      <span className="block text-[12px] font-semibold text-ink">{board.name}</span>
-                      <span className="mt-0.5 block text-[12px] text-[#667085]">Sheet {boardIndex + 1} · Saved to class memory</span>
+                    <span className="min-w-0 flex-1">
+                      <span className={'block truncate text-[12px] font-semibold ' +
+                        (active ? 'text-[#174AB5]' : 'text-[#25344C]')}>
+                        {name}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
+                        Sheet {boardIndex + 1}
+                      </span>
                     </span>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+                    {active ? <CheckCircle2 size={15} className="shrink-0 text-brand" aria-hidden="true" /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
       </div>
-
-      <button
-        type="button"
-        onClick={onAddResource}
-        disabled={navigationDisabled}
-        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-[#BFCDE5] text-[12px] font-semibold text-brand hover:bg-brand-soft"
-      >
-        + Add material
-      </button>
     </aside>
   )
 }
@@ -3711,7 +3779,7 @@ function LiveTeachingPage() {
           className={
             'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
             (classroomTeaching
-              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
+              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : ''
               : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
           }
         >
