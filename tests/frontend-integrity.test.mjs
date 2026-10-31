@@ -1527,7 +1527,8 @@ test('teaching UX uses low-distraction neutral surfaces rather than navy panels'
   assert.match(overview, /<ClassWorkspaceHeader item=\{item\} showActions=\{false\}/)
   assert.match(header, /showActions = true/)
   assert.match(live, /border-b border-\[#E4E9F1\] bg-white px-4 text-ink/)
-  assert.match(live, /border-r border-\[#E3E9F3\] bg-\[#F8FAFD\]/)
+  // The grouped lesson rail uses the updated neutral design tokens.
+  assert.match(live, /border-r border-\[#E5EAF2\] bg-\[#FBFCFE\]/)
 })
 
 test('ink keeps fine pointer samples and renders curves instead of magnetic straight segments', () => {
@@ -3973,7 +3974,13 @@ test('Django-backed teaching navigation is disabled until the authoritative less
   assert.match(live, /disabled=\{navigationDisabled\}/)
   assert.match(live, /function selectResource\(resourceId\) \{\s+\/\/[^\n]*\n[^\n]*\n\s+if \(serverBacked && !serverHydrated\) return/)
   assert.match(live, /function openWhiteboard\(boardId = activeBoardId\) \{\s+if \(serverBacked && !serverHydrated\) return/)
-  assert.match(live, /disabled=\{!stageNavigationReady \|\| !resources\.length\}/)
+  // Present moved into the memoized header: it must be disabled before
+  // hydration and when a whiteboard-only lesson has no material to show.
+  assert.match(live, /disabled=\{navigationDisabled \|\| !materialsCount\}/)
+  const presentAction = live.match(/const showPresentation = useCallback\(\(\) => \{([\s\S]*?)\n  \}, \[resources\.length\]\)/)?.[1]
+  assert.ok(presentAction, 'Present callback must exist and track resource availability')
+  assert.match(presentAction, /if \(!resources\.length\) return/)
+  assert.match(live, /onPresent=\{\(\) => \{ if \(stageNavigationReady\) showPresentation\(\) \}\}/)
 })
 
 
