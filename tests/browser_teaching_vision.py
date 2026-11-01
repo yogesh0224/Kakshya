@@ -460,8 +460,19 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         rect = ink.bounding_box()
         self.assertAlmostEqual(rect["width"], outer["width"], delta=4)
         self.assertAlmostEqual(rect["height"], outer["height"], delta=4)
-        x = outer["x"] + (page_rect["x"] - outer["x"]) / 2
-        y = outer["y"] + outer["height"] * 0.42
+        # A committed pan translates the annotation SVG itself. Draw in
+        # the overlap of the visible gutter AND the transformed ink surface;
+        # an x derived only from outer.x can fall outside the SVG entirely.
+        gutter_left = max(outer["x"], rect["x"])
+        gutter_right = min(page_rect["x"], outer["x"] + outer["width"],
+                           rect["x"] + rect["width"])
+        self.assertGreater(gutter_right - gutter_left, 14,
+                           "The transformed ink surface must expose a writable gutter")
+        x = gutter_left + (gutter_right - gutter_left) * 0.45
+        overlap_top = max(outer["y"], rect["y"])
+        overlap_bottom = min(outer["y"] + outer["height"], rect["y"] + rect["height"])
+        self.assertGreater(overlap_bottom - overlap_top, 50)
+        y = overlap_top + (overlap_bottom - overlap_top) * 0.42
         # Capture the browser's true hit target and event dispatch without
         # preventing or changing input. This distinguishes a dead gutter from
         # an annotation API persistence issue.
