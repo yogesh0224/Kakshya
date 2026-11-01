@@ -1058,6 +1058,11 @@ function AnnotationLayer({
       ref={surfaceRef}
       viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
+      // Empty presentation gutters must be writable. SVG's default
+      // painted-shape hit testing can miss pointerdown outside the document.
+      // Only drawing/erasing tools capture the full box; pointer/pan remain
+      // delegated to underlying content or the dedicated pan overlay.
+      style={{ pointerEvents: tool === 'pointer' || tool === 'pan' ? 'none' : 'all' }}
       className={
         'absolute inset-0 z-20 h-full w-full touch-none ' +
         (tool === 'pointer'
