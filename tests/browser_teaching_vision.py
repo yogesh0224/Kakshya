@@ -340,6 +340,15 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "mode": "classroom",
         })
         teacher.goto(BASE + f"/classes/{class_id}/start")
+        # Selecting a resource is a deliberate lesson-preparation choice.
+        # Clicking Present alone must never reattach a material omitted from
+        # the teaching plan. Verify the actual server-backed resource first.
+        choice = teacher.get_by_role("button", name=re.compile("Pan reliability reference"))
+        expect(choice).to_be_visible(timeout=20000)
+        if choice.get_attribute("aria-pressed") != "true":
+            choice.click()
+        expect(choice).to_have_attribute("aria-pressed", "true")
+        expect(teacher.get_by_text("Start with: Pan reliability reference")).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
         start.click()
