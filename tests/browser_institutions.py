@@ -86,7 +86,22 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
                      f"/api/institutions/{org_id}/classes/{class_id}/assignments/", 201,
                      {"membership_id": member["membership_id"]})
         owner.goto(BASE + "/institutions")
-        expect(owner.get_by_role("heading", name=org_name)).to_be_visible(timeout=20000)
+        try:
+            expect(owner.get_by_role("heading", name=org_name)).to_be_visible(timeout=20000)
+        except AssertionError as exc:
+            # A sporadic CI failure here predates PDF rendering. Distinguish a
+            # server permission/list failure from a client hydration failure.
+            listing = self.api(owner, "GET", "/api/institutions/")
+            detail = self.api(owner, "GET", f"/api/institutions/{org_id}/")
+            listed_ids = [
+                entry.get("id") for entry in (listing.get("payload") or {}).get("institutions", [])
+            ] if isinstance(listing.get("payload"), dict) else []
+            body = owner.locator("body").inner_text()[:2500]
+            raise AssertionError(
+                f"Institution overview did not hydrate: list={listing['status']}, "
+                f"contains_created_org={org_id in listed_ids}, "
+                f"detail={detail['status']}, body={body!r}"
+            ) from exc
         expect(owner.get_by_role("heading", name="Actual teaching activity")).to_be_visible()
         # No account/class setup forms appear on the default overview.
         expect(owner.get_by_role("button", name="Add person")).to_have_count(0)
