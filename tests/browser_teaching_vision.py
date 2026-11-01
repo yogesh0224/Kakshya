@@ -454,8 +454,27 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         rect = ink.bounding_box()
         self.assertAlmostEqual(rect["width"], outer["width"], delta=4)
         self.assertAlmostEqual(rect["height"], outer["height"], delta=4)
-        x = outer["x"] + (page_rect["x"] - outer["x"]) / 2
+        # A committed pan moves the entire annotation SVG relative to the
+        # viewport. The old midpoint of outer-left and slide-left sometimes
+        # fell *outside* the shifted SVG, so no PointerDown ever reached ink.
+        # Choose a real on-screen point inside the intersection of all three:
+        # viewport, transformed ink layer, and the blank gutter left of slide.
+        self.assertIsNotNone(rect)
+        visible_gutter_left = max(outer["x"] + 5, rect["x"] + 5)
+        visible_gutter_right = min(
+            page_rect["x"] - 5,
+            outer["x"] + outer["width"] - 5,
+            rect["x"] + rect["width"] - 5,
+        )
+        self.assertGreater(
+            visible_gutter_right - visible_gutter_left, 12,
+            f"Pan left no visible writable gutter: viewport={outer}, "
+            f"ink={rect}, slide={page_rect}",
+        )
+        x = (visible_gutter_left + visible_gutter_right) / 2
         y = outer["y"] + outer["height"] * 0.42
+        self.assertGreater(y, rect["y"] + 5)
+        self.assertLess(y, rect["y"] + rect["height"] - 5)
         teacher.mouse.move(x, y)
         teacher.mouse.down()
         teacher.mouse.move(x + 28, y + 30, steps=8)
