@@ -1327,6 +1327,16 @@ test('classroom keyboard shortcuts preserve browser and form keyboard behavior',
   assert.equal(action('b', { target: typingTarget('input') }), null)
   assert.equal(action('3', { target: typingTarget('textarea') }), null)
   assert.equal(action('ArrowRight', { target: typingTarget('[role="dialog"]') }), null)
+  const teachingPopoverButton = { closest: (selector) =>
+    selector === '[data-teaching-popover]' || selector === '[role="dialog"]' ? {} : null
+  }
+  assert.equal(action('4', { target: teachingPopoverButton }), 'highlight')
+  assert.equal(action('3', { target: teachingPopoverButton }), 'pen')
+  assert.equal(action('ArrowRight', { target: teachingPopoverButton }), null)
+  assert.equal(action('p', { target: teachingPopoverButton }), null)
+  const popoverSource = readFileSync(new URL('../src/components/TeachingPopover.jsx', import.meta.url), 'utf8')
+  assert.match(popoverSource, /data-teaching-popover/)
+  assert.match(popoverSource, /'Escape', 'Tab', '1', '2', '3', '4', '5'/)
   assert.equal(action('z', { ctrlKey: true, target: typingTarget('[contenteditable]') }), null)
   assert.equal(action('m', { target: { isContentEditable: true } }), null)
   assert.equal(action('Delete'), null)
@@ -3924,8 +3934,11 @@ test('a reused lesson material order is editable without mutating past memory', 
   const page = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /Teaching material order/)
   assert.match(page, /aria-label="Selected material teaching order"/)
-  assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
-  assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
+  assert.match(page, /moveSelectedLessonResource\(source, resourceId, direction\)/)
+  assert.match(page, /const source = !wasEdited && !current\.length \? initialFallback : current/)
+  assert.match(page, /const effectiveSelectedResources =/)
+  assert.match(page, /resources: effectiveSelectedResources/)
+  assert.match(page, /checked=\{effectiveSelectedResources\.includes\(resource\.id\)\}/)
 })
 
 test('teacher and student Class Memory moment navigation supports keyboard history', () => {
