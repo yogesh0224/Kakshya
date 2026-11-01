@@ -87,6 +87,9 @@ jobs:
           exit 1
       - name: Verify institution PDF replay in an isolated browser acceptance run
         run: python -m unittest discover -s tests -p 'browser_institutions.py' -v
+      - name: Validate exact teacher material selection and canvas pan in Chromium
+        run: |
+          PYTHONPATH=tests python -m unittest             browser_teaching_vision.TeachingMemoryProjectorAcceptance.test_03_pan_cancellation_and_tool_change_discard_ghost_offsets -v
       - name: Run all actual Chromium and Firefox browser test cases and fail on zero tests
         run: |
           python tests/run_browser_suite.py
