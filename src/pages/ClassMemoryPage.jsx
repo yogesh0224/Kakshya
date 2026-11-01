@@ -81,6 +81,10 @@ function ClassMemoryPage({ audience = 'student' }) {
   const [loading, setLoading] = useState(Boolean(classItem?.serverBacked))
   const [loadError, setLoadError] = useState('')
   const [verifiedMemoryKey, setVerifiedMemoryKey] = useState('')
+  // Use the exact memory Django just authorized, not a second lookup through
+  // browser storage. Persisting a snapshot is best-effort and may fail (quota,
+  // privacy mode or a concurrent write) even when the API response is valid.
+  const [verifiedServerMemory, setVerifiedServerMemory] = useState(null)
   const memoryKey = classId + ':' + sessionId
   // Async bookmark writes may settle after React Router switches to another
   // lesson without remounting this component. Never apply their stale result.
@@ -96,24 +100,28 @@ function ClassMemoryPage({ audience = 'student' }) {
     setLoading(true)
     setLoadError('')
     setVerifiedMemoryKey('')
+    setVerifiedServerMemory(null)
 
     async function verifySavedMemory() {
       // Existing browser snapshots do not prove permission to read this
       // lesson. Confirm the exact class + memory ID from Django first.
       const list = await hydrateClassMemories(classId)
-      let verified = Boolean(list.ok && list.memories?.some((item) =>
-        item.id === sessionId && item.classId === classId))
+      let authorizedMemory = list.ok ? list.memories?.find((item) =>
+        item.id === sessionId && item.classId === classId) : null
       let detail = null
-      if (!verified && list.ok) {
+      if (!authorizedMemory && list.ok) {
         detail = await fetchServerMemory(sessionId)
-        verified = Boolean(detail?.ok && detail.memory?.id === sessionId &&
-          detail.memory?.classId === classId)
+        if (detail?.ok && detail.memory?.id === sessionId &&
+            detail.memory?.classId === classId) {
+          authorizedMemory = detail.memory
+        }
       }
       if (!active) return
-      setLoading(false)
-      setVerifiedMemoryKey(verified ? memoryKey : '')
-      setLoadError(verified ? '' : detail?.error || list.error ||
+      setVerifiedServerMemory(authorizedMemory || null)
+      setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
+      setLoadError(authorizedMemory ? '' : detail?.error || list.error ||
         'This saved lesson is not accessible from your account.')
+      setLoading(false)
     }
     void verifySavedMemory()
     return () => {
@@ -126,23 +134,30 @@ function ClassMemoryPage({ audience = 'student' }) {
     setLoading(true)
     setLoadError('')
     setVerifiedMemoryKey('')
+    setVerifiedServerMemory(null)
     const list = await hydrateClassMemories(classId)
-    let verified = Boolean(list.ok && list.memories?.some((item) =>
-      item.id === sessionId && item.classId === classId))
+    let authorizedMemory = list.ok ? list.memories?.find((item) =>
+      item.id === sessionId && item.classId === classId) : null
     let detail = null
-    if (!verified && list.ok) {
+    if (!authorizedMemory && list.ok) {
       detail = await fetchServerMemory(sessionId)
-      verified = Boolean(detail?.ok && detail.memory?.id === sessionId &&
-        detail.memory?.classId === classId)
+      if (detail?.ok && detail.memory?.id === sessionId &&
+          detail.memory?.classId === classId) {
+        authorizedMemory = detail.memory
+      }
     }
-    setLoading(false)
-    setVerifiedMemoryKey(verified ? memoryKey : '')
-    setLoadError(verified ? '' : detail?.error || list.error ||
+    // A retry can finish after route navigation. Its response must not
+    // authorize a different saved lesson in this mounted component.
+    if (currentMemoryKeyRef.current !== memoryKey) return
+    setVerifiedServerMemory(authorizedMemory || null)
+    setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
+    setLoadError(authorizedMemory ? '' : detail?.error || list.error ||
       'This saved lesson is not accessible from your account.')
+    setLoading(false)
   }
 
   const memory = classItem?.serverBacked && verifiedMemoryKey !== memoryKey
-    ? null : getClassMemory(classId, sessionId)
+    ? null : classItem?.serverBacked ? verifiedServerMemory : getClassMemory(classId, sessionId)
   const trace = getMemoryTraceItems(memory)
   const [activeMoment, setActiveMoment] = useState(0)
   const [viewMode, setViewMode] = useState('showcase')
