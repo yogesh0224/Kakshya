@@ -159,7 +159,10 @@ class InstitutionWorkspaceTests(APITestCase):
             file_response = self.client.get(preview.data["file_url"])
             self.assertEqual(file_response.status_code, status.HTTP_200_OK)
             self.assertEqual(file_response["Cache-Control"], "private, no-store")
-            file_response.close()
+            # FileResponse.close() sends request_finished and can close the
+            # test transaction's PostgreSQL connection mid-test. Close only
+            # the streamed file handle; the API contract is already asserted.
+            file_response.file_to_stream.close()
 
             presented_private = self.client.get(
                 base + f"resources/{private.id}/preview/"
