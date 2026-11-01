@@ -137,23 +137,29 @@ class Phase4BrowserAcceptance(unittest.TestCase):
         student.get_by_role("button", name="Retry support history").click()
         expect(student.get_by_text(created["subject"])).to_be_visible(timeout=20000)
 
-    def test_03_language_preferences_are_device_local(self):
+    def test_03_preferences_are_device_local_and_retired_language_route_is_safe(self):
         first = self.new_page(390)
         second = self.new_page(768)
         self.sign_in(first, "ci-learner@example.test")
         self.sign_in(second, "ci-learner@example.test")
+        # The retired language route now redirects to the profile.
         first.goto(BASE + "/settings/language")
-        second.goto(BASE + "/settings/language")
-        expect(first.get_by_text("English interface")).to_be_visible(timeout=15000)
-        first.get_by_role("button", name=re.compile("नेपाली")).click()
-        first.get_by_role("button", name=re.compile("Apply|लागू|सुरक्षित")).click()
-        expect(first.get_by_role("status").first).to_be_visible()
+        first.wait_for_url(re.compile(r"/settings/profile(?:$|[?#])"), timeout=15000)
+        expect(first.get_by_text("English interface")).to_have_count(0)
+        first.goto(BASE + "/settings/preferences")
+        second.goto(BASE + "/settings/preferences")
+        first_motion = first.get_by_role("button", name="Reduce motion")
+        second_motion = second.get_by_role("button", name="Reduce motion")
+        expect(first_motion).to_have_attribute("aria-pressed", "false", timeout=15000)
+        expect(second_motion).to_have_attribute("aria-pressed", "false", timeout=15000)
+        first_motion.click()
+        expect(first_motion).to_have_attribute("aria-pressed", "true")
         first.reload()
-        expect(first.get_by_role("button", name=re.compile("नेपाली"))).to_have_attribute(
-            "aria-pressed", "true", timeout=15000)
         second.reload()
-        expect(second.get_by_role("button", name=re.compile("English"))).to_have_attribute(
+        expect(first.get_by_role("button", name="Reduce motion")).to_have_attribute(
             "aria-pressed", "true", timeout=15000)
+        expect(second.get_by_role("button", name="Reduce motion")).to_have_attribute(
+            "aria-pressed", "false", timeout=15000)
         self.assertNotEqual(first.evaluate("localStorage.getItem('kakshya:user-settings:v1')"),
                             second.evaluate("localStorage.getItem('kakshya:user-settings:v1')"))
 
