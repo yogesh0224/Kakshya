@@ -1,0 +1,137 @@
+"""Browser acceptance for Class Memory direct links after late enrollment.
+
+The class-list response is intentionally stale while the authenticated
+class detail and memory endpoints use real Django/PostgreSQL. The guard must
+reconcile a newly approved student without bypassing revocation checks.
+"""
+import json
+import os
+import re
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
+PASSWORD = os.environ.get("KAKSHYA_BROWSER_TEST_PASSWORD", "Correct-Horse-71!")
+ARTIFACTS = Path(os.environ.get("KAKSHYA_BROWSER_ARTIFACTS", "artifacts/browser"))
+ARTIFACTS.mkdir(parents=True, exist_ok=True)
+
+
+class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.playwright = sync_playwright().start()
+        cls.browser = cls.playwright.chromium.launch(headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+
+    def page(self):
+        context = self.browser.new_context(viewport={"width": 390, "height": 850})
+        self.addCleanup(context.close)
+        return context.new_page()
+
+    def login(self, page, email):
+        page.goto(BASE + "/auth/login")
+        page.locator('input[autocomplete="username"]').fill(email)
+        page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+
+    def api(self, page, method, path, payload=None):
+        return page.evaluate(
+            """async ({method, path, payload}) => {
+              const headers = { Accept: 'application/json' };
+              if (method !== 'GET') {
+                const csrf = await fetch('/api/auth/csrf/', {credentials: 'include'});
+                if (!csrf.ok) throw Error('Browser CSRF preflight failed');
+                headers['X-CSRFToken'] = (await csrf.json()).csrfToken;
+              }
+              if (payload !== null) headers['Content-Type'] = 'application/json';
+              const response = await fetch(path, {
+                method, headers, credentials: 'include',
+                ...(payload === null ? {} : {body: JSON.stringify(payload)})
+              });
+              let data = null;
+              try { data = await response.json(); } catch { /* DELETE 204 */ }
+              return {status: response.status, data};
+            }""",
+            {"method": method, "path": path, "payload": payload},
+        )
+
+    def require(self, page, method, path, expected, payload=None):
+        result = self.api(page, method, path, payload)
+        self.assertEqual(result["status"], expected, f"{method} {path}: {result}")
+        return result["data"]
+
+    def test_late_enrollment_uses_scoped_detail_and_revocation_blocks_memory(self):
+        teacher = self.page()
+        student = self.page()
+        self.login(teacher, "ci-teacher@example.test")
+        self.login(student, "ci-learner@example.test")
+
+        # Record the exact listing before enrollment; the browser will
+        # continue receiving this authorized but stale response after joining.
+        previous = self.require(student, "GET", "/api/classes/", 200)
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Late enrollment route acceptance", "subject": "Class Memory",
+        })
+        class_id = classroom["id"]
+        self.assertNotIn(class_id, [str(item["id"]) for item in previous])
+        room = f"/api/classes/{class_id}/"
+        membership = self.require(teacher, "POST", room + "memberships/", 201, {
+            "email": "ci-learner@example.test", "role": "student",
+        })
+        session = self.require(teacher, "POST", room + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        board = self.require(teacher, "POST", stage + "whiteboards/", 201, {
+            "name": "Enrollment board", "client_key": "late-enrollment-board",
+        })
+        self.require(teacher, "POST", stage + "moments/", 201, {
+            "kind": "whiteboard", "whiteboard_id": board["id"],
+            "client_key": "late-enrollment-moment",
+        })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {
+            "title": "Late enrollment Class Memory proof",
+        })
+        memory_id = memory["id"]
+
+        student.route("**/api/classes/", lambda route: route.fulfill(
+            status=200, content_type="application/json",
+            body=json.dumps(previous),
+        ))
+        detail_responses = []
+        student.on("response", lambda response: detail_responses.append(response.status)
+                   if response.url.endswith(f"/api/classes/{class_id}/") else None)
+        url = BASE + f"/student/classes/{class_id}/memory/{memory_id}"
+        try:
+            student.goto(url)
+            expect(student.get_by_text("Late enrollment Class Memory proof").first).to_be_visible(
+                timeout=20000,
+            )
+            self.assertIn(200, detail_responses, "Guard did not verify late enrollment with Django")
+            self.require(student, "GET", f"/api/memories/{memory_id}/", 200)
+
+            # A stale list or previously hydrated browser membership must
+            # not grant access after the teacher revokes enrollment.
+            self.require(teacher, "DELETE", room + f"memberships/{membership['id']}/", 204)
+            self.assertEqual(self.api(student, "GET", f"/api/memories/{memory_id}/")["status"], 403)
+            student.goto(url)
+            expect(student.get_by_text("You cannot access this class").first).to_be_visible(
+                timeout=20000,
+            )
+            self.assertIn(403, detail_responses, "Revoked student was not rechecked by Django")
+        except Exception:
+            student.screenshot(
+                path=str(ARTIFACTS / "student-late-enrollment-route-failure.png"),
+                full_page=True,
+            )
+            print("STUDENT ROUTE FAILURE URL:", student.url,
+                  "BODY:", student.locator("body").inner_text()[:1200],
+                  "DETAIL STATUSES:", detail_responses, flush=True)
+            raise
