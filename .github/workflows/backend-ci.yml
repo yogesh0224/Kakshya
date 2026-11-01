@@ -30,6 +30,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       DJANGO_SECRET_KEY: ci-only-secret
@@ -85,6 +94,14 @@ jobs:
 
       - name: Run backend tests
         run: python backend/manage.py test authenticate classrooms teaching operations
+
+      - name: Verify Redis-backed lookup throttling across independent Django workers
+        # This step alone uses the disposable Redis service. Other Django
+        # tests keep their existing isolated cache/backend configuration.
+        env:
+          KAKSHYA_REDIS_URL: redis://127.0.0.1:6379/15
+          KAKSHYA_CLASS_LOOKUP_RATE: "2/min"
+        run: python tests/redis_throttle_smoke.py
 
       - name: SQLite local-development smoke check
         run: |
