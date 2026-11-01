@@ -1327,6 +1327,18 @@ test('classroom keyboard shortcuts preserve browser and form keyboard behavior',
   assert.equal(action('b', { target: typingTarget('input') }), null)
   assert.equal(action('3', { target: typingTarget('textarea') }), null)
   assert.equal(action('ArrowRight', { target: typingTarget('[role="dialog"]') }), null)
+  // Tool keys work inside the teaching popover; navigation keys remain trapped.
+  const penPopoverButton = { closest: (selector) => {
+    if (selector === '[data-teaching-popover]' || selector === '[role="dialog"]') return {}
+    return null
+  } }
+  assert.equal(action('4', { target: penPopoverButton }), 'highlight')
+  assert.equal(action('3', { target: penPopoverButton }), 'pen')
+  assert.equal(action('ArrowRight', { target: penPopoverButton }), null)
+  assert.equal(action('p', { target: penPopoverButton }), null)
+  const popoverSource = readFileSync(new URL('../src/components/TeachingPopover.jsx', import.meta.url), 'utf8')
+  assert.match(popoverSource, /data-teaching-popover/)
+  assert.match(popoverSource, /'Escape', 'Tab', '1', '2', '3', '4', '5'/)
   assert.equal(action('z', { ctrlKey: true, target: typingTarget('[contenteditable]') }), null)
   assert.equal(action('m', { target: { isContentEditable: true } }), null)
   assert.equal(action('Delete'), null)
@@ -1559,7 +1571,7 @@ test('teaching UX uses low-distraction neutral surfaces rather than navy panels'
   assert.match(overview, /<ClassWorkspaceHeader item=\{item\} showActions=\{false\}/)
   assert.match(header, /showActions = true/)
   assert.match(live, /border-b border-\[#E4E9F1\] bg-white px-4 text-ink/)
-  assert.match(live, /border-r border-\[#E3E9F3\] bg-\[#F8FAFD\]/)
+  assert.match(live, /border-r border-\[#(?:E3E9F3|E5EAF2)\] bg-\[#(?:F8FAFD|FBFCFE)\]/)
 })
 
 test('ink keeps fine pointer samples and renders curves instead of magnetic straight segments', () => {
@@ -3546,7 +3558,10 @@ test('student saved Class Memory never renders unverified cached Django snapshot
   assert.match(page, /item\.id === sessionId && item\.classId === classId/)
   assert.match(page, /detail\.memory\?\.id === sessionId/)
   assert.match(page, /detail\.memory\?\.classId === classId/)
-  assert.match(page, /setVerifiedMemoryKey\(verified \? memoryKey : ''\)/)
+  assert.match(page, /setVerifiedMemoryKey\(authorizedMemory \? memoryKey : ''\)/)
+  assert.match(page, /setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
+  assert.match(page, /classItem\?\.serverBacked \? verifiedServerMemory : getClassMemory\(classId, sessionId\)/)
+  assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
   assert.match(page, /classItem\?\.serverBacked && verifiedMemoryKey !== memoryKey/)
   assert.match(page, /This saved lesson is not accessible from your account/)
   assert.match(page, /<StudentClassMemoryView/)
@@ -3961,8 +3976,11 @@ test('a reused lesson material order is editable without mutating past memory', 
   const page = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /Teaching material order/)
   assert.match(page, /aria-label="Selected material teaching order"/)
-  assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
-  assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
+  assert.match(page, /moveSelectedLessonResource\(source, resourceId, direction\)/)
+  assert.match(page, /const source = !wasEdited && !current\.length \? initialFallback : current/)
+  assert.match(page, /const effectiveSelectedResources =/)
+  assert.match(page, /resources: effectiveSelectedResources/)
+  assert.match(page, /checked=\{effectiveSelectedResources\.includes\(resource\.id\)\}/)
 })
 
 test('teacher and student Class Memory moment navigation supports keyboard history', () => {
@@ -4042,7 +4060,11 @@ test('Django-backed teaching navigation is disabled until the authoritative less
   assert.match(live, /disabled=\{navigationDisabled\}/)
   assert.match(live, /function selectResource\(resourceId\) \{\s+\/\/[^\n]*\n[^\n]*\n\s+if \(serverBacked && !serverHydrated\) return/)
   assert.match(live, /function openWhiteboard\(boardId = activeBoardId\) \{\s+if \(serverBacked && !serverHydrated\) return/)
-  assert.match(live, /disabled=\{!stageNavigationReady \|\| !resources\.length\}/)
+  assert.match(live, /disabled=\{navigationDisabled \|\| !materialsCount\}/)
+  const presentAction = live.match(/const showPresentation = useCallback\(\(\) => \{([\s\S]*?)\n  \}, \[resources\.length\]\)/)?.[1]
+  assert.ok(presentAction, 'Present callback must exist and track resource availability')
+  assert.match(presentAction, /if \(!resources\.length\) return/)
+  assert.match(live, /onPresent=\{\(\) => \{ if \(stageNavigationReady\) showPresentation\(\) \}\}/)
 })
 
 
@@ -4401,7 +4423,7 @@ test('teacher palette and eraser options float without shrinking the writing sta
   assert.match(popover, /className="fixed z-\[120\]/)
   assert.match(popover, /document\.addEventListener\('pointerdown', outside\)/)
   assert.match(popover, /document\.addEventListener\('keydown', escape, true\)/)
-  assert.match(popover, /if \(event\.key !== 'Escape' && event\.key !== 'Tab'\) event\.stopPropagation\(\)/)
+  assert.match(popover, /!\['Escape', 'Tab', '1', '2', '3', '4', '5'\]\.includes\(event\.key\)/)
   assert.match(popover, /panelRef\.current\?\.querySelector\('\[data-popover-first\]'\)\?\.focus\(\)/)
   assert.match(background, /whiteboardBackgroundStyle\(preset\.id\)/)
   assert.match(background, /grid grid-cols-2 gap-2/)
