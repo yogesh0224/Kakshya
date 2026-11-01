@@ -1083,6 +1083,10 @@ function AnnotationLayer({
       }}
       aria-label="Presentation annotation layer"
     >
+      {/* An invisible painted hit surface captures strokes in blank gutters,
+          where the SVG otherwise contains no visible paths. The root SVG
+          disables all hit testing in pointer/pan mode. */}
+      <rect x="-5000" y="-5000" width="10000" height="10000" fill="transparent" pointerEvents="all" />
       {(eraserPreview || strokes).map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
