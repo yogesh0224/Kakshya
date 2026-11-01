@@ -1317,6 +1317,7 @@ test('in-person teaching screen exposes keyboard help and respects confirmation 
   const page = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /const InPersonStageControls = memo\(/)
   assert.match(page, /Show keyboard shortcuts/)
+  assert.match(page, /onClick=\{showShortcutHelp\} aria-label="Show keyboard shortcuts"/)
   assert.match(page, /previousFocusRef\.current = document\.activeElement/)
   assert.match(page, /previousFocusRef\.current\?\.isConnected/)
   assert.match(page, /event\.key === 'Tab'/)
