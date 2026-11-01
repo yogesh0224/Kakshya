@@ -82,6 +82,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const classroomStartup = await import('../src/lib/classroomStartup.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
+const protectedPdfUrls = await import('../src/lib/protectedPdfUrls.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const teachingSaveRetry = await import('../src/lib/teachingSaveRetry.js')
 const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
@@ -212,6 +213,37 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(session.email, '')
   assert.equal(session.mustChangePassword, true)
   assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('PDF.js accepts only authenticated class and institution replay file paths', () => {
+  const resourceId = '11111111-1111-4111-8111-111111111111'
+  const institutionId = '22222222-2222-4222-8222-222222222222'
+  const memoryId = '33333333-3333-4333-8333-333333333333'
+  const ordinary = '/api/resources/' + resourceId + '/file/'
+  const replay = '/api/institutions/' + institutionId + '/memories/' +
+    memoryId + '/resources/' + resourceId + '/file/'
+
+  assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(ordinary), true)
+  assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(replay), true)
+  for (const invalid of [
+    'https://example.com' + replay,
+    '//example.com' + replay,
+    replay + '?download=1',
+    replay + '#page=2',
+    replay.replace('/file/', '/preview/'),
+    replay.replace(memoryId, 'not-a-uuid'),
+    '/api/institutions/' + institutionId + '/resources/' + resourceId + '/file/',
+    '/api/resources/' + resourceId + '/../../admin/',
+    'javascript:alert(1)',
+    '',
+    null,
+  ]) {
+    assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(invalid), false, String(invalid))
+  }
+
+  const source = readFileSync(new URL('../src/lib/pdfCanvasRenderer.js', import.meta.url), 'utf8')
+  assert.match(source, /isAllowedProtectedPdfUrl\(fileUrl\)/)
+  assert.match(source, /withCredentials: true/)
 })
 
 test('resource preview normalization preserves real document length', () => {
@@ -4145,7 +4177,7 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
   assert.match(prep, /Checking class materials before teaching/)
   assert.match(prep, /moveResource\(resource.id, 'up'\)/)
   assert.match(prep, /moveResource\(resource.id, 'down'\)/)
-  assert.match(browser, /get_by_text\("Teaching material order"\)\.click\(\)/)
+  assert.match(browser, /get_by_text\("Teaching material order", exact=True\)\.click\(\)/)
 
   assert.match(roster, /<details className="group mt-4/)
   assert.match(roster, /Invite or add students/)

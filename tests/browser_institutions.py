@@ -9,6 +9,9 @@ import re
 import unittest
 import uuid
 
+from io import BytesIO
+from pypdf import PdfWriter
+
 from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
@@ -82,13 +85,13 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.require(owner, "POST",
                      f"/api/institutions/{org_id}/classes/{class_id}/assignments/", 201,
                      {"membership_id": member["membership_id"]})
-        owner.goto(BASE + "/institutions")
+        owner.goto(BASE + f"/institutions?org={org_id}")
         expect(owner.get_by_role("heading", name=org_name)).to_be_visible(timeout=20000)
         expect(owner.get_by_role("heading", name="Actual teaching activity")).to_be_visible()
         # No account/class setup forms appear on the default overview.
         expect(owner.get_by_role("button", name="Add person")).to_have_count(0)
         expect(owner.get_by_role("button", name="Create account")).to_have_count(0)
-        owner.get_by_role("button", name="People", exact=True).click()
+        owner.get_by_label("Institution sections").get_by_role("button", name="People", exact=True).click()
         expect(owner.get_by_role("heading", name="People", exact=True)).to_be_visible()
         owner.get_by_role("button", name="Add person").click()
         expect(owner.get_by_role("dialog", name="Add a person")).to_be_visible()
@@ -105,7 +108,7 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.login(teacher, email, member["temporary_password"])
         teacher.wait_for_url(re.compile(r"/auth/change-password"), timeout=20000)
         teacher.get_by_label("Temporary password").fill(member["temporary_password"])
-        teacher.get_by_label("New password", exact=True).fill("Browser-Horse-99!")
+        teacher.get_by_placeholder("Create your password").fill("Browser-Horse-99!")
         teacher.get_by_label("Confirm new password").fill("Browser-Horse-99!")
         teacher.get_by_role("button", name="Set my password").click()
         teacher.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
@@ -117,9 +120,40 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         expect(teacher.get_by_text("Grade 10 Geometry")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Institution · " + org_name)).to_be_visible(timeout=15000)
 
+        # A principal can replay an institution-scoped PDF even when its
+        # ordinary class file URL is teacher-private. Exercise PDF.js against
+        # a real uploaded PDF, not just the preview's HTTP 200 JSON manifest.
+        document = PdfWriter()
+        document.add_blank_page(width=612, height=792)
+        file_bytes = BytesIO()
+        document.write(file_bytes)
+        csrf = self.require(teacher, "GET", "/api/auth/csrf/", 200)["csrfToken"]
+        uploaded = teacher.context.request.post(
+            BASE + "/api/library/assets/",
+            multipart={"file": {
+                "name": "institution-replay.pdf",
+                "mimeType": "application/pdf",
+                "buffer": file_bytes.getvalue(),
+            }},
+            headers={"X-CSRFToken": csrf, "Origin": BASE},
+        )
+        self.assertEqual(uploaded.status, 201, uploaded.text()[:500])
+        asset = uploaded.json()
+        material = self.require(teacher, "POST",
+                                f"/api/classes/{class_id}/resources/", 201, {
+                                    "name": "Institution replay PDF",
+                                    "asset_id": asset["id"],
+                                    "kind": "pdf",
+                                    "visibility": "teacher-private",
+                                })
+
         session = self.require(teacher, "POST",
                                f"/api/classes/{class_id}/teaching-sessions/", 201,
                                {"mode": "classroom"})
+        self.require(teacher, "POST",
+                     f"/api/teaching-sessions/{session['id']}/moments/", 201,
+                     {"kind": "resource", "resource_id": material["id"],
+                      "resource_position": 1, "client_key": "institution-pdf-moment"})
         board = self.require(teacher, "POST",
                              f"/api/teaching-sessions/{session['id']}/whiteboards/", 201,
                              {"name": "Binary subtraction board", "client_key": "institution-board"})
@@ -143,6 +177,17 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         expect(owner.get_by_role("main", name="Class Memory reader")).to_be_visible(timeout=20000)
         expect(owner.get_by_text("Institution oversight · Read-only Class Memory")).to_be_visible()
         expect(owner.get_by_text("Binary subtraction board").first).to_be_visible()
+        replay_file = (
+            f"/api/institutions/{org_id}/memories/{memory['id']}/"
+            f"resources/{material['id']}/file/"
+        )
+        self.assertEqual(self.api(owner, "GET", replay_file)["status"], 200)
+        self.assertEqual(
+            self.api(owner, "GET", f"/api/resources/{material['id']}/file/")["status"],
+            403,
+        )
+        expect(owner.locator('[data-pdf-state="ready"]').first).to_be_visible(timeout=25000)
+        expect(owner.get_by_text("This PDF could not be rendered.")).to_have_count(0)
         expect(owner.get_by_role("button", name="Prepare to teach")).to_have_count(0)
         # A principal does not gain access to the teacher-only endpoint.
         self.assertEqual(self.api(owner, "GET", f"/api/memories/{memory['id']}/")["status"], 403)

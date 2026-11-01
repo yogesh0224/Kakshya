@@ -9,6 +9,7 @@
  */
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/build/pdf.mjs'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { isAllowedProtectedPdfUrl } from './protectedPdfUrls'
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 
@@ -41,7 +42,7 @@ export function invalidateProtectedPdf(fileUrl, userId) {
 export function openProtectedPdf(fileUrl, userId) {
   if (!userId) return Promise.reject(new Error('Sign in to view this PDF.'))
   // Never let an untrusted preview manifest load an arbitrary external URL.
-  if (!/^\/api\/resources\/[0-9a-f-]+\/file\/$/i.test(String(fileUrl || ''))) {
+  if (!isAllowedProtectedPdfUrl(fileUrl)) {
     return Promise.reject(new Error('Invalid class PDF URL.'))
   }
   ensureOwner(String(userId))
