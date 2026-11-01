@@ -125,8 +125,7 @@ jobs:
         run: python tests/redis_throttle_smoke.py
 
       - name: Exercise PostgreSQL backup and isolated restore in CI
-        # Only disposable GitHub PostgreSQL service data is involved. Never
-        # run this against a local or production database.
+        # This is a disposal-only rehearsal; never run on a local database.
         env:
           PGPASSWORD: kakshya
         run: |
@@ -139,7 +138,7 @@ jobs:
           command -v dropdb
           export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=kakshya
 
-          python backend/manage.py shell -c 'from authenticate.models import User; from classrooms.models import Classroom, ClassMembership; u = User.objects.create_user(username="ci-restore-teacher", email="ci-restore@example.test", password="Only-For-Disposable-CI!"); c = Classroom.objects.create(name="CI Restore Marker", created_by=u); ClassMembership.objects.create(classroom=c, user=u, role=ClassMembership.Role.TEACHER, status=ClassMembership.Status.ACTIVE)'
+          python backend/manage.py shell -c 'from authenticate.models import User; from classrooms.models import Classroom, ClassMembership; u = User.objects.create_user(username="ci-restore-teacher", email="ci-restore@example.test", password="Disposable-CI-Only!"); c = Classroom.objects.create(name="CI Restore Marker", created_by=u); ClassMembership.objects.create(classroom=c, user=u, role=ClassMembership.Role.TEACHER, status=ClassMembership.Status.ACTIVE)'
           backup="$(mktemp --suffix=.dump)"
           restore_db="kakshya_restore_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
           cleanup() {
@@ -153,15 +152,14 @@ jobs:
           pg_restore --exit-on-error --no-owner --no-acl --dbname="$restore_db" "$backup"
 
           verify_db() {
-            psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM django_migrations" | grep -Eq '^[1-9][0-9]*
-          rm -f backend/db.sqlite3
-          KAKSHYA_DATABASE_BACKEND=sqlite python backend/manage.py migrate --noinput
-          KAKSHYA_DATABASE_BACKEND=sqlite python backend/manage.py check
-          rm -f backend/db.sqlite3
-
-            psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classroom WHERE name = 'CI Restore Marker'" | grep -qx 1
-            psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM authenticate_user WHERE username = 'ci-restore-teacher'" | grep -qx 1
-            psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classmembership cm JOIN classrooms_classroom c ON c.id=cm.classroom_id WHERE c.name = 'CI Restore Marker'" | grep -qx 1
+            migrations_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM django_migrations")"
+            test "$migrations_count" -gt 0
+            class_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classroom WHERE name = 'CI Restore Marker'")"
+            test "$class_count" = "1"
+            user_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM authenticate_user WHERE username = 'ci-restore-teacher'")"
+            test "$user_count" = "1"
+            membership_count="$(psql --dbname="$1" --no-align --tuples-only --command="SELECT COUNT(*) FROM classrooms_classmembership cm JOIN classrooms_classroom c ON c.id=cm.classroom_id WHERE c.name = 'CI Restore Marker'")"
+            test "$membership_count" = "1"
           }
           verify_db "$POSTGRES_DB"
           verify_db "$restore_db"
