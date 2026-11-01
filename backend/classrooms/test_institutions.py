@@ -159,10 +159,12 @@ class InstitutionWorkspaceTests(APITestCase):
             file_response = self.client.get(preview.data["file_url"])
             self.assertEqual(file_response.status_code, status.HTTP_200_OK)
             self.assertEqual(file_response["Cache-Control"], "private, no-store")
-            # FileResponse.close() sends request_finished and can close the
-            # test transaction's PostgreSQL connection mid-test. Close only
-            # the streamed file handle; the API contract is already asserted.
-            file_response.file_to_stream.close()
+            # FileResponse.close() sends request_finished, which can close
+            # TestCase's PostgreSQL transaction connection. The Django test
+            # client may already have consumed and closed the stream.
+            # Clean up only when a file handle is still attached.
+            if file_response.file_to_stream is not None:
+                file_response.file_to_stream.close()
 
             presented_private = self.client.get(
                 base + f"resources/{private.id}/preview/"
