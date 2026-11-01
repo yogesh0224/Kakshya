@@ -216,9 +216,9 @@ test('managed server identity retains forced-password state', () => {
 })
 
 test('PDF.js accepts only authenticated class and institution replay file paths', () => {
-  const resourceId = '6c2afbda-a981-44f9-acb5-21cdae9454c7'
-  const institutionId = '1bb392e2-2756-43f1-a5eb-b5451c9a48e2'
-  const memoryId = 'ce533e49-550e-4d7c-b861-36ea57543744'
+  const resourceId = '11111111-1111-4111-8111-111111111111'
+  const institutionId = '22222222-2222-4222-8222-222222222222'
+  const memoryId = '33333333-3333-4333-8333-333333333333'
   const ordinary = '/api/resources/' + resourceId + '/file/'
   const replay = '/api/institutions/' + institutionId + '/memories/' +
     memoryId + '/resources/' + resourceId + '/file/'
