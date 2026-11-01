@@ -82,6 +82,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const classroomStartup = await import('../src/lib/classroomStartup.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
+const protectedPdfUrls = await import('../src/lib/protectedPdfUrls.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const teachingSaveRetry = await import('../src/lib/teachingSaveRetry.js')
 const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
@@ -212,6 +213,37 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(session.email, '')
   assert.equal(session.mustChangePassword, true)
   assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('PDF.js accepts only authenticated class and institution replay file paths', () => {
+  const resourceId = '11111111-1111-4111-8111-111111111111'
+  const institutionId = '22222222-2222-4222-8222-222222222222'
+  const memoryId = '33333333-3333-4333-8333-333333333333'
+  const ordinary = '/api/resources/' + resourceId + '/file/'
+  const replay = '/api/institutions/' + institutionId + '/memories/' +
+    memoryId + '/resources/' + resourceId + '/file/'
+
+  assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(ordinary), true)
+  assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(replay), true)
+  for (const invalid of [
+    'https://example.com' + replay,
+    '//example.com' + replay,
+    replay + '?download=1',
+    replay + '#page=2',
+    replay.replace('/file/', '/preview/'),
+    replay.replace(memoryId, 'not-a-uuid'),
+    '/api/institutions/' + institutionId + '/resources/' + resourceId + '/file/',
+    '/api/resources/' + resourceId + '/../../admin/',
+    'javascript:alert(1)',
+    '',
+    null,
+  ]) {
+    assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(invalid), false, String(invalid))
+  }
+
+  const source = readFileSync(new URL('../src/lib/pdfCanvasRenderer.js', import.meta.url), 'utf8')
+  assert.match(source, /isAllowedProtectedPdfUrl\(fileUrl\)/)
+  assert.match(source, /withCredentials: true/)
 })
 
 test('resource preview normalization preserves real document length', () => {
@@ -1295,6 +1327,18 @@ test('classroom keyboard shortcuts preserve browser and form keyboard behavior',
   assert.equal(action('b', { target: typingTarget('input') }), null)
   assert.equal(action('3', { target: typingTarget('textarea') }), null)
   assert.equal(action('ArrowRight', { target: typingTarget('[role="dialog"]') }), null)
+  // Tool keys work inside the teaching popover; navigation keys remain trapped.
+  const penPopoverButton = { closest: (selector) => {
+    if (selector === '[data-teaching-popover]' || selector === '[role="dialog"]') return {}
+    return null
+  } }
+  assert.equal(action('4', { target: penPopoverButton }), 'highlight')
+  assert.equal(action('3', { target: penPopoverButton }), 'pen')
+  assert.equal(action('ArrowRight', { target: penPopoverButton }), null)
+  assert.equal(action('p', { target: penPopoverButton }), null)
+  const popoverSource = readFileSync(new URL('../src/components/TeachingPopover.jsx', import.meta.url), 'utf8')
+  assert.match(popoverSource, /data-teaching-popover/)
+  assert.match(popoverSource, /'Escape', 'Tab', '1', '2', '3', '4', '5'/)
   assert.equal(action('z', { ctrlKey: true, target: typingTarget('[contenteditable]') }), null)
   assert.equal(action('m', { target: { isContentEditable: true } }), null)
   assert.equal(action('Delete'), null)
@@ -1527,7 +1571,7 @@ test('teaching UX uses low-distraction neutral surfaces rather than navy panels'
   assert.match(overview, /<ClassWorkspaceHeader item=\{item\} showActions=\{false\}/)
   assert.match(header, /showActions = true/)
   assert.match(live, /border-b border-\[#E4E9F1\] bg-white px-4 text-ink/)
-  assert.match(live, /border-r border-\[#E3E9F3\] bg-\[#F8FAFD\]/)
+  assert.match(live, /border-r border-\[#(?:E3E9F3|E5EAF2)\] bg-\[#(?:F8FAFD|FBFCFE)\]/)
 })
 
 test('ink keeps fine pointer samples and renders curves instead of magnetic straight segments', () => {
@@ -3086,6 +3130,43 @@ test('student class deep links show real loading, denied and missing states inst
   assert.equal(studentClassAccessState({ classFound: true, canLearn: false }), 'denied')
 })
 
+test('student deep links recover server-confirmed enrollment and fail closed on stale or rejected details', async () => {
+  const { classifyStudentClassDetail, studentClassAccessState } =
+    await import('../src/lib/studentClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const id = 'ab2f4e4c-c7aa-4f37-b719-9894a960b0cd'
+  const active = { id, name: 'New enrollment', membership_role: 'student', operational_status: 'active' }
+
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, active, id), 'ready')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, id: 'wrong-class' }, id), 'unavailable')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, membership_role: 'teacher' }, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, membership_role: null }, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'archived' }, id), 'archived')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'suspended' }, id), 'paused')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, operational_status: '' }, id), 'unavailable')
+  assert.equal(classifyStudentClassDetail({ status: 401, ok: false }, null, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 403, ok: false }, null, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 404, ok: false }, null, id), 'missing')
+  assert.equal(classifyStudentClassDetail({ status: 500, ok: false }, null, id), 'unavailable')
+  assert.equal(classifyStudentClassDetail(null, null, id), 'unavailable')
+
+  // A confirmed refusal wins over a stale local positive. Django routes use
+  // the server-owned projections, never a demo/local membership alone.
+  const django = { isDjango: true, directoryStatus: 'ready',
+    directoryUserId: 'enrolled-student', sessionUserId: 'enrolled-student',
+    classFound: true, canLearn: true, operationalStatus: 'active' }
+  assert.equal(studentClassAccessState({ ...django, probeStatus: 'denied' }), 'denied')
+  assert.equal(studentClassAccessState({ ...django, probeStatus: 'unavailable' }), 'unavailable')
+  assert.equal(studentClassAccessState({ ...django, probeStatus: 'idle' }), 'ready')
+  assert.match(app, /getServerClasses\(\)/)
+  assert.match(app, /membership\?\.source === 'server'/)
+  assert.match(app, /classifyStudentClassDetail\(response, payload, classId\)/)
+  assert.match(app, /upsertServerClass\(verifiedClass\)/)
+  assert.match(app, /upsertServerMembership\(\{/)
+  assert.match(app, /getAuthSession\(\)\?\.userId !== userId/)
+  assert.match(app, /if \(!active \|\| getAuthSession/)
+})
+
 // Retired local-only assignments must not appear in active search or navigation.
 // Keep old bookmarked URLs safe and honest, without reviving submission screens.
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
@@ -3477,7 +3558,10 @@ test('student saved Class Memory never renders unverified cached Django snapshot
   assert.match(page, /item\.id === sessionId && item\.classId === classId/)
   assert.match(page, /detail\.memory\?\.id === sessionId/)
   assert.match(page, /detail\.memory\?\.classId === classId/)
-  assert.match(page, /setVerifiedMemoryKey\(verified \? memoryKey : ''\)/)
+  assert.match(page, /setVerifiedMemoryKey\(authorizedMemory \? memoryKey : ''\)/)
+  assert.match(page, /setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
+  assert.match(page, /classItem\?\.serverBacked \? verifiedServerMemory : getClassMemory\(classId, sessionId\)/)
+  assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
   assert.match(page, /classItem\?\.serverBacked && verifiedMemoryKey !== memoryKey/)
   assert.match(page, /This saved lesson is not accessible from your account/)
   assert.match(page, /<StudentClassMemoryView/)
@@ -3892,8 +3976,11 @@ test('a reused lesson material order is editable without mutating past memory', 
   const page = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /Teaching material order/)
   assert.match(page, /aria-label="Selected material teaching order"/)
-  assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
-  assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
+  assert.match(page, /moveSelectedLessonResource\(source, resourceId, direction\)/)
+  assert.match(page, /const source = !wasEdited && !current\.length \? initialFallback : current/)
+  assert.match(page, /const effectiveSelectedResources =/)
+  assert.match(page, /resources: effectiveSelectedResources/)
+  assert.match(page, /checked=\{effectiveSelectedResources\.includes\(resource\.id\)\}/)
 })
 
 test('teacher and student Class Memory moment navigation supports keyboard history', () => {
@@ -3973,7 +4060,11 @@ test('Django-backed teaching navigation is disabled until the authoritative less
   assert.match(live, /disabled=\{navigationDisabled\}/)
   assert.match(live, /function selectResource\(resourceId\) \{\s+\/\/[^\n]*\n[^\n]*\n\s+if \(serverBacked && !serverHydrated\) return/)
   assert.match(live, /function openWhiteboard\(boardId = activeBoardId\) \{\s+if \(serverBacked && !serverHydrated\) return/)
-  assert.match(live, /disabled=\{!stageNavigationReady \|\| !resources\.length\}/)
+  assert.match(live, /disabled=\{navigationDisabled \|\| !materialsCount\}/)
+  const presentAction = live.match(/const showPresentation = useCallback\(\(\) => \{([\s\S]*?)\n  \}, \[resources\.length\]\)/)?.[1]
+  assert.ok(presentAction, 'Present callback must exist and track resource availability')
+  assert.match(presentAction, /if \(!resources\.length\) return/)
+  assert.match(live, /onPresent=\{\(\) => \{ if \(stageNavigationReady\) showPresentation\(\) \}\}/)
 })
 
 
@@ -4108,7 +4199,7 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
   assert.match(prep, /Checking class materials before teaching/)
   assert.match(prep, /moveResource\(resource.id, 'up'\)/)
   assert.match(prep, /moveResource\(resource.id, 'down'\)/)
-  assert.match(browser, /get_by_text\("Teaching material order"\)\.click\(\)/)
+  assert.match(browser, /get_by_text\("Teaching material order", exact=True\)\.click\(\)/)
 
   assert.match(roster, /<details className="group mt-4/)
   assert.match(roster, /Invite or add students/)
@@ -4332,7 +4423,7 @@ test('teacher palette and eraser options float without shrinking the writing sta
   assert.match(popover, /className="fixed z-\[120\]/)
   assert.match(popover, /document\.addEventListener\('pointerdown', outside\)/)
   assert.match(popover, /document\.addEventListener\('keydown', escape, true\)/)
-  assert.match(popover, /if \(event\.key !== 'Escape' && event\.key !== 'Tab'\) event\.stopPropagation\(\)/)
+  assert.match(popover, /!\['Escape', 'Tab', '1', '2', '3', '4', '5'\]\.includes\(event\.key\)/)
   assert.match(popover, /panelRef\.current\?\.querySelector\('\[data-popover-first\]'\)\?\.focus\(\)/)
   assert.match(background, /whiteboardBackgroundStyle\(preset\.id\)/)
   assert.match(background, /grid grid-cols-2 gap-2/)

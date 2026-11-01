@@ -431,11 +431,20 @@ function LivePreflightPage() {
   const [startError, setStartError] = useState('')
   const [codeCopied, setCodeCopied] = useState(false)
 
-  const selectedInOrder = selectedResources
+  // Django can finish verifying class resources just before the selection
+  // synchronization effect commits. Never launch an unintended whiteboard-only
+  // lesson in that render gap. Preserve an *explicit* deselect-all by honoring
+  // selectionEditedRef, and preserve Class Memory's proposed reuse order.
+  const effectiveSelectedResources =
+    !selectionEditedRef.current && resourcesVerified && resources.length &&
+    !selectedResources.length
+      ? (reuseSelection ? reuseSelection.selectedIds : resources.map((resource) => resource.id))
+      : selectedResources
+  const selectedInOrder = effectiveSelectedResources
     .map((id) => resources.find((resource) => resource.id === id))
     .filter(Boolean)
   const selectedMemoryExcludedCount = resources.filter(
-    (resource) => selectedResources.includes(resource.id) && !resource.memoryEligible,
+    (resource) => effectiveSelectedResources.includes(resource.id) && !resource.memoryEligible,
   ).length
 
   const mode = getTeachingMode(teachingMode)
@@ -463,17 +472,27 @@ function LivePreflightPage() {
   }
 
   function toggleResource(resourceId) {
+    const initialFallback = effectiveSelectedResources
+    const wasEdited = selectionEditedRef.current
     selectionEditedRef.current = true
-    setSelectedResources((current) =>
-      current.includes(resourceId)
-        ? current.filter((id) => id !== resourceId)
-        : [...current, resourceId],
-    )
+    setSelectedResources((current) => {
+      // If the first click lands during the verification/effect boundary,
+      // toggle the *visible* selection, not an invisible empty draft.
+      const source = !wasEdited && !current.length ? initialFallback : current
+      return source.includes(resourceId)
+        ? source.filter((id) => id !== resourceId)
+        : [...source, resourceId]
+    })
   }
 
   function moveResource(resourceId, direction) {
+    const initialFallback = effectiveSelectedResources
+    const wasEdited = selectionEditedRef.current
     selectionEditedRef.current = true
-    setSelectedResources((current) => moveSelectedLessonResource(current, resourceId, direction))
+    setSelectedResources((current) => {
+      const source = !wasEdited && !current.length ? initialFallback : current
+      return moveSelectedLessonResource(source, resourceId, direction)
+    })
   }
 
   async function enterClass() {
@@ -539,7 +558,7 @@ function LivePreflightPage() {
         teachingMode,
         microphone: teachingMode === 'classroom' ? false : microphone,
         camera: teachingMode === 'classroom' ? false : camera,
-        resources: selectedResources,
+        resources: effectiveSelectedResources,
         liveSessionId: teachingSession.access.activeSession?.id || '',
         serverBacked: Boolean(serverSession),
       },
@@ -639,7 +658,7 @@ function LivePreflightPage() {
                   <ResourceRow
                     key={resource.id}
                     item={resource}
-                    checked={selectedResources.includes(resource.id)}
+                    checked={effectiveSelectedResources.includes(resource.id)}
                     onToggle={() => toggleResource(resource.id)}
                   />
                 ))}

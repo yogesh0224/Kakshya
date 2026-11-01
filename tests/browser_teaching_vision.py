@@ -183,6 +183,12 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
+        # A new lesson begins on the whiteboard; present the material
+        # before checking its presentation geometry.
+        present = teacher.get_by_role("button", name="Present", exact=True)
+        expect(present).to_be_enabled(timeout=20000)
+        present.click()
+        expect(present).to_have_attribute("aria-pressed", "true")
         enter = teacher.get_by_role("button", name="Enter presentation focus")
         expect(enter).to_be_visible(timeout=20000)
         enter.click()
@@ -224,7 +230,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Shortcut help is a modal: focus stays inside it and returns to
         # the opening button on Escape, without ending presentation focus.
-        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts")
+        help_trigger = teacher.get_by_role("button", name="Keyboard shortcuts", exact=True)
         help_trigger.click()
         dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
         expect(dialog).to_be_visible()
@@ -290,7 +296,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "Teaching order: Second reference → First reference")).to_be_visible(timeout=20000)
         # Reordering is optional and now starts collapsed to keep lesson
         # preparation focused. Open it before validating the controls.
-        teacher.get_by_text("Teaching material order").click()
+        teacher.get_by_text("Teaching material order", exact=True).click()
         order = teacher.get_by_role("list", name="Selected material teaching order")
         try:
             expect(order).to_be_visible(timeout=20000)
@@ -334,11 +340,25 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "mode": "classroom",
         })
         teacher.goto(BASE + f"/classes/{class_id}/start")
+        # Selecting a resource is a deliberate lesson-preparation choice.
+        # Clicking Present alone must never reattach a material omitted from
+        # the teaching plan. Verify the actual server-backed resource first.
+        choice = teacher.get_by_role("button", name=re.compile("Pan reliability reference"))
+        expect(choice).to_be_visible(timeout=20000)
+        if choice.get_attribute("aria-pressed") != "true":
+            choice.click()
+        expect(choice).to_have_attribute("aria-pressed", "true")
+        expect(teacher.get_by_text("Start with: Pan reliability reference")).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
 
+        # Panning a resource needs explicit Present after the board-first start.
+        present = teacher.get_by_role("button", name="Present", exact=True)
+        expect(present).to_be_enabled(timeout=20000)
+        present.click()
+        expect(present).to_have_attribute("aria-pressed", "true")
         move = teacher.get_by_role("button", name="Move canvas")
         expect(move).to_be_visible(timeout=20000)
         move.click()
@@ -346,7 +366,14 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         workspace = teacher.locator(
             '[aria-label="Pan reliability reference presentation workspace"]'
         )
-        expect(workspace).to_be_visible(timeout=20000)
+        try:
+            expect(workspace).to_be_visible(timeout=20000)
+        except AssertionError:
+            teacher.screenshot(path=str(ARTIFACTS / "vision-pan-stage-failure.png"), full_page=True)
+            raise AssertionError(
+                "Expected the explicitly presented resource workspace; URL: " + teacher.url +
+                "; visible page: " + teacher.locator("body").inner_text()[:3200]
+            )
         pan = workspace.locator('[aria-label="Pan presentation canvas"]')
         expect(pan).to_be_visible(timeout=10000)
         transform = workspace.locator("div.origin-center").first
@@ -420,6 +447,8 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Draw outside the slide, in a margin that used to be dead space.
         teacher.keyboard.press("3")
+        expect(teacher.get_by_role("button", name="Pen", exact=True)).to_have_attribute(
+            "aria-pressed", "true")
         ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
         expect(ink).to_be_visible()
         frame = workspace.locator("[data-presentation-slide-frame]")
@@ -431,12 +460,42 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         rect = ink.bounding_box()
         self.assertAlmostEqual(rect["width"], outer["width"], delta=4)
         self.assertAlmostEqual(rect["height"], outer["height"], delta=4)
-        x = outer["x"] + (page_rect["x"] - outer["x"]) / 2
-        y = outer["y"] + outer["height"] * 0.42
+        # A committed pan translates the annotation SVG itself. Draw in
+        # the overlap of the visible gutter AND the transformed ink surface;
+        # an x derived only from outer.x can fall outside the SVG entirely.
+        gutter_left = max(outer["x"], rect["x"])
+        gutter_right = min(page_rect["x"], outer["x"] + outer["width"],
+                           rect["x"] + rect["width"])
+        self.assertGreater(gutter_right - gutter_left, 14,
+                           "The transformed ink surface must expose a writable gutter")
+        x = gutter_left + (gutter_right - gutter_left) * 0.45
+        overlap_top = max(outer["y"], rect["y"])
+        overlap_bottom = min(outer["y"] + outer["height"], rect["y"] + rect["height"])
+        self.assertGreater(overlap_bottom - overlap_top, 50)
+        y = overlap_top + (overlap_bottom - overlap_top) * 0.42
+        # Capture the browser's true hit target and event dispatch without
+        # preventing or changing input. This distinguishes a dead gutter from
+        # an annotation API persistence issue.
+        hit = teacher.evaluate("""({x,y}) => {
+            window.__gutterPointerTrace = [];
+            document.addEventListener('pointerdown', e => {
+                window.__gutterPointerTrace.push({
+                    target: e.target.tagName,
+                    label: e.target.getAttribute('aria-label'),
+                    classes: e.target.getAttribute('class')?.slice(0,120),
+                });
+            }, {capture:true, once:true});
+            const el = document.elementFromPoint(x,y);
+            return {tag: el?.tagName, label: el?.getAttribute('aria-label'),
+                pointerEvents: el ? getComputedStyle(el).pointerEvents : null,
+                classes: el?.getAttribute('class')?.slice(0,150)};
+        }""", {"x":x,"y":y})
         teacher.mouse.move(x, y)
         teacher.mouse.down()
         teacher.mouse.move(x + 28, y + 30, steps=8)
         teacher.mouse.up()
+        pointer_trace = teacher.evaluate("window.__gutterPointerTrace")
+        local_path_count = ink.locator("path").count()
 
         # This is a real Django save, not a style-only or SVG-only assertion.
         strokes = []
@@ -455,7 +514,12 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             stroke.get("space") == "workspace-v2" and
             any(point.get("x", 0) < 0 for point in stroke.get("points", []))
             for stroke in strokes),
-            "A pen stroke in the left gutter must persist in Django")
+            "A pen stroke in the left gutter must persist in Django; "
+            "hit element: " + repr(hit) +
+            "; pointerdown: " + repr(pointer_trace) +
+            "; local SVG paths: " + str(local_path_count) +
+            "; returned annotations: " + repr(strokes)[:1500] +
+            "; current UI: " + teacher.locator("body").inner_text()[:1000])
 
 
 if __name__ == "__main__":

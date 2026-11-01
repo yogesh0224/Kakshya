@@ -150,17 +150,18 @@ class LiveInkProjectorRegression(unittest.TestCase):
         style=teacher.get_by_role("button", name="Pen color and size")
         expect(style).to_be_visible()
         expect(style).to_have_attribute("aria-expanded","false")
-        expect(teacher.get_by_role("group", name="Pen color and stroke size")).to_have_count(0)
+        expect(teacher.get_by_role("dialog", name="Pen color and stroke size")).to_have_count(0)
         style.click()
         expect(style).to_have_attribute("aria-expanded","true")
-        panel=teacher.get_by_role("group", name="Pen color and stroke size")
+        panel=teacher.get_by_role("dialog", name="Pen color and stroke size")
         expect(panel).to_be_visible()
         # The options were moved, not deleted: color and width remain
         # accessible without leaving the live class or changing pen mode.
         panel.get_by_role("group", name="Color choices").get_by_role("button").first.click()
         panel.get_by_role("group", name="Stroke sizes").get_by_role("button").first.click()
-        # Keyboard tool changes are outside the toolbar click path.
-        # The expanded style panel must still close on shortcut selection.
+        # The nonmodal style popover intentionally passes teaching tool
+        # shortcuts 1-5 through, so 4 changes to Highlighter and dismisses
+        # the previous pen panel. Ordinary dialogs must still trap tools.
         teacher.keyboard.press("4")
         expect(teacher.get_by_role("button", name="Highlighter", exact=True)).to_have_attribute("aria-pressed", "true")
         highlighter_style=teacher.get_by_role("button", name="Highlighter color and size")
@@ -171,7 +172,7 @@ class LiveInkProjectorRegression(unittest.TestCase):
         style=teacher.get_by_role("button", name="Pen color and size")
         style.click()
         expect(style).to_have_attribute("aria-expanded", "true")
-        panel=teacher.get_by_role("group", name="Pen color and stroke size")
+        panel=teacher.get_by_role("dialog", name="Pen color and stroke size")
         panel.get_by_role("button", name="Done").click()
         expect(style).to_be_focused()
         expect(panel).to_have_count(0)

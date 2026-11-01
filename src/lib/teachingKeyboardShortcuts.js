@@ -25,10 +25,16 @@ export function resolveTeachingShortcut(event, { helpOpen = false, mode = 'resou
   }
 
   // HTML inputs and editable widgets own their keyboard interactions.
+  // Ordinary dialogs also own their keys. The floating pen style popover is
+  // different: 1–5 intentionally switch teaching tools, even while it is
+  // open, and all other classroom shortcuts remain blocked there.
   const target = event.target
+  const inTeachingPopover = Boolean(target?.closest?.('[data-teaching-popover]'))
   if (target?.isContentEditable || target?.closest?.(
-    'input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"], [role="dialog"]',
+    'input, textarea, select, [contenteditable], [role="textbox"], [role="combobox"]',
   )) return null
+  if (target?.closest?.('[role="dialog"]') && !inTeachingPopover) return null
+  if (inTeachingPopover && !['1', '2', '3', '4', '5'].includes(key)) return null
 
   if (event.altKey) return null
   const letter = key.toLowerCase()

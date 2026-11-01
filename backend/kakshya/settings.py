@@ -29,6 +29,18 @@ if not DEBUG and configured_secret in {"", "dev-only-change-me", "replace-me"}:
 SECRET_KEY = configured_secret or "dev-only-change-me"
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
+# Keep localhost and 127.0.0.1 development origins distinct. Never widen
+# trusted production origins; each production origin must be configured.
+def with_local_dev_origins(origins, debug=False):
+    if not debug:
+        return origins
+    return list(dict.fromkeys([
+        *origins,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]))
+
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -98,6 +110,19 @@ else:
         }
     }
 
+# Optional shared cache for multi-worker production deployments. DRF scoped
+# throttles use Django's "default" cache and otherwise fall back to the
+# per-process local-memory cache, which is unsuitable for distributed limits.
+redis_url = os.environ.get("KAKSHYA_REDIS_URL", "").strip()
+if redis_url:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": redis_url,
+        },
+    }
+
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -152,9 +177,13 @@ if os.environ.get("KAKSHYA_STORAGE_BACKEND", "local").lower() == "s3":
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "authenticate.User"
 
-CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+CORS_ALLOWED_ORIGINS = with_local_dev_origins(
+    env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173"), DEBUG
+)
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173")
+CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
+    env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173"), DEBUG
+)
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -199,6 +228,7 @@ REST_FRAMEWORK = {
         "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
         "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
         "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
+        "class_lookup": os.environ.get("KAKSHYA_CLASS_LOOKUP_RATE", "240/min"),
     },
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",

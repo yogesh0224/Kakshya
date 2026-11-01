@@ -144,6 +144,80 @@ Switching `KAKSHYA_DATABASE_BACKEND` does **not** automatically copy your existi
 
 Do **not** delete the SQLite file until any data you need has been migrated and verified.
 
+## Running Django tests without database-creation permission
+
+Django normally creates a **separate temporary test database** (for example,
+`test_kakshya`) and deletes it when the test run finishes. A PostgreSQL login
+role that can read/write the existing `kakshya` database may still lack the
+`CREATEDB` privilege needed for Django tests. If the output says
+`permission denied to create database`, **no test assertions ran**.
+This is not an application test failure.
+
+### Option A — quick isolated SQLite smoke test (Windows CMD)
+
+For a first check without changing PostgreSQL permissions, use the SQLite test
+backend supported by `backend/kakshya/settings.py`. From the project root,
+in **Windows Command Prompt**:
+
+```cmd
+set "KAKSHYA_DATABASE_BACKEND=sqlite"
+python backend/manage.py test classrooms.test_notifications classrooms.test_class_lookup_throttling
+python backend/manage.py test authenticate classrooms teaching operations
+set "KAKSHYA_DATABASE_BACKEND="
+```
+
+For **PowerShell** instead:
+
+```powershell
+$env:KAKSHYA_DATABASE_BACKEND = 'sqlite'
+python backend/manage.py test classrooms.test_notifications classrooms.test_class_lookup_throttling
+python backend/manage.py test authenticate classrooms teaching operations
+Remove-Item Env:KAKSHYA_DATABASE_BACKEND
+```
+
+Django automatically uses a disposable SQLite test database for these test
+commands; this does **not migrate or overwrite** the normal PostgreSQL
+database. The override lasts for the terminal session until removed.
+Any PostgreSQL-specific behavior still needs to be verified against PostgreSQL.
+If a test intentionally depends on PostgreSQL-only features, record that as
+a backend-compatibility limitation rather than assuming it passes.
+
+### Option B — real PostgreSQL test suite (recommended before merging)
+
+On a **local development PostgreSQL server only**, connect to the `postgres`
+administration database as a PostgreSQL administrator using the SQL Shell
+(`psql`) or pgAdmin. The example app role is `kakshya`; use the actual
+`POSTGRES_USER` from your `backend/.env` if different.
+
+```sql
+-- In the LOCAL PostgreSQL admin SQL session:
+ALTER ROLE kakshya CREATEDB;
+```
+
+Then in a separate normal CMD or PowerShell terminal, with the SQLite override
+**removed** and your `backend/.env` still targeting PostgreSQL:
+
+```cmd
+python backend/manage.py test classrooms.test_notifications classrooms.test_class_lookup_throttling
+python backend/manage.py test authenticate classrooms teaching operations
+```
+
+After the test run, remove the elevated development privilege in the admin SQL
+session:
+
+```sql
+ALTER ROLE kakshya NOCREATEDB;
+```
+
+Do **not** run test commands against a production database or grant production
+application roles `CREATEDB`. Django's testing runner may attempt to reuse or
+delete a `test_*` database; inspect any pre-existing database of that name
+before proceeding. Never use `DROP DATABASE kakshya` as a fix.
+
+If tests still fail after database creation succeeds, capture the **first real
+test failure/traceback**, not only the final summary. A genuine test failure
+must be fixed separately from permissions.
+
 ## Troubleshooting / measuring startup
 
 - **`psql: command not found`**: use the installed SQL Shell, or add PostgreSQL's `bin` directory to PATH.

@@ -72,8 +72,11 @@ export function TeachingPopoverPanel({ popover, children, label, id }) {
     <div ref={popover.panelRef} id={id} role="dialog" aria-modal={false} aria-label={label}
       data-teaching-popover
       onKeyDownCapture={(event) => {
-        // Classroom arrows/number shortcuts must not fire while editing a popover.
-        if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation()
+        // Keep arrows for range controls and protect editing, but number keys
+        // are teacher tool shortcuts (3=pen, 4=highlighter, etc.). Allow them
+        // to reach the classroom's existing global shortcut handler so users
+        // can switch tools directly from an open style popover.
+        if (!['Escape', 'Tab', '1', '2', '3', '4', '5'].includes(event.key)) event.stopPropagation()
       }}
       onBlur={(event) => {
         const target = event.relatedTarget

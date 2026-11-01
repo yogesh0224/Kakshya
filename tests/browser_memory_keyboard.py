@@ -126,11 +126,14 @@ class MemoryMomentKeyboardAcceptance(unittest.TestCase):
         reader.focus()
         reader.press("End")
         learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
-        learner.keyboard.press("Home")
+        # Route search-param updates can change focus after End. Send each
+        # navigation key to the reader itself, not an unrelated browser
+        # control that legitimately owns Home/arrow keyboard behavior.
+        reader.press("Home")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
-        learner.keyboard.press("ArrowRight")
+        reader.press("ArrowRight")
         learner.wait_for_url(re.compile(r"[?]moment=1(?:$|&)"), timeout=12000)
-        learner.keyboard.press("ArrowLeft")
+        reader.press("ArrowLeft")
         learner.wait_for_url(re.compile(r"[?]moment=0(?:$|&)"), timeout=12000)
         after = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
         self.assertEqual(before["snapshot"], after["snapshot"])

@@ -1,7 +1,8 @@
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
-from authenticate.models import User
+from authenticate.models import TeachingEntitlement, User
+from operations.models import Institution, InstitutionMembership
 from teaching.models import TeachingSession
 from .models import (
     ClassAnnouncement, ClassJoinRequest, ClassMembership,
@@ -99,6 +100,88 @@ class RealNotificationsApiTests(APITestCase):
         self.assertEqual(self.client_as(self.outsider).patch(
             self.url, {"ids": [event_id]}, format="json",
         ).status_code, 403)
+
+    def test_institution_notification_access_follows_role_and_active_org(self):
+        org = Institution.objects.create(
+            name="Science College", code="SCIENCE-COLLEGE-116",
+        )
+        self.classroom.organization = org
+        self.classroom.save(update_fields=["organization"])
+        InstitutionMembership.objects.create(
+            institution=org, user=self.teacher,
+            role=InstitutionMembership.Role.TEACHER,
+        )
+        student_roster = InstitutionMembership.objects.create(
+            institution=org, user=self.student,
+            role=InstitutionMembership.Role.STUDENT,
+        )
+        post = ClassAnnouncement.objects.create(
+            classroom=self.classroom, posted_by=self.teacher,
+            text="Lab results are ready",
+        )
+        event_id = "announcement:" + str(post.id)
+        self.assertIn(event_id, [item["id"] for item in self.items(self.student)])
+
+        # A stale class membership does not authorize an institution role
+        # mismatch, even though it is still marked active on the classroom.
+        student_roster.role = InstitutionMembership.Role.TEACHER
+        student_roster.save(update_fields=["role"])
+        self.assertEqual(self.items(self.student), [])
+        self.assertEqual(
+            self.client_as(self.student).patch(
+                self.url, {"ids": [event_id]}, format="json",
+            ).status_code, 403,
+        )
+
+        student_roster.role = InstitutionMembership.Role.STUDENT
+        student_roster.save(update_fields=["role"])
+        self.assertIn(event_id, [item["id"] for item in self.items(self.student)])
+
+        # Organization deactivation must revoke every classroom read surface.
+        org.active = False
+        org.save(update_fields=["active"])
+        self.assertEqual(self.items(self.student), [])
+        self.assertEqual(
+            self.client_as(self.student).patch(
+                self.url, {"ids": [event_id]}, format="json",
+            ).status_code, 403,
+        )
+
+        org.active = True
+        org.save(update_fields=["active"])
+        student_roster.active = False
+        student_roster.save(update_fields=["active"])
+        self.assertEqual(self.items(self.student), [])
+        self.assertEqual(ClassNotificationRead.objects.count(), 0)
+
+    def test_institution_teacher_notifications_require_teaching_entitlement(self):
+        org = Institution.objects.create(
+            name="Teaching College", code="TEACHING-COLLEGE-116",
+        )
+        self.classroom.organization = org
+        self.classroom.save(update_fields=["organization"])
+        InstitutionMembership.objects.create(
+            institution=org, user=self.teacher,
+            role=InstitutionMembership.Role.TEACHER,
+        )
+        entitlement = TeachingEntitlement.objects.create(
+            user=self.teacher, enabled=True,
+        )
+        waiting = ClassJoinRequest.objects.create(
+            classroom=self.classroom, user=self.outsider,
+        )
+        event_id = "join:" + str(waiting.id)
+        self.assertIn(event_id, [item["id"] for item in self.items(self.teacher)])
+
+        entitlement.enabled = False
+        entitlement.save(update_fields=["enabled"])
+        self.assertEqual(self.items(self.teacher), [])
+        self.assertEqual(
+            self.client_as(self.teacher).patch(
+                self.url, {"ids": [event_id]}, format="json",
+            ).status_code, 403,
+        )
+        self.assertFalse(ClassNotificationRead.objects.exists())
 
     def test_private_resource_becomes_visible_and_resharing_creates_new_unread_event(self):
         teacher = self.client_as(self.teacher)
