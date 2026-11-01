@@ -29,6 +29,20 @@ if not DEBUG and configured_secret in {"", "dev-only-change-me", "replace-me"}:
 SECRET_KEY = configured_secret or "dev-only-change-me"
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
+# Django compares Origin by exact scheme, host, and port. The two Vite
+# loopback names are different origins. Only trust both during local DEBUG
+# sessions, even when an older developer .env lists just one of them.
+# Production must continue to use its explicitly configured HTTPS origins.
+def with_local_dev_origins(origins, debug=False):
+    if not debug:
+        return origins
+    return list(dict.fromkeys([
+        *origins,
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]))
+
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -152,9 +166,13 @@ if os.environ.get("KAKSHYA_STORAGE_BACKEND", "local").lower() == "s3":
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "authenticate.User"
 
-CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
+CORS_ALLOWED_ORIGINS = with_local_dev_origins(
+    env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173"), DEBUG
+)
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173")
+CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
+    env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173"), DEBUG
+)
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
