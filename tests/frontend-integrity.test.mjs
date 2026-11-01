@@ -1295,6 +1295,17 @@ test('classroom keyboard shortcuts preserve browser and form keyboard behavior',
   assert.equal(action('b', { target: typingTarget('input') }), null)
   assert.equal(action('3', { target: typingTarget('textarea') }), null)
   assert.equal(action('ArrowRight', { target: typingTarget('[role="dialog"]') }), null)
+  // Floating pen options are a nonmodal teaching popover, unlike a
+  // confirmation dialog. Only the five tool keys are allowed through.
+  const penPopoverButton = { closest: (selector) => {
+    if (selector === '[data-teaching-popover]' || selector === '[role="dialog"]') return {}
+    return null
+  } }
+  assert.equal(action('4', { target: penPopoverButton }), 'highlight')
+  assert.equal(action('3', { target: penPopoverButton }), 'pen')
+  assert.equal(action('ArrowRight', { target: penPopoverButton }), null)
+  assert.equal(action('p', { target: penPopoverButton }), null)
+
   assert.equal(action('z', { ctrlKey: true, target: typingTarget('[contenteditable]') }), null)
   assert.equal(action('m', { target: { isContentEditable: true } }), null)
   assert.equal(action('Delete'), null)
