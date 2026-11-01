@@ -88,7 +88,7 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         # No account/class setup forms appear on the default overview.
         expect(owner.get_by_role("button", name="Add person")).to_have_count(0)
         expect(owner.get_by_role("button", name="Create account")).to_have_count(0)
-        owner.get_by_role("button", name="People", exact=True).click()
+        owner.get_by_label("Institution sections").get_by_role("button", name="People", exact=True).click()
         expect(owner.get_by_role("heading", name="People", exact=True)).to_be_visible()
         owner.get_by_role("button", name="Add person").click()
         expect(owner.get_by_role("dialog", name="Add a person")).to_be_visible()
@@ -105,7 +105,9 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.login(teacher, email, member["temporary_password"])
         teacher.wait_for_url(re.compile(r"/auth/change-password"), timeout=20000)
         teacher.get_by_label("Temporary password").fill(member["temporary_password"])
-        teacher.get_by_label("New password", exact=True).fill("Browser-Horse-99!")
+        # The field label includes help text, so use its unique visible
+        # placeholder instead of an incorrect exact accessible-name match.
+        teacher.get_by_placeholder("Create your password").fill("Browser-Horse-99!")
         teacher.get_by_label("Confirm new password").fill("Browser-Horse-99!")
         teacher.get_by_role("button", name="Set my password").click()
         teacher.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
