@@ -85,7 +85,7 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.require(owner, "POST",
                      f"/api/institutions/{org_id}/classes/{class_id}/assignments/", 201,
                      {"membership_id": member["membership_id"]})
-        owner.goto(BASE + "/institutions")
+        owner.goto(BASE + f"/institutions?org={org_id}")
         expect(owner.get_by_role("heading", name=org_name)).to_be_visible(timeout=20000)
         expect(owner.get_by_role("heading", name="Actual teaching activity")).to_be_visible()
         # No account/class setup forms appear on the default overview.
