@@ -3723,7 +3723,7 @@ function LiveTeachingPage() {
                 <span className="hidden sm:inline">Whiteboard</span>
                 <span className="sm:hidden">Board</span>
               </button>
-              <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+              <button type="button" onClick={showShortcutHelp} aria-label="Show keyboard shortcuts" title="Keyboard shortcuts"
                 className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
                 <Keyboard size={16} aria-hidden="true" />
               </button>
