@@ -3086,6 +3086,43 @@ test('student class deep links show real loading, denied and missing states inst
   assert.equal(studentClassAccessState({ classFound: true, canLearn: false }), 'denied')
 })
 
+test('student deep links recover server-confirmed enrollment and fail closed on stale or rejected details', async () => {
+  const { classifyStudentClassDetail, studentClassAccessState } =
+    await import('../src/lib/studentClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const id = 'ab2f4e4c-c7aa-4f37-b719-9894a960b0cd'
+  const active = { id, name: 'New enrollment', membership_role: 'student', operational_status: 'active' }
+
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, active, id), 'ready')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, id: 'wrong-class' }, id), 'unavailable')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, membership_role: 'teacher' }, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, membership_role: null }, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'archived' }, id), 'archived')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'suspended' }, id), 'paused')
+  assert.equal(classifyStudentClassDetail({ status: 200, ok: true }, { ...active, operational_status: '' }, id), 'unavailable')
+  assert.equal(classifyStudentClassDetail({ status: 401, ok: false }, null, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 403, ok: false }, null, id), 'denied')
+  assert.equal(classifyStudentClassDetail({ status: 404, ok: false }, null, id), 'missing')
+  assert.equal(classifyStudentClassDetail({ status: 500, ok: false }, null, id), 'unavailable')
+  assert.equal(classifyStudentClassDetail(null, null, id), 'unavailable')
+
+  // A confirmed refusal wins over a stale local positive. Django routes use
+  // the server-owned projections, never a demo/local membership alone.
+  const django = { isDjango: true, directoryStatus: 'ready',
+    directoryUserId: 'enrolled-student', sessionUserId: 'enrolled-student',
+    classFound: true, canLearn: true, operationalStatus: 'active' }
+  assert.equal(studentClassAccessState({ ...django, probeStatus: 'denied' }), 'denied')
+  assert.equal(studentClassAccessState({ ...django, probeStatus: 'unavailable' }), 'unavailable')
+  assert.equal(studentClassAccessState({ ...django, probeStatus: 'idle' }), 'ready')
+  assert.match(app, /getServerClasses\(\)/)
+  assert.match(app, /membership\?\.source === 'server'/)
+  assert.match(app, /classifyStudentClassDetail\(response, payload, classId\)/)
+  assert.match(app, /upsertServerClass\(verifiedClass\)/)
+  assert.match(app, /upsertServerMembership\(\{/)
+  assert.match(app, /getAuthSession\(\)\?\.userId !== userId/)
+  assert.match(app, /if \(!active \|\| getAuthSession/)
+})
+
 // Retired local-only assignments must not appear in active search or navigation.
 // Keep old bookmarked URLs safe and honest, without reviving submission screens.
 test('retired assignment routes show a truthful landing state with working alternatives', () => {
