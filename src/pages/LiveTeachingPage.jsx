@@ -1053,15 +1053,11 @@ function AnnotationLayer({
     setPreview(null)
   }
 
-  // Empty presentation gutters must be writable. SVG's default painted-shape
-  // hit testing can miss pointerdown outside the document. Only drawing tools
-  // capture the full box; pointer and pan leave their own surfaces interactive.
   return (
     <svg
       ref={surfaceRef}
       viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
-      style={{ pointerEvents: tool === 'pointer' || tool === 'pan' ? 'none' : 'all' }}
       className={
         'absolute inset-0 z-20 h-full w-full touch-none ' +
         (tool === 'pointer'
@@ -1083,10 +1079,6 @@ function AnnotationLayer({
       }}
       aria-label="Presentation annotation layer"
     >
-      {/* An invisible painted hit surface captures strokes in blank gutters,
-          where the SVG otherwise contains no visible paths. The root SVG
-          disables all hit testing in pointer/pan mode. */}
-      <rect x="-5000" y="-5000" width="10000" height="10000" fill="transparent" pointerEvents="all" />
       {(eraserPreview || strokes).map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
