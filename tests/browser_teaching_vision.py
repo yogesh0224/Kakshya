@@ -447,6 +447,8 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Draw outside the slide, in a margin that used to be dead space.
         teacher.keyboard.press("3")
+        expect(teacher.get_by_role("button", name="Pen", exact=True)).to_have_attribute(
+            "aria-pressed", "true")
         ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
         expect(ink).to_be_visible()
         frame = workspace.locator("[data-presentation-slide-frame]")
@@ -482,7 +484,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             stroke.get("space") == "workspace-v2" and
             any(point.get("x", 0) < 0 for point in stroke.get("points", []))
             for stroke in strokes),
-            "A pen stroke in the left gutter must persist in Django")
+            "A pen stroke in the left gutter must persist in Django; "
+            "returned annotations: " + repr(strokes)[:1500] +
+            "; current UI: " + teacher.locator("body").inner_text()[:1000])
 
 
 if __name__ == "__main__":
