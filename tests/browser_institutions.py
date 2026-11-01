@@ -91,7 +91,7 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         # No account/class setup forms appear on the default overview.
         expect(owner.get_by_role("button", name="Add person")).to_have_count(0)
         expect(owner.get_by_role("button", name="Create account")).to_have_count(0)
-        owner.get_by_role("button", name="People", exact=True).click()
+        owner.get_by_label("Institution sections").get_by_role("button", name="People", exact=True).click()
         expect(owner.get_by_role("heading", name="People", exact=True)).to_be_visible()
         owner.get_by_role("button", name="Add person").click()
         expect(owner.get_by_role("dialog", name="Add a person")).to_be_visible()
