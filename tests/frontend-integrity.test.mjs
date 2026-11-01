@@ -4345,7 +4345,7 @@ test('teacher palette and eraser options float without shrinking the writing sta
   assert.match(popover, /className="fixed z-\[120\]/)
   assert.match(popover, /document\.addEventListener\('pointerdown', outside\)/)
   assert.match(popover, /document\.addEventListener\('keydown', escape, true\)/)
-  assert.match(popover, /if \(event\.key !== 'Escape' && event\.key !== 'Tab'\) event\.stopPropagation\(\)/)
+  assert.match(popover, /!\['Escape', 'Tab', '1', '2', '3', '4', '5'\]\.includes\(event\.key\)/)
   assert.match(popover, /panelRef\.current\?\.querySelector\('\[data-popover-first\]'\)\?\.focus\(\)/)
   assert.match(background, /whiteboardBackgroundStyle\(preset\.id\)/)
   assert.match(background, /grid grid-cols-2 gap-2/)
