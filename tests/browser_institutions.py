@@ -108,7 +108,7 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.login(teacher, email, member["temporary_password"])
         teacher.wait_for_url(re.compile(r"/auth/change-password"), timeout=20000)
         teacher.get_by_label("Temporary password").fill(member["temporary_password"])
-        teacher.get_by_label("New password", exact=True).fill("Browser-Horse-99!")
+        teacher.get_by_placeholder("Create your password").fill("Browser-Horse-99!")
         teacher.get_by_label("Confirm new password").fill("Browser-Horse-99!")
         teacher.get_by_role("button", name="Set my password").click()
         teacher.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
