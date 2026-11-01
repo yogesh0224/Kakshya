@@ -82,6 +82,7 @@ const adminApi = await import('../src/lib/adminApi.js')
 const classroomsApi = await import('../src/lib/classroomsApi.js')
 const classroomStartup = await import('../src/lib/classroomStartup.js')
 const resourcePreviewApi = await import('../src/lib/resourcePreviewApi.js')
+const protectedPdfUrls = await import('../src/lib/protectedPdfUrls.js')
 const asyncWriteQueue = await import('../src/lib/asyncWriteQueue.js')
 const teachingSaveRetry = await import('../src/lib/teachingSaveRetry.js')
 const teachingStageRevision = await import('../src/lib/teachingStageRevision.js')
@@ -212,6 +213,37 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(session.email, '')
   assert.equal(session.mustChangePassword, true)
   assert.equal(auth.getAuthSession().mustChangePassword, true)
+})
+
+test('PDF.js accepts only authenticated class and institution replay file paths', () => {
+  const resourceId = '6c2afbda-a981-44f9-acb5-21cdae9454c7'
+  const institutionId = '1bb392e2-2756-43f1-a5eb-b5451c9a48e2'
+  const memoryId = 'ce533e49-550e-4d7c-b861-36ea57543744'
+  const ordinary = '/api/resources/' + resourceId + '/file/'
+  const replay = '/api/institutions/' + institutionId + '/memories/' +
+    memoryId + '/resources/' + resourceId + '/file/'
+
+  assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(ordinary), true)
+  assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(replay), true)
+  for (const invalid of [
+    'https://example.com' + replay,
+    '//example.com' + replay,
+    replay + '?download=1',
+    replay + '#page=2',
+    replay.replace('/file/', '/preview/'),
+    replay.replace(memoryId, 'not-a-uuid'),
+    '/api/institutions/' + institutionId + '/resources/' + resourceId + '/file/',
+    '/api/resources/' + resourceId + '/../../admin/',
+    'javascript:alert(1)',
+    '',
+    null,
+  ]) {
+    assert.equal(protectedPdfUrls.isAllowedProtectedPdfUrl(invalid), false, String(invalid))
+  }
+
+  const source = readFileSync(new URL('../src/lib/pdfCanvasRenderer.js', import.meta.url), 'utf8')
+  assert.match(source, /isAllowedProtectedPdfUrl\(fileUrl\)/)
+  assert.match(source, /withCredentials: true/)
 })
 
 test('resource preview normalization preserves real document length', () => {
