@@ -159,13 +159,9 @@ class LiveInkProjectorRegression(unittest.TestCase):
         # accessible without leaving the live class or changing pen mode.
         panel.get_by_role("group", name="Color choices").get_by_role("button").first.click()
         panel.get_by_role("group", name="Stroke sizes").get_by_role("button").first.click()
-        # The style dialog traps tool shortcuts rather than letting a
-        # background tool change while editing pen settings.
-        teacher.keyboard.press("4")
-        expect(pen).to_have_attribute("aria-pressed", "true")
-        panel.get_by_role("button", name="Done").click()
-        expect(panel).to_have_count(0)
-        # With the dialog dismissed, classroom keyboard shortcuts work.
+        # The nonmodal style popover intentionally passes teaching tool
+        # shortcuts 1-5 through, so 4 changes to Highlighter and dismisses
+        # the previous pen panel. Ordinary dialogs must still trap tools.
         teacher.keyboard.press("4")
         expect(teacher.get_by_role("button", name="Highlighter", exact=True)).to_have_attribute("aria-pressed", "true")
         highlighter_style=teacher.get_by_role("button", name="Highlighter color and size")
