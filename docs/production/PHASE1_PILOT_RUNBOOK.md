@@ -9,25 +9,53 @@ PostgreSQL, Redis, email and backups.
 
 ## 1. Validate the code locally before deployment
 
-From the repository root, with PostgreSQL started and `backend/.env`
-configured for **development only**:
+From the repository root, verify that the intended branch/commit is checked
+out, then install dependencies and run frontend tests:
 
 ```bash
+git rev-parse --short HEAD
 python -m pip install -r backend/requirements.txt
-python backend/manage.py check
-python backend/manage.py makemigrations --check --dry-run
-python backend/manage.py migrate
-python backend/manage.py test classrooms.test_notifications classrooms.test_class_lookup_throttling
-python backend/manage.py test authenticate classrooms teaching operations
 npm ci
 npm run check
+npm audit
 ```
 
-On Windows, PostgreSQL test database creation may fail if the local
-`POSTGRES_USER` role lacks `CREATEDB`. See
-[Windows / PostgreSQL test database permissions](../development/LOCAL_POSTGRESQL.md#running-django-tests-without-database-creation-permission)
-for a disposable SQLite smoke test and a separately verified local PostgreSQL
-test run. Do not elevate the production database role.
+**Never run Django's test runner against the configured persistent PostgreSQL
+database.** Django creates a `test_*` database when PostgreSQL is selected.
+Do not grant the existing application role `CREATEDB`, create a second local
+PostgreSQL database, or use `--keepdb` to work around this. The full
+PostgreSQL suite is run with an **isolated, disposable PostgreSQL service**
+in GitHub Backend CI. On a local machine, use the SQLite override instead.
+
+Windows **Command Prompt** (the override applies only to this terminal):
+
+```cmd
+set "KAKSHYA_DATABASE_BACKEND=sqlite"
+python backend\manage.py test classrooms.test_notifications classrooms.test_class_lookup_throttling
+python backend\manage.py test authenticate classrooms teaching operations
+set "KAKSHYA_DATABASE_BACKEND="
+```
+
+Linux/macOS shell (each command has a disposable SQLite test database):
+
+```bash
+KAKSHYA_DATABASE_BACKEND=sqlite python backend/manage.py test classrooms.test_notifications classrooms.test_class_lookup_throttling
+KAKSHYA_DATABASE_BACKEND=sqlite python backend/manage.py test authenticate classrooms teaching operations
+```
+
+After clearing the override, only **inspect** the existing PostgreSQL
+configuration and migration state:
+
+```bash
+python backend/manage.py check --database default
+python backend/manage.py migrate --check
+python backend/manage.py makemigrations --check --dry-run
+```
+
+These commands do not apply migrations. If the schema needs an upgrade, stop,
+verify a restorable backup and migration plan, then arrange an explicitly
+approved deployment; do **not** run `migrate` as part of this test checklist.
+See [local PostgreSQL safety notes](../development/LOCAL_POSTGRESQL.md).
 
 The class-notification tests cover inactive organizations, mismatched or disabled
 institution memberships, revoked teaching entitlement, and denied read receipts.
@@ -119,25 +147,50 @@ Do not trust arbitrary forwarding headers for IP detection.
 
 ## 5. GitHub Actions, branch protection and release gates
 
-GitHub issue [#234](https://github.com/yogesh0224/Kakshya/issues/234)
-tracks CI runner-provisioning failures. Recent workflows showed no assigned
-runner and no executed steps: do **not** count these as passed tests.
+GitHub runner provisioning issue [#234](https://github.com/yogesh0224/Kakshya/issues/234)
+was resolved. Browser acceptance issue [#254](https://github.com/yogesh0224/Kakshya/issues/254)
+was also resolved with an actual 32/32 Chromium/Firefox pass. **Recheck all
+workflows on the final PR commit**, not just an earlier green revision. On
+`317a41b`, the completed [Frontend #1037](https://github.com/yogesh0224/Kakshya/actions/runs/41292378204),
+[Backend #332](https://github.com/yogesh0224/Kakshya/actions/runs/41292377977),
+and [Browser #443](https://github.com/yogesh0224/Kakshya/actions/runs/41292377979)
+all passed (job names: `build`, `test`, `browser-smoke`).
 
-Repository administrators should:
+**Current release blocker:** `main` was observed unprotected. The private
+repository rulesets endpoint returned HTTP 403 requiring an eligible GitHub
+plan or making the repository public. **Keep the repository private.** See
+[P0 issue #255](https://github.com/yogesh0224/Kakshya/issues/255).
+The connected GitHub app lacks repository administration permission;
+enforcement requires an authorized repository administrator and eligible
+private-repository plan. A workflow file alone does not prevent direct pushes.
 
-1. Inspect GitHub Actions settings, available runner quotas/billing and job
-   initialization errors. Execute a minimal job and confirm an assigned runner
-   and **actual checkout/test steps**.
-2. Re-run the backend, frontend and real-browser workflows. Review artifacts,
-   logs and all assertions. Do not disable checks to hide infrastructure
-   failures.
-3. Protect `main` with a ruleset requiring reviewed PRs and **working**
-   passing checks once CI runs correctly. The branch was observed as
-   unprotected at the start of Phase 1.
-4. Merge security PRs only after local and CI testing; do not force-push
-   over `main`.
+Administrator checklist:
+
+1. Enable branch protection or an active ruleset targeting `main`, once the
+   private-repository plan supports it.
+2. Require a PR, at least one independent approval, dismissal of stale
+   approvals, and all three successful GitHub Actions checks:
+   **`build`**, **`test`** and **`browser-smoke`**. Keep required
+   branches up to date; block force pushes/deletion and review bypass.
+3. Verify GitHub **actually enforces** those requirements; do not count a
+   draft or evaluate-only ruleset as enforcement. Obtain independent review.
+4. Do not merge [PR #253](https://github.com/yogesh0224/Kakshya/pull/253)
+   until all final-commit CI and the staging/backup gates in this runbook
+   pass. Never force-push to `main`.
 
 ## 6. Pilot go/no-go verification
+
+**Staging evidence must be collected by the deployment operator.** The CI
+service containers are disposable and are **not** a production-like staging
+deployment. No staging hostname, secrets, Redis service, object store or backup
+destination has been verified as of this runbook update.
+
+Before marking any box complete, record in
+[Phase 1 #248](https://github.com/yogesh0224/Kakshya/issues/248): the
+staging environment identifier (not passwords/tokens), deployed Git commit,
+test date, person responsible, sanitized test outputs and any rollback needed.
+Do not paste session cookies, database passwords, secret keys, password-reset
+tokens or private resource URLs into issues.
 
 - [ ] Staging login/logout, password reset, teacher-managed account and CSRF
       flows pass over real HTTPS with correct cookie behavior.
