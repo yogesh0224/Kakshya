@@ -233,7 +233,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Shortcut help is a modal: focus stays inside it and returns to
         # the opening button on Escape, without ending presentation focus.
-        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts")
+        # Presentation focus uses a compact header with a shorter accessible
+        # name than the non-focus teaching header.
+        help_trigger = teacher.get_by_role("button", name="Keyboard shortcuts", exact=True)
         help_trigger.click()
         dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
         expect(dialog).to_be_visible()
@@ -434,7 +436,13 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         wait_offset(committed, False)
 
         # Draw outside the slide, in a margin that used to be dead space.
+        # After a pan drag the overlay is removed asynchronously when Pen
+        # becomes active. Wait for that transition before the real gesture,
+        # or the test would send the pen stroke to the departing pan overlay.
         teacher.keyboard.press("3")
+        pen = teacher.get_by_role("button", name="Pen", exact=True)
+        expect(pen).to_have_attribute("aria-pressed", "true", timeout=10000)
+        expect(pan).to_have_count(0, timeout=10000)
         ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
         expect(ink).to_be_visible()
         frame = workspace.locator("[data-presentation-slide-frame]")
@@ -470,7 +478,8 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             stroke.get("space") == "workspace-v2" and
             any(point.get("x", 0) < 0 for point in stroke.get("points", []))
             for stroke in strokes),
-            "A pen stroke in the left gutter must persist in Django")
+            f"A pen stroke in the left gutter must persist in Django. "
+            f"Last resource annotation documents: {strokes!r}")
 
 
 if __name__ == "__main__":
