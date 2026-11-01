@@ -138,7 +138,16 @@ class LiveInkProjectorRegression(unittest.TestCase):
         # arrive via the real preflight rather than bypassing its contract.
         teacher.goto(BASE+f"/classes/{cls['id']}/start")
         start=teacher.get_by_role("button",name="Start teaching")
-        expect(start).to_be_enabled(timeout=20000)
+        try:
+            expect(start).to_be_enabled(timeout=12000)
+        except AssertionError:
+            # This test creates its class via a raw authenticated API POST,
+            # bypassing the normal UI cache refresh. Exercise the real route's
+            # explicit recovery action, rather than masking a denied route.
+            retry=teacher.get_by_role("button",name="Retry class access")
+            expect(retry).to_be_visible(timeout=8000)
+            retry.click()
+            expect(start).to_be_enabled(timeout=20000)
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{cls['id']}/live"),timeout=20000)
         surface=teacher.locator('svg[aria-label="Presentation annotation layer"]')
