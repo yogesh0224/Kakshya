@@ -179,6 +179,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # Opening /live directly after an API start intentionally cannot
         # bypass normal in-person lesson setup.
         teacher.goto(BASE + f"/classes/{destination_id}/start")
+        # The inherited resource must be selected on preflight; don't
+        # accidentally accept a whiteboard-only lesson for a reuse test.
+        expect(teacher.get_by_text("Start with: Chemistry reference link")).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
         start.click()
@@ -340,6 +343,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "mode": "classroom",
         })
         teacher.goto(BASE + f"/classes/{class_id}/start")
+        expect(teacher.get_by_text("Start with: Pan reliability reference")).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
         start.click()
