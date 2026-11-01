@@ -235,7 +235,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # the opening button on Escape, without ending presentation focus.
         # Presentation focus uses a compact header with a shorter accessible
         # name than the non-focus teaching header.
-        help_trigger = teacher.get_by_role("button", name="Keyboard shortcuts", exact=True)
+        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts", exact=True)
         help_trigger.click()
         dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
         expect(dialog).to_be_visible()
