@@ -179,10 +179,19 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # Opening /live directly after an API start intentionally cannot
         # bypass normal in-person lesson setup.
         teacher.goto(BASE + f"/classes/{destination_id}/start")
+        # The inherited resource must be selected on preflight; don't
+        # accidentally accept a whiteboard-only lesson for a reuse test.
+        expect(teacher.get_by_text("Start with: Chemistry reference link")).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
+        # The lesson desk begins on the board. Present the resource before
+        # validating the 16:9 writable presentation workspace.
+        present = teacher.get_by_role("button", name="Present", exact=True)
+        expect(present).to_be_enabled(timeout=20000)
+        present.click()
+        expect(present).to_have_attribute("aria-pressed", "true")
         enter = teacher.get_by_role("button", name="Enter presentation focus")
         expect(enter).to_be_visible(timeout=20000)
         enter.click()
@@ -224,7 +233,9 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Shortcut help is a modal: focus stays inside it and returns to
         # the opening button on Escape, without ending presentation focus.
-        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts")
+        # Presentation focus uses a compact header with a shorter accessible
+        # name than the non-focus teaching header.
+        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts", exact=True)
         help_trigger.click()
         dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
         expect(dialog).to_be_visible()
@@ -290,7 +301,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "Teaching order: Second reference → First reference")).to_be_visible(timeout=20000)
         # Reordering is optional and now starts collapsed to keep lesson
         # preparation focused. Open it before validating the controls.
-        teacher.get_by_text("Teaching material order").click()
+        teacher.get_by_text("Teaching material order", exact=True).click()
         order = teacher.get_by_role("list", name="Selected material teaching order")
         try:
             expect(order).to_be_visible(timeout=20000)
@@ -334,11 +345,17 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "mode": "classroom",
         })
         teacher.goto(BASE + f"/classes/{class_id}/start")
+        expect(teacher.get_by_text("Start with: Pan reliability reference")).to_be_visible(timeout=20000)
         start = teacher.get_by_role("button", name="Start teaching")
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
 
+        # Pan belongs to resource presentation, not the default whiteboard.
+        present = teacher.get_by_role("button", name="Present", exact=True)
+        expect(present).to_be_enabled(timeout=20000)
+        present.click()
+        expect(present).to_have_attribute("aria-pressed", "true")
         move = teacher.get_by_role("button", name="Move canvas")
         expect(move).to_be_visible(timeout=20000)
         move.click()
@@ -419,7 +436,13 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         wait_offset(committed, False)
 
         # Draw outside the slide, in a margin that used to be dead space.
+        # After a pan drag the overlay is removed asynchronously when Pen
+        # becomes active. Wait for that transition before the real gesture,
+        # or the test would send the pen stroke to the departing pan overlay.
         teacher.keyboard.press("3")
+        pen = teacher.get_by_role("button", name="Pen", exact=True)
+        expect(pen).to_have_attribute("aria-pressed", "true", timeout=10000)
+        expect(pan).to_have_count(0, timeout=10000)
         ink = workspace.locator('svg[aria-label="Presentation annotation layer"]')
         expect(ink).to_be_visible()
         frame = workspace.locator("[data-presentation-slide-frame]")
@@ -431,8 +454,27 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         rect = ink.bounding_box()
         self.assertAlmostEqual(rect["width"], outer["width"], delta=4)
         self.assertAlmostEqual(rect["height"], outer["height"], delta=4)
-        x = outer["x"] + (page_rect["x"] - outer["x"]) / 2
+        # A committed pan moves the entire annotation SVG relative to the
+        # viewport. The old midpoint of outer-left and slide-left sometimes
+        # fell *outside* the shifted SVG, so no PointerDown ever reached ink.
+        # Choose a real on-screen point inside the intersection of all three:
+        # viewport, transformed ink layer, and the blank gutter left of slide.
+        self.assertIsNotNone(rect)
+        visible_gutter_left = max(outer["x"] + 5, rect["x"] + 5)
+        visible_gutter_right = min(
+            page_rect["x"] - 5,
+            outer["x"] + outer["width"] - 5,
+            rect["x"] + rect["width"] - 5,
+        )
+        self.assertGreater(
+            visible_gutter_right - visible_gutter_left, 12,
+            f"Pan left no visible writable gutter: viewport={outer}, "
+            f"ink={rect}, slide={page_rect}",
+        )
+        x = (visible_gutter_left + visible_gutter_right) / 2
         y = outer["y"] + outer["height"] * 0.42
+        self.assertGreater(y, rect["y"] + 5)
+        self.assertLess(y, rect["y"] + rect["height"] - 5)
         teacher.mouse.move(x, y)
         teacher.mouse.down()
         teacher.mouse.move(x + 28, y + 30, steps=8)
@@ -455,7 +497,8 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             stroke.get("space") == "workspace-v2" and
             any(point.get("x", 0) < 0 for point in stroke.get("points", []))
             for stroke in strokes),
-            "A pen stroke in the left gutter must persist in Django")
+            f"A pen stroke in the left gutter must persist in Django. "
+            f"Last resource annotation documents: {strokes!r}")
 
 
 if __name__ == "__main__":
