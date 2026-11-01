@@ -82,7 +82,9 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         self.require(owner, "POST",
                      f"/api/institutions/{org_id}/classes/{class_id}/assignments/", 201,
                      {"membership_id": member["membership_id"]})
-        owner.goto(BASE + "/institutions")
+        # The focused acceptance may have created another org in the same CI DB.
+        # Choose the exact institution created by this test, not the default first org.
+        owner.goto(BASE + f"/institutions?org={org_id}")
         try:
             expect(owner.get_by_role("heading", name=org_name)).to_be_visible(timeout=20000)
         except AssertionError as exc:
