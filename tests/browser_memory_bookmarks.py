@@ -200,6 +200,9 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         }""",f"/classes/{cid}/memory/{second}")
         expect(teacher.get_by_text("Navigation lesson 2").first).to_be_visible(timeout=20000)
         expect(region).to_be_visible(timeout=20000)
+        # Optional bookmark editor is collapsed on the new memory route.
+        # Explicitly expand it; the draft must still be empty for B.
+        region.locator("summary").click()
         box=region.get_by_role("textbox",name="Bookmark topic")
         expect(box).to_have_value("")
         box.fill("Second lesson topic")

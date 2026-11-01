@@ -150,10 +150,10 @@ class LiveInkProjectorRegression(unittest.TestCase):
         style=teacher.get_by_role("button", name="Pen color and size")
         expect(style).to_be_visible()
         expect(style).to_have_attribute("aria-expanded","false")
-        expect(teacher.get_by_role("group", name="Pen color and stroke size")).to_have_count(0)
+        expect(teacher.get_by_role("dialog", name="Pen color and stroke size")).to_have_count(0)
         style.click()
         expect(style).to_have_attribute("aria-expanded","true")
-        panel=teacher.get_by_role("group", name="Pen color and stroke size")
+        panel=teacher.get_by_role("dialog", name="Pen color and stroke size")
         expect(panel).to_be_visible()
         # The options were moved, not deleted: color and width remain
         # accessible without leaving the live class or changing pen mode.
@@ -171,7 +171,7 @@ class LiveInkProjectorRegression(unittest.TestCase):
         style=teacher.get_by_role("button", name="Pen color and size")
         style.click()
         expect(style).to_have_attribute("aria-expanded", "true")
-        panel=teacher.get_by_role("group", name="Pen color and stroke size")
+        panel=teacher.get_by_role("dialog", name="Pen color and stroke size")
         panel.get_by_role("button", name="Done").click()
         expect(style).to_be_focused()
         expect(panel).to_have_count(0)

@@ -183,6 +183,12 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         expect(start).to_be_enabled(timeout=20000)
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
+        # The lesson desk begins on the board. Present the resource before
+        # validating the 16:9 writable presentation workspace.
+        present = teacher.get_by_role("button", name="Present", exact=True)
+        expect(present).to_be_enabled(timeout=20000)
+        present.click()
+        expect(present).to_have_attribute("aria-pressed", "true")
         enter = teacher.get_by_role("button", name="Enter presentation focus")
         expect(enter).to_be_visible(timeout=20000)
         enter.click()
@@ -290,7 +296,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             "Teaching order: Second reference → First reference")).to_be_visible(timeout=20000)
         # Reordering is optional and now starts collapsed to keep lesson
         # preparation focused. Open it before validating the controls.
-        teacher.get_by_text("Teaching material order").click()
+        teacher.get_by_text("Teaching material order", exact=True).click()
         order = teacher.get_by_role("list", name="Selected material teaching order")
         try:
             expect(order).to_be_visible(timeout=20000)
@@ -339,6 +345,11 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{class_id}/live"), timeout=20000)
 
+        # Pan belongs to resource presentation, not the default whiteboard.
+        present = teacher.get_by_role("button", name="Present", exact=True)
+        expect(present).to_be_enabled(timeout=20000)
+        present.click()
+        expect(present).to_have_attribute("aria-pressed", "true")
         move = teacher.get_by_role("button", name="Move canvas")
         expect(move).to_be_visible(timeout=20000)
         move.click()
