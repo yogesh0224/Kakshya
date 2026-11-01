@@ -4118,7 +4118,7 @@ test('workspace usability keeps advanced teacher controls optional and rosters f
   assert.match(prep, /Checking class materials before teaching/)
   assert.match(prep, /moveResource\(resource.id, 'up'\)/)
   assert.match(prep, /moveResource\(resource.id, 'down'\)/)
-  assert.match(browser, /get_by_text\("Teaching material order"\)\.click\(\)/)
+  assert.match(browser, /get_by_text\("Teaching material order", exact=True\)\.click\(\)/)
 
   assert.match(roster, /<details className="group mt-4/)
   assert.match(roster, /Invite or add students/)
