@@ -230,7 +230,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         # Shortcut help is a modal: focus stays inside it and returns to
         # the opening button on Escape, without ending presentation focus.
-        help_trigger = teacher.get_by_role("button", name="Show keyboard shortcuts")
+        help_trigger = teacher.get_by_role("button", name="Keyboard shortcuts", exact=True)
         help_trigger.click()
         dialog = teacher.get_by_role("dialog", name="Classroom shortcuts")
         expect(dialog).to_be_visible()
@@ -357,7 +357,14 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         workspace = teacher.locator(
             '[aria-label="Pan reliability reference presentation workspace"]'
         )
-        expect(workspace).to_be_visible(timeout=20000)
+        try:
+            expect(workspace).to_be_visible(timeout=20000)
+        except AssertionError:
+            teacher.screenshot(path=str(ARTIFACTS / "vision-pan-stage-failure.png"), full_page=True)
+            raise AssertionError(
+                "Expected the explicitly presented resource workspace; URL: " + teacher.url +
+                "; visible page: " + teacher.locator("body").inner_text()[:3200]
+            )
         pan = workspace.locator('[aria-label="Pan presentation canvas"]')
         expect(pan).to_be_visible(timeout=10000)
         transform = workspace.locator("div.origin-center").first
