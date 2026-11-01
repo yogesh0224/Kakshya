@@ -83,6 +83,12 @@ jobs:
         run: python backend/manage.py migrate --noinput
 
       - name: Run backend tests
+        # Unit tests exercise HTTP loopback request/CSRF handling. Do not
+        # globally disable HTTPS security for the production settings check.
+        env:
+          DJANGO_SECURE_SSL_REDIRECT: "0"
+          DJANGO_SECURE_COOKIES: "0"
+          DJANGO_SECURE_HSTS_SECONDS: "0"
         run: python backend/manage.py test authenticate classrooms teaching operations
 
       - name: SQLite local-development smoke check
