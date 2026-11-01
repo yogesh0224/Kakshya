@@ -3492,8 +3492,14 @@ test('student saved Class Memory never renders unverified cached Django snapshot
   assert.match(page, /item\.id === sessionId && item\.classId === classId/)
   assert.match(page, /detail\.memory\?\.id === sessionId/)
   assert.match(page, /detail\.memory\?\.classId === classId/)
-  assert.match(page, /setVerifiedMemoryKey\(verified \? memoryKey : ''\)/)
+  assert.match(page, /setVerifiedMemoryKey\(authorizedMemory \? memoryKey : ''\)/)
+  assert.match(page, /setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
   assert.match(page, /classItem\?\.serverBacked && verifiedMemoryKey !== memoryKey/)
+  assert.match(page, /classItem\?\.serverBacked \? verifiedServerMemory : getClassMemory\(classId, sessionId\)/)
+  // The authorized Django response remains usable when localStorage cannot
+  // persist snapshots; do not render unverified stale cached memories.
+  assert.match(page, /const memory = classItem\?\.serverBacked && verifiedMemoryKey !== memoryKey/)
+  assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
   assert.match(page, /This saved lesson is not accessible from your account/)
   assert.match(page, /<StudentClassMemoryView/)
   assert.match(student, /readStudyProgress\(classId\)/)
