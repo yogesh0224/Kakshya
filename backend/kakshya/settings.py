@@ -94,11 +94,7 @@ else:
             "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "kakshya"),
             "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
             "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-            # Keep the production default at 60 seconds. Long-running Django
-            # TestCase suites may need a higher test-only value because
-            # streaming response.close() dispatches request_finished and can
-            # expire a connection during the test transaction.
-            "CONN_MAX_AGE": int(os.environ.get("KAKSHYA_POSTGRES_CONN_MAX_AGE", "60")),
+            "CONN_MAX_AGE": 60,
         }
     }
 

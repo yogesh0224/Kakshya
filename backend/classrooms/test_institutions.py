@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APITransactionTestCase
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership, Resource
@@ -12,7 +12,10 @@ from operations.models import Institution, InstitutionMembership, InstitutionInv
 from teaching.models import ClassMemory, TeachingSession
 
 
-class InstitutionWorkspaceTests(APITestCase):
+# Closing a streamed FileResponse sends request_finished, which can close
+# the connection inside APITestCase's open outer transaction on PostgreSQL.
+# Use transactional API tests to exercise the real response lifecycle safely.
+class InstitutionWorkspaceTests(APITransactionTestCase):
     def setUp(self):
         self.owner = User.objects.create_user(
             username="institute-owner", email="owner@everest.example",
