@@ -39,6 +39,12 @@ jobs:
     env:
       DJANGO_SECRET_KEY: ci-only-secret
       DJANGO_DEBUG: "0"
+      # This runner's Django test client uses HTTP on localhost. Keep the
+      # production security defaults intact and disable SSL redirect only
+      # for this isolated CI service (same boundary as browser-ci.yml).
+      DJANGO_SECURE_SSL_REDIRECT: "0"
+      DJANGO_SECURE_COOKIES: "0"
+      DJANGO_SECURE_HSTS_SECONDS: "0"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1
       POSTGRES_DB: kakshya_test
       POSTGRES_USER: kakshya
