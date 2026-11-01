@@ -1,20 +1,15 @@
 name: Backend CI
 
+# This job is a required merge gate. Keep it scheduled for every PR,
+# including frontend-only changes; GitHub path filters otherwise leave a
+# required backend check indefinitely Pending.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - "backend/**"
-      - "compose.yml"
-      - ".github/workflows/backend-ci.yml"
   push:
     branches:
       - main
-    paths:
-      - "backend/**"
-      - "compose.yml"
-      - ".github/workflows/backend-ci.yml"
 
 jobs:
   test:
