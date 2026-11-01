@@ -462,10 +462,29 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertAlmostEqual(rect["height"], outer["height"], delta=4)
         x = outer["x"] + (page_rect["x"] - outer["x"]) / 2
         y = outer["y"] + outer["height"] * 0.42
+        # Capture the browser's true hit target and event dispatch without
+        # preventing or changing input. This distinguishes a dead gutter from
+        # an annotation API persistence issue.
+        hit = teacher.evaluate("""({x,y}) => {
+            window.__gutterPointerTrace = [];
+            document.addEventListener('pointerdown', e => {
+                window.__gutterPointerTrace.push({
+                    target: e.target.tagName,
+                    label: e.target.getAttribute('aria-label'),
+                    classes: e.target.getAttribute('class')?.slice(0,120),
+                });
+            }, {capture:true, once:true});
+            const el = document.elementFromPoint(x,y);
+            return {tag: el?.tagName, label: el?.getAttribute('aria-label'),
+                pointerEvents: el ? getComputedStyle(el).pointerEvents : null,
+                classes: el?.getAttribute('class')?.slice(0,150)};
+        }""", {"x":x,"y":y})
         teacher.mouse.move(x, y)
         teacher.mouse.down()
         teacher.mouse.move(x + 28, y + 30, steps=8)
         teacher.mouse.up()
+        pointer_trace = teacher.evaluate("window.__gutterPointerTrace")
+        local_path_count = ink.locator("path").count()
 
         # This is a real Django save, not a style-only or SVG-only assertion.
         strokes = []
@@ -485,7 +504,10 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             any(point.get("x", 0) < 0 for point in stroke.get("points", []))
             for stroke in strokes),
             "A pen stroke in the left gutter must persist in Django; "
-            "returned annotations: " + repr(strokes)[:1500] +
+            "hit element: " + repr(hit) +
+            "; pointerdown: " + repr(pointer_trace) +
+            "; local SVG paths: " + str(local_path_count) +
+            "; returned annotations: " + repr(strokes)[:1500] +
             "; current UI: " + teacher.locator("body").inner_text()[:1000])
 
 
