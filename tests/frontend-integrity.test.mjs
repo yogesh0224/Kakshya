@@ -3896,8 +3896,8 @@ test('a reused lesson material order is editable without mutating past memory', 
   const page = readFileSync(new URL('../src/pages/LivePreflightPage.jsx', import.meta.url), 'utf8')
   assert.match(page, /Teaching material order/)
   assert.match(page, /aria-label="Selected material teaching order"/)
-  assert.match(page, /moveSelectedLessonResource\(current, resourceId, direction\)/)
-  assert.match(page, /setSelectedResources\(\(current\) => moveSelectedLessonResource/)
+  assert.match(page, /moveSelectedLessonResource\(source, resourceId, direction\)/)
+  assert.match(page, /const source = !wasEdited && !current\.length \? initialFallback : current/)
 })
 
 test('teacher and student Class Memory moment navigation supports keyboard history', () => {

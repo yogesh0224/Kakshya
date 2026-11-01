@@ -486,8 +486,13 @@ function LivePreflightPage() {
   }
 
   function moveResource(resourceId, direction) {
+    const initialFallback = effectiveSelectedResources
+    const wasEdited = selectionEditedRef.current
     selectionEditedRef.current = true
-    setSelectedResources((current) => moveSelectedLessonResource(current, resourceId, direction))
+    setSelectedResources((current) => {
+      const source = !wasEdited && !current.length ? initialFallback : current
+      return moveSelectedLessonResource(source, resourceId, direction)
+    })
   }
 
   async function enterClass() {
