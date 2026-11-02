@@ -8,6 +8,8 @@ import json
 import os
 import re
 import unittest
+from io import BytesIO
+from zipfile import ZipFile, ZIP_DEFLATED
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -66,6 +68,118 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
         result = self.api(page, method, path, payload)
         self.assertEqual(result["status"], expected, f"{method} {path}: {result}")
         return result["data"]
+
+    def test_saved_wide_slide_focus_and_full_writing_preserve_overlay(self):
+        """A real uploaded PPTX and Django workspace-v2 stroke share one viewport.
+
+        This test captures exactly the regression in the owner's screenshot:
+        a huge classroom writing surface made the replayed slide look tiny.
+        """
+        teacher_context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(teacher_context.close)
+        student_context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(student_context.close)
+        teacher = teacher_context.new_page()
+        student = student_context.new_page()
+        self.login(teacher, "ci-teacher@example.test")
+        self.login(student, "ci-learner@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Slide reader proportions", "subject": "Presentations",
+        })
+        class_id = classroom["id"]
+        room = f"/api/classes/{class_id}/"
+        self.require(teacher, "POST", room + "memberships/", 201, {
+            "email": "ci-learner@example.test", "role": "student",
+        })
+
+        # Small, valid OOXML fixture, passed through Django's real asset
+        # validation and preview parser. No screenshot mocks or local state.
+        pptx = BytesIO()
+        with ZipFile(pptx, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("ppt/presentation.xml",
+                '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                '<p:sldSz cx="12192000" cy="6858000"/></p:presentation>')
+            archive.writestr("ppt/slides/slide1.xml",
+                '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                '<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>'
+                'Slide readability proof'
+                '</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+        csrf = self.require(teacher, "GET", "/api/auth/csrf/", 200)["csrfToken"]
+        uploaded = teacher.context.request.post(
+            BASE + "/api/library/assets/",
+            multipart={"file": {"name": "reader-proportions.pptx",
+                                "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                                "buffer": pptx.getvalue()}},
+            headers={"X-CSRFToken": csrf, "Origin": BASE},
+        )
+        self.assertEqual(uploaded.status, 201, uploaded.text()[:600])
+        resource = self.require(teacher, "POST", room + "resources/", 201, {
+            "name": "Slide readability proof", "kind": "slides",
+            "visibility": "class-visible", "asset_id": uploaded.json()["id"],
+        })
+
+        session = self.require(teacher, "POST", room + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        self.require(teacher, "POST", stage + "moments/", 201, {
+            "kind": "resource", "resource_id": resource["id"],
+            "resource_position": 1, "client_key": "wide-presentation-moment",
+        })
+        self.require(teacher, "PUT", stage + "annotations/", 200, {
+            "target_kind": "resource", "resource_id": resource["id"],
+            "resource_position": 1, "expected_revision": 0,
+            "strokes": [{
+                "id": "saved-wide-workspace-ink", "space": "workspace-v2",
+                "workspaceAspectRatio": 2.75, "tool": "pen", "color": "#2563eb",
+                "width": 6, "opacity": 0.95,
+                "points": [{"x": -210, "y": 350}, {"x": 480, "y": 450}],
+            }],
+        })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {
+            "title": "Widescreen PPTX reading proof",
+        })
+        try:
+            student.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
+            focus = student.get_by_role("button", name="Slide focus")
+            wide = student.get_by_role("button", name="Full writing")
+            expect(focus).to_be_visible(timeout=25000)
+            expect(focus).to_have_attribute("aria-pressed", "true")
+            stage_view = student.locator('[aria-label="Saved presentation workspace"]')
+            expect(stage_view).to_be_visible(timeout=20000)
+            slide = stage_view.locator("[data-presentation-slide-frame]")
+            expect(slide).to_be_visible()
+            expect(stage_view.locator('svg path').first).to_be_visible()
+
+            # In Slide focus, the actual deck slide almost fills the whole
+            # visible frame. The original stroke data is unchanged in Django.
+            stage_rect = stage_view.bounding_box()
+            slide_rect = slide.bounding_box()
+            self.assertGreater(slide_rect["width"] / stage_rect["width"], 0.93)
+            self.assertGreater(slide_rect["height"] / stage_rect["height"], 0.93)
+
+            wide.click()
+            expect(wide).to_have_attribute("aria-pressed", "true")
+            stage_rect = stage_view.bounding_box()
+            slide_rect = slide.bounding_box()
+            self.assertLess(slide_rect["width"] / stage_rect["width"], 0.75)
+            expect(stage_view.locator('svg path').first).to_be_visible()
+            focus.click()
+            expect(focus).to_have_attribute("aria-pressed", "true")
+
+            student.get_by_role("button", name="Hide saved teacher writing").click()
+            expect(stage_view.locator("svg path")).to_have_count(0)
+            student.get_by_role("button", name="Show saved teacher writing").click()
+            expect(stage_view.locator("svg path").first).to_be_visible()
+            saved = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
+            strokes = [doc["strokes"] for doc in saved["snapshot"]["annotations"]
+                       if doc["target_kind"] == "resource"]
+            self.assertTrue(any(stroke.get("space") == "workspace-v2"
+                                for group in strokes for stroke in group), strokes)
+        except Exception:
+            student.screenshot(path=str(ARTIFACTS / "student-slide-fit-failure.png"), full_page=True)
+            raise
 
     def test_late_enrollment_uses_scoped_detail_and_revocation_blocks_memory(self):
         teacher = self.page()
