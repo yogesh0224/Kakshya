@@ -24,6 +24,7 @@ function PptxSlide({ preview, page }) {
 
   return (
     <div
+      data-pptx-slide
       className="relative w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
       style={{
         aspectRatio: width + ' / ' + height,
