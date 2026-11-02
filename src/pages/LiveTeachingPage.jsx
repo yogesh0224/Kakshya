@@ -1287,7 +1287,8 @@ function PresenterToolbar({
   }
 
   return (
-    <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
+    <div className="shrink-0 border-b border-[#DDE4EE] bg-white"
+      data-presentation-focus-toolbar={focusMode ? '' : undefined}>
     <div className={'flex items-center justify-between gap-3 ' +
       (focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
       <div className={focusMode ? 'hidden' : 'min-w-0 max-w-[300px]'}>
