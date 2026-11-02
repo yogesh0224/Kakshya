@@ -96,6 +96,10 @@ export default function StudentStudyWorkspace({
   const [navOpen, setNavOpen] = useState(false)
   const [navCollapsed, setNavCollapsed] = useState(false)
   const [showMarks, setShowMarks] = useState(true)
+  // Slides open readable. Teacher ink is not discarded: students can
+  // explicitly show it or open the complete uncropped writing workspace.
+  // Whiteboards remain fully annotated on entry.
+  const [showSlideMarks, setShowSlideMarks] = useState(false)
   const [zoom, setZoom] = useState(100)
   const [fitMode, setFitMode] = useState('page')
   const [fullWritingCanvas, setFullWritingCanvas] = useState(false)
@@ -221,8 +225,11 @@ export default function StudentStudyWorkspace({
       ? savedWritingWorkspaceAspect(selectedVersion?.session, activeResourceId)
       : 16 / 9,
   [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId])
-  const isWideSlide = showingMemory && !displayedBoard && displayKind === 'slides'
+  const isSlideMoment = showingMemory && !displayedBoard
+    && (displayKind === 'slides' || displayKind === 'pptx')
+  const isWideSlide = isSlideMoment
     && writingWorkspaceAspect > 16 / 9 + 0.001
+  const visibleResourceMarks = isSlideMoment ? showSlideMarks : showMarks
   const slideFocus = isWideSlide && !fullWritingCanvas
   const fitAspect = displayedBoard ? 16 / 9
     : isWideSlide
@@ -505,8 +512,8 @@ export default function StudentStudyWorkspace({
             <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col">
               {/* Keep lesson position and previous/next usable at phone widths;
                   secondary fit, zoom and marks controls collapse independently. */}
-              <div className="mb-1 grid shrink-0 gap-2 rounded-[8px] border border-line bg-white px-2 py-2">
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-white px-2 py-1">
+                <div className="flex min-w-[160px] flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     {(!focused || !navOpen) ? (
                       <button type="button" onClick={() => { setNavCollapsed(false); setNavOpen(focused || window.innerWidth < 1024) }}
@@ -539,15 +546,22 @@ export default function StudentStudyWorkspace({
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   {showingMemory && !displayedBoard ? (
                     <>
+                      {isSlideMoment && !focused ? (
+                        <button type="button" onClick={() => setFocused(true)}
+                          aria-label="Expand slide reader"
+                          className="focus-ring min-h-9 rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
+                          Expand reader
+                        </button>
+                      ) : null}
                       {isWideSlide ? (
                         <div role="group" aria-label="Saved lesson view" className="flex items-center gap-0.5 rounded-[8px] border border-line bg-subtle p-0.5">
-                          <button type="button" onClick={() => { setFullWritingCanvas(false); setFitMode('page'); setZoom(100) }}
+                          <button type="button" onClick={() => { setFullWritingCanvas(false); setShowSlideMarks(false); setFitMode('page'); setZoom(100) }}
                             aria-pressed={slideFocus}
                             className={'focus-ring min-h-9 rounded-[7px] px-3 text-[12px] font-semibold ' +
                               (slideFocus ? 'bg-white text-brand shadow-xs' : 'text-[#526077] hover:bg-white')}>
                             Slide focus
                           </button>
-                          <button type="button" onClick={() => { setFullWritingCanvas(true); setFitMode('page'); setZoom(100) }}
+                          <button type="button" onClick={() => { setFullWritingCanvas(true); setShowSlideMarks(true); setFitMode('page'); setZoom(100) }}
                             aria-pressed={!slideFocus}
                             className={'focus-ring min-h-9 rounded-[7px] px-3 text-[12px] font-semibold ' +
                               (!slideFocus ? 'bg-white text-brand shadow-xs' : 'text-[#526077] hover:bg-white')}>
@@ -555,12 +569,14 @@ export default function StudentStudyWorkspace({
                           </button>
                         </div>
                       ) : null}
-                      <button type="button" onClick={() => setShowMarks((value) => !value)}
-                        aria-label={showMarks ? 'Hide saved teacher writing' : 'Show saved teacher writing'}
-                        aria-pressed={showMarks}
+                      <button type="button" onClick={() => isSlideMoment
+                          ? setShowSlideMarks((value) => !value)
+                          : setShowMarks((value) => !value)}
+                        aria-label={visibleResourceMarks ? 'Hide saved teacher writing' : 'Show saved teacher writing'}
+                        aria-pressed={visibleResourceMarks}
                         className={'focus-ring min-h-9 rounded-[7px] border px-3 text-[12px] font-semibold ' +
-                          (showMarks ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
-                        {showMarks ? 'Hide ink' : 'Show ink'}
+                          (visibleResourceMarks ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
+                        {visibleResourceMarks ? 'Hide ink' : 'Show ink'}
                       </button>
                     </>
                   ) : null}
@@ -644,7 +660,7 @@ export default function StudentStudyWorkspace({
                       stableReaderBounds={materialBounds}
                       stableWorkspaceAspect={writingWorkspaceAspect}
                       slideFocus={slideFocus}
-                      showWriting={showMarks}
+                      showWriting={visibleResourceMarks}
                       onDocumentInfo={handleDocumentInfo}
                     />
                   ) : showingMemory ? (
