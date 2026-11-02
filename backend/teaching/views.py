@@ -623,6 +623,46 @@ class ClassMemoryListView(APIView):
         memories = ClassMemory.objects.filter(classroom=classroom)
         if membership.role == ClassMembership.Role.TEACHER:
             memories = memories.filter(session__started_by=request.user)
+
+        # Opt-in, lightweight teacher history: do not retrieve, serialize or
+        # cache full annotation/PDF/whiteboard snapshots just to list lessons.
+        # Students still require snapshot filtering for visibility and must
+        # continue through the established access-controlled response.
+        if request.query_params.get("view") == "summary":
+            if membership.role != ClassMembership.Role.TEACHER:
+                return Response(status=status.HTTP_403_FORBIDDEN)
+            try:
+                page = int(request.query_params.get("page", "1"))
+                limit = int(request.query_params.get("limit", "20"))
+            except (TypeError, ValueError):
+                return Response({"detail": "page and limit must be integers."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if page < 1 or not 1 <= limit <= 50 or page > 10000:
+                return Response({"detail": "Invalid page or limit."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            offset = (page - 1) * limit
+            records = list(
+                memories.order_by("-created_at", "-id")
+                .values("id", "session_id", "classroom_id", "title", "created_at")
+                [offset:offset + limit + 1]
+            )
+            has_more = len(records) > limit
+            return Response({
+                "results": [
+                    {
+                        "id": str(item["id"]),
+                        "session_id": str(item["session_id"]),
+                        "classroom_id": str(item["classroom_id"]),
+                        "title": item["title"],
+                        "created_at": item["created_at"],
+                    }
+                    for item in records[:limit]
+                ],
+                "page": page,
+                "has_more": has_more,
+                "next_page": page + 1 if has_more else None,
+            })
+
         memories = memories.select_related("session").order_by("-created_at")
         payloads = [serialize_memory_for_member(item, membership) for item in memories]
         return Response([item for item in payloads if item is not None])
