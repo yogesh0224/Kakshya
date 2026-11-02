@@ -10,6 +10,7 @@ import {
 import { Link, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import ClassRequestList from '../components/ClassRequestList'
 import { useClassroomDirectory, retryClassroomDirectory } from '../lib/useClassroomDirectory'
 import { classesPage } from '../data/classesPage'
 import { getStudentClass } from '../data/studentExperience'
@@ -349,6 +350,9 @@ function UnifiedClassesPage() {
             />
           )}
         </section>
+        {view !== 'teaching' ? (
+          <ClassRequestList directory={directory} showEmpty={view === 'learning'} />
+        ) : null}
       </main>
     </WorkspaceShell>
   )
