@@ -184,9 +184,10 @@ export function AccountLoginPage() {
       setError(result.error)
       return
     }
-    // Login/register already verified this identity. Load class memberships
-    // without holding the navigation spinner until every class query finishes.
-    void refreshClassroomDirectory()
+    // Managed accounts cannot read classes until they replace their
+    // temporary password. Avoid the guaranteed 403 and stale empty directory.
+    // The password-change success path starts the first authorized refresh.
+    if (!result.session?.mustChangePassword) void refreshClassroomDirectory()
     navigate(location.state?.from || '/app', { replace: true })
   }
 
@@ -344,6 +345,9 @@ export function ManagedPasswordChangePage() {
       return
     }
 
+    // Django now confirms must_change_password=false; load the assigned
+    // institution classes under that verified identity.
+    void refreshClassroomDirectory()
     navigate('/app', { replace: true })
   }
 
