@@ -15,9 +15,9 @@ from classrooms.test_dense_previews import make_presentation
 class RenderedPptxAccessTests(APITestCase):
     def test_verified_pdf_export_preserves_classroom_permissions(self):
         with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
-            teacher = User.objects.create_user(username="preview-owner")
-            student = User.objects.create_user(username="preview-learner")
-            outsider = User.objects.create_user(username="preview-other")
+            teacher = User.objects.create_user(username="preview-owner", email="preview.owner@example.test")
+            student = User.objects.create_user(username="preview-learner", email="preview.learner@example.test")
+            outsider = User.objects.create_user(username="preview-other", email="preview.other@example.test")
             TeachingEntitlement.objects.create(user=teacher, enabled=True)
             cls = Classroom.objects.create(name="Preview class", created_by=teacher)
             for user, role in [(teacher, "teacher"), (student, "student")]:
