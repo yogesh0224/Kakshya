@@ -47,3 +47,7 @@ class RenderedPptxAccessTests(APITestCase):
             self.assertEqual(self.client.get(base + "rendered/").status_code, 200)
             self.client.force_login(outsider)
             self.assertEqual(self.client.get(base + "rendered/").status_code, 403)
+            self.client.force_login(student)
+            ClassMembership.objects.filter(classroom=cls, user=student).update(status="paused")
+            self.assertEqual(self.client.get(base + "rendered/").status_code, 403)
+            self.assertEqual(self.client.get(base + "preview/").status_code, 403)
