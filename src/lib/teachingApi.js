@@ -530,7 +530,6 @@ export async function fetchClassMemorySummaryPage(classId, cursor = '') {
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')
     const { response, payload } = await requestKakshya(
       '/api/classes/' + encodeURIComponent(classId) + '/memories/' + query,
-      { timeoutMs: 15000 },
     )
     if (getAuthSession()?.userId !== accountId) {
       return { ok: false, error: 'Your account changed while loading Class Memory.' }
