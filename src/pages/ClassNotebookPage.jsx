@@ -722,6 +722,22 @@ function ClassNotebookPage({ audience = 'student' }) {
           </section>
         ) : null}
 
+        {classItem?.serverBacked && memoriesVerified && historyPage.nextCursor ? (
+          <div className="mt-5 text-center">
+            <button type="button" onClick={() => { void loadOlderMemories() }}
+              disabled={historyPage.loading}
+              className="ui-control ui-control-md ui-button focus-ring border-brand bg-white text-brand disabled:opacity-50">
+              {historyPage.loading ? 'Loading older lessons…' : 'Load older lessons'}
+            </button>
+            <p className="mt-2 ui-meta text-muted">
+              Showing {historyPage.items.length} verified lessons. Load older pages to extend search and calendar history.
+            </p>
+            {historyPage.error ? (
+              <p role="alert" className="mt-2 ui-body-sm text-danger">{historyPage.error}</p>
+            ) : null}
+          </div>
+        ) : null}
+
         {!teacherView && incompleteMemoryCount ? (
           <p className="mt-5 border-t border-line pt-4 ui-meta leading-5 text-muted">
             {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no replayable teaching moments. They remain in the chronology, but cannot replay handwriting.
