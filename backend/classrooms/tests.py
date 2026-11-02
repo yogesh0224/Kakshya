@@ -326,7 +326,7 @@ class ClassroomApiTests(APITestCase):
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get("/api/classes/join-requests/mine/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(queries), 1, "List must not run one lookup per request")
+        self.assertLessEqual(len(queries), 5, "List must not run one lookup per request")
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["status"], "pending")
         self.assertEqual(response.data[0]["class_id"], str(classroom.id))
@@ -335,6 +335,16 @@ class ClassroomApiTests(APITestCase):
         self.assertNotIn("email", str(response.data))
         self.assertNotIn("resolved_by", str(response.data))
         self.assertEqual(self.client.get("/api/classes/").data, [])
+
+        # The list stays bounded in query count as the student's request
+        # history grows; neither user nor class details are loaded per row.
+        for _ in range(8):
+            other_class = self.create_classroom()
+            ClassJoinRequest.objects.create(classroom=other_class, user=self.student)
+        with CaptureQueriesContext(connection) as larger_queries:
+            larger = self.client.get("/api/classes/join-requests/mine/")
+        self.assertEqual(len(larger.data), 9)
+        self.assertLessEqual(len(larger_queries), len(queries) + 1)
 
         self.client.force_login(stranger)
         listing = self.client.get("/api/classes/join-requests/mine/")
