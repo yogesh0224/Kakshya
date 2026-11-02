@@ -150,7 +150,10 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             expect(stage_view).to_be_visible(timeout=20000)
             slide = stage_view.locator("[data-presentation-slide-frame]")
             expect(slide).to_be_visible()
-            expect(stage_view.locator('svg path').first).to_be_visible()
+            # Slides default clean, unlike full-size saved whiteboards.
+            # Off-slide strokes are never silently partially clipped by default.
+            expect(stage_view.locator('svg path')).to_have_count(0)
+            expect(student.get_by_role("button", name="Show saved teacher writing")).to_be_visible()
 
             # In Slide focus, the actual deck slide almost fills the whole
             # visible frame. The original stroke data is unchanged in Django.
@@ -167,7 +170,10 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             expect(stage_view.locator('svg path').first).to_be_visible()
             focus.click()
             expect(focus).to_have_attribute("aria-pressed", "true")
-
+            # Returning to Slide focus restores the readable clean default.
+            expect(stage_view.locator("svg path")).to_have_count(0)
+            student.get_by_role("button", name="Show saved teacher writing").click()
+            expect(stage_view.locator("svg path").first).to_be_visible()
             student.get_by_role("button", name="Hide saved teacher writing").click()
             expect(stage_view.locator("svg path")).to_have_count(0)
             student.get_by_role("button", name="Show saved teacher writing").click()
