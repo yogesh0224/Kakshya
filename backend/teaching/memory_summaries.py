@@ -5,6 +5,7 @@ may enter a summary. Full immutable snapshots remain available *only* through
 the separately authorized individual-memory endpoint.
 """
 import base64
+import binascii
 import uuid
 
 from django.db.models import Q
@@ -40,7 +41,7 @@ def decode_summary_cursor(value):
         identifier = uuid.UUID(uuid_value)
         if dt is None or timezone.is_naive(dt):
             raise ValueError("Naive or missing cursor timestamp")
-    except (UnicodeError, ValueError, TypeError):
+    except (UnicodeError, ValueError, TypeError, binascii.Error):
         raise ValidationError({"cursor": "Invalid Class Memory cursor."})
     return dt, identifier
 
