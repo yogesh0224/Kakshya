@@ -168,7 +168,7 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             expect(summary.get_by_role("button", name="Review Class Memory")).to_be_visible()
             expect(summary.get_by_role("button", name="Go to class")).to_be_visible()
             self.assertLess(summary.bounding_box()["height"], 525)
-            expect(summary.get_by_text("Lesson ID:", exact=False)).to_have_count(0)
+            expect(summary.get_by_text("Lesson ID:", exact=False)).to_be_hidden()
             summary.get_by_text("Lesson details").click()
             expect(summary.get_by_text("Lesson ID:", exact=False)).to_be_visible()
             saved = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
