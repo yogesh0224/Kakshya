@@ -142,42 +142,35 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
         })
         try:
             student.goto(BASE + f"/student/classes/{class_id}/memory/{memory['id']}")
-            focus = student.get_by_role("button", name="Slide focus")
-            wide = student.get_by_role("button", name="Full writing")
-            expect(focus).to_be_visible(timeout=25000)
-            expect(focus).to_have_attribute("aria-pressed", "true")
             stage_view = student.locator('[aria-label="Saved presentation workspace"]')
-            expect(stage_view).to_be_visible(timeout=20000)
+            expect(stage_view).to_be_visible(timeout=25000)
             slide = stage_view.locator("[data-presentation-slide-frame]")
             expect(slide).to_be_visible()
-            # Slides default clean, unlike full-size saved whiteboards.
-            # Off-slide strokes are never silently partially clipped by default.
-            expect(stage_view.locator('svg path')).to_have_count(0)
-            expect(student.get_by_role("button", name="Show saved teacher writing")).to_be_visible()
-
-            # In Slide focus, the actual deck slide almost fills the whole
-            # visible frame. The original stroke data is unchanged in Django.
-            stage_rect = stage_view.bounding_box()
-            slide_rect = slide.bounding_box()
-            self.assertGreater(slide_rect["width"] / stage_rect["width"], 0.93)
-            self.assertGreater(slide_rect["height"] / stage_rect["height"], 0.93)
-
-            wide.click()
-            expect(wide).to_have_attribute("aria-pressed", "true")
+            # A saved lesson is not a duplicate of the clean resources library:
+            # annotations are always shown and the stage stays uncropped.
+            expect(stage_view.locator('svg path').first).to_be_visible()
+            expect(student.get_by_role("button", name="Hide saved teacher writing")).to_have_count(0)
+            expect(student.get_by_role("button", name="Slide focus")).to_have_count(0)
             stage_rect = stage_view.bounding_box()
             slide_rect = slide.bounding_box()
             self.assertLess(slide_rect["width"] / stage_rect["width"], 0.75)
-            expect(stage_view.locator('svg path').first).to_be_visible()
-            focus.click()
-            expect(focus).to_have_attribute("aria-pressed", "true")
-            # Returning to Slide focus restores the readable clean default.
-            expect(stage_view.locator("svg path")).to_have_count(0)
-            student.get_by_role("button", name="Show saved teacher writing").click()
+            self.assertGreater(slide_rect["width"] / stage_rect["width"], 0.50)
+            # Expanding navigation changes viewport, not teacher ink or lesson.
+            student.get_by_role("button", name="Expand annotated lesson").click()
             expect(stage_view.locator("svg path").first).to_be_visible()
-            student.get_by_role("button", name="Hide saved teacher writing").click()
-            expect(stage_view.locator("svg path")).to_have_count(0)
-            student.get_by_role("button", name="Show saved teacher writing").click()
-            expect(stage_view.locator("svg path").first).to_be_visible()
+            expect(student.get_by_role("button", name="Exit focused study view").first).to_be_visible()
+            # Summary prioritizes status and next actions instead of tall
+            # status/metrics/continuation cards or an exposed UUID.
+            teacher.goto(BASE + f"/classes/{class_id}/live/summary")
+            summary = teacher.get_by_role("region", name="Lesson summary")
+            expect(summary.get_by_text("Lesson saved", exact=True)).to_be_visible(timeout=20000)
+            expect(summary.get_by_role("heading", name="Slide reader proportions")).to_be_visible()
+            expect(summary.get_by_role("button", name="Review Class Memory")).to_be_visible()
+            expect(summary.get_by_role("button", name="Go to class")).to_be_visible()
+            self.assertLess(summary.bounding_box()["height"], 525)
+            expect(summary.get_by_text("Lesson ID:", exact=False)).to_have_count(0)
+            summary.get_by_text("Lesson details").click()
+            expect(summary.get_by_text("Lesson ID:", exact=False)).to_be_visible()
             saved = self.require(teacher, "GET", f"/api/memories/{memory['id']}/", 200)
             strokes = [doc["strokes"] for doc in saved["snapshot"]["annotations"]
                        if doc["target_kind"] == "resource"]
