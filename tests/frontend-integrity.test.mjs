@@ -2653,7 +2653,9 @@ test('reader removes nested 900px slide and 1120px canvas ceilings without chang
   const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
   assert.match(stage, /'max-w-none '/)
   assert.doesNotMatch(stage, /max-w-\[1180px\]/)
-  assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
+  assert.match(surface, /snapshot\.format === 'resource-placeholder' &&/)
+  assert.match(surface, /reading \|\| isServerResourceId\(snapshot\.resourceId\)/)
+  assert.match(surface, /return 'max-w-none'/)
   assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
   assert.match(surface, /const readerBounds = reading && !hasWideWriting[\s\S]*?stableReaderBounds \|\| materialStageBounds\(/)
   assert.match(surface, /readerMode=\{reading\}/)
@@ -4168,6 +4170,17 @@ test('projector focus uses one chrome row and pins save plus Exit while scrollin
   // A single stage ref/layout fit is shared by normal and focus mode: no
   // independent slide zoom that would shift saved workspace-v2 ink.
   assert.doesNotMatch(source, /focusSlideZoom|transformSlideOnly/)
+})
+
+test('real uploaded PPTX in live projector is not capped at a 780px demo-card width', () => {
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const pptx = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const projector = readFileSync(new URL('../tests/browser_projector_scaling.py', import.meta.url), 'utf8')
+  assert.match(surface, /reading \|\| isServerResourceId\(snapshot\.resourceId\)/)
+  assert.match(surface, /if \(snapshot\.format === 'resource-placeholder'/)
+  assert.match(pptx, /data-pptx-slide/)
+  assert.match(projector, /test_uploaded_pptx_uses_full_slide_frame_in_live_focus/)
+  assert.match(projector, /rect\["width"\]\/bounds\["width"\]/)
 })
 
 test('Windows stylus contact suppresses palms but preserves finger-only drawing', () => {
