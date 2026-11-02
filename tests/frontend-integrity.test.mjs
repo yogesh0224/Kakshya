@@ -4602,6 +4602,12 @@ test('Class Memory notebook pages omit bulk ink and authorize exact replay separ
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   const detail = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
   assert.ok(api.includes('?view=summary&page_size=20'))
+  const summaryFetch = api.slice(
+    api.indexOf('export async function fetchClassMemorySummaryPage'),
+    api.indexOf('export function hydrateRecentClassMemories'),
+  )
+  assert.ok(!summaryFetch.includes('timeoutMs: 15000'),
+    'summary reads must not expire before slow-network class hydration')
   assert.ok(api.includes('encodeURIComponent(cursor)'))
   assert.ok(api.includes("item?.summary !== true"))
   assert.ok(api.includes('String(item.classroom_id) !== String(classId)'))
