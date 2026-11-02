@@ -264,8 +264,27 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
         stage=page.locator('[aria-label="Projector size proof presentation workspace"]')
         expect(stage).to_be_visible()
         def assert_aligned(label):
-            # CSS height + aspect are measured after the browser lays out the
-            # actual authenticated PPTX. This detects a 780px max-width cap.
+            # The ResizeObserver and React re-layout are asynchronous when
+            # switching the 58px normal bar to the single 52px focus bar.
+            # A screenshot taken in that transition can show the old slide
+            # dimensions against the NEW drawing frame. Wait for one stable
+            # shared frame; never weaken the >=95% geometry requirement.
+            try:
+                page.wait_for_function("""() => {
+                  const slide = document.querySelector('[data-pptx-slide]');
+                  const frame = document.querySelector('[data-presentation-slide-frame]');
+                  if (!slide || !frame) return false;
+                  const deck = slide.getBoundingClientRect();
+                  const stage = frame.getBoundingClientRect();
+                  return stage.width > 100 && stage.height > 100 &&
+                    deck.width / stage.width > .95 &&
+                    deck.height / stage.height > .95;
+                }""", timeout=12000, polling=100)
+            except Exception as error:
+                raise AssertionError(
+                    f"{label}: slideshow never matched the writing frame; " +
+                    f"slide={slide.bounding_box()} frame={frame.bounding_box()}"
+                ) from error
             rect=slide.bounding_box()
             bounds=frame.bounding_box()
             self.assertIsNotNone(rect,label)
