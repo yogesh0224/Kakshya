@@ -3725,7 +3725,7 @@ function LiveTeachingPage() {
           onShowShortcuts={showShortcutHelp}
           stageMode={mode}
           navigationDisabled={!stageNavigationReady}
-        />}
+        /> : null}
 
         {serverBacked && serverHydrated && memorySaveState === 'error' &&
           !stageConflict && !annotationConflict && !backgroundSaveIssue ? (
