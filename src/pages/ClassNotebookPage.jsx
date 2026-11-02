@@ -23,6 +23,7 @@ import {
   getClassMemories,
   getReadableMemoryTitle,
   getMemoryTraceItems,
+  replaceServerClassMemories,
   subscribeToClassMemories,
 } from '../lib/localSessions'
 import { fetchClassMemorySummaryPage } from '../lib/teachingApi'
@@ -168,10 +169,13 @@ function ClassNotebookPage({ audience = 'student' }) {
         setLoading(false)
         setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
         setVerifiedClassId(result.ok ? classId : '')
-        if (result.ok) setHistoryPage({
+        if (result.ok) {
+          replaceServerClassMemories(classId, result.memories)
+          setHistoryPage({
           classId, items: result.memories, nextCursor: result.nextCursor,
           loading: false, error: '',
-        })
+          })
+        }
       })
     } else {
       setLoading(false)
@@ -194,10 +198,13 @@ function ClassNotebookPage({ audience = 'student' }) {
     setLoading(false)
     setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
     setVerifiedClassId(result.ok ? classId : '')
-    if (result.ok) setHistoryPage({
-      classId, items: result.memories, nextCursor: result.nextCursor,
-      loading: false, error: '',
-    })
+    if (result.ok) {
+      replaceServerClassMemories(classId, result.memories)
+      setHistoryPage({
+        classId, items: result.memories, nextCursor: result.nextCursor,
+        loading: false, error: '',
+      })
+    }
   }
 
   async function loadOlderMemories() {
@@ -207,6 +214,11 @@ function ClassNotebookPage({ audience = 'student' }) {
     setHistoryPage((current) => ({ ...current, loading: true, error: '' }))
     const result = await fetchClassMemorySummaryPage(classId, cursor)
     if (version !== historyGeneration.current) return
+    if (result.ok) {
+      replaceServerClassMemories(classId, [
+        ...historyPage.items, ...result.memories,
+      ])
+    }
     setHistoryPage((current) => ({
       ...current,
       items: result.ok
