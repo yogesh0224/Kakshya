@@ -12,26 +12,26 @@ from operations.models import Institution, InstitutionMembership
 class InstitutionClassListQueryTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(
-            username="list-owner", password="Correct-Horse-71!",
+            username="list-owner", email="list-owner@example.test", password="Correct-Horse-71!",
         )
         self.teacher = User.objects.create_user(
-            username="list-teacher", display_name="Allowed Teacher",
+            username="list-teacher", email="list-teacher@example.test", display_name="Allowed Teacher",
             password="Correct-Horse-71!",
         )
         self.disabled = User.objects.create_user(
-            username="list-disabled", display_name="Disabled Teacher",
+            username="list-disabled", email="list-disabled@example.test", display_name="Disabled Teacher",
             password="Correct-Horse-71!",
         )
         self.wrong_role = User.objects.create_user(
-            username="list-wrong-role", display_name="Wrong Role",
+            username="list-wrong-role", email="list-wrong-role@example.test", display_name="Wrong Role",
             password="Correct-Horse-71!",
         )
         self.inactive = User.objects.create_user(
-            username="list-inactive", display_name="Inactive Teacher",
+            username="list-inactive", email="list-inactive@example.test", display_name="Inactive Teacher",
             password="Correct-Horse-71!",
         )
         self.student = User.objects.create_user(
-            username="list-student", password="Correct-Horse-71!",
+            username="list-student", email="list-student@example.test", password="Correct-Horse-71!",
         )
         self.institution = Institution.objects.create(
             name="Performance College", code="PERF-COLLEGE",
