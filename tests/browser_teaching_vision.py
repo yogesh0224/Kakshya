@@ -61,6 +61,71 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(result["status"], status, f"{method} {path}: {result}")
         return result["payload"]
 
+    def test_00_fresh_teacher_memory_deep_link_recovers_stale_directory(self):
+        """An authorized class detail must repair a stale classroom directory.
+
+        This deliberately returns an obsolete empty GET /api/classes/ after
+        creating an actual teacher class. Only the exact authorized Django
+        detail endpoint may restore access to the Class Memory route.
+        """
+        teacher = self.page()
+        self.login(teacher, "ci-teacher@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Stale directory memory route", "subject": "Routing",
+        })
+        cid = classroom["id"]
+        base = f"/api/classes/{cid}/"
+        resource = self.require(teacher, "POST", base + "resources/", 201, {
+            "name": "Stale directory source", "kind": "link",
+            "source_url": "https://example.com/stale-class",
+            "visibility": "class-visible",
+        })
+        session = self.require(teacher, "POST", base + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        self.require(teacher, "POST", stage + "moments/", 201, {
+            "kind": "resource", "resource_id": resource["id"],
+            "resource_position": 1, "client_key": "stale-list-route-1",
+        })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {
+            "title": "Stale directory should recover",
+        })
+        mid = memory["id"]
+        self.require(teacher, "GET", base, 200)
+        self.require(teacher, "GET", f"/api/memories/{mid}/", 200)
+
+        teacher.evaluate("""() => {
+          localStorage.setItem('kakshya:server-classes:v1', '[]');
+          localStorage.setItem('kakshya:server-class-memberships:v1', '[]');
+        }""")
+        stale_lists = []
+        detail_statuses = []
+
+        def stale_directory(route):
+            stale_lists.append(route.request.url)
+            route.fulfill(status=200, content_type="application/json", body="[]")
+
+        def capture_detail(response):
+            if response.url.split("?")[0].endswith(base):
+                detail_statuses.append(response.status)
+
+        teacher.route("**/api/classes/", stale_directory)
+        teacher.on("response", capture_detail)
+        teacher.goto(BASE + f"/classes/{cid}/memory/{mid}")
+        try:
+            expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=15000)
+        except AssertionError:
+            self.fail(
+                f"Teacher memory deep link not hydrated: url={teacher.url}, "
+                f"stale_list_requests={len(stale_lists)}, "
+                f"detail_statuses={detail_statuses}, "
+                f"visible_page={teacher.locator('body').inner_text()[:350]!r}"
+            )
+        self.assertTrue(stale_lists, "Test must force an obsolete class listing")
+        self.assertIn(200, detail_statuses, "Only an authorized detail may repair the class cache")
+        expect(teacher.get_by_text("Stale directory should recover").first).to_be_visible()
+
     def test_01_saved_teacher_lesson_survives_refresh_and_reuses_only_materials(self):
         teacher = self.page()
         learner = self.page(390)
