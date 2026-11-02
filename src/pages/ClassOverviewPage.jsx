@@ -20,7 +20,7 @@ import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { Skeleton } from '../components/SkeletonLoaders'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { hydrateRecentClassMemories } from '../lib/teachingApi'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { getClassResources, subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
@@ -446,7 +446,7 @@ function ClassOverviewPage() {
     })
     if (item.serverBacked) {
       setMemoryLoading(true)
-      hydrateClassMemories(item.id).then((result) => {
+      hydrateRecentClassMemories(item.id).then((result) => {
         if (!active) return
         setMemoryLoading(false)
         setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
@@ -482,7 +482,7 @@ function ClassOverviewPage() {
 
   async function retryMemories() {
     setMemoryLoading(true)
-    const result = await hydrateClassMemories(item.id)
+    const result = await hydrateRecentClassMemories(item.id)
     setMemoryLoading(false)
     setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
   }
