@@ -1730,7 +1730,7 @@ test('presentation fits its real teaching area without losing slide or ink aspec
   assert.doesNotMatch(surface, /max-w-\[1180px\]/)
   assert.match(live, /pageWidth=\{presentationFitPageWidth\(aspectRatio, resource\?\.kind\)\}/)
   assert.match(live, /'h-full min-h-0 items-center'/)
-  assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
+  assert.match(live, /'h-\[52px\] min-w-0 px-2 py-1 '/)
 })
 
 test('cancelled presentation drags do not save ghost pan changes', () => {
@@ -1788,7 +1788,9 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(live, /document\.addEventListener\('fullscreenchange', syncFullscreenExit\)/)
   assert.match(live, /document\.exitFullscreen\?\.\(\)/)
   assert.match(live, /event\.key === 'Escape'/)
-  assert.match(live, /presentationFocus && classroomTeaching \? \(/)
+  assert.match(live, /!\(presentationFocus && classroomTeaching\) \? <LiveTopBar/)
+  assert.match(live, /focusPinnedControls=\{presentationFocus && classroomTeaching \? \(/)
+  assert.match(live, /focusSurfaceControls=\{presentationFocus && classroomTeaching \? \(/)
   assert.match(live, /onClick=\{exitPresentationFocus\}/)
   assert.match(live, /onClick=\{showWhiteboard\}/)
   assert.match(live, /onClick=\{showShortcutHelp\}/)
@@ -1802,8 +1804,10 @@ test('single-screen presentation focus hides ordinary classroom chrome but keeps
   assert.match(workspace, /'max-w-none '/)
   assert.doesNotMatch(workspace, /150dvh/)
   assert.match(live, /focusMode=\{presentationFocus && classroomTeaching\}/)
-  assert.match(live, /focusMode \? 'min-h-\[46px\] flex-wrap px-2 py-1 '/)
-  assert.match(live, /focusMode \? 'flex max-w-full overflow-x-auto'/)
+  assert.match(live, /focusMode \? 'h-\[52px\] min-w-0 px-2 py-1 '/)
+  assert.match(live, /overflow-x-auto overscroll-x-contain whitespace-nowrap/)
+  assert.match(live, /data-presentation-focus-toolbar=\{focusMode \? '' : undefined\}/)
+  assert.doesNotMatch(live, /focusMode \? 'min-h-\[46px\] flex-wrap/)
 })
 
 test('focus does not destroy lesson controls, keyboard navigation or Class Memory', () => {
@@ -2649,7 +2653,9 @@ test('reader removes nested 900px slide and 1120px canvas ceilings without chang
   const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
   assert.match(stage, /'max-w-none '/)
   assert.doesNotMatch(stage, /max-w-\[1180px\]/)
-  assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
+  assert.match(surface, /snapshot\.format === 'resource-placeholder' &&/)
+  assert.match(surface, /reading \|\| isServerResourceId\(snapshot\.resourceId\)/)
+  assert.match(surface, /return 'max-w-none'/)
   assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
   assert.match(surface, /const readerBounds = reading && !hasWideWriting[\s\S]*?stableReaderBounds \|\| materialStageBounds\(/)
   assert.match(surface, /readerMode=\{reading\}/)
@@ -4142,11 +4148,40 @@ test('fast stage switches flush the latest departing ink and never show stale Sa
 test('projector focus keeps Save and Exit pinned outside a scrollable teacher control strip', () => {
   const live = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
   assert.match(live, /role="group" aria-label="Focus teaching controls"/)
-  assert.match(live, /justify-end gap-2 overflow-x-auto py-1/)
-  assert.match(live, /<\/div>\s*<TeachingSaveIndicator state=\{memorySaveState\} compact \/>\s*<button type="button" ref=\{focusExitButtonRef\}/)
+  assert.match(live, /overscroll-x-contain whitespace-nowrap/)
+  assert.match(live, /focusPinnedControls=\{presentationFocus && classroomTeaching/)
+  assert.match(live, /role="group" aria-label="Focus teaching controls"[\s\S]*?<TeachingSaveIndicator state=\{memorySaveState\} compact \/>[\s\S]*?<button type="button" ref=\{focusExitButtonRef\}/)
+  assert.match(live, /focusMode \? focusPinnedControls : null/)
+  assert.doesNotMatch(live, /flex min-h-\[44px\] w-full min-w-0 max-w-\[100vw\] shrink-0/)
   assert.match(live, /aria-label="Exit presentation focus" title="Exit presentation focus \(Esc\)"/)
 })
 
+
+test('projector focus uses one chrome row and pins save plus Exit while scrolling optional tools', () => {
+  const source = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(source, /data-presentation-focus-toolbar=\{focusMode \? '' : undefined\}/)
+  assert.match(source, /h-\[52px\] min-w-0 px-2 py-1/)
+  assert.match(source, /min-w-0 flex-1 items-center gap-1\.5 overflow-x-auto/)
+  assert.match(source, /focusSurfaceControls=\{presentationFocus && classroomTeaching/)
+  assert.match(source, /focusPinnedControls=\{presentationFocus && classroomTeaching/)
+  assert.match(source, /<TeachingSaveIndicator state=\{memorySaveState\} compact \/>/)
+  assert.match(source, /focusExitButtonRef/)
+  assert.match(source, /presentationFocus && classroomTeaching \? 'p-0 '/)
+  // A single stage ref/layout fit is shared by normal and focus mode: no
+  // independent slide zoom that would shift saved workspace-v2 ink.
+  assert.doesNotMatch(source, /focusSlideZoom|transformSlideOnly/)
+})
+
+test('real uploaded PPTX in live projector is not capped at a 780px demo-card width', () => {
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const pptx = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  const projector = readFileSync(new URL('../tests/browser_projector_scaling.py', import.meta.url), 'utf8')
+  assert.match(surface, /reading \|\| isServerResourceId\(snapshot\.resourceId\)/)
+  assert.match(surface, /if \(snapshot\.format === 'resource-placeholder'/)
+  assert.match(pptx, /data-pptx-slide/)
+  assert.match(projector, /test_uploaded_pptx_uses_full_slide_frame_in_live_focus/)
+  assert.match(projector, /rect\["width"\]\/bounds\["width"\]/)
+})
 
 test('Windows stylus contact suppresses palms but preserves finger-only drawing', () => {
   const activity = { activePointerId: 23, lastSeen: 1000 }

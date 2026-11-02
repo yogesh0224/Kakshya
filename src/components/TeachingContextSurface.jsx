@@ -201,10 +201,12 @@ function TeachingReference({ snapshot }) {
 }
 
 function teachingSurfaceWidth(snapshot, { compact, reading }) {
-  // The previous 900px cap kept the real slide small even as we enlarged
-  // the surrounding reader. Only real saved documents get unrestricted
-  // natural width; legacy synthetic layouts retain their narrower format.
-  if (reading && snapshot.format === 'resource-placeholder') return 'max-w-none'
+  // Real uploaded documents must occupy the same full-sized slide frame
+  // as workspace-v2 ink, during live presentation AND Class Memory replay.
+  // The old 780px live-only cap made PPTX/PDF tiny relative to the canvas.
+  // Legacy illustrated demo layouts keep their narrower format.
+  if (snapshot.format === 'resource-placeholder' &&
+      (reading || isServerResourceId(snapshot.resourceId))) return 'max-w-none'
   if (reading) {
     if (snapshot.format === 'teaching-slide') return 'max-w-[920px]'
     if (snapshot.format === 'teaching-note') return 'max-w-[880px]'
