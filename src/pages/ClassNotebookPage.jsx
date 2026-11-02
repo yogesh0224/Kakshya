@@ -25,7 +25,7 @@ import {
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { fetchClassMemorySummaryPage } from '../lib/teachingApi'
 import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
@@ -115,6 +115,8 @@ function ClassNotebookPage({ audience = 'student' }) {
   const [loading, setLoading] = useState(Boolean(classItem?.serverBacked))
   const [loadError, setLoadError] = useState('')
   const [verifiedClassId, setVerifiedClassId] = useState('')
+  const [historyPage, setHistoryPage] = useState({ classId: '', items: [], nextCursor: '', loading: false, error: '' })
+  const historyGeneration = useRef(0)
   const [lessonQuery, setLessonQuery] = useState('')
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedDay = searchParams.get('day') || ''
@@ -152,6 +154,7 @@ function ClassNotebookPage({ audience = 'student' }) {
 
   useEffect(() => {
     let active = true
+    const version = ++historyGeneration.current
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
@@ -159,36 +162,72 @@ function ClassNotebookPage({ audience = 'student' }) {
       setLoading(true)
       setLoadError('')
       setVerifiedClassId('')
-      hydrateClassMemories(classId).then((result) => {
-        if (!active) return
+      setHistoryPage({ classId, items: [], nextCursor: '', loading: false, error: '' })
+      fetchClassMemorySummaryPage(classId).then((result) => {
+        if (!active || version !== historyGeneration.current) return
         setLoading(false)
         setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
         setVerifiedClassId(result.ok ? classId : '')
+        if (result.ok) setHistoryPage({
+          classId, items: result.memories, nextCursor: result.nextCursor,
+          loading: false, error: '',
+        })
       })
     } else {
       setLoading(false)
     }
     return () => {
       active = false
+      historyGeneration.current += 1
       unsubscribe()
     }
   }, [classId, classItem?.serverBacked])
 
   async function retryLoading() {
+    const version = ++historyGeneration.current
     setLoading(true)
     setLoadError('')
     setVerifiedClassId('')
-    const result = await hydrateClassMemories(classId)
+    setHistoryPage({ classId, items: [], nextCursor: '', loading: false, error: '' })
+    const result = await fetchClassMemorySummaryPage(classId)
+    if (version !== historyGeneration.current) return
     setLoading(false)
     setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
     setVerifiedClassId(result.ok ? classId : '')
+    if (result.ok) setHistoryPage({
+      classId, items: result.memories, nextCursor: result.nextCursor,
+      loading: false, error: '',
+    })
+  }
+
+  async function loadOlderMemories() {
+    if (historyPage.classId !== classId || historyPage.loading || !historyPage.nextCursor) return
+    const version = historyGeneration.current
+    const cursor = historyPage.nextCursor
+    setHistoryPage((current) => ({ ...current, loading: true, error: '' }))
+    const result = await fetchClassMemorySummaryPage(classId, cursor)
+    if (version !== historyGeneration.current) return
+    setHistoryPage((current) => ({
+      ...current,
+      items: result.ok
+        ? [...current.items, ...result.memories.filter(
+            (item) => !current.items.some((existing) => existing.id === item.id),
+          )]
+        : current.items,
+      nextCursor: result.ok ? result.nextCursor : current.nextCursor,
+      loading: false,
+      error: result.ok ? '' : result.error || 'Could not load older lessons.',
+    }))
   }
 
   const memoriesVerified = !classItem?.serverBacked ||
     (verifiedClassId === classId && !loading && !loadError)
-  // A failed membership check is not proof of an empty notebook. Never show
-  // browser-cached Django Class Memory as if it were verified.
-  const allMemories = memoriesVerified ? getClassMemories(classId) : []
+  // Summaries can drive navigation but never authorize full-ink replay.
+  const allMemories = memoriesVerified
+    ? classItem?.serverBacked
+      ? (historyPage.classId === classId ? historyPage.items : [])
+      : getClassMemories(classId)
+    : []
   // Older zero-moment records are part of lesson history, not invisible data.
   const memories = allMemories
   const playableMemories = memories.filter((memory) => getMemoryTraceItems(memory).length > 0)
