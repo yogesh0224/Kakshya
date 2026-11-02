@@ -546,6 +546,16 @@ export async function fetchClassMemorySummaryPage(classId, cursor = '') {
   }
 }
 
+// Landing pages need only the latest authorized teaching summaries, not ink
+// for every historic visit. Keep their existing verified local projection API.
+export function hydrateRecentClassMemories(classId) {
+  return coalesceClassroomRead('class-memory-summary-request', classId, async () => {
+    const result = await fetchClassMemorySummaryPage(classId)
+    if (result.ok) replaceServerClassMemories(classId, result.memories)
+    return result
+  })
+}
+
 export function hydrateClassMemories(classId) {
   return coalesceClassroomRead('class-memories-request', classId, async () => {
   try {
