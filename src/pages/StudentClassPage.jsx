@@ -27,7 +27,7 @@ import {
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
 import { getLiveRoomState, isLiveRoomStateEqual, subscribeToLiveRoomState } from '../lib/localLiveRoom'
 import { getTeachingMode, isClassroomTeaching } from '../lib/teachingSessionMode'
-import { hydrateActiveLiveRoom, hydrateClassMemories } from '../lib/teachingApi'
+import { hydrateActiveLiveRoom, hydrateRecentClassMemories } from '../lib/teachingApi'
 import { hasUpcomingStudentClass, readableStudentMaterialName } from '../lib/studentClassOverview'
 import { fetchLatestClassAnnouncement } from '../lib/classAnnouncementsApi'
 import { hydrateClassResources } from '../lib/classResourcesApi'
@@ -112,7 +112,7 @@ export default function StudentClassPage() {
       if (document.hidden || checking) return
       checking = true
       try {
-        const result = await hydrateClassMemories(classId)
+        const result = await hydrateRecentClassMemories(classId)
         if (!active) return
         if (firstReady.current.classId === classId && !firstReady.current.recorded) {
           firstReady.current.recorded = true
