@@ -93,6 +93,7 @@ class LearnerClassRequestsAcceptance(unittest.TestCase):
         expect(learner.get_by_role("link", name=re.compile("Pending Requests Physics"))).to_be_visible(
             timeout=15000,
         )
-        expect(section).to_have_count(0, timeout=15000)
+        expect(section.get_by_text("Pending teacher approval")).to_have_count(0, timeout=15000)
+        expect(section.get_by_text("No class requests to show.")).to_be_visible(timeout=15000)
         self.assertEqual(self.require(learner, "GET", base, 200)["membership_role"], "student")
 
