@@ -214,7 +214,7 @@ class AuthApiTests(APITestCase):
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
-        FRONTEND_ORIGIN="http://localhost:5173",
+        FRONTEND_ORIGIN="https://kakshya.onrender.com/",
     )
     def test_password_reset_is_server_backed_and_clears_temporary_password_state(self):
         user = User.objects.create_user(

@@ -40,14 +40,14 @@ jobs:
       POSTGRES_PASSWORD: kakshya
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: "5432"
-      CORS_ALLOWED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
-      CSRF_TRUSTED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      CORS_ALLOWED_ORIGINS: https://kakshya.onrender.com/
+      CSRF_TRUSTED_ORIGINS: https://kakshya.onrender.com/
       # Browser test accounts all share the loopback source IP.
       KAKSHYA_AUTH_LOGIN_RATE: "1000/min"
       KAKSHYA_AUTH_REGISTRATION_RATE: "1000/hour"
       KAKSHYA_AUTH_PASSWORD_RESET_RATE: "1000/hour"
       KAKSHYA_AUTH_RESET_CONFIRM_RATE: "1000/hour"
-      KAKSHYA_BASE_URL: http://127.0.0.1:5173
+      KAKSHYA_BASE_URL: https://kakshya.onrender.com/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
