@@ -772,6 +772,29 @@ class ResourcePreviewView(APIView):
         return Response(payload)
 
 
+class ResourceRenderedPdfView(APIView):
+    """PDF conversion is served only after the original resource ACL passes."""
+
+    def get(self, request, resource_id):
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        if (resource.kind != Resource.Kind.PPTX or not resource.asset_id
+                or not resource.asset.rendered_pdf
+                or not resource.asset.rendered_pdf_source_sha256):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            handle = resource.asset.rendered_pdf.open("rb")
+        except (OSError, FileNotFoundError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        response = FileResponse(handle, content_type="application/pdf")
+        response["Content-Disposition"] = 'inline; filename="presentation.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["X-Frame-Options"] = "SAMEORIGIN"
+        return response
+
+
 class ResourcePptxMediaView(APIView):
     def get(self, request, resource_id):
         resource, denied = resource_for_member_or_403(request, resource_id)
