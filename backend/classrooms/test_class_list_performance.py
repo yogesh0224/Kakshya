@@ -48,6 +48,16 @@ class InstitutionClassListQueryTests(APITestCase):
                 institution=self.institution, user=user,
                 role=role, active=active,
             )
+        # A teacher role in some other institution must never authorize a
+        # name for a classroom in this institution.
+        another = Institution.objects.create(
+            name="Unrelated College", code="UNRELATED-COLLEGE",
+            created_by=self.owner,
+        )
+        InstitutionMembership.objects.create(
+            institution=another, user=self.wrong_role,
+            role=InstitutionMembership.Role.TEACHER, active=True,
+        )
         for user, enabled in (
             (self.teacher, True),
             (self.disabled, False),
