@@ -3,7 +3,7 @@ import re
 import zipfile
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Prefetch, Q, Subquery, prefetch_related_objects
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -125,50 +125,52 @@ class ClassListCreateView(APIView):
                 and (item._current_membership_role != ClassMembership.Role.TEACHER or teaching_enabled)
             )
         ]
-        # Organization classroom teacher names otherwise cause several queries
-        # per class (assignments, institution roles, entitlement for each user).
-        # Batch only the classes the caller is already authorized to list.
+        # Fetch only the teacher columns needed for the response: instantiating
+        # full membership/user models per class wastes memory on large lists.
+        # Scope the three bulk lookups to institution classes already visible.
         organization_classes = [item for item in visible_classes if item.organization_id]
-        teacher_roles = {}
-        entitled_teacher_ids = set()
+        teacher_names = {}
         if organization_classes:
-            prefetch_related_objects(
-                organization_classes,
-                Prefetch(
-                    "memberships",
-                    queryset=ClassMembership.objects.filter(
-                        role=ClassMembership.Role.TEACHER,
-                        status=ClassMembership.Status.ACTIVE,
-                    ).select_related("user"),
-                    to_attr="_assigned_teachers",
-                ),
-            )
-            teacher_ids = {
-                member.user_id for classroom in organization_classes
-                for member in classroom._assigned_teachers
+            class_organizations = {
+                classroom.id: classroom.organization_id
+                for classroom in organization_classes
             }
+            assignments = list(ClassMembership.objects.filter(
+                classroom_id__in=class_organizations,
+                role=ClassMembership.Role.TEACHER,
+                status=ClassMembership.Status.ACTIVE,
+            ).order_by("joined_at").values_list(
+                "classroom_id", "user_id", "user__display_name", "user__username",
+            ))
+            teacher_ids = {user_id for _, user_id, _, _ in assignments}
             if teacher_ids:
-                teacher_roles = {
+                assigned_roles = {
                     (organization_id, user_id): role
                     for organization_id, user_id, role in InstitutionMembership.objects.filter(
-                        institution_id__in={
-                            classroom.organization_id for classroom in organization_classes
-                        },
-                        user_id__in=teacher_ids,
-                        active=True,
+                        institution_id__in=set(class_organizations.values()),
+                        user_id__in=teacher_ids, active=True,
                     ).values_list("institution_id", "user_id", "role")
                 }
-                entitled_teacher_ids = set(
-                    TeachingEntitlement.objects.filter(
-                        user_id__in=teacher_ids, enabled=True,
-                    ).values_list("user_id", flat=True)
-                )
+                entitled_ids = set(TeachingEntitlement.objects.filter(
+                    user_id__in=teacher_ids, enabled=True,
+                ).values_list("user_id", flat=True))
+                for classroom_id, user_id, display_name, username in assignments:
+                    if (user_id in entitled_ids and institution_role_allows_class_role(
+                        assigned_roles.get((class_organizations[classroom_id], user_id)),
+                        ClassMembership.Role.TEACHER,
+                    )):
+                        teacher_names.setdefault(classroom_id, []).append(
+                            display_name or username
+                        )
+            teacher_names = {
+                classroom_id: ", ".join(names)
+                for classroom_id, names in teacher_names.items()
+            }
         return Response(
             ClassroomSerializer(
                 visible_classes, many=True, context={
                     "request": request,
-                    "teacher_roles": teacher_roles,
-                    "entitled_teacher_ids": entitled_teacher_ids,
+                    "institution_teacher_names": teacher_names,
                 },
             ).data
         )
