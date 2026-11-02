@@ -1,6 +1,12 @@
 import { acceptServerIdentity, clearAuthenticatedSession } from './localAuth'
 
 let csrfToken = ''
+const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+
+function apiUrl(path) {
+  if (/^https?:\/\//i.test(path)) return path
+  return `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
+}
 
 function errorMessage(payload, fallback) {
   const detail = payload?.detail
@@ -21,7 +27,7 @@ async function readPayload(response) {
 async function ensureCsrfToken() {
   if (csrfToken) return csrfToken
 
-  const response = await fetch('/api/auth/csrf/', {
+  const response = await fetch(apiUrl('/api/auth/csrf/'), {
     method: 'GET',
     credentials: 'include',
     headers: { Accept: 'application/json' },
@@ -59,7 +65,7 @@ async function performKakshyaRequest(path, { method, body, csrf, timeoutMs }) {
   const controller = timeoutMs ? new AbortController() : null
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
   try {
-    const response = await fetch(path, {
+    const response = await fetch(apiUrl(path), {
       method,
       credentials: 'include',
       headers,
