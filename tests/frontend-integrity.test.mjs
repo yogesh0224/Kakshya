@@ -2568,7 +2568,7 @@ test('Page fit keeps complete teaching stage inside the visible student viewer',
   assert.match(workspace, /materialBounds\?\.aspectRatio \|\| contentAspect/)
   assert.match(workspace, /studyFitPageWidth\(/)
   assert.match(workspace, /aria-pressed=\{fitMode === 'page'\}/)
-  assert.match(workspace, /Show the whole slide, page and saved writing without scrolling/)
+  assert.match(workspace, /Show the complete annotated lesson without scrolling/)
   assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
 })
 
@@ -3589,7 +3589,7 @@ test('student reader shows next/previous and whole-page fit while keeping advanc
   assert.match(study, /aria-label="Next page or lesson moment"/)
   assert.match(study, /Reading options · \{effectiveZoom\}%/)
   assert.match(study, /<details className="group min-w-0">/)
-  assert.match(study, /role="group" aria-label="Fit, zoom and saved handwriting options"/)
+  assert.match(study, /role="group" aria-label="Fit and zoom options"/)
   assert.match(study, /Fit entire material to viewer/)
   assert.match(study, /setFitMode\('page'\)/)
   assert.match(study, /setFitMode\('width'\)/)
