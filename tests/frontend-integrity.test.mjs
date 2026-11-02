@@ -215,6 +215,47 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(auth.getAuthSession().mustChangePassword, true)
 })
 
+test('Class Memory displays full saved PPTX handwriting without duplicate clean-view modes', () => {
+  const workspace = 2.75
+  const resourceId = 'deck-1'
+  const stroke = { space: 'workspace-v2', workspaceAspectRatio: workspace,
+    points: [{ x: -150, y: 200 }, { x: 450, y: 500 }] }
+  const memory = {
+    resourceArtifacts: [{ resourceId, strokes: [stroke] }],
+    teachingTrace: [{ resourceId, kind: 'resource', strokes: [] }],
+  }
+
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect(memory, resourceId), workspace)
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect(memory, 'other-deck'), 16 / 9)
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect(null, resourceId), 16 / 9)
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect({
+    resourceArtifacts: [{ resourceId, strokes: [
+      { space: 'workspace-v2', workspaceAspectRatio: Infinity },
+      { space: 'workspace-v2', workspaceAspectRatio: -1 },
+      { space: 'workspace-v1', workspaceAspectRatio: 3.5 },
+    ] }],
+  }, resourceId), 16 / 9)
+
+  assert.equal(studyViewerSizing.studyLessonStageAspect(16 / 9, workspace), workspace)
+  assert.equal(studyViewerSizing.studyLessonStageAspect(16 / 9, NaN), 16 / 9)
+  assert.equal(studyViewerSizing.studyLessonStageAspect(16 / 9, 100), 16 / 9)
+  assert.equal(studyViewerSizing.studyLessonStageAspect(16 / 9, 1.5), 16 / 9)
+  assert.deepEqual(stroke.points, [{ x: -150, y: 200 }, { x: 450, y: 500 }])
+
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const frame = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(reader, /Slide focus|Full writing|Hide ink|Show ink/)
+  assert.doesNotMatch(reader, /showMarks|showSlideMarks|fullWritingCanvas/)
+  assert.match(reader, /Expand lesson/)
+  assert.match(reader, /stableWorkspaceAspect=\{writingWorkspaceAspect\}/)
+  assert.match(reader, /studyLessonStageAspect\(contentAspect, writingWorkspaceAspect\)/)
+  assert.doesNotMatch(surface, /readerSlideFocus/)
+  assert.doesNotMatch(frame, /slideFocusWorkspaceCrop/)
+  assert.match(teacher, /Full screen/)
+})
+
 test('PDF.js accepts only authenticated class and institution replay file paths', () => {
   const resourceId = '11111111-1111-4111-8111-111111111111'
   const institutionId = '22222222-2222-4222-8222-222222222222'
@@ -2420,7 +2461,7 @@ test('student study workspace puts focused viewer and study navigation in one la
   assert.match(workspace, /ref=\{viewerRef\}/)
   assert.match(workspace, /onDocumentPageCount/)
   assert.match(workspace, /hideSidebar hideTopbar>/)
-  assert.match(workspace, /Hide writing/)
+  assert.doesNotMatch(workspace, /Hide saved teacher writing|Show saved teacher writing/)
   assert.match(workspace, /onClick=\{\(\) => setFocused/)
   assert.match(shell, /!hideSidebar \? <WorkspaceSidebar/)
 })
@@ -2522,10 +2563,12 @@ test('Page fit keeps complete teaching stage inside the visible student viewer',
 
   const workspace = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
   assert.match(workspace, /const \[fitMode, setFitMode\] = useState\('page'\)/)
-  assert.match(workspace, /const fitAspect = displayedBoard \? 16 \/ 9 : materialBounds\?\.aspectRatio \|\| contentAspect/)
+  assert.match(workspace, /const fitAspect = displayedBoard \? 16 \/ 9/)
+  assert.match(workspace, /studyLessonStageAspect\(contentAspect, writingWorkspaceAspect\)/)
+  assert.match(workspace, /materialBounds\?\.aspectRatio \|\| contentAspect/)
   assert.match(workspace, /studyFitPageWidth\(/)
   assert.match(workspace, /aria-pressed=\{fitMode === 'page'\}/)
-  assert.match(workspace, /Show the whole slide, page and saved writing without scrolling/)
+  assert.match(workspace, /Show the complete annotated lesson without scrolling/)
   assert.match(workspace, /onClick=\{\(\) => setFitMode\('width'\)\}/)
 })
 
@@ -2591,7 +2634,7 @@ test('student lesson maximizes real slide area instead of showing a giant empty 
   assert.match(reader, /aria-label="Class pace"/)
   assert.match(reader, /aria-label="Jump to a teaching moment"/)
   assert.match(reader, /aria-label="Study navigation"/)
-  assert.match(reader, /className="mb-1 grid shrink-0 gap-2/)
+  assert.match(reader, /className="mb-1 flex shrink-0 flex-wrap items-center/)
   assert.doesNotMatch(reader, /mb-2 flex shrink-0 items-center gap-3 rounded-\[9px\]/)
   assert.match(reader, /!focused && view === 'clean' \? <footer/)
   assert.match(stage, /readerMode = false/)
@@ -2687,12 +2730,12 @@ test('repeated saved material uses one crop across all teaching moments', () => 
   assert.equal(stable(malformed, 'deck-1', 16 / 9, 'slides').xMax, 1000)
 })
 
-test('hiding lesson annotations changes visibility, not presentation size', () => {
+test('Class Memory replays saved annotations without a hide-ink mode', () => {
   const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
   const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
   assert.match(reader, /const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact/)
   assert.match(reader, /stableReaderBounds=\{materialBounds\}/)
-  assert.match(reader, /showWriting=\{showMarks\}/)
+  assert.doesNotMatch(reader, /showWriting=\{|Hide ink|Show ink/)
   assert.match(reader, /const \[documentAspects, setDocumentAspects\] = useState\(\{\}\)/)
   assert.match(surface, /!workspaceStrokes\.length && !\(reading && stableReaderBounds\)/)
   assert.match(surface, /showWriting && contentStrokes\.length/)
@@ -3416,7 +3459,12 @@ test('summary only celebrates a verified Django Class Memory and supports retry'
   assert.match(p, /verifiedServer/)
   assert.match(p, /saved = Boolean\(source\?\.memoryVersion/)
   assert.match(p, /Retry checking the save/)
+  assert.match(p, /<details className="mt-5/)
   assert.match(p, /Lesson ID: \{source\.id\}/)
+  assert.match(p, /aria-label="Lesson summary"/)
+  assert.match(p, /aria-label="Lesson facts"/)
+  assert.match(p, /Lesson saved/)
+  assert.doesNotMatch(p, /Class Memory confirmed in Django|Continue next time|Added to the class notebook/)
   assert.match(p, /Review Class Memory/)
   assert.match(p, /Go to class/)
   assert.match(p, /This local demonstration is not a server-confirmed lesson/)
@@ -3541,11 +3589,11 @@ test('student reader shows next/previous and whole-page fit while keeping advanc
   assert.match(study, /aria-label="Next page or lesson moment"/)
   assert.match(study, /Reading options · \{effectiveZoom\}%/)
   assert.match(study, /<details className="group min-w-0">/)
-  assert.match(study, /role="group" aria-label="Fit, zoom and saved handwriting options"/)
+  assert.match(study, /role="group" aria-label="Fit and zoom options"/)
   assert.match(study, /Fit entire material to viewer/)
   assert.match(study, /setFitMode\('page'\)/)
   assert.match(study, /setFitMode\('width'\)/)
-  assert.match(study, /aria-pressed=\{showMarks\}/)
+  assert.doesNotMatch(study, /aria-pressed=\{visibleResourceMarks\}/)
   assert.match(study, /fitMode === 'page'/)
   assert.match(study, /onClick=\{onDownload\}/)
   assert.match(study, /whiteboardBackgroundStyle\(displayedBoard\.backgroundStyle\)/)

@@ -35,3 +35,34 @@ export function canCropSavedPresentationInk(strokes = [], scale = 1.1) {
     }),
   )
 }
+
+
+const SLIDE_FRAME_ASPECT = 16 / 9
+
+// A Class Memory reader must preserve the complete teacher workspace,
+// including notes written outside the clean slide frame and unmarked moments.
+export function savedWritingWorkspaceAspect(memory, resourceId) {
+  const id = String(resourceId || '')
+  if (!id || !memory) return SLIDE_FRAME_ASPECT
+  let aspect = SLIDE_FRAME_ASPECT
+  for (const entry of [...(memory.resourceArtifacts || []), ...(memory.teachingTrace || [])]) {
+    if (String(entry?.resourceId || '') !== id) continue
+    for (const stroke of entry?.strokes || []) {
+      if (stroke?.space !== 'workspace-v2') continue
+      const ratio = Number(stroke.workspaceAspectRatio)
+      if (Number.isFinite(ratio) && ratio >= SLIDE_FRAME_ASPECT && ratio <= 8) {
+        aspect = Math.max(aspect, ratio)
+      }
+    }
+  }
+  return aspect
+}
+
+// Fit the complete lesson stage. Slide-only cropping would silently remove
+// teacher writing; clean slides belong to the separate Materials view.
+export function studyLessonStageAspect(materialAspect, workspaceAspect) {
+  const slide = Number(materialAspect) > 0 ? Number(materialAspect) : SLIDE_FRAME_ASPECT
+  const saved = Number(workspaceAspect)
+  return Number.isFinite(saved) && saved > SLIDE_FRAME_ASPECT && saved <= 8
+    ? saved : slide
+}

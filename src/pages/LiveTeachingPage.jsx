@@ -404,8 +404,8 @@ function LiveTopBar({
             <button type="button" ref={focusButtonRef} onClick={onFocus}
               aria-label="Enter presentation focus"
               className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-[#D9E2F0] bg-white px-2.5 text-[12px] font-semibold text-brand hover:bg-brand-soft"
-              title="Enter distraction-free presentation focus">
-              <Maximize2 size={15} aria-hidden="true" /> Focus
+              title="Expand slides to full screen; keep annotation tools available (Esc to return)">
+              <Maximize2 size={15} aria-hidden="true" /> Full screen
             </button>
           </>
         ) : null}
