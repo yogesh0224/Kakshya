@@ -1555,7 +1555,7 @@ test('teacher class workspace exposes persistent past lessons with a protected r
   assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
   assert.match(overview, /function TeachingHomeHero/)
   assert.match(overview, /function RecentLessonsCard/)
-  assert.match(overview, /hydrateClassMemories\(item\.id\)/)
+  assert.match(overview, /hydrateRecentClassMemories\(item\.id\)/)
   assert.match(overview, /subscribeToClassMemories/)
   assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
   assert.match(overview, /Past lessons/)
@@ -3460,8 +3460,8 @@ test('live teaching end dialog and saving indicator do not modify ink persistenc
 
 test('summary only celebrates a verified Django Class Memory and supports retry', () => {
   const p = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
-  assert.match(p, /hydrateClassMemories\(classId\)/)
-  assert.match(p, /result\.memories\.find\(\(memory\) => memory\.id === routeMemory\.id\)/)
+  assert.match(p, /fetchServerMemory\(memoryId\)/)
+  assert.match(p, /const candidate = detail\.ok && detail\.memory\?\.id === memoryId/)
   assert.match(p, /verifiedServer/)
   assert.match(p, /saved = Boolean\(source\?\.memoryVersion/)
   assert.match(p, /Retry checking the save/)
@@ -4611,4 +4611,18 @@ test('Class Memory notebook pages omit bulk ink and authorize exact replay separ
   assert.ok(notebook.includes('historyPage.nextCursor'))
   assert.ok(detail.includes('const detail = await fetchServerMemory(sessionId)'))
   assert.ok(!detail.includes('hydrateClassMemories('))
+})
+
+test('student and teacher class cards request only recent memory metadata', () => {
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/pages/StudentClassPage.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/pages/ClassOverviewPage.jsx', import.meta.url), 'utf8')
+  const summary = readFileSync(new URL('../src/pages/SessionSummaryPage.jsx', import.meta.url), 'utf8')
+  assert.ok(api.includes("class-memory-summary-request"))
+  assert.ok(api.includes("replaceServerClassMemories(classId, result.memories)"))
+  assert.ok(student.includes('hydrateRecentClassMemories(classId)'))
+  assert.ok(teacher.includes('hydrateRecentClassMemories(item.id)'))
+  assert.ok(summary.includes('fetchServerMemory(memoryId)'))
+  assert.ok(summary.includes('fetchClassMemorySummaryPage(classId)'))
+  assert.ok(!summary.includes('hydrateClassMemories('))
 })
