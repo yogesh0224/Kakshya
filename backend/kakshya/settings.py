@@ -186,14 +186,16 @@ CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
 )
 
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = os.environ.get("DJANGO_SECURE_COOKIES", "0") == "1"
-CSRF_COOKIE_SECURE = os.environ.get("DJANGO_SECURE_COOKIES", "0") == "1"
-
 # Local HTTP development remains possible, but secure deployment is the default
 # whenever DEBUG is disabled. Explicit HTTP overrides are only for isolated CI.
 secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "0" if DEBUG else "1") == "1"
+# The SPA and API are deployed on separate Render hostnames. Browsers treat
+# those requests as cross-site, so the session and CSRF cookies must be sent
+# on credentialed fetches. SameSite=None requires Secure, so honor explicit
+# insecure overrides by keeping those cookies on Lax.
+COOKIE_SAMESITE = "None" if secure_cookies and not DEBUG else "Lax"
+SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
+CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_SECURE = secure_cookies
 CSRF_COOKIE_SECURE = secure_cookies
 SECURE_SSL_REDIRECT = os.environ.get(
