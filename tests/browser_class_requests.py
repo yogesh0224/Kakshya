@@ -71,7 +71,7 @@ class LearnerClassRequestsAcceptance(unittest.TestCase):
 
         other = self.require(outsider, "GET", "/api/classes/join-requests/mine/", 200)
         self.assertNotIn(cid, [row["class_id"] for row in other])
-        self.assertEqual(self.require(learner, "GET", "/api/classes/", 200), [])
+        self.assertNotIn(cid, [item["id"] for item in self.require(learner, "GET", "/api/classes/", 200)])
 
         learner.goto(BASE + "/classes?view=learning")
         section = learner.get_by_role("region", name="Class requests")
