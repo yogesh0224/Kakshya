@@ -215,6 +215,58 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(auth.getAuthSession().mustChangePassword, true)
 })
 
+test('slide-first saved PPTX reader enlarges the slide without rewriting handwriting geometry', () => {
+  const workspace = 2.75
+  const resourceId = 'deck-1'
+  const stroke = { space: 'workspace-v2', workspaceAspectRatio: workspace,
+    points: [{ x: -150, y: 200 }, { x: 450, y: 500 }] }
+  const memory = {
+    resourceArtifacts: [{ resourceId, strokes: [stroke] }],
+    teachingTrace: [{ resourceId, kind: 'resource', strokes: [] }],
+  }
+
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect(memory, resourceId), workspace)
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect(memory, 'other-deck'), 16 / 9)
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect(null, resourceId), 16 / 9)
+  assert.equal(studyViewerSizing.savedWritingWorkspaceAspect({
+    resourceArtifacts: [{ resourceId, strokes: [
+      { space: 'workspace-v2', workspaceAspectRatio: Infinity },
+      { space: 'workspace-v2', workspaceAspectRatio: -1 },
+      { space: 'workspace-v1', workspaceAspectRatio: 3.5 },
+    ] }],
+  }, resourceId), 16 / 9)
+
+  assert.equal(studyViewerSizing.studySlideViewportAspect(16 / 9, workspace, false), 16 / 9)
+  assert.equal(studyViewerSizing.studySlideViewportAspect(16 / 9, workspace, true), workspace)
+  const crop = studyViewerSizing.slideFocusWorkspaceCrop(workspace)
+  assert.ok(crop)
+  const widthFraction = parseFloat(crop.width) / 100
+  const leftFraction = parseFloat(crop.left) / 100
+  // Full 2.75:1 workspace is centered and clipped to a 16:9 slide window.
+  // Neither coordinates nor stored ink are transformed by this calculation.
+  assert.ok(Math.abs(widthFraction - workspace / (16 / 9)) < 1e-8)
+  assert.ok(Math.abs(leftFraction - (1 - widthFraction) / 2) < 1e-8)
+  assert.equal(studyViewerSizing.slideFocusWorkspaceCrop(16 / 9), null)
+  assert.equal(studyViewerSizing.slideFocusWorkspaceCrop(NaN), null)
+  assert.equal(studyViewerSizing.slideFocusWorkspaceCrop(100), null)
+  assert.deepEqual(stroke.points, [{ x: -150, y: 200 }, { x: 450, y: 500 }])
+
+  const reader = readFileSync(new URL('../src/components/StudentStudyWorkspace.jsx', import.meta.url), 'utf8')
+  const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
+  const frame = readFileSync(new URL('../src/components/PresentationWorkspace.jsx', import.meta.url), 'utf8')
+  const teacher = readFileSync(new URL('../src/pages/LiveTeachingPage.jsx', import.meta.url), 'utf8')
+  assert.match(reader, /Slide focus/)
+  assert.match(reader, /Full writing/)
+  assert.match(reader, /Hide ink/)
+  assert.match(reader, /stableWorkspaceAspect=\{writingWorkspaceAspect\}/)
+  assert.match(reader, /slideFocus=\{slideFocus\}/)
+  assert.match(surface, /readerSlideFocus=\{reading && slideFocus && hasWideWriting\}/)
+  assert.match(frame, /slideFocusWorkspaceCrop\(savedWritingAspect\)/)
+  assert.match(frame, /left: focusCrop\.left/)
+  assert.match(frame, /width: focusCrop\.width/)
+  assert.match(teacher, /Full screen/)
+})
+
 test('PDF.js accepts only authenticated class and institution replay file paths', () => {
   const resourceId = '11111111-1111-4111-8111-111111111111'
   const institutionId = '22222222-2222-4222-8222-222222222222'
