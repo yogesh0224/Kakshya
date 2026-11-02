@@ -3163,10 +3163,10 @@ test('teacher direct-link detail recovery validates the exact class and role bef
   assert.equal(classifyTeacherClassDetail({ status: 404, ok: false }, null, id), 'missing')
   assert.equal(classifyTeacherClassDetail({ status: 500, ok: false }, null, id), 'unavailable')
   assert.equal(classifyTeacherClassDetail(null, null, id), 'unavailable')
-  assert.match(app, /classifyTeacherClassDetail\\(response, payload, classId\\)/)
-  assert.match(app, /upsertServerClass\\(verifiedClass\\)/)
-  assert.match(app, /isCreator: Boolean\\(payload\\.is_creator\\)/)
-  assert.match(app, /getAuthSession\\(\\)\\?\\.userId !== session\\.userId/)
+  assert.ok(app.includes('classifyTeacherClassDetail(response, payload, classId)'))
+  assert.ok(app.includes('upsertServerClass(verifiedClass)'))
+  assert.ok(app.includes('isCreator: Boolean(payload.is_creator)'))
+  assert.ok(app.includes('getAuthSession()?.userId !== session.userId'))
 })
 
 test('student class deep links show real loading, denied and missing states instead of blank pages', async () => {
