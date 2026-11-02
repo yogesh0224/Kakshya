@@ -91,7 +91,7 @@ class InstitutionClassListQueryTests(APITestCase):
             self.add_class(number)
         many, multi_count = self.list_with_query_count()
         self.assertEqual(len(many), 12)
-        self.assertEqual({item["id"] for item in many}.__contains__(str(first.id)), True)
+        self.assertIn(str(first.id), {item["id"] for item in many})
         for item in many:
             self.assertEqual(item["membership_role"], "teacher")
             self.assertEqual(item["student_count"], 1)
