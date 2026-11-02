@@ -8,6 +8,8 @@ a separate teacher acceptance gate.
 import os
 import re
 import unittest
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get("KAKSHYA_BASE_URL", "http://127.0.0.1:5173")
@@ -186,6 +188,104 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
                if d["target_kind"]=="whiteboard"]
         self.assertEqual(len(saved),1)
         self.assertEqual(saved[0]["strokes"],strokes)
+
+
+    def test_uploaded_pptx_uses_full_slide_frame_in_live_focus(self):
+        """Unlike a wide writing stage, an actual 16:9 slide should not be
+        confined to a legacy 780px card. Its DOM width must match the
+        annotation slide frame before and after entering fullscreen focus.
+        """
+        context = self.browser.new_context(viewport={"width": 1440, "height": 900})
+        self.addCleanup(context.close)
+        # Validate the in-app fallback, which must fit even when the browser
+        # or school policy denies native fullscreen.
+        context.add_init_script("""
+          Element.prototype.requestFullscreen = () =>
+            Promise.reject(new DOMException('Disabled', 'NotAllowedError'))
+        """)
+        page = context.new_page()
+        page.goto(BASE + "/auth/login")
+        page.locator('input[autocomplete="username"]').fill("ci-teacher@example.test")
+        page.locator('input[autocomplete="current-password"]').fill(PASSWORD)
+        page.locator('button[type="submit"]').click()
+        page.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+
+        def api(method, path, payload=None):
+            return page.evaluate("""async ({method,path,payload}) => {
+                const headers={Accept:'application/json'};
+                if(method!=='GET') {
+                  const csrf=await fetch('/api/auth/csrf/',{credentials:'include'});
+                  headers['X-CSRFToken']=(await csrf.json()).csrfToken;
+                }
+                if(payload!==null)headers['Content-Type']='application/json';
+                const response=await fetch(path,{method,credentials:'include',headers,
+                  ...(payload===null?{}:{body:JSON.stringify(payload)})});
+                const data=await response.json();
+                return {status:response.status,data};
+            }""", {"method":method,"path":path,"payload":payload})
+
+        created=api("POST","/api/classes/",{
+            "name":"Real deck projector sizing","subject":"Presentations"})
+        self.assertEqual(created["status"],201,created)
+        class_id=created["data"]["id"]
+        pptx=BytesIO()
+        with ZipFile(pptx,"w",ZIP_DEFLATED) as archive:
+            archive.writestr("ppt/presentation.xml",
+                '<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
+                '<p:sldSz cx="12192000" cy="6858000"/></p:presentation>')
+            archive.writestr("ppt/slides/slide1.xml",
+                '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                '<p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>'
+                'Projector size proof'
+                '</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>')
+        csrf=api("GET","/api/auth/csrf/")["data"]["csrfToken"]
+        upload=context.request.post(BASE+"/api/library/assets/",
+            multipart={"file":{"name":"projector-size.pptx",
+                "mimeType":"application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "buffer":pptx.getvalue()}},
+            headers={"X-CSRFToken":csrf,"Origin":BASE})
+        self.assertEqual(upload.status,201,upload.text()[:600])
+        asset_id=upload.json()["id"]
+        attached=api("POST",f"/api/classes/{class_id}/resources/",{
+            "name":"Projector size proof","kind":"pptx",
+            "visibility":"class-visible","asset_id":asset_id})
+        self.assertEqual(attached["status"],201,attached)
+
+        page.goto(BASE+f"/classes/{class_id}/start")
+        start=page.get_by_role("button",name="Start teaching")
+        expect(start).to_be_enabled(timeout=20000)
+        start.click()
+        page.wait_for_url(re.compile(rf"/classes/{class_id}/live"),timeout=25000)
+        slide=page.locator("[data-pptx-slide]")
+        expect(slide).to_be_visible(timeout=25000)
+        frame=page.locator("[data-presentation-slide-frame]")
+        expect(frame).to_be_visible()
+        stage=page.locator('[aria-label="Projector size proof presentation workspace"]')
+        expect(stage).to_be_visible()
+        def assert_aligned(label):
+            # CSS height + aspect are measured after the browser lays out the
+            # actual authenticated PPTX. This detects a 780px max-width cap.
+            rect=slide.bounding_box()
+            bounds=frame.bounding_box()
+            self.assertIsNotNone(rect,label)
+            self.assertIsNotNone(bounds,label)
+            self.assertGreater(rect["width"]/bounds["width"],.95,
+                f"{label}: slide still too small compared with drawing frame {rect} / {bounds}")
+            self.assertGreater(rect["height"]/bounds["height"],.95,
+                f"{label}: slide height smaller than writing frame")
+        assert_aligned("normal teaching")
+        page.get_by_role("button",name="Enter presentation focus").click()
+        expect(page.get_by_role("button",name="Exit presentation focus")).to_be_visible()
+        assert_aligned("presentation focus")
+        # The in-app fullscreen stage fits to height, and a 16:9 slide should
+        # use the available height except for the 52px controls.
+        slide_rect=slide.bounding_box()
+        self.assertGreater(slide_rect["height"],750,slide_rect)
+        self.assertEqual(page.locator("[data-pptx-slide]").count(),1)
+        page.keyboard.press("Escape")
+        expect(page.get_by_role("button",name="Enter presentation focus")).to_be_visible()
+        assert_aligned("exit focus")
 
 
 if __name__=="__main__":
