@@ -115,7 +115,7 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
         )
         self.assertEqual(uploaded.status, 201, uploaded.text()[:600])
         resource = self.require(teacher, "POST", room + "resources/", 201, {
-            "name": "Slide readability proof", "kind": "slides",
+            "name": "Slide readability proof", "kind": "pptx",
             "visibility": "class-visible", "asset_id": uploaded.json()["id"],
         })
 
