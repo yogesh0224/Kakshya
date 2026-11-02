@@ -519,6 +519,33 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
   }
 }
 
+// Only compact, authorized history metadata is returned here. Individual
+// replay pages must always fetch the full authorized /api/memories/:id/ detail.
+export async function fetchClassMemorySummaryPage(classId, cursor = '') {
+  try {
+    const query = '?view=summary&page_size=20' +
+      (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')
+    const { response, payload } = await requestKakshya(
+      '/api/classes/' + encodeURIComponent(classId) + '/memories/' + query,
+      { timeoutMs: 15000 },
+    )
+    if (!response.ok || !payload || !Array.isArray(payload.results)) {
+      return { ok: false, error: apiError(payload, 'Could not load past lessons.') }
+    }
+    if (payload.results.some((item) =>
+      item?.summary !== true || String(item.classroom_id) !== String(classId))) {
+      return { ok: false, error: 'Class Memory summary response did not match this class.' }
+    }
+    return {
+      ok: true,
+      memories: payload.results.map(normalizeServerMemory).filter(Boolean),
+      nextCursor: typeof payload.next_cursor === 'string' ? payload.next_cursor : '',
+    }
+  } catch {
+    return { ok: false, error: 'Could not reach the Class Memory service.' }
+  }
+}
+
 export function hydrateClassMemories(classId) {
   return coalesceClassroomRead('class-memories-request', classId, async () => {
   try {
