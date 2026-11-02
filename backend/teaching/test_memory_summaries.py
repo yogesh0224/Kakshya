@@ -130,6 +130,31 @@ class ClassMemorySummariesTests(APITestCase):
             self.client.get("/api/memories/" + str(hidden.id) + "/").status_code, 404,
         )
 
+    def test_student_pagination_skips_many_hidden_memories_without_a_count_leak(self):
+        oldest_visible = self.record(0)
+        for index in range(35):
+            self.record(index + 1, self.private)
+        newest_visible = self.record(100)
+        self.client.force_login(self.student)
+        first = self.client.get(self.url + "&page_size=1")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in first.data["results"]],
+            [str(newest_visible.id)],
+        )
+        self.assertTrue(first.data["next_cursor"])
+        self.assertNotIn("Secret material", str(first.data))
+        second = self.client.get(
+            self.url + "&page_size=1&cursor=" + first.data["next_cursor"],
+        )
+        self.assertEqual(second.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in second.data["results"]],
+            [str(oldest_visible.id)],
+        )
+        self.assertIsNone(second.data["next_cursor"])
+        self.assertNotIn("Secret material", str(second.data))
+
     def test_cursor_and_page_size_are_rejected_without_server_error(self):
         self.record(1)
         for query in (
