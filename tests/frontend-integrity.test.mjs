@@ -1730,7 +1730,7 @@ test('presentation fits its real teaching area without losing slide or ink aspec
   assert.doesNotMatch(surface, /max-w-\[1180px\]/)
   assert.match(live, /pageWidth=\{presentationFitPageWidth\(aspectRatio, resource\?\.kind\)\}/)
   assert.match(live, /'h-full min-h-0 items-center'/)
-  assert.match(live, /'min-h-\[46px\] flex-wrap px-2 py-1 '/)
+  assert.match(live, /'h-\[52px\] min-w-0 px-2 py-1 '/)
 })
 
 test('cancelled presentation drags do not save ghost pan changes', () => {
