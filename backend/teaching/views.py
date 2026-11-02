@@ -27,6 +27,7 @@ from .serializers import (
     WhiteboardSerializer,
 )
 from .reuse import reuse_class_memory_materials
+from .memory_summaries import memory_summary_page, page_size_from_request
 from .services import (
     AnnotationRevisionConflict,
     append_moment,
@@ -624,6 +625,17 @@ class ClassMemoryListView(APIView):
         if membership.role == ClassMembership.Role.TEACHER:
             memories = memories.filter(session__started_by=request.user)
         memories = memories.select_related("session").order_by("-created_at")
+
+        if request.query_params.get("view") == "summary":
+            # Explicit opt-in; older clients still receive the legacy list.
+            # The summary response is bounded, cursor-paged and excludes all
+            # handwriting, private documents and full lesson snapshots.
+            size = page_size_from_request(request.query_params.get("page_size"))
+            return Response(memory_summary_page(
+                memories, membership, page_size=size,
+                cursor=request.query_params.get("cursor"),
+            ))
+
         payloads = [serialize_memory_for_member(item, membership) for item in memories]
         return Response([item for item in payloads if item is not None])
 
