@@ -72,6 +72,8 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
         page.wait_for_url(re.compile(rf"/classes/{cid}/live"),timeout=25000)
         surface=page.locator('svg[aria-label="Presentation annotation layer"]')
         expect(surface).to_be_visible(timeout=25000)
+        normal_rect=surface.bounding_box()
+        self.assertIsNotNone(normal_rect)
         pen=page.get_by_role("button",name="Pen",exact=True)
         pen.click()
         expect(pen).to_have_attribute("aria-pressed","true")
@@ -79,6 +81,16 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
         exit_button=page.get_by_role("button",name="Exit presentation focus")
         expect(exit_button).to_be_focused(timeout=15000)
         expect(page.get_by_role("group",name="Focus teaching controls")).to_be_visible()
+        # Focus must use a single 52px bar. The removed duplicate header
+        # gives space back to the same annotation/slide canvas.
+        focus_toolbar=page.locator('[data-presentation-focus-toolbar]')
+        expect(focus_toolbar).to_have_count(1)
+        self.assertEqual(page.locator('.live-room-enter header').count(),0)
+        focus_rect=focus_toolbar.bounding_box()
+        self.assertLessEqual(focus_rect["height"],54,focus_rect)
+        focus_stage=surface.bounding_box()
+        self.assertGreaterEqual(focus_stage["height"],normal_rect["height"]+35,
+            f"Presentation focus did not recover vertical space: before={normal_rect}, after={focus_stage}")
         self.assertFalse(page.evaluate("Boolean(document.fullscreenElement)"),
                          "Denied native fullscreen should use the in-app focus layout")
 
@@ -93,6 +105,8 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
             page.set_viewport_size({"width":width,"height":900})
             expect(exit_button).to_be_visible(timeout=10000)
             expect(page.get_by_role("group",name="Focus teaching controls")).to_be_visible()
+            self.assertLessEqual(focus_toolbar.bounding_box()["height"],54,
+                f"Compact focus toolbar wrapped at {width}px")
             save=page.locator('[aria-label="Current lesson changes saved."],'
                               '[aria-label="Saving lesson changes…"]').first
             expect(save).to_be_visible(timeout=20000)
