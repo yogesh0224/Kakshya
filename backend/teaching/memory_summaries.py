@@ -51,21 +51,12 @@ def encode_summary_cursor(memory):
     return base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii").rstrip("=")
 
 
-def memory_summary_page(queryset, membership, *, page_size, cursor=None):
-    """Keyset page; no COUNT(*) or OFFSET and no N+1 resource lookups."""
-    if cursor is not None:
-        dt, identifier = decode_summary_cursor(cursor)
-        queryset = queryset.filter(Q(created_at__lt=dt) | Q(created_at=dt, id__lt=identifier))
-    # Do not select the TeachingSession.current_stage JSON on summary pages.
-    rows = list(queryset.select_related(None).order_by("-created_at", "-id")[:page_size + 1])
-    has_more = len(rows) > page_size
-    page = rows[:page_size]
-    next_cursor = encode_summary_cursor(page[-1]) if has_more and page else None
-
+def _authorized_summaries(rows, membership):
+    """Batch project resource references without transferring any saved ink."""
     # One authorized-resource query for the *whole page*, not one query per
     # memory. This also handles legacy recordings mentioning co-teacher files.
     resource_ids = set()
-    for memory in page:
+    for memory in rows:
         source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
         for moment in source.get("trace", []) if isinstance(source.get("trace"), list) else []:
             if isinstance(moment, dict) and moment.get("kind") == "resource":
@@ -94,7 +85,7 @@ def memory_summary_page(queryset, membership, *, page_size, cursor=None):
                 allowed.add(str(resource.id))
 
     results = []
-    for memory in page:
+    for memory in rows:
         source = memory.snapshot if isinstance(memory.snapshot, dict) else {}
         trace = []
         raw_trace = source.get("trace", [])
@@ -155,4 +146,47 @@ def memory_summary_page(queryset, membership, *, page_size, cursor=None):
             },
         })
 
-    return {"results": results, "next_cursor": next_cursor}
+    return results
+
+
+def memory_summary_page(queryset, membership, *, page_size, cursor=None):
+    """Page over *visible* memories; never reveal private-only rows via cursors.
+
+    Teachers require one bounded scan. Students may need successive 30-row
+    scans when private-only lessons precede visible ones. Each chunk uses one
+    bulk resource-permission query, not one per lesson. This intentionally
+    favors non-disclosure over a strict total-DB-work cap.
+    """
+    if cursor is not None:
+        dt, identifier = decode_summary_cursor(cursor)
+        queryset = queryset.filter(
+            Q(created_at__lt=dt) | Q(created_at=dt, id__lt=identifier)
+        )
+    # Avoid selecting TeachingSession.current_stage JSON or doing COUNT/OFFSET.
+    queryset = queryset.select_related(None).order_by("-created_at", "-id")
+    is_teacher = membership.role == ClassMembership.Role.TEACHER
+    batch_size = page_size + 1 if is_teacher else 30
+    results = []
+    while True:
+        rows = list(queryset[:batch_size])
+        if not rows:
+            break
+        results.extend(_authorized_summaries(rows, membership))
+        if len(results) > page_size or len(rows) < batch_size or is_teacher:
+            break
+        last = rows[-1]
+        queryset = queryset.filter(
+            Q(created_at__lt=last.created_at) |
+            Q(created_at=last.created_at, id__lt=last.id)
+        )
+
+    has_more = len(results) > page_size
+    visible = results[:page_size]
+    next_cursor = None
+    if has_more:
+        # Cursor comes from the last *visible* memory, not a filtered-out
+        # private lesson. No page/count side-channel for hidden history.
+        last_visible = visible[-1]
+        token = f"{last_visible['created_at'].isoformat()}|{last_visible['id']}"
+        next_cursor = base64.urlsafe_b64encode(token.encode("utf-8")).decode("ascii").rstrip("=")
+    return {"results": visible, "next_cursor": next_cursor}
