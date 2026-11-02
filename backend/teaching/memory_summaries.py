@@ -56,7 +56,8 @@ def memory_summary_page(queryset, membership, *, page_size, cursor=None):
     if cursor is not None:
         dt, identifier = decode_summary_cursor(cursor)
         queryset = queryset.filter(Q(created_at__lt=dt) | Q(created_at=dt, id__lt=identifier))
-    rows = list(queryset.order_by("-created_at", "-id")[:page_size + 1])
+    # Do not select the TeachingSession.current_stage JSON on summary pages.
+    rows = list(queryset.select_related(None).order_by("-created_at", "-id")[:page_size + 1])
     has_more = len(rows) > page_size
     page = rows[:page_size]
     next_cursor = encode_summary_cursor(page[-1]) if has_more and page else None
