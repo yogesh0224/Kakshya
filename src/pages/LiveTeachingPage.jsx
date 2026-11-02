@@ -1188,6 +1188,8 @@ function PresenterToolbar({
   mode,
   classroom = false,
   focusMode = false,
+  focusSurfaceControls = null,
+  focusPinnedControls = null,
   imageReadingAvailable = false,
   imageReading = false,
   onToggleImageReading,
@@ -1287,8 +1289,8 @@ function PresenterToolbar({
   return (
     <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
     <div className={'flex items-center justify-between gap-3 ' +
-      (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
-      <div className="min-w-0 max-w-[300px]">
+      (focusMode ? 'h-[52px] min-w-0 px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
+      <div className={focusMode ? 'hidden' : 'min-w-0 max-w-[300px]'}>
         {/* Desktop teachers already have the Materials desk. Don't show
             a second document menu beside its exact same resource list. */}
         <p className={'truncate text-[13px] font-semibold text-ink ' +
@@ -1329,8 +1331,11 @@ function PresenterToolbar({
         ) : null}
       </div>
 
-      <div className={'ml-auto items-center gap-1.5 ' +
-        (focusMode ? 'flex max-w-full overflow-x-auto' : 'hidden md:flex')}>
+      <div className={focusMode
+        ? 'flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain whitespace-nowrap'
+        : 'contents'}>
+      <div className={focusMode ? 'flex min-w-max shrink-0 items-center gap-1.5' : 'ml-auto hidden items-center gap-1.5 md:flex'}>
+        {focusMode ? focusSurfaceControls : null}
         <div className="flex items-center gap-1 rounded-[10px] border border-line bg-[#FBFCFE] p-1">
           {tools.map(([id, Icon, label]) => (
             <button
@@ -1516,7 +1521,8 @@ function PresenterToolbar({
           </button>
         </div>
       ) : null}
-
+      </div>
+      {focusMode ? focusPinnedControls : null}
     </div>
     {resizableTool && annotationEnabled && styleOpen ? (
       <TeachingPopoverPanel id="live-ink-style-controls" popover={stylePopover}
@@ -3696,50 +3702,7 @@ function LiveTeachingPage() {
   return (
     <div ref={focusRootRef} className="live-room-enter flex h-screen w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {presentationFocus && classroomTeaching ? (
-          <div className="flex min-h-[44px] w-full min-w-0 max-w-[100vw] shrink-0 items-center gap-2 overflow-hidden border-b border-line bg-white px-2 py-1 sm:px-4">
-            <div className="hidden min-w-0 max-w-[24%] truncate text-[13px] font-semibold text-ink xl:block">
-              {item.name} <span className="ml-2 text-[11px] font-normal text-muted">Presentation focus</span>
-            </div>
-            {/* A projector/window at 200% zoom must never wrap the focus
-                header into a wall of controls. Keep Save and Exit pinned;
-                the remaining teacher actions scroll without shrinking ink. */}
-            <div role="group" aria-label="Focus teaching controls"
-              className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto py-1">
-              <TeachingSurfaceSwitcher
-                compact
-                triggerRef={focusMaterialSelectRef}
-                resources={resources}
-                boards={boards}
-                mode={mode}
-                activeId={activeId}
-                activeBoardId={activeBoardId}
-                onSelectResource={selectResource}
-                onSelectBoard={openWhiteboard}
-                disabled={!stageNavigationReady || !resources.length}
-              />
-              <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
-                aria-label="Switch to whiteboard"
-                className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
-                  (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
-                <Pencil size={14} aria-hidden="true" />
-                <span className="hidden sm:inline">Whiteboard</span>
-                <span className="sm:hidden">Board</span>
-              </button>
-              <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
-                className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
-                <Keyboard size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <TeachingSaveIndicator state={memorySaveState} compact />
-            <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
-              aria-label="Exit presentation focus" title="Exit presentation focus (Esc)"
-              className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-ink hover:bg-subtle">
-              <Minimize2 size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">Exit focus</span><span className="hidden text-muted lg:inline">(Esc)</span>
-            </button>
-          </div>
-        ) : <LiveTopBar
+        {!(presentationFocus && classroomTeaching) ? <LiveTopBar
           item={item}
           elapsed={elapsed}
           participantCount={participants.length}
@@ -3806,6 +3769,46 @@ function LiveTeachingPage() {
             mode={mode}
             classroom={classroomTeaching}
             focusMode={presentationFocus && classroomTeaching}
+            focusSurfaceControls={presentationFocus && classroomTeaching ? (
+              <>
+                <TeachingSurfaceSwitcher
+                  compact
+                  triggerRef={focusMaterialSelectRef}
+                  resources={resources}
+                  boards={boards}
+                  mode={mode}
+                  activeId={activeId}
+                  activeBoardId={activeBoardId}
+                  onSelectResource={selectResource}
+                  onSelectBoard={openWhiteboard}
+                  disabled={!stageNavigationReady || !resources.length}
+                />
+                <button type="button" onClick={showWhiteboard}
+                  disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
+                  aria-label="Switch to whiteboard"
+                  className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border px-2 text-[12px] font-semibold ' +
+                    (mode === 'whiteboard' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line text-[#475467] hover:bg-subtle')}>
+                  <Pencil size={14} aria-hidden="true" />
+                  <span>Board</span>
+                </button>
+                <button type="button" onClick={showShortcutHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts"
+                  className="focus-ring grid h-9 w-9 shrink-0 place-items-center rounded-[8px] border border-line text-[#475467] hover:bg-subtle">
+                  <Keyboard size={16} aria-hidden="true" />
+                </button>
+              </>
+            ) : null}
+            focusPinnedControls={presentationFocus && classroomTeaching ? (
+              <div role="group" aria-label="Focus teaching controls"
+                className="flex shrink-0 items-center gap-1 border-l border-line pl-1.5">
+                <TeachingSaveIndicator state={memorySaveState} compact />
+                <button type="button" ref={focusExitButtonRef} onClick={exitPresentationFocus}
+                  aria-label="Exit presentation focus" title="Exit presentation focus (Esc)"
+                  className="focus-ring inline-flex h-9 shrink-0 items-center gap-1 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-ink hover:bg-subtle">
+                  <Minimize2 size={15} aria-hidden="true" />
+                  <span className="hidden sm:inline">Exit focus</span>
+                </button>
+              </div>
+            ) : null}
             imageReadingAvailable={classroomTeaching && activeResource?.kind === 'image' && isServerUuid(activeResource?.id)}
             imageReading={imageReading}
             onToggleImageReading={() => setImageReading((current) => !current)}
@@ -3936,7 +3939,7 @@ function LiveTeachingPage() {
             (mode === 'whiteboard'
               ? 'overflow-hidden p-0 '
               : (imageReading && mode === 'resource' ? 'overflow-auto ' : 'overflow-hidden ') +
-                (presentationFocus && classroomTeaching ? 'p-1 sm:p-2 ' : 'p-2 sm:p-3 ')) +
+                (presentationFocus && classroomTeaching ? 'p-0 ' : 'p-2 sm:p-3 ')) +
             (mode === 'whiteboard'
               ? 'items-stretch justify-stretch'
               : imageReading && mode === 'resource'
