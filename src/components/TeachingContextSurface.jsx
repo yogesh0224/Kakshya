@@ -233,7 +233,6 @@ export function TeachingContextSurface({
   readingCrop = false,
   stableReaderBounds = null,
   stableWorkspaceAspect = null,
-  slideFocus = false,
   showWriting = true,
   className = '',
   onDocumentInfo = null,
@@ -329,7 +328,6 @@ export function TeachingContextSurface({
       contentWidth={workspaceContentWidth}
       pageWidth={hasWideWriting ? presentationFitPageWidth(workspaceAspectRatio, snapshot.resourceKind) : null}
       savedWritingAspect={hasWideWriting ? wideWritingAspect : null}
-      readerSlideFocus={reading && slideFocus && hasWideWriting}
       readerCrop={reading && !hasWideWriting && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
       readerBounds={readerBounds}
       readerMode={reading}

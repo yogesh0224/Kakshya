@@ -28,7 +28,7 @@ import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { memoryWrittenMomentIndices } from '../lib/classMemoryPresentation'
-import { studyFitPageWidth, studyFitWidthZoom, savedWritingWorkspaceAspect, studySlideViewportAspect } from '../lib/studyViewerSizing'
+import { studyFitPageWidth, studyFitWidthZoom, savedWritingWorkspaceAspect, studyLessonStageAspect } from '../lib/studyViewerSizing'
 import { lessonMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
@@ -224,7 +224,7 @@ export default function StudentStudyWorkspace({
     && writingWorkspaceAspect > 16 / 9 + 0.001
   const fitAspect = displayedBoard ? 16 / 9
     : isWideSlide
-      ? studySlideViewportAspect(contentAspect, writingWorkspaceAspect, true)
+      ? studyLessonStageAspect(contentAspect, writingWorkspaceAspect)
       : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
     viewerSize.width,

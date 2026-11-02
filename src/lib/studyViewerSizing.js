@@ -39,9 +39,8 @@ export function canCropSavedPresentationInk(strokes = [], scale = 1.1) {
 
 const SLIDE_FRAME_ASPECT = 16 / 9
 
-// The teacher writes on a wide, un-cropped physical workspace. Preserve its
-// original aspect when displaying ALL handwriting, even if a selected moment
-// has no strokes; slide focus only changes the reader viewport, not saved ink.
+// A Class Memory reader must preserve the complete teacher workspace,
+// including notes written outside the clean slide frame and unmarked moments.
 export function savedWritingWorkspaceAspect(memory, resourceId) {
   const id = String(resourceId || '')
   if (!id || !memory) return SLIDE_FRAME_ASPECT
@@ -59,24 +58,11 @@ export function savedWritingWorkspaceAspect(memory, resourceId) {
   return aspect
 }
 
-// Render a saved 16:9 slide either as a readable slide or as the entire wide
-// teacher workspace. Both views use the SAME stroke coordinates and document.
-export function studySlideViewportAspect(materialAspect, workspaceAspect, fullCanvas = false) {
+// Fit the complete lesson stage. Slide-only cropping would silently remove
+// teacher writing; clean slides belong to the separate Materials view.
+export function studyLessonStageAspect(materialAspect, workspaceAspect) {
   const slide = Number(materialAspect) > 0 ? Number(materialAspect) : SLIDE_FRAME_ASPECT
   const saved = Number(workspaceAspect)
-  return fullCanvas && Number.isFinite(saved) && saved > SLIDE_FRAME_ASPECT
+  return Number.isFinite(saved) && saved > SLIDE_FRAME_ASPECT && saved <= 8
     ? saved : slide
-}
-
-// A slide-focused reader crops symmetric stage gutters, not the actual slide.
-// This formula is CSS width/left in percentages of the visible 16:9 viewport.
-// It retains the full original workspace as the child coordinate system.
-export function slideFocusWorkspaceCrop(savedAspect) {
-  const aspect = Number(savedAspect)
-  if (!Number.isFinite(aspect) || aspect <= SLIDE_FRAME_ASPECT + 0.001 || aspect > 8) return null
-  const widthRatio = aspect / SLIDE_FRAME_ASPECT
-  return {
-    width: (widthRatio * 100) + '%',
-    left: (-50 * (widthRatio - 1)) + '%',
-  }
 }
