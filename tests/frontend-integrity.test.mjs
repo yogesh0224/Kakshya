@@ -3144,6 +3144,31 @@ test('teacher class guard never renders a different demo class for an unknown ID
   assert.equal(teacherClassAccessState({ classFound: true, canManage: false }), 'denied')
 })
 
+test('teacher direct-link detail recovery validates the exact class and role before cache repair', async () => {
+  const { classifyTeacherClassDetail } = await import('../src/lib/teacherClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const id = 'eab27d1d-385f-4fab-949e-58528c16764a'
+  const active = {
+    id, name: 'Teacher classroom', membership_role: 'teacher',
+    operational_status: 'active', is_creator: false,
+  }
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, active, id), 'ready')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, id: 'other-class' }, id), 'unavailable')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, membership_role: 'student' }, id), 'denied')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, membership_role: null }, id), 'denied')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'archived' }, id), 'archived')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'suspended' }, id), 'paused')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, operational_status: '' }, id), 'unavailable')
+  assert.equal(classifyTeacherClassDetail({ status: 403, ok: false }, null, id), 'denied')
+  assert.equal(classifyTeacherClassDetail({ status: 404, ok: false }, null, id), 'missing')
+  assert.equal(classifyTeacherClassDetail({ status: 500, ok: false }, null, id), 'unavailable')
+  assert.equal(classifyTeacherClassDetail(null, null, id), 'unavailable')
+  assert.match(app, /classifyTeacherClassDetail\\(response, payload, classId\\)/)
+  assert.match(app, /upsertServerClass\\(verifiedClass\\)/)
+  assert.match(app, /isCreator: Boolean\\(payload\\.is_creator\\)/)
+  assert.match(app, /getAuthSession\\(\\)\\?\\.userId !== session\\.userId/)
+})
+
 test('student class deep links show real loading, denied and missing states instead of blank pages', async () => {
   const { studentClassAccessState } = await import('../src/lib/studentClassAccess.js')
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
