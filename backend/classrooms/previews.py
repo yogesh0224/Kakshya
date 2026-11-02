@@ -134,7 +134,7 @@ def _pptx_text_paragraphs(shape):
                         item["color"] = color
                 runs.append(item)
             elif child.tag == f"{{{A_NS}}}br":
-                runs.append({"text": "\\n"})
+                runs.append({"text": "\n"})
         ppr = paragraph.find("a:pPr", NS)
         align = {"ctr": "center", "r": "right", "just": "justify"}.get(
             ppr.attrib.get("algn"), "left"
