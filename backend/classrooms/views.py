@@ -426,6 +426,47 @@ class ClassJoinRequestListCreateView(APIView):
         )
 
 
+class MyClassJoinRequestsListView(APIView):
+    """Current user's personal-class requests, never another applicant's queue.
+
+    Keep the payload small and explicitly cap list length. A pending request
+    is NOT class membership; only the normal class directory confirms access.
+    """
+
+    def get(self, request):
+        member_status = ClassMembership.objects.filter(
+            classroom_id=OuterRef("classroom_id"),
+            user=request.user,
+        ).values("status")[:1]
+        requests = (
+            ClassJoinRequest.objects.filter(
+                user=request.user, classroom__organization__isnull=True,
+            )
+            .select_related("classroom")
+            .annotate(_member_status=Subquery(member_status))
+            .order_by("-requested_at")[:50]
+        )
+        records = []
+        for item in requests:
+            effective_status = item.status
+            if item._member_status == ClassMembership.Status.PAUSED:
+                effective_status = "paused"
+            elif item._member_status == ClassMembership.Status.ACTIVE:
+                effective_status = "approved"
+            records.append({
+                "id": str(item.id),
+                "class_id": str(item.classroom_id),
+                "class_name": item.classroom.name,
+                "class_subject": item.classroom.subject,
+                "class_code": item.classroom.class_code,
+                "class_status": item.classroom.operational_status,
+                "status": effective_status,
+                "requested_at": item.requested_at,
+                "resolved_at": item.resolved_at,
+            })
+        return Response(records)
+
+
 class MyClassJoinRequestView(APIView):
     """Current user's join state, never the teacher's request queue."""
 
