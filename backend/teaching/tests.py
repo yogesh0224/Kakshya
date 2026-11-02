@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -55,6 +56,222 @@ class TeachingSessionApiTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         return response.data["id"]
+
+    def test_co_teacher_cannot_present_or_change_another_teachers_material(self):
+        second = User.objects.create_user(
+            username="second-teacher-teaching",
+            email="second-teacher-teaching@example.com",
+            display_name="Second Teacher",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=second, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=second, role=ClassMembership.Role.TEACHER,
+        )
+        other_material = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=second,
+            name="Teacher B own slides", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        session_id = self.start_session()
+        endpoint = f"/api/teaching-sessions/{session_id}/"
+
+        # Teacher A must not publish Teacher B's file, even via direct API calls.
+        stage = self.client.patch(
+            endpoint + "state/",
+            {"current_stage": {
+                "mode": "resource", "resource": {"id": str(other_material.id)}
+            }, "expected_revision": 0},
+            format="json",
+        )
+        self.assertEqual(stage.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(TeachingSession.objects.get(id=session_id).revision, 0)
+
+        moment = self.client.post(
+            endpoint + "moments/",
+            {"kind": "resource", "resource_id": str(other_material.id), "resource_position": 1},
+            format="json",
+        )
+        self.assertEqual(moment.status_code, status.HTTP_403_FORBIDDEN)
+        annotation = self.client.put(
+            endpoint + "annotations/",
+            {"target_kind": "resource", "resource_id": str(other_material.id),
+             "resource_position": 1, "expected_revision": 0, "strokes": []},
+            format="json",
+        )
+        self.assertEqual(annotation.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(TeachingSession.objects.get(id=session_id).moments.count(), 0)
+
+        # A co-teacher cannot take over the ongoing lesson.
+        self.client.force_login(second)
+        self.assertEqual(self.client.post(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/",
+            {"mode": "classroom"}, format="json",
+        ).status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(self.client.patch(
+            endpoint + "state/",
+            {"current_stage": {"mode": "whiteboard"}, "expected_revision": 0},
+            format="json",
+        ).status_code, status.HTTP_403_FORBIDDEN)
+
+        # After A ends the lesson, B can start their own session with their file.
+        self.client.force_login(self.teacher)
+        finished = self.client.post(endpoint + "end/", {"title": "Teacher A lesson"}, format="json")
+        self.assertEqual(finished.status_code, status.HTTP_201_CREATED)
+        self.client.force_login(second)
+        new_lesson = self.client.post(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/",
+            {"mode": "classroom"}, format="json",
+        )
+        self.assertEqual(new_lesson.status_code, status.HTTP_201_CREATED)
+        own_stage = self.client.patch(
+            f"/api/teaching-sessions/{new_lesson.data['id']}/state/",
+            {"current_stage": {"mode": "resource", "resource_id": str(other_material.id)},
+             "expected_revision": 0},
+            format="json",
+        )
+        self.assertEqual(own_stage.status_code, status.HTTP_200_OK)
+        denied_other = self.client.post(
+            f"/api/teaching-sessions/{new_lesson.data['id']}/moments/",
+            {"kind": "resource", "resource_id": str(self.resource.id), "resource_position": 1},
+            format="json",
+        )
+        self.assertEqual(denied_other.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_second_teacher_cannot_read_live_or_saved_material_from_first_teacher(self):
+        co_teacher = User.objects.create_user(
+            username="other-teacher-private-lessons",
+            display_name="Other Teacher",
+            email="other-teacher-private-lessons@example.test",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=co_teacher, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=co_teacher, role=ClassMembership.Role.TEACHER,
+        )
+        session_id = self.start_session()
+        root = f"/api/teaching-sessions/{session_id}/"
+        stage = self.client.patch(root + "state/", {
+            "expected_revision": 0,
+            "current_stage": {
+                "mode": "resource", "resource": {
+                    "id": str(self.resource.id), "name": self.resource.name,
+                },
+            },
+        }, format="json")
+        self.assertEqual(stage.status_code, 200)
+        moment = self.client.post(root + "moments/", {
+            "kind": "resource", "resource_id": str(self.resource.id),
+            "resource_position": 1,
+        }, format="json")
+        self.assertEqual(moment.status_code, 201)
+
+        self.client.force_login(co_teacher)
+        active = self.client.get(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/active/"
+        )
+        self.assertEqual(active.status_code, 200)
+        self.assertEqual(active.data["current_stage"], {"mode": "hidden"})
+
+        for path in ("state/", "moments/", "annotations/", "whiteboards/"):
+            with self.subTest(endpoint=path):
+                self.assertEqual(self.client.get(root + path).status_code, 403)
+
+        self.client.force_login(self.teacher)
+        ended = self.client.post(root + "end/", {
+            "title": "My teaching materials",
+        }, format="json")
+        self.assertEqual(ended.status_code, 201)
+        memory_id = ended.data["id"]
+
+        self.client.force_login(co_teacher)
+        list_url = f"/api/classes/{self.classroom.id}/memories/"
+        self.assertEqual(self.client.get(list_url).data, [])
+        self.assertEqual(self.client.get(f"/api/memories/{memory_id}/").status_code, 404)
+        self.assertEqual(
+            self.client.get(f"/api/memories/{memory_id}/bookmarks/").status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(f"/api/memories/{memory_id}/bookmarks/", {
+                "moment_index": 0, "label": "Not mine",
+            }, format="json").status_code, 403,
+        )
+
+        # Students continue to see deliberately class-visible teaching.
+        self.client.force_login(self.student)
+        student = self.client.get(f"/api/memories/{memory_id}/")
+        self.assertEqual(student.status_code, 200)
+        self.assertEqual(
+            str(student.data["snapshot"]["trace"][0]["resource"]["id"]),
+            str(self.resource.id),
+        )
+        self.client.force_login(self.teacher)
+        self.assertEqual(self.client.get(f"/api/memories/{memory_id}/").status_code, 200)
+
+    def test_legacy_lesson_hides_other_teachers_material_from_its_session_owner(self):
+        other_teacher = User.objects.create_user(
+            username="legacy-second-teacher",
+            email="legacy-other-teacher@example.test",
+            display_name="Legacy Second Teacher",
+            password="Correct-Horse-71!",
+        )
+        TeachingEntitlement.objects.create(user=other_teacher, enabled=True)
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=other_teacher,
+            role=ClassMembership.Role.TEACHER,
+        )
+        foreign = Resource.objects.create(
+            classroom=self.classroom, uploaded_by=other_teacher,
+            name="Other teacher's private slides",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        # Historical rows can predate the ownership rule. They must remain
+        # intact in the database but cannot disclose another teacher's files.
+        session = TeachingSession.objects.create(
+            classroom=self.classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        memory = ClassMemory.objects.create(
+            classroom=self.classroom, session=session,
+            committed_by=self.teacher, title="Legacy combined lesson",
+            snapshot={
+                "trace": [
+                    {"kind": "resource", "resource": {
+                        "id": str(self.resource.id), "name": self.resource.name,
+                    }},
+                    {"kind": "resource", "resource": {
+                        "id": str(foreign.id), "name": foreign.name,
+                    }},
+                    {"kind": "whiteboard", "whiteboard": {
+                        "id": "board-1", "name": "Whiteboard",
+                    }},
+                ],
+                "annotations": [
+                    {"target_kind": "resource", "resource_id": str(foreign.id),
+                     "strokes": [{"id": "private-ink"}]},
+                ],
+                "whiteboards": [{"id": "board-1", "name": "Whiteboard"}],
+            },
+        )
+        response = self.client.get(f"/api/memories/{memory.id}/")
+        self.assertEqual(response.status_code, 200)
+        snapshot = response.data["snapshot"]
+        self.assertEqual(
+            [str(item["resource"]["id"]) for item in snapshot["trace"]
+             if item.get("kind") == "resource"],
+            [str(self.resource.id)],
+        )
+        self.assertEqual(len(snapshot["whiteboards"]), 1)
+        self.assertEqual(snapshot["annotations"], [])
+
+        other = APIClient()
+        other.force_login(other_teacher)
+        self.assertEqual(other.get(f"/api/memories/{memory.id}/").status_code, 404)
+        memory.refresh_from_db()
+        self.assertEqual(len(memory.snapshot["trace"]), 3)
 
     def test_classroom_session_commits_exact_teaching_trace_and_annotation_style(self):
         session_id = self.start_session()
@@ -659,6 +876,43 @@ class TeachingSessionApiTests(APITestCase):
         self.assertEqual(resumed.status_code, status.HTTP_200_OK)
         self.assertEqual(resumed.data["id"], default.data["id"])
         self.assertEqual(TeachingSession.objects.count(), 1)
+
+    def test_database_prevents_duplicate_active_sessions_for_a_class(self):
+        session_id = self.start_session()
+        self.assertTrue(TeachingSession.objects.filter(pk=session_id).exists())
+
+        # The constraint protects even code paths that bypass the HTTP handler.
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                TeachingSession.objects.create(
+                    classroom=self.classroom,
+                    started_by=self.teacher,
+                    mode=TeachingSession.Mode.CLASSROOM,
+                )
+        self.assertEqual(
+            TeachingSession.objects.filter(
+                classroom=self.classroom, status=TeachingSession.Status.ACTIVE
+            ).count(),
+            1,
+        )
+
+    def test_service_blocks_new_active_session_after_one_was_started(self):
+        first = start_teaching_session(
+            classroom=self.classroom,
+            user=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        with self.assertRaisesMessage(ValidationError, "already has an active"):
+            start_teaching_session(
+                classroom=self.classroom,
+                user=self.teacher,
+                mode=TeachingSession.Mode.CLASSROOM,
+            )
+        self.assertEqual(TeachingSession.objects.count(), 1)
+        self.assertEqual(
+            TeachingSession.objects.first().id,
+            first.id,
+        )
 
     def test_service_blocks_new_remote_sessions_without_changing_mode_history(self):
         for requested_mode in ("online", "hybrid"):

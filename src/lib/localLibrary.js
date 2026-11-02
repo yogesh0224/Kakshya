@@ -46,6 +46,17 @@ function initializeStore(defaultResources = []) {
   return initial
 }
 
+// Check ownership without initializing a new browser Library store as a side
+// effect. Older classroom attachments may lack an owner, but must not become
+// visible to everyone simply because they share a class ID.
+export function hasOwnedLibraryResource(resourceId, userId) {
+  if (!resourceId || !userId) return false
+  const stored = readStoredResources() || readLegacyResources() || []
+  return stored.some((item) =>
+    String(item.id) === String(resourceId)
+    && String(item.ownerUserId || 'teacher-suresh') === String(userId))
+}
+
 export function getLibraryResources(defaultResources = [], ownerUserId = '') {
   const all = initializeStore(defaultResources)
   if (!ownerUserId) return all

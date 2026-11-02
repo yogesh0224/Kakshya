@@ -4,7 +4,7 @@ from django.db.models import Max
 from django.utils import timezone
 
 from authenticate.access import has_teaching_entitlement
-from classrooms.models import Resource
+from classrooms.models import Classroom, Resource
 from classrooms.access import active_teacher_membership, classroom_accepts_changes
 from .models import (
     AnnotationDocument,
@@ -15,11 +15,16 @@ from .models import (
 )
 
 
+@transaction.atomic
 def start_teaching_session(*, classroom, user, mode):
     # Protect all server-side creation paths, not just the HTTP endpoint.
     # Historical Online/Hybrid records are unaffected by this new-session gate.
     if mode != TeachingSession.Mode.CLASSROOM:
         raise ValidationError("Online and Hybrid teaching are coming soon. Start an in-person class instead.")
+
+    # Serialize starts on the classroom row. Checking for an active session
+    # without a lock permits two requests to create competing live lessons.
+    classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
 
     if not has_teaching_entitlement(user):
         raise ValidationError("Teaching access is required to start a teaching session.")

@@ -244,9 +244,14 @@ function LivePreflightPage() {
   )
 
   const providerInitiallyReady = classSummary?.state !== 'setup'
+  // Never prepare or preselect materials from stale account-scoped browser
+  // cache before Django has confirmed this teacher's ownership.
+  const resourcesVerified = !item.serverBacked ||
+    (verifiedClassId === classId && !resourcesLoading && !resourcesError)
   const resources = useMemo(
-    () =>
-      (item.resources || []).map((resource) => {
+    () => {
+      const verifiedMaterials = resourcesVerified ? (item.resources || []) : []
+      return verifiedMaterials.map((resource) => {
         const savedPosition = latestSession?.resourcePositions?.[resource.id]
         const isLastResource = latestSession?.lastResourceId === resource.id
         const type = resource.type === 'slides' ? 'Slides' : resource.type === 'image' ? 'Image' : resource.type === 'link' ? 'Link' : 'PDF'
@@ -263,8 +268,9 @@ function LivePreflightPage() {
                 ? 'Used in your last class'
                 : 'Ready for class',
         }
-      }),
-    [item.resources, latestSession],
+      })
+    },
+    [item.resources, latestSession, resourcesVerified],
   )
 
   // Do not restore previously selected remote modes into a new session.
@@ -425,16 +431,23 @@ function LivePreflightPage() {
   const [startError, setStartError] = useState('')
   const [codeCopied, setCodeCopied] = useState(false)
 
-  const selectedInOrder = selectedResources
+  // Django can finish verifying class resources just before the selection
+  // synchronization effect commits. Never launch an unintended whiteboard-only
+  // lesson in that render gap. Preserve an *explicit* deselect-all by honoring
+  // selectionEditedRef, and preserve Class Memory's proposed reuse order.
+  const effectiveSelectedResources =
+    !selectionEditedRef.current && resourcesVerified && resources.length &&
+    !selectedResources.length
+      ? (reuseSelection ? reuseSelection.selectedIds : resources.map((resource) => resource.id))
+      : selectedResources
+  const selectedInOrder = effectiveSelectedResources
     .map((id) => resources.find((resource) => resource.id === id))
     .filter(Boolean)
   const selectedMemoryExcludedCount = resources.filter(
-    (resource) => selectedResources.includes(resource.id) && !resource.memoryEligible,
+    (resource) => effectiveSelectedResources.includes(resource.id) && !resource.memoryEligible,
   ).length
 
   const mode = getTeachingMode(teachingMode)
-  const resourcesVerified = !item.serverBacked ||
-    (verifiedClassId === classId && !resourcesLoading && !resourcesError)
   const blockedClass = Boolean(item.operationalStatus &&
     item.operationalStatus !== 'active')
   const continueFrom = latestSession
@@ -459,17 +472,27 @@ function LivePreflightPage() {
   }
 
   function toggleResource(resourceId) {
+    const initialFallback = effectiveSelectedResources
+    const wasEdited = selectionEditedRef.current
     selectionEditedRef.current = true
-    setSelectedResources((current) =>
-      current.includes(resourceId)
-        ? current.filter((id) => id !== resourceId)
-        : [...current, resourceId],
-    )
+    setSelectedResources((current) => {
+      // If the first click lands during the verification/effect boundary,
+      // toggle the *visible* selection, not an invisible empty draft.
+      const source = !wasEdited && !current.length ? initialFallback : current
+      return source.includes(resourceId)
+        ? source.filter((id) => id !== resourceId)
+        : [...source, resourceId]
+    })
   }
 
   function moveResource(resourceId, direction) {
+    const initialFallback = effectiveSelectedResources
+    const wasEdited = selectionEditedRef.current
     selectionEditedRef.current = true
-    setSelectedResources((current) => moveSelectedLessonResource(current, resourceId, direction))
+    setSelectedResources((current) => {
+      const source = !wasEdited && !current.length ? initialFallback : current
+      return moveSelectedLessonResource(source, resourceId, direction)
+    })
   }
 
   async function enterClass() {
@@ -535,7 +558,7 @@ function LivePreflightPage() {
         teachingMode,
         microphone: teachingMode === 'classroom' ? false : microphone,
         camera: teachingMode === 'classroom' ? false : camera,
-        resources: selectedResources,
+        resources: effectiveSelectedResources,
         liveSessionId: teachingSession.access.activeSession?.id || '',
         serverBacked: Boolean(serverSession),
       },
@@ -617,7 +640,7 @@ function LivePreflightPage() {
               <div>
                 <h2 className="text-[17px] font-semibold text-ink">Teaching materials</h2>
                 <p className="mt-1 text-[12px] text-muted">
-                  {selectedResources.length} selected · PDF, slides, images and whiteboard
+                  {selectedInOrder.length} selected · PDF, slides, images and whiteboard
                 </p>
               </div>
               <Link to={'/classes/' + item.id + '/resources'}
@@ -635,7 +658,7 @@ function LivePreflightPage() {
                   <ResourceRow
                     key={resource.id}
                     item={resource}
-                    checked={selectedResources.includes(resource.id)}
+                    checked={effectiveSelectedResources.includes(resource.id)}
                     onToggle={() => toggleResource(resource.id)}
                   />
                 ))}
@@ -708,7 +731,7 @@ function LivePreflightPage() {
             providerReady={providerReady}
             microphone={microphone}
             camera={camera}
-            selectedCount={selectedResources.length}
+            selectedCount={selectedInOrder.length}
             excludedCount={selectedMemoryExcludedCount}
             phase={phase}
             resourcesVerified={resourcesVerified}

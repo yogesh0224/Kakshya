@@ -7,6 +7,7 @@ from authenticate.models import User
 from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
+from .file_safety import validate_uploaded_asset
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -194,6 +195,11 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
                 f"Files must be {limit_mb} MB or smaller."
             )
 
+        try:
+            validate_uploaded_asset(value, suffix)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
         value.kakshya_kind = kind_by_suffix[suffix]
         return value
 
@@ -219,6 +225,8 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
 
 class ResourceSerializer(serializers.ModelSerializer):
     classroom_id = serializers.UUIDField(source="classroom.id", read_only=True)
+    # Identity is needed to reject stale or cross-account browser material.
+    uploaded_by_id = serializers.UUIDField(read_only=True)
     asset_id = UUIDPrimaryKeyRelatedField(
         source="asset",
         queryset=ResourceAsset.objects.all(),
@@ -234,6 +242,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "classroom_id",
+            "uploaded_by_id",
             "name",
             "kind",
             "visibility",
@@ -247,6 +256,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "classroom_id",
+            "uploaded_by_id",
             "storage_key",
             "size_bytes",
             "download_url",

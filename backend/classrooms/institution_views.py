@@ -640,6 +640,9 @@ class InstitutionMemoryPptxMediaView(APIView):
             )
         except (OSError, KeyError, FileNotFoundError, zipfile.BadZipFile):
             return Response(status=404)
+        except ValueError:
+            return Response({"detail": "Presentation media exceeds safety limits."}, status=422)
         response = HttpResponse(data, content_type=content_type)
         response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response

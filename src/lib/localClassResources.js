@@ -1,5 +1,10 @@
+import { getClassRole } from './localMemberships.js'
+import { hasOwnedLibraryResource } from './localLibrary.js'
+import { libraryData } from '../data/libraryData.js'
+
 const STORAGE_KEY = 'kakshya:class-resources:v1'
-const SERVER_STORAGE_KEY = 'kakshya:server-class-resources:v1'
+const SERVER_STORAGE_KEY = 'kakshya:server-class-resources:v2'
+const AUTH_SESSION_KEY = 'kakshya:auth-session:v2'
 const EVENT_NAME = 'kakshya:class-resources-changed'
 
 function readStoreKey(key) {
@@ -19,8 +24,23 @@ function readStore() {
   return readStoreKey(STORAGE_KEY)
 }
 
+function currentAccountId() {
+  if (typeof window === 'undefined') return ''
+  try {
+    const raw = window.localStorage.getItem(AUTH_SESSION_KEY)
+    const session = raw ? JSON.parse(raw) : null
+    return session?.userId ? String(session.userId) : ''
+  } catch {
+    return ''
+  }
+}
+
 function readServerStore() {
-  return readStoreKey(SERVER_STORAGE_KEY)
+  const accountId = currentAccountId()
+  if (!accountId) return {}
+  const accounts = readStoreKey(SERVER_STORAGE_KEY)
+  return accounts[accountId] && typeof accounts[accountId] === 'object'
+    ? accounts[accountId] : {}
 }
 
 function writeStoreKey(key, store) {
@@ -40,7 +60,10 @@ function writeStore(store) {
 }
 
 function writeServerStore(store) {
-  return writeStoreKey(SERVER_STORAGE_KEY, store)
+  const accountId = currentAccountId()
+  if (!accountId) return false
+  const accounts = readStoreKey(SERVER_STORAGE_KEY)
+  return writeStoreKey(SERVER_STORAGE_KEY, { ...accounts, [accountId]: store })
 }
 
 function defaultVisibility(resource) {
@@ -76,19 +99,52 @@ function normalizeResource(resource, visibilityOverride = '') {
         ? 'Present only'
         : visibility === 'teacher-private'
           ? 'Private'
-          : 'Shared with class',
+          : 'Shared with students',
     access,
   }
 }
 
-export function getClassResources(classId, fallbackResources = []) {
+function visibleDemoResource(resource, classId) {
+  const userId = currentAccountId()
+  const role = userId ? getClassRole(userId, classId) : null
+  if (role === 'student') return resource.visibility === 'class-visible'
+  if (!userId) return !resource.ownerUserId
+  if (resource.ownerUserId) return String(resource.ownerUserId) === userId
+
+  // Previous builds stored attachments under the CLASS alone, with no owner.
+  // Recover them only for the current teacher when their own Library proves
+  // ownership. Unknown legacy attachments must not be shared implicitly.
+  if (hasOwnedLibraryResource(resource.id, userId)) {
+    return true
+  }
+  // Static demo materials belong only to the bundled demo teacher account.
+  return userId === 'teacher-suresh' && libraryData.resources.some(
+    (item) => String(item.id) === resource.id,
+  )
+}
+
+function visibleServerResource(resource, classId) {
+  const userId = currentAccountId()
+  if (!userId || !resource.ownerUserId) return false
+  if (getClassRole(userId, classId) === 'student') {
+    return resource.visibility === 'class-visible'
+  }
+  return String(resource.ownerUserId) === userId
+}
+
+export function getClassResources(classId, fallbackResources = [], serverBacked = false) {
   if (!classId) return []
 
   const serverStore = readServerStore()
   if (Object.prototype.hasOwnProperty.call(serverStore, classId)) {
     const serverResources = Array.isArray(serverStore[classId]) ? serverStore[classId] : []
-    return serverResources.map((resource) => normalizeResource(resource)).filter(Boolean)
+    return serverResources.map((resource) => normalizeResource(resource))
+      .filter((resource) => resource && visibleServerResource(resource, classId))
   }
+
+  // A Django class must never fall back to legacy demo data or another
+  // account's cached lesson while its own server hydration is pending.
+  if (serverBacked) return []
 
   const stored = Array.isArray(readStore()[classId]) ? readStore()[classId] : []
   const keyed = new Map()
@@ -103,7 +159,7 @@ export function getClassResources(classId, fallbackResources = []) {
     .filter(Boolean)
     .forEach((resource) => keyed.set(resource.id, resource))
 
-  return [...keyed.values()]
+  return [...keyed.values()].filter((resource) => visibleDemoResource(resource, classId))
 }
 
 export function replaceServerClassResources(classId, resources = []) {
@@ -157,7 +213,14 @@ export function shareResourceWithClass(classId, resource, visibility = 'class-vi
 
   const store = readStore()
   const current = Array.isArray(store[classId]) ? store[classId] : []
-  const shared = normalizeResource(resource, visibility)
+  const accountId = currentAccountId()
+  if (resource.ownerUserId && String(resource.ownerUserId) !== accountId) {
+    return { ok: false, error: 'You can share only materials from your own Library.' }
+  }
+  const shared = normalizeResource({
+    ...resource,
+    ownerUserId: resource.ownerUserId || accountId || '',
+  }, visibility)
   const next = [
     ...current.filter((item) => item.id !== shared.id),
     shared,
@@ -179,6 +242,10 @@ export function setClassResourceVisibility(classId, resourceId, visibility) {
   const current = Array.isArray(store[classId]) ? store[classId] : []
   const index = current.findIndex((item) => String(item.id) === String(resourceId))
   if (index < 0) return { ok: false, error: 'Resource is not attached to this class.' }
+  if (!isServerClass && current[index].ownerUserId &&
+      String(current[index].ownerUserId) !== currentAccountId()) {
+    return { ok: false, error: 'Only the resource owner may change its visibility.' }
+  }
 
   const next = [...current]
   next[index] = normalizeResource(current[index], visibility)

@@ -1,5 +1,6 @@
 import { ArrowLeft, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import BrandIcon from './BrandIcon'
 
 // Shared route-level recovery panel: loading, empty, filtered-empty, offline,
 // forbidden and unavailable are distinct. Never label a failed check "empty".
@@ -29,6 +30,7 @@ export default function RouteStatusPanel({
     <section role={nonError ? 'status' : 'alert'} aria-busy={loading}
       aria-live={nonError ? 'polite' : 'assertive'}
       className="rounded-panel border border-line bg-surface p-6 text-center shadow-panel sm:p-8">
+      {loading ? <BrandIcon animated className="mx-auto mb-4 h-12 w-20" /> : null}
       <h1 className="ui-section-title text-ink">{title || titles[state] || titles.unavailable}</h1>
       <p className="mx-auto mt-2 max-w-[460px] ui-body-sm text-muted">
         {description || (loading ? 'Please wait while we check your access.' :

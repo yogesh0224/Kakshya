@@ -50,18 +50,19 @@ import {
 } from './pages/AuthPages'
 import { clearAuthenticatedSession, getAuthSession } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
-import { replaceServerClasses } from './lib/localClasses'
+import { getServerClasses, replaceServerClasses, upsertServerClass } from './lib/localClasses'
 import { replaceServerMembershipsForUser } from './lib/localMemberships'
 import { refreshClassroomDirectory } from './lib/classroomStartup'
 import { useClassroomDirectory } from './lib/useClassroomDirectory'
 import { resolveClassWorkspace } from './lib/classWorkspace'
 import { teacherClassAccessState } from './lib/teacherClassAccess'
-import { studentClassAccessState } from './lib/studentClassAccess'
+import { classifyStudentClassDetail, studentClassAccessState } from './lib/studentClassAccess'
+import { normalizeServerClass } from './lib/classroomsApi'
 import StudentClassAccessMessage from './components/StudentClassAccessMessage'
 import { getStudentClass } from './data/studentExperience'
 import WorkspaceShell from './components/WorkspaceShell'
 import RouteStatusPanel from './components/RouteStatusPanel'
-import { canManageClass, canStudentAccessClass } from './lib/localMemberships'
+import { canManageClass, canStudentAccessClass, getMembershipForUser, upsertServerMembership } from './lib/localMemberships'
 import { canCreateClass, canEnterTeachingSession, canStartTeachingSession, hasTeachingAccess } from './lib/localTeachingAccess'
 
 function ScrollToTop() {
@@ -230,52 +231,82 @@ function RequireStudentClassAccess({ children }) {
   const directory = useClassroomDirectory()
   const [probe, setProbe] = useState({ key: '', status: 'idle' })
   const isDjango = session?.authSource === 'django'
-  const canLearn = Boolean(session?.userId && canStudentAccessClass(session.userId, classId))
+  const userId = session?.userId || ''
+  const key = userId + ':' + classId
+
+  // Browser-local demo membership is never an authorization source for a
+  // Django route. Require a server membership AND a server class from the
+  // directory already verified for this account (or the scoped detail probe).
+  const serverClass = isDjango
+    ? getServerClasses().find((item) => item.id === classId && item.membershipRole === 'student')
+    : null
+  const membership = isDjango ? getMembershipForUser(classId, userId) : null
+  const canLearn = isDjango
+    ? Boolean(serverClass && membership?.source === 'server' &&
+        membership.role === 'student' && membership.status !== 'paused')
+    : Boolean(userId && canStudentAccessClass(userId, classId))
   const classItem = getStudentClass(classId)
-  const key = String(session?.userId || '') + ':' + classId
+  const classFound = isDjango ? Boolean(classItem?.serverBacked) : Boolean(classItem)
 
   useEffect(() => {
-    // Do not redirect a valid deep link before the server class list has
-    // finished loading, including when changing accounts in this browser.
-    if (isDjango && (directory.status === 'idle' || directory.userId !== session.userId)) {
+    if (isDjango && (directory.status === 'idle' || directory.userId !== userId)) {
       void refreshClassroomDirectory()
     }
-  }, [isDjango, directory.status, directory.userId, session?.userId])
+  }, [isDjango, directory.status, directory.userId, userId])
 
   useEffect(() => {
-    if (!isDjango || directory.status !== 'ready' || directory.userId !== session.userId ||
-        (canLearn && classItem)) return undefined
+    if (!isDjango || directory.status !== 'ready' || directory.userId !== userId ||
+        (canLearn && classFound)) return undefined
 
+    // A teacher may enroll a learner AFTER the learner's class list was
+    // fetched. Probe the precise Django class instead of permanently treating
+    // a missing list entry as an unavailable/forbidden route.
     let active = true
     setProbe({ key, status: 'loading' })
     requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/', { timeoutMs: 12000 })
       .then(({ response, payload }) => {
-        if (!active) return
-        let status = 'unavailable'
-        if (response.status === 404) status = 'missing'
-        else if (response.status === 403 || response.status === 401) status = 'denied'
-        else if (response.ok) {
-          if (payload?.membership_role === 'student' && payload?.operational_status === 'archived') status = 'archived'
-          else if (payload?.membership_role === 'student' && payload?.operational_status !== 'active') status = 'paused'
-          // An authorized class absent from the confirmed class directory
-          // needs another load; never invent class details from a fixture.
-          else if (payload?.membership_role === 'student') status = 'unavailable'
-          else status = 'denied'
+        if (!active || getAuthSession()?.userId !== userId) return
+        let status = classifyStudentClassDetail(response, payload, classId)
+        if (status === 'ready') {
+          const verifiedClass = normalizeServerClass(payload)
+          if (!verifiedClass) {
+            status = 'unavailable'
+          } else {
+            // This response was authorized by Django for THIS signed-in
+            // learner. Reconcile the local projections so the reader, navbar,
+            // and other student routes all see the same confirmed enrollment.
+            upsertServerClass(verifiedClass)
+            upsertServerMembership({
+              classId: verifiedClass.id,
+              currentUserId: userId,
+              membership: {
+                id: 'server-current-' + verifiedClass.id + '-' + userId,
+                user_id: userId,
+                name: getAuthSession()?.name || '',
+                role: 'student',
+                status: 'active',
+              },
+            })
+          }
         }
         setProbe({ key, status })
       })
-      .catch(() => { if (active) setProbe({ key, status: 'unavailable' }) })
+      .catch(() => {
+        if (active && getAuthSession()?.userId === userId) {
+          setProbe({ key, status: 'unavailable' })
+        }
+      })
     return () => { active = false }
-  }, [isDjango, directory.status, directory.userId, session?.userId, canLearn, classItem?.id, classId, key])
+  }, [isDjango, directory.status, directory.userId, userId, canLearn, classFound, classId, key])
 
   if (!session) return <Navigate to="/auth/login" replace />
   const status = studentClassAccessState({
     isDjango,
     directoryStatus: directory.status,
     directoryUserId: directory.userId,
-    sessionUserId: session.userId,
-    canLearn, classFound: Boolean(classItem),
-    operationalStatus: classItem?.operationalStatus || '',
+    sessionUserId: userId,
+    canLearn, classFound,
+    operationalStatus: isDjango ? serverClass?.operationalStatus || '' : classItem?.operationalStatus || '',
     probeStatus: probe.key === key ? probe.status : 'idle',
   })
   if (status !== 'ready') {
@@ -350,8 +381,9 @@ function AppRoutes() {
         <Route path="/support" element={<RequireAuth><SupportPage /></RequireAuth>} />
         <Route path="/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/settings/profile" element={<RequireAuth><SettingsPage section="profile" /></RequireAuth>} />
+        <Route path="/settings/security" element={<RequireAuth><SettingsPage section="security" /></RequireAuth>} />
         <Route path="/settings/preferences" element={<RequireAuth><SettingsPage section="preferences" /></RequireAuth>} />
-        <Route path="/settings/language" element={<RequireAuth><SettingsPage section="language" /></RequireAuth>} />
+        <Route path="/settings/language" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
 
         <Route path="/student" element={<RequireAuth><Navigate to="/app" replace /></RequireAuth>} />
         <Route path="/student/classes" element={<RequireAuth><StudentClassesPage /></RequireAuth>} />
@@ -369,7 +401,7 @@ function AppRoutes() {
         <Route path="/student/settings" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/profile" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
         <Route path="/student/settings/preferences" element={<RequireAuth><Navigate to="/settings/preferences" replace /></RequireAuth>} />
-        <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/language" replace /></RequireAuth>} />
+        <Route path="/student/settings/language" element={<RequireAuth><Navigate to="/settings/profile" replace /></RequireAuth>} />
 
         <Route path="*" element={<NotFoundPage />} />
         </Routes>

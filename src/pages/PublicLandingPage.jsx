@@ -3,6 +3,7 @@ import {
   Accessibility,
   ArrowRight,
   BookOpen,
+  ChevronUp,
   FileText,
   Layers3,
   NotebookTabs,
@@ -24,30 +25,30 @@ import { canCreateClass } from '../lib/localTeachingAccess'
 import '../styles/PublicLandingPage.css'
 
 const features = [
-  { label: 'Classroom or online', icon: School, tone: 'blue' },
-  { label: 'Slides & PDFs', icon: FileText, tone: 'green' },
-  { label: 'Teacher writing', icon: PenLine, tone: 'violet' },
+  { label: 'In-person teaching', icon: School, tone: 'blue' },
+  { label: 'Slides, PDFs & boards', icon: FileText, tone: 'green' },
+  { label: 'Live annotations', icon: PenLine, tone: 'violet' },
   { label: 'Class Memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
 const steps = [
   { number: '1', label: 'Prepare materials', icon: Plus, tone: 'blue' },
-  { number: '2', label: 'Teach your way', icon: Video, tone: 'violet' },
-  { number: '3', label: 'Students continue', icon: BookOpen, tone: 'green' },
+  { number: '2', label: 'Present & annotate', icon: Video, tone: 'violet' },
+  { number: '3', label: 'Revisit lessons by date', icon: BookOpen, tone: 'green' },
 ]
 
 const teacherItems = [
   { label: 'Create classes', icon: Plus, tone: 'blue' },
   { label: 'Reuse resources', icon: Layers3, tone: 'green' },
-  { label: 'Teach your way', icon: Video, tone: 'violet' },
-  { label: 'Keep class memory', icon: NotebookTabs, tone: 'orange' },
+  { label: 'Present & annotate', icon: Video, tone: 'violet' },
+  { label: 'Save Class Memory', icon: NotebookTabs, tone: 'orange' },
 ]
 
 const studentItems = [
   { label: 'Join a class', icon: UsersRound, tone: 'blue' },
-  { label: 'Access resources', icon: BookOpen, tone: 'green' },
-  { label: 'Follow class', icon: Video, tone: 'violet' },
-  { label: 'Revisit the lesson', icon: Repeat2, tone: 'orange' },
+  { label: 'Open shared materials', icon: BookOpen, tone: 'green' },
+  { label: 'Follow live class', icon: Video, tone: 'violet' },
+  { label: 'Find notes by date', icon: Repeat2, tone: 'orange' },
 ]
 
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)'
@@ -300,6 +301,8 @@ function usePremiumLandingMotion(heroRef) {
 
 function LandingHeader({ signedIn, workspaceHref }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
+  const [activeSection, setActiveSection] = useState('')
   const menuButtonRef = useRef(null)
 
   useEffect(() => {
@@ -313,17 +316,79 @@ function LandingHeader({ signedIn, workspaceHref }) {
     return () => window.removeEventListener('keydown', closeWithEscape)
   }, [menuOpen])
 
+  useEffect(() => {
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 15)
+
+      const sections = ['how-it-works', 'teachers', 'students']
+      const scrollPos = window.scrollY + 120
+      let current = ''
+      for (const id of sections) {
+        const el = document.getElementById(id)
+        if (el) {
+          const rect = el.getBoundingClientRect()
+          const top = rect.top + window.scrollY
+          const height = rect.height
+          if (scrollPos >= top && scrollPos < top + height) {
+            current = id
+          }
+        }
+      }
+      setActiveSection(current)
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    handleScroll()
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
+
+  const handleNavClick = (e, targetId) => {
+    const el = document.getElementById(targetId)
+    if (el) {
+      e.preventDefault()
+      const offset = 76
+      const bodyRect = document.body.getBoundingClientRect().top
+      const elementRect = el.getBoundingClientRect().top
+      const elementPosition = elementRect - bodyRect
+      const offsetPosition = elementPosition - offset
+
+      window.scrollTo({
+        top: offsetPosition,
+        behavior: 'smooth',
+      })
+      setActiveSection(targetId)
+    }
+  }
+
   return (
-    <header className="landing-v6-header">
+    <header className={`landing-v6-header ${scrolled ? 'is-scrolled' : ''}`}>
       <div className="landing-v6-shell landing-v6-header-inner">
         <Link to="/" aria-label="Kakshya home" className="focus-ring rounded-xl">
           <BrandMark />
         </Link>
 
         <nav className="landing-v6-nav" aria-label="Public navigation">
-          <a href="#how-it-works">How it works</a>
-          <a href="#teachers">For teachers</a>
-          <a href="#students">For students</a>
+          <a
+            href="#how-it-works"
+            onClick={(e) => handleNavClick(e, 'how-it-works')}
+            className={activeSection === 'how-it-works' ? 'is-active' : ''}
+          >
+            How it works
+          </a>
+          <a
+            href="#teachers"
+            onClick={(e) => handleNavClick(e, 'teachers')}
+            className={activeSection === 'teachers' ? 'is-active' : ''}
+          >
+            For teachers
+          </a>
+          <a
+            href="#students"
+            onClick={(e) => handleNavClick(e, 'students')}
+            className={activeSection === 'students' ? 'is-active' : ''}
+          >
+            For students
+          </a>
         </nav>
 
         <div className="landing-v6-header-actions">
@@ -356,9 +421,9 @@ function LandingHeader({ signedIn, workspaceHref }) {
 
       {menuOpen ? (
         <nav id="landing-mobile-navigation" aria-label="Mobile navigation" className="landing-v6-mobile-menu">
-          <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
-          <a href="#teachers" onClick={() => setMenuOpen(false)}>For teachers</a>
-          <a href="#students" onClick={() => setMenuOpen(false)}>For students</a>
+          <a href="#how-it-works" onClick={(e) => { handleNavClick(e, 'how-it-works'); setMenuOpen(false); }}>How it works</a>
+          <a href="#teachers" onClick={(e) => { handleNavClick(e, 'teachers'); setMenuOpen(false); }}>For teachers</a>
+          <a href="#students" onClick={(e) => { handleNavClick(e, 'students'); setMenuOpen(false); }}>For students</a>
           <div className="landing-v6-mobile-actions">
             {!signedIn ? (
               <Link to="/auth/login" onClick={() => setMenuOpen(false)} className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
@@ -377,17 +442,19 @@ function LandingHeader({ signedIn, workspaceHref }) {
   )
 }
 
-function OrbitCard({ icon: Icon, label, tone, side, className }) {
+function OrbitCard({ icon: Icon, label, tone, side, className, tooltip }) {
   return (
     <div
       data-motion-hidden
       data-orbit-card
       data-side={side}
       className={`landing-v6-orbit-card ${toneClass(tone)} ${className}`}
-      aria-hidden="true"
+      aria-label={label}
+      tabIndex={0}
     >
       <Icon size={30} strokeWidth={1.9} />
       <span>{label}</span>
+      {tooltip ? <span className="landing-v6-orbit-pill">{tooltip}</span> : null}
     </div>
   )
 }
@@ -414,13 +481,13 @@ function HeroOrbit({ side }) {
 
       {isLeft ? (
         <>
-          <OrbitCard side="left" className="landing-v6-card-a" icon={School} label="Teaching" tone="blue" />
-          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Materials" tone="green" />
+          <OrbitCard side="left" className="landing-v6-card-a" icon={School} label="Teaching" tone="blue" tooltip="In-person stage" />
+          <OrbitCard side="left" className="landing-v6-card-b" icon={FileText} label="Materials" tone="green" tooltip="Slides & PDFs" />
         </>
       ) : (
         <>
-          <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" />
-          <OrbitCard side="right" className="landing-v6-card-b" icon={NotebookTabs} label="Class Memory" tone="orange" />
+          <OrbitCard side="right" className="landing-v6-card-a" icon={UsersRound} label="Students" tone="violet" tooltip="Realtime follow" />
+          <OrbitCard side="right" className="landing-v6-card-b" icon={NotebookTabs} label="Class Memory" tone="orange" tooltip="Revisit by date" />
         </>
       )}
     </div>
@@ -489,9 +556,21 @@ function ActionGrid({ items }) {
   )
 }
 
+
 function PublicLandingPage() {
   const heroRef = useRef(null)
   usePremiumLandingMotion(heroRef)
+
+  const [showScrollTop, setShowScrollTop] = useState(false)
+
+  useEffect(() => {
+    const checkScroll = () => {
+      setShowScrollTop(window.scrollY > 380)
+    }
+    window.addEventListener('scroll', checkScroll, { passive: true })
+    checkScroll()
+    return () => window.removeEventListener('scroll', checkScroll)
+  }, [])
 
   const session = getAuthSession()
   const signedIn = Boolean(session)
@@ -504,6 +583,7 @@ function PublicLandingPage() {
   return (
     <div className="landing-v6">
       <LandingHeader signedIn={signedIn} workspaceHref={workspaceHref} />
+      <div className="landing-v6-header-spacer" aria-hidden="true" />
 
       <main>
         <section ref={heroRef} className="landing-v6-hero">
@@ -533,7 +613,7 @@ function PublicLandingPage() {
               />
 
               <p data-motion-hidden data-hero-note className="landing-v6-hero-note">
-                Teach in the room, online, or both. Kakshya keeps the lesson connected to the student notebook.
+                Teach in person with slides, PDFs and whiteboards. Save teaching materials and annotations so students can revisit lessons by date.
               </p>
 
               <div data-motion-hidden data-hero-actions className="landing-v6-hero-actions">
@@ -679,6 +759,18 @@ function PublicLandingPage() {
           <span>© 2026 Kakshya</span>
         </div>
       </footer>
+
+      {showScrollTop ? (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="landing-v6-scroll-top focus-ring"
+          aria-label="Back to top"
+          title="Back to top"
+        >
+          <ChevronUp size={20} />
+        </button>
+      ) : null}
     </div>
   )
 }

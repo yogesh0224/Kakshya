@@ -1,4 +1,5 @@
 import BrandMark from './BrandMark'
+import BrandIcon from './BrandIcon'
 
 export function Skeleton({ className = '', style = {}, ...props }) {
   return (
@@ -122,6 +123,10 @@ export function SkeletonWorkspacePage({ label = 'Loading your workspace…' }) {
         {/* Content canvas */}
         <main className="min-w-0 flex-1">
           <div className="ui-container-standard ui-page">
+            <div className="mb-6 flex items-center gap-3 rounded-[12px] border border-line/70 bg-surface px-4 py-3 shadow-xs">
+              <BrandIcon animated className="h-9 w-14" />
+              <span className="ui-body-sm text-muted" aria-hidden="true">{label}</span>
+            </div>
             {/* Header banner */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div className="space-y-2">

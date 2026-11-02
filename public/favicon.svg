@@ -1,6 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#155EEF"/>
-  <path d="M16 7L6 12.5L16 18L26 12.5L16 7Z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M9.5 14.5V20.5C9.5 22.2 12.4 23.5 16 23.5C19.6 23.5 22.5 22.2 22.5 20.5V14.5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M26 12.5V19.5" stroke="white" stroke-width="2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="194 0 1080 1080" fill="none">
+  <defs>
+    <linearGradient id="deep" x1="826" y1="208" x2="981" y2="813" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0867F2"/>
+      <stop offset=".58" stop-color="#034DE0"/>
+      <stop offset="1" stop-color="#0734B7"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="271" y1="222" x2="827" y2="704" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#56CFFF"/>
+      <stop offset=".64" stop-color="#25ADFC"/>
+      <stop offset="1" stop-color="#0680ED"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#deep)" fill-rule="evenodd" d="M916 209 C1089 209 1230 336 1230 500 C1230 664 1089 791 916 791 C743 791 602 664 602 500 C602 336 743 209 916 209 Z M658 397 H751 A78 78 0 0 1 829 475 V579 A78 78 0 0 1 751 657 H658 A78 78 0 0 1 580 579 V475 A78 78 0 0 1 658 397 Z"/>
+  <path fill="url(#cyan)" fill-rule="evenodd" d="M518 209 C345 209 220 351 220 518 C220 691 357 828 521 828 C555 828 581 824 610 817 C684 860 753 873 820 868 C760 844 715 811 683 779 C774 716 828 626 828 516 C828 343 691 209 518 209 Z M658 397 H751 A78 78 0 0 1 829 475 V579 A78 78 0 0 1 751 657 H658 A78 78 0 0 1 580 579 V475 A78 78 0 0 1 658 397 Z"/>
 </svg>

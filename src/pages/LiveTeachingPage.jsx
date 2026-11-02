@@ -1,9 +1,8 @@
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
   BookOpen,
   PanelLeft,
-  Palette,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -13,7 +12,9 @@ import {
   FileText,
   Hand,
   Highlighter,
+  Image as ImageIcon,
   Keyboard,
+  Link2,
   Laptop,
   Loader2,
   Maximize2,
@@ -61,7 +62,6 @@ import { retryTeachingSaves } from '../lib/teachingSaveRetry'
 import { createTeachingStageRevisionGuard } from '../lib/teachingStageRevision'
 import { createAnnotationRevisionGuard } from '../lib/annotationRevision'
 import {
-  WHITEBOARD_BACKGROUNDS,
   normalizeWhiteboardBackground,
   whiteboardBackgroundStyle,
   isDarkWhiteboardBackground,
@@ -76,6 +76,9 @@ import EndTeachingSessionDialog from '../components/EndTeachingSessionDialog'
 import TeachingSaveIndicator from '../components/TeachingSaveIndicator'
 import { buildTeachingContextSnapshot, isResourceEligibleForClassMemory, resolveTeachingMomentStrokes } from '../lib/classMemoryContext'
 import { TeachingContextSurface } from '../components/TeachingContextSurface'
+import TeachingSurfaceSwitcher from '../components/TeachingSurfaceSwitcher'
+import WhiteboardBackgroundPicker from '../components/WhiteboardBackgroundPicker'
+import { TeachingPopoverPanel, useTeachingPopover } from '../components/TeachingPopover'
 import { ResourceDocumentSurface } from '../components/ResourceDocumentSurface'
 import { PresentationWorkspace, PresentationInkFrameContext, fitPresentationViewportToWidth, normalizePresentationViewport, presentationContentWidth, presentationFitPageWidth } from '../components/PresentationWorkspace'
 import { presentationWritingPoint } from '../lib/presentationViewport'
@@ -85,6 +88,8 @@ import { resolveTeachingShortcut, TEACHING_SHORTCUT_GUIDE } from '../lib/teachin
 import { matchingTeachingCheckpoint, mergeRecoveredAnnotations, checkpointAnnotationTargets } from '../lib/teachingRecovery'
 import { HIGHLIGHT_COLORS, PEN_COLORS, STROKE_SIZES, annotationStrokeStyle } from '../lib/annotationStyles'
 import { appendInkSamples, inkStrokePath, sanitizeInkPoints, canStartInkPointer, shouldCommitInkStroke, isPalmContactNearPen } from '../lib/inkStroke'
+import { editableAnnotationStrokes, retainedAnnotationStrokes } from '../lib/annotationEditing'
+import { PRECISE_ERASER_RADIUS, MIN_ERASER_RADIUS, MAX_ERASER_RADIUS, normalizeEraserRadius, eraseInkAlongSegment } from '../lib/annotationEraser'
 import {
   appendServerTeachingMoment,
   createServerWhiteboard,
@@ -223,6 +228,7 @@ function annotationKey(mode, resourceId, page, boardId = 'board-1') {
 // Avoid motion/transitions here: stable controls should remain visually still.
 const InPersonStageControls = memo(function InPersonStageControls({
   materialsOpen,
+  materialsCount = 0,
   onToggleMaterials,
   onPresent,
   onWhiteboard,
@@ -236,15 +242,19 @@ const InPersonStageControls = memo(function InPersonStageControls({
         type="button"
         onClick={onToggleMaterials}
         aria-pressed={materialsOpen}
+        aria-expanded={materialsOpen}
+        aria-controls="teaching-materials-sidebar"
+        title={materialsOpen ? 'Hide lesson materials' : 'Browse lesson materials and whiteboards'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
           (materialsOpen ? 'border border-[#D2DFFF] bg-white text-brand shadow-[0_1px_3px_rgba(16,24,40,0.06)]' : 'text-[#475467] hover:bg-white')}
       >
         <PanelLeft size={15} aria-hidden="true" /> Materials
+        {materialsCount > 0 ? <span className="rounded-full bg-white px-1.5 text-[11px] text-brand">{materialsCount}</span> : null}
       </button>
       <button
         type="button"
         onClick={onPresent}
-        disabled={navigationDisabled}
+        disabled={navigationDisabled || !materialsCount}
         aria-pressed={stageMode === 'resource'}
         className={'focus-ring inline-flex h-8 items-center gap-1.5 rounded-[7px] px-2.5 text-[12px] font-semibold ' +
           (stageMode === 'resource' ? 'bg-brand text-white' : 'text-[#475467] hover:bg-white')}
@@ -340,6 +350,7 @@ function LiveTopBar({
   onEnd,
   canEnd = true,
   materialsOpen = true,
+  materialsCount = 0,
   onToggleMaterials,
   onFocus,
   focusButtonRef,
@@ -382,6 +393,7 @@ function LiveTopBar({
           <>
             <InPersonStageControls
               materialsOpen={materialsOpen}
+              materialsCount={materialsCount}
               onToggleMaterials={onToggleMaterials}
               onPresent={onPresent}
               onWhiteboard={onWhiteboard}
@@ -444,109 +456,185 @@ function DeskRail({
   mode,
   navigationDisabled = false,
 }) {
+  const resourceCount = resources.length
+  const boardCount = boards.length
+
   return (
-    <aside className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] p-3 text-ink lg:flex">
-      <div className="shrink-0 pb-3">
-        <p className="text-[12px] font-semibold uppercase tracking-[0.07em] text-[#667085]">Teaching desk</p>
+    <aside
+      id="teaching-materials-sidebar"
+      aria-label="Lesson materials and whiteboards"
+      className="hidden h-full min-h-0 flex-col border-r border-[#E3E9F3] bg-[#F8FAFD] text-ink lg:flex"
+    >
+      <div className="shrink-0 border-b border-[#E9EDF4] bg-white px-4 pb-3 pt-4">
+        <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Lesson content</h2>
+        <p className="mt-1 text-[11px] text-muted">
+          {resourceCount} {resourceCount === 1 ? 'material' : 'materials'} · {boardCount} {boardCount === 1 ? 'board' : 'boards'}
+        </p>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
-        {resources.map((resource) => {
-          const active = mode === 'resource' && activeId === resource.id
-          return (
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-5 pt-3">
+        <section aria-labelledby="teaching-desk-material-heading">
+          <div className="mb-2 flex min-w-0 items-center gap-2 px-2">
+            <h3 id="teaching-desk-material-heading"
+              className="min-w-0 text-[11px] font-semibold uppercase tracking-[0.075em] text-[#66758C]">
+              Materials
+            </h3>
+            <span className="rounded-[6px] bg-[#E9EDF5] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#526077]">
+              {resourceCount}
+            </span>
             <button
-              key={resource.id}
               type="button"
-              onClick={() => onSelect(resource.id)}
+              onClick={onAddResource}
               disabled={navigationDisabled}
-              title={resource.name}
-              className={
-                'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
-                (active
-                  ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
-                  : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
-              }
+              title="Add lesson material"
+              aria-label="Add lesson material"
+              className="focus-ring ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[11px] font-semibold text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
-                  {resource.kind === 'slides' ? (
-                    <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
-                  ) : resource.kind === 'image' ? (
-                    <span className="text-[15px]" aria-hidden="true">▧</span>
-                  ) : (
-                    <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12px] font-semibold text-ink">{resource.name}</span>
-                  <span className="mt-0.5 block text-[12px] text-[#667085]">
-                    {resource.kind === 'image' ? 'Image' : resource.kind === 'slides' ? 'Slides' : resource.kind === 'link' ? 'Link' : 'PDF'}
-                    {resource.total > 1 ? ' · ' + (positions[resource.id] || resource.position) + '/' + resource.total : ''}
-                  </span>
-                  {!isResourceEligibleForClassMemory(resource) ? (
-                    <span className="mt-1 block text-[11px] font-semibold text-attention-strong">
-                      Not saved to Class Memory
-                    </span>
-                  ) : null}
-                </span>
-              </div>
+              <Plus size={13} strokeWidth={2} aria-hidden="true" />
+              Add
             </button>
-          )
-        })}
+          </div>
 
-        <div className="pt-1">
-          <div className="mb-1.5 flex items-center justify-between px-1">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.06em] text-[#667085]">Whiteboard sheets</p>
+          {resourceCount === 0 ? (
+            <div className="mx-1 rounded-[9px] border border-dashed border-[#D8E2F0] bg-white px-3 py-3">
+              <p className="text-[12px] font-medium leading-5 text-muted">
+                No materials in this lesson. Add a file or start with a whiteboard.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-0.5" role="group" aria-label="Lesson materials">
+              {resources.map((resource) => {
+                const active = mode === 'resource' && activeId === resource.id
+                const fullName = String(resource.name || 'Untitled material')
+                const displayName = fullName
+                  .replace(/_/g, ' ')
+                  .replace(/\.(pdf|pptx?|jpe?g|png|webp)$/i, '')
+                  .trim() || fullName
+                const kindLabel = resource.kind === 'slides' ? 'Slides'
+                  : resource.kind === 'image' ? 'Image'
+                    : resource.kind === 'link' ? 'Link' : 'PDF'
+                const position = positions[resource.id] || resource.position || 1
+                return (
+                  <button
+                    key={resource.id}
+                    type="button"
+                    onClick={() => onSelect(resource.id)}
+                    disabled={navigationDisabled}
+                    aria-pressed={active}
+                    title={fullName}
+                    className={'focus-ring group relative flex min-h-[58px] w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ' +
+                      (active ? 'bg-[#E8F0FF]' : 'hover:bg-[#EFF3F9]')}
+                  >
+                    {active ? (
+                      <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-brand" aria-hidden="true" />
+                    ) : null}
+                    <span className={'grid h-8 w-8 shrink-0 place-items-center rounded-[8px] ' +
+                      (active ? 'bg-white text-brand' : 'bg-[#EEF2F8] text-[#4C678F]')}>
+                      {resource.kind === 'slides' ? (
+                        <Presentation size={16} strokeWidth={1.8} aria-hidden="true" />
+                      ) : resource.kind === 'image' ? (
+                        <ImageIcon size={16} strokeWidth={1.8} aria-hidden="true" />
+                      ) : resource.kind === 'link' ? (
+                        <Link2 size={16} strokeWidth={1.8} aria-hidden="true" />
+                      ) : (
+                        <FileText size={16} strokeWidth={1.8} aria-hidden="true" />
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={'block line-clamp-2 break-words text-[12px] font-semibold leading-[1.4] ' +
+                        (active ? 'text-[#174AB5]' : 'text-[#25344C]')}>
+                        {displayName}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
+                        {kindLabel}
+                        {resource.total > 1 ? ' · ' + position + '/' + resource.total : ''}
+                      </span>
+                      {!isResourceEligibleForClassMemory(resource) ? (
+                        <span className="mt-0.5 block text-[10px] font-semibold text-attention-strong">
+                          Not saved to Class Memory
+                        </span>
+                      ) : null}
+                    </span>
+                    {active ? <CheckCircle2 size={15} className="shrink-0 text-brand" aria-hidden="true" /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
+
+        <div className="mx-2 my-4 border-t border-[#E6EBF3]" role="separator" />
+
+        <section aria-labelledby="teaching-desk-board-heading">
+          <div className="mb-2 flex min-w-0 items-center gap-2 px-2">
+            <h3 id="teaching-desk-board-heading"
+              className="min-w-0 text-[11px] font-semibold uppercase tracking-[0.075em] text-[#66758C]">
+              Whiteboards
+            </h3>
+            <span className="rounded-[6px] bg-[#E9EDF5] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#526077]">
+              {boardCount}
+            </span>
             <button
               type="button"
               onClick={onAddWhiteboard}
               disabled={navigationDisabled}
-              className="focus-ring rounded-[6px] px-1.5 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft"
+              title="Create a whiteboard sheet"
+              aria-label="Create a whiteboard sheet"
+              className="focus-ring ml-auto inline-flex min-h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] px-2 text-[11px] font-semibold text-brand hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40"
             >
-              + New sheet
+              <Plus size={13} strokeWidth={2} aria-hidden="true" />
+              New
             </button>
           </div>
 
-          <div className="space-y-2">
-            {boards.map((board, boardIndex) => {
-              const active = mode === 'whiteboard' && activeBoardId === board.id
-              return (
-                <button
-                  key={board.id}
-                  type="button"
-                  onClick={() => onWhiteboard(board.id)}
-                  disabled={navigationDisabled}
-                  className={
-                    'focus-ring w-full rounded-[10px] border p-2.5 text-left transition-colors ' +
-                    (active
-                      ? 'border-brand/30 bg-[#E8F0FF] shadow-[inset_3px_0_0_#155EEF]'
-                      : 'border-[#E5EAF2] bg-white hover:border-[#C8D5EE] hover:bg-[#F0F5FF]')
-                  }
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className="grid h-9 w-9 place-items-center rounded-[8px] bg-[#EFF3FF] text-brand">
-                      <span className="text-[16px]" aria-hidden="true">✎</span>
+          {boardCount === 0 ? (
+            <p className="mx-1 rounded-[9px] bg-white px-3 py-3 text-[12px] text-muted">
+              No whiteboards yet.
+            </p>
+          ) : (
+            <div className="space-y-0.5" role="group" aria-label="Whiteboard sheets">
+              {boards.map((board, boardIndex) => {
+                const active = mode === 'whiteboard' && activeBoardId === board.id
+                const name = board.name || 'Whiteboard ' + (boardIndex + 1)
+                const dark = isDarkWhiteboardBackground(board.backgroundStyle || 'grid')
+                return (
+                  <button
+                    key={board.id}
+                    type="button"
+                    onClick={() => onWhiteboard(board.id)}
+                    disabled={navigationDisabled}
+                    aria-pressed={active}
+                    title={name}
+                    className={'focus-ring group relative flex min-h-[54px] w-full items-center gap-2.5 rounded-[9px] px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ' +
+                      (active ? 'bg-[#E8F0FF]' : 'hover:bg-[#EFF3F9]')}
+                  >
+                    {active ? (
+                      <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-brand" aria-hidden="true" />
+                    ) : null}
+                    <span
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-[8px] border border-black/10"
+                      style={whiteboardBackgroundStyle(board.backgroundStyle || 'grid')}
+                      aria-hidden="true"
+                    >
+                      <Pencil size={15} strokeWidth={1.8} className={dark ? 'text-white' : 'text-[#42516A]'} />
                     </span>
-                    <span>
-                      <span className="block text-[12px] font-semibold text-ink">{board.name}</span>
-                      <span className="mt-0.5 block text-[12px] text-[#667085]">Sheet {boardIndex + 1} · Saved to class memory</span>
+                    <span className="min-w-0 flex-1">
+                      <span className={'block truncate text-[12px] font-semibold ' +
+                        (active ? 'text-[#174AB5]' : 'text-[#25344C]')}>
+                        {name}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-4 text-[#66758C]">
+                        Sheet {boardIndex + 1}
+                      </span>
                     </span>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+                    {active ? <CheckCircle2 size={15} className="shrink-0 text-brand" aria-hidden="true" /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
       </div>
-
-      <button
-        type="button"
-        onClick={onAddResource}
-        disabled={navigationDisabled}
-        className="focus-ring mt-3 h-9 w-full shrink-0 rounded-control border border-dashed border-[#BFCDE5] text-[12px] font-semibold text-brand hover:bg-brand-soft"
-      >
-        + Add resource
-      </button>
     </aside>
   )
 }
@@ -656,15 +744,20 @@ function AnnotationLayer({
   opacity,
   strokes,
   space = null,
+  targetKey = '',
   onAddStroke,
-  onEraseAt,
+  onEraseCommit,
+  eraserRadius = PRECISE_ERASER_RADIUS,
 }) {
   const [pointer, setPointer] = useState(null)
   // Keep pointer sampling out of the parent classroom render loop. Redrawing
   // every stroke point previously stalled pointer events and produced jagged
   // straight-line handwriting, especially on quick pen gestures.
   const [preview, setPreview] = useState(null)
+  const [eraserPreview, setEraserPreview] = useState(null)
+  const eraserRef = useRef(null)
   const draftRef = useRef(null)
+  const surfaceRef = useRef(null)
   const frameRef = useRef(null)
   const penActivityRef = useRef({ activePointerId: null, lastSeen: 0 })
   const writingFrame = useContext(PresentationInkFrameContext)
@@ -676,6 +769,20 @@ function AnnotationLayer({
     // Some Windows digitizers deliver the palm before the pen hover event.
     // Cancel its unfinished touch preview as soon as the pen is detected,
     // even if the pen never makes contact with the screen.
+    const erasingTouch = eraserRef.current
+    if (erasingTouch?.pointerType === 'touch') {
+      eraserRef.current = null
+      if (event.currentTarget?.hasPointerCapture?.(erasingTouch.pointerId)) {
+        try { event.currentTarget.releasePointerCapture(erasingTouch.pointerId) } catch {
+          // Pen input takes priority over accidental palm contact.
+        }
+      }
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
+      setEraserPreview(null)
+    }
     const touch = draftRef.current
     if (touch?.pointerType === 'touch') {
       draftRef.current = null
@@ -695,6 +802,34 @@ function AnnotationLayer({
   useEffect(() => () => {
     if (frameRef.current !== null) cancelAnimationFrame(frameRef.current)
   }, [])
+
+  useLayoutEffect(() => {
+    // A tool, page, or slide frame resize discards unfinished pen/eraser
+    // gestures before paint, rather than saving screen points that cross
+    // from normal into fullscreen coordinates.
+    // A tool or page switch discards *both* kinds of unfinished gesture.
+    // Until pointerup, the eraser is preview-only: no Django write can slip
+    // through during a canceled touch/palm or digitizer capture loss.
+    const draft = draftRef.current
+    const eraser = eraserRef.current
+    draftRef.current = null
+    eraserRef.current = null
+    penActivityRef.current.activePointerId = null
+    if (frameRef.current !== null) {
+      cancelAnimationFrame(frameRef.current)
+      frameRef.current = null
+    }
+    const surface = surfaceRef.current
+    for (const gesture of [draft, eraser]) {
+      if (gesture && surface?.hasPointerCapture?.(gesture.pointerId)) {
+        try { surface.releasePointerCapture(gesture.pointerId) } catch {
+          // The digitizer may have released capture already.
+        }
+      }
+    }
+    if (draft) setPreview(null)
+    if (eraser) setEraserPreview(null)
+  }, [tool, space, targetKey, eraserRadius, writingFrame?.viewBox])
 
   function pointFromEvent(event, rect) {
     if (!event || !rect || rect.width <= 0 || rect.height <= 0) return null
@@ -753,6 +888,32 @@ function AnnotationLayer({
     })
   }
 
+  function scheduleEraserPreview() {
+    if (frameRef.current !== null) return
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = null
+      const draft = eraserRef.current
+      setEraserPreview(draft?.changed ? draft.edited : null)
+      // Move the visible eraser tip with the real pointer, even while
+      // crossing blank space; updates are capped to one per animation frame.
+      if (draft) setPointer(draft.last)
+    })
+  }
+
+  function advanceErasure(draft, points) {
+    for (const point of points) {
+      const result = eraseInkAlongSegment(draft.edited, draft.last, point, {
+        radius: draft.radius, mode: space ? 'resource' : 'whiteboard',
+      })
+      if (result.changed) {
+        draft.edited = result.strokes
+        draft.changed = true
+      }
+      draft.last = point
+    }
+    if (points.length) scheduleEraserPreview()
+  }
+
   function handlePointerDown(event) {
     observePen(event, event.button === 0 && event.isPrimary !== false)
     // Active-pen hover/contact and an incidental palm may both be primary.
@@ -761,9 +922,18 @@ function AnnotationLayer({
     // Reject secondary pointers and pen barrel/right-click actions.
     if (!canStartInkPointer(event)) return
     if (tool === 'eraser') {
+      if (eraserRef.current) return
       const rect = event.currentTarget.getBoundingClientRect()
       const pt = pointFromEvent(event, rect)
-      if (pt) onEraseAt(pt)
+      if (!pt) return
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+      const draft = {
+        pointerId: event.pointerId, pointerType: event.pointerType, rect,
+        last: pt, edited: strokes, changed: false, radius: eraserRadius,
+      }
+      eraserRef.current = draft
+      advanceErasure(draft, [pt])
+      setPointer(pt)
       return
     }
     if (tool !== 'pen' && tool !== 'highlight') return
@@ -795,10 +965,18 @@ function AnnotationLayer({
       if (pt) setPointer(pt)
       return
     }
-    if (tool === 'eraser' && event.isPrimary !== false && (event.buttons & 1) === 1) {
-      const rect = event.currentTarget?.getBoundingClientRect?.()
-      const pt = pointFromEvent(event, rect)
-      if (pt) onEraseAt(pt)
+    if (tool === 'eraser') {
+      const draft = eraserRef.current
+      if (draft && draft.pointerId === event.pointerId) {
+        // Pointer capture can outlive physical contact on some digitizers.
+        // Hover, lost button contact and non-primary events must not erase ink.
+        if (event.isPrimary !== false && (event.buttons & 1) === 1) {
+          advanceErasure(draft, collectPoints(event, draft.rect))
+        }
+      } else if (!draft) {
+        const pt = pointFromEvent(event, event.currentTarget?.getBoundingClientRect?.())
+        if (pt) setPointer(pt)
+      }
       return
     }
 
@@ -819,6 +997,25 @@ function AnnotationLayer({
       if (penActivityRef.current.activePointerId === event.pointerId) {
         penActivityRef.current.activePointerId = null
       }
+    }
+    const eraser = eraserRef.current
+    if (eraser?.pointerId === event.pointerId) {
+      if (shouldCommitInkStroke(event)) {
+        advanceErasure(eraser, collectPoints(event, eraser.rect))
+        if (eraser.changed) onEraseCommit(eraser.edited)
+      }
+      eraserRef.current = null
+      if (frameRef.current !== null) {
+        cancelAnimationFrame(frameRef.current)
+        frameRef.current = null
+      }
+      setEraserPreview(null)
+      if (event.currentTarget?.hasPointerCapture?.(event.pointerId)) {
+        try { event.currentTarget.releasePointerCapture(event.pointerId) } catch {
+          // Capture may already be gone.
+        }
+      }
+      return
     }
     const draft = draftRef.current
     if (!draft || draft.pointerId !== event.pointerId) return
@@ -858,6 +1055,7 @@ function AnnotationLayer({
 
   return (
     <svg
+      ref={surfaceRef}
       viewBox={space === 'workspace-v2' && writingFrame ? writingFrame.viewBox : '0 0 1000 1000'}
       preserveAspectRatio="none"
       className={
@@ -877,11 +1075,11 @@ function AnnotationLayer({
       onPointerCancel={stopDrawing}
       onLostPointerCapture={stopDrawing}
       onPointerLeave={() => {
-        if (tool === 'pointer') setPointer(null)
+        if (tool === 'pointer' || (tool === 'eraser' && !eraserRef.current)) setPointer(null)
       }}
       aria-label="Presentation annotation layer"
     >
-      {strokes.map((stroke) => {
+      {(eraserPreview || strokes).map((stroke) => {
         const style = annotationStrokeStyle(stroke)
         return (
           <path
@@ -908,6 +1106,11 @@ function AnnotationLayer({
           opacity={preview.opacity}
           vectorEffect="non-scaling-stroke"
         />
+      ) : null}
+      {tool === 'eraser' && pointer ? (
+        <circle cx={pointer.x} cy={pointer.y} r={eraserRadius} fill="none"
+          stroke="#667085" strokeWidth="1.5" strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke" pointerEvents="none" />
       ) : null}
       {tool === 'pointer' && pointer ? (
         <>
@@ -989,6 +1192,13 @@ function PresenterToolbar({
   imageReading = false,
   onToggleImageReading,
   resource,
+  resources = [],
+  boards = [],
+  activeId,
+  activeBoardId,
+  onSelectResource,
+  onSelectBoard,
+  navigationDisabled = false,
   page,
   onPrevious,
   onNext,
@@ -1007,6 +1217,8 @@ function PresenterToolbar({
   highlightColor,
   penSize,
   highlightSize,
+  eraserRadius,
+  onEraserRadiusChange,
   onPenColorChange,
   onHighlightColorChange,
   onPenSizeChange,
@@ -1033,8 +1245,11 @@ function PresenterToolbar({
     ['eraser', Eraser, 'Eraser'],
   ]
   const drawingTool = activeTool === 'pen' || activeTool === 'highlight'
-  const [styleOpen, setStyleOpen] = useState(false)
-  const styleButtonRef = useRef(null)
+  const resizableTool = drawingTool || activeTool === 'eraser'
+  const stylePopover = useTeachingPopover({ width: 306, align: 'end' })
+  const styleOpen = stylePopover.open
+  const setStyleOpen = stylePopover.setOpen
+  const styleButtonRef = stylePopover.triggerRef
   // Tool changes also arrive via keyboard shortcuts and stage controls,
   // not only this toolbar's buttons. Never leave a stale style panel open.
   useEffect(() => {
@@ -1073,10 +1288,30 @@ function PresenterToolbar({
     <div className="shrink-0 border-b border-[#DDE4EE] bg-white">
     <div className={'flex items-center justify-between gap-3 ' +
       (focusMode ? 'min-h-[46px] flex-wrap px-2 py-1 ' : 'min-h-[58px] px-3 py-2 ')}>
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-ink">
+      <div className="min-w-0 max-w-[300px]">
+        {/* Desktop teachers already have the Materials desk. Don't show
+            a second document menu beside its exact same resource list. */}
+        <p className={'truncate text-[13px] font-semibold text-ink ' +
+          (mode !== 'screen' && !focusMode ? 'hidden lg:block' : '')}
+          title={mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}>
           {mode === 'whiteboard' ? boardName || 'Whiteboard' : mode === 'screen' ? 'Screen share' : resource?.name}
         </p>
+        {/* The desk is hidden below lg, so small screens still need a
+            direct way to select a different material or board. */}
+        {mode !== 'screen' && !focusMode ? (
+          <div className="lg:hidden">
+            <TeachingSurfaceSwitcher
+              resources={resources}
+              boards={boards}
+              mode={mode}
+              activeId={activeId}
+              activeBoardId={activeBoardId}
+              onSelectResource={onSelectResource}
+              onSelectBoard={onSelectBoard}
+              disabled={navigationDisabled}
+            />
+          </div>
+        ) : null}
         <p className={'mt-0.5 truncate text-[12px] ' + (memoryEligible ? 'text-muted' : 'font-semibold text-attention')}>
           {stageLabel}{memoryEligible ? '' : ' · Not saved to Class Memory'}
         </p>
@@ -1121,19 +1356,21 @@ function PresenterToolbar({
           ))}
         </div>
 
-        {drawingTool && annotationEnabled ? (
+        {resizableTool && annotationEnabled ? (
           <button
             type="button"
             ref={styleButtonRef}
             onClick={() => setStyleOpen((open) => !open)}
             aria-expanded={styleOpen}
             aria-controls="live-ink-style-controls"
-            aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
+            aria-label={activeTool === 'eraser' ? 'Eraser size' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and size'}
             className={'focus-ring inline-flex min-h-9 shrink-0 items-center gap-2 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
               (styleOpen ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-[#42516A] hover:bg-subtle')}
           >
-            <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />
-            <span>{activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
+            {activeTool === 'eraser'
+              ? <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[10px]" aria-hidden="true">{eraserRadius}</span>
+              : <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: selectedColor }} aria-hidden="true" />}
+            <span>{activeTool === 'eraser' ? 'Eraser size' : activeTool === 'highlight' ? 'Highlighter style' : 'Pen style'}</span>
             <ChevronDown size={14} className={'transition-transform ' + (styleOpen ? 'rotate-180' : '')} aria-hidden="true" />
           </button>
         ) : null}
@@ -1216,21 +1453,11 @@ function PresenterToolbar({
       </div>
 
       {mode === 'whiteboard' ? (
-        <label className="focus-ring inline-flex min-h-9 items-center gap-1.5 rounded-[8px] border border-line bg-white px-2 text-[12px] font-semibold text-[#42516A]">
-          <Palette size={15} aria-hidden="true" />
-          <span className="hidden sm:inline">Background</span>
-          <select
-            aria-label="Whiteboard background"
-            value={normalizeWhiteboardBackground(boardBackground)}
-            onChange={(event) => onBoardBackgroundChange?.(event.target.value)}
-            disabled={backgroundUpdating}
-            className="focus-ring min-w-[108px] bg-transparent py-2 text-[12px] font-medium text-ink disabled:opacity-60"
-          >
-            {WHITEBOARD_BACKGROUNDS.map((preset) => (
-              <option key={preset.id} value={preset.id}>{preset.label}</option>
-            ))}
-          </select>
-        </label>
+        <WhiteboardBackgroundPicker
+          value={boardBackground}
+          onChange={onBoardBackgroundChange}
+          disabled={backgroundUpdating || navigationDisabled}
+        />
       ) : null}
 
       {paged ? (
@@ -1291,16 +1518,53 @@ function PresenterToolbar({
       ) : null}
 
     </div>
-    {drawingTool && annotationEnabled && styleOpen ? (
-      <div id="live-ink-style-controls" role="group"
-        aria-label={(activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}
-        className="flex min-w-0 flex-wrap items-center gap-2 border-t border-line bg-[#FBFCFE] px-3 py-2">
+    {resizableTool && annotationEnabled && styleOpen ? (
+      <TeachingPopoverPanel id="live-ink-style-controls" popover={stylePopover}
+        label={activeTool === 'eraser' ? 'Eraser size options' : (activeTool === 'highlight' ? 'Highlighter' : 'Pen') + ' color and stroke size'}>
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[13px] font-semibold text-ink">
+            {activeTool === 'eraser' ? 'Eraser tip' : activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
+          </span>
+          <button type="button" onClick={() => {
+            setStyleOpen(false)
+            styleButtonRef.current?.focus()
+          }} className="focus-ring rounded-[6px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">
+            Done
+          </button>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        {activeTool === 'eraser' ? (
+          <div className="w-full space-y-2">
+            <div className="flex items-center justify-between">
+              <label htmlFor="live-eraser-radius" className="text-[12px] font-semibold text-muted">Fine-tune eraser size</label>
+              <output htmlFor="live-eraser-radius" className="text-[12px] font-semibold tabular-nums text-brand">{eraserRadius}</output>
+            </div>
+            <input id="live-eraser-radius" aria-label="Fine-tune eraser size" data-popover-first type="range"
+              min={MIN_ERASER_RADIUS} max={MAX_ERASER_RADIUS} step="1"
+              value={eraserRadius}
+              onChange={(event) => onEraserRadiusChange(normalizeEraserRadius(event.currentTarget.value))}
+              className="focus-ring h-8 w-full cursor-pointer accent-[#155EEF]" />
+            <div role="group" aria-label="Eraser sizes" className="grid grid-cols-5 gap-1">
+              {[6, 8, 14, 24, 36].map((radius) => (
+                <button key={radius} type="button" onClick={() => onEraserRadiusChange(radius)}
+                  aria-label={'Eraser size ' + radius}
+                  aria-pressed={eraserRadius === radius}
+                  className={'focus-ring min-h-9 rounded-[7px] px-1 text-[11px] font-semibold ' +
+                    (eraserRadius === radius ? 'bg-brand-soft text-brand ring-1 ring-brand/30' : 'text-[#526077] hover:bg-subtle')}>
+                  {radius}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
         <span className="shrink-0 text-[12px] font-semibold text-muted">
           {activeTool === 'highlight' ? 'Highlighter' : 'Pen'}
         </span>
         <div role="group" aria-label="Color choices" className="flex flex-wrap items-center gap-1">
-            {palette.map((option) => (
+            {palette.map((option, index) => (
               <button
+                data-popover-first={index === 0 ? '' : undefined}
                 key={option.id}
                 type="button"
                 onClick={() => chooseColor(option.value)}
@@ -1350,14 +1614,10 @@ function PresenterToolbar({
             ))}
 
         </div>
-        <button type="button" onClick={() => {
-          setStyleOpen(false)
-          styleButtonRef.current?.focus()
-        }}
-          className="focus-ring ml-auto min-h-8 rounded-[7px] px-3 text-[12px] font-semibold text-brand hover:bg-brand-soft">
-          Done
-        </button>
-      </div>
+          </>
+        )}
+        </div>
+      </TeachingPopoverPanel>
     ) : null}
     </div>
   )
@@ -1549,9 +1809,12 @@ function LiveTeachingPage() {
   const storedDraft = useMemo(() => getClassMemoryDraft(classId), [classId])
   const memoryDraft = useMemo(() => {
     if (!storedDraft?.savedAt || !liveSessionId || storedDraft.liveSessionId !== liveSessionId) return null
+    // A class-scoped checkpoint from another teacher is never a valid
+    // recovery source, even when both teachers share this classroom.
+    if (serverBacked && String(storedDraft.userId || '') !== String(session?.userId || '')) return null
     const age = Date.now() - new Date(storedDraft.savedAt).getTime()
     return Number.isFinite(age) && age >= 0 && age < 12 * 60 * 60 * 1000 ? storedDraft : null
-  }, [storedDraft, liveSessionId])
+  }, [storedDraft, liveSessionId, serverBacked, session?.userId])
   const teachingMode = normalizeTeachingMode(
     memoryDraft?.teachingMode ||
     location.state?.teachingMode ||
@@ -1665,9 +1928,12 @@ function LiveTeachingPage() {
   // memoized header controls do not repaint or restart visual transitions.
   const toggleMaterials = useCallback(() => setMaterialsOpen((value) => !value), [])
   const showPresentation = useCallback(() => {
+    // A whiteboard-only lesson has no resource to present. Avoid switching
+    // into an empty resource stage via the header, dock or keyboard.
+    if (!resources.length) return
     setImageReading(false)
     setMode('resource')
-  }, [])
+  }, [resources.length])
   const showWhiteboard = useCallback(() => {
     setImageReading(false)
     setMode('whiteboard')
@@ -1787,6 +2053,8 @@ function LiveTeachingPage() {
   const [highlightColor, setHighlightColor] = useState(memoryDraft?.annotationTools?.highlightColor || '#FEC84B')
   const [penSize, setPenSize] = useState(Number(memoryDraft?.annotationTools?.penSize || 5))
   const [highlightSize, setHighlightSize] = useState(Number(memoryDraft?.annotationTools?.highlightSize || 22))
+  const [eraserRadius, setEraserRadius] = useState(() =>
+    normalizeEraserRadius(memoryDraft?.annotationTools?.eraserRadius))
   const [boards, setBoards] = useState(
     Array.isArray(memoryDraft?.boards) && memoryDraft.boards.length
       ? memoryDraft.boards
@@ -1794,8 +2062,12 @@ function LiveTeachingPage() {
   )
   const [activeBoardId, setActiveBoardId] = useState(memoryDraft?.activeBoardId || 'board-1')
   const [annotations, setAnnotations] = useState(memoryDraft?.annotations || {})
+  // Track one reversible snapshot for each completed pen or eraser gesture.
+  // Keep the latest draft available to page-exit recovery before React paints.
+  const annotationsRef = useRef(annotations)
+  annotationsRef.current = annotations
+  const annotationHistoryRef = useRef({ undo: {}, redo: {} })
   const [presentationViewports, setPresentationViewports] = useState(memoryDraft?.presentationViewports || {})
-  const [redoAnnotations, setRedoAnnotations] = useState({})
   const [teachingTrace, setTeachingTrace] = useState(memoryDraft?.teachingTrace || [])
   const [resourceModalOpen, setResourceModalOpen] = useState(false)
   const [participants, setParticipants] = useState([])
@@ -1890,6 +2162,7 @@ function LiveTeachingPage() {
   // browser page-exit event cannot wait for React's debounced effects.
   const latestDraftRef = useRef(null)
   latestDraftRef.current = {
+    userId: session?.userId || '',
     liveSessionId,
     teachingMode,
     resources,
@@ -1904,7 +2177,7 @@ function LiveTeachingPage() {
     annotationRevisions: annotationRevisionGuard.snapshot(),
     stageRevision: stageRevisionGuard.currentRevision(),
     presentationViewports,
-    annotationTools: { penColor, highlightColor, penSize, highlightSize },
+    annotationTools: { penColor, highlightColor, penSize, highlightSize, eraserRadius },
     teachingTrace,
   }
 
@@ -1960,10 +2233,14 @@ function LiveTeachingPage() {
         if (!current.length) return prepared ? candidates : hydrated
 
         const byId = new Map(hydrated.map((resource) => [String(resource.id), resource]))
-        const merged = current.map((resource) => ({
-          ...resource,
-          ...(byId.get(String(resource.id)) || {}),
-        }))
+        // Never preserve a stale or another account's resource merely
+        // because it existed in a browser checkpoint or old class cache.
+        const merged = current
+          .filter((resource) => byId.has(String(resource.id)))
+          .map((resource) => ({
+            ...resource,
+            ...byId.get(String(resource.id)),
+          }))
         const extras = candidates.filter((resource) => !currentIds.has(String(resource.id)))
         return [...merged, ...extras]
       })
@@ -2023,7 +2300,10 @@ function LiveTeachingPage() {
       setStageConflict(false)
       const checkpoint = skipRecoveryCheckpoint
         ? null
-        : matchingTeachingCheckpoint(getClassMemoryDraft(item.id), realSessionId)
+        : matchingTeachingCheckpoint(
+            serverBacked ? memoryDraft : getClassMemoryDraft(item.id),
+            realSessionId,
+          )
       // Local access can point to an earlier completed session. Never carry
       // its marks and document positions into a new server session.
       if (String(liveSessionId) !== realSessionId && !checkpoint) {
@@ -2763,115 +3043,71 @@ function LiveTeachingPage() {
     currentViewport.panY,
   ])
 
-  function addStroke(stroke) {
+  function installAnnotationSnapshot(key, strokes) {
+    const next = { ...annotationsRef.current, [key]: strokes }
+    annotationsRef.current = next
+    // Page-exit checkpoints can fire before React's next commit.
+    if (latestDraftRef.current) latestDraftRef.current.annotations = next
+    setAnnotations(next)
     if (serverBacked) {
-      // A new pen stroke is unsaved immediately, even before debounce.
-      // Never leave the old green Saved badge visible during fast switches.
       setMemorySaveState((state) => state === 'error' ? state : 'saving')
     }
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), stroke],
-    }))
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [] }))
   }
 
-  function distToSegment(px, py, x1, y1, x2, y2) {
-    const dx = x2 - x1
-    const dy = y2 - y1
-    const lenSq = dx * dx + dy * dy
-    if (lenSq === 0) return Math.hypot(px - x1, py - y1)
-    let t = ((px - x1) * dx + (py - y1) * dy) / lenSq
-    t = Math.max(0, Math.min(1, t))
-    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
+  function commitAnnotationEdit(nextStrokes, key = currentAnnotationKey) {
+    const before = annotationsRef.current[key] || EMPTY_STROKES
+    if (nextStrokes === before) return
+    const history = annotationHistoryRef.current
+    history.undo[key] = [...(history.undo[key] || []), before].slice(-40)
+    history.redo[key] = []
+    installAnnotationSnapshot(key, nextStrokes)
   }
 
-  function eraseAt(point) {
-    if (!point || typeof point.x !== 'number' || typeof point.y !== 'number') return
-    const threshold = 44
-    setAnnotations((current) => {
-      const strokes = current[currentAnnotationKey] || []
-      const editable = mode === 'resource'
-        ? strokes.filter((stroke) => ['workspace-v1', 'workspace-v2'].includes(stroke?.space))
-        : strokes
-      let closestId = ''
-      let closestDistance = Infinity
+  function addStroke(stroke) {
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    commitAnnotationEdit([...before, stroke])
+  }
 
-      editable.forEach((stroke) => {
-        const pts = stroke.points || []
-        if (pts.length === 1) {
-          const distance = Math.hypot(pts[0].x - point.x, pts[0].y - point.y)
-          if (distance < closestDistance) {
-            closestDistance = distance
-            closestId = stroke.id
-          }
-        } else {
-          for (let i = 0; i < pts.length - 1; i++) {
-            const distance = distToSegment(point.x, point.y, pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y)
-            if (distance < closestDistance) {
-              closestDistance = distance
-              closestId = stroke.id
-            }
-          }
-        }
-      })
-
-      if (!closestId || closestDistance > threshold) return current
-
-      return {
-        ...current,
-        [currentAnnotationKey]: strokes.filter((stroke) => stroke.id !== closestId),
-      }
-    })
+  function commitEraserGesture(remainingEditable) {
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    const next = [...retainedAnnotationStrokes(before, mode), ...remainingEditable]
+    commitAnnotationEdit(next)
   }
 
   function undoCurrentAnnotation() {
-    const strokes = annotations[currentAnnotationKey] || []
-    const editable = mode === 'resource'
-      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
-      : strokes
-    if (!editable.length) return
-    const removed = editable[editable.length - 1]
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).filter(
-        (stroke) => stroke.id !== removed.id,
-      ),
-    }))
-    setRedoAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), removed],
-    }))
+    const key = currentAnnotationKey
+    const current = annotationsRef.current[key] || EMPTY_STROKES
+    const history = annotationHistoryRef.current
+    const undo = history.undo[key] || []
+    let previous
+    if (undo.length) {
+      previous = undo.pop()
+    } else {
+      // Existing saved annotations still support Undo after a reload.
+      const editable = editableAnnotationStrokes(current, mode)
+      if (!editable.length) return
+      const removed = editable[editable.length - 1]
+      previous = current.filter((stroke) => stroke !== removed)
+    }
+    history.redo[key] = [...(history.redo[key] || []), current].slice(-40)
+    installAnnotationSnapshot(key, previous)
   }
 
   function redoCurrentAnnotation() {
-    const redo = redoAnnotations[currentAnnotationKey] || []
+    const key = currentAnnotationKey
+    const history = annotationHistoryRef.current
+    const redo = history.redo[key] || []
     if (!redo.length) return
-    const restored = redo[redo.length - 1]
-    setRedoAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: (current[currentAnnotationKey] || []).slice(0, -1),
-    }))
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]: [...(current[currentAnnotationKey] || []), restored],
-    }))
+    const current = annotationsRef.current[key] || EMPTY_STROKES
+    const next = redo.pop()
+    history.undo[key] = [...(history.undo[key] || []), current].slice(-40)
+    installAnnotationSnapshot(key, next)
   }
 
   function clearCurrentAnnotations() {
-    const strokes = annotations[currentAnnotationKey] || []
-    const editable = mode === 'resource'
-      ? strokes.filter((stroke) => stroke?.space === 'workspace-v1')
-      : strokes
-    if (!editable.length) return
-    setRedoAnnotations((current) => ({ ...current, [currentAnnotationKey]: [...editable] }))
-    setAnnotations((current) => ({
-      ...current,
-      [currentAnnotationKey]:
-        mode === 'resource'
-          ? strokes.filter((stroke) => stroke?.space !== 'workspace-v1')
-          : [],
-    }))
+    const before = annotationsRef.current[currentAnnotationKey] || EMPTY_STROKES
+    if (!editableAnnotationStrokes(before, mode).length) return
+    commitAnnotationEdit(retainedAnnotationStrokes(before, mode))
   }
 
   function addLibraryResource(resource) {
@@ -3415,7 +3651,9 @@ function LiveTeachingPage() {
         case 'present': showPresentation(); break
         case 'whiteboard': showWhiteboard(); break
         case 'materials':
-          if (presentationFocus) focusMaterialSelectRef.current?.focus()
+          // Focus mode hides the sidebar. Open the material choices rather
+          // than merely focusing a closed button.
+          if (presentationFocus) focusMaterialSelectRef.current?.click()
           else toggleMaterials()
           break
         case 'fit': fitPresentationView(); break
@@ -3450,7 +3688,8 @@ function LiveTeachingPage() {
         strokes={mode === 'resource' ? workspaceStrokes : currentStrokes}
         space={mode === 'resource' ? 'workspace-v2' : null}
         onAddStroke={addStroke}
-        onEraseAt={eraseAt}
+        onEraseCommit={commitEraserGesture}
+        eraserRadius={eraserRadius}
       />
     ) : null
 
@@ -3467,22 +3706,18 @@ function LiveTeachingPage() {
                 the remaining teacher actions scroll without shrinking ink. */}
             <div role="group" aria-label="Focus teaching controls"
               className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto py-1">
-              <label className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-muted">
-                <span className="sr-only">Choose teaching material</span>
-                <select
-                  ref={focusMaterialSelectRef}
-                  aria-label="Choose teaching material"
-                  value={mode === 'resource' ? activeId : ''}
-                  onChange={(event) => selectResource(event.target.value)}
-                  disabled={!stageNavigationReady || !resources.length}
-                  className="focus-ring h-9 w-[120px] rounded-[8px] border border-line bg-white px-2 text-[12px] font-medium text-ink sm:w-[180px]"
-                >
-                  <option value="" disabled>{resources.length ? 'Choose material' : 'No materials'}</option>
-                  {resources.map((resource) => (
-                    <option key={resource.id} value={resource.id}>{resource.name}</option>
-                  ))}
-                </select>
-              </label>
+              <TeachingSurfaceSwitcher
+                compact
+                triggerRef={focusMaterialSelectRef}
+                resources={resources}
+                boards={boards}
+                mode={mode}
+                activeId={activeId}
+                activeBoardId={activeBoardId}
+                onSelectResource={selectResource}
+                onSelectBoard={openWhiteboard}
+                disabled={!stageNavigationReady || !resources.length}
+              />
               <button type="button" onClick={showWhiteboard} disabled={!stageNavigationReady} aria-pressed={mode === 'whiteboard'}
                 aria-label="Switch to whiteboard"
                 className={'focus-ring inline-flex h-9 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[12px] font-semibold ' +
@@ -3517,6 +3752,7 @@ function LiveTeachingPage() {
             if (!serverBacked || serverHydrated) setEndOpen(true)
           }}
           materialsOpen={materialsOpen}
+          materialsCount={resources.length}
           onToggleMaterials={toggleMaterials}
           onFocus={enterPresentationFocus}
           focusButtonRef={focusEnterButtonRef}
@@ -3546,7 +3782,7 @@ function LiveTeachingPage() {
           className={
             'grid min-h-0 flex-1 overflow-hidden grid-cols-1 ' +
             (classroomTeaching
-              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[232px_minmax(0,1fr)]' : ''
+              ? materialsOpen && !presentationFocus ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : ''
               : 'lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_276px]')
           }
         >
@@ -3574,6 +3810,13 @@ function LiveTeachingPage() {
             imageReading={imageReading}
             onToggleImageReading={() => setImageReading((current) => !current)}
             resource={activeResource}
+            resources={resources}
+            boards={boards}
+            activeId={activeId}
+            activeBoardId={activeBoardId}
+            onSelectResource={selectResource}
+            onSelectBoard={openWhiteboard}
+            navigationDisabled={!stageNavigationReady}
             page={page}
             onPrevious={() => changePage(-1)}
             onNext={() => changePage(1)}
@@ -3592,6 +3835,8 @@ function LiveTeachingPage() {
             highlightColor={highlightColor}
             penSize={penSize}
             highlightSize={highlightSize}
+            eraserRadius={eraserRadius}
+            onEraserRadiusChange={setEraserRadius}
             onPenColorChange={setPenColor}
             onHighlightColorChange={setHighlightColor}
             onPenSizeChange={setPenSize}
@@ -3599,8 +3844,9 @@ function LiveTeachingPage() {
             onUndo={undoCurrentAnnotation}
             onRedo={redoCurrentAnnotation}
             onClear={clearCurrentAnnotations}
-            canUndo={(mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
-            canRedo={(redoAnnotations[currentAnnotationKey] || []).length > 0}
+            canUndo={Boolean(annotationHistoryRef.current.undo[currentAnnotationKey]?.length) ||
+              (mode === 'resource' ? workspaceStrokes : currentStrokes).length > 0}
+            canRedo={Boolean(annotationHistoryRef.current.redo[currentAnnotationKey]?.length)}
             viewZoom={currentViewport.zoom}
             onZoomOut={() => changePresentationZoom(-0.25)}
             onZoomIn={() => changePresentationZoom(0.25)}
@@ -3828,7 +4074,7 @@ function LiveTeachingPage() {
         communicationEnabled={!classroomTeaching}
         onMic={() => setMicOn((value) => !value)}
         onCam={() => setCamOn((value) => !value)}
-        onPresent={() => { if (stageNavigationReady) setMode('resource') }}
+        onPresent={() => { if (stageNavigationReady) showPresentation() }}
         onWhiteboard={() => openWhiteboard()}
       />
       </div> : null}

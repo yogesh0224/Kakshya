@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -8,7 +10,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
-from .access import student_annotations, student_memory_snapshot, student_moments, student_stage
+from .access import student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -37,14 +39,24 @@ from .services import (
 
 def serialize_session_for_member(session, membership):
     payload = TeachingSessionSerializer(session).data
-    if membership.role != ClassMembership.Role.TEACHER:
+    if membership.role == ClassMembership.Role.TEACHER:
+        if session.started_by_id != membership.user_id:
+            # Other teachers can see that the classroom is busy, but not
+            # inspect the presenting teacher's material, ink or stage data.
+            payload["current_stage"] = {"mode": "hidden"}
+    else:
         payload["current_stage"] = student_stage(session)
     return payload
 
 
 def serialize_memory_for_member(memory, membership):
+    if (membership.role == ClassMembership.Role.TEACHER
+            and memory.session.started_by_id != membership.user_id):
+        return None
     payload = ClassMemorySerializer(memory).data
-    if membership.role != ClassMembership.Role.TEACHER:
+    if membership.role == ClassMembership.Role.TEACHER:
+        payload["snapshot"] = teacher_memory_snapshot(memory, membership.user)
+    else:
         payload["snapshot"] = student_memory_snapshot(memory)
         if not payload["snapshot"]["trace"]:
             return None
@@ -56,12 +68,29 @@ def validation_error_response(exc):
     return Response({"detail": messages}, status=status.HTTP_400_BAD_REQUEST)
 
 
+def teacher_resource_or_404(session, user, resource_id):
+    """Classroom access never authorizes presenting another teacher's file."""
+    try:
+        identifier = UUID(str(resource_id))
+    except (TypeError, ValueError, AttributeError):
+        return None
+    resource = Resource.objects.filter(
+        id=identifier,
+        classroom=session.classroom,
+        uploaded_by=user,
+    ).select_related("asset").first()
+    if resource and (not resource.asset_id or resource.asset.uploaded_by_id == user.id):
+        return resource
+    return None
+
+
 def teacher_session_or_403(request, session_id):
     session = get_object_or_404(
         TeachingSession.objects.select_related("classroom"),
         id=session_id,
     )
-    if not active_teacher_membership(request.user, session.classroom):
+    if (not active_teacher_membership(request.user, session.classroom)
+            or session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
     if not classroom_accepts_changes(session.classroom):
         return session, Response(
@@ -76,7 +105,11 @@ def member_session_or_403(request, session_id):
         TeachingSession.objects.select_related("classroom"),
         id=session_id,
     )
-    if not active_membership(request.user, session.classroom):
+    membership = active_membership(request.user, session.classroom)
+    if not membership:
+        return session, Response(status=status.HTTP_403_FORBIDDEN)
+    if (membership.role == ClassMembership.Role.TEACHER
+            and session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
     return session, None
 
@@ -120,6 +153,12 @@ class StartTeachingSessionView(APIView):
             .first()
         )
         if existing:
+            if existing.started_by_id != request.user.id:
+                return Response(
+                    {"detail": "Another teacher is currently conducting this class. "
+                     "Wait until their lesson has ended."},
+                    status=status.HTTP_409_CONFLICT,
+                )
             # Do not silently resume an older remote room as an in-person
             # lesson. It must be explicitly ended before a new class starts.
             if existing.mode != TeachingSession.Mode.CLASSROOM:
@@ -202,6 +241,22 @@ class TeachingSessionStateView(APIView):
                 {"detail": "current_stage must be an object."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if current_stage.get("mode") == "resource":
+            selected = current_stage.get("resource")
+            resource_id = (
+                selected.get("id") if isinstance(selected, dict)
+                else current_stage.get("resource_id")
+            )
+            if not resource_id:
+                return Response(
+                    {"detail": "A teaching resource ID is required."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if teacher_resource_or_404(session, request.user, resource_id) is None:
+                return Response(
+                    {"detail": "Only your own class materials can be presented."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
 
         # The row lock makes the revision check and stage update atomic.
         # A stale tab must never overwrite the active teacher's newer stage.
@@ -337,11 +392,12 @@ class TeachingMomentCreateView(APIView):
                     {"detail": "resource_id is required for a resource moment."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            resource = get_object_or_404(
-                Resource,
-                id=resource_id,
-                classroom=session.classroom,
-            )
+            resource = teacher_resource_or_404(session, request.user, resource_id)
+            if resource is None:
+                return Response(
+                    {"detail": "Only your own class materials can be used in teaching."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             try:
                 resource_position = int(resource_position)
             except (TypeError, ValueError):
@@ -445,11 +501,12 @@ class AnnotationDocumentView(APIView):
                     {"detail": "resource_position must be a positive integer."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            resource = get_object_or_404(
-                Resource,
-                id=resource_id,
-                classroom=session.classroom,
-            )
+            resource = teacher_resource_or_404(session, request.user, resource_id)
+            if resource is None:
+                return Response(
+                    {"detail": "Only your own class materials can be used in teaching."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             target_key = f"resource:{resource.id}:{resource_position}"
         else:
             whiteboard_id = request.data.get("whiteboard_id")
@@ -531,9 +588,10 @@ class ClassMemoryReuseView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         memory = get_object_or_404(
-            ClassMemory.objects.select_related("classroom"), id=memory_id,
+            ClassMemory.objects.select_related("classroom", "session"), id=memory_id,
         )
-        if not active_teacher_membership(request.user, memory.classroom):
+        if (not active_teacher_membership(request.user, memory.classroom)
+                or memory.session.started_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         if memory.classroom_id == destination.id:
             return Response(
@@ -562,7 +620,10 @@ class ClassMemoryListView(APIView):
         if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
 
-        memories = ClassMemory.objects.filter(classroom=classroom).select_related("session").order_by("-created_at")
+        memories = ClassMemory.objects.filter(classroom=classroom)
+        if membership.role == ClassMembership.Role.TEACHER:
+            memories = memories.filter(session__started_by=request.user)
+        memories = memories.select_related("session").order_by("-created_at")
         payloads = [serialize_memory_for_member(item, membership) for item in memories]
         return Response([item for item in payloads if item is not None])
 
@@ -584,9 +645,10 @@ class ClassMemoryDetailView(APIView):
 
 def bookmark_memory_or_forbidden(request, memory_id):
     memory = get_object_or_404(
-        ClassMemory.objects.select_related("classroom"), id=memory_id,
+        ClassMemory.objects.select_related("classroom", "session"), id=memory_id,
     )
-    if not active_teacher_membership(request.user, memory.classroom):
+    if (not active_teacher_membership(request.user, memory.classroom)
+            or memory.session.started_by_id != request.user.id):
         return memory, Response(status=status.HTTP_403_FORBIDDEN)
     return memory, None
 

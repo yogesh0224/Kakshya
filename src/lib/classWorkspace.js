@@ -75,6 +75,7 @@ export function resolveClassWorkspace(classId) {
     resources: getClassResources(
       summary.id,
       summary.serverBacked ? [] : libraryData.resources.filter((resource) => resource.classes?.includes(summary.title)),
+      Boolean(summary.serverBacked),
     ),
     studentsPreview: [],
     recentActivity: [],

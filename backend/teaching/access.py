@@ -147,6 +147,28 @@ def _saved_resource_ids(memory):
     }
 
 
+def teacher_memory_snapshot(memory, teacher):
+    """Keep older snapshots from exposing a co-teacher's material by reference.
+
+    Legacy lessons might contain a resource belonging to a different teacher,
+    before per-teacher ownership was enforced at teaching-write boundaries.
+    Do not delete those historical records; redact them when the teacher reads.
+    """
+    resource_ids = _saved_resource_ids(memory)
+    allowed = {
+        str(resource.pk)
+        for resource in Resource.objects.filter(
+            classroom=memory.classroom,
+            id__in=resource_ids,
+            uploaded_by=teacher,
+        ).select_related("asset")
+        if not resource.asset_id or resource.asset.uploaded_by_id == teacher.id
+    }
+    if allowed == resource_ids:
+        return memory.snapshot
+    return _project_saved_memory(memory, allowed)
+
+
 def student_memory_snapshot(memory):
     """Redact against current student sharing visibility, including past lessons."""
     visible = visible_resource_ids(memory.session, _saved_resource_ids(memory))

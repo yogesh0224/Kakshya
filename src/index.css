@@ -23,7 +23,6 @@
   -moz-osx-font-smoothing: grayscale;
 
   --ui-font-sans: 'Manrope', 'Noto Sans Devanagari', ui-sans-serif, system-ui, sans-serif;
-  --ui-font-devanagari: 'Noto Sans Devanagari', 'Manrope', ui-sans-serif, system-ui, sans-serif;
   --ui-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
 
   --ui-ink: #0d1730;
@@ -173,10 +172,6 @@ button {
 ::selection {
   background: #dbe8ff;
   color: #0d1730;
-}
-
-.font-devanagari {
-  font-family: var(--ui-font-devanagari);
 }
 
 .font-mono {
@@ -611,6 +606,18 @@ html[data-reduced-motion='true'] *::after {
 .ui-page {
   padding-top: var(--ui-page-top);
   padding-bottom: var(--ui-page-bottom);
+
+  /* Use readable copy sizes on standard pages without reflowing compact
+     teaching/live-stage chrome or changing the global layout scale. */
+  --ui-text-micro: 12px;
+  --ui-text-meta: 13px;
+  --ui-text-label: 14px;
+  --ui-text-sm: 14px;
+  --ui-text-body: 15px;
+  --ui-line-micro: 18px;
+  --ui-line-caption: 19px;
+  --ui-line-label: 21px;
+  --ui-line-body: 23px;
 }
 
 .ui-micro {
@@ -1283,4 +1290,19 @@ textarea.ui-control {
 
 *::-webkit-scrollbar-thumb:hover {
   background-color: #94a3b8;
+}
+
+/* Brand loading: use the supplied overlapping-circle icon without a distracting spin. */
+@keyframes kakshya-brand-breathe {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.kakshya-brand-breathe {
+  animation: kakshya-brand-breathe 1.7s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kakshya-brand-breathe { animation: none; }
 }

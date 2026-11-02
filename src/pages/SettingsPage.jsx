@@ -3,19 +3,18 @@ import {
   BellRing,
   Check,
   Download,
-  Languages,
   ShieldCheck,
   Video,
 } from 'lucide-react'
 import SettingsShell from '../components/SettingsShell'
+import SecuritySettings from '../components/SecuritySettings'
+import { Link } from 'react-router-dom'
 import { getAuthSession, updateCurrentAccountProfile } from '../lib/localAuth'
 import { updateKakshyaProfile } from '../lib/authenticateApi'
-import { formatLocalePreview, useLocale } from '../lib/localization'
+import { useLocale } from '../lib/localization'
 import {
-  getLocaleSettings,
   getPreferences,
   getUserProfile,
-  saveLocaleSettings,
   savePreferences,
   saveProfile,
 } from '../lib/localSettings'
@@ -212,7 +211,7 @@ function ProfileSettings({ role }) {
             <span className="ui-field-help">Changing the sign-in email requires your current password.</span>
           </label>
         ) : null}
-        {isDjango ? <p className="mt-3 text-[12px] text-muted">Name, email, phone and institution are synced to your Kakshya account. Language and display preferences remain device-specific.</p> : null}
+        {isDjango ? <p className="mt-3 text-[12px] text-muted">Name, email, phone and institution are synced to your Kakshya account. Notification, live-class, and accessibility preferences remain device-specific.</p> : null}
         <div className="mt-5 flex justify-end border-t border-line pt-4">
           <button
             type="submit"
@@ -232,8 +231,12 @@ function ProfileSettings({ role }) {
           <div>
             <h2 className="ui-panel-title text-ink">Sign-in & security</h2>
             <p className="mt-1 ui-body-sm text-muted">
-              You’re signed in on this browser. Use the account menu to sign out when you’re finished on a shared device.
+              Manage your password and sign out when using a shared device.
             </p>
+            <Link to="/settings/security"
+              className="focus-ring mt-3 inline-flex min-h-10 items-center rounded-control border border-line bg-white px-3 ui-label font-semibold text-brand hover:bg-brand-soft">
+              Open security settings
+            </Link>
           </div>
         </div>
       </section>
@@ -329,134 +332,13 @@ function PreferencesSettings({ role }) {
   )
 }
 
-function LanguageSettings({ role }) {
-  const { t } = useLocale(role)
-  const initial = useMemo(() => getLocaleSettings(role), [role])
-  const [locale, setLocale] = useState(initial)
-  const [message, setMessage] = useState('')
-  const preview = formatLocalePreview(locale)
-
-  function patch(key, value) {
-    setLocale((current) => ({ ...current, [key]: value }))
-    setMessage('')
-  }
-
-  function apply() {
-    saveLocaleSettings(role, locale)
-    setMessage(locale.language === 'ne' ? 'यो ब्राउजरमा भाषा सेटिङ सुरक्षित भयो।' : 'Language preferences saved in this browser.')
-  }
-
-  return (
-    <div className={locale.language === 'ne' ? 'font-devanagari' : ''}>
-      <SaveBanner message={message} />
-
-      <section className="rounded-panel border border-line bg-surface p-5 shadow-panel">
-        <div className="flex items-start gap-3">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand">
-            <Languages size={16.5} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <div>
-            <h2 className="ui-panel-title text-ink">{t('settings.language')}</h2>
-            <p className="mt-1 ui-body-sm text-muted">
-              Choose the interface language and how times and numerals appear. These language preferences are saved in this browser for this account, not synced to other devices.
-            </p>
-          </div>
-        </div>
-
-        <fieldset className="mt-5">
-          <legend className="ui-field-label">Interface language</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {[
-              ['en', 'English', 'English interface'],
-              ['ne', 'नेपाली', 'नेपाली इन्टरफेस'],
-            ].map(([id, title, detail]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => patch('language', id)}
-                aria-pressed={locale.language === id}
-                className={
-                  'focus-ring rounded-row border p-3.5 text-left transition-colors ' +
-                  (locale.language === id
-                    ? 'border-brand bg-brand-soft'
-                    : 'border-line bg-white hover:bg-subtle')
-                }
-              >
-                <span className="block ui-label text-ink">{title}</span>
-                <span className="mt-0.5 block ui-meta text-muted">{detail}</span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="ui-field-label">Time format</span>
-            <select
-              value={locale.timeFormat}
-              onChange={(event) => patch('timeFormat', event.target.value)}
-              className="ui-control ui-control-md focus-ring w-full"
-            >
-              <option value="12">12-hour · 6:00 PM</option>
-              <option value="24">24-hour · 18:00</option>
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="ui-field-label">Numerals</span>
-            <select
-              value={locale.numerals}
-              onChange={(event) => patch('numerals', event.target.value)}
-              className="ui-control ui-control-md focus-ring w-full"
-            >
-              <option value="latin">Latin · 123</option>
-              <option value="deva">Devanagari · १२३</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="mt-5 rounded-row border border-line bg-[#F8FAFD] p-3.5">
-          <p className="ui-label text-muted">Preview</p>
-          <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            {[
-              ['Date', preview.date],
-              ['Class time', preview.time],
-              ['Students', preview.students],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-control bg-surface p-3">
-                <p className="ui-meta text-muted">{label}</p>
-                <p className="mt-1 ui-label text-ink">{value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <p className="mt-3 ui-meta text-muted">
-          Profile details (name, email, phone, institution) sync through your Kakshya account; language and display preferences stay in this browser. Class codes and verification codes remain in Latin characters for clarity.
-        </p>
-
-        <div className="mt-5 flex justify-end border-t border-line pt-4">
-          <button
-            type="button"
-            onClick={apply}
-            className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong"
-          >
-            <Check size={14} strokeWidth={2} aria-hidden="true" />
-            {t('settings.applyLanguage')}
-          </button>
-        </div>
-      </section>
-    </div>
-  )
-}
-
 function SettingsPage({ role = 'account', section = 'profile' }) {
   return (
     <SettingsShell role={role}>
-      {section === 'preferences' ? (
+      {section === 'security' ? (
+        <SecuritySettings />
+      ) : section === 'preferences' ? (
         <PreferencesSettings role={role} />
-      ) : section === 'language' ? (
-        <LanguageSettings role={role} />
       ) : (
         <ProfileSettings role={role} />
       )}

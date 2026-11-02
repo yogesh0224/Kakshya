@@ -1,12 +1,15 @@
 import re
+from unittest.mock import patch
 
 from django.core import mail
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework import status
 from rest_framework.test import APITestCase
+from rest_framework.throttling import ScopedRateThrottle
 
 from .models import TeachingAccessRequest, TeachingEntitlement, User
 from .views import serialize_user
@@ -77,6 +80,27 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["id"], str(user.id))
         self.assertEqual(response.data["teaching_enabled"], False)
+
+    def test_login_limits_repeated_requests_from_same_ip(self):
+        # Override only this scope to make the throttle deterministic.
+        cache.clear()
+        try:
+            with patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"auth_login": "2/min"}):
+                for _ in range(2):
+                    response = self.client.post(
+                        "/api/auth/login/",
+                        {"identifier": "unknown@example.com", "password": "incorrect"},
+                        format="json",
+                    )
+                    self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                limited = self.client.post(
+                    "/api/auth/login/",
+                    {"identifier": "unknown@example.com", "password": "incorrect"},
+                    format="json",
+                )
+                self.assertEqual(limited.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        finally:
+            cache.clear()
 
     def test_teaching_access_request_is_server_backed(self):
         user = User.objects.create_user(
@@ -164,6 +188,29 @@ class AuthApiTests(APITestCase):
 
         allowed = self.client.get("/api/classes/")
         self.assertEqual(allowed.status_code, status.HTTP_200_OK)
+
+    def test_managed_password_change_rejects_reusing_current_password(self):
+        user = User.objects.create_user(
+            username="unchanged-managed-password",
+            display_name="Managed Learner",
+            password="Temporary-Horse-71!",
+            must_change_password=True,
+        )
+        self.client.force_login(user)
+        response = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "current_password": "Temporary-Horse-71!",
+                "new_password": "Temporary-Horse-71!",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("different", response.data["detail"])
+        user.refresh_from_db()
+        self.assertTrue(user.must_change_password)
+        self.assertTrue(user.check_password("Temporary-Horse-71!"))
+        self.assertEqual(self.client.get("/api/classes/").status_code, 403)
 
     @override_settings(
         EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",

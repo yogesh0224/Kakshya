@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -32,8 +33,20 @@ from .serializers import (
 def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
     if not membership:
         return False
+    # Teachers may read ONLY material they uploaded. A "class-visible" flag
+    # grants STUDENTS access, not the other teachers assigned to this class.
+    # Apply this before the student sharing rules to protect direct URLs too.
     if membership.role == ClassMembership.Role.TEACHER:
-        return True
+        if resource.uploaded_by_id != membership.user_id:
+            return False
+        if resource.kind == Resource.Kind.LINK:
+            return not resource.asset_id
+        # Old Resource rows can exist without a My Library asset. They are
+        # not usable uploads and must never appear as personal teaching files.
+        return bool(
+            resource.asset_id
+            and resource.asset.uploaded_by_id == membership.user_id
+        )
     if resource.visibility == Resource.Visibility.CLASS_VISIBLE:
         return True
     if (
@@ -149,6 +162,8 @@ class ClassListCreateView(APIView):
 
 class ClassLookupView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "class_lookup"
 
     def get(self, request):
         code = normalize_class_code(request.query_params.get("code"))
@@ -514,7 +529,15 @@ class ResourceListCreateView(APIView):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         resources = classroom.resources.select_related("asset").all()
-        if membership.role != ClassMembership.Role.TEACHER:
+        if membership.role == ClassMembership.Role.TEACHER:
+            # Upload ownership is represented in BOTH tables. Historically
+            # some classroom Resource rows were not linked to a Library asset;
+            # don't include those ghost files or another user's assets.
+            resources = resources.filter(uploaded_by=request.user).filter(
+                Q(kind=Resource.Kind.LINK, asset__isnull=True)
+                | (~Q(kind=Resource.Kind.LINK) & Q(asset__uploaded_by=request.user))
+            )
+        else:
             resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
 
         return Response(ResourceSerializer(resources, many=True).data)
@@ -540,6 +563,8 @@ class ResourceListCreateView(APIView):
             else None
         )
         if existing:
+            if existing.uploaded_by_id != request.user.id:
+                return Response(status=status.HTTP_403_FORBIDDEN)
             serializer = ResourceSerializer(
                 existing,
                 data=request.data,
@@ -571,10 +596,7 @@ class ResourceDetailView(APIView):
         membership = active_membership(request.user, resource.classroom)
         if not membership:
             return Response(status=status.HTTP_403_FORBIDDEN)
-        if (
-            membership.role != ClassMembership.Role.TEACHER
-            and resource.visibility != Resource.Visibility.CLASS_VISIBLE
-        ):
+        if not resource_read_allowed(membership, resource):
             return Response(status=status.HTTP_403_FORBIDDEN)
 
         return Response(ResourceSerializer(resource).data)
@@ -584,7 +606,8 @@ class ResourceDetailView(APIView):
             Resource.objects.select_related("classroom"),
             id=resource_id,
         )
-        if not active_teacher_membership(request.user, resource.classroom):
+        if (not active_teacher_membership(request.user, resource.classroom)
+                or resource.uploaded_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(resource.classroom)
         if blocked:
@@ -605,7 +628,8 @@ class ResourceDetailView(APIView):
             Resource.objects.select_related("classroom"),
             id=resource_id,
         )
-        if not active_teacher_membership(request.user, resource.classroom):
+        if (not active_teacher_membership(request.user, resource.classroom)
+                or resource.uploaded_by_id != request.user.id):
             return Response(status=status.HTTP_403_FORBIDDEN)
         blocked = class_write_blocked(resource.classroom)
         if blocked:
@@ -763,8 +787,14 @@ class ResourcePptxMediaView(APIView):
             )
         except (FileNotFoundError, KeyError, OSError, zipfile.BadZipFile):
             return Response(status=status.HTTP_404_NOT_FOUND)
+        except ValueError:
+            return Response(
+                {"detail": "This presentation media is invalid or exceeds safety limits."},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
 
         response = HttpResponse(payload, content_type=content_type)
-        response["Cache-Control"] = "private, max-age=300"
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
         return response
 

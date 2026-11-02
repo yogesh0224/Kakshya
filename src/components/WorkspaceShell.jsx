@@ -215,6 +215,8 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   const location = useLocation()
   const [session, setSession] = useState(() => getAuthSession())
   const [accountOpen, setAccountOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
   const [unreadCount, setUnreadCount] = useState(() => getUnreadNotificationCount('account'))
   const accountRef = useRef(null)
   const accountButtonRef = useRef(null)
@@ -283,8 +285,17 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   }, [accountOpen])
 
   async function signOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    const result = await logoutFromKakshya()
+    setSigningOut(false)
+    if (!result.ok) {
+      setSignOutError(result.error || 'Sign-out could not be confirmed.')
+      setAccountOpen(true)
+      return
+    }
     setAccountOpen(false)
-    await logoutFromKakshya()
     navigate('/auth/login', { replace: true })
   }
 
@@ -452,11 +463,17 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                 <button
                   type="button"
                   onClick={signOut}
-                  className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left ui-label text-danger hover:bg-danger-soft"
+                  disabled={signingOut}
+                  className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left ui-label text-danger hover:bg-danger-soft disabled:opacity-60"
                 >
                   <LogOut size={15} strokeWidth={1.8} aria-hidden="true" />
-                  Sign out
+                  {signingOut ? 'Signing out…' : 'Sign out'}
                 </button>
+                {signOutError ? (
+                  <p role="alert" className="px-3 py-2 text-[12px] text-danger">
+                    {signOutError}
+                  </p>
+                ) : null}
               </div>
             </div>
           ) : null}

@@ -200,6 +200,8 @@ class TeacherBookmarksBrowserAcceptance(unittest.TestCase):
         }""",f"/classes/{cid}/memory/{second}")
         expect(teacher.get_by_text("Navigation lesson 2").first).to_be_visible(timeout=20000)
         expect(region).to_be_visible(timeout=20000)
+        # The editor is intentionally collapsed when changing saved lessons.
+        region.locator("summary").click()
         box=region.get_by_role("textbox",name="Bookmark topic")
         expect(box).to_have_value("")
         box.fill("Second lesson topic")

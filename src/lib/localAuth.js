@@ -1,4 +1,5 @@
 import { applyDocumentSettings, saveProfile } from './localSettings.js'
+import { clearPrivateResourceCaches } from './offlineResourceCache.js'
 
 const ACCOUNTS_KEY = 'kakshya:auth-accounts:v2'
 const LEGACY_ACCOUNTS_KEY = 'kakshya:auth-accounts:v1'
@@ -11,6 +12,7 @@ const SERVER_SESSION_CACHE_KEYS = [
   'kakshya:server-class-memberships:v1',
   'kakshya:server-class-join-requests:v1',
   'kakshya:server-class-resources:v1',
+  'kakshya:server-class-resources:v2',
   'kakshya:server-class-memories:v1',
 ]
 
@@ -163,6 +165,10 @@ export function getAuthSession() {
 export function acceptServerIdentity(user) {
   if (!user?.id) return null
 
+  const previousUserId = getAuthSession()?.userId
+  if (previousUserId && String(previousUserId) !== String(user.id)) {
+    void clearPrivateResourceCaches()
+  }
   const session = {
     id: 'django-session:' + user.id,
     userId: String(user.id),
@@ -172,7 +178,9 @@ export function acceptServerIdentity(user) {
     institution: String(user.institution || ''),
     username: String(user.username || ''),
     teachingEnabled: Boolean(user.teaching_enabled),
-    canCreatePersonalClass: user.can_create_personal_class === true,
+    canCreatePersonalClass: user.can_create_personal_class != null
+      ? Boolean(user.can_create_personal_class)
+      : Boolean(user.teaching_enabled),
     isStaff: Boolean(user.is_staff),
     isSuperuser: Boolean(user.is_superuser),
     isActive: user.is_active !== false,
@@ -194,6 +202,7 @@ export function acceptServerIdentity(user) {
 }
 
 export function clearAuthenticatedSession() {
+  void clearPrivateResourceCaches()
   clearServerSessionCaches()
   publishSession(null)
   applyDocumentSettings('account')

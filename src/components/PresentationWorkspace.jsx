@@ -259,7 +259,7 @@ export function PresentationWorkspace({
       ) : null}
 
       {onViewportChange ? (
-        <div className="absolute bottom-2 right-2 z-50 flex items-center gap-1 rounded-[9px] border border-[#D8E0EB] bg-white/95 p-1 shadow-[0_3px_14px_rgba(16,24,40,0.10)]">
+        <div className="absolute bottom-2 right-2 z-50 flex items-center gap-1 rounded-[9px] border border-[#D8E0EB] bg-white/95 p-1 shadow-[0_3px_14px_rgba(16,24,40,0.10)] md:hidden">
           <span className="px-2 text-[11px] font-semibold tabular-nums text-[#344054]">
             {Math.round(visibleViewport.zoom * 100)}%
           </span>

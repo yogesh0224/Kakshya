@@ -41,6 +41,8 @@ function AdminShell({ title, description, children }) {
   const navigate = useNavigate()
   const [session, setSession] = useState(() => getAuthSession())
   const [menuOpen, setMenuOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
   const menuRef = useRef(null)
 
   useEffect(() => subscribeToAuthChanges((event) => setSession(event.detail?.session || getAuthSession())), [])
@@ -55,8 +57,17 @@ function AdminShell({ title, description, children }) {
   }, [menuOpen])
 
   async function signOut() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    const result = await logoutFromKakshya()
+    setSigningOut(false)
+    if (!result.ok) {
+      setSignOutError(result.error || 'Sign-out could not be confirmed.')
+      setMenuOpen(true)
+      return
+    }
     setMenuOpen(false)
-    await logoutFromKakshya()
     navigate('/auth/login', { replace: true })
   }
 
@@ -153,11 +164,17 @@ function AdminShell({ title, description, children }) {
                   <button
                     type="button"
                     onClick={signOut}
-                    className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[12px] font-medium text-danger hover:bg-danger-soft"
+                    disabled={signingOut}
+                    className="focus-ring flex min-h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-left text-[12px] font-medium text-danger hover:bg-danger-soft disabled:opacity-60"
                   >
                     <LogOut size={15} strokeWidth={1.8} />
-                    Sign out
+                    {signingOut ? 'Signing out…' : 'Sign out'}
                   </button>
+                  {signOutError ? (
+                    <p role="alert" className="px-3 py-2 text-[12px] text-danger">
+                      {signOutError}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </div>

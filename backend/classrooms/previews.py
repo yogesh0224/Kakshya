@@ -7,6 +7,9 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader
+from django.conf import settings
+
+from .file_safety import safe_pptx_member, validate_pptx_archive
 
 
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -19,8 +22,9 @@ NS = {"a": A_NS, "p": P_NS, "r": R_NS, "rel": REL_NS}
 
 def _xml(archive, path):
     try:
-        return ET.fromstring(archive.read(path))
-    except (KeyError, ET.ParseError):
+        return ET.fromstring(safe_pptx_member(archive, path))
+    except (KeyError, FileNotFoundError, ET.ParseError):
+        # Optional slide relationship files are often absent.
         return None
 
 
@@ -201,6 +205,7 @@ def _graphic_text_element(frame, box):
 def pptx_manifest(file_handle, resource_id):
     file_handle.seek(0)
     with zipfile.ZipFile(file_handle) as archive:
+        validate_pptx_archive(archive)
         presentation = _xml(archive, "ppt/presentation.xml")
         if presentation is None:
             raise ValueError("This PowerPoint file does not contain a readable presentation.")
@@ -335,6 +340,9 @@ def pptx_manifest(file_handle, resource_id):
 def pdf_manifest(file_handle):
     file_handle.seek(0)
     reader = PdfReader(file_handle)
+    max_pages = getattr(settings, "KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400)
+    if len(reader.pages) > max_pages:
+        raise ValueError("PDF exceeds the preview page limit.")
     pages = []
     for index, page in enumerate(reader.pages, start=1):
         box = page.mediabox
@@ -393,7 +401,7 @@ def pptx_media_bytes(resource, media_path):
     handle = resource.asset.file.open("rb")
     try:
         with zipfile.ZipFile(handle) as archive:
-            payload = archive.read(path)
+            payload = safe_pptx_member(archive, path, media_only=True)
     finally:
         handle.close()
 
