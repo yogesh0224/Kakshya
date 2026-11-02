@@ -1,4 +1,5 @@
 import { createContext, useEffect, useRef, useState } from 'react'
+import { slideFocusWorkspaceCrop } from '../lib/studyViewerSizing'
 import {
   fitPresentationViewportToWidth,
   fitPresentationStageBounds,
@@ -33,6 +34,7 @@ export function PresentationWorkspace({
   contentWidth = '86%',
   pageWidth = null,
   savedWritingAspect = null,
+  readerSlideFocus = false,
   readerCrop = false,
   readerScale = null,
   readerBounds = null,
@@ -171,6 +173,11 @@ export function PresentationWorkspace({
     ? presentationWritingFrame(savedWritingAspect * 1000, 1000)
     : stageBounds ? presentationWritingFrame(stageBounds.width, stageBounds.height) : null
   const readerWindow = readerMode && readerBounds ? readerBounds : null
+  // Workspace-v2 ink was drawn on a stage wider than a slide. The reader
+  // may show a slide-sized *window* over that stage, without rescaling the
+  // original slide relative to its handwriting.
+  const focusCrop = readerMode && readerSlideFocus && savedWritingAspect
+    ? slideFocusWorkspaceCrop(savedWritingAspect) : null
   const cropWidth = readerWindow ? readerWindow.xMax - readerWindow.xMin : 1000
   const cropHeight = readerWindow ? readerWindow.yMax - readerWindow.yMin : 1000
   const transform =
@@ -197,6 +204,7 @@ export function PresentationWorkspace({
       onWheel={handleWheel}
       style={{
         ...(readerWindow ? { aspectRatio: String(readerWindow.aspectRatio) }
+          : focusCrop ? { aspectRatio: '16 / 9' }
           : savedWritingAspect ? { aspectRatio: String(savedWritingAspect) }
           : !stageBounds ? { aspectRatio: '16 / 9' } : {}),
         ...(!readerMode && !savedWritingAspect && stageBounds
@@ -211,7 +219,12 @@ export function PresentationWorkspace({
       <div
         className="absolute inset-0 origin-center"
         style={{
-          ...(readerWindow ? {
+          ...(focusCrop ? {
+            left: focusCrop.left,
+            right: 'auto',
+            width: focusCrop.width,
+            height: '100%',
+          } : readerWindow ? {
             left: (-readerWindow.xMin / cropWidth * 100) + '%',
             top: (-readerWindow.yMin / cropHeight * 100) + '%',
             right: 'auto',

@@ -35,3 +35,48 @@ export function canCropSavedPresentationInk(strokes = [], scale = 1.1) {
     }),
   )
 }
+
+
+const SLIDE_FRAME_ASPECT = 16 / 9
+
+// The teacher writes on a wide, un-cropped physical workspace. Preserve its
+// original aspect when displaying ALL handwriting, even if a selected moment
+// has no strokes; slide focus only changes the reader viewport, not saved ink.
+export function savedWritingWorkspaceAspect(memory, resourceId) {
+  const id = String(resourceId || '')
+  if (!id || !memory) return SLIDE_FRAME_ASPECT
+  let aspect = SLIDE_FRAME_ASPECT
+  for (const entry of [...(memory.resourceArtifacts || []), ...(memory.teachingTrace || [])]) {
+    if (String(entry?.resourceId || '') !== id) continue
+    for (const stroke of entry?.strokes || []) {
+      if (stroke?.space !== 'workspace-v2') continue
+      const ratio = Number(stroke.workspaceAspectRatio)
+      if (Number.isFinite(ratio) && ratio >= SLIDE_FRAME_ASPECT && ratio <= 8) {
+        aspect = Math.max(aspect, ratio)
+      }
+    }
+  }
+  return aspect
+}
+
+// Render a saved 16:9 slide either as a readable slide or as the entire wide
+// teacher workspace. Both views use the SAME stroke coordinates and document.
+export function studySlideViewportAspect(materialAspect, workspaceAspect, fullCanvas = false) {
+  const slide = Number(materialAspect) > 0 ? Number(materialAspect) : SLIDE_FRAME_ASPECT
+  const saved = Number(workspaceAspect)
+  return fullCanvas && Number.isFinite(saved) && saved > SLIDE_FRAME_ASPECT
+    ? saved : slide
+}
+
+// A slide-focused reader crops symmetric stage gutters, not the actual slide.
+// This formula is CSS width/left in percentages of the visible 16:9 viewport.
+// It retains the full original workspace as the child coordinate system.
+export function slideFocusWorkspaceCrop(savedAspect) {
+  const aspect = Number(savedAspect)
+  if (!Number.isFinite(aspect) || aspect <= SLIDE_FRAME_ASPECT + 0.001 || aspect > 8) return null
+  const widthRatio = aspect / SLIDE_FRAME_ASPECT
+  return {
+    width: (widthRatio * 100) + '%',
+    left: (-50 * (widthRatio - 1)) + '%',
+  }
+}

@@ -232,6 +232,8 @@ export function TeachingContextSurface({
   reading = false,
   readingCrop = false,
   stableReaderBounds = null,
+  stableWorkspaceAspect = null,
+  slideFocus = false,
   showWriting = true,
   className = '',
   onDocumentInfo = null,
@@ -292,7 +294,7 @@ export function TeachingContextSurface({
     workspaceAspectRatio,
     snapshot.resourceKind,
   )
-  const wideWritingAspect = Math.max(16 / 9, ...workspaceStrokes
+  const wideWritingAspect = Math.max(16 / 9, Number(stableWorkspaceAspect) || 16 / 9, ...workspaceStrokes
     .filter((stroke) => stroke?.space === 'workspace-v2')
     .map((stroke) => {
       const ratio = Number(stroke.workspaceAspectRatio)
@@ -323,6 +325,7 @@ export function TeachingContextSurface({
       contentWidth={workspaceContentWidth}
       pageWidth={hasWideWriting ? presentationFitPageWidth(workspaceAspectRatio, snapshot.resourceKind) : null}
       savedWritingAspect={hasWideWriting ? wideWritingAspect : null}
+      readerSlideFocus={reading && slideFocus && hasWideWriting}
       readerCrop={reading && !hasWideWriting && readingCrop && canCropSavedPresentationInk(workspaceStrokes)}
       readerBounds={readerBounds}
       readerMode={reading}

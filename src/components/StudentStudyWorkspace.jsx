@@ -28,7 +28,7 @@ import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { memoryWrittenMomentIndices } from '../lib/classMemoryPresentation'
-import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
+import { studyFitPageWidth, studyFitWidthZoom, savedWritingWorkspaceAspect, studySlideViewportAspect } from '../lib/studyViewerSizing'
 import { lessonMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
@@ -98,6 +98,7 @@ export default function StudentStudyWorkspace({
   const [showMarks, setShowMarks] = useState(true)
   const [zoom, setZoom] = useState(100)
   const [fitMode, setFitMode] = useState('page')
+  const [fullWritingCanvas, setFullWritingCanvas] = useState(false)
   const viewerRef = useRef(null)
   const activeNavRef = useRef(null)
   const [viewerSize, setViewerSize] = useState({ width: 1100, height: 620 })
@@ -215,7 +216,18 @@ export default function StudentStudyWorkspace({
       ? lessonMaterialBounds(selectedVersion?.session, activeResourceId, contentAspect, displayKind)
       : null,
   [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId, contentAspect, displayKind])
-  const fitAspect = displayedBoard ? 16 / 9 : materialBounds?.aspectRatio || contentAspect
+  const writingWorkspaceAspect = useMemo(() =>
+    showingMemory && !displayedBoard
+      ? savedWritingWorkspaceAspect(selectedVersion?.session, activeResourceId)
+      : 16 / 9,
+  [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId])
+  const isWideSlide = showingMemory && !displayedBoard && displayKind === 'slides'
+    && writingWorkspaceAspect > 16 / 9 + 0.001
+  const slideFocus = isWideSlide && !fullWritingCanvas
+  const fitAspect = displayedBoard ? 16 / 9
+    : isWideSlide
+      ? studySlideViewportAspect(contentAspect, writingWorkspaceAspect, fullWritingCanvas)
+      : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
     viewerSize.width,
     viewerSize.height - (displayedBoard ? 52 : 0),
@@ -525,20 +537,39 @@ export default function StudentStudyWorkspace({
                   </nav>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  {showingMemory && !displayedBoard ? (
+                    <>
+                      {isWideSlide ? (
+                        <div role="group" aria-label="Saved lesson view" className="flex items-center gap-0.5 rounded-[8px] border border-line bg-subtle p-0.5">
+                          <button type="button" onClick={() => { setFullWritingCanvas(false); setFitMode('page'); setZoom(100) }}
+                            aria-pressed={slideFocus}
+                            className={'focus-ring min-h-9 rounded-[7px] px-3 text-[12px] font-semibold ' +
+                              (slideFocus ? 'bg-white text-brand shadow-xs' : 'text-[#526077] hover:bg-white')}>
+                            Slide focus
+                          </button>
+                          <button type="button" onClick={() => { setFullWritingCanvas(true); setFitMode('page'); setZoom(100) }}
+                            aria-pressed={!slideFocus}
+                            className={'focus-ring min-h-9 rounded-[7px] px-3 text-[12px] font-semibold ' +
+                              (!slideFocus ? 'bg-white text-brand shadow-xs' : 'text-[#526077] hover:bg-white')}>
+                            Full writing
+                          </button>
+                        </div>
+                      ) : null}
+                      <button type="button" onClick={() => setShowMarks((value) => !value)}
+                        aria-label={showMarks ? 'Hide saved teacher writing' : 'Show saved teacher writing'}
+                        aria-pressed={showMarks}
+                        className={'focus-ring min-h-9 rounded-[7px] border px-3 text-[12px] font-semibold ' +
+                          (showMarks ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
+                        {showMarks ? 'Hide ink' : 'Show ink'}
+                      </button>
+                    </>
+                  ) : null}
                   <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
                       Reading options · {effectiveZoom}% <span className="ml-1 text-muted">▾</span>
                     </summary>
                     <div role="group" aria-label="Fit, zoom and saved handwriting options"
                       className="mt-2 flex max-w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-line bg-subtle p-2">
-                      {showingMemory ? (
-                        <button type="button" onClick={() => setShowMarks((value) => !value)}
-                          aria-pressed={showMarks}
-                          className={'focus-ring min-h-9 rounded-[7px] border px-2.5 text-[11.5px] font-semibold ' +
-                            (showMarks ? 'border-brand/20 bg-brand-soft text-brand' : 'border-line bg-white text-muted')}>
-                          {showMarks ? 'Hide writing' : 'Show writing'}
-                        </button>
-                      ) : null}
                       <button type="button" onClick={() => adjustZoom(-25)}
                         disabled={effectiveZoom <= 75} aria-label="Zoom out"
                         className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] disabled:opacity-30">
@@ -611,6 +642,8 @@ export default function StudentStudyWorkspace({
                       reading
                       readingCrop={fitMode === 'width'}
                       stableReaderBounds={materialBounds}
+                      stableWorkspaceAspect={writingWorkspaceAspect}
+                      slideFocus={slideFocus}
                       showWriting={showMarks}
                       onDocumentInfo={handleDocumentInfo}
                     />
