@@ -25,6 +25,8 @@ export function normalizeResourcePreview(payload) {
     slides: Array.isArray(payload.slides) ? payload.slides : [],
     fileUrl: payload.file_url || '',
     sourceUrl: payload.source_url || '',
+    sourceKind: payload.source_kind || payload.kind || '',
+    rendered: payload.rendered === true,
   }
 }
 
