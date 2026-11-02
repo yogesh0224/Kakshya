@@ -5,7 +5,7 @@ from .institution_views import (
     InstitutionClassListCreateView, InstitutionClassAssignmentView, InstitutionClassUnassignmentView,
     InstitutionLessonDetailView,
     InstitutionMemoryReplayView, InstitutionMemoryResourcePreviewView,
-    InstitutionMemoryResourceFileView, InstitutionMemoryPptxMediaView, InstitutionInviteExistingView, InstitutionInvitationAnswerView,
+    InstitutionMemoryResourceFileView, InstitutionMemoryRenderedPdfView, InstitutionMemoryPptxMediaView, InstitutionInviteExistingView, InstitutionInvitationAnswerView,
 )
 
 from django.urls import path
@@ -26,6 +26,7 @@ from .views import (
     ResourceFileView,
     ResourceListCreateView,
     ResourcePreviewView,
+    ResourceRenderedPdfView,
     ResourcePptxMediaView,
 )
 
@@ -44,6 +45,7 @@ urlpatterns = [
     path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/replay/", InstitutionMemoryReplayView.as_view(), name="institution-memory-replay"),
     path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/preview/", InstitutionMemoryResourcePreviewView.as_view(), name="institution-memory-resource-preview"),
     path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/file/", InstitutionMemoryResourceFileView.as_view(), name="institution-memory-resource-file"),
+    path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/rendered/", InstitutionMemoryRenderedPdfView.as_view(), name="institution-memory-resource-rendered"),
     path("institutions/<uuid:org_id>/memories/<uuid:memory_id>/resources/<uuid:resource_id>/pptx-media/", InstitutionMemoryPptxMediaView.as_view(), name="institution-memory-pptx-media"),
     path("notifications/", RealNotificationsView.as_view(), name="real-class-notifications"),
     path("classes/", ClassListCreateView.as_view(), name="class-list-create"),
@@ -77,5 +79,6 @@ urlpatterns = [
     path("resources/<uuid:resource_id>/", ResourceDetailView.as_view(), name="resource-detail"),
     path("resources/<uuid:resource_id>/file/", ResourceFileView.as_view(), name="resource-file"),
     path("resources/<uuid:resource_id>/preview/", ResourcePreviewView.as_view(), name="resource-preview"),
+    path("resources/<uuid:resource_id>/rendered/", ResourceRenderedPdfView.as_view(), name="resource-rendered-pdf"),
     path("resources/<uuid:resource_id>/pptx-media/", ResourcePptxMediaView.as_view(), name="resource-pptx-media"),
 ]
