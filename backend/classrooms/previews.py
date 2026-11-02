@@ -7,6 +7,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from django.conf import settings
 
 from .file_safety import safe_pptx_member, validate_pptx_archive
@@ -383,7 +384,7 @@ def resource_preview_manifest(resource):
                 "file_url": f"/api/resources/{resource.id}/rendered/",
             })
             return result
-        except (FileNotFoundError, OSError, ValueError):
+        except (OSError, ValueError, PdfReadError):
             # A missing derived artifact must not disable original previews.
             pass
 
