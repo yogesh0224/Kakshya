@@ -59,20 +59,33 @@ class ClassroomSerializer(serializers.ModelSerializer):
     def get_teacher_name(self, obj):
         if not obj.organization_id:
             return obj.created_by.display_name or obj.created_by.username
-        assigned = list(obj.memberships.filter(
-            role=ClassMembership.Role.TEACHER,
-            status=ClassMembership.Status.ACTIVE,
-        ).select_related("user"))
-        org_roles = dict(InstitutionMembership.objects.filter(
-            institution_id=obj.organization_id,
-            user_id__in=[item.user_id for item in assigned],
-            active=True,
-        ).values_list("user_id", "role"))
-        names = [
-            item.user.display_name or item.user.username for item in assigned
-            if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
-            and has_teaching_entitlement(item.user)
-        ]
+        if hasattr(obj, "_assigned_teachers"):
+            # The class-list endpoint preloads these lookups for all authorized
+            # classes. Keep the standalone detail serializer's lookup fallback.
+            assigned = obj._assigned_teachers
+            org_roles = self.context["teacher_roles"]
+            entitled_ids = self.context["entitled_teacher_ids"]
+            names = [
+                item.user.display_name or item.user.username for item in assigned
+                if institution_role_allows_class_role(
+                    org_roles.get((obj.organization_id, item.user_id)), item.role,
+                ) and item.user_id in entitled_ids
+            ]
+        else:
+            assigned = list(obj.memberships.filter(
+                role=ClassMembership.Role.TEACHER,
+                status=ClassMembership.Status.ACTIVE,
+            ).select_related("user"))
+            org_roles = dict(InstitutionMembership.objects.filter(
+                institution_id=obj.organization_id,
+                user_id__in=[item.user_id for item in assigned],
+                active=True,
+            ).values_list("user_id", "role"))
+            names = [
+                item.user.display_name or item.user.username for item in assigned
+                if institution_role_allows_class_role(org_roles.get(item.user_id), item.role)
+                and has_teaching_entitlement(item.user)
+            ]
         return ", ".join(names) if names else "Teacher not assigned"
 
     def get_membership_role(self, obj):
