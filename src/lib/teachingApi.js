@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { getAuthSession } from './localAuth'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import { getLiveRoomState, publishLiveRoomState } from './localLiveRoom'
@@ -522,6 +523,8 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
 // Only compact, authorized history metadata is returned here. Individual
 // replay pages must always fetch the full authorized /api/memories/:id/ detail.
 export async function fetchClassMemorySummaryPage(classId, cursor = '') {
+  const accountId = getAuthSession()?.userId
+  if (!accountId) return { ok: false, error: 'Sign in to verify Class Memory.' }
   try {
     const query = '?view=summary&page_size=20' +
       (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')
@@ -529,6 +532,9 @@ export async function fetchClassMemorySummaryPage(classId, cursor = '') {
       '/api/classes/' + encodeURIComponent(classId) + '/memories/' + query,
       { timeoutMs: 15000 },
     )
+    if (getAuthSession()?.userId !== accountId) {
+      return { ok: false, error: 'Your account changed while loading Class Memory.' }
+    }
     if (!response.ok || !payload || !Array.isArray(payload.results)) {
       return { ok: false, error: apiError(payload, 'Could not load past lessons.') }
     }
