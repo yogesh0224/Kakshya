@@ -1,0 +1,116 @@
+"""Snapshot-free Class Memory list pagination and access regressions."""
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from rest_framework import status
+from rest_framework.test import APIClient, APITestCase
+
+from authenticate.models import User
+from classrooms.models import Classroom, ClassMembership
+from .models import ClassMemory, TeachingSession
+
+
+class ClassMemorySummaryPaginationTests(APITestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(
+            username="summary-teacher", email="summary-teacher@example.test",
+            password="Correct-Horse-71!",
+        )
+        self.student = User.objects.create_user(
+            username="summary-student", email="summary-student@example.test",
+            password="Correct-Horse-71!",
+        )
+        self.other = User.objects.create_user(
+            username="summary-other", email="summary-other@example.test",
+            password="Correct-Horse-71!",
+        )
+        self.classroom = Classroom.objects.create(
+            name="Performance History", subject="Science", created_by=self.teacher,
+        )
+        for user, role in ((self.teacher, ClassMembership.Role.TEACHER),
+                           (self.student, ClassMembership.Role.STUDENT)):
+            ClassMembership.objects.create(
+                classroom=self.classroom, user=user, role=role,
+            )
+        self.url = f"/api/classes/{self.classroom.id}/memories/"
+        self.client.force_login(self.teacher)
+
+    def make_memory(self, index, owner=None):
+        owner = owner or self.teacher
+        session = TeachingSession.objects.create(
+            classroom=self.classroom, started_by=owner,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        return ClassMemory.objects.create(
+            classroom=self.classroom, session=session, committed_by=owner,
+            title=f"Lesson {index:03d}",
+            snapshot={"trace": [], "annotations": [{"strokes": ["private-ink"]}],
+                      "private": "do not send snapshot in history"},
+        )
+
+    def test_summary_pages_are_stable_bounded_and_snapshot_free(self):
+        for index in range(7):
+            self.make_memory(index)
+        with CaptureQueriesContext(connection) as queries:
+            first = self.client.get(self.url, {"view": "summary", "limit": 3})
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(first.data["page"], 1)
+        self.assertEqual(first.data["next_page"], 2)
+        self.assertTrue(first.data["has_more"])
+        self.assertEqual(len(first.data["results"]), 3)
+        self.assertLessEqual(len(queries), 5)
+        self.assertNotIn("snapshot", str(first.data))
+        self.assertNotIn("private-ink", str(first.data))
+        self.assertTrue(all(
+            set(item) == {"id", "session_id", "classroom_id", "title", "created_at"}
+            for item in first.data["results"]
+        ))
+        second = self.client.get(self.url, {"view": "summary", "limit": 3, "page": 2})
+        third = self.client.get(self.url, {"view": "summary", "limit": 3, "page": 3})
+        self.assertEqual(len(second.data["results"]), 3)
+        self.assertEqual(len(third.data["results"]), 1)
+        self.assertFalse(third.data["has_more"])
+        self.assertIsNone(third.data["next_page"])
+        ids = [item["id"] for page in (first, second, third)
+               for item in page.data["results"]]
+        self.assertEqual(len(ids), len(set(ids)))
+
+    def test_summary_is_teacher_only_and_does_not_expose_other_teacher(self):
+        self.make_memory(1)
+        other = ClassMembership.objects.create(
+            classroom=self.classroom, user=self.other,
+            role=ClassMembership.Role.TEACHER,
+        )
+        self.make_memory(2, owner=self.other)
+        response = self.client.get(self.url, {"view": "summary"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.client.force_login(self.other)
+        response = self.client.get(self.url, {"view": "summary"})
+        self.assertEqual(len(response.data["results"]), 1)
+        self.client.force_login(self.student)
+        self.assertEqual(
+            self.client.get(self.url, {"view": "summary"}).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.logout()
+        self.assertIn(
+            self.client.get(self.url, {"view": "summary"}).status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+    def test_invalid_pagination_cannot_generate_unbounded_queries(self):
+        for params in (
+            {"view": "summary", "page": "0"},
+            {"view": "summary", "page": "10001"},
+            {"view": "summary", "page": "-2"},
+            {"view": "summary", "page": "oops"},
+            {"view": "summary", "limit": "0"},
+            {"view": "summary", "limit": "51"},
+            {"view": "summary", "limit": "NaN"},
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(
+                    self.client.get(self.url, params).status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
