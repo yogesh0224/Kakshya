@@ -71,7 +71,12 @@ def memory_summary_page(queryset, membership, *, page_size, cursor=None):
             if isinstance(moment, dict) and moment.get("kind") == "resource":
                 resource = moment.get("resource")
                 if isinstance(resource, dict) and resource.get("id"):
-                    resource_ids.add(str(resource["id"]))
+                    try:
+                        resource_ids.add(str(uuid.UUID(str(resource["id"]))))
+                    except (TypeError, ValueError, AttributeError):
+                        # A damaged legacy reference is not permission to
+                        # query another user's or an invalid resource.
+                        continue
 
     teacher = membership.role == ClassMembership.Role.TEACHER
     allowed = set()
@@ -99,7 +104,13 @@ def memory_summary_page(queryset, membership, *, page_size, cursor=None):
             kind = moment.get("kind")
             if kind == "resource":
                 resource = moment.get("resource")
-                if not isinstance(resource, dict) or str(resource.get("id")) not in allowed:
+                if not isinstance(resource, dict):
+                    continue
+                try:
+                    resource_id = str(uuid.UUID(str(resource.get("id"))))
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                if resource_id not in allowed:
                     continue
                 compact = {
                     key: resource[key] for key in ("id", "name", "kind", "position")
