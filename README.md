@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Kakshya Frontend
 
 Kakshya is a teacher-first classroom workspace for college lecturers, tuition teachers and their students.
@@ -105,3 +106,6 @@ The product separates the public website from one authenticated workspace:
 ```
 
 All successful account sign-ins and registrations continue to `/app`. Teaching and learning permissions are resolved from teaching entitlement and class-scoped membership rather than from a permanent account role.
+=======
+# Kakshya
+>>>>>>> 92831ffdb13c442c2945a7b320d53f5fc631ec2d
