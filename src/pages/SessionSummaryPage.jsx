@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getLatestClassMemory, getLatestClassSession, getMemoryArtifactCount } from '../lib/localSessions'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { fetchClassMemorySummaryPage, fetchServerMemory } from '../lib/teachingApi'
 
 function formatDuration(seconds) {
   const total = Math.max(0, Number(seconds || 0))
@@ -32,25 +32,37 @@ export default function SessionSummaryPage() {
     if (!item.serverBacked) return undefined
     let active = true
     setVerification({ classId, status: 'loading', memory: null, error: '' })
-    hydrateClassMemories(classId).then((result) => {
-      if (!active) return
-      if (!result.ok) {
-        setVerification({
-          classId, status: 'error', memory: null,
-          error: result.error || 'Could not verify this lesson with Django.',
-        })
+    async function verifyCommittedLesson() {
+      // The current end-session route already has an exact memory ID.
+      // Verify that ID directly rather than downloading the whole history.
+      let memoryId = routeMemory?.id || ''
+      if (!memoryId) {
+        const latest = await fetchClassMemorySummaryPage(classId)
+        if (!active) return
+        if (!latest.ok) {
+          setVerification({ classId, status: 'error', memory: null,
+            error: latest.error || 'Could not verify this lesson with Django.' })
+          return
+        }
+        memoryId = latest.memories[0]?.id || ''
+      }
+      if (!memoryId) {
+        setVerification({ classId, status: 'missing', memory: null,
+          error: 'There is no server-confirmed saved lesson for this class yet.' })
         return
       }
-      const candidate = routeMemory
-        ? result.memories.find((memory) => memory.id === routeMemory.id)
-        : result.memories[0]
+      const detail = await fetchServerMemory(memoryId)
+      if (!active) return
+      const candidate = detail.ok && detail.memory?.id === memoryId &&
+        detail.memory?.classId === classId ? detail.memory : null
       setVerification({
-        classId, status: candidate ? 'ready' : 'missing', memory: candidate || null,
-        error: candidate ? '' : routeMemory
-          ? 'This lesson was not found in the class history. Retry or return to class.'
-          : 'There is no server-confirmed saved lesson for this class yet.',
+        classId,
+        status: candidate ? 'ready' : detail.ok ? 'missing' : 'error',
+        memory: candidate,
+        error: candidate ? '' : detail.error || 'This saved lesson was not found in the class history.',
       })
-    })
+    }
+    void verifyCommittedLesson()
     return () => { active = false }
   }, [classId, item.serverBacked, routeMemory?.id, retryCount])
 
