@@ -288,7 +288,11 @@ export function TeachingContextSurface({
 
   // A moment without ink may still belong to an annotated document.
   // Keep its saved class frame and material size stable across all moments.
-  if (!workspaceStrokes.length && !(reading && stableReaderBounds)) return surface
+  // A teacher may revisit this same deck page without drawing. Keep the
+  // reader frame stable even on that unmarked visit; otherwise the slide
+  // jumps between full-size and tiny-wide presentations across moments.
+  const hasStableWideWorkspace = reading && Number(stableWorkspaceAspect) > 16 / 9 + 0.001
+  if (!workspaceStrokes.length && !(reading && stableReaderBounds) && !hasStableWideWorkspace) return surface
 
   const workspaceContentWidth = presentationContentWidth(
     workspaceAspectRatio,
