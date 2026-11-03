@@ -4221,7 +4221,9 @@ test('real uploaded PPTX in live projector is not capped at a 780px demo-card wi
   assert.match(surface, /if \(snapshot\.format === 'resource-placeholder'/)
   assert.match(pptx, /data-pptx-slide/)
   assert.match(projector, /test_uploaded_pptx_uses_full_slide_frame_in_live_focus/)
-  assert.match(projector, /rect\["width"\]\/bounds\["width"\]/)
+  assert.match(projector, /rect\["width"\]\s*\/\s*bounds\["width"\]/)
+  assert.match(projector, /count >= 3/)
+  assert.match(projector, /deck\.width \/ stage\.width <= \.95/)
 })
 
 test('Windows stylus contact suppresses palms but preserves finger-only drawing', () => {
