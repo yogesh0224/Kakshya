@@ -9,6 +9,7 @@ import {
   Search,
   Share2,
   Trash2,
+  HardDrive,
   ArrowRight,
   UsersRound,
   X,
@@ -26,7 +27,7 @@ import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource } from '../lib/classResourcesApi'
-import { deleteLibraryAsset, fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { deleteLibraryAsset, fetchLibraryAssets, fetchLibraryStorageUsage, uploadLibraryAsset } from '../lib/libraryAssetsApi'
 import { deleteServerResource } from '../lib/classResourcesApi'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 import { validateLibraryUpload } from '../lib/resourceFileValidation'
@@ -356,6 +357,9 @@ function LibraryPage() {
   const [libraryError, setLibraryError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [sharingKey, setSharingKey] = useState('')
+  const [deletingKey, setDeletingKey] = useState('')
+  const [storageUsage, setStorageUsage] = useState(null)
+  const deleteLock = useRef(false)
   const [uploadProgress, setUploadProgress] = useState('')
   const [shareNotice, setShareNotice] = useState('')
   const uploadLock = useRef(false)
@@ -366,12 +370,18 @@ function LibraryPage() {
     // Never carry a previous teacher's links into the new teacher's state.
     const ownLocal = getLibraryResources(libraryData.resources, session?.userId)
     if (session?.authSource !== 'django') {
+      setStorageUsage(null)
       setResources(ownLocal)
       return undefined
     }
     setResources(ownLocal.filter((item) => !item.serverAsset))
+    setStorageUsage(null)
     let active = true
     const accountId = session.userId
+    void fetchLibraryStorageUsage().then((result) => {
+      if (active && getAuthSession()?.userId === accountId && result.ok)
+        setStorageUsage(result.usage)
+    })
     fetchLibraryAssets().then((result) => {
       if (!active || getAuthSession()?.userId !== accountId) return
       if (!result.ok) {
@@ -452,6 +462,10 @@ function LibraryPage() {
           ])
           setShareId(additions[additions.length - 1].id)
           setFilter('all')
+          void fetchLibraryStorageUsage().then((usage) => {
+            if (getAuthSession()?.userId === session.userId && usage.ok)
+              setStorageUsage(usage.usage)
+          })
         }
         setShareNotice(additions.length
           ? additions.length + ' file(s) saved in My Library. Select a class and its visibility to share.'
@@ -529,6 +543,78 @@ function LibraryPage() {
     linkButtonRef.current?.focus()
   }
 
+  async function detachResource(item, attachment) {
+    if (!item?.serverAsset || !attachment?.id || deleteLock.current) return
+    if (!window.confirm('Remove ' + item.name + ' from ' + attachment.className +
+      '? Saved teaching history is protected and cannot be removed.')) return
+    deleteLock.current = true
+    const accountId = session?.userId
+    setDeletingKey(attachment.id)
+    setLibraryError('')
+    setShareNotice('')
+    try {
+      const result = await deleteServerResource(attachment.classId, attachment.id)
+      if (getAuthSession()?.userId !== accountId) return
+      if (!result.ok) {
+        setLibraryError(result.error || 'This material cannot be removed from that class.')
+        return
+      }
+      setResources((current) => current.map((entry) => {
+        if (entry.id !== item.id) return entry
+        const attachments = (entry.attachments || []).filter((row) => row.id !== attachment.id)
+        return {
+          ...entry,
+          attachments,
+          classIds: [...new Set(attachments.map((row) => row.classId))],
+          classes: [...new Set(attachments.map((row) => row.className))],
+        }
+      }))
+      setShareNotice(item.name + ' removed from ' + attachment.className + '. Its original remains in your Library.')
+    } finally {
+      deleteLock.current = false
+      setDeletingKey('')
+    }
+  }
+
+  async function removeFromLibrary(item) {
+    if (!item || deleteLock.current) return
+    if (item.classes?.length || item.attachments?.length) {
+      setLibraryError('Remove this file from its classes first. Previously taught material may be protected.')
+      return
+    }
+    if (!window.confirm('Delete ' + item.name + ' from My Library? This permanently removes its original upload and cannot be undone.')) return
+    deleteLock.current = true
+    setDeletingKey(item.id)
+    setLibraryError('')
+    setShareNotice('')
+    const accountId = session?.userId
+    try {
+      if (item.serverAsset) {
+        const result = await deleteLibraryAsset(item.assetId)
+        if (getAuthSession()?.userId !== accountId) return
+        if (!result.ok) {
+          setLibraryError(result.error || 'Could not delete the original upload.')
+          return
+        }
+        void fetchLibraryStorageUsage().then((usage) => {
+          if (getAuthSession()?.userId === accountId && usage.ok)
+            setStorageUsage(usage.usage)
+        })
+      } else {
+        saveLibraryResources(
+          resources.filter((entry) => !entry.serverAsset && entry.id !== item.id),
+          accountId,
+        )
+      }
+      setResources((current) => current.filter((entry) => entry.id !== item.id))
+      setShareId('')
+      setShareNotice(item.name + ' removed from My Library.')
+    } finally {
+      deleteLock.current = false
+      setDeletingKey('')
+    }
+  }
+
   async function shareResourceToClass(resourceId, classItem, visibility) {
     const resource = resources.find((item) => item.id === resourceId)
     if (!resource || !classItem?.id || shareLock.current) return
@@ -551,7 +637,15 @@ function LibraryPage() {
           item.id === resourceId
             ? { ...item,
                 classes: [...new Set([...(item.classes || []), classItem.title])],
-                classIds: [...new Set([...(item.classIds || []), String(classItem.id)])] }
+                classIds: [...new Set([...(item.classIds || []), String(classItem.id)])],
+                attachments: item.serverAsset && result.resource
+                  ? [...(item.attachments || []).filter((entry) =>
+                    entry.classId !== String(classItem.id)), {
+                    id: String(result.resource.id), classId: String(classItem.id),
+                    className: classItem.title, visibility,
+                  }]
+                  : item.attachments,
+              }
             : item)
         if (!resource.serverAsset) {
           saveLibraryResources(next.filter((item) => !item.serverAsset), session?.userId)
@@ -615,6 +709,33 @@ function LibraryPage() {
           <div role="alert" className="mt-4 rounded-row border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
             {shareError || libraryError}
           </div>
+        ) : null}
+
+        {session?.authSource === 'django' && storageUsage ? (
+          <section className="mt-5 rounded-panel border border-line bg-white p-4 shadow-panel" aria-label="Library storage used">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-control bg-brand-soft text-brand">
+                  <HardDrive size={18} aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="ui-label font-semibold text-ink">Original file storage</p>
+                  <p className="ui-meta text-muted">Uploaded files only · saved lesson ink and previews are separate</p>
+                </div>
+              </div>
+              <p className="shrink-0 ui-label font-semibold text-ink">
+                {(storageUsage.used / (1024 * 1024)).toFixed(1)} MB
+                <span className="font-normal text-muted"> / {(storageUsage.quota / (1024 * 1024 * 1024)).toFixed(1)} GB</span>
+              </p>
+            </div>
+            <div role="progressbar" aria-label="Original upload storage usage"
+              aria-valuemin={0} aria-valuemax={100}
+              aria-valuenow={Math.min(100, Math.round(storageUsage.used / Math.max(storageUsage.quota, 1) * 100))}
+              className="mt-3 h-2 overflow-hidden rounded-full bg-subtle">
+              <div className="h-full rounded-full bg-brand transition-all"
+                style={{ width: Math.min(100, storageUsage.used / Math.max(storageUsage.quota, 1) * 100) + '%' }} />
+            </div>
+          </section>
         ) : null}
 
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
@@ -681,6 +802,9 @@ function LibraryPage() {
                   directoryStatus={directory.status}
                   onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
                   onShare={(classItem, visibility) => shareResourceToClass(item.id, classItem, visibility)}
+                  onDetach={(attachment) => detachResource(item, attachment)}
+                  onDelete={() => removeFromLibrary(item)}
+                  deletingKey={deletingKey}
                   sharingClassId={sharingKey.startsWith(item.id + ':') ? sharingKey.slice(item.id.length + 1) : ''}
                 />
               ))}
