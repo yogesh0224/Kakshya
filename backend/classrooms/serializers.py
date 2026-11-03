@@ -155,6 +155,7 @@ class JoinRequestSerializer(serializers.ModelSerializer):
 class ResourceAssetSerializer(serializers.ModelSerializer):
     classes = serializers.SerializerMethodField()
     class_ids = serializers.SerializerMethodField()
+    attachments = serializers.SerializerMethodField()
     file = serializers.FileField(write_only=True)
 
     class Meta:
@@ -166,6 +167,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             "size_bytes",
             "classes",
             "class_ids",
+            "attachments",
             "file",
             "created_at",
         ]
@@ -176,6 +178,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             "size_bytes",
             "classes",
             "class_ids",
+            "attachments",
             "created_at",
         ]
 
@@ -227,6 +230,19 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
 
     def get_class_ids(self, obj):
         return list(dict.fromkeys(str(classroom.id) for classroom in self._classrooms(obj)))
+
+    def get_attachments(self, obj):
+        # Called only on uploader-owned Library assets; the view prefetches
+        # these rows with their class names, so no N+1 lookups by resource.
+        return [
+            {
+                "id": str(resource.id),
+                "class_id": str(resource.classroom_id),
+                "class_name": resource.classroom.name,
+                "visibility": resource.visibility,
+            }
+            for resource in obj.class_resources.select_related("classroom").all()
+        ]
 
 
 class ResourceSerializer(serializers.ModelSerializer):
