@@ -41,6 +41,14 @@ export function normalizeLibraryAsset(payload) {
     usedInLive: false,
     classes: Array.isArray(payload.classes) ? payload.classes : [],
     classIds: Array.isArray(payload.class_ids) ? payload.class_ids.map(String) : [],
+    classLinks: Array.isArray(payload.class_links)
+      ? payload.class_links.filter((link) => link?.class_id && link?.resource_id)
+        .map((link) => ({
+          classId: String(link.class_id),
+          resourceId: String(link.resource_id),
+          className: String(link.class_name || 'Teaching class'),
+        }))
+      : [],
     added: payload.created_at || '',
     detail: 'Uploaded file',
     createdAt: payload.created_at || '',
@@ -90,5 +98,47 @@ export async function uploadLibraryAsset(file) {
     return { ok: Boolean(asset), asset }
   } catch {
     return { ok: false, error: 'Could not reach the resource storage service.' }
+  }
+}
+
+export async function deleteLibraryAsset(assetId) {
+  if (!assetId) return { ok: false, error: 'Choose an uploaded file.' }
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/library/assets/' + encodeURIComponent(assetId) + '/',
+      { method: 'DELETE', csrf: true },
+    )
+    if (!response.ok) {
+      return {
+        ok: false,
+        blocked: response.status === 409,
+        error: apiError(payload, 'The uploaded file could not be deleted.'),
+      }
+    }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: 'Could not reach the Library storage service.' }
+  }
+}
+
+export async function fetchLibraryStorageUsage() {
+  try {
+    const { response, payload } = await requestKakshya('/api/library/storage-usage/')
+    if (!response.ok || !payload ||
+        !Number.isFinite(Number(payload.original_upload_bytes)) ||
+        !Number.isFinite(Number(payload.original_upload_quota_bytes))) {
+      return { ok: false, error: apiError(payload, 'Could not load storage usage.') }
+    }
+    return {
+      ok: true,
+      usage: {
+        used: Number(payload.original_upload_bytes),
+        quota: Number(payload.original_upload_quota_bytes),
+        remaining: Number(payload.original_upload_remaining_bytes || 0),
+        count: Number(payload.asset_count || 0),
+      },
+    }
+  } catch {
+    return { ok: false, error: 'Could not load storage usage.' }
   }
 }

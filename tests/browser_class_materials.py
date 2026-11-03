@@ -159,21 +159,28 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         add=page.get_by_role("button",name="Add geometry-preview.png to class")
         expect(add).to_be_visible(timeout=20000)
         add.click()
-        destination_select=page.get_by_role("combobox",name="Class",exact=True)
+        share_dialog=page.get_by_role("dialog",name="Add to a class")
+        expect(share_dialog).to_be_visible()
+        destination_select=share_dialog.get_by_role("combobox",name="Choose a teaching class")
         expect(destination_select).to_have_value("")
-        submit=page.get_by_role("button",name="Add to selected class")
+        submit=share_dialog.get_by_role("button",name="Add to class",exact=True)
         expect(submit).to_be_disabled()
-        access=page.get_by_role("combobox",name="Student access in this class")
+        access=share_dialog.get_by_role("combobox",name="Who can open this file?")
         expect(access).to_have_value("teacher-private")
         destination_select.select_option(str(dest_id))
         expect(submit).to_be_enabled()
 
+        # Explicitly exposing a private file to students still needs an
+        # extra confirmation. Dismissing it must write nothing.
+        access.select_option("class-visible")
         page.once("dialog",lambda dialog: dialog.dismiss())
         submit.click()
         self.assertEqual(require("GET",f"/api/classes/{dest_id}/resources/",200),[])
 
-        page.once("dialog",lambda dialog: dialog.accept())
+        # The safe teacher-private default requires only one submit.
+        access.select_option("teacher-private")
         submit.click()
+        expect(share_dialog).to_have_count(0,timeout=20000)
         expect(page.get_by_text("geometry-preview.png attached to Library attachment destination",exact=False)).to_be_visible(timeout=20000)
         attached=require("GET",f"/api/classes/{dest_id}/resources/",200)
         self.assertEqual(len(attached),1)
@@ -183,6 +190,32 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         original=require("GET",f"/api/resources/{rid}/",200)
         self.assertEqual(original["name"],"Revised geometry sketch")
         self.assertEqual(original["visibility"],"teacher-private")
+
+        # Library management must never delete the original while a class
+        # still uses it. Owners explicitly detach from each class first.
+        manage_button=page.get_by_role("button",name="Manage geometry-preview.png")
+        manage_button.click()
+        manage_dialog=page.get_by_role("dialog",name="Manage resource")
+        expect(manage_dialog.get_by_role("button",name="Delete from Library")).to_be_disabled()
+        for class_name in ("Library attachment destination","Class resources preview QA"):
+            # Use the corresponding class link, not the first generic button.
+            match=manage_dialog.get_by_text(class_name,exact=True).locator("..")
+            page.once("dialog",lambda dialog: dialog.accept())
+            match.get_by_role("button",name="Remove from class").click()
+            expect(manage_dialog.get_by_text(class_name,exact=True)).to_have_count(0,timeout=20000)
+
+        delete_button=manage_dialog.get_by_role("button",name="Delete from Library")
+        expect(delete_button).to_be_enabled()
+        delete_button.click()
+        manage_dialog.get_by_role("button",name="Yes, delete file").click()
+        expect(manage_dialog).to_have_count(0,timeout=20000)
+        expect(page.get_by_role("button",name="Manage geometry-preview.png")).to_have_count(0)
+        remaining_assets=require("GET","/api/library/assets/",200)
+        self.assertNotIn(
+            str(asset["data"]["id"]),
+            [str(entry["id"]) for entry in remaining_assets],
+            "Removing this file must not delete another test's or class's Library asset",
+        )
 
 
 if __name__ == "__main__":

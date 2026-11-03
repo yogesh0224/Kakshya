@@ -1,6 +1,7 @@
 """Real SQL quota regressions: account scope, reuse and no DB schema change."""
 import tempfile
 
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import override_settings
@@ -9,6 +10,7 @@ from rest_framework.test import APITestCase
 
 from authenticate.models import User
 from .models import Classroom, ClassMembership, Resource, ResourceAsset
+from teaching.models import TeachingMoment, TeachingSession
 
 
 class LibraryStorageBudgetTests(APITestCase):
@@ -108,3 +110,136 @@ class LibraryStorageBudgetTests(APITestCase):
         self.assertEqual(many.data["original_upload_bytes"], 4800)
         self.assertEqual(many.data["asset_count"], 24)
         self.assertLessEqual(len(larger), len(initial) + 1)
+
+    def test_delete_unlinked_asset_removes_file_and_releases_upload_budget(self):
+        uploaded = self.upload()
+        self.assertEqual(uploaded.status_code, 201)
+        asset = ResourceAsset.objects.get(id=uploaded.data["id"])
+        filename = asset.file.name
+        storage = asset.file.storage
+        self.assertTrue(storage.exists(filename))
+        url = f"/api/library/assets/{asset.id}/"
+        # Django TestCase holds a wrapping transaction, so explicitly run
+        # on_commit callbacks after the successful deletion in this test.
+        with self.captureOnCommitCallbacks(execute=True):
+            deleted = self.client.delete(url)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertFalse(ResourceAsset.objects.filter(pk=asset.pk).exists())
+        self.assertFalse(storage.exists(filename))
+        self.assertEqual(self.client.get(self.usage_url).data["original_upload_bytes"], 0)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+
+    def test_delete_unlinked_asset_also_removes_its_rendered_pdf_derivative(self):
+        uploaded = self.upload()
+        self.assertEqual(uploaded.status_code, 201)
+        asset = ResourceAsset.objects.get(id=uploaded.data["id"])
+        asset.rendered_pdf.save("teacher-slides.pdf", ContentFile(b"%PDF-1.4 derivative"), save=True)
+        original_name = asset.file.name
+        derived_name = asset.rendered_pdf.name
+        self.assertTrue(asset.file.storage.exists(original_name))
+        self.assertTrue(asset.rendered_pdf.storage.exists(derived_name))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(f"/api/library/assets/{asset.id}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(asset.file.storage.exists(original_name))
+        self.assertFalse(asset.rendered_pdf.storage.exists(derived_name))
+
+    def test_delete_is_private_and_used_class_attachment_blocks_removal(self):
+        uploaded = self.upload()
+        self.assertEqual(uploaded.status_code, 201)
+        asset = ResourceAsset.objects.get(id=uploaded.data["id"])
+        url = f"/api/library/assets/{asset.id}/"
+        classroom = Classroom.objects.create(name="Used class", created_by=self.teacher)
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher, role=ClassMembership.Role.TEACHER,
+        )
+        attachment = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=asset,
+            name="Lesson note", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.client.force_login(self.teacher)
+        denied = self.client.delete(url)
+        self.assertEqual(denied.status_code, 409)
+        self.assertEqual(denied.data["code"], "library_asset_in_use")
+        self.assertTrue(asset.file.storage.exists(asset.file.name))
+        self.assertEqual(self.client.delete(f"/api/resources/{attachment.id}/").status_code, 204)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertFalse(ResourceAsset.objects.filter(pk=asset.pk).exists())
+
+    def test_saved_teaching_prevents_detach_and_retains_original_bytes(self):
+        uploaded = self.upload()
+        asset = ResourceAsset.objects.get(id=uploaded.data["id"])
+        classroom = Classroom.objects.create(name="Archive", created_by=self.teacher)
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher, role=ClassMembership.Role.TEACHER,
+        )
+        attachment = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=asset,
+            name="Historical note", kind=Resource.Kind.PDF,
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ENDED,
+        )
+        TeachingMoment.objects.create(
+            session=session, sequence=1, kind=TeachingMoment.Kind.RESOURCE,
+            resource=attachment, resource_position=1, strokes_snapshot=[],
+        )
+        removal = self.client.delete(f"/api/resources/{attachment.id}/")
+        self.assertEqual(removal.status_code, 409)
+        deletion = self.client.delete(f"/api/library/assets/{asset.id}/")
+        self.assertEqual(deletion.status_code, 409)
+        self.assertTrue(ResourceAsset.objects.filter(pk=asset.pk).exists())
+        self.assertTrue(asset.file.storage.exists(asset.file.name))
+
+    def test_deletion_preserves_shared_legacy_file_storage_key(self):
+        uploaded = self.upload()
+        asset = ResourceAsset.objects.get(id=uploaded.data["id"])
+        original = asset.file.name
+        second = ResourceAsset.objects.create(
+            uploaded_by=self.other, kind=ResourceAsset.Kind.PDF,
+            original_name="shared-legacy.pdf", file=original, size_bytes=asset.size_bytes,
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(
+                self.client.delete(f"/api/library/assets/{asset.id}/").status_code, 204,
+            )
+        self.assertTrue(second.file.storage.exists(original))
+        self.assertTrue(ResourceAsset.objects.filter(pk=second.pk).exists())
+
+    def test_library_class_links_are_owner_scoped_and_query_count_is_bounded(self):
+        classroom = Classroom.objects.create(name="Attached once", created_by=self.teacher)
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher, role=ClassMembership.Role.TEACHER,
+        )
+        first = self.upload()
+        asset = ResourceAsset.objects.get(id=first.data["id"])
+        link = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=asset,
+            name="Linked file", kind=Resource.Kind.PDF,
+        )
+        listing = self.client.get(self.upload_url)
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.data[0]["class_links"], [{
+            "class_id": str(classroom.pk),
+            "resource_id": str(link.pk),
+            "class_name": classroom.name,
+        }])
+        # Two extra assets must not add one association lookup apiece.
+        with CaptureQueriesContext(connection) as single:
+            self.assertEqual(self.client.get(self.upload_url).status_code, 200)
+        for n in range(8):
+            ResourceAsset.objects.create(
+                uploaded_by=self.teacher, original_name=f"file-{n}.pdf",
+                kind=ResourceAsset.Kind.PDF, file=f"private/{n}.pdf", size_bytes=5,
+            )
+        with CaptureQueriesContext(connection) as many:
+            listed = self.client.get(self.upload_url)
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual(len(listed.data), 9)
+        self.assertLessEqual(len(many), len(single) + 1)

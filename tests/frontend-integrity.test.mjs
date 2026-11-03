@@ -550,6 +550,7 @@ test('server library asset normalization preserves reuse information', () => {
     size_bytes: 1048576,
     classes: ['DBMS'],
     class_ids: ['class-1'],
+    class_links: [{class_id: 'class-1', resource_id: 'resource-1', class_name: 'DBMS'}],
     created_at: '2026-10-09T00:00:00Z',
   })
 
@@ -559,6 +560,9 @@ test('server library asset normalization preserves reuse information', () => {
   assert.equal(asset.size, '1.0 MB')
   assert.deepEqual(asset.classes, ['DBMS'])
   assert.deepEqual(asset.classIds, ['class-1'])
+  assert.deepEqual(asset.classLinks, [{
+    classId: 'class-1', resourceId: 'resource-1', className: 'DBMS',
+  }])
 })
 
 test('server Class Memory normalization preserves teaching order and marks', () => {
@@ -4364,8 +4368,8 @@ test('material management separates viewing from changes and makes class attachm
   const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
   const classResources = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
 
-  assert.match(library, /Add to selected class/)
-  assert.match(library, /Select a teaching class/)
+  assert.match(library, /Add to class/)
+  assert.match(library, /Choose a teaching class/)
   assert.match(library, /onShare\(selectedClass, visibility\)/)
   assert.match(library, /disabled=\{!selectedClass \|\| Boolean\(sharingClassId\)\}/)
   assert.match(library, /visibilityHint\(visibility\)/)
@@ -4754,4 +4758,26 @@ test('teacher summary rejects other-class and changed-account responses', async 
     globalThis.fetch = originalFetch
     delete globalThis.completePendingTeacherHistory
   }
+})
+
+test('Library item management separates class detach from original file deletion', () => {
+  const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/libraryAssetsApi.js', import.meta.url), 'utf8')
+  const server = readFileSync(new URL('../backend/classrooms/views.py', import.meta.url), 'utf8')
+  const urls = readFileSync(new URL('../backend/classrooms/urls.py', import.meta.url), 'utf8')
+  assert.match(library, /function ManageResourceModal\(/)
+  assert.match(library, /aria-modal="true"/)
+  assert.match(library, /remove this material from its classes first/i)
+  assert.match(library, /deleteServerResource\(link\.classId, link\.resourceId\)/)
+  assert.match(library, /deleteLibraryAsset\(item\.assetId\)/)
+  assert.match(library, /const canDelete = !item\.serverAsset \|\| classCount === 0/)
+  assert.match(library, /Permanently delete/)
+  assert.match(library, /storageUsage\.used/)
+  assert.match(api, /method: 'DELETE', csrf: true/)
+  assert.match(api, /original_upload_bytes/)
+  assert.match(server, /Resource\.objects\.filter\(asset=asset\)\.exists\(\)/)
+  assert.match(server, /transaction\.on_commit\(/)
+  assert.match(server, /ResourceAsset\.objects\.exclude\(pk=asset\.pk\)/)
+  assert.match(urls, /library\/assets\/<uuid:asset_id>\//)
+  assert.doesNotMatch(library, /window\.location\.href = .*delete/)
 })

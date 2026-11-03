@@ -155,6 +155,7 @@ class JoinRequestSerializer(serializers.ModelSerializer):
 class ResourceAssetSerializer(serializers.ModelSerializer):
     classes = serializers.SerializerMethodField()
     class_ids = serializers.SerializerMethodField()
+    class_links = serializers.SerializerMethodField()
     file = serializers.FileField(write_only=True)
 
     class Meta:
@@ -166,6 +167,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             "size_bytes",
             "classes",
             "class_ids",
+            "class_links",
             "file",
             "created_at",
         ]
@@ -176,6 +178,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             "size_bytes",
             "classes",
             "class_ids",
+            "class_links",
             "created_at",
         ]
 
@@ -216,17 +219,31 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         validated_data["size_bytes"] = upload.size
         return super().create(validated_data)
 
-    def _classrooms(self, obj):
-        return [
-            item.classroom
-            for item in obj.class_resources.select_related("classroom").all()
-        ]
+    def _classroom_links(self, obj):
+        # Reuse the class_resources__classroom prefetch from the asset list.
+        # Avoid a fresh select_related query for each serializer method/asset.
+        if not hasattr(obj, "_library_class_links"):
+            obj._library_class_links = [
+                {
+                    "class_id": str(item.classroom_id),
+                    "resource_id": str(item.id),
+                    "class_name": item.classroom.name,
+                }
+                for item in obj.class_resources.all()
+                if item.uploaded_by_id == obj.uploaded_by_id
+            ]
+        return obj._library_class_links
 
     def get_classes(self, obj):
-        return list(dict.fromkeys(classroom.name for classroom in self._classrooms(obj)))
+        return list(dict.fromkeys(link["class_name"] for link in self._classroom_links(obj)))
 
     def get_class_ids(self, obj):
-        return list(dict.fromkeys(str(classroom.id) for classroom in self._classrooms(obj)))
+        return list(dict.fromkeys(link["class_id"] for link in self._classroom_links(obj)))
+
+    def get_class_links(self, obj):
+        # Resource IDs let the owning teacher explicitly detach an unused
+        # class association. We never expose another uploader's resource ID.
+        return self._classroom_links(obj)
 
 
 class ResourceSerializer(serializers.ModelSerializer):

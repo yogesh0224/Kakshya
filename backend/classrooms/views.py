@@ -1,8 +1,9 @@
+import logging
 import mimetypes
 import re
 import zipfile
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
@@ -733,6 +734,73 @@ class ResourceDetailView(APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+logger = logging.getLogger(__name__)
+
+
+def _delete_unreferenced_asset_files(file_entries):
+    """Delete only unique private storage keys after the DB commit succeeds.
+
+    A failed object-store deletion is logged for reconciliation, never retried
+    against an asset still present in the database.
+    """
+    for storage, name in file_entries:
+        try:
+            storage.delete(name)
+        except Exception:
+            logger.exception("Orphaned private Library object after asset removal")
+
+
+class ResourceAssetDetailView(APIView):
+    def delete(self, request, asset_id):
+        # Lock in the same order as the upload quota admission path. This
+        # prevents concurrent deletion/upload accounting races.
+        try:
+            with transaction.atomic():
+                User.objects.select_for_update().only("id").get(pk=request.user.pk)
+                asset = get_object_or_404(
+                    ResourceAsset.objects.select_for_update(),
+                    id=asset_id, uploaded_by=request.user,
+                )
+                # Never cascade into a class or a saved teaching trace.
+                # A teacher must explicitly detach each eligible class
+                # association first; teaching moments are PROTECTed.
+                if Resource.objects.filter(asset=asset).exists():
+                    return Response({
+                        "code": "library_asset_in_use",
+                        "detail": (
+                            "Remove this file from its classes first. If it is "
+                            "part of saved teaching history, keep it to preserve "
+                            "Class Memory replay."
+                        ),
+                    }, status=status.HTTP_409_CONFLICT)
+
+                pending_files = []
+                for field in ("file", "rendered_pdf"):
+                    stored = getattr(asset, field)
+                    if not stored or not stored.name:
+                        continue
+                    # Legacy or imported rows may share a physical storage
+                    # key. Removing one metadata row must never delete the
+                    # bytes of another asset still referencing that key.
+                    if ResourceAsset.objects.exclude(pk=asset.pk).filter(
+                        Q(file=stored.name) | Q(rendered_pdf=stored.name),
+                    ).exists():
+                        continue
+                    pending_files.append((stored.storage, stored.name))
+
+                asset.delete()  # ForeignKey PROTECT is the final guard.
+                transaction.on_commit(
+                    lambda files=tuple(pending_files): _delete_unreferenced_asset_files(files)
+                )
+        except (ProtectedError, IntegrityError):
+            # Includes a concurrent resource attach that wins the FK race.
+            return Response({
+                "code": "library_asset_in_use",
+                "detail": "This file is still used by a class or a saved lesson.",
+            }, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

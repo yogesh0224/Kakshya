@@ -26,6 +26,17 @@ Sharing one existing Library asset with five classes creates resource links, **n
 
 A 2 GiB account cap does **not** imply 2 GiB total cloud use. Derivative PDFs, Postgres ink, full database backups, S3 object versioning, network egress and replication must be budgeted separately.
 
+## Teacher-controlled file removal and Class Memory preservation
+
+The Library has two distinct actions:
+
+1. **Remove from class** deletes one owned `Resource` link only. This is a deliberate user action. Django refuses it (HTTP 409) when a `TeachingMoment.resource` foreign key protects the original lesson or if the class is not writable. It does **not** delete the original file shared with any other class.
+2. **Delete from Library** applies only once all class links have been removed, including private links. The teacher sees a second irreversible confirmation. The owner-only `DELETE /api/library/assets/<uuid>/` locks the account (same order as upload-budget admission), checks for any `Resource` references, then deletes the asset row guarded by FK PROTECT. Another teacher cannot delete that asset or inspect its class link IDs.
+
+The API schedules physical deletion of the original file and any rendered-PDF derivative **only after** the database transaction commits. It skips an object key shared by another legacy asset record and logs any object-store deletion failure. Such failures can leave orphan storage bytes, so **a future reconciliation process and object inventory are still required**; do not claim immediate cloud-billing reduction if storage reports failure. No saved ink or historical teaching moment is deleted automatically.
+
+Library class-link lists are preloaded in bulk and scoped to the uploader. Use the **Not in a class** filter to find safe-to-delete files. Keep links to historical teaching intact and choose visibility controls rather than forcing a cascading delete.
+
 ## Transfer optimization
 
 Browsers that send `Accept-Encoding: gzip` receive compressed, private, non-cacheable JSON for **Class Memory list and individual detail only**. Django's standard GZipMiddleware supplies compression and randomized length padding. Non-gzip clients keep plain JSON. This does not compress/rewrite files in storage and does not touch streaming PDF/PPTX/media responses. Compression takes CPU roughly proportional to response bytes and reduces transmitted bytes; actual savings depend on each lesson's content. Avoid global caching of authenticated teacher/student replay.
