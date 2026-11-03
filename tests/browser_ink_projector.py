@@ -232,5 +232,15 @@ class LiveInkProjectorRegression(unittest.TestCase):
         student.goto(BASE+f"/student/classes/{cls['id']}/memory/{memory['id']}")
         expect(student.get_by_text("Actual live pen whiteboard lesson").first).to_be_visible(
             timeout=20000)
+        # A title alone is not proof of replay. The learner must actually
+        # receive and render the two saved strokes drawn by the teacher.
+        # Use the real learner session, not the teacher's browser cache.
+        replay=self.require(student,"GET",f"/api/memories/{memory['id']}/",200)
+        learner_boards=[doc for doc in replay["snapshot"]["annotations"]
+                        if doc.get("target_kind")=="whiteboard"]
+        self.assertEqual(len(learner_boards),1)
+        self.assertEqual(learner_boards[0]["strokes"],two)
+        expect(student.locator('[aria-label="Saved full-screen classroom whiteboard"] svg path')).to_have_count(
+            2,timeout=20000)
         student.screenshot(path=str(ARTIFACTS/"student-replayed-ink-390.png"),
                            full_page=True,animations="disabled")
