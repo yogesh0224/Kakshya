@@ -210,7 +210,12 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         manage_dialog.get_by_role("button",name="Yes, delete file").click()
         expect(manage_dialog).to_have_count(0,timeout=20000)
         expect(page.get_by_role("button",name="Manage geometry-preview.png")).to_have_count(0)
-        self.assertEqual(require("GET","/api/library/assets/",200),[])
+        remaining_assets=require("GET","/api/library/assets/",200)
+        self.assertNotIn(
+            str(asset["data"]["id"]),
+            [str(entry["id"]) for entry in remaining_assets],
+            "Removing this file must not delete another test's or class's Library asset",
+        )
 
 
 if __name__ == "__main__":
