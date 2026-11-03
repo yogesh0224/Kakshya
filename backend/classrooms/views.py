@@ -1,3 +1,4 @@
+import logging
 import mimetypes
 import re
 import zipfile
@@ -21,6 +22,8 @@ from .access import active_membership, active_teacher_membership, classroom_acce
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .storage_usage import create_asset_with_budget, original_upload_usage
+
+logger = logging.getLogger(__name__)
 from .serializers import (
     AddMembershipSerializer,
     ClassroomSerializer,
@@ -777,6 +780,58 @@ class ResourceAssetListCreateView(APIView):
             ).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+def _remove_unreferenced_library_asset_files(files):
+    """Clean up physical files only after the DB transaction commits.
+
+    A failed storage delete must not make an API removal roll back after the
+    references are gone. Log orphaned objects for billing reconciliation.
+    """
+    for storage, name in files:
+        if not name:
+            continue
+        try:
+            storage.delete(name)
+        except Exception:
+            logger.exception("Library object deletion failed after asset removal: %s", name)
+
+
+class ResourceAssetDetailView(APIView):
+    def delete(self, request, asset_id):
+        # Lock the account first, matching upload admission. This prevents a
+        # concurrent quota calculation from treating deletion as extra space
+        # before the upload or this removal actually commits.
+        with transaction.atomic():
+            User.objects.select_for_update().only("id").get(pk=request.user.pk)
+            asset = get_object_or_404(
+                ResourceAsset.objects.select_for_update().filter(uploaded_by=request.user),
+                pk=asset_id,
+            )
+            # Unsharing is a separate, explicit classroom action. Never
+            # cascade through saved lesson references or silently unshare a
+            # teacher's resource from several classes during Library cleanup.
+            if asset.class_resources.exists():
+                return Response(
+                    {
+                        "code": "library_asset_still_shared",
+                        "detail": (
+                            "Remove this resource from its classes first. "
+                            "Materials used in teaching history must remain "
+                            "available for Class Memory replay."
+                        ),
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+            files = [
+                (asset.file.storage, asset.file.name),
+                (asset.rendered_pdf.storage, asset.rendered_pdf.name),
+            ]
+            asset.delete()
+            transaction.on_commit(
+                lambda: _remove_unreferenced_library_asset_files(files)
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ResourceStorageUsageView(APIView):
