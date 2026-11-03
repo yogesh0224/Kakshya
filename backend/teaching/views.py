@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
-from .access import student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot
+from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -49,17 +49,22 @@ def serialize_session_for_member(session, membership):
     return payload
 
 
-def serialize_memory_for_member(memory, membership):
+def serialize_memory_for_member(memory, membership, *, authorized_resource_ids=None):
     if (membership.role == ClassMembership.Role.TEACHER
             and memory.session.started_by_id != membership.user_id):
         return None
     payload = ClassMemorySerializer(memory).data
-    if membership.role == ClassMembership.Role.TEACHER:
+    if authorized_resource_ids is not None:
+        payload["snapshot"] = projected_memory_snapshot_for_member(
+            memory, membership, authorized_resource_ids,
+        )
+    elif membership.role == ClassMembership.Role.TEACHER:
         payload["snapshot"] = teacher_memory_snapshot(memory, membership.user)
     else:
         payload["snapshot"] = student_memory_snapshot(memory)
-        if not payload["snapshot"]["trace"]:
-            return None
+    if (membership.role == ClassMembership.Role.STUDENT
+            and not payload["snapshot"]["trace"]):
+        return None
     return payload
 
 
@@ -663,8 +668,16 @@ class ClassMemoryListView(APIView):
                 "next_page": page + 1 if has_more else None,
             })
 
-        memories = memories.select_related("session").order_by("-created_at")
-        payloads = [serialize_memory_for_member(item, membership) for item in memories]
+        # Preserve the teacher-only snapshot-free summary above. For older
+        # full-history clients batch permissions once, even for 100+ lessons.
+        memories = list(memories.select_related("session").order_by("-created_at"))
+        authorized_ids = batched_saved_memory_resource_ids(memories, membership)
+        payloads = [
+            serialize_memory_for_member(
+                item, membership, authorized_resource_ids=authorized_ids,
+            )
+            for item in memories
+        ]
         return Response([item for item in payloads if item is not None])
 
 
