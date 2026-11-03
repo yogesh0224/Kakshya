@@ -4633,6 +4633,17 @@ test('teacher lesson sidebar is a calm grouped navigator with readable resources
   assert.doesNotMatch(rail, /\+ New sheet/)
 })
 
+test('managed teacher loads assigned classes only after required password change', () => {
+  const auth = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  assert.ok(auth.includes('if (!result.session?.mustChangePassword) void refreshClassroomDirectory()'))
+  const passwordChange = auth.slice(auth.indexOf('async function submit(event)', auth.indexOf('function ManagedPasswordChangePage')))
+  assert.ok(passwordChange.includes('void refreshClassroomDirectory()'))
+  assert.ok(passwordChange.indexOf('void refreshClassroomDirectory()') <
+    passwordChange.indexOf("navigate('/app', { replace: true })"))
+  assert.ok(source.includes('return { ok: true, session: acceptServerIdentity(payload) }'))
+})
+
 test('learner class requests stay account-scoped and separate from joined classes', () => {
   const api = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
   const component = readFileSync(new URL('../src/components/ClassRequestList.jsx', import.meta.url), 'utf8')
