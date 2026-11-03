@@ -7,7 +7,9 @@ import {
   Plus,
   Presentation,
   Search,
+  Settings2,
   Share2,
+  Trash2,
   UsersRound,
   X,
 } from 'lucide-react'
@@ -76,8 +78,6 @@ function TypeBadge({ item }) {
 function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, sharingClassId = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
   const [classId, setClassId] = useState('')
-  // Class IDs, not display names, identify Django destinations. Two
-  // different classes may legitimately have the same title.
   const available = teachingClasses.filter((classItem) =>
     Array.isArray(item.classIds)
       ? !item.classIds.map(String).includes(String(classItem.id))
@@ -85,137 +85,217 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, s
   const selectedClass = available.find((classItem) => String(classItem.id) === classId)
 
   return (
-    <div className="app-panel-enter mt-3 rounded-row border border-brand/20 bg-brand-soft/35 p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="ui-label text-ink">Add to a class</p>
-          <p className="mt-0.5 ui-meta text-muted">
-            Choose a class and decide whether its students can open the material. The Library original stays unchanged.
-          </p>
+    <div className="live-overlay-enter fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
+      <div role="dialog" aria-modal="true" aria-labelledby="library-share-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !sharingClassId) { event.preventDefault(); onClose() }
+          if (event.key !== 'Tab') return
+          const controls = [...event.currentTarget.querySelectorAll('select:not([disabled]), button:not([disabled]), a[href]')]
+          if (!controls.length) return
+          if (event.shiftKey && document.activeElement === controls[0]) {
+            event.preventDefault(); controls[controls.length - 1].focus()
+          } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+            event.preventDefault(); controls[0].focus()
+          }
+        }}
+        className="live-sheet-enter w-full max-w-[480px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="ui-meta text-muted">Share an existing Library file</p>
+            <h2 id="library-share-title" className="mt-1 ui-section-title text-ink">Add to a class</h2>
+            <p className="mt-1 truncate ui-body-sm text-muted" title={item.name}>{item.name}</p>
+          </div>
+          <button type="button" onClick={onClose} disabled={Boolean(sharingClassId)}
+            aria-label="Close add to class"
+            className="ui-icon-button focus-ring rounded-control text-muted hover:bg-subtle">
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close add to class"
-          className="ui-icon-button focus-ring rounded-control text-muted hover:bg-white"
-        >
-          <X size={16} strokeWidth={1.8} />
-        </button>
+        {available.length ? (
+          <>
+            <label className="mt-5 block">
+              <span className="ui-field-label">Choose a teaching class</span>
+              <select autoFocus className="ui-control ui-control-md focus-ring mt-1 w-full"
+                value={classId} onChange={(event) => setClassId(event.target.value)}>
+                <option value="">Choose class…</option>
+                {available.map((classItem) => (
+                  <option key={classItem.id} value={String(classItem.id)}>
+                    {classItem.title}{classItem.subject ? ' · ' + classItem.subject : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mt-4 block">
+              <span className="ui-field-label">Who can open this file?</span>
+              <select className="ui-control ui-control-md focus-ring mt-1 w-full" value={visibility}
+                onChange={(event) => setVisibility(event.target.value)}>
+                {resourceVisibilityOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-2 rounded-lg bg-subtle px-3 py-2 ui-meta text-muted">
+              {visibilityHint(visibility)} The original file stays in your Library.
+            </p>
+            <button type="button" onClick={() => onShare(selectedClass, visibility)}
+              disabled={!selectedClass || Boolean(sharingClassId)}
+              className="ui-control ui-control-md ui-button focus-ring mt-5 w-full justify-center border-brand bg-brand text-white hover:bg-brand-strong disabled:opacity-45">
+              <Plus size={16} aria-hidden="true" />
+              {sharingClassId ? 'Adding file…' : 'Add to class'}
+            </button>
+          </>
+        ) : (
+          <div className="mt-5 rounded-control border border-dashed border-line bg-subtle px-4 py-4">
+            <p className="ui-body-sm text-muted">
+              {directoryStatus === 'loading'
+                ? 'Checking your classes…'
+                : directoryStatus === 'error' && !teachingClasses.length
+                  ? 'Class directory unavailable. Retry from Classes.'
+                  : teachingClasses.length
+                    ? 'This file is already in every teaching class.'
+                    : 'Create a teaching class first.'}
+            </p>
+            {!teachingClasses.length && directoryStatus !== 'loading' ? (
+              <Link to="/classes/new" onClick={onClose}
+                className="focus-ring mt-3 inline-flex ui-label text-brand hover:underline">
+                Create class
+              </Link>
+            ) : null}
+          </div>
+        )}
       </div>
-
-      {available.length ? <label className="mt-3 block">
-        <span className="ui-field-label">Class</span>
-        <select className="ui-control ui-control-md focus-ring w-full" value={classId}
-          onChange={(event) => setClassId(event.target.value)}>
-          <option value="">Select a teaching class</option>
-          {available.map((classItem) => (
-            <option key={classItem.id} value={String(classItem.id)}>
-              {classItem.title}{classItem.subject ? ' · ' + classItem.subject : ''}
-            </option>
-          ))}
-        </select>
-      </label> : null}
-      {available.length ? <label className="mt-3 block">
-        <span className="ui-field-label">Student access in this class</span>
-        <select value={visibility} onChange={(event) => setVisibility(event.target.value)}
-          className="ui-control ui-control-md focus-ring w-full">
-          {resourceVisibilityOptions.map((option) =>
-            <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-        <span role="status" className="ui-field-help">{visibilityHint(visibility)}</span>
-      </label> : null}
-      {available.length ? (
-        <button type="button" onClick={() => onShare(selectedClass, visibility)}
-          disabled={!selectedClass || Boolean(sharingClassId)}
-          className="ui-control ui-control-md ui-button focus-ring mt-3 w-full justify-center border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-45">
-          <Plus size={15} aria-hidden="true" />
-          {sharingClassId ? 'Adding to class…' : 'Add to selected class'}
-        </button>
-      ) : (
-        <div className="mt-3 rounded-control border border-dashed border-line bg-white px-3 py-3">
-          <p className="ui-meta text-muted">
-            {directoryStatus === 'loading'
-              ? 'Checking your teaching classes…'
-              : directoryStatus === 'error' && !teachingClasses.length
-                ? 'Could not refresh teaching classes. Retry the class directory above.'
-                : teachingClasses.length
-                  ? 'This resource is already attached to all of your teaching classes.'
-                  : 'Create a teaching class before adding resources.'}
-          </p>
-          {!teachingClasses.length && directoryStatus !== 'loading' && directoryStatus !== 'error' ? (
-            <Link to="/classes/new" className="focus-ring mt-2 inline-flex rounded-[6px] ui-label text-brand hover:underline">
-              Create class
-            </Link>
-          ) : null}
-        </div>
-      )}
     </div>
   )
 }
 
-function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onToggleShare, onShare, sharingClassId }) {
+function ResourceRow({ item, onToggleShare, onManage }) {
   return (
-    <div className="border-b border-line px-4 py-4 last:border-b-0">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_minmax(210px,.85fr)_auto] sm:items-center">
-        <div className="flex min-w-0 items-center gap-3">
+    <div className="border-b border-line px-4 py-3.5 transition-colors hover:bg-subtle/30 last:border-b-0 sm:px-5">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <ResourceIcon type={item.type} />
           <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</h3>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h3 className="max-w-full truncate text-[14px] font-semibold tracking-[-0.01em] text-ink"
+                title={item.name}>{item.name}</h3>
               <TypeBadge item={item} />
             </div>
-            <p className="mt-0.5 truncate ui-meta text-muted">
-              {item.subject} · {item.size}
+            <p className="mt-1 truncate ui-meta text-muted">
+              {item.size} · {item.classes.length
+                ? item.classes.join(', ')
+                : 'Not added to a class'}
             </p>
           </div>
         </div>
-
-        <div className="ml-[56px] min-w-0 sm:ml-0">
-          <p className="truncate ui-label text-[#42516A]">{item.lastUsed}</p>
-          <p className="mt-0.5 ui-meta text-muted">Last used</p>
+        <div className="flex shrink-0 items-center gap-2 pl-[56px] md:pl-0">
+          <span className="mr-1 hidden items-center gap-1 ui-meta text-muted lg:inline-flex">
+            <UsersRound size={14} aria-hidden="true" />
+            {item.classes.length} {item.classes.length === 1 ? 'class' : 'classes'}
+          </span>
+          <button type="button" onClick={onToggleShare}
+            aria-label={'Add ' + item.name + ' to class'}
+            className="ui-control ui-control-sm ui-button focus-ring border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white">
+            <Share2 size={15} aria-hidden="true" />
+            Add to class
+          </button>
+          <button type="button" onClick={onManage}
+            aria-label={'Manage ' + item.name}
+            className="ui-control ui-control-sm ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
+            <Settings2 size={15} aria-hidden="true" />
+            Manage
+          </button>
         </div>
+      </div>
+    </div>
+  )
+}
 
-        <div className="ml-[56px] min-w-0 sm:ml-0">
-          <p className="flex items-center gap-1.5 ui-label text-[#42516A]">
-            <UsersRound size={14} strokeWidth={1.8} className="shrink-0 text-muted" />
-            {item.classes.length
-              ? item.classes.length + (item.classes.length === 1 ? ' class' : ' classes')
-              : 'Not shared yet'}
-          </p>
-          {item.classes.length ? (
-            <p className="mt-0.5 truncate ui-meta text-muted">{item.classes.join(', ')}</p>
+function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete }) {
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const links = Array.isArray(item.classLinks) ? item.classLinks : []
+  const classCount = item.serverAsset ? links.length : (item.classes || []).length
+  const canDelete = classCount === 0
+
+  return (
+    <div className="live-overlay-enter fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
+      <div role="dialog" aria-modal="true" aria-labelledby="library-manage-title"
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !busy) { event.preventDefault(); onClose() }
+          if (event.key !== 'Tab') return
+          const controls = [...event.currentTarget.querySelectorAll('button:not([disabled]), a[href]')]
+          if (!controls.length) return
+          if (event.shiftKey && document.activeElement === controls[0]) {
+            event.preventDefault(); controls[controls.length - 1].focus()
+          } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+            event.preventDefault(); controls[0].focus()
+          }
+        }}
+        className="live-sheet-enter w-full max-w-[520px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="ui-meta text-muted">Library file management</p>
+            <h2 id="library-manage-title" className="mt-1 ui-section-title text-ink">Manage resource</h2>
+            <p className="mt-1 break-words ui-body-sm text-muted">{item.name}</p>
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} autoFocus
+            aria-label="Close resource management"
+            className="ui-icon-button focus-ring rounded-control text-muted hover:bg-subtle">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        {error ? <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft p-3 ui-body-sm text-danger">{error}</div> : null}
+        <section className="mt-5 rounded-xl border border-line bg-subtle/40 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="ui-label text-ink">Used in classes</h3>
+            <span className="ui-meta text-muted">{classCount} {classCount === 1 ? 'class' : 'classes'}</span>
+          </div>
+          {links.length ? (
+            <div className="mt-3 space-y-2">
+              {links.map((link) => (
+                <div key={link.resourceId} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-2">
+                  <span className="min-w-0 truncate ui-body-sm text-ink">{link.className}</span>
+                  <button type="button" disabled={busy} onClick={() => onDetach(link)}
+                    className="focus-ring shrink-0 rounded-lg px-2 py-1.5 ui-label text-brand hover:bg-brand-soft disabled:opacity-50">
+                    Remove from class
+                  </button>
+                </div>
+              ))}
+            </div>
           ) : (
-            <p className="mt-0.5 ui-meta text-muted">Available only in your Library</p>
+            <p className="mt-2 ui-body-sm text-muted">
+              {classCount ? 'Manage this demo resource from its class materials.' : 'Not currently attached to any class.'}
+            </p>
+          )}
+        </section>
+        <div className="mt-4 border-t border-line pt-4">
+          <h3 className="ui-label text-ink">Delete uploaded file</h3>
+          <p className="mt-1 ui-body-sm text-muted">
+            {canDelete
+              ? 'Permanently remove this Library entry and the uploaded file. This cannot be undone.'
+              : 'Remove it from every class first. Files referenced by saved teaching history cannot be detached or deleted.'}
+          </p>
+          {canDelete && confirmDelete ? (
+            <div className="mt-3 rounded-lg border border-danger/20 bg-danger-soft/50 p-3">
+              <p className="ui-body-sm font-medium text-ink">Permanently delete “{item.name}”?</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" disabled={busy} onClick={onDelete}
+                  className="ui-control ui-control-sm ui-button focus-ring border-danger bg-danger text-white disabled:opacity-50">
+                  <Trash2 size={14} aria-hidden="true" /> {busy ? 'Deleting…' : 'Yes, delete file'}
+                </button>
+                <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}
+                  className="ui-control ui-control-sm ui-button focus-ring bg-white text-ink">Cancel</button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" disabled={!canDelete || busy}
+              onClick={() => setConfirmDelete(true)}
+              className="ui-control ui-control-sm ui-button focus-ring mt-3 border-danger/25 bg-white text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-45">
+              <Trash2 size={15} aria-hidden="true" />
+              Delete from Library
+            </button>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={onToggleShare}
-          aria-expanded={shareOpen}
-          aria-label={'Add ' + item.name + ' to class'}
-          className={
-            'ui-control ui-control-sm ui-button focus-ring ml-[56px] sm:ml-0 ' +
-            (shareOpen
-              ? 'border-brand bg-brand-soft text-brand'
-              : 'bg-white text-brand hover:bg-brand-soft')
-          }
-        >
-          <Share2 size={14.5} strokeWidth={1.8} />
-          Add to class
-        </button>
       </div>
-
-      {shareOpen ? (
-        <ShareMenu
-          item={item}
-          teachingClasses={teachingClasses}
-          directoryStatus={directoryStatus}
-          onShare={onShare}
-          onClose={onToggleShare}
-          sharingClassId={sharingClassId}
-        />
-      ) : null}
     </div>
   )
 }
