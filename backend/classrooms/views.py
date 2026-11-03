@@ -786,7 +786,7 @@ class ResourceAssetDetailView(APIView):
                     # key. Removing one metadata row must never delete the
                     # bytes of another asset still referencing that key.
                     if ResourceAsset.objects.exclude(pk=asset.pk).filter(
-                        **{field: stored.name},
+                        Q(file=stored.name) | Q(rendered_pdf=stored.name),
                     ).exists():
                         continue
                     pending_files.append((stored.storage, stored.name))
