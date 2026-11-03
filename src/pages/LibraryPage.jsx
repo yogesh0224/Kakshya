@@ -84,7 +84,7 @@ function TypeBadge({ item }) {
   )
 }
 
-function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, sharingClassId = '' }) {
+function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, error = '', sharingClassId = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
   const [classId, setClassId] = useState('')
   const available = teachingClasses.filter((classItem) =>
@@ -120,6 +120,11 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, s
             <X size={18} aria-hidden="true" />
           </button>
         </div>
+        {error ? (
+          <div role="alert" className="mt-4 rounded-lg border border-danger/20 bg-danger-soft px-3 py-2.5 ui-body-sm text-danger">
+            {error}
+          </div>
+        ) : null}
         {available.length ? (
           <>
             <label className="mt-5 block">
@@ -839,7 +844,7 @@ function LibraryPage() {
             <div>
               {filtered.map((item) => (
                 <ResourceRow key={item.id} item={item}
-                  onToggleShare={() => { setManageId(''); setShareId(item.id) }}
+                  onToggleShare={() => { setManageId(''); setShareError(''); setShareId(item.id) }}
                   onManage={() => { setShareId(''); setManageError(''); setManageId(item.id) }}
                 />
               ))}
@@ -876,7 +881,8 @@ function LibraryPage() {
         <ShareMenu key={shareId} item={resources.find((item) => item.id === shareId)}
           teachingClasses={teachingClasses} directoryStatus={directory.status}
           onShare={(classItem, visibility) => shareResourceToClass(shareId, classItem, visibility)}
-          onClose={() => setShareId('')}
+          error={shareError}
+          onClose={() => { setShareId(''); setShareError('') }}
           sharingClassId={sharingKey.startsWith(shareId + ':') ? sharingKey.slice(shareId.length + 1) : ''}
         />
       ) : null}
