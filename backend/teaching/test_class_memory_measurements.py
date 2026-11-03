@@ -145,8 +145,14 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
         self.client.force_login(self.student)
         student = self.sample(self.route)
         self.assertGreater(teacher["response_bytes"], detail["response_bytes"])
-        self.assertEqual(teacher["max_sql_queries"] > one_teacher["max_sql_queries"], True,
-                         "Expect existing N+1 baseline, update after batching fix")
+        self.assertLessEqual(
+            teacher["max_sql_queries"], one_teacher["max_sql_queries"] + 2,
+            "Legacy teacher full-history list must keep bounded SQL growth",
+        )
+        self.assertLessEqual(
+            student["max_sql_queries"], one_student["max_sql_queries"] + 2,
+            "Legacy learner full-history list must keep bounded SQL growth",
+        )
 
         query = (ClassMemory.objects.filter(classroom=self.room)
                  .select_related("session").order_by("-created_at"))
@@ -162,7 +168,7 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
         ))[0]
         summary_root = summary_plan["Plan"]
         metrics = {
-            "experiment": "legacy-versus-teacher-summary-comparison",
+            "experiment": "batched-list-versus-teacher-summary-comparison",
             "database_engine": connection.vendor,
             "postgresql_version": self.postgresql_version(),
             "memory_count": self.FIXTURES,
