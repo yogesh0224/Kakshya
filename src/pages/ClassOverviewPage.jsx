@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Bell,
@@ -418,6 +418,8 @@ function ClassAccessCard({ item }) {
 function ClassOverviewPage() {
   const { classId } = useParams()
   const item = resolveClassWorkspace(classId)
+  const currentClassIdRef = useRef(item.id)
+  currentClassIdRef.current = item.id
   const [announcement, setAnnouncement] = useState(
     () => item.serverBacked ? null : getLatestClassAnnouncement(item.id) || item.announcement,
   )
@@ -508,7 +510,7 @@ function ClassOverviewPage() {
     setVerifiedTeacherSummaries({ classId: targetClassId, memories: [] })
     const result = await fetchTeacherMemorySummaries(targetClassId)
     // The component may have changed to another classroom during the request.
-    if (item.id !== targetClassId) return
+    if (currentClassIdRef.current !== targetClassId) return
     setMemoryLoading(false)
     setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
     setVerifiedTeacherSummaries({
