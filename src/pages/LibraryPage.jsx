@@ -31,6 +31,8 @@ import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
 const filters = [
   ['all', 'All'],
+  ['unshared', 'Not in a class'],
+  ['shared', 'In classes'],
   ['recent', 'Recent'],
   ['pdf', 'PDFs'],
   ['slides', 'Slides'],
@@ -335,7 +337,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
       >
         <p className="ui-label text-muted">Library resource</p>
         <h2 id="add-link-title" className="mt-1 ui-section-title text-ink">Add a link</h2>
-        <p className="mt-1 ui-body-sm text-muted">Save a web resource so you can reuse it across classes.</p>
+        <p className="mt-1 ui-body-sm text-muted">Save a web resource to share into your classes. Links in My Library are saved on this device; class attachments are saved to the classroom.</p>
 
         <label className="mt-4 block">
           <span className="ui-field-label">Resource name</span>
@@ -538,6 +540,8 @@ function LibraryPage() {
         const typeMatch =
           filter === 'all' ||
           (filter === 'recent' && recentUseRank(item) < 999) ||
+          (filter === 'unshared' && !(item.classes || []).length) ||
+          (filter === 'shared' && Boolean(item.classes?.length)) ||
           (filter === 'live' && item.usedInLive) ||
           item.type === filter
 
@@ -796,7 +800,7 @@ function LibraryPage() {
               />
             </label>
 
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Library filters">
+            <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Library filters">
               {filters.map(([id, label]) => (
                 <button
                   key={id}
@@ -804,7 +808,7 @@ function LibraryPage() {
                   onClick={() => setFilter(id)}
                   aria-pressed={filter === id}
                   className={
-                    'focus-ring rounded-full border px-3 py-2 ui-label transition-colors ' +
+                    'focus-ring shrink-0 rounded-full border px-3 py-2 ui-label transition-colors ' +
                     (filter === id
                       ? 'border-brand bg-brand-soft text-brand'
                       : 'border-line bg-white text-muted hover:bg-subtle hover:text-ink')
@@ -822,7 +826,7 @@ function LibraryPage() {
             <div>
               <h2 className="ui-panel-title text-ink">Your resources</h2>
               <p className="mt-0.5 ui-meta text-muted">
-                {filtered.length} {filtered.length === 1 ? 'resource' : 'resources'}
+                Showing {filtered.length} of {resources.length} {resources.length === 1 ? 'resource' : 'resources'}
               </p>
             </div>
             <span className="hidden items-center gap-1.5 ui-meta text-muted sm:inline-flex">
