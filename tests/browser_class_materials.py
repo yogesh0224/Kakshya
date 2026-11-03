@@ -156,7 +156,8 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         page.goto(BASE + "/classes")
         expect(page.get_by_text("Library attachment destination").first).to_be_visible(timeout=20000)
         page.goto(BASE + "/library")
-        add=page.get_by_role("button",name="Add geometry-preview.png to class")
+        add=page.get_by_role("button",name="Manage geometry-preview.png")
+        self.assertEqual(page.locator('[aria-label="Library storage used"]').count(), 1)
         expect(add).to_be_visible(timeout=20000)
         add.click()
         destination_select=page.get_by_role("combobox",name="Class",exact=True)
@@ -183,6 +184,36 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         original=require("GET",f"/api/resources/{rid}/",200)
         self.assertEqual(original["name"],"Revised geometry sketch")
         self.assertEqual(original["visibility"],"teacher-private")
+
+
+        # Resource actions live in the compact manager, not a full-width
+        # form that pushes the rest of the Library out of sight. Removing a
+        # class reference must never silently remove the Library original.
+        expect(add).to_be_visible()
+        add.click()
+        manager=page.get_by_role("dialog",name="geometry-preview.png")
+        expect(manager).to_be_visible()
+        expect(manager.get_by_role("button",name="Delete from Library")).to_be_disabled()
+        page.once("dialog",lambda dialog: dialog.accept())
+        manager.get_by_role("button",name="Remove from class").last.click()
+        expect(page.get_by_text("geometry-preview.png removed from Library attachment destination",exact=False)).to_be_visible(timeout=20000)
+        self.assertEqual(require("GET",f"/api/classes/{dest_id}/resources/",200),[])
+        self.assertEqual(require("GET",f"/api/resources/{rid}/",200)["name"],"Revised geometry sketch")
+
+        page.once("dialog",lambda dialog: dialog.accept())
+        manager.get_by_role("button",name="Remove from class").first.click()
+        self.assertEqual(require("GET",f"/api/classes/{cid}/resources/",200),[])
+        delete=manager.get_by_role("button",name="Delete from Library")
+        expect(delete).to_be_enabled()
+        page.once("dialog",lambda dialog: dialog.accept())
+        delete.click()
+        expect(page.get_by_text("geometry-preview.png removed from My Library.",exact=False)).to_be_visible(timeout=20000)
+        self.assertFalse(any(row["id"] == asset["data"]["id"]
+                             for row in require("GET","/api/library/assets/",200)))
+        self.assertLessEqual(
+            page.evaluate("document.documentElement.scrollWidth - window.innerWidth"),2,
+            "Library management must not create mobile horizontal overflow",
+        )
 
 
 if __name__ == "__main__":
