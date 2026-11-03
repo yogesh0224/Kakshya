@@ -120,7 +120,10 @@ class SnapshotOnlyClassMemoryRetentionTests(APITestCase):
                 file_response = client.get(f"/api/resources/{self.resource.pk}/file/")
                 self.assertEqual(file_response.status_code, 200)
                 self.assertEqual(b"".join(file_response.streaming_content), self.pdf_bytes)
-                file_response.close()
+                # Close the streamed file handle, not Django's response:
+                # response.close() emits request_finished and closes the
+                # surrounding APITestCase's transactional DB connection.
+                file_response.file_to_stream.close()
                 preview = client.get(f"/api/resources/{self.resource.pk}/preview/")
                 self.assertEqual(preview.status_code, 200)
                 self.assertEqual(preview.data["page_count"], 1)
