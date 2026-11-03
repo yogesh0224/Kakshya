@@ -101,6 +101,7 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         }""")
         stale_lists = []
         detail_statuses = []
+        memory_requests = []
 
         def stale_directory(route):
             stale_lists.append(route.request.url)
@@ -112,6 +113,11 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
 
         teacher.route("**/api/classes/", stale_directory)
         teacher.on("response", capture_detail)
+        teacher.on("request", lambda request: memory_requests.append(request.url)
+                   if request.url.split("?")[0].endswith((
+                       f"/api/classes/{cid}/memories/",
+                       f"/api/memories/{mid}/",
+                   )) else None)
         teacher.goto(BASE + f"/classes/{cid}/memory/{mid}")
         try:
             expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=15000)
@@ -124,6 +130,16 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
             )
         self.assertTrue(stale_lists, "Test must force an obsolete class listing")
         self.assertIn(200, detail_statuses, "Only an authorized detail may repair the class cache")
+        self.assertTrue(
+            any(url.split("?")[0].endswith(f"/api/memories/{mid}/")
+                for url in memory_requests),
+            f"Deep link must request the exact authorized memory: {memory_requests}",
+        )
+        self.assertFalse(
+            any(url.split("?")[0].endswith(f"/api/classes/{cid}/memories/")
+                for url in memory_requests),
+            f"Deep link must not download all saved ink snapshots: {memory_requests}",
+        )
         expect(teacher.get_by_text("Stale directory should recover").first).to_be_visible()
 
     def test_01_saved_teacher_lesson_survives_refresh_and_reuses_only_materials(self):
