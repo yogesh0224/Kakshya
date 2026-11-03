@@ -4770,7 +4770,7 @@ test('Library item management separates class detach from original file deletion
   assert.match(library, /remove this material from its classes first/i)
   assert.match(library, /deleteServerResource\(link\.classId, link\.resourceId\)/)
   assert.match(library, /deleteLibraryAsset\(item\.assetId\)/)
-  assert.match(library, /const canDelete = classCount === 0/)
+  assert.match(library, /const canDelete = !item\.serverAsset \|\| classCount === 0/)
   assert.match(library, /Permanently delete/)
   assert.match(library, /storageUsage\.used/)
   assert.match(api, /method: 'DELETE', csrf: true/)
