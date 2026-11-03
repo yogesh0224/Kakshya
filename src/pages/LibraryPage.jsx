@@ -78,7 +78,7 @@ function TypeBadge({ item }) {
   )
 }
 
-function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, onDetach, onDelete, sharingClassId = '', deletingKey = '' }) {
+function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, onDetach, onDelete, error = '', sharingClassId = '', deletingKey = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
   const [classId, setClassId] = useState('')
   // Class IDs, not display names, identify Django destinations. Two
@@ -124,6 +124,11 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, o
         </button>
       </div>
 
+      {error ? (
+        <p role="alert" className="mt-4 rounded-control border border-danger/20 bg-danger-soft p-3 ui-body-sm text-danger">
+          {error}
+        </p>
+      ) : null}
       <p className="mt-5 ui-label font-semibold text-ink">Add to a class</p>
       {available.length ? <label className="mt-3 block">
         <span className="ui-field-label">Class</span>
@@ -214,7 +219,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, o
   )
 }
 
-function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onToggleShare, onShare, onDetach, onDelete, sharingClassId, deletingKey }) {
+function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onToggleShare, onShare, onDetach, onDelete, error, sharingClassId, deletingKey }) {
   const triggerRef = useRef(null)
   const close = () => { onToggleShare(); triggerRef.current?.focus() }
   return (
@@ -256,6 +261,7 @@ function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onTogg
             onShare={onShare}
             onDetach={onDetach}
             onDelete={onDelete}
+            error={error}
             onClose={close}
             sharingClassId={sharingClassId}
             deletingKey={deletingKey}
@@ -804,6 +810,7 @@ function LibraryPage() {
                   onShare={(classItem, visibility) => shareResourceToClass(item.id, classItem, visibility)}
                   onDetach={(attachment) => detachResource(item, attachment)}
                   onDelete={() => removeFromLibrary(item)}
+                  error={shareError || libraryError}
                   deletingKey={deletingKey}
                   sharingClassId={sharingKey.startsWith(item.id + ':') ? sharingKey.slice(item.id.length + 1) : ''}
                 />
