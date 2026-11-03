@@ -11,6 +11,110 @@ from authenticate.models import User
 from .models import Classroom, ClassMembership, Resource, ResourceAsset
 
 
+
+class LibraryDeletionTests(APITestCase):
+    def setUp(self):
+        media = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(media.cleanup)
+        media_override = override_settings(MEDIA_ROOT=media.name)
+        media_override.enable()
+        self.addCleanup(media_override.disable)
+        self.teacher = User.objects.create_user(
+            username="library-delete-owner", email="delete-owner@example.test",
+            password="Test-Only-71!",
+        )
+        self.other = User.objects.create_user(
+            username="library-delete-foreign", email="delete-foreign@example.test",
+            password="Test-Only-71!",
+        )
+        self.client.force_login(self.teacher)
+
+    def upload(self):
+        response = self.client.post(
+            "/api/library/assets/",
+            {"file": SimpleUploadedFile("remove.pdf", b"%PDF-1.4 deletable")},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201)
+        return ResourceAsset.objects.get(pk=response.data["id"])
+
+    def test_deletion_removes_unshared_asset_and_only_its_files_after_commit(self):
+        asset = self.upload()
+        path = "/api/library/assets/" + str(asset.id) + "/"
+        original_name = asset.file.name
+        self.assertTrue(asset.file.storage.exists(original_name))
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            deleted = self.client.delete(path)
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(len(callbacks), 1)
+        self.assertFalse(ResourceAsset.objects.filter(pk=asset.id).exists())
+        self.assertFalse(asset.file.storage.exists(original_name))
+        self.assertEqual(self.client.get("/api/library/storage-usage/").data["original_upload_bytes"], 0)
+
+    def test_foreign_user_never_learns_or_deletes_private_asset(self):
+        asset = self.upload()
+        self.client.force_login(self.other)
+        response = self.client.delete("/api/library/assets/" + str(asset.id) + "/")
+        self.assertEqual(response.status_code, 404)
+        self.assertTrue(ResourceAsset.objects.filter(pk=asset.id).exists())
+        self.client.logout()
+        self.assertIn(self.client.delete("/api/library/assets/" + str(asset.id) + "/").status_code, (401, 403))
+
+    def test_attached_asset_is_protected_until_explicit_class_unshare(self):
+        asset = self.upload()
+        classroom = Classroom.objects.create(name="Attached course", created_by=self.teacher)
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher, role=ClassMembership.Role.TEACHER,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom, asset=asset, uploaded_by=self.teacher,
+            name="Attached material", kind=Resource.Kind.PDF,
+        )
+        path = "/api/library/assets/" + str(asset.id) + "/"
+        denied = self.client.delete(path)
+        self.assertEqual(denied.status_code, 409)
+        self.assertEqual(denied.data["code"], "library_asset_still_shared")
+        self.assertTrue(ResourceAsset.objects.filter(pk=asset.id).exists())
+        asset_data = self.client.get("/api/library/assets/").data[0]
+        self.assertEqual(asset_data["attachments"], [{
+            "id": str(resource.id), "class_id": str(classroom.id),
+            "class_name": classroom.name, "visibility": resource.visibility,
+        }])
+        self.assertEqual(self.client.delete("/api/resources/" + str(resource.id) + "/").status_code, 204)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(path).status_code, 204)
+        self.assertFalse(ResourceAsset.objects.filter(pk=asset.id).exists())
+
+    def test_class_memory_resource_prevents_unshare_and_original_deletion(self):
+        from teaching.models import TeachingMoment, TeachingSession
+
+        asset = self.upload()
+        classroom = Classroom.objects.create(name="Recorded course", created_by=self.teacher)
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher, role=ClassMembership.Role.TEACHER,
+        )
+        resource = Resource.objects.create(
+            classroom=classroom, asset=asset, uploaded_by=self.teacher,
+            name="Saved teaching material", kind=Resource.Kind.PDF,
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        TeachingMoment.objects.create(
+            session=session, sequence=1, kind=TeachingMoment.Kind.RESOURCE,
+            resource=resource, resource_position=1,
+        )
+        self.assertEqual(
+            self.client.delete("/api/resources/" + str(resource.id) + "/").status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.delete("/api/library/assets/" + str(asset.id) + "/").status_code,
+            409,
+        )
+        self.assertTrue(asset.file.storage.exists(asset.file.name))
+
 class LibraryStorageBudgetTests(APITestCase):
     def setUp(self):
         media = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
