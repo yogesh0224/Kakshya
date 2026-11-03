@@ -270,6 +270,7 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
             # could capture a different React/ResizeObserver layout. A .936
             # failure after an earlier >.95 pass is not an atomic measurement.
             # Keep the original >95% minimum; do not soften geometry checks.
+            page.evaluate("() => { window.__kakshyaFrameProof = null }")
             try:
                 measured = page.wait_for_function("""() => {
                   const slide = document.querySelector('[data-pptx-slide]');
