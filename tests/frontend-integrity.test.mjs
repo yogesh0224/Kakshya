@@ -559,6 +559,7 @@ test('server library asset normalization preserves reuse information', () => {
   assert.equal(asset.size, '1.0 MB')
   assert.deepEqual(asset.classes, ['DBMS'])
   assert.deepEqual(asset.classIds, ['class-1'])
+  assert.deepEqual(asset.attachments, [])
 })
 
 test('server Class Memory normalization preserves teaching order and marks', () => {
@@ -4754,4 +4755,38 @@ test('teacher summary rejects other-class and changed-account responses', async 
     globalThis.fetch = originalFetch
     delete globalThis.completePendingTeacherHistory
   }
+})
+
+test('Library exposes owner-scoped file deletion and explicit class detach in an accessible manager', () => {
+  const page = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/libraryAssetsApi.js', import.meta.url), 'utf8')
+  assert.match(page, /aria-modal="true" aria-labelledby="library-resource-dialog-title"/)
+  assert.match(page, /createPortal\(/)
+  assert.match(page, /aria-label=\{'Manage ' \+ item\.name\}/)
+  assert.match(page, /Remove from class/)
+  assert.match(page, /Delete from Library/)
+  assert.match(page, /item\.attachments\?\.length/)
+  assert.match(page, /deleteServerResource\(attachment\.classId, attachment\.id\)/)
+  assert.match(page, /deleteLibraryAsset\(item\.assetId\)/)
+  assert.match(page, /fetchLibraryStorageUsage\(/)
+  assert.match(page, /role="progressbar"/)
+  assert.match(page, /event\.key === 'Escape'/)
+  assert.match(page, /controls\[controls\.length - 1\]\.focus\(\)/)
+  assert.match(api, /method: 'DELETE', csrf: true/)
+  assert.match(api, /encodeURIComponent\(assetId\)/)
+  assert.match(api, /\/api\/library\/storage-usage\//)
+})
+
+test('Library asset API retains class attachment identity for explicit safe unsharing', () => {
+  const asset = libraryAssets.normalizeLibraryAsset({
+    id: 'owned-asset', kind: 'pdf', original_name: 'notes.pdf',
+    size_bytes: 2048,
+    classes: ['Physics'], class_ids: ['class-1'],
+    attachments: [{id: 'resource-1', class_id: 'class-1',
+      class_name: 'Physics', visibility: 'class-visible'}],
+  })
+  assert.deepEqual(asset.attachments, [{
+    id: 'resource-1', classId: 'class-1',
+    className: 'Physics', visibility: 'class-visible',
+  }])
 })
