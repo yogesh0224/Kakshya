@@ -207,6 +207,21 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(self.api(learner, "GET", dest + "memories/")["status"], 403)
         self.assertEqual(self.api(outsider, "GET", f"/api/memories/{memory_id}/")["status"], 403)
 
+        # A teacher's class overview is a short history index, not a download
+        # of every immutable stroke just to render the latest lesson card.
+        overview_history_calls = []
+        teacher.on("request", lambda request: overview_history_calls.append(request.url)
+                   if request.url.split("?")[0].endswith(
+                       f"/api/classes/{source_id}/memories/") else None)
+        teacher.goto(BASE + f"/classes/{source_id}")
+        expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
+        expect(teacher.get_by_text("Review to reuse").first).to_be_visible(timeout=10000)
+        self.assertTrue(any("view=summary&page=1&limit=3" in url
+                            for url in overview_history_calls),
+                        f"Teacher overview must use lightweight summaries: {overview_history_calls}")
+        self.assertFalse(any("view=summary" not in url for url in overview_history_calls),
+                         f"Teacher overview downloaded raw history: {overview_history_calls}")
+
         teacher.goto(BASE + f"/classes/{source_id}/memories")
         expect(teacher.get_by_role("heading", name="Past lessons")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible()
