@@ -269,7 +269,11 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
             <div className="mt-3 space-y-2">
               {links.map((link) => (
                 <div key={link.resourceId} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-2">
-                  <span className="min-w-0 truncate ui-body-sm text-ink">{link.className}</span>
+                  <Link to={'/classes/' + link.classId + '/resources'} onClick={onClose}
+                    className="focus-ring min-w-0 truncate rounded ui-body-sm font-medium text-brand hover:underline"
+                    title={'Open materials for ' + link.className}>
+                    {link.className}
+                  </Link>
                   <button type="button" disabled={busy} onClick={() => onDetach(link)}
                     className="focus-ring shrink-0 rounded-lg px-2 py-1.5 ui-label text-brand hover:bg-brand-soft disabled:opacity-50">
                     Remove from class
