@@ -276,7 +276,23 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # bypass normal in-person lesson setup.
         teacher.goto(BASE + f"/classes/{destination_id}/start")
         start = teacher.get_by_role("button", name="Start teaching")
-        expect(start).to_be_enabled(timeout=20000)
+        try:
+            expect(start).to_be_enabled(timeout=20000)
+        except AssertionError as error:
+            # Distinguish an authorization/route/cache error from a genuinely
+            # disabled preflight button. Never bypass the normal access guard.
+            teacher.screenshot(
+                path=str(ARTIFACTS / "failed-managed-teaching-preflight.png"),
+                full_page=True,
+            )
+            detail = self.api(teacher, "GET",
+                              f"/api/classes/{destination_id}/")
+            self.fail(
+                f"Preflight was unavailable after an authorized API session: "
+                f"url={teacher.url!r}; class_detail_http={detail['status']}; "
+                f"body={teacher.locator('body').inner_text()[:550]!r}; "
+                f"original={error}"
+            )
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
         # A new lesson begins on the whiteboard; present the material
