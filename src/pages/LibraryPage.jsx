@@ -230,7 +230,7 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
   const classCount = item.serverAsset
     ? Math.max(links.length, (item.classIds || []).length, (item.classes || []).length)
     : (item.classes || []).length
-  const canDelete = classCount === 0
+  const canDelete = !item.serverAsset || classCount === 0
 
   return (
     <div className="live-overlay-enter fixed inset-0 z-[90] grid place-items-center bg-[#0D1730]/40 px-4 py-6">
@@ -286,9 +286,11 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
         <div className="mt-4 border-t border-line pt-4">
           <h3 className="ui-label text-ink">Delete uploaded file</h3>
           <p className="mt-1 ui-body-sm text-muted">
-            {canDelete
-              ? 'Permanently remove this Library entry and the uploaded file. This cannot be undone.'
-              : 'Remove it from every class first. Files referenced by saved teaching history cannot be detached or deleted.'}
+            {!item.serverAsset
+              ? 'Remove this device-only Library entry. Materials already attached to a class stay there.'
+              : canDelete
+                ? 'Permanently remove this Library entry and the uploaded file. This cannot be undone.'
+                : 'Remove it from every class first. Files referenced by saved teaching history cannot be detached or deleted.'}
           </p>
           {canDelete && confirmDelete ? (
             <div className="mt-3 rounded-lg border border-danger/20 bg-danger-soft/50 p-3">
@@ -498,7 +500,7 @@ function LibraryPage() {
   async function handleDeleteLibraryItem() {
     const item = resources.find((resource) => resource.id === manageId)
     if (!item || manageLock.current) return
-    if ((item.classIds || []).length || (item.classes || []).length) {
+    if (item.serverAsset && ((item.classIds || []).length || (item.classes || []).length)) {
       setManageError('Remove this material from its classes first.')
       return
     }
