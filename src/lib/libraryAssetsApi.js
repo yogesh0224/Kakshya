@@ -41,6 +41,10 @@ export function normalizeLibraryAsset(payload) {
     usedInLive: false,
     classes: Array.isArray(payload.classes) ? payload.classes : [],
     classIds: Array.isArray(payload.class_ids) ? payload.class_ids.map(String) : [],
+    attachments: Array.isArray(payload.attachments) ? payload.attachments.map((row) => ({
+      id: String(row.id), classId: String(row.class_id),
+      className: String(row.class_name), visibility: String(row.visibility),
+    })) : [],
     added: payload.created_at || '',
     detail: 'Uploaded file',
     createdAt: payload.created_at || '',
@@ -88,6 +92,22 @@ export async function uploadLibraryAsset(file) {
 
     const asset = normalizeLibraryAsset(payload)
     return { ok: Boolean(asset), asset }
+  } catch {
+    return { ok: false, error: 'Could not reach the resource storage service.' }
+  }
+}
+
+export async function deleteLibraryAsset(assetId) {
+  if (!assetId) return { ok: false, error: 'Choose a Library file to remove.' }
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/library/assets/' + encodeURIComponent(assetId) + '/',
+      { method: 'DELETE', csrf: true },
+    )
+    if (!response.ok) return {
+      ok: false, error: apiError(payload, 'Could not remove this Library file.'),
+    }
+    return { ok: true }
   } catch {
     return { ok: false, error: 'Could not reach the resource storage service.' }
   }
