@@ -1,6 +1,7 @@
 """Real SQL quota regressions: account scope, reuse and no DB schema change."""
 import tempfile
 
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import override_settings
@@ -127,6 +128,21 @@ class LibraryStorageBudgetTests(APITestCase):
         self.assertFalse(storage.exists(filename))
         self.assertEqual(self.client.get(self.usage_url).data["original_upload_bytes"], 0)
         self.assertEqual(self.client.delete(url).status_code, 404)
+
+    def test_delete_unlinked_asset_also_removes_its_rendered_pdf_derivative(self):
+        uploaded = self.upload()
+        self.assertEqual(uploaded.status_code, 201)
+        asset = ResourceAsset.objects.get(id=uploaded.data["id"])
+        asset.rendered_pdf.save("teacher-slides.pdf", ContentFile(b"%PDF-1.4 derivative"), save=True)
+        original_name = asset.file.name
+        derived_name = asset.rendered_pdf.name
+        self.assertTrue(asset.file.storage.exists(original_name))
+        self.assertTrue(asset.rendered_pdf.storage.exists(derived_name))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(f"/api/library/assets/{asset.id}/")
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(asset.file.storage.exists(original_name))
+        self.assertFalse(asset.rendered_pdf.storage.exists(derived_name))
 
     def test_delete_is_private_and_used_class_attachment_blocks_removal(self):
         uploaded = self.upload()
