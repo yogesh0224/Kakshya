@@ -150,6 +150,9 @@ class ResourceAsset(models.Model):
     original_name = models.CharField(max_length=255)
     kind = models.CharField(max_length=16, choices=Kind.choices)
     file = models.FileField(upload_to=resource_asset_upload_to, max_length=500)
+    # Produced out-of-band. Never link to storage directly: use a scoped API.
+    rendered_pdf = models.FileField(upload_to="private/pptx-rendered/", blank=True, max_length=500)
+    rendered_pdf_source_sha256 = models.CharField(max_length=64, blank=True, default="")
     size_bytes = models.BigIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -7,6 +7,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from django.conf import settings
 
 from .file_safety import safe_pptx_member, validate_pptx_archive
@@ -366,6 +367,26 @@ def pdf_manifest(file_handle):
 def resource_preview_manifest(resource):
     if not resource.asset_id or not resource.asset.file:
         raise FileNotFoundError
+
+    # A separately generated PDF is displayed through the existing PDF.js
+    # viewer. Never run a document converter inside an API request.
+    if (resource.kind == resource.Kind.PPTX
+            and resource.asset.rendered_pdf
+            and resource.asset.rendered_pdf_source_sha256):
+        try:
+            with resource.asset.rendered_pdf.open("rb") as converted:
+                result = pdf_manifest(converted)
+            result.update({
+                "resource_id": str(resource.id),
+                "name": resource.name,
+                "source_kind": "pptx",
+                "rendered": True,
+                "file_url": f"/api/resources/{resource.id}/rendered/",
+            })
+            return result
+        except (OSError, ValueError, PdfReadError):
+            # A missing derived artifact must not disable original previews.
+            pass
 
     handle = resource.asset.file.open("rb")
     try:
