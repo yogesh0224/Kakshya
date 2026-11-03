@@ -8,10 +8,13 @@ import {
   Presentation,
   Search,
   Share2,
+  Trash2,
+  ArrowRight,
   UsersRound,
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { createPortal } from 'react-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
 import { useClassroomDirectory } from '../lib/useClassroomDirectory'
@@ -23,7 +26,8 @@ import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource } from '../lib/classResourcesApi'
-import { fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { deleteLibraryAsset, fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { deleteServerResource } from '../lib/classResourcesApi'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
@@ -73,7 +77,7 @@ function TypeBadge({ item }) {
   )
 }
 
-function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, sharingClassId = '' }) {
+function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, onDetach, onDelete, sharingClassId = '', deletingKey = '' }) {
   const [visibility, setVisibility] = useState('teacher-private')
   const [classId, setClassId] = useState('')
   // Class IDs, not display names, identify Django destinations. Two
@@ -85,24 +89,41 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, s
   const selectedClass = available.find((classItem) => String(classItem.id) === classId)
 
   return (
-    <div className="app-panel-enter mt-3 rounded-row border border-brand/20 bg-brand-soft/35 p-3">
+    <div
+      role="dialog" aria-modal="true" aria-labelledby="library-resource-dialog-title"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+        if (event.key !== 'Tab') return
+        const controls = [...event.currentTarget.querySelectorAll('button:not([disabled]),select:not([disabled])')]
+        if (!controls.length) return
+        if (event.shiftKey && document.activeElement === controls[0]) {
+          event.preventDefault(); controls[controls.length - 1].focus()
+        } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+          event.preventDefault(); controls[0].focus()
+        }
+      }}
+      className="live-sheet-enter max-h-[90vh] w-full max-w-[560px] overflow-y-auto rounded-[20px] border border-line bg-white p-5 shadow-[0_28px_80px_rgba(13,23,48,.25)] sm:p-6"
+    >
       <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="ui-label text-ink">Add to a class</p>
+          <p className="ui-label text-brand">Manage teaching material</p>
+          <h2 id="library-resource-dialog-title" className="mt-1 truncate text-[19px] font-semibold text-ink">{item.name}</h2>
           <p className="mt-0.5 ui-meta text-muted">
-            Choose a class and decide whether its students can open the material. The Library original stays unchanged.
+            Add to a class, manage sharing or remove the original safely. Your saved lessons remain protected.
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close add to class"
+          autoFocus
+          aria-label="Close resource manager"
           className="ui-icon-button focus-ring rounded-control text-muted hover:bg-white"
         >
           <X size={16} strokeWidth={1.8} />
         </button>
       </div>
 
+      <p className="mt-5 ui-label font-semibold text-ink">Add to a class</p>
       {available.length ? <label className="mt-3 block">
         <span className="ui-field-label">Class</span>
         <select className="ui-control ui-control-md focus-ring w-full" value={classId}
@@ -149,74 +170,98 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, s
           ) : null}
         </div>
       )}
+      {item.serverAsset ? (
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="ui-label font-semibold text-ink">Currently used in</p>
+          {item.attachments?.length ? (
+            <div className="mt-2 space-y-2">
+              {item.attachments.map((attachment) => (
+                <div key={attachment.id} className="flex items-center justify-between gap-2 rounded-control bg-subtle px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate ui-body-sm font-medium text-ink">{attachment.className}</p>
+                    <p className="ui-meta text-muted">{attachment.visibility === 'class-visible' ? 'Students can view' : 'Restricted access'}</p>
+                  </div>
+                  <button type="button" disabled={Boolean(deletingKey)} onClick={() => onDetach(attachment)}
+                    className="focus-ring shrink-0 rounded-control border border-line bg-white px-3 py-2 ui-label text-danger hover:bg-danger-soft disabled:opacity-50">
+                    {deletingKey === attachment.id ? 'Removing…' : 'Remove from class'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : <p className="mt-1 ui-body-sm text-muted">Not attached to any class.</p>}
+          <div className="mt-4 rounded-control border border-danger/15 bg-danger-soft/30 p-3">
+            <p className="ui-body-sm font-medium text-ink">Remove the original file</p>
+            <p className="mt-1 ui-meta text-muted">
+              Delete from Library only after removing class attachments. Files used in recorded lessons cannot be removed, so students can still replay them.
+            </p>
+            <button type="button" onClick={onDelete}
+              disabled={Boolean(deletingKey) || Boolean(item.attachments?.length)}
+              className="focus-ring mt-3 inline-flex items-center gap-2 rounded-control border border-danger/30 bg-white px-3 py-2 ui-label font-semibold text-danger hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-40">
+              <Trash2 size={15} aria-hidden="true" />
+              {deletingKey === item.id ? 'Deleting…' : 'Delete from Library'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={onDelete}
+          disabled={Boolean(item.classes?.length)}
+          className="focus-ring mt-4 inline-flex items-center gap-2 rounded-control border border-danger/30 bg-white px-3 py-2 ui-label text-danger disabled:opacity-40">
+          <Trash2 size={15} aria-hidden="true" /> Remove demo entry
+        </button>
+      )}
     </div>
   )
 }
 
-function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onToggleShare, onShare, sharingClassId }) {
+function ResourceRow({ item, shareOpen, teachingClasses, directoryStatus, onToggleShare, onShare, onDetach, onDelete, sharingClassId, deletingKey }) {
+  const triggerRef = useRef(null)
+  const close = () => { onToggleShare(); triggerRef.current?.focus() }
   return (
-    <div className="border-b border-line px-4 py-4 last:border-b-0">
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_190px_minmax(210px,.85fr)_auto] sm:items-center">
-        <div className="flex min-w-0 items-center gap-3">
+    <article className="border-b border-line px-4 py-4 transition-colors last:border-b-0 hover:bg-subtle/40 sm:px-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           <ResourceIcon type={item.type} />
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink">{item.name}</h3>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h3 className="max-w-full truncate text-[14px] font-semibold text-ink sm:max-w-[410px]" title={item.name}>{item.name}</h3>
               <TypeBadge item={item} />
             </div>
-            <p className="mt-0.5 truncate ui-meta text-muted">
-              {item.subject} · {item.size}
+            <p className="mt-1 ui-meta text-muted">{item.size} · {item.lastUsed}</p>
+            <p className="mt-1 flex items-center gap-1.5 truncate ui-meta text-muted">
+              <UsersRound size={13} aria-hidden="true" />
+              {item.classes.length ? 'Shared with ' + item.classes.join(', ') : 'Private in your Library'}
             </p>
           </div>
         </div>
-
-        <div className="ml-[56px] min-w-0 sm:ml-0">
-          <p className="truncate ui-label text-[#42516A]">{item.lastUsed}</p>
-          <p className="mt-0.5 ui-meta text-muted">Last used</p>
-        </div>
-
-        <div className="ml-[56px] min-w-0 sm:ml-0">
-          <p className="flex items-center gap-1.5 ui-label text-[#42516A]">
-            <UsersRound size={14} strokeWidth={1.8} className="shrink-0 text-muted" />
-            {item.classes.length
-              ? item.classes.length + (item.classes.length === 1 ? ' class' : ' classes')
-              : 'Not shared yet'}
-          </p>
-          {item.classes.length ? (
-            <p className="mt-0.5 truncate ui-meta text-muted">{item.classes.join(', ')}</p>
-          ) : (
-            <p className="mt-0.5 ui-meta text-muted">Available only in your Library</p>
-          )}
-        </div>
-
         <button
           type="button"
+          ref={triggerRef}
           onClick={onToggleShare}
           aria-expanded={shareOpen}
-          aria-label={'Add ' + item.name + ' to class'}
-          className={
-            'ui-control ui-control-sm ui-button focus-ring ml-[56px] sm:ml-0 ' +
-            (shareOpen
-              ? 'border-brand bg-brand-soft text-brand'
-              : 'bg-white text-brand hover:bg-brand-soft')
-          }
+          aria-haspopup="dialog"
+          aria-label={'Manage ' + item.name}
+          className="ui-control ui-control-sm ui-button focus-ring self-start border-brand/30 bg-white text-brand hover:bg-brand-soft sm:self-auto"
         >
-          <Share2 size={14.5} strokeWidth={1.8} />
-          Add to class
+          <Share2 size={15} strokeWidth={1.8} aria-hidden="true" />
+          Manage <ArrowRight size={14} aria-hidden="true" />
         </button>
       </div>
-
-      {shareOpen ? (
-        <ShareMenu
-          item={item}
-          teachingClasses={teachingClasses}
-          directoryStatus={directoryStatus}
-          onShare={onShare}
-          onClose={onToggleShare}
-          sharingClassId={sharingClassId}
-        />
+      {shareOpen && typeof document !== 'undefined' ? createPortal(
+        <div className="fixed inset-0 z-[85] grid place-items-center bg-[#0D1730]/40 px-3 py-5 sm:px-6">
+          <ShareMenu
+            item={item}
+            teachingClasses={teachingClasses}
+            directoryStatus={directoryStatus}
+            onShare={onShare}
+            onDetach={onDetach}
+            onDelete={onDelete}
+            onClose={close}
+            sharingClassId={sharingClassId}
+            deletingKey={deletingKey}
+          />
+        </div>, document.body,
       ) : null}
-    </div>
+    </article>
   )
 }
 
