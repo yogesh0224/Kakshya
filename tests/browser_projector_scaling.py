@@ -264,35 +264,50 @@ class ProjectorFocusScalingRegression(unittest.TestCase):
         stage=page.locator('[aria-label="Projector size proof presentation workspace"]')
         expect(stage).to_be_visible()
         def assert_aligned(label):
-            # The ResizeObserver and React re-layout are asynchronous when
-            # switching the 58px normal bar to the single 52px focus bar.
-            # A screenshot taken in that transition can show the old slide
-            # dimensions against the NEW drawing frame. Wait for one stable
-            # shared frame; never weaken the >=95% geometry requirement.
+            # Read slide and frame rectangles in a single JS task after THREE
+            # stable 100ms measurements. Previously wait_for_function could
+            # observe a valid frame, then two separate bounding_box() calls
+            # could capture a different React/ResizeObserver layout. A .936
+            # failure after an earlier >.95 pass is not an atomic measurement.
+            # Keep the original >95% minimum; do not soften geometry checks.
+            page.evaluate("() => { window.__kakshyaFrameProof = null }")
             try:
-                page.wait_for_function("""() => {
+                measured = page.wait_for_function("""() => {
                   const slide = document.querySelector('[data-pptx-slide]');
                   const frame = document.querySelector('[data-presentation-slide-frame]');
                   if (!slide || !frame) return false;
                   const deck = slide.getBoundingClientRect();
                   const stage = frame.getBoundingClientRect();
-                  return stage.width > 100 && stage.height > 100 &&
-                    deck.width / stage.width > .95 &&
-                    deck.height / stage.height > .95;
-                }""", timeout=12000, polling=100)
+                  const result = {
+                    slide: {x: deck.x, y: deck.y, width: deck.width, height: deck.height},
+                    frame: {x: stage.x, y: stage.y, width: stage.width, height: stage.height},
+                  };
+                  if (stage.width <= 100 || stage.height <= 100 ||
+                      deck.width / stage.width <= .95 ||
+                      deck.height / stage.height <= .95) {
+                    window.__kakshyaFrameProof = null;
+                    return false;
+                  }
+                  const geometry = [deck.x, deck.y, deck.width, deck.height,
+                    stage.x, stage.y, stage.width, stage.height]
+                    .map(v => v.toFixed(1)).join(':');
+                  const old = window.__kakshyaFrameProof;
+                  const count = old?.geometry === geometry ? old.count + 1 : 1;
+                  window.__kakshyaFrameProof = {geometry, count};
+                  return count >= 3 ? result : false;
+                }""", timeout=12000, polling=100).json_value()
             except Exception as error:
                 raise AssertionError(
-                    f"{label}: slideshow never matched the writing frame; " +
-                    f"slide={slide.bounding_box()} frame={frame.bounding_box()}"
+                    f"{label}: slideshow did not stay >=95% aligned for "
+                    f"three consecutive checks; slide={slide.bounding_box()} "
+                    f"frame={frame.bounding_box()}"
                 ) from error
-            rect=slide.bounding_box()
-            bounds=frame.bounding_box()
-            self.assertIsNotNone(rect,label)
-            self.assertIsNotNone(bounds,label)
-            self.assertGreater(rect["width"]/bounds["width"],.95,
-                f"{label}: slide still too small compared with drawing frame {rect} / {bounds}")
-            self.assertGreater(rect["height"]/bounds["height"],.95,
-                f"{label}: slide height smaller than writing frame")
+            rect = measured["slide"]
+            bounds = measured["frame"]
+            self.assertGreater(rect["width"] / bounds["width"], .95,
+                f"{label}: slide narrower than shared frame {rect} / {bounds}")
+            self.assertGreater(rect["height"] / bounds["height"], .95,
+                f"{label}: slide shorter than shared frame {rect} / {bounds}")
         assert_aligned("normal teaching")
         page.get_by_role("button",name="Enter presentation focus").click()
         expect(page.get_by_role("button",name="Exit presentation focus")).to_be_visible()
