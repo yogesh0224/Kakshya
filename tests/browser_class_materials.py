@@ -202,6 +202,8 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
 
         page.once("dialog",lambda dialog: dialog.accept())
         manager.get_by_role("button",name="Remove from class").first.click()
+        expect(manager.get_by_role("button",name="Remove from class")).to_have_count(0,timeout=20000)
+        expect(page.get_by_text("geometry-preview.png removed from Class resources preview QA",exact=False)).to_be_visible(timeout=20000)
         self.assertEqual(require("GET",f"/api/classes/{cid}/resources/",200),[])
         delete=manager.get_by_role("button",name="Delete from Library")
         expect(delete).to_be_enabled()
