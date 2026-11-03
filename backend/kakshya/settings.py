@@ -57,6 +57,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -67,6 +68,29 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Opt-in low-cardinality API telemetry: timings/status only, no user identifiers.
+KAKSHYA_API_TIMING_LOG_ENABLED = os.environ.get("KAKSHYA_API_TIMING_LOG", "0") == "1"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "api_timing": {"format": "%(asctime)s %(levelname)s %(message)s"},
+    },
+    "handlers": {
+        "api_timing_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "api_timing",
+        },
+    },
+    "loggers": {
+        "kakshya.api_timing": {
+            "handlers": ["api_timing_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
 
 ROOT_URLCONF = "kakshya.urls"
 
