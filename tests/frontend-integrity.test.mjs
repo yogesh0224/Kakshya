@@ -1566,7 +1566,10 @@ test('teacher class workspace exposes persistent past lessons with a protected r
   assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
   assert.match(overview, /function TeachingHomeHero/)
   assert.match(overview, /function RecentLessonsCard/)
-  assert.match(overview, /hydrateClassMemories\(item\.id\)/)
+  assert.match(overview, /fetchTeacherMemorySummaries\(item\.id\)/)
+  assert.match(overview, /verifiedTeacherSummaries\.classId === item\.id/)
+  assert.match(overview, /memory\.summaryOnly \? null : buildLessonReuseRequest/)
+  assert.doesNotMatch(overview, /hydrateClassMemories\(/)
   assert.match(overview, /subscribeToClassMemories/)
   assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
   assert.match(overview, /Past lessons/)
@@ -4677,4 +4680,76 @@ test('Class Memory deep links fetch only the scoped lesson, not entire saved his
   assert.match(page, /detail\.memory\?\.classId === classId/)
   assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
   assert.match(api, /if \(memory\?\.classId\) upsertServerClassMemory/)
+})
+
+test('teacher overview loads only authorized compact lesson metadata without a snapshot cache', async () => {
+  auth.acceptServerIdentity({ id: 'summary-teacher', username: 'summary-owner',
+    teaching_enabled: true, is_active: true })
+  const originalFetch = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url) => {
+    requests.push(String(url))
+    return new Response(JSON.stringify({
+      page: 1, has_more: true,
+      results: [{
+        id: 'summary-lesson-1', classroom_id: 'class-1',
+        session_id: 'session-1', title: 'Saved geometry',
+        created_at: '2026-11-03T08:00:00+00:00',
+        snapshot: { annotations: [{ strokes: [{ secret: 'private ink' }] }] },
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    const result = await teachingApi.fetchTeacherMemorySummaries('class-1')
+    assert.equal(result.ok, true)
+    assert.equal(result.hasMore, true)
+    assert.deepEqual(requests, [
+      '/api/classes/class-1/memories/?view=summary&page=1&limit=3',
+    ])
+    assert.deepEqual(result.memories, [{
+      id: 'summary-lesson-1',
+      classId: 'class-1',
+      topic: 'Saved geometry',
+      endedAt: '2026-11-03T08:00:00+00:00',
+      serverBacked: true,
+      summaryOnly: true,
+    }])
+    assert.equal(sessions.getClassMemories('class-1').length, 0,
+      'A compact list must never replace a saved-replay cache')
+    assert.doesNotMatch(JSON.stringify(result), /private ink/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('teacher summary rejects other-class and changed-account responses', async () => {
+  auth.acceptServerIdentity({ id: 'summary-teacher', username: 'teacher',
+    teaching_enabled: true, is_active: true })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    page: 1, has_more: false,
+    results: [{ id: 'foreign', classroom_id: 'class-2',
+      title: 'Do not show this', created_at: '2026-11-03T08:00:00Z' }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  try {
+    const rejected = await teachingApi.fetchTeacherMemorySummaries('class-1')
+    assert.equal(rejected.ok, false)
+    assert.equal(rejected.memories, undefined)
+    globalThis.fetch = () => new Promise((resolve) => {
+      globalThis.completePendingTeacherHistory = () => resolve(new Response(
+        JSON.stringify({ results: [] }), { status: 200,
+          headers: { 'Content-Type': 'application/json' } },
+      ))
+    })
+    const pending = teachingApi.fetchTeacherMemorySummaries('class-1')
+    auth.acceptServerIdentity({ id: 'another-teacher', username: 'teacher-two',
+      teaching_enabled: true, is_active: true })
+    globalThis.completePendingTeacherHistory()
+    const changed = await pending
+    assert.equal(changed.ok, false)
+    assert.match(changed.error, /account changed/)
+  } finally {
+    globalThis.fetch = originalFetch
+    delete globalThis.completePendingTeacherHistory
+  }
 })
