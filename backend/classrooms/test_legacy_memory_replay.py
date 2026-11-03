@@ -123,7 +123,9 @@ class SnapshotOnlyClassMemoryRetentionTests(APITestCase):
                 # Close the streamed file handle, not Django's response:
                 # response.close() emits request_finished and closes the
                 # surrounding APITestCase's transactional DB connection.
-                file_response.file_to_stream.close()
+                stream = getattr(file_response, "file_to_stream", None)
+                if stream is not None and hasattr(stream, "close"):
+                    stream.close()
                 preview = client.get(f"/api/resources/{self.resource.pk}/preview/")
                 self.assertEqual(preview.status_code, 200)
                 self.assertEqual(preview.data["page_count"], 1)
