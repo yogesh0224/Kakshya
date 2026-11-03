@@ -241,5 +241,5 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
                     f"student-list in-process p95: {student['p95_inprocess_ms']} ms. "
                     f"Full teacher gzip body: {len(teacher_gzip.content)} bytes, "
                     f"student gzip body: {len(student_gzip.content)} bytes. "
-                    "Synthetic measurements only, not network p95.\\n"
+                    "Synthetic measurements only, not network p95.\n"
                 )
