@@ -136,15 +136,21 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
         self.client.force_login(self.student)
         student = self.sample(self.route)
         self.assertGreater(teacher["response_bytes"], detail["response_bytes"])
-        self.assertEqual(teacher["max_sql_queries"] > one_teacher["max_sql_queries"], True,
-                         "Expect existing N+1 baseline, update after batching fix")
+        self.assertLessEqual(
+            teacher["max_sql_queries"], one_teacher["max_sql_queries"] + 2,
+            "Teacher Class Memory query count must not grow with lesson count",
+        )
+        self.assertLessEqual(
+            student["max_sql_queries"], one_student["max_sql_queries"] + 2,
+            "Student Class Memory query count must not grow with lesson count",
+        )
 
         query = (ClassMemory.objects.filter(classroom=self.room)
                  .select_related("session").order_by("-created_at"))
         plan = json.loads(query.explain(format="JSON", analyze=True, buffers=True))[0]
         root = plan["Plan"]
         metrics = {
-            "experiment": "legacy-class-memory-list-baseline",
+            "experiment": "batched-class-memory-authorized-list",
             "database_engine": connection.vendor,
             "postgresql_version": self.postgresql_version(),
             "memory_count": self.FIXTURES,
