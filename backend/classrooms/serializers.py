@@ -222,7 +222,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
     def _classrooms(self, obj):
         return [
             item.classroom
-            for item in obj.class_resources.select_related("classroom").all()
+            for item in obj.class_resources.all()
         ]
 
     def get_classes(self, obj):
@@ -241,7 +241,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
                 "class_name": resource.classroom.name,
                 "visibility": resource.visibility,
             }
-            for resource in obj.class_resources.select_related("classroom").all()
+            for resource in obj.class_resources.all()
         ]
 
 
