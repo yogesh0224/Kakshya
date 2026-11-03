@@ -256,6 +256,17 @@ test('Class Memory displays full saved PPTX handwriting without duplicate clean-
   assert.match(teacher, /Full screen/)
 })
 
+test('PPTX manifests preserve rich text paragraphs without losing legacy preview compatibility', () => {
+  const ui = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(ui, /Array\.isArray\(element\.paragraphs\)/)
+  assert.match(ui, /paragraph\.runs \|\| \[\]/)
+  assert.match(ui, /run\.fontSize \?\? element\.fontSize/)
+  assert.match(ui, /run\.bold == null/)
+  assert.match(ui, /run\.italic == null/)
+  assert.match(ui, /run\.color \|\| element\.color/)
+  assert.match(ui, /: element\.text/)
+})
+
 test('PDF.js accepts only authenticated class and institution replay file paths', () => {
   const resourceId = '11111111-1111-4111-8111-111111111111'
   const institutionId = '22222222-2222-4222-8222-222222222222'
