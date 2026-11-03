@@ -38,6 +38,50 @@ class LibraryDeletionTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         return ResourceAsset.objects.get(pk=response.data["id"])
 
+    def test_library_attachment_list_is_query_bounded_for_many_assets(self):
+        classroom = Classroom.objects.create(
+            name="Shared metadata", created_by=self.teacher,
+        )
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher,
+            role=ClassMembership.Role.TEACHER,
+        )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="original.pdf",
+            kind=ResourceAsset.Kind.PDF, file="private/original.pdf",
+            size_bytes=300,
+        )
+        Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=asset,
+            name="First material", kind=Resource.Kind.PDF,
+        )
+        with CaptureQueriesContext(connection) as first_queries:
+            single = self.client.get("/api/library/assets/")
+        self.assertEqual(single.status_code, 200)
+        self.assertEqual(len(single.data), 1)
+        self.assertEqual(len(single.data[0]["attachments"]), 1)
+        for i in range(20):
+            other = ResourceAsset.objects.create(
+                uploaded_by=self.teacher,
+                original_name=f"more-{i}.pdf",
+                kind=ResourceAsset.Kind.PDF,
+                file=f"private/more-{i}.pdf",
+                size_bytes=300,
+            )
+            Resource.objects.create(
+                classroom=classroom, uploaded_by=self.teacher, asset=other,
+                name=f"Resource {i}", kind=Resource.Kind.PDF,
+            )
+        with CaptureQueriesContext(connection) as many_queries:
+            many = self.client.get("/api/library/assets/")
+        self.assertEqual(many.status_code, 200)
+        self.assertEqual(len(many.data), 21)
+        self.assertTrue(all(len(item["attachments"]) == 1 for item in many.data))
+        self.assertLessEqual(
+            len(many_queries), len(first_queries) + 1,
+            "Owned attachment metadata must reuse prefetch rather than N+1",
+        )
+
     def test_deletion_removes_unshared_asset_and_only_its_files_after_commit(self):
         asset = self.upload()
         path = "/api/library/assets/" + str(asset.id) + "/"
