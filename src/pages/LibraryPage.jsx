@@ -24,8 +24,8 @@ import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib
 import { getAuthSession } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
-import { createClassResource } from '../lib/classResourcesApi'
-import { fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
+import { createClassResource, deleteServerResource } from '../lib/classResourcesApi'
+import { deleteLibraryAsset, fetchLibraryAssets, fetchLibraryStorageUsage, uploadLibraryAsset } from '../lib/libraryAssetsApi'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
@@ -38,6 +38,13 @@ const filters = [
   ['link', 'Links'],
   ['live', 'Used live'],
 ]
+
+function formatLibraryBytes(bytes) {
+  const amount = Math.max(Number(bytes) || 0, 0)
+  if (amount >= 1024 ** 3) return (amount / (1024 ** 3)).toFixed(2) + ' GiB'
+  if (amount >= 1024 ** 2) return (amount / (1024 ** 2)).toFixed(1) + ' MiB'
+  return (amount / 1024).toFixed(0) + ' KiB'
+}
 
 function resolveTeachingClass(classId) {
   return [...getCreatedClasses(), ...classesPage.classes].find((item) => item.id === classId) || null
@@ -213,7 +220,9 @@ function ResourceRow({ item, onToggleShare, onManage }) {
 function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const links = Array.isArray(item.classLinks) ? item.classLinks : []
-  const classCount = item.serverAsset ? links.length : (item.classes || []).length
+  const classCount = item.serverAsset
+    ? Math.max(links.length, (item.classIds || []).length, (item.classes || []).length)
+    : (item.classes || []).length
   const canDelete = classCount === 0
 
   return (
@@ -384,6 +393,10 @@ function LibraryPage() {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
   const [shareId, setShareId] = useState('')
+  const [manageId, setManageId] = useState('')
+  const [manageError, setManageError] = useState('')
+  const [busyResourceId, setBusyResourceId] = useState('')
+  const [storageUsage, setStorageUsage] = useState(null)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkTitle, setLinkTitle] = useState('')
   const [linkUrl, setLinkUrl] = useState('')
@@ -395,6 +408,7 @@ function LibraryPage() {
   const [shareNotice, setShareNotice] = useState('')
   const uploadLock = useRef(false)
   const shareLock = useRef(false)
+  const manageLock = useRef(false)
 
   useEffect(() => {
     // The Library component can survive account changes on the same device.
@@ -402,11 +416,18 @@ function LibraryPage() {
     const ownLocal = getLibraryResources(libraryData.resources, session?.userId)
     if (session?.authSource !== 'django') {
       setResources(ownLocal)
+      setStorageUsage(null)
       return undefined
     }
     setResources(ownLocal.filter((item) => !item.serverAsset))
+    setStorageUsage(null)
     let active = true
     const accountId = session.userId
+    fetchLibraryStorageUsage().then((result) => {
+      if (active && getAuthSession()?.userId === accountId && result.ok) {
+        setStorageUsage(result.usage)
+      }
+    })
     fetchLibraryAssets().then((result) => {
       if (!active || getAuthSession()?.userId !== accountId) return
       if (!result.ok) {
@@ -422,6 +443,84 @@ function LibraryPage() {
 
     return () => { active = false }
   }, [session?.authSource, session?.userId])
+
+  async function refreshLiveLibrary() {
+    const ownerId = getAuthSession()?.userId
+    const result = await fetchLibraryAssets()
+    if (ownerId !== getAuthSession()?.userId) {
+      return { ok: false, error: 'Your account changed; reload the Library.' }
+    }
+    if (result.ok) {
+      const links = getLibraryResources([], ownerId)
+        .filter((item) => !item.serverAsset && item.type === 'link')
+      setResources([...result.assets, ...links])
+    }
+    return result
+  }
+
+  async function refreshOriginalStorageUsage() {
+    if (getAuthSession()?.authSource !== 'django') return
+    const ownerId = getAuthSession()?.userId
+    const result = await fetchLibraryStorageUsage()
+    if (result.ok && ownerId === getAuthSession()?.userId) setStorageUsage(result.usage)
+  }
+
+  async function handleDetachClassLink(link) {
+    const resource = resources.find((item) => item.id === manageId)
+    if (!resource?.serverAsset || !link?.resourceId || manageLock.current) return
+    if (!window.confirm('Remove “' + resource.name + '” from ' + link.className +
+      '? Saved lessons cannot lose materials they already used.')) return
+    manageLock.current = true
+    setBusyResourceId(resource.id)
+    setManageError('')
+    try {
+      const result = await deleteServerResource(link.classId, link.resourceId)
+      if (!result.ok) {
+        setManageError(result.error || 'Could not detach this class material.')
+        return
+      }
+      const refreshed = await refreshLiveLibrary()
+      if (!refreshed.ok) setManageError(refreshed.error)
+      else setShareNotice('Removed from ' + link.className + '. The Library original is still available.')
+    } finally {
+      manageLock.current = false
+      setBusyResourceId('')
+    }
+  }
+
+  async function handleDeleteLibraryItem() {
+    const item = resources.find((resource) => resource.id === manageId)
+    if (!item || manageLock.current) return
+    if ((item.classIds || []).length || (item.classes || []).length) {
+      setManageError('Remove this material from its classes first.')
+      return
+    }
+    manageLock.current = true
+    setBusyResourceId(item.id)
+    setManageError('')
+    try {
+      if (item.serverAsset) {
+        const result = await deleteLibraryAsset(item.assetId)
+        if (!result.ok) {
+          setManageError(result.error || 'The file could not be deleted.')
+          return
+        }
+        const refreshed = await refreshLiveLibrary()
+        if (!refreshed.ok) setLibraryError(refreshed.error)
+        void refreshOriginalStorageUsage()
+      } else {
+        const remaining = resources.filter((resource) => resource.id !== item.id)
+        saveLibraryResources(remaining.filter((resource) => !resource.serverAsset), session?.userId)
+        setResources(remaining)
+      }
+      setManageId('')
+      setShareId('')
+      setShareNotice(item.name + ' removed from your Library.')
+    } finally {
+      manageLock.current = false
+      setBusyResourceId('')
+    }
+  }
 
   const teachingClasses = useMemo(
     () =>
@@ -481,6 +580,7 @@ function LibraryPage() {
           knownNames.push(result.asset.name)
         }
         if (additions.length) {
+          void refreshOriginalStorageUsage()
           setResources((current) => [
             ...additions,
             ...current.filter((item) => !additions.some((asset) => asset.id === item.id)),
@@ -567,7 +667,10 @@ function LibraryPage() {
   async function shareResourceToClass(resourceId, classItem, visibility) {
     const resource = resources.find((item) => item.id === resourceId)
     if (!resource || !classItem?.id || shareLock.current) return
-    if (!window.confirm('Attach ' + resource.name + ' to ' + classItem.title + '? ' + visibilityHint(visibility))) return
+    // Class-visible sharing changes student access. Keep an explicit
+    // confirmation for that choice; private sharing has no extra popup.
+    if (visibility === 'class-visible' &&
+        !window.confirm('Allow students in ' + classItem.title + ' to open “' + resource.name + '”?')) return
     shareLock.current = true
     setShareError('')
     setShareNotice('')
@@ -593,6 +696,7 @@ function LibraryPage() {
         }
         return next
       })
+      if (resource.serverAsset) void refreshLiveLibrary()
       setShareNotice(resource.name + ' attached to ' + classItem.title + '. ' + visibilityHint(visibility))
       setShareId('')
     } finally {
@@ -644,6 +748,28 @@ function LibraryPage() {
           </div>
         </div>
 
+        {session?.authSource === 'django' && storageUsage ? (
+          <section className="mt-4 flex flex-col gap-3 rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel sm:flex-row sm:items-center sm:justify-between"
+            aria-label="Library original file storage budget">
+            <div>
+              <p className="ui-label text-ink">Original file storage</p>
+              <p className="mt-0.5 ui-body-sm text-muted">
+                {formatLibraryBytes(storageUsage.used)} of {formatLibraryBytes(storageUsage.quota)} used
+                {' · '}{storageUsage.count} uploaded {storageUsage.count === 1 ? 'file' : 'files'}
+              </p>
+            </div>
+            <div className="w-full max-w-[260px]">
+              <div role="progressbar" aria-label="Original upload storage used"
+                aria-valuemin={0} aria-valuemax={100}
+                aria-valuenow={Math.min(100, Math.round(100 * storageUsage.used / Math.max(1, storageUsage.quota)))}
+                className="h-2 overflow-hidden rounded-full bg-subtle">
+                <div className="h-full rounded-full bg-brand transition-all"
+                  style={{ width: Math.min(100, 100 * storageUsage.used / Math.max(1, storageUsage.quota)) + '%' }} />
+              </div>
+              <p className="mt-1 text-right ui-meta text-muted">Original uploads only · not Class Memory or backups</p>
+            </div>
+          </section>
+        ) : null}
         {uploadProgress ? <p role="status" className="mt-3 ui-body-sm text-muted">{uploadProgress}</p> : null}
         {shareNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{shareNotice}</p> : null}
         {shareError || libraryError ? (
@@ -708,15 +834,9 @@ function LibraryPage() {
           {filtered.length ? (
             <div>
               {filtered.map((item) => (
-                <ResourceRow
-                  key={item.id}
-                  item={item}
-                  shareOpen={shareId === item.id}
-                  teachingClasses={teachingClasses}
-                  directoryStatus={directory.status}
-                  onToggleShare={() => setShareId((current) => current === item.id ? '' : item.id)}
-                  onShare={(classItem, visibility) => shareResourceToClass(item.id, classItem, visibility)}
-                  sharingClassId={sharingKey.startsWith(item.id + ':') ? sharingKey.slice(item.id.length + 1) : ''}
+                <ResourceRow key={item.id} item={item}
+                  onToggleShare={() => { setManageId(''); setShareId(item.id) }}
+                  onManage={() => { setShareId(''); setManageError(''); setManageId(item.id) }}
                 />
               ))}
             </div>
@@ -747,6 +867,22 @@ function LibraryPage() {
           )}
         </section>
       </main>
+
+      {shareId && resources.find((item) => item.id === shareId) ? (
+        <ShareMenu key={shareId} item={resources.find((item) => item.id === shareId)}
+          teachingClasses={teachingClasses} directoryStatus={directory.status}
+          onShare={(classItem, visibility) => shareResourceToClass(shareId, classItem, visibility)}
+          onClose={() => setShareId('')}
+          sharingClassId={sharingKey.startsWith(shareId + ':') ? sharingKey.slice(shareId.length + 1) : ''}
+        />
+      ) : null}
+      {manageId && resources.find((item) => item.id === manageId) ? (
+        <ManageResourceModal key={manageId} item={resources.find((item) => item.id === manageId)}
+          busy={busyResourceId === manageId} error={manageError}
+          onClose={() => { if (!manageLock.current) { setManageId(''); setManageError('') } }}
+          onDetach={handleDetachClassLink} onDelete={handleDeleteLibraryItem}
+        />
+      ) : null}
 
       <AddLinkModal
         open={linkOpen}
