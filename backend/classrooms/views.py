@@ -3,7 +3,7 @@ import mimetypes
 import re
 import zipfile
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
@@ -674,6 +674,47 @@ class ResourceListCreateView(APIView):
         )
 
 
+def resource_in_saved_memory_snapshot(resource):
+    """Protect JSON-only historical references not covered by TeachingMoment FKs.
+
+    An old imported lesson can contain the reference solely in immutable JSON.
+    PostgreSQL performs one scoped JSONB existence check rather than loading
+    every historical ink snapshot into Python. SQLite uses a bounded-iterator
+    compatibility fallback for local test environments.
+    """
+    from teaching.models import ClassMemory
+
+    identifier = str(resource.id)
+    memories = ClassMemory.objects.filter(classroom_id=resource.classroom_id)
+    if connection.vendor == "postgresql":
+        return memories.filter(
+            Q(snapshot__trace__contains=[{"resource": {"id": identifier}}])
+            | Q(snapshot__trace__contains=[{"resourceId": identifier}])
+            | Q(snapshot__trace__contains=[{"resource_id": identifier}])
+            | Q(snapshot__annotations__contains=[{"resource_id": identifier}])
+        ).exists()
+
+    for snapshot in memories.values_list("snapshot", flat=True).iterator(chunk_size=32):
+        if not isinstance(snapshot, dict):
+            continue
+        trace = snapshot.get("trace")
+        if isinstance(trace, list):
+            for moment in trace:
+                if not isinstance(moment, dict):
+                    continue
+                resource_data = moment.get("resource")
+                linked = resource_data.get("id") if isinstance(resource_data, dict) else None
+                if str(linked or moment.get("resourceId") or moment.get("resource_id") or "") == identifier:
+                    return True
+        annotations = snapshot.get("annotations")
+        if isinstance(annotations, list) and any(
+            isinstance(item, dict) and str(item.get("resource_id") or "") == identifier
+            for item in annotations
+        ):
+            return True
+    return False
+
+
 class ResourceDetailView(APIView):
     def get(self, request, resource_id):
         resource = get_object_or_404(
@@ -721,6 +762,20 @@ class ResourceDetailView(APIView):
         blocked = class_write_blocked(resource.classroom)
         if blocked:
             return blocked
+
+        # PROTECT only covers teaching rows; old JSON-only Class Memory must
+        # remain replayable as well. Visibility can be changed without deletion.
+        if resource_in_saved_memory_snapshot(resource):
+            return Response(
+                {
+                    "code": "resource_used_in_class_memory",
+                    "detail": (
+                        "This resource is part of saved teaching history and cannot be deleted. "
+                        "Change its visibility instead so existing Class Memory remains replayable."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
 
         try:
             resource.delete()
