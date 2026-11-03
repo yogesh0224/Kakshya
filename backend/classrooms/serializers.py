@@ -8,6 +8,7 @@ from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
 from .file_safety import validate_uploaded_asset
+from .memory_references import resource_in_committed_snapshot
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -59,6 +60,12 @@ class ClassroomSerializer(serializers.ModelSerializer):
     def get_teacher_name(self, obj):
         if not obj.organization_id:
             return obj.created_by.display_name or obj.created_by.username
+        # The list endpoint supplies authorization-filtered names in bulk.
+        # Detail and create responses retain their independent lookup path.
+        if "institution_teacher_names" in self.context:
+            return self.context["institution_teacher_names"].get(
+                obj.id, "Teacher not assigned",
+            )
         assigned = list(obj.memberships.filter(
             role=ClassMembership.Role.TEACHER,
             status=ClassMembership.Status.ACTIVE,
@@ -149,6 +156,7 @@ class JoinRequestSerializer(serializers.ModelSerializer):
 class ResourceAssetSerializer(serializers.ModelSerializer):
     classes = serializers.SerializerMethodField()
     class_ids = serializers.SerializerMethodField()
+    class_links = serializers.SerializerMethodField()
     file = serializers.FileField(write_only=True)
 
     class Meta:
@@ -160,6 +168,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             "size_bytes",
             "classes",
             "class_ids",
+            "class_links",
             "file",
             "created_at",
         ]
@@ -170,6 +179,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
             "size_bytes",
             "classes",
             "class_ids",
+            "class_links",
             "created_at",
         ]
 
@@ -210,17 +220,31 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         validated_data["size_bytes"] = upload.size
         return super().create(validated_data)
 
-    def _classrooms(self, obj):
-        return [
-            item.classroom
-            for item in obj.class_resources.select_related("classroom").all()
-        ]
+    def _classroom_links(self, obj):
+        # Reuse the class_resources__classroom prefetch from the asset list.
+        # Avoid a fresh select_related query for each serializer method/asset.
+        if not hasattr(obj, "_library_class_links"):
+            obj._library_class_links = [
+                {
+                    "class_id": str(item.classroom_id),
+                    "resource_id": str(item.id),
+                    "class_name": item.classroom.name,
+                }
+                for item in obj.class_resources.all()
+                if item.uploaded_by_id == obj.uploaded_by_id
+            ]
+        return obj._library_class_links
 
     def get_classes(self, obj):
-        return list(dict.fromkeys(classroom.name for classroom in self._classrooms(obj)))
+        return list(dict.fromkeys(link["class_name"] for link in self._classroom_links(obj)))
 
     def get_class_ids(self, obj):
-        return list(dict.fromkeys(str(classroom.id) for classroom in self._classrooms(obj)))
+        return list(dict.fromkeys(link["class_id"] for link in self._classroom_links(obj)))
+
+    def get_class_links(self, obj):
+        # Resource IDs let the owning teacher explicitly detach an unused
+        # class association. We never expose another uploader's resource ID.
+        return self._classroom_links(obj)
 
 
 class ResourceSerializer(serializers.ModelSerializer):
@@ -277,19 +301,38 @@ class ResourceSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
 
-        if self.instance and self.instance.teaching_moments.filter(
-            session__class_memory__isnull=False,
-        ).exists():
-            next_asset = attrs.get("asset", self.instance.asset)
-            next_source_url = attrs.get("source_url", self.instance.source_url)
-            if next_asset != self.instance.asset:
-                raise serializers.ValidationError(
-                    {"asset_id": "This file is part of Class Memory and cannot be replaced. Create a new resource instead."}
-                )
-            if next_source_url != self.instance.source_url:
-                raise serializers.ValidationError(
-                    {"source_url": "This reference is part of Class Memory and cannot be replaced. Create a new resource instead."}
-                )
+        if self.instance:
+            # A name/visibility change is safe and must not require reading
+            # expensive saved ink. Material identity (file, URL, kind) is
+            # immutable once any committed lesson refers to this resource,
+            # even when the legacy snapshot has no TeachingMoment FK.
+            asset_changed = "asset" in attrs and attrs["asset"] != self.instance.asset
+            source_changed = (
+                "source_url" in attrs and attrs["source_url"] != self.instance.source_url
+            )
+            kind_changed = "kind" in attrs and attrs["kind"] != self.instance.kind
+            if asset_changed or source_changed or kind_changed:
+                protected = self.instance.teaching_moments.filter(
+                    session__class_memory__isnull=False,
+                ).exists() or resource_in_committed_snapshot(self.instance)
+                if protected:
+                    errors = {}
+                    if asset_changed:
+                        errors["asset_id"] = (
+                            "This file is part of Class Memory and cannot be replaced. "
+                            "Create a new resource instead."
+                        )
+                    if source_changed:
+                        errors["source_url"] = (
+                            "This reference is part of Class Memory and cannot be replaced. "
+                            "Create a new resource instead."
+                        )
+                    if kind_changed:
+                        errors["kind"] = (
+                            "This material is part of Class Memory and cannot change type. "
+                            "Create a new resource instead."
+                        )
+                    raise serializers.ValidationError(errors)
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
         asset = attrs.get("asset", getattr(self.instance, "asset", None))
 

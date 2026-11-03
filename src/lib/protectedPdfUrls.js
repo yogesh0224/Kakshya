@@ -7,10 +7,10 @@
  * protocol-relative URLs, query strings, fragments, or arbitrary API paths.
  */
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-const classFile = new RegExp('^/api/resources/' + UUID + '/file/$', 'i')
+const classFile = new RegExp('^/api/resources/' + UUID + '/(?:file|rendered)/$', 'i')
 const institutionMemoryFile = new RegExp(
   '^/api/institutions/' + UUID + '/memories/' + UUID +
-    '/resources/' + UUID + '/file/$',
+    '/resources/' + UUID + '/(?:file|rendered)/$',
   'i',
 )
 

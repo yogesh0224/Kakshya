@@ -57,6 +57,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "kakshya.api_timing.ApiTimingMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -67,6 +68,29 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Opt-in low-cardinality API telemetry: timings/status only, no user identifiers.
+KAKSHYA_API_TIMING_LOG_ENABLED = os.environ.get("KAKSHYA_API_TIMING_LOG", "0") == "1"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "api_timing": {"format": "%(asctime)s %(levelname)s %(message)s"},
+    },
+    "handlers": {
+        "api_timing_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "api_timing",
+        },
+    },
+    "loggers": {
+        "kakshya.api_timing": {
+            "handlers": ["api_timing_console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+    },
+}
 
 ROOT_URLCONF = "kakshya.urls"
 
@@ -139,6 +163,14 @@ STATIC_URL = "static/"
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 KAKSHYA_MAX_UPLOAD_BYTES = int(os.environ.get("KAKSHYA_MAX_UPLOAD_BYTES", 25 * 1024 * 1024))
+# Pilot storage budget for original Library uploads per account (2 GiB default).
+# Derivative preview PDFs, DB snapshots, backups, and download bandwidth are
+# separate costs; this is an upload admission limit, not total billing usage.
+KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(
+    os.environ.get("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES", 2 * 1024 * 1024 * 1024)
+)
+if KAKSHYA_TEACHER_ASSET_QUOTA_BYTES < 1:
+    raise ImproperlyConfigured("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES must be positive.")
 KAKSHYA_PDF_MAX_PREVIEW_PAGES = int(os.environ.get("KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400))
 KAKSHYA_PPTX_MAX_ENTRIES = int(os.environ.get("KAKSHYA_PPTX_MAX_ENTRIES", 1500))
 KAKSHYA_PPTX_MAX_SLIDES = int(os.environ.get("KAKSHYA_PPTX_MAX_SLIDES", 300))

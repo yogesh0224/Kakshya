@@ -7,6 +7,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from django.conf import settings
 
 from .file_safety import safe_pptx_member, validate_pptx_archive
@@ -104,13 +105,55 @@ def _paragraph_text(paragraph):
     return "".join(chunks)
 
 
+def _pptx_text_paragraphs(shape):
+    """Keep DrawingML paragraph boundaries and per-run presentation styles.
+
+    The existing plain text field remains available for legacy clients.
+    Missing style information is inherited by the client from the textbox.
+    """
+    result = []
+    for paragraph in shape.findall(".//a:p", NS):
+        runs = []
+        for child in paragraph:
+            if child.tag in (f"{{{A_NS}}}r", f"{{{A_NS}}}fld"):
+                text_node = child.find("a:t", NS)
+                if text_node is None or not text_node.text:
+                    continue
+                props = child.find("a:rPr", NS)
+                if props is None:
+                    props = child.find("a:pPr/a:defRPr", NS)
+                item = {"text": text_node.text}
+                if props is not None:
+                    if "sz" in props.attrib:
+                        item["fontSize"] = max(_int(props.attrib["sz"], 1800) / 100, 6)
+                    if "b" in props.attrib:
+                        item["bold"] = props.attrib["b"] == "1"
+                    if "i" in props.attrib:
+                        item["italic"] = props.attrib["i"] == "1"
+                    color = _hex_color(props, "")
+                    if color:
+                        item["color"] = color
+                runs.append(item)
+            elif child.tag == f"{{{A_NS}}}br":
+                runs.append({"text": "\n"})
+        ppr = paragraph.find("a:pPr", NS)
+        align = {"ctr": "center", "r": "right", "just": "justify"}.get(
+            ppr.attrib.get("algn"), "left"
+        ) if ppr is not None else "left"
+        if runs:
+            result.append({"align": align, "runs": runs})
+    return result
+
+
 def _text_element(shape, box):
     paragraphs = shape.findall(".//a:p", NS)
     text = "\n".join(filter(None, (_paragraph_text(item) for item in paragraphs))).strip()
     if not text:
         return None
 
-    run_props = shape.find(".//a:rPr", NS) or shape.find(".//a:defRPr", NS)
+    run_props = shape.find(".//a:rPr", NS)
+    if run_props is None:
+        run_props = shape.find(".//a:defRPr", NS)
     paragraph_props = shape.find(".//a:pPr", NS)
     font_size = 18
     bold = False
@@ -135,6 +178,7 @@ def _text_element(shape, box):
         "type": "text",
         **box,
         "text": text,
+        "paragraphs": _pptx_text_paragraphs(shape),
         "fontSize": font_size,
         "bold": bold,
         "italic": italic,
@@ -366,6 +410,26 @@ def pdf_manifest(file_handle):
 def resource_preview_manifest(resource):
     if not resource.asset_id or not resource.asset.file:
         raise FileNotFoundError
+
+    # A separately generated PDF is displayed through the existing PDF.js
+    # viewer. Never run a document converter inside an API request.
+    if (resource.kind == resource.Kind.PPTX
+            and resource.asset.rendered_pdf
+            and resource.asset.rendered_pdf_source_sha256):
+        try:
+            with resource.asset.rendered_pdf.open("rb") as converted:
+                result = pdf_manifest(converted)
+            result.update({
+                "resource_id": str(resource.id),
+                "name": resource.name,
+                "source_kind": "pptx",
+                "rendered": True,
+                "file_url": f"/api/resources/{resource.id}/rendered/",
+            })
+            return result
+        except (OSError, ValueError, PdfReadError):
+            # A missing derived artifact must not disable original previews.
+            pass
 
     handle = resource.asset.file.open("rb")
     try:

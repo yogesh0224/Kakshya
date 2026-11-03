@@ -159,12 +159,19 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
             self.assertEqual(preview.data["page_count"], 1)
             self.assertEqual(preview.data["file_url"],
                              base + f"resources/{shared.id}/file/")
+            # Windows retains an open file handle until the *response* is
+            # closed. Closing only file_to_stream bypasses Django's response
+            # cleanup and can leave the uploaded PDF locked on teardown.
+            # APITransactionTestCase allows the full response lifecycle.
             file_response = self.client.get(preview.data["file_url"])
-            self.assertEqual(file_response.status_code, status.HTTP_200_OK)
-            self.assertEqual(file_response["Cache-Control"], "private, no-store")
-            # Avoid closing Django's TestCase transaction via request_finished.
-            if file_response.file_to_stream is not None:
-                file_response.file_to_stream.close()
+            try:
+                self.assertEqual(file_response.status_code, status.HTTP_200_OK)
+                self.assertEqual(file_response["Cache-Control"], "private, no-store")
+                self.assertEqual(
+                    b"".join(file_response.streaming_content), pdf_bytes,
+                )
+            finally:
+                file_response.close()
 
             presented_private = self.client.get(
                 base + f"resources/{private.id}/preview/"

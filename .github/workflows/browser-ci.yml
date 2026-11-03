@@ -94,6 +94,10 @@ jobs:
         run: |
           PYTHONPATH=tests python -m unittest \
             browser_student_memory_route.StudentMemoryEnrollmentRouteRegression.test_saved_wide_slide_focus_and_full_writing_preserve_overlay -v
+      - name: Fail fast on stale teacher class directory and Class Memory deep links
+        run: |
+          PYTHONPATH=tests python -m unittest \
+            browser_teaching_vision.TeachingMemoryProjectorAcceptance.test_00_fresh_teacher_memory_deep_link_recovers_stale_directory -v
       - name: Run all actual Chromium and Firefox browser test cases and fail on zero tests
         run: |
           python tests/run_browser_suite.py

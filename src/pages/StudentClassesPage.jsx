@@ -2,6 +2,7 @@ import { BookOpen, ChevronRight, Clock3, FileText, Radio } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { ClassroomLoadNotice } from '../components/ClassroomLoadNotice'
+import ClassRequestList from '../components/ClassRequestList'
 import { useClassroomDirectory, retryClassroomDirectory } from '../lib/useClassroomDirectory'
 import { getStudentClasses, getStudentVisibleResources } from '../data/studentExperience'
 import { getTeachingClassIds } from '../lib/localMemberships'
@@ -114,13 +115,14 @@ function StudentClassesPage() {
             <BookOpen size={25} className="mx-auto text-muted" aria-hidden="true" />
             <p className="mt-2 ui-body-sm font-semibold text-ink">No joined classes yet</p>
             <p className="mx-auto mt-1 max-w-[380px] ui-body-sm text-muted">
-              Join with a class code or invitation link. Pending join requests stay on the invitation page until a teacher approves them.
+              Join with a class code or invitation link. Your requests will appear separately below.
             </p>
             <Link to="/join" className="ui-control ui-control-md ui-button focus-ring mt-4 bg-brand text-white">
               Join a class
             </Link>
           </section>
         )}
+        <ClassRequestList directory={directory} showEmpty />
       </div>
     </WorkspaceShell>
   )

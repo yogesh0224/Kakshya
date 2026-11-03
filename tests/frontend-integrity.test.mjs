@@ -256,6 +256,17 @@ test('Class Memory displays full saved PPTX handwriting without duplicate clean-
   assert.match(teacher, /Full screen/)
 })
 
+test('PPTX manifests preserve rich text paragraphs without losing legacy preview compatibility', () => {
+  const ui = readFileSync(new URL('../src/components/ResourceDocumentSurface.jsx', import.meta.url), 'utf8')
+  assert.match(ui, /Array\.isArray\(element\.paragraphs\)/)
+  assert.match(ui, /paragraph\.runs \|\| \[\]/)
+  assert.match(ui, /run\.fontSize \?\? element\.fontSize/)
+  assert.match(ui, /run\.bold == null/)
+  assert.match(ui, /run\.italic == null/)
+  assert.match(ui, /run\.color \|\| element\.color/)
+  assert.match(ui, /: element\.text/)
+})
+
 test('PDF.js accepts only authenticated class and institution replay file paths', () => {
   const resourceId = '11111111-1111-4111-8111-111111111111'
   const institutionId = '22222222-2222-4222-8222-222222222222'
@@ -539,6 +550,7 @@ test('server library asset normalization preserves reuse information', () => {
     size_bytes: 1048576,
     classes: ['DBMS'],
     class_ids: ['class-1'],
+    class_links: [{class_id: 'class-1', resource_id: 'resource-1', class_name: 'DBMS'}],
     created_at: '2026-10-09T00:00:00Z',
   })
 
@@ -548,6 +560,9 @@ test('server library asset normalization preserves reuse information', () => {
   assert.equal(asset.size, '1.0 MB')
   assert.deepEqual(asset.classes, ['DBMS'])
   assert.deepEqual(asset.classIds, ['class-1'])
+  assert.deepEqual(asset.classLinks, [{
+    classId: 'class-1', resourceId: 'resource-1', className: 'DBMS',
+  }])
 })
 
 test('server Class Memory normalization preserves teaching order and marks', () => {
@@ -1555,7 +1570,10 @@ test('teacher class workspace exposes persistent past lessons with a protected r
   assert.match(header, /\{ label: 'Past lessons', suffix: '\/memories' \}/)
   assert.match(overview, /function TeachingHomeHero/)
   assert.match(overview, /function RecentLessonsCard/)
-  assert.match(overview, /hydrateClassMemories\(item\.id\)/)
+  assert.match(overview, /fetchTeacherMemorySummaries\(item\.id\)/)
+  assert.match(overview, /verifiedTeacherSummaries\.classId === item\.id/)
+  assert.match(overview, /memory\.summaryOnly \? null : buildLessonReuseRequest/)
+  assert.doesNotMatch(overview, /hydrateClassMemories\(/)
   assert.match(overview, /subscribeToClassMemories/)
   assert.match(overview, /buildLessonReuseRequest\(memory, item\.id\)/)
   assert.match(overview, /Past lessons/)
@@ -3144,6 +3162,31 @@ test('teacher class guard never renders a different demo class for an unknown ID
   assert.equal(teacherClassAccessState({ classFound: true, canManage: false }), 'denied')
 })
 
+test('teacher direct-link detail recovery validates the exact class and role before cache repair', async () => {
+  const { classifyTeacherClassDetail } = await import('../src/lib/teacherClassAccess.js')
+  const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
+  const id = 'eab27d1d-385f-4fab-949e-58528c16764a'
+  const active = {
+    id, name: 'Teacher classroom', membership_role: 'teacher',
+    operational_status: 'active', is_creator: false,
+  }
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, active, id), 'ready')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, id: 'other-class' }, id), 'unavailable')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, membership_role: 'student' }, id), 'denied')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, membership_role: null }, id), 'denied')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'archived' }, id), 'archived')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, operational_status: 'suspended' }, id), 'paused')
+  assert.equal(classifyTeacherClassDetail({ status: 200, ok: true }, { ...active, operational_status: '' }, id), 'unavailable')
+  assert.equal(classifyTeacherClassDetail({ status: 403, ok: false }, null, id), 'denied')
+  assert.equal(classifyTeacherClassDetail({ status: 404, ok: false }, null, id), 'missing')
+  assert.equal(classifyTeacherClassDetail({ status: 500, ok: false }, null, id), 'unavailable')
+  assert.equal(classifyTeacherClassDetail(null, null, id), 'unavailable')
+  assert.ok(app.includes('classifyTeacherClassDetail(response, payload, classId)'))
+  assert.ok(app.includes('upsertServerClass(verifiedClass)'))
+  assert.ok(app.includes('isCreator: Boolean(payload.is_creator)'))
+  assert.ok(app.includes('getAuthSession()?.userId !== session.userId'))
+})
+
 test('student class deep links show real loading, denied and missing states instead of blank pages', async () => {
   const { studentClassAccessState } = await import('../src/lib/studentClassAccess.js')
   const app = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
@@ -3530,7 +3573,8 @@ test('student joined class list distinguishes membership, materials permission a
   assert.match(page, /getStudentVisibleResources\(item\.id\)/)
   assert.match(page, /resources === null \? 'Check shared materials'/)
   assert.match(page, /Retry class list/)
-  assert.match(page, /Pending join requests stay on the invitation page/)
+  assert.match(page, /Your requests will appear separately below/)
+  assert.match(page, /<ClassRequestList directory=\{directory\} showEmpty \/>/)
   assert.match(data, /operationalStatus: summary\.operationalStatus \|\| 'active'/)
   assert.doesNotMatch(page, /item\.resources \|\| \[\]\)\.filter/)
 })
@@ -3609,8 +3653,9 @@ test('student saved Class Memory never renders unverified cached Django snapshot
   const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
   const student = readFileSync(new URL('../src/components/StudentClassMemoryView.jsx', import.meta.url), 'utf8')
   assert.match(page, /const memoryKey = classId \+ ':' \+ sessionId/)
-  assert.match(page, /item\.id === sessionId && item\.classId === classId/)
+  assert.match(page, /const authorizedMemory = detail\?\.ok && detail\.memory\?\.id === sessionId/)
   assert.match(page, /detail\.memory\?\.id === sessionId/)
+  assert.doesNotMatch(page, /hydrateClassMemories\(/)
   assert.match(page, /detail\.memory\?\.classId === classId/)
   assert.match(page, /setVerifiedMemoryKey\(authorizedMemory \? memoryKey : ''\)/)
   assert.match(page, /setVerifiedServerMemory\(authorizedMemory \|\| null\)/)
@@ -4180,7 +4225,9 @@ test('real uploaded PPTX in live projector is not capped at a 780px demo-card wi
   assert.match(surface, /if \(snapshot\.format === 'resource-placeholder'/)
   assert.match(pptx, /data-pptx-slide/)
   assert.match(projector, /test_uploaded_pptx_uses_full_slide_frame_in_live_focus/)
-  assert.match(projector, /rect\["width"\]\/bounds\["width"\]/)
+  assert.match(projector, /rect\["width"\]\s*\/\s*bounds\["width"\]/)
+  assert.match(projector, /count >= 3/)
+  assert.match(projector, /deck\.width \/ stage\.width <= \.95/)
 })
 
 test('Windows stylus contact suppresses palms but preserves finger-only drawing', () => {
@@ -4321,8 +4368,8 @@ test('material management separates viewing from changes and makes class attachm
   const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
   const classResources = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
 
-  assert.match(library, /Add to selected class/)
-  assert.match(library, /Select a teaching class/)
+  assert.match(library, /Add to class/)
+  assert.match(library, /Choose a teaching class/)
   assert.match(library, /onShare\(selectedClass, visibility\)/)
   assert.match(library, /disabled=\{!selectedClass \|\| Boolean\(sharingClassId\)\}/)
   assert.match(library, /visibilityHint\(visibility\)/)
@@ -4594,4 +4641,143 @@ test('teacher lesson sidebar is a calm grouped navigator with readable resources
   assert.match(live, /lg:grid-cols-\[256px_minmax\(0,1fr\)\]/)
   assert.doesNotMatch(rail, /<div className="space-y-2">/)
   assert.doesNotMatch(rail, /\+ New sheet/)
+})
+
+test('managed teacher loads assigned classes only after required password change', () => {
+  const auth = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/lib/authenticateApi.js', import.meta.url), 'utf8')
+  assert.ok(auth.includes('if (!result.session?.mustChangePassword) void refreshClassroomDirectory()'))
+  const passwordChange = auth.slice(auth.indexOf('async function submit(event)', auth.indexOf('function ManagedPasswordChangePage')))
+  assert.ok(passwordChange.includes('void refreshClassroomDirectory()'))
+  assert.ok(passwordChange.indexOf('void refreshClassroomDirectory()') <
+    passwordChange.indexOf("navigate('/app', { replace: true })"))
+  assert.ok(source.includes('return { ok: true, session: acceptServerIdentity(payload) }'))
+})
+
+test('learner class requests stay account-scoped and separate from joined classes', () => {
+  const api = readFileSync(new URL('../src/lib/classroomsApi.js', import.meta.url), 'utf8')
+  const component = readFileSync(new URL('../src/components/ClassRequestList.jsx', import.meta.url), 'utf8')
+  const unified = readFileSync(new URL('../src/pages/UnifiedClassesPage.jsx', import.meta.url), 'utf8')
+  const student = readFileSync(new URL('../src/pages/StudentClassesPage.jsx', import.meta.url), 'utf8')
+
+  assert.ok(api.includes("'/api/classes/join-requests/mine/'"))
+  assert.ok(api.includes('!response.ok || !Array.isArray(payload)'))
+  assert.ok(component.includes('getAuthSession()?.userId !== userId'))
+  assert.ok(component.includes('requestVersion.current'))
+  assert.ok(component.includes("directory?.status === 'ready'"))
+  assert.ok(component.includes("room.membershipRole === 'student'"))
+  assert.ok(component.includes("item.status === 'approved' && joinedIds.has(item.class_id)"))
+  assert.ok(component.includes("role=\"alert\""))
+  assert.ok(component.includes("Refresh requests"))
+  assert.ok(component.includes("Refresh joined classes"))
+  assert.ok(component.includes("Request again"))
+  assert.ok(component.includes("Membership paused"))
+  assert.ok(component.includes("document.addEventListener('visibilitychange', onVisibility)"))
+  assert.ok(!component.includes('setInterval('))
+  assert.ok(unified.includes('<ClassRequestList directory={directory}'))
+  assert.ok(student.includes('<ClassRequestList directory={directory}'))
+})
+
+test('Class Memory deep links fetch only the scoped lesson, not entire saved history', () => {
+  const page = readFileSync(new URL('../src/pages/ClassMemoryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/teachingApi.js', import.meta.url), 'utf8')
+  assert.equal((page.match(/await fetchServerMemory\(sessionId\)/g) || []).length, 2)
+  assert.doesNotMatch(page, /hydrateClassMemories\(/)
+  assert.match(page, /detail\.memory\?\.classId === classId/)
+  assert.match(page, /currentMemoryKeyRef\.current !== memoryKey/)
+  assert.match(api, /if \(memory\?\.classId\) upsertServerClassMemory/)
+})
+
+test('teacher overview loads only authorized compact lesson metadata without a snapshot cache', async () => {
+  auth.acceptServerIdentity({ id: 'summary-teacher', username: 'summary-owner',
+    teaching_enabled: true, is_active: true })
+  const originalFetch = globalThis.fetch
+  const requests = []
+  globalThis.fetch = async (url) => {
+    requests.push(String(url))
+    return new Response(JSON.stringify({
+      page: 1, has_more: true,
+      results: [{
+        id: 'summary-lesson-1', classroom_id: 'class-1',
+        session_id: 'session-1', title: 'Saved geometry',
+        created_at: '2026-11-03T08:00:00+00:00',
+        snapshot: { annotations: [{ strokes: [{ secret: 'private ink' }] }] },
+      }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  try {
+    const result = await teachingApi.fetchTeacherMemorySummaries('class-1')
+    assert.equal(result.ok, true)
+    assert.equal(result.hasMore, true)
+    assert.deepEqual(requests, [
+      '/api/classes/class-1/memories/?view=summary&page=1&limit=3',
+    ])
+    assert.deepEqual(result.memories, [{
+      id: 'summary-lesson-1',
+      classId: 'class-1',
+      topic: 'Saved geometry',
+      endedAt: '2026-11-03T08:00:00+00:00',
+      serverBacked: true,
+      summaryOnly: true,
+    }])
+    assert.equal(sessions.getClassMemories('class-1').length, 0,
+      'A compact list must never replace a saved-replay cache')
+    assert.doesNotMatch(JSON.stringify(result), /private ink/)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('teacher summary rejects other-class and changed-account responses', async () => {
+  auth.acceptServerIdentity({ id: 'summary-teacher', username: 'teacher',
+    teaching_enabled: true, is_active: true })
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    page: 1, has_more: false,
+    results: [{ id: 'foreign', classroom_id: 'class-2',
+      title: 'Do not show this', created_at: '2026-11-03T08:00:00Z' }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  try {
+    const rejected = await teachingApi.fetchTeacherMemorySummaries('class-1')
+    assert.equal(rejected.ok, false)
+    assert.equal(rejected.memories, undefined)
+    globalThis.fetch = () => new Promise((resolve) => {
+      globalThis.completePendingTeacherHistory = () => resolve(new Response(
+        JSON.stringify({ results: [] }), { status: 200,
+          headers: { 'Content-Type': 'application/json' } },
+      ))
+    })
+    const pending = teachingApi.fetchTeacherMemorySummaries('class-1')
+    auth.acceptServerIdentity({ id: 'another-teacher', username: 'teacher-two',
+      teaching_enabled: true, is_active: true })
+    globalThis.completePendingTeacherHistory()
+    const changed = await pending
+    assert.equal(changed.ok, false)
+    assert.match(changed.error, /account changed/)
+  } finally {
+    globalThis.fetch = originalFetch
+    delete globalThis.completePendingTeacherHistory
+  }
+})
+
+test('Library item management separates class detach from original file deletion', () => {
+  const library = readFileSync(new URL('../src/pages/LibraryPage.jsx', import.meta.url), 'utf8')
+  const api = readFileSync(new URL('../src/lib/libraryAssetsApi.js', import.meta.url), 'utf8')
+  const server = readFileSync(new URL('../backend/classrooms/views.py', import.meta.url), 'utf8')
+  const urls = readFileSync(new URL('../backend/classrooms/urls.py', import.meta.url), 'utf8')
+  assert.match(library, /function ManageResourceModal\(/)
+  assert.match(library, /aria-modal="true"/)
+  assert.match(library, /remove this material from its classes first/i)
+  assert.match(library, /deleteServerResource\(link\.classId, link\.resourceId\)/)
+  assert.match(library, /deleteLibraryAsset\(item\.assetId\)/)
+  assert.match(library, /const canDelete = !item\.serverAsset \|\| classCount === 0/)
+  assert.match(library, /Permanently delete/)
+  assert.match(library, /storageUsage\.used/)
+  assert.match(api, /method: 'DELETE', csrf: true/)
+  assert.match(api, /original_upload_bytes/)
+  assert.match(server, /Resource\.objects\.filter\(asset=asset\)\.exists\(\)/)
+  assert.match(server, /transaction\.on_commit\(/)
+  assert.match(server, /ResourceAsset\.objects\.exclude\(pk=asset\.pk\)/)
+  assert.match(urls, /library\/assets\/<uuid:asset_id>\//)
+  assert.doesNotMatch(library, /window\.location\.href = .*delete/)
 })

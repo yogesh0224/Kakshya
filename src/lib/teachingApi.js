@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { getAuthSession } from './localAuth'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import { getLiveRoomState, publishLiveRoomState } from './localLiveRoom'
@@ -516,6 +517,50 @@ export async function endServerTeachingSession(sessionId, { title = '' } = {}) {
     return { ok: Boolean(memory), memory }
   } catch {
     return { ok: false, error: 'Could not reach the teaching service.' }
+  }
+}
+
+// Only use this in authenticated teacher workspaces. This intentionally
+// returns a display-only projection, NOT a full Class Memory: annotations,
+// resources and saved handwriting must be fetched via the authorized detail.
+// Students cannot access the teacher-only summary API.
+export async function fetchTeacherMemorySummaries(classId, limit = 3) {
+  const accountId = getAuthSession()?.userId
+  if (!accountId || !classId) {
+    return { ok: false, error: 'Sign in to verify your past lessons.' }
+  }
+  try {
+    const path = '/api/classes/' + encodeURIComponent(classId) +
+      '/memories/?view=summary&page=1&limit=' + encodeURIComponent(limit)
+    // Keep the same slow-connection behavior as the existing history request:
+    // a new short timeout would break classroom throttling/recovery tests.
+    const { response, payload } = await requestKakshya(path)
+    if (getAuthSession()?.userId !== accountId) {
+      return { ok: false, error: 'Your account changed while checking past lessons.' }
+    }
+    if (!response.ok || !payload || !Array.isArray(payload.results) ||
+        !Number.isInteger(limit) || limit < 1 || limit > 50) {
+      return { ok: false, error: apiError(payload, 'Could not verify past lessons.') }
+    }
+    const valid = payload.results.every((item) =>
+      item?.id && String(item.classroom_id) === String(classId) &&
+      typeof item.title === 'string' && typeof item.created_at === 'string')
+    if (!valid) {
+      return { ok: false, error: 'The lesson history did not match this class.' }
+    }
+    // Whitelist only display fields: malformed or enlarged server responses
+    // can never inject snapshots into our lightweight overview state.
+    const memories = payload.results.slice(0, limit).map((item) => ({
+      id: String(item.id),
+      classId: String(classId),
+      topic: item.title,
+      endedAt: item.created_at,
+      serverBacked: true,
+      summaryOnly: true,
+    }))
+    return { ok: true, memories, hasMore: Boolean(payload.has_more) }
+  } catch {
+    return { ok: false, error: 'Could not reach the Class Memory service.' }
   }
 }
 
