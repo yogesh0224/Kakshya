@@ -112,3 +112,22 @@ export async function deleteLibraryAsset(assetId) {
     return { ok: false, error: 'Could not reach the resource storage service.' }
   }
 }
+
+export async function fetchLibraryStorageUsage() {
+  try {
+    const { response, payload } = await requestKakshya('/api/library/storage-usage/')
+    if (!response.ok || !payload ||
+        !Number.isFinite(Number(payload.original_upload_bytes)) ||
+        !Number.isFinite(Number(payload.original_upload_quota_bytes))) {
+      return { ok: false, error: apiError(payload, 'Could not load storage usage.') }
+    }
+    return { ok: true, usage: {
+      used: Number(payload.original_upload_bytes),
+      quota: Number(payload.original_upload_quota_bytes),
+      remaining: Number(payload.original_upload_remaining_bytes),
+      count: Number(payload.asset_count),
+    } }
+  } catch {
+    return { ok: false, error: 'Could not reach the storage usage service.' }
+  }
+}
