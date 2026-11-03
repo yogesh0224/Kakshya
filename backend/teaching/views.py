@@ -27,6 +27,7 @@ from .serializers import (
     WhiteboardSerializer,
 )
 from .reuse import reuse_class_memory_materials
+from .compressed_responses import PrivateMemoryJsonResponseMixin
 from .services import (
     AnnotationRevisionConflict,
     append_moment,
@@ -618,7 +619,7 @@ class ClassMemoryReuseView(APIView):
         return Response(result, status=status.HTTP_200_OK)
 
 
-class ClassMemoryListView(APIView):
+class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         membership = active_membership(request.user, classroom)
@@ -681,7 +682,7 @@ class ClassMemoryListView(APIView):
         return Response([item for item in payloads if item is not None])
 
 
-class ClassMemoryDetailView(APIView):
+class ClassMemoryDetailView(PrivateMemoryJsonResponseMixin, APIView):
     def get(self, request, memory_id):
         memory = get_object_or_404(
             ClassMemory.objects.select_related("classroom", "session"),

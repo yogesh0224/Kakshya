@@ -139,6 +139,14 @@ STATIC_URL = "static/"
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 KAKSHYA_MAX_UPLOAD_BYTES = int(os.environ.get("KAKSHYA_MAX_UPLOAD_BYTES", 25 * 1024 * 1024))
+# Pilot storage budget for original Library uploads per account (2 GiB default).
+# Derivative preview PDFs, DB snapshots, backups, and download bandwidth are
+# separate costs; this is an upload admission limit, not total billing usage.
+KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(
+    os.environ.get("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES", 2 * 1024 * 1024 * 1024)
+)
+if KAKSHYA_TEACHER_ASSET_QUOTA_BYTES < 1:
+    raise ImproperlyConfigured("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES must be positive.")
 KAKSHYA_PDF_MAX_PREVIEW_PAGES = int(os.environ.get("KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400))
 KAKSHYA_PPTX_MAX_ENTRIES = int(os.environ.get("KAKSHYA_PPTX_MAX_ENTRIES", 1500))
 KAKSHYA_PPTX_MAX_SLIDES = int(os.environ.get("KAKSHYA_PPTX_MAX_SLIDES", 300))

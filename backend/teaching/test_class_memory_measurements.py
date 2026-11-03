@@ -4,6 +4,7 @@ Uses only Django's automatically created test DB in GitHub Actions. Never
 connect this benchmark to the owner's persistent Kakshya PostgreSQL DB.
 The numbers are *in-process* test-client measurements, not network SLA p95s.
 """
+import gzip
 import json
 import os
 from pathlib import Path
@@ -142,8 +143,19 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
         self.assertLessEqual(teacher_summary_all["max_sql_queries"], 5)
         latest = ClassMemory.objects.filter(classroom=self.room).order_by("-created_at").first()
         detail = self.sample(f"/api/memories/{latest.id}/")
+        teacher_gzip = self.client.get(self.route, HTTP_ACCEPT_ENCODING="gzip")
+        summary_gzip = self.client.get(
+            self.route + "?view=summary&page=1&limit=50",
+            HTTP_ACCEPT_ENCODING="gzip",
+        )
+        self.assertEqual(teacher_gzip["Content-Encoding"], "gzip")
+        self.assertEqual(summary_gzip["Content-Encoding"], "gzip")
+        self.assertEqual(len(json.loads(gzip.decompress(teacher_gzip.content))), self.FIXTURES)
         self.client.force_login(self.student)
         student = self.sample(self.route)
+        student_gzip = self.client.get(self.route, HTTP_ACCEPT_ENCODING="gzip")
+        self.assertEqual(student_gzip["Content-Encoding"], "gzip")
+        self.assertEqual(len(json.loads(gzip.decompress(student_gzip.content))), self.FIXTURES)
         self.assertGreater(teacher["response_bytes"], detail["response_bytes"])
         self.assertLessEqual(
             teacher["max_sql_queries"], one_teacher["max_sql_queries"] + 2,
@@ -181,6 +193,12 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
             "teacher_all_twenty_six_summaries": teacher_summary_all,
             "student_all_memories": student,
             "single_memory_detail": detail,
+            "gzip_wire_bytes": {
+                "teacher_full": len(teacher_gzip.content),
+                "teacher_summary_26": len(summary_gzip.content),
+                "student_full": len(student_gzip.content),
+                "note": "HTTP entity body after selective gzip, excludes TLS/HTTP framing and file media.",
+            },
             "explain": {
                 "top_node": root.get("Node Type"),
                 "estimated_total_cost": root.get("Total Cost"),
@@ -221,5 +239,7 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
                     f"{one_teacher['response_bytes']} → {teacher['response_bytes']}; "
                     f"teacher-list in-process p95: {teacher['p95_inprocess_ms']} ms; "
                     f"student-list in-process p95: {student['p95_inprocess_ms']} ms. "
+                    f"Full teacher gzip body: {len(teacher_gzip.content)} bytes, "
+                    f"student gzip body: {len(student_gzip.content)} bytes. "
                     "Synthetic measurements only, not network p95.\n"
                 )

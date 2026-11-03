@@ -20,6 +20,7 @@ from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .previews import pptx_media_bytes, resource_preview_manifest
+from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
     AddMembershipSerializer,
     ClassroomSerializer,
@@ -755,7 +756,20 @@ class ResourceAssetListCreateView(APIView):
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
-        asset = serializer.save(uploaded_by=request.user)
+        asset, usage = create_asset_with_budget(user=request.user, serializer=serializer)
+        if asset is None:
+            return Response(
+                {
+                    "code": "original_upload_quota_exceeded",
+                    "detail": (
+                        "Your Library upload budget is full. Reuse an existing "
+                        "Library asset instead of uploading another copy, or "
+                        "contact the administrator for more capacity."
+                    ),
+                    **usage,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(
             ResourceAssetSerializer(
                 asset,
@@ -763,6 +777,15 @@ class ResourceAssetListCreateView(APIView):
             ).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class ResourceStorageUsageView(APIView):
+    def get(self, request):
+        # Account-scoped aggregate: no upload URLs, resource names or file
+        # contents are exposed; students can inspect only their own usage.
+        response = Response(original_upload_usage(request.user))
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class ResourceFileView(APIView):
