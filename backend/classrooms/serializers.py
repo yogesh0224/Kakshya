@@ -8,6 +8,7 @@ from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
 from .file_safety import validate_uploaded_asset
+from .memory_references import resource_in_committed_snapshot
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 
@@ -300,19 +301,38 @@ class ResourceSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         kind = attrs.get("kind", getattr(self.instance, "kind", None))
 
-        if self.instance and self.instance.teaching_moments.filter(
-            session__class_memory__isnull=False,
-        ).exists():
-            next_asset = attrs.get("asset", self.instance.asset)
-            next_source_url = attrs.get("source_url", self.instance.source_url)
-            if next_asset != self.instance.asset:
-                raise serializers.ValidationError(
-                    {"asset_id": "This file is part of Class Memory and cannot be replaced. Create a new resource instead."}
-                )
-            if next_source_url != self.instance.source_url:
-                raise serializers.ValidationError(
-                    {"source_url": "This reference is part of Class Memory and cannot be replaced. Create a new resource instead."}
-                )
+        if self.instance:
+            # A name/visibility change is safe and must not require reading
+            # expensive saved ink. Material identity (file, URL, kind) is
+            # immutable once any committed lesson refers to this resource,
+            # even when the legacy snapshot has no TeachingMoment FK.
+            asset_changed = "asset" in attrs and attrs["asset"] != self.instance.asset
+            source_changed = (
+                "source_url" in attrs and attrs["source_url"] != self.instance.source_url
+            )
+            kind_changed = "kind" in attrs and attrs["kind"] != self.instance.kind
+            if asset_changed or source_changed or kind_changed:
+                protected = self.instance.teaching_moments.filter(
+                    session__class_memory__isnull=False,
+                ).exists() or resource_in_committed_snapshot(self.instance)
+                if protected:
+                    errors = {}
+                    if asset_changed:
+                        errors["asset_id"] = (
+                            "This file is part of Class Memory and cannot be replaced. "
+                            "Create a new resource instead."
+                        )
+                    if source_changed:
+                        errors["source_url"] = (
+                            "This reference is part of Class Memory and cannot be replaced. "
+                            "Create a new resource instead."
+                        )
+                    if kind_changed:
+                        errors["kind"] = (
+                            "This material is part of Class Memory and cannot change type. "
+                            "Create a new resource instead."
+                        )
+                    raise serializers.ValidationError(errors)
         source_url = attrs.get("source_url", getattr(self.instance, "source_url", ""))
         asset = attrs.get("asset", getattr(self.instance, "asset", None))
 
