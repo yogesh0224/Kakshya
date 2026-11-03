@@ -157,7 +157,7 @@ class ClassMaterialsBrowserAcceptance(unittest.TestCase):
         expect(page.get_by_text("Library attachment destination").first).to_be_visible(timeout=20000)
         page.goto(BASE + "/library")
         add=page.get_by_role("button",name="Manage geometry-preview.png")
-        self.assertEqual(page.locator('[aria-label="Library storage used"]').count(), 1)
+        expect(page.locator('[aria-label="Library storage used"]')).to_be_visible(timeout=20000)
         expect(add).to_be_visible(timeout=20000)
         add.click()
         destination_select=page.get_by_role("combobox",name="Class",exact=True)
