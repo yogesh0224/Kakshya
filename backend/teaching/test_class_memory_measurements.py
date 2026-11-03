@@ -115,6 +115,12 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
             "samples": self.SAMPLES,
         }
 
+    @staticmethod
+    def postgresql_version():
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT current_setting('server_version_num')::integer")
+            return cursor.fetchone()[0]
+
     def test_postgresql_plan_bytes_and_latency(self):
         self.memory(0)
         one_teacher = self.sample(self.route)
@@ -140,7 +146,7 @@ class ClassMemoryPostgresMetricsTests(APITestCase):
         metrics = {
             "experiment": "legacy-class-memory-list-baseline",
             "database_engine": connection.vendor,
-            "postgresql_version": connection.cursor().connection.server_version,
+            "postgresql_version": self.postgresql_version(),
             "memory_count": self.FIXTURES,
             "moments_per_memory": 6,
             "teacher_one_memory": one_teacher,
