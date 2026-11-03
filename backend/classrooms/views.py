@@ -20,6 +20,7 @@ from authenticate.models import TeachingEntitlement, User
 from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+from .memory_references import resource_in_committed_snapshot
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
@@ -722,15 +723,31 @@ class ResourceDetailView(APIView):
         if blocked:
             return blocked
 
+        # Some old/imported Class Memory snapshots reference the resource
+        # only in immutable JSON, without a TeachingMoment FK to PROTECT it.
+        # Keep those files available for authorized historical PDF/ink replay.
+        if resource_in_committed_snapshot(resource):
+            return Response(
+                {
+                    "code": "resource_in_saved_memory",
+                    "detail": (
+                        "This resource is part of saved teaching history and cannot be deleted. "
+                        "Change its visibility instead so existing Class Memory remains replayable."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
         try:
             resource.delete()
         except ProtectedError:
             return Response(
                 {
+                    "code": "resource_in_saved_memory",
                     "detail": (
                         "This resource is part of saved teaching history and cannot be deleted. "
                         "Change its visibility instead so existing Class Memory remains replayable."
-                    )
+                    ),
                 },
                 status=status.HTTP_409_CONFLICT,
             )
