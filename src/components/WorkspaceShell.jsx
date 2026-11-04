@@ -64,7 +64,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     ...(teachingEnabled
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
-    ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
+    ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
     ...((session?.authSource === 'django' && (session?.isStaff || managesInstitution))
       ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
       : []),
@@ -449,7 +449,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                 </Link>
                 {session?.isStaff ? (
                   <Link
-                    to="/admin"
+                    to="/staff-console-9f3c2a71"
                     onClick={() => setAccountOpen(false)}
                     className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
                   >

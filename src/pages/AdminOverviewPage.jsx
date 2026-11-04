@@ -96,7 +96,7 @@ function AdminOverviewPage() {
                   <h2 className="text-[15px] font-semibold text-ink">Recent accounts</h2>
                   <p className="text-[11px] text-muted">Newest Kakshya registrations</p>
                 </div>
-                <Link to="/admin/users" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View accounts</Link>
+                <Link to="/staff-console-9f3c2a71/users" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View accounts</Link>
               </div>
               <div className="divide-y divide-line">
                 {data.recent_users.map((user) => (
@@ -149,7 +149,7 @@ function AdminOverviewPage() {
                 <h2 className="text-[15px] font-semibold text-ink">Recent classes</h2>
                 <p className="text-[11px] text-muted">Newest teaching spaces on the platform</p>
               </div>
-              <Link to="/admin/classes" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View classes</Link>
+              <Link to="/staff-console-9f3c2a71/classes" className="focus-ring rounded-[7px] px-2 py-1 text-[12px] font-semibold text-brand hover:bg-brand-soft">View classes</Link>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full text-left">

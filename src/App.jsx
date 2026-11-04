@@ -349,15 +349,15 @@ function AppRoutes() {
         <Route path="/join/:code" element={<JoinClassPage />} />
 
         <Route path="/" element={<PublicLandingPage />} />
-        <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
 
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
         <Route path="/institutions" element={<RequireAuth><InstitutionPage /></RequireAuth>} />

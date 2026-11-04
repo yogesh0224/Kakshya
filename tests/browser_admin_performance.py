@@ -72,15 +72,15 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
         account_id = next(item["id"] for item in people["results"]
                           if item.get("username") == "ci-teacher")
         destinations = [
-            ("/admin", "Platform overview"),
-            ("/admin/users", "Accounts"),
-            ("/admin/users/new", "Create managed account"),
-            (f"/admin/users/{account_id}", re.compile(r"^Manage")),
-            ("/admin/subscriptions", "Institutions & subscriptions"),
-            ("/admin/teaching", "Teaching requests"),
-            ("/admin/support", "Support cases"),
-            ("/admin/audit", "Audit log"),
-            ("/admin/classes", "Classes"),
+            ("/staff-console-9f3c2a71", "Platform overview"),
+            ("/staff-console-9f3c2a71/users", "Accounts"),
+            ("/staff-console-9f3c2a71/users/new", "Create managed account"),
+            (f"/staff-console-9f3c2a71/users/{account_id}", re.compile(r"^Manage")),
+            ("/staff-console-9f3c2a71/subscriptions", "Institutions & subscriptions"),
+            ("/staff-console-9f3c2a71/teaching", "Teaching requests"),
+            ("/staff-console-9f3c2a71/support", "Support cases"),
+            ("/staff-console-9f3c2a71/audit", "Audit log"),
+            ("/staff-console-9f3c2a71/classes", "Classes"),
         ]
         for width in (390, 768, 1440):
             operator.set_viewport_size({"width": width, "height": 850})
@@ -102,7 +102,7 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
                             path=str(ARTIFACTS / f"admin-{filename}-{width}.png"),
                             full_page=True, animations="disabled")
         operator.set_viewport_size({"width": 768, "height": 850})
-        operator.goto(BASE + "/admin/subscriptions")
+        operator.goto(BASE + "/staff-console-9f3c2a71/subscriptions")
         operator.evaluate('document.documentElement.style.zoom = "2"')
         expect(operator.get_by_role("heading", level=1, name="Institutions & subscriptions")).to_be_visible()
         operator.screenshot(path=str(ARTIFACTS / "admin-subscriptions-200pct.png"),
@@ -111,7 +111,7 @@ class StaffAndPerformanceBrowserAcceptance(unittest.TestCase):
         operator.route("**/api/admin/audit/**", lambda route: route.fulfill(
             status=503, content_type="application/json",
             body='{"detail":"Audit system temporarily unavailable."}'))
-        operator.goto(BASE + "/admin/audit")
+        operator.goto(BASE + "/staff-console-9f3c2a71/audit")
         expect(operator.get_by_role("alert")).to_contain_text(
             "Could not verify the audit log", timeout=16000)
         expect(operator.get_by_role("button", name="Retry audit log")).to_be_visible()

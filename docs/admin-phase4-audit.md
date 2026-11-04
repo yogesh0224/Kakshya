@@ -1,7 +1,7 @@
 # Phase 4 cleanup and admin verification (#150, #153)
 
 ## Legacy UI: audited and retired in the next batch
-The active router is `src/App.jsx`. Current entry points use `WorkspaceHome`, `UnifiedClassesPage`, `RetiredAssignmentsPage` and `SharedMaterialsPage` (alongside class/live/admin routes).
+The active router is `src/App.jsx`. Current entry points use `WorkspaceHome`, `UnifiedClassesPage`, `RetiredAssignmentsPage` and `SharedMaterialsPage` (alongside class/live/staff-console-9f3c2a71 routes).
 
 PR #186 removes nine unrouted, demo-era modules after the import and route audit in `docs/dormant-ui-retirement.md`. This does **not** remove historical URLs or active shared data helpers:
 - Teacher/student home and old classes screens are superseded by current workspace/class views.
@@ -20,5 +20,5 @@ Test all nine staff screens on 390px, 768px and desktop, 200% zoom, keyboard and
 - Teaching applications: approve/decline then retry under server error.
 - Support: resolving with a genuine resolution note; verify user-visible status.
 - Read-only staff views: overview, directory, audit, subscriptions, support and teaching requests need reliable empty/error/loading feedback.
-- Sign in as a **non-staff** second account: deny all /admin URLs and /api/admin endpoints, including POST/PATCH/DELETE; direct URL and API checks must return 403 or 404 as appropriate.
+- Sign in as a **non-staff** second account: deny all /staff-console-9f3c2a71 URLs and /api/admin endpoints, including POST/PATCH/DELETE; direct URL and API checks must return 403 or 404 as appropriate.
 - Audit should preserve underlying Django event records, actor, timestamp and before/after state.
