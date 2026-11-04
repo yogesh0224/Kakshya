@@ -1,0 +1,248 @@
+import os
+from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(BASE_DIR / ".env")
+except ImportError:
+    pass
+
+
+def env_list(name, default=""):
+    value = os.environ.get(name, default)
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+# Debug must be explicitly opted into for local development via backend/.env.
+DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
+configured_secret = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+if not DEBUG and configured_secret in {"", "dev-only-change-me", "replace-me"}:
+    raise ImproperlyConfigured(
+        "Set a unique DJANGO_SECRET_KEY before starting Django with DJANGO_DEBUG=0."
+    )
+SECRET_KEY = configured_secret or "dev-only-change-me"
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+# Keep localhost and 127.0.0.1 development origins distinct. Never widen
+# trusted production origins; each production origin must be configured.
+def with_local_dev_origins(origins, debug=False):
+    if not debug:
+        return origins
+    return list(dict.fromkeys([
+        *origins,
+        "https://kakshyaa.com",
+        "http://127.0.0.1:5173",
+    ]))
+
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "corsheaders",
+    "rest_framework",
+    "authenticate.apps.AuthenticateConfig",
+    "classrooms.apps.ClassroomsConfig",
+    "teaching.apps.TeachingConfig",
+    "operations.apps.OperationsConfig",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "authenticate.middleware.RequirePasswordChangeMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "kakshya.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "kakshya.wsgi.application"
+ASGI_APPLICATION = "kakshya.asgi.application"
+
+DATABASE_BACKEND = os.environ.get("KAKSHYA_DATABASE_BACKEND", "postgresql").lower()
+
+if DATABASE_BACKEND == "sqlite":
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / os.environ.get("KAKSHYA_SQLITE_NAME", "db.sqlite3"),
+        }
+    }
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": os.environ.get("POSTGRES_DB", "kakshya"),
+            "USER": os.environ.get("POSTGRES_USER", "kakshya"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "kakshya"),
+            "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            "CONN_MAX_AGE": 60,
+        }
+    }
+
+# Optional shared cache for multi-worker production deployments. DRF scoped
+# throttles use Django's "default" cache and otherwise fall back to the
+# per-process local-memory cache, which is unsuitable for distributed limits.
+redis_url = os.environ.get("KAKSHYA_REDIS_URL", "").strip()
+if redis_url:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": redis_url,
+        },
+    }
+
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "static/"
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_URL = "/media/"
+KAKSHYA_MAX_UPLOAD_BYTES = int(os.environ.get("KAKSHYA_MAX_UPLOAD_BYTES", 25 * 1024 * 1024))
+KAKSHYA_PDF_MAX_PREVIEW_PAGES = int(os.environ.get("KAKSHYA_PDF_MAX_PREVIEW_PAGES", 400))
+KAKSHYA_PPTX_MAX_ENTRIES = int(os.environ.get("KAKSHYA_PPTX_MAX_ENTRIES", 1500))
+KAKSHYA_PPTX_MAX_SLIDES = int(os.environ.get("KAKSHYA_PPTX_MAX_SLIDES", 300))
+KAKSHYA_PPTX_MAX_XML_BYTES = int(os.environ.get("KAKSHYA_PPTX_MAX_XML_BYTES", 4 * 1024 * 1024))
+KAKSHYA_PPTX_MAX_MEMBER_BYTES = int(os.environ.get("KAKSHYA_PPTX_MAX_MEMBER_BYTES", 25 * 1024 * 1024))
+KAKSHYA_PPTX_MAX_MEDIA_BYTES = int(os.environ.get("KAKSHYA_PPTX_MAX_MEDIA_BYTES", 12 * 1024 * 1024))
+KAKSHYA_PPTX_MAX_UNCOMPRESSED_BYTES = int(
+    os.environ.get("KAKSHYA_PPTX_MAX_UNCOMPRESSED_BYTES", 100 * 1024 * 1024)
+)
+KAKSHYA_PPTX_MAX_RATIO = int(os.environ.get("KAKSHYA_PPTX_MAX_RATIO", 500))
+
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+
+if os.environ.get("KAKSHYA_STORAGE_BACKEND", "local").lower() == "s3":
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": os.environ.get("AWS_STORAGE_BUCKET_NAME", ""),
+            "region_name": os.environ.get("AWS_S3_REGION_NAME") or None,
+            "endpoint_url": os.environ.get("AWS_S3_ENDPOINT_URL") or None,
+            "access_key": os.environ.get("AWS_ACCESS_KEY_ID") or None,
+            "secret_key": os.environ.get("AWS_SECRET_ACCESS_KEY") or None,
+            "default_acl": None,
+            "querystring_auth": True,
+            "file_overwrite": False,
+        },
+    }
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "authenticate.User"
+
+CORS_ALLOWED_ORIGINS = with_local_dev_origins(
+    env_list("CORS_ALLOWED_ORIGINS", "https://kakshyaa.com"), DEBUG
+)
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
+    *with_local_dev_origins(
+        env_list("CSRF_TRUSTED_ORIGINS", "https://kakshyaa.com"), DEBUG
+    ),
+    # The admin is served from this API host. Keep it trusted even when the
+    # deployment supplies CSRF_TRUSTED_ORIGINS for its separate frontend.
+    "https://kakshya-production.up.railway.app",
+]))
+
+SESSION_COOKIE_HTTPONLY = True
+# Local HTTP development remains possible, but secure deployment is the default
+# whenever DEBUG is disabled. Explicit HTTP overrides are only for isolated CI.
+secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "0" if DEBUG else "1") == "1"
+# The SPA and API are deployed on separate Render hostnames. Browsers treat
+# those requests as cross-site, so the session and CSRF cookies must be sent
+# on credentialed fetches. SameSite=None requires Secure, so honor explicit
+# insecure overrides by keeping those cookies on Lax.
+COOKIE_SAMESITE = "None" if secure_cookies and not DEBUG else "Lax"
+SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
+CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
+SESSION_COOKIE_SECURE = secure_cookies
+CSRF_COOKIE_SECURE = secure_cookies
+SECURE_SSL_REDIRECT = os.environ.get(
+    "DJANGO_SECURE_SSL_REDIRECT", "0" if DEBUG else "1"
+) == "1"
+SECURE_HSTS_SECONDS = int(
+    os.environ.get("DJANGO_SECURE_HSTS_SECONDS", "0" if DEBUG else "3600")
+)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = (
+    os.environ.get("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", "0") == "1"
+)
+SECURE_HSTS_PRELOAD = os.environ.get("DJANGO_SECURE_HSTS_PRELOAD", "0") == "1"
+# Only enable this behind a trusted reverse proxy which strips client-supplied
+# X-Forwarded-Proto and sets it from the actual incoming TLS connection.
+if os.environ.get("DJANGO_TRUST_PROXY_SSL_HEADER", "0") == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://kakshyaa.com")
+EMAIL_BACKEND = os.environ.get(
+    "DJANGO_EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend",
+)
+DEFAULT_FROM_EMAIL = os.environ.get(
+    "DEFAULT_FROM_EMAIL",
+    "Kakshya <no-reply@kakshya.local>",
+)
+
+# Per-IP limits on anonymous authentication endpoints. For a multi-worker
+# deployment use a shared Django cache, not the default per-process LocMemCache.
+# Rate limits are an abuse mitigation, not a substitute for edge controls.
+REST_FRAMEWORK = {
+    "DEFAULT_THROTTLE_RATES": {
+        "auth_login": os.environ.get("KAKSHYA_AUTH_LOGIN_RATE", "60/min"),
+        "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
+        "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
+        "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
+        "class_lookup": os.environ.get("KAKSHYA_CLASS_LOOKUP_RATE", "240/min"),
+    },
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+}

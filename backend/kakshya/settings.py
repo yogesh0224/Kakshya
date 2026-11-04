@@ -181,13 +181,14 @@ CORS_ALLOWED_ORIGINS = with_local_dev_origins(
     env_list("CORS_ALLOWED_ORIGINS", "https://kakshyaa.com"), DEBUG
 )
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
-    env_list(
-        "CSRF_TRUSTED_ORIGINS",
-        "https://kakshyaa.com,https://kakshya-production.up.railway.app",
+CSRF_TRUSTED_ORIGINS = list(dict.fromkeys([
+    *with_local_dev_origins(
+        env_list("CSRF_TRUSTED_ORIGINS", "https://kakshyaa.com"), DEBUG
     ),
-    DEBUG,
-)
+    # The admin is served from this API host. Keep it trusted even when the
+    # deployment supplies CSRF_TRUSTED_ORIGINS for its separate frontend.
+    "https://kakshya-production.up.railway.app",
+]))
 
 SESSION_COOKIE_HTTPONLY = True
 # Local HTTP development remains possible, but secure deployment is the default
