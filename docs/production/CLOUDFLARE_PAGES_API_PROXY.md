@@ -24,10 +24,14 @@ set the Railway hostname as the browser API URL when using this proxy.
 ## Django configuration
 
 On the Railway backend service, keep the Railway hostname in
-`DJANGO_ALLOWED_HOSTS`. Keep `https://kakshyaa.com` in both
-`CORS_ALLOWED_ORIGINS` and `CSRF_TRUSTED_ORIGINS`. The function forwards the
-browser's `Origin`, `Cookie`, and `X-CSRFToken` headers and streams the
-upstream response, including `Set-Cookie`, back to the browser.
+`DJANGO_ALLOWED_HOSTS`. Include both `https://kakshyaa.com` and
+`https://kakshya-production.up.railway.app` in `CSRF_TRUSTED_ORIGINS`:
+Django admin POSTs originate from the Railway host itself, so trusting only
+the frontend leaves admin actions blocked by CSRF origin checking. Keep
+`https://kakshyaa.com` in `CORS_ALLOWED_ORIGINS`; add the Railway origin there
+only if browser clients call the API directly from that origin. The function
+forwards the browser's `Origin`, `Cookie`, and `X-CSRFToken` headers and
+streams the upstream response, including `Set-Cookie`, back to the browser.
 
 After deploying, verify that `/api/auth/csrf/` on `https://kakshyaa.com`
 returns JSON, and that its response sets the CSRF cookie on `kakshyaa.com`.

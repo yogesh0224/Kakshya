@@ -182,7 +182,11 @@ CORS_ALLOWED_ORIGINS = with_local_dev_origins(
 )
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
-    env_list("CSRF_TRUSTED_ORIGINS", "https://kakshyaa.com"), DEBUG
+    env_list(
+        "CSRF_TRUSTED_ORIGINS",
+        "https://kakshyaa.com,https://kakshya-production.up.railway.app",
+    ),
+    DEBUG,
 )
 
 SESSION_COOKIE_HTTPONLY = True
