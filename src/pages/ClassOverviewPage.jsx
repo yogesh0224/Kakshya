@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRight,
   Bell,
@@ -20,7 +20,7 @@ import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { Skeleton } from '../components/SkeletonLoaders'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
 import { getClassMemories, getMemoryTraceItems, getReadableMemoryTitle, subscribeToClassMemories } from '../lib/localSessions'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { fetchTeacherMemorySummaries } from '../lib/teachingApi'
 import { hydrateClassResources } from '../lib/classResourcesApi'
 import { getClassResources, subscribeToClassResourceChanges } from '../lib/localClassResources'
 import { buildLessonReuseRequest } from '../lib/lessonReuse'
@@ -107,7 +107,9 @@ function TeachingHomeHero({ item, latest, loading, error = '' }) {
                 {getReadableMemoryTitle(latest, item.subject)}
               </h3>
               <p className="mt-1.5 text-[12px] text-muted">
-                {shortLessonDate(latest.endedAt)} · {getMemoryTraceItems(latest).length} teaching moments
+                {shortLessonDate(latest.endedAt)} · {latest.summaryOnly
+                  ? 'Open to review teaching moments'
+                  : getMemoryTraceItems(latest).length + ' teaching moments'}
               </p>
               <Link to={'/classes/' + item.id + '/memory/' + latest.id}
                 className="focus-ring mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline">
@@ -163,7 +165,7 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
       {memories.length ? (
         <div className="divide-y divide-line">
           {memories.slice(0, 3).map((memory) => {
-            const reuse = buildLessonReuseRequest(memory, item.id)
+            const reuse = memory.summaryOnly ? null : buildLessonReuseRequest(memory, item.id)
             return (
               <div key={memory.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <div className="flex min-w-0 items-start gap-3">
@@ -176,12 +178,19 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
                       {getReadableMemoryTitle(memory, item.subject)}
                     </Link>
                     <p className="mt-1 text-[12px] text-muted">
-                      {shortLessonDate(memory.endedAt)} · {getMemoryTraceItems(memory).length} teaching moments
+                      {shortLessonDate(memory.endedAt)} · {memory.summaryOnly
+                        ? 'Open to review teaching moments'
+                        : getMemoryTraceItems(memory).length + ' teaching moments'}
                     </p>
                   </div>
                 </div>
                 <div className="ml-[52px] flex shrink-0 flex-wrap gap-2 sm:ml-0">
-                  {reuse ? (
+                  {memory.summaryOnly ? (
+                    <Link to={basePath + '/memory/' + memory.id}
+                      className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
+                      <Repeat2 size={14} aria-hidden="true" /> Review to reuse
+                    </Link>
+                  ) : reuse ? (
                     <Link to={basePath + '/start'} state={{ lessonReuse: reuse }}
                       className="focus-ring inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-[12px] font-semibold text-[#475467] hover:bg-subtle">
                       <Repeat2 size={14} aria-hidden="true" /> Teach again
@@ -209,6 +218,10 @@ function RecentLessonsCard({ item, memories, loading, error, onRetry }) {
             </div>
           ))}
           <p className="sr-only">Finding your saved lessons…</p>
+        </div>
+      ) : error ? (
+        <div className="px-5 py-6 ui-body-sm text-muted">
+          Saved lesson history could not be verified. Retry to load it.
         </div>
       ) : (
         <div className="flex items-center gap-3 px-5 py-6 sm:px-6">
@@ -405,6 +418,8 @@ function ClassAccessCard({ item }) {
 function ClassOverviewPage() {
   const { classId } = useParams()
   const item = resolveClassWorkspace(classId)
+  const currentClassIdRef = useRef(item.id)
+  currentClassIdRef.current = item.id
   const [announcement, setAnnouncement] = useState(
     () => item.serverBacked ? null : getLatestClassAnnouncement(item.id) || item.announcement,
   )
@@ -415,6 +430,9 @@ function ClassOverviewPage() {
   const [, setMemoryRevision] = useState(0)
   const [memoryLoading, setMemoryLoading] = useState(Boolean(item.serverBacked))
   const [memoryError, setMemoryError] = useState('')
+  const [verifiedTeacherSummaries, setVerifiedTeacherSummaries] = useState({
+    classId: '', memories: [],
+  })
   const [resourceRevision, setResourceRevision] = useState(0)
   const [resourceLoading, setResourceLoading] = useState(Boolean(item.serverBacked))
   const [resourceError, setResourceError] = useState('')
@@ -446,10 +464,15 @@ function ClassOverviewPage() {
     })
     if (item.serverBacked) {
       setMemoryLoading(true)
-      hydrateClassMemories(item.id).then((result) => {
+      setMemoryError('')
+      setVerifiedTeacherSummaries({ classId: item.id, memories: [] })
+      fetchTeacherMemorySummaries(item.id).then((result) => {
         if (!active) return
         setMemoryLoading(false)
         setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
+        setVerifiedTeacherSummaries({
+          classId: item.id, memories: result.ok ? result.memories : [],
+        })
       })
     } else {
       setMemoryLoading(false)
@@ -481,14 +504,25 @@ function ClassOverviewPage() {
   }, [item.id, item.serverBacked, resourceRetry])
 
   async function retryMemories() {
+    const targetClassId = item.id
     setMemoryLoading(true)
-    const result = await hydrateClassMemories(item.id)
+    setMemoryError('')
+    setVerifiedTeacherSummaries({ classId: targetClassId, memories: [] })
+    const result = await fetchTeacherMemorySummaries(targetClassId)
+    // The component may have changed to another classroom during the request.
+    if (currentClassIdRef.current !== targetClassId) return
     setMemoryLoading(false)
     setMemoryError(result.ok ? '' : result.error || 'Unable to load past lessons.')
+    setVerifiedTeacherSummaries({
+      classId: targetClassId, memories: result.ok ? result.memories : [],
+    })
   }
 
-  // Even an older memory with zero replayable moments remains discoverable.
-  const memories = getClassMemories(item.id)
+  // Teacher server history cards are metadata-only, never cached raw snapshots.
+  // Demo workspaces retain the original complete local lesson behavior.
+  const memories = item.serverBacked
+    ? (verifiedTeacherSummaries.classId === item.id ? verifiedTeacherSummaries.memories : [])
+    : getClassMemories(item.id)
   // Django resources are shown only once the permission-checked GET succeeds.
   const resources = !item.serverBacked || (!resourceLoading && !resourceError)
     ? getClassResources(item.id, item.serverBacked ? [] : item.resources || []) : []

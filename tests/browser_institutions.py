@@ -107,6 +107,12 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
 
         self.login(teacher, email, member["temporary_password"])
         teacher.wait_for_url(re.compile(r"/auth/change-password"), timeout=20000)
+        # The first sign-in must not authorize class-directory reads until
+        # Django confirms the mandatory password replacement.
+        self.assertEqual(self.api(teacher, "GET", "/api/classes/")["status"], 403)
+        class_responses = []
+        teacher.on("response", lambda response: class_responses.append(response.status)
+                   if response.url.split("?")[0].endswith("/api/classes/") else None)
         teacher.get_by_label("Temporary password").fill(member["temporary_password"])
         teacher.get_by_placeholder("Create your password").fill("Browser-Horse-99!")
         teacher.get_by_label("Confirm new password").fill("Browser-Horse-99!")
@@ -119,6 +125,35 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         teacher.goto(BASE + "/classes")
         expect(teacher.get_by_text("Grade 10 Geometry")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Institution · " + org_name)).to_be_visible(timeout=15000)
+        self.assertIn(200, class_responses,
+                      "The managed teacher must refresh the class directory after changing password")
+
+        # A principal can replay an institution-scoped PDF even when its
+        # ordinary class file URL is teacher-private. Exercise PDF.js against
+        # a real uploaded PDF, not just the preview's HTTP 200 JSON manifest.
+        document = PdfWriter()
+        document.add_blank_page(width=612, height=792)
+        file_bytes = BytesIO()
+        document.write(file_bytes)
+        csrf = self.require(teacher, "GET", "/api/auth/csrf/", 200)["csrfToken"]
+        uploaded = teacher.context.request.post(
+            BASE + "/api/library/assets/",
+            multipart={"file": {
+                "name": "institution-replay.pdf",
+                "mimeType": "application/pdf",
+                "buffer": file_bytes.getvalue(),
+            }},
+            headers={"X-CSRFToken": csrf, "Origin": BASE},
+        )
+        self.assertEqual(uploaded.status, 201, uploaded.text()[:500])
+        asset = uploaded.json()
+        material = self.require(teacher, "POST",
+                                f"/api/classes/{class_id}/resources/", 201, {
+                                    "name": "Institution replay PDF",
+                                    "asset_id": asset["id"],
+                                    "kind": "pdf",
+                                    "visibility": "teacher-private",
+                                })
 
         # A principal can replay an institution-scoped PDF even when its
         # ordinary class file URL is teacher-private. Exercise PDF.js against

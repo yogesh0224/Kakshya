@@ -28,7 +28,7 @@ import { MemoryWhiteboard, TeachingTraceOverlay } from './ClassMemoryCanvas'
 import { TeachingContextSurface } from './TeachingContextSurface'
 import { findStudyMomentArtifact, studyNavigationSequence } from '../lib/studentStudyNavigation'
 import { memoryWrittenMomentIndices } from '../lib/classMemoryPresentation'
-import { studyFitPageWidth, studyFitWidthZoom } from '../lib/studyViewerSizing'
+import { studyFitPageWidth, studyFitWidthZoom, savedWritingWorkspaceAspect, studyLessonStageAspect } from '../lib/studyViewerSizing'
 import { lessonMaterialBounds } from '../lib/materialStageBounds'
 import { whiteboardBackgroundStyle } from '../lib/whiteboardBackground'
 
@@ -95,7 +95,6 @@ export default function StudentStudyWorkspace({
   const [focused, setFocused] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const [navCollapsed, setNavCollapsed] = useState(false)
-  const [showMarks, setShowMarks] = useState(true)
   const [zoom, setZoom] = useState(100)
   const [fitMode, setFitMode] = useState('page')
   const viewerRef = useRef(null)
@@ -158,16 +157,14 @@ export default function StudentStudyWorkspace({
     name: selectedMoment?.entry.boardName || savedBoard?.name || 'Whiteboard',
     backgroundStyle: selectedMoment?.entry.backgroundStyle ||
       lastBoardMoment?.entry.backgroundStyle || savedBoard?.backgroundStyle,
-    strokes: showMarks
-      ? (selectedMoment?.entry.strokes || lastBoardMoment?.entry.strokes || savedBoard?.strokes || [])
-      : [],
+    strokes: selectedMoment?.entry.strokes || lastBoardMoment?.entry.strokes || savedBoard?.strokes || [],
   } : null
 
   const resourceArtifact = selectedMoment?.entry.kind === 'resource'
     ? findStudyMomentArtifact(selectedVersion?.session, selectedMoment.entry)
     : memoryPages.find((artifact) => Number(artifact.page || 1) === selectedPage) || memoryPages[0] || null
-  // Keep the source snapshot intact when writing is hidden. Otherwise
-  // hiding ink changes the document crop and makes the slide jump.
+  // A Class Memory replay includes the actual lesson ink; the clean original
+  // presentation remains available independently in Class Materials.
   const displayedArtifact = showingMemory && !displayedBoard && resourceArtifact
     ? resourceArtifact
     : null
@@ -215,7 +212,20 @@ export default function StudentStudyWorkspace({
       ? lessonMaterialBounds(selectedVersion?.session, activeResourceId, contentAspect, displayKind)
       : null,
   [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId, contentAspect, displayKind])
-  const fitAspect = displayedBoard ? 16 / 9 : materialBounds?.aspectRatio || contentAspect
+  const writingWorkspaceAspect = useMemo(() =>
+    showingMemory && !displayedBoard
+      ? savedWritingWorkspaceAspect(selectedVersion?.session, activeResourceId)
+      : 16 / 9,
+  [showingMemory, Boolean(displayedBoard), selectedVersion?.session, activeResourceId])
+  // The real lesson is its annotated stage, not a clean copy of the PPTX.
+  // Fit every saved workspace-v2 stroke, including ink outside the slide.
+  const isWideSlide = showingMemory && !displayedBoard
+    && (displayKind === 'slides' || displayKind === 'pptx')
+    && writingWorkspaceAspect > 16 / 9 + 0.001
+  const fitAspect = displayedBoard ? 16 / 9
+    : isWideSlide
+      ? studyLessonStageAspect(contentAspect, writingWorkspaceAspect)
+      : materialBounds?.aspectRatio || contentAspect
   const fitWidth = studyFitPageWidth(
     viewerSize.width,
     viewerSize.height - (displayedBoard ? 52 : 0),
@@ -493,8 +503,8 @@ export default function StudentStudyWorkspace({
             <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col">
               {/* Keep lesson position and previous/next usable at phone widths;
                   secondary fit, zoom and marks controls collapse independently. */}
-              <div className="mb-1 grid shrink-0 gap-2 rounded-[8px] border border-line bg-white px-2 py-2">
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <div className="mb-1 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-[8px] border border-line bg-white px-2 py-1">
+                <div className="flex min-w-[160px] flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2">
                     {(!focused || !navOpen) ? (
                       <button type="button" onClick={() => { setNavCollapsed(false); setNavOpen(focused || window.innerWidth < 1024) }}
@@ -525,20 +535,19 @@ export default function StudentStudyWorkspace({
                   </nav>
                 </div>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  {showingMemory && !displayedBoard && !focused ? (
+                    <button type="button" onClick={() => setFocused(true)}
+                      aria-label="Expand annotated lesson"
+                      className="focus-ring min-h-9 rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
+                      Expand lesson
+                    </button>
+                  ) : null}
                   <details className="group min-w-0">
                     <summary className="focus-ring flex min-h-9 cursor-pointer items-center rounded-[7px] border border-line bg-white px-3 text-[12px] font-semibold text-[#42516A] hover:bg-subtle">
                       Reading options · {effectiveZoom}% <span className="ml-1 text-muted">▾</span>
                     </summary>
-                    <div role="group" aria-label="Fit, zoom and saved handwriting options"
+                    <div role="group" aria-label="Fit and zoom options"
                       className="mt-2 flex max-w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-line bg-subtle p-2">
-                      {showingMemory ? (
-                        <button type="button" onClick={() => setShowMarks((value) => !value)}
-                          aria-pressed={showMarks}
-                          className={'focus-ring min-h-9 rounded-[7px] border px-2.5 text-[11.5px] font-semibold ' +
-                            (showMarks ? 'border-brand/20 bg-brand-soft text-brand' : 'border-line bg-white text-muted')}>
-                          {showMarks ? 'Hide writing' : 'Show writing'}
-                        </button>
-                      ) : null}
                       <button type="button" onClick={() => adjustZoom(-25)}
                         disabled={effectiveZoom <= 75} aria-label="Zoom out"
                         className="focus-ring grid h-9 w-9 place-items-center rounded-[7px] border border-line bg-white text-[#526077] disabled:opacity-30">
@@ -546,7 +555,7 @@ export default function StudentStudyWorkspace({
                       </button>
                       <button type="button" onClick={() => { setZoom(100); setFitMode('page') }}
                         aria-label="Fit entire material to viewer" aria-pressed={fitMode === 'page'}
-                        title="Show the whole slide, page and saved writing without scrolling"
+                        title="Show the complete annotated lesson without scrolling"
                         className={'focus-ring min-h-9 rounded-[7px] border px-2 text-[11.5px] font-semibold ' +
                           (fitMode === 'page' ? 'border-brand/30 bg-brand-soft text-brand' : 'border-line bg-white text-[#526077]')}>
                         Entire page
@@ -611,7 +620,7 @@ export default function StudentStudyWorkspace({
                       reading
                       readingCrop={fitMode === 'width'}
                       stableReaderBounds={materialBounds}
-                      showWriting={showMarks}
+                      stableWorkspaceAspect={writingWorkspaceAspect}
                       onDocumentInfo={handleDocumentInfo}
                     />
                   ) : showingMemory ? (

@@ -248,6 +248,27 @@ export async function fetchMyClassJoinStatus(classId) {
   }
 }
 
+// Current account only: do not interpret a pending request as class membership.
+// Unlike the joined-class directory, a failed request-list fetch has no
+// persisted cache; UI must distinguish a failure from an empty list.
+export async function fetchMyClassJoinRequests() {
+  try {
+    const { response, payload } = await requestKakshya(
+      '/api/classes/join-requests/mine/',
+      { timeoutMs: 12000 },
+    )
+    if (!response.ok || !Array.isArray(payload)) {
+      return {
+        ok: false,
+        error: apiError(payload, 'Could not verify your class requests.'),
+      }
+    }
+    return { ok: true, requests: payload.filter((item) => item?.id && item?.class_id) }
+  } catch {
+    return { ok: false, error: 'Could not reach Kakshya to verify your class requests.' }
+  }
+}
+
 export async function fetchClassMemberships(classId) {
   try {
     const { response, payload } = await requestKakshya(

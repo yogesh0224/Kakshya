@@ -10,7 +10,11 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
+<<<<<<< HEAD
 from .access import student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot
+=======
+from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -27,6 +31,7 @@ from .serializers import (
     WhiteboardSerializer,
 )
 from .reuse import reuse_class_memory_materials
+from .compressed_responses import PrivateMemoryJsonResponseMixin
 from .services import (
     AnnotationRevisionConflict,
     append_moment,
@@ -49,17 +54,30 @@ def serialize_session_for_member(session, membership):
     return payload
 
 
+<<<<<<< HEAD
 def serialize_memory_for_member(memory, membership):
+=======
+def serialize_memory_for_member(memory, membership, *, authorized_resource_ids=None):
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
     if (membership.role == ClassMembership.Role.TEACHER
             and memory.session.started_by_id != membership.user_id):
         return None
     payload = ClassMemorySerializer(memory).data
+<<<<<<< HEAD
     if membership.role == ClassMembership.Role.TEACHER:
+=======
+    if authorized_resource_ids is not None:
+        payload["snapshot"] = projected_memory_snapshot_for_member(
+            memory, membership, authorized_resource_ids,
+        )
+    elif membership.role == ClassMembership.Role.TEACHER:
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
         payload["snapshot"] = teacher_memory_snapshot(memory, membership.user)
     else:
         payload["snapshot"] = student_memory_snapshot(memory)
-        if not payload["snapshot"]["trace"]:
-            return None
+    if (membership.role == ClassMembership.Role.STUDENT
+            and not payload["snapshot"]["trace"]):
+        return None
     return payload
 
 
@@ -613,7 +631,7 @@ class ClassMemoryReuseView(APIView):
         return Response(result, status=status.HTTP_200_OK)
 
 
-class ClassMemoryListView(APIView):
+class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         membership = active_membership(request.user, classroom)
@@ -623,12 +641,65 @@ class ClassMemoryListView(APIView):
         memories = ClassMemory.objects.filter(classroom=classroom)
         if membership.role == ClassMembership.Role.TEACHER:
             memories = memories.filter(session__started_by=request.user)
+<<<<<<< HEAD
         memories = memories.select_related("session").order_by("-created_at")
         payloads = [serialize_memory_for_member(item, membership) for item in memories]
+=======
+
+        # Opt-in, lightweight teacher history: do not retrieve, serialize or
+        # cache full annotation/PDF/whiteboard snapshots just to list lessons.
+        # Students still require snapshot filtering for visibility and must
+        # continue through the established access-controlled response.
+        if request.query_params.get("view") == "summary":
+            if membership.role != ClassMembership.Role.TEACHER:
+                return Response(status=status.HTTP_403_FORBIDDEN)
+            try:
+                page = int(request.query_params.get("page", "1"))
+                limit = int(request.query_params.get("limit", "20"))
+            except (TypeError, ValueError):
+                return Response({"detail": "page and limit must be integers."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if page < 1 or not 1 <= limit <= 50 or page > 10000:
+                return Response({"detail": "Invalid page or limit."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            offset = (page - 1) * limit
+            records = list(
+                memories.order_by("-created_at", "-id")
+                .values("id", "session_id", "classroom_id", "title", "created_at")
+                [offset:offset + limit + 1]
+            )
+            has_more = len(records) > limit
+            return Response({
+                "results": [
+                    {
+                        "id": str(item["id"]),
+                        "session_id": str(item["session_id"]),
+                        "classroom_id": str(item["classroom_id"]),
+                        "title": item["title"],
+                        "created_at": item["created_at"],
+                    }
+                    for item in records[:limit]
+                ],
+                "page": page,
+                "has_more": has_more,
+                "next_page": page + 1 if has_more else None,
+            })
+
+        # Preserve the teacher-only snapshot-free summary above. For older
+        # full-history clients batch permissions once, even for 100+ lessons.
+        memories = list(memories.select_related("session").order_by("-created_at"))
+        authorized_ids = batched_saved_memory_resource_ids(memories, membership)
+        payloads = [
+            serialize_memory_for_member(
+                item, membership, authorized_resource_ids=authorized_ids,
+            )
+            for item in memories
+        ]
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
         return Response([item for item in payloads if item is not None])
 
 
-class ClassMemoryDetailView(APIView):
+class ClassMemoryDetailView(PrivateMemoryJsonResponseMixin, APIView):
     def get(self, request, memory_id):
         memory = get_object_or_404(
             ClassMemory.objects.select_related("classroom", "session"),

@@ -43,7 +43,7 @@ import {
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
-import { fetchServerMemory, hydrateClassMemories } from '../lib/teachingApi'
+import { fetchServerMemory } from '../lib/teachingApi'
 import {
   listTeacherMemoryBookmarks,
   saveTeacherMemoryBookmark,
@@ -105,6 +105,7 @@ function ClassMemoryPage({ audience = 'student' }) {
     async function verifySavedMemory() {
       // Existing browser snapshots do not prove permission to read this
       // lesson. Confirm the exact class + memory ID from Django first.
+<<<<<<< HEAD
       const list = await hydrateClassMemories(classId)
       let authorizedMemory = list.ok ? list.memories?.find((item) =>
         item.id === sessionId && item.classId === classId) : null
@@ -120,6 +121,18 @@ function ClassMemoryPage({ audience = 'student' }) {
       setVerifiedServerMemory(authorizedMemory || null)
       setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
       setLoadError(authorizedMemory ? '' : detail?.error || list.error ||
+=======
+      // Verify the exact saved lesson directly. Fetching every historical
+      // snapshot first scales linearly with class age and can fail under a
+      // slow network before the authorized detail is ever requested.
+      const detail = await fetchServerMemory(sessionId)
+      const authorizedMemory = detail?.ok && detail.memory?.id === sessionId &&
+        detail.memory?.classId === classId ? detail.memory : null
+      if (!active) return
+      setVerifiedServerMemory(authorizedMemory || null)
+      setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
+      setLoadError(authorizedMemory ? '' : detail?.error ||
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
         'This saved lesson is not accessible from your account.')
       setLoading(false)
     }
@@ -135,6 +148,7 @@ function ClassMemoryPage({ audience = 'student' }) {
     setLoadError('')
     setVerifiedMemoryKey('')
     setVerifiedServerMemory(null)
+<<<<<<< HEAD
     const list = await hydrateClassMemories(classId)
     let authorizedMemory = list.ok ? list.memories?.find((item) =>
       item.id === sessionId && item.classId === classId) : null
@@ -146,12 +160,21 @@ function ClassMemoryPage({ audience = 'student' }) {
         authorizedMemory = detail.memory
       }
     }
+=======
+    const detail = await fetchServerMemory(sessionId)
+    const authorizedMemory = detail?.ok && detail.memory?.id === sessionId &&
+      detail.memory?.classId === classId ? detail.memory : null
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
     // A retry can finish after route navigation. Its response must not
     // authorize a different saved lesson in this mounted component.
     if (currentMemoryKeyRef.current !== memoryKey) return
     setVerifiedServerMemory(authorizedMemory || null)
     setVerifiedMemoryKey(authorizedMemory ? memoryKey : '')
+<<<<<<< HEAD
     setLoadError(authorizedMemory ? '' : detail?.error || list.error ||
+=======
+    setLoadError(authorizedMemory ? '' : detail?.error ||
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
       'This saved lesson is not accessible from your account.')
     setLoading(false)
   }

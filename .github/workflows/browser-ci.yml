@@ -40,14 +40,23 @@ jobs:
       POSTGRES_PASSWORD: kakshya
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: "5432"
+<<<<<<< HEAD
       CORS_ALLOWED_ORIGINS: https://kakshya.onrender.com/
       CSRF_TRUSTED_ORIGINS: https://kakshya.onrender.com/
+=======
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      CSRF_TRUSTED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
       # Browser test accounts all share the loopback source IP.
       KAKSHYA_AUTH_LOGIN_RATE: "1000/min"
       KAKSHYA_AUTH_REGISTRATION_RATE: "1000/hour"
       KAKSHYA_AUTH_PASSWORD_RESET_RATE: "1000/hour"
       KAKSHYA_AUTH_RESET_CONFIRM_RATE: "1000/hour"
+<<<<<<< HEAD
       KAKSHYA_BASE_URL: https://kakshya.onrender.com/
+=======
+      KAKSHYA_BASE_URL: http://127.0.0.1:5173
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -90,6 +99,17 @@ jobs:
       - name: Validate exact teacher material selection and canvas pan in Chromium
         run: |
           PYTHONPATH=tests python -m unittest             browser_teaching_vision.TeachingMemoryProjectorAcceptance.test_03_pan_cancellation_and_tool_change_discard_ghost_offsets -v
+<<<<<<< HEAD
+=======
+      - name: Verify real PPTX Class Memory slide fit and handwriting geometry in Chromium
+        run: |
+          PYTHONPATH=tests python -m unittest \
+            browser_student_memory_route.StudentMemoryEnrollmentRouteRegression.test_saved_wide_slide_focus_and_full_writing_preserve_overlay -v
+      - name: Fail fast on stale teacher class directory and Class Memory deep links
+        run: |
+          PYTHONPATH=tests python -m unittest \
+            browser_teaching_vision.TeachingMemoryProjectorAcceptance.test_00_fresh_teacher_memory_deep_link_recovers_stale_directory -v
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
       - name: Run all actual Chromium and Firefox browser test cases and fail on zero tests
         run: |
           python tests/run_browser_suite.py

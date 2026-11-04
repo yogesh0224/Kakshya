@@ -1,8 +1,9 @@
+import logging
 import mimetypes
 import re
 import zipfile
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
@@ -15,11 +16,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
-from authenticate.models import User
+from authenticate.models import TeachingEntitlement, User
 from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+from .memory_references import resource_in_committed_snapshot
 from .previews import pptx_media_bytes, resource_preview_manifest
+from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
     AddMembershipSerializer,
     ClassroomSerializer,
@@ -125,9 +128,53 @@ class ClassListCreateView(APIView):
                 and (item._current_membership_role != ClassMembership.Role.TEACHER or teaching_enabled)
             )
         ]
+        # Fetch only the teacher columns needed for the response: instantiating
+        # full membership/user models per class wastes memory on large lists.
+        # Scope the three bulk lookups to institution classes already visible.
+        organization_classes = [item for item in visible_classes if item.organization_id]
+        teacher_names = {}
+        if organization_classes:
+            class_organizations = {
+                classroom.id: classroom.organization_id
+                for classroom in organization_classes
+            }
+            assignments = list(ClassMembership.objects.filter(
+                classroom_id__in=class_organizations,
+                role=ClassMembership.Role.TEACHER,
+                status=ClassMembership.Status.ACTIVE,
+            ).order_by("joined_at").values_list(
+                "classroom_id", "user_id", "user__display_name", "user__username",
+            ))
+            teacher_ids = {user_id for _, user_id, _, _ in assignments}
+            if teacher_ids:
+                assigned_roles = {
+                    (organization_id, user_id): role
+                    for organization_id, user_id, role in InstitutionMembership.objects.filter(
+                        institution_id__in=set(class_organizations.values()),
+                        user_id__in=teacher_ids, active=True,
+                    ).values_list("institution_id", "user_id", "role")
+                }
+                entitled_ids = set(TeachingEntitlement.objects.filter(
+                    user_id__in=teacher_ids, enabled=True,
+                ).values_list("user_id", flat=True))
+                for classroom_id, user_id, display_name, username in assignments:
+                    if (user_id in entitled_ids and institution_role_allows_class_role(
+                        assigned_roles.get((class_organizations[classroom_id], user_id)),
+                        ClassMembership.Role.TEACHER,
+                    )):
+                        teacher_names.setdefault(classroom_id, []).append(
+                            display_name or username
+                        )
+            teacher_names = {
+                classroom_id: ", ".join(names)
+                for classroom_id, names in teacher_names.items()
+            }
         return Response(
             ClassroomSerializer(
-                visible_classes, many=True, context={"request": request},
+                visible_classes, many=True, context={
+                    "request": request,
+                    "institution_teacher_names": teacher_names,
+                },
             ).data
         )
 
@@ -426,6 +473,47 @@ class ClassJoinRequestListCreateView(APIView):
         )
 
 
+class MyClassJoinRequestsListView(APIView):
+    """Current user's personal-class requests, never another applicant's queue.
+
+    Keep the payload small and explicitly cap list length. A pending request
+    is NOT class membership; only the normal class directory confirms access.
+    """
+
+    def get(self, request):
+        member_status = ClassMembership.objects.filter(
+            classroom_id=OuterRef("classroom_id"),
+            user=request.user,
+        ).values("status")[:1]
+        requests = (
+            ClassJoinRequest.objects.filter(
+                user=request.user, classroom__organization__isnull=True,
+            )
+            .select_related("classroom")
+            .annotate(_member_status=Subquery(member_status))
+            .order_by("-requested_at")[:50]
+        )
+        records = []
+        for item in requests:
+            effective_status = item.status
+            if item._member_status == ClassMembership.Status.PAUSED:
+                effective_status = "paused"
+            elif item._member_status == ClassMembership.Status.ACTIVE:
+                effective_status = "approved"
+            records.append({
+                "id": str(item.id),
+                "class_id": str(item.classroom_id),
+                "class_name": item.classroom.name,
+                "class_subject": item.classroom.subject,
+                "class_code": item.classroom.class_code,
+                "class_status": item.classroom.operational_status,
+                "status": effective_status,
+                "requested_at": item.requested_at,
+                "resolved_at": item.resolved_at,
+            })
+        return Response(records)
+
+
 class MyClassJoinRequestView(APIView):
     """Current user's join state, never the teacher's request queue."""
 
@@ -635,18 +723,101 @@ class ResourceDetailView(APIView):
         if blocked:
             return blocked
 
+        # Some old/imported Class Memory snapshots reference the resource
+        # only in immutable JSON, without a TeachingMoment FK to PROTECT it.
+        # Keep those files available for authorized historical PDF/ink replay.
+        if resource_in_committed_snapshot(resource):
+            return Response(
+                {
+                    "code": "resource_in_saved_memory",
+                    "detail": (
+                        "This resource is part of saved teaching history and cannot be deleted. "
+                        "Change its visibility instead so existing Class Memory remains replayable."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
         try:
             resource.delete()
         except ProtectedError:
             return Response(
                 {
+                    "code": "resource_in_saved_memory",
                     "detail": (
                         "This resource is part of saved teaching history and cannot be deleted. "
                         "Change its visibility instead so existing Class Memory remains replayable."
-                    )
+                    ),
                 },
                 status=status.HTTP_409_CONFLICT,
             )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+logger = logging.getLogger(__name__)
+
+
+def _delete_unreferenced_asset_files(file_entries):
+    """Delete only unique private storage keys after the DB commit succeeds.
+
+    A failed object-store deletion is logged for reconciliation, never retried
+    against an asset still present in the database.
+    """
+    for storage, name in file_entries:
+        try:
+            storage.delete(name)
+        except Exception:
+            logger.exception("Orphaned private Library object after asset removal")
+
+
+class ResourceAssetDetailView(APIView):
+    def delete(self, request, asset_id):
+        # Lock in the same order as the upload quota admission path. This
+        # prevents concurrent deletion/upload accounting races.
+        try:
+            with transaction.atomic():
+                User.objects.select_for_update().only("id").get(pk=request.user.pk)
+                asset = get_object_or_404(
+                    ResourceAsset.objects.select_for_update(),
+                    id=asset_id, uploaded_by=request.user,
+                )
+                # Never cascade into a class or a saved teaching trace.
+                # A teacher must explicitly detach each eligible class
+                # association first; teaching moments are PROTECTed.
+                if Resource.objects.filter(asset=asset).exists():
+                    return Response({
+                        "code": "library_asset_in_use",
+                        "detail": (
+                            "Remove this file from its classes first. If it is "
+                            "part of saved teaching history, keep it to preserve "
+                            "Class Memory replay."
+                        ),
+                    }, status=status.HTTP_409_CONFLICT)
+
+                pending_files = []
+                for field in ("file", "rendered_pdf"):
+                    stored = getattr(asset, field)
+                    if not stored or not stored.name:
+                        continue
+                    # Legacy or imported rows may share a physical storage
+                    # key. Removing one metadata row must never delete the
+                    # bytes of another asset still referencing that key.
+                    if ResourceAsset.objects.exclude(pk=asset.pk).filter(
+                        Q(file=stored.name) | Q(rendered_pdf=stored.name),
+                    ).exists():
+                        continue
+                    pending_files.append((stored.storage, stored.name))
+
+                asset.delete()  # ForeignKey PROTECT is the final guard.
+                transaction.on_commit(
+                    lambda files=tuple(pending_files): _delete_unreferenced_asset_files(files)
+                )
+        except (ProtectedError, IntegrityError):
+            # Includes a concurrent resource attach that wins the FK race.
+            return Response({
+                "code": "library_asset_in_use",
+                "detail": "This file is still used by a class or a saved lesson.",
+            }, status=status.HTTP_409_CONFLICT)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -670,7 +841,20 @@ class ResourceAssetListCreateView(APIView):
             context={"request": request},
         )
         serializer.is_valid(raise_exception=True)
-        asset = serializer.save(uploaded_by=request.user)
+        asset, usage = create_asset_with_budget(user=request.user, serializer=serializer)
+        if asset is None:
+            return Response(
+                {
+                    "code": "original_upload_quota_exceeded",
+                    "detail": (
+                        "Your Library upload budget is full. Reuse an existing "
+                        "Library asset instead of uploading another copy, or "
+                        "contact the administrator for more capacity."
+                    ),
+                    **usage,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
         return Response(
             ResourceAssetSerializer(
                 asset,
@@ -678,6 +862,15 @@ class ResourceAssetListCreateView(APIView):
             ).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class ResourceStorageUsageView(APIView):
+    def get(self, request):
+        # Account-scoped aggregate: no upload URLs, resource names or file
+        # contents are exposed; students can inspect only their own usage.
+        response = Response(original_upload_usage(request.user))
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class ResourceFileView(APIView):
@@ -770,6 +963,29 @@ class ResourcePreviewView(APIView):
             )
 
         return Response(payload)
+
+
+class ResourceRenderedPdfView(APIView):
+    """PDF conversion is served only after the original resource ACL passes."""
+
+    def get(self, request, resource_id):
+        resource, denied = resource_for_member_or_403(request, resource_id)
+        if denied:
+            return denied
+        if (resource.kind != Resource.Kind.PPTX or not resource.asset_id
+                or not resource.asset.rendered_pdf
+                or not resource.asset.rendered_pdf_source_sha256):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            handle = resource.asset.rendered_pdf.open("rb")
+        except (OSError, FileNotFoundError):
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        response = FileResponse(handle, content_type="application/pdf")
+        response["Content-Disposition"] = 'inline; filename="presentation.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["X-Frame-Options"] = "SAMEORIGIN"
+        return response
 
 
 class ResourcePptxMediaView(APIView):

@@ -147,6 +147,56 @@ def _saved_resource_ids(memory):
     }
 
 
+<<<<<<< HEAD
+=======
+def batched_saved_memory_resource_ids(memories, membership):
+    """Authorize a Class Memory list in one resource query, never per record.
+
+    Snapshot references are historical and not evidence of permission.
+    Current teacher ownership (including shared asset ownership) and
+    student class-visible status must be checked at read time.
+    """
+    ids = set()
+    for memory in memories:
+        ids.update(_saved_resource_ids(memory))
+    if not ids:
+        return set()
+
+    # Corrupt legacy IDs must be redacted, not crash an entire class history.
+    from uuid import UUID
+    valid = set()
+    for value in ids:
+        try:
+            valid.add(str(UUID(value)))
+        except (TypeError, ValueError, AttributeError):
+            continue
+    if not valid:
+        return set()
+
+    resources = Resource.objects.filter(
+        classroom_id=membership.classroom_id, id__in=valid,
+    )
+    if membership.role == "teacher":
+        resources = resources.filter(uploaded_by_id=membership.user_id).select_related("asset")
+        return {
+            str(resource.id) for resource in resources
+            if not resource.asset_id or resource.asset.uploaded_by_id == membership.user_id
+        }
+    return {
+        str(resource.id) for resource in resources.filter(
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+    }
+
+
+def projected_memory_snapshot_for_member(memory, membership, allowed_ids):
+    """Use the same resource-redaction logic as the individual-memory route."""
+    if membership.role == "teacher" and _saved_resource_ids(memory) <= allowed_ids:
+        return memory.snapshot
+    return _project_saved_memory(memory, allowed_ids)
+
+
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 def teacher_memory_snapshot(memory, teacher):
     """Keep older snapshots from exposing a co-teacher's material by reference.
 

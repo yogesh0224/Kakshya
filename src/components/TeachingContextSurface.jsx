@@ -201,10 +201,12 @@ function TeachingReference({ snapshot }) {
 }
 
 function teachingSurfaceWidth(snapshot, { compact, reading }) {
-  // The previous 900px cap kept the real slide small even as we enlarged
-  // the surrounding reader. Only real saved documents get unrestricted
-  // natural width; legacy synthetic layouts retain their narrower format.
-  if (reading && snapshot.format === 'resource-placeholder') return 'max-w-none'
+  // Real uploaded documents must occupy the same full-sized slide frame
+  // as workspace-v2 ink, during live presentation AND Class Memory replay.
+  // The old 780px live-only cap made PPTX/PDF tiny relative to the canvas.
+  // Legacy illustrated demo layouts keep their narrower format.
+  if (snapshot.format === 'resource-placeholder' &&
+      (reading || isServerResourceId(snapshot.resourceId))) return 'max-w-none'
   if (reading) {
     if (snapshot.format === 'teaching-slide') return 'max-w-[920px]'
     if (snapshot.format === 'teaching-note') return 'max-w-[880px]'
@@ -232,6 +234,7 @@ export function TeachingContextSurface({
   reading = false,
   readingCrop = false,
   stableReaderBounds = null,
+  stableWorkspaceAspect = null,
   showWriting = true,
   className = '',
   onDocumentInfo = null,
@@ -286,13 +289,17 @@ export function TeachingContextSurface({
 
   // A moment without ink may still belong to an annotated document.
   // Keep its saved class frame and material size stable across all moments.
-  if (!workspaceStrokes.length && !(reading && stableReaderBounds)) return surface
+  // A teacher may revisit this same deck page without drawing. Keep the
+  // reader frame stable even on that unmarked visit; otherwise the slide
+  // jumps between full-size and tiny-wide presentations across moments.
+  const hasStableWideWorkspace = reading && Number(stableWorkspaceAspect) > 16 / 9 + 0.001
+  if (!workspaceStrokes.length && !(reading && stableReaderBounds) && !hasStableWideWorkspace) return surface
 
   const workspaceContentWidth = presentationContentWidth(
     workspaceAspectRatio,
     snapshot.resourceKind,
   )
-  const wideWritingAspect = Math.max(16 / 9, ...workspaceStrokes
+  const wideWritingAspect = Math.max(16 / 9, Number(stableWorkspaceAspect) || 16 / 9, ...workspaceStrokes
     .filter((stroke) => stroke?.space === 'workspace-v2')
     .map((stroke) => {
       const ratio = Number(stroke.workspaceAspectRatio)

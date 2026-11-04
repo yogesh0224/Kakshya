@@ -61,6 +61,87 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(result["status"], status, f"{method} {path}: {result}")
         return result["payload"]
 
+    def test_00_fresh_teacher_memory_deep_link_recovers_stale_directory(self):
+        """An authorized class detail must repair a stale classroom directory.
+
+        This deliberately returns an obsolete empty GET /api/classes/ after
+        creating an actual teacher class. Only the exact authorized Django
+        detail endpoint may restore access to the Class Memory route.
+        """
+        teacher = self.page()
+        self.login(teacher, "ci-teacher@example.test")
+        classroom = self.require(teacher, "POST", "/api/classes/", 201, {
+            "name": "Stale directory memory route", "subject": "Routing",
+        })
+        cid = classroom["id"]
+        base = f"/api/classes/{cid}/"
+        resource = self.require(teacher, "POST", base + "resources/", 201, {
+            "name": "Stale directory source", "kind": "link",
+            "source_url": "https://example.com/stale-class",
+            "visibility": "class-visible",
+        })
+        session = self.require(teacher, "POST", base + "teaching-sessions/", 201, {
+            "mode": "classroom",
+        })
+        stage = f"/api/teaching-sessions/{session['id']}/"
+        self.require(teacher, "POST", stage + "moments/", 201, {
+            "kind": "resource", "resource_id": resource["id"],
+            "resource_position": 1, "client_key": "stale-list-route-1",
+        })
+        memory = self.require(teacher, "POST", stage + "end/", 201, {
+            "title": "Stale directory should recover",
+        })
+        mid = memory["id"]
+        self.require(teacher, "GET", base, 200)
+        self.require(teacher, "GET", f"/api/memories/{mid}/", 200)
+
+        teacher.evaluate("""() => {
+          localStorage.setItem('kakshya:server-classes:v1', '[]');
+          localStorage.setItem('kakshya:server-class-memberships:v1', '[]');
+        }""")
+        stale_lists = []
+        detail_statuses = []
+        memory_requests = []
+
+        def stale_directory(route):
+            stale_lists.append(route.request.url)
+            route.fulfill(status=200, content_type="application/json", body="[]")
+
+        def capture_detail(response):
+            if response.url.split("?")[0].endswith(base):
+                detail_statuses.append(response.status)
+
+        teacher.route("**/api/classes/", stale_directory)
+        teacher.on("response", capture_detail)
+        teacher.on("request", lambda request: memory_requests.append(request.url)
+                   if request.url.split("?")[0].endswith((
+                       f"/api/classes/{cid}/memories/",
+                       f"/api/memories/{mid}/",
+                   )) else None)
+        teacher.goto(BASE + f"/classes/{cid}/memory/{mid}")
+        try:
+            expect(teacher.get_by_role("region", name="Saved teaching content")).to_be_visible(timeout=15000)
+        except AssertionError:
+            self.fail(
+                f"Teacher memory deep link not hydrated: url={teacher.url}, "
+                f"stale_list_requests={len(stale_lists)}, "
+                f"detail_statuses={detail_statuses}, "
+                f"visible_page={teacher.locator('body').inner_text()[:350]!r}"
+            )
+        self.assertTrue(stale_lists, "Test must force an obsolete class listing")
+        self.assertIn(200, detail_statuses, "Only an authorized detail may repair the class cache")
+        self.assertTrue(
+            any(url.split("?")[0].endswith(f"/api/memories/{mid}/")
+                for url in memory_requests),
+            f"Deep link must request the exact authorized memory: {memory_requests}",
+        )
+        self.assertFalse(
+            any(url.split("?")[0].endswith(f"/api/classes/{cid}/memories/")
+                for url in memory_requests),
+            f"Deep link must not download all saved ink snapshots: {memory_requests}",
+        )
+        expect(teacher.get_by_text("Stale directory should recover").first).to_be_visible()
+
     def test_01_saved_teacher_lesson_survives_refresh_and_reuses_only_materials(self):
         teacher = self.page()
         learner = self.page(390)
@@ -126,6 +207,21 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         self.assertEqual(self.api(learner, "GET", dest + "memories/")["status"], 403)
         self.assertEqual(self.api(outsider, "GET", f"/api/memories/{memory_id}/")["status"], 403)
 
+        # A teacher's class overview is a short history index, not a download
+        # of every immutable stroke just to render the latest lesson card.
+        overview_history_calls = []
+        teacher.on("request", lambda request: overview_history_calls.append(request.url)
+                   if request.url.split("?")[0].endswith(
+                       f"/api/classes/{source_id}/memories/") else None)
+        teacher.goto(BASE + f"/classes/{source_id}")
+        expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible(timeout=20000)
+        expect(teacher.get_by_text("Review to reuse").first).to_be_visible(timeout=10000)
+        self.assertTrue(any("view=summary&page=1&limit=3" in url
+                            for url in overview_history_calls),
+                        f"Teacher overview must use lightweight summaries: {overview_history_calls}")
+        self.assertFalse(any("view=summary" not in url for url in overview_history_calls),
+                         f"Teacher overview downloaded raw history: {overview_history_calls}")
+
         teacher.goto(BASE + f"/classes/{source_id}/memories")
         expect(teacher.get_by_role("heading", name="Past lessons")).to_be_visible(timeout=20000)
         expect(teacher.get_by_text("Chemical reactions saved lesson").first).to_be_visible()
@@ -180,7 +276,23 @@ class TeachingMemoryProjectorAcceptance(unittest.TestCase):
         # bypass normal in-person lesson setup.
         teacher.goto(BASE + f"/classes/{destination_id}/start")
         start = teacher.get_by_role("button", name="Start teaching")
-        expect(start).to_be_enabled(timeout=20000)
+        try:
+            expect(start).to_be_enabled(timeout=20000)
+        except AssertionError as error:
+            # Distinguish an authorization/route/cache error from a genuinely
+            # disabled preflight button. Never bypass the normal access guard.
+            teacher.screenshot(
+                path=str(ARTIFACTS / "failed-managed-teaching-preflight.png"),
+                full_page=True,
+            )
+            detail = self.api(teacher, "GET",
+                              f"/api/classes/{destination_id}/")
+            self.fail(
+                f"Preflight was unavailable after an authorized API session: "
+                f"url={teacher.url!r}; class_detail_http={detail['status']}; "
+                f"body={teacher.locator('body').inner_text()[:550]!r}; "
+                f"original={error}"
+            )
         start.click()
         teacher.wait_for_url(re.compile(rf"/classes/{destination_id}/live"), timeout=20000)
         # A new lesson begins on the whiteboard; present the material

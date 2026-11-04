@@ -55,7 +55,11 @@ import { replaceServerMembershipsForUser } from './lib/localMemberships'
 import { refreshClassroomDirectory } from './lib/classroomStartup'
 import { useClassroomDirectory } from './lib/useClassroomDirectory'
 import { resolveClassWorkspace } from './lib/classWorkspace'
+<<<<<<< HEAD
 import { teacherClassAccessState } from './lib/teacherClassAccess'
+=======
+import { classifyTeacherClassDetail, teacherClassAccessState } from './lib/teacherClassAccess'
+>>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 import { classifyStudentClassDetail, studentClassAccessState } from './lib/studentClassAccess'
 import { normalizeServerClass } from './lib/classroomsApi'
 import StudentClassAccessMessage from './components/StudentClassAccessMessage'
@@ -189,14 +193,30 @@ function RequireTeachingClassAccess({ children }) {
     setProbe({ key, status: 'loading' })
     requestKakshya('/api/classes/' + encodeURIComponent(classId) + '/', { timeoutMs: 12000 })
       .then(({ response, payload }) => {
-        if (!active) return
-        let status = 'unavailable'
-        if (response.status === 404) status = 'missing'
-        else if (response.status === 403 || response.status === 401) status = 'denied'
-        else if (response.ok) {
-          if (payload?.membership_role === 'teacher' && payload?.operational_status === 'archived') status = 'archived'
-          else if (payload?.membership_role === 'teacher' && payload?.operational_status !== 'active') status = 'paused'
-          else status = 'denied'
+        if (!active || getAuthSession()?.userId !== session.userId) return
+        let status = classifyTeacherClassDetail(response, payload, classId)
+        if (status === 'ready') {
+          // A successful Django detail check may be newer than an already
+          // completed directory response. Reconcile only the exact class and
+          // its current teacher membership; never trust browser fixtures.
+          const verifiedClass = normalizeServerClass(payload)
+          if (!verifiedClass || verifiedClass.membershipRole === 'student') {
+            status = 'unavailable'
+          } else {
+            upsertServerClass(verifiedClass)
+            upsertServerMembership({
+              classId: verifiedClass.id,
+              currentUserId: session.userId,
+              isCreator: Boolean(payload.is_creator),
+              membership: {
+                id: 'server-current-' + verifiedClass.id + '-' + session.userId,
+                user_id: session.userId,
+                name: session.name || '',
+                role: 'teacher',
+                status: 'active',
+              },
+            })
+          }
         }
         setProbe({ key, status })
       })

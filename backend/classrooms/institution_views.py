@@ -589,7 +589,10 @@ class InstitutionMemoryResourcePreviewView(APIView):
             f"resources/{resource_id}/"
         )
         if payload.get("file_url"):
-            payload["file_url"] = base + "file/"
+            payload["file_url"] = base + (
+                "rendered/" if payload.get("rendered") and payload.get("source_kind") == "pptx"
+                else "file/"
+            )
         for slide in payload.get("slides") or []:
             for element in slide.get("elements") or []:
                 if element.get("type") == "image" and element.get("src"):
@@ -622,6 +625,31 @@ class InstitutionMemoryResourceFileView(APIView):
         response["Cache-Control"] = "private, no-store"
         if resource.kind == Resource.Kind.PDF:
             response["X-Frame-Options"] = "SAMEORIGIN"
+        return response
+
+
+class InstitutionMemoryRenderedPdfView(APIView):
+    """Recheck oversight membership and the original recorded-resource scope."""
+
+    def get(self, request, org_id, memory_id, resource_id):
+        resource, denied = institution_lesson_resource_or_403(
+            request, org_id, memory_id, resource_id,
+        )
+        if denied is not None:
+            return denied
+        if (resource.kind != Resource.Kind.PPTX or not resource.asset_id
+                or not resource.asset.rendered_pdf
+                or not resource.asset.rendered_pdf_source_sha256):
+            return Response(status=404)
+        try:
+            handle = resource.asset.rendered_pdf.open("rb")
+        except (OSError, FileNotFoundError):
+            return Response(status=404)
+        response = FileResponse(handle, as_attachment=False,
+                                filename="presentation.pdf", content_type="application/pdf")
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["X-Frame-Options"] = "SAMEORIGIN"
         return response
 
 

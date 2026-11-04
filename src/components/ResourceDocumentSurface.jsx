@@ -24,6 +24,7 @@ function PptxSlide({ preview, page }) {
 
   return (
     <div
+      data-pptx-slide
       className="relative w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
       style={{
         aspectRatio: width + ' / ' + height,
@@ -91,7 +92,23 @@ function PptxSlide({ preview, page }) {
                 textAlign: element.align || 'left',
               }}
             >
-              {element.text}
+              {Array.isArray(element.paragraphs) && element.paragraphs.length
+                ? element.paragraphs.map((paragraph, paragraphIndex) => (
+                  <div key={'paragraph-' + paragraphIndex} style={{
+                    textAlign: paragraph.align || element.align || 'left',
+                    minHeight: '1em',
+                  }}>
+                    {(paragraph.runs || []).map((run, runIndex) => (
+                      <span key={'run-' + runIndex} style={{
+                        fontSize: pptxTextSizeCqw(run.fontSize ?? element.fontSize),
+                        fontWeight: run.bold == null ? (element.bold ? 700 : 400) : (run.bold ? 700 : 400),
+                        fontStyle: run.italic == null ? (element.italic ? 'italic' : 'normal') : (run.italic ? 'italic' : 'normal'),
+                        color: run.color || element.color || '#172033',
+                      }}>{run.text}</span>
+                    ))}
+                  </div>
+                ))
+                : element.text}
             </div>
           )
         }
