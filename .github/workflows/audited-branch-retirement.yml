@@ -1,0 +1,65 @@
+name: Archive and retire audited integrated branches
+
+# PR: read-only validation of every exact SHA and merged ancestor.
+# First merge to main: one-time SHA-leased archive and deletion in GitHub Actions.
+# Subsequent dispatches: read-only unless execute is explicitly selected.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/audited-branch-retirement.yml
+      - scripts/retire_integrated_branches.py
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/audited-branch-retirement.yml
+      - scripts/retire_integrated_branches.py
+  workflow_dispatch:
+    inputs:
+      execute:
+        description: "Archive and retire only the 22 exact audited branch tips (safe to rerun)"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: kakshya-audited-branch-retirement
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    name: Verify 22 merged branches (no writes)
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.execute) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Verify exact source SHAs, main ancestry and open PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/retire_integrated_branches.py --mode audit
+
+  retire:
+    name: Archive remote tags then delete exact merged branch refs
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.execute) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Archive and retire only audited ancestor branches with SHA leases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/retire_integrated_branches.py --mode execute
