@@ -429,13 +429,6 @@ function LibraryPage() {
     const ownLocal = getLibraryResources(libraryData.resources, session?.userId)
     if (session?.authSource !== 'django') {
       setResources(ownLocal)
-<<<<<<< HEAD
-      return undefined
-    }
-    setResources(ownLocal.filter((item) => !item.serverAsset))
-    let active = true
-    const accountId = session.userId
-=======
       setStorageUsage(null)
       return undefined
     }
@@ -448,7 +441,6 @@ function LibraryPage() {
         setStorageUsage(result.usage)
       }
     })
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
     fetchLibraryAssets().then((result) => {
       if (!active || getAuthSession()?.userId !== accountId) return
       if (!result.ok) {

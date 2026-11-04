@@ -215,8 +215,6 @@ test('managed server identity retains forced-password state', () => {
   assert.equal(auth.getAuthSession().mustChangePassword, true)
 })
 
-<<<<<<< HEAD
-=======
 test('Class Memory displays full saved PPTX handwriting without duplicate clean-view modes', () => {
   const workspace = 2.75
   const resourceId = 'deck-1'
@@ -269,7 +267,6 @@ test('PPTX manifests preserve rich text paragraphs without losing legacy preview
   assert.match(ui, /: element\.text/)
 })
 
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 test('PDF.js accepts only authenticated class and institution replay file paths', () => {
   const resourceId = '11111111-1111-4111-8111-111111111111'
   const institutionId = '22222222-2222-4222-8222-222222222222'
@@ -2674,13 +2671,9 @@ test('reader removes nested 900px slide and 1120px canvas ceilings without chang
   const surface = readFileSync(new URL('../src/components/TeachingContextSurface.jsx', import.meta.url), 'utf8')
   assert.match(stage, /'max-w-none '/)
   assert.doesNotMatch(stage, /max-w-\[1180px\]/)
-<<<<<<< HEAD
-  assert.match(surface, /reading && snapshot\.format === 'resource-placeholder'\) return 'max-w-none'/)
-=======
   assert.match(surface, /snapshot\.format === 'resource-placeholder' &&/)
   assert.match(surface, /reading \|\| isServerResourceId\(snapshot\.resourceId\)/)
   assert.match(surface, /return 'max-w-none'/)
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
   assert.doesNotMatch(surface, /className=\{reading \? 'max-w-\[1120px\]'/)
   assert.match(surface, /const readerBounds = reading && !hasWideWriting[\s\S]*?stableReaderBounds \|\| materialStageBounds\(/)
   assert.match(surface, /readerMode=\{reading\}/)
@@ -4649,8 +4642,6 @@ test('teacher lesson sidebar is a calm grouped navigator with readable resources
   assert.doesNotMatch(rail, /<div className="space-y-2">/)
   assert.doesNotMatch(rail, /\+ New sheet/)
 })
-<<<<<<< HEAD
-=======
 
 test('managed teacher loads assigned classes only after required password change', () => {
   const auth = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
@@ -4790,4 +4781,3 @@ test('Library item management separates class detach from original file deletion
   assert.match(urls, /library\/assets\/<uuid:asset_id>\//)
   assert.doesNotMatch(library, /window\.location\.href = .*delete/)
 })
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1

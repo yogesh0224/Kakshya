@@ -8,10 +8,7 @@ from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
 from .file_safety import validate_uploaded_asset
-<<<<<<< HEAD
-=======
 from .memory_references import resource_in_committed_snapshot
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
 

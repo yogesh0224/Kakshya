@@ -147,8 +147,6 @@ def _saved_resource_ids(memory):
     }
 
 
-<<<<<<< HEAD
-=======
 def batched_saved_memory_resource_ids(memories, membership):
     """Authorize a Class Memory list in one resource query, never per record.
 
@@ -196,7 +194,6 @@ def projected_memory_snapshot_for_member(memory, membership, allowed_ids):
     return _project_saved_memory(memory, allowed_ids)
 
 
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 def teacher_memory_snapshot(memory, teacher):
     """Keep older snapshots from exposing a co-teacher's material by reference.
 

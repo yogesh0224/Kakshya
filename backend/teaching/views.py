@@ -10,11 +10,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement
 from classrooms.access import active_membership, active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom, ClassMembership, Resource
-<<<<<<< HEAD
-from .access import student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot
-=======
 from .access import (batched_saved_memory_resource_ids, projected_memory_snapshot_for_member, student_annotations, student_memory_snapshot, student_moments, student_stage, teacher_memory_snapshot)
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 from .models import (
     AnnotationDocument,
     ClassMemory,
@@ -54,24 +50,16 @@ def serialize_session_for_member(session, membership):
     return payload
 
 
-<<<<<<< HEAD
-def serialize_memory_for_member(memory, membership):
-=======
 def serialize_memory_for_member(memory, membership, *, authorized_resource_ids=None):
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
     if (membership.role == ClassMembership.Role.TEACHER
             and memory.session.started_by_id != membership.user_id):
         return None
     payload = ClassMemorySerializer(memory).data
-<<<<<<< HEAD
-    if membership.role == ClassMembership.Role.TEACHER:
-=======
     if authorized_resource_ids is not None:
         payload["snapshot"] = projected_memory_snapshot_for_member(
             memory, membership, authorized_resource_ids,
         )
     elif membership.role == ClassMembership.Role.TEACHER:
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
         payload["snapshot"] = teacher_memory_snapshot(memory, membership.user)
     else:
         payload["snapshot"] = student_memory_snapshot(memory)
@@ -641,10 +629,6 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
         memories = ClassMemory.objects.filter(classroom=classroom)
         if membership.role == ClassMembership.Role.TEACHER:
             memories = memories.filter(session__started_by=request.user)
-<<<<<<< HEAD
-        memories = memories.select_related("session").order_by("-created_at")
-        payloads = [serialize_memory_for_member(item, membership) for item in memories]
-=======
 
         # Opt-in, lightweight teacher history: do not retrieve, serialize or
         # cache full annotation/PDF/whiteboard snapshots just to list lessons.
@@ -695,7 +679,6 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
             )
             for item in memories
         ]
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
         return Response([item for item in payloads if item is not None])
 
 

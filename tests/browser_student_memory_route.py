@@ -8,11 +8,8 @@ import json
 import os
 import re
 import unittest
-<<<<<<< HEAD
-=======
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -72,8 +69,6 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
         self.assertEqual(result["status"], expected, f"{method} {path}: {result}")
         return result["data"]
 
-<<<<<<< HEAD
-=======
     def test_saved_wide_slide_focus_and_full_writing_preserve_overlay(self):
         """A real uploaded PPTX and Django workspace-v2 stroke share one viewport.
 
@@ -185,7 +180,6 @@ class StudentMemoryEnrollmentRouteRegression(unittest.TestCase):
             student.screenshot(path=str(ARTIFACTS / "student-slide-fit-failure.png"), full_page=True)
             raise
 
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
     def test_late_enrollment_uses_scoped_detail_and_revocation_blocks_memory(self):
         teacher = self.page()
         student = self.page()

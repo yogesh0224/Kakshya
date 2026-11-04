@@ -164,13 +164,6 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
             # cleanup and can leave the uploaded PDF locked on teardown.
             # APITransactionTestCase allows the full response lifecycle.
             file_response = self.client.get(preview.data["file_url"])
-<<<<<<< HEAD
-            self.assertEqual(file_response.status_code, status.HTTP_200_OK)
-            self.assertEqual(file_response["Cache-Control"], "private, no-store")
-            # Avoid closing Django's TestCase transaction via request_finished.
-            if file_response.file_to_stream is not None:
-                file_response.file_to_stream.close()
-=======
             try:
                 self.assertEqual(file_response.status_code, status.HTTP_200_OK)
                 self.assertEqual(file_response["Cache-Control"], "private, no-store")
@@ -179,7 +172,6 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
                 )
             finally:
                 file_response.close()
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 
             presented_private = self.client.get(
                 base + f"resources/{private.id}/preview/"

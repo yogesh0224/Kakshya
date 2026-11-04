@@ -55,11 +55,7 @@ import { replaceServerMembershipsForUser } from './lib/localMemberships'
 import { refreshClassroomDirectory } from './lib/classroomStartup'
 import { useClassroomDirectory } from './lib/useClassroomDirectory'
 import { resolveClassWorkspace } from './lib/classWorkspace'
-<<<<<<< HEAD
-import { teacherClassAccessState } from './lib/teacherClassAccess'
-=======
 import { classifyTeacherClassDetail, teacherClassAccessState } from './lib/teacherClassAccess'
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 import { classifyStudentClassDetail, studentClassAccessState } from './lib/studentClassAccess'
 import { normalizeServerClass } from './lib/classroomsApi'
 import StudentClassAccessMessage from './components/StudentClassAccessMessage'

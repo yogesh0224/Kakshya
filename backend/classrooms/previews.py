@@ -7,10 +7,7 @@ from urllib.parse import quote
 from xml.etree import ElementTree as ET
 
 from pypdf import PdfReader
-<<<<<<< HEAD
-=======
 from pypdf.errors import PdfReadError
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
 from django.conf import settings
 
 from .file_safety import safe_pptx_member, validate_pptx_archive
