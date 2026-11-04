@@ -36,7 +36,7 @@ def with_local_dev_origins(origins, debug=False):
         return origins
     return list(dict.fromkeys([
         *origins,
-        "https://kakshya.onrender.com/",
+        "https://kakshyaa.com",
         "http://127.0.0.1:5173",
     ]))
 
@@ -178,11 +178,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "authenticate.User"
 
 CORS_ALLOWED_ORIGINS = with_local_dev_origins(
-    env_list("CORS_ALLOWED_ORIGINS", "https://kakshya.onrender.com/"), DEBUG
+    env_list("CORS_ALLOWED_ORIGINS", "https://kakshyaa.com"), DEBUG
 )
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
-    env_list("CSRF_TRUSTED_ORIGINS", "https://kakshya.onrender.com/"), DEBUG
+    env_list("CSRF_TRUSTED_ORIGINS", "https://kakshyaa.com"), DEBUG
 )
 
 SESSION_COOKIE_HTTPONLY = True
@@ -213,7 +213,7 @@ SECURE_HSTS_PRELOAD = os.environ.get("DJANGO_SECURE_HSTS_PRELOAD", "0") == "1"
 if os.environ.get("DJANGO_TRUST_PROXY_SSL_HEADER", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://kakshya.onrender.com/")
+FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://kakshyaa.com")
 EMAIL_BACKEND = os.environ.get(
     "DJANGO_EMAIL_BACKEND",
     "django.core.mail.backends.console.EmailBackend",
