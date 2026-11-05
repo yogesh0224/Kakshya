@@ -55,13 +55,8 @@ jobs:
       POSTGRES_PASSWORD: kakshya
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: "5432"
-<<<<<<< HEAD
-      CORS_ALLOWED_ORIGINS: https://kakshya.onrender.com/
-      CSRF_TRUSTED_ORIGINS: https://kakshya.onrender.com/
-=======
       CORS_ALLOWED_ORIGINS: http://localhost:5173
       CSRF_TRUSTED_ORIGINS: http://localhost:5173
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
       # Suite-wide requests share a source IP. Explicit throttle regression
       # tests override the scope to verify that 429 is still enforced.
       KAKSHYA_AUTH_LOGIN_RATE: "1000/min"
@@ -121,8 +116,6 @@ jobs:
       - name: Run backend tests
         run: python backend/manage.py test authenticate classrooms teaching operations
 
-<<<<<<< HEAD
-=======
       - name: Publish disposable PostgreSQL performance comparison
         if: always()
         uses: actions/upload-artifact@v4
@@ -132,7 +125,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
->>>>>>> 130c2c3ee6e57e1c331f40228ea3d90cff0264d1
       - name: Verify Redis-backed lookup throttling across independent Django workers
         # This step alone uses the disposable Redis service. Other Django
         # tests keep their existing isolated cache/backend configuration.
