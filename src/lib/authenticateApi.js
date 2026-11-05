@@ -1,7 +1,7 @@
 import { acceptServerIdentity, clearAuthenticatedSession } from './localAuth'
 
 let csrfToken = ''
-const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+const API_BASE_URL = (import.meta.env?.VITE_API_URL || '').replace(/\/+$/, '')
 
 function apiUrl(path) {
   if (/^https?:\/\//i.test(path)) return path
