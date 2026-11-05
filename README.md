@@ -41,6 +41,32 @@ npm run dev
 
 Vite forwards `/api` calls to Django at `http://127.0.0.1:8000`. You do **not** need `docker compose` for local development.
 
+## Validate without creating or modifying a database
+
+If you already use PostgreSQL locally and want to keep **all existing data and schema
+untouched**, run these checks from the repository root:
+
+```bat
+python scripts/no_db_verify.py
+python -m unittest discover -s tests -p test_no_db_verify.py -v
+npm ci
+npm run check
+cd backend
+python manage.py check
+```
+
+The Python verifier only reads source/configuration files (Python syntax,
+JSON syntax and unresolved Git conflict markers). The five standalone
+verifier tests use only Python's standard library. Frontend checks run Node
+tests and a Vite build; `manage.py check` performs Django system checks.
+None of these commands requires creating, migrating, or resetting a database.
+`npm ci` does update the local `node_modules` directory, but not PostgreSQL.
+
+**Do not run** `python manage.py test`, `migrate`, `flush`, or demo-seeding
+commands under a strict no-database-changes policy. Django's normal test
+runner attempts to create a separate test database. These safe checks do
+**not** replace database-backed API, permission, and browser acceptance tests.
+
 ## Production build
 
 ```bash
