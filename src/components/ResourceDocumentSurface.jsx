@@ -119,7 +119,7 @@ function PptxSlide({ preview, page }) {
   )
 }
 
-function PdfSurface({ preview, page }) {
+function PdfSurface({ preview, page, zoom = 1 }) {
   const containerRef = useRef(null)
   const canvasRef = useRef(null)
   const pendingRenderRef = useRef(null)
@@ -202,8 +202,8 @@ function PdfSurface({ preview, page }) {
   return (
     <div
       ref={containerRef}
-      className="relative w-full overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
-      style={{ aspectRatio }}
+      className="relative overflow-hidden rounded-[10px] border border-[#DCE3EA] bg-white shadow-[0_12px_36px_rgba(16,24,40,0.10)]"
+      style={{ aspectRatio, width: (Math.max(0.5, Math.min(Number(zoom) || 1, 2.5)) * 100) + '%' }}
       data-pdf-page={page}
       data-pdf-state={error ? 'error' : ready ? 'ready' : 'loading'}
     >
@@ -279,6 +279,7 @@ export function ResourceDocumentSurface({
   page = 1,
   onDocumentInfo,
   reading = false,
+  pdfZoom = 1,
   previewLoader = fetchResourcePreview,
 }) {
   const [state, setState] = useState({ loading: true, preview: null, error: '' })
@@ -370,7 +371,7 @@ export function ResourceDocumentSurface({
   if (preview.kind === 'pptx') return <PptxSlide preview={preview} page={resolvedPage} />
   if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} />
   if (preview.kind === 'link') return <LinkSurface preview={preview} name={resourceName} />
-  return <PdfSurface preview={preview} page={resolvedPage} />
+  return <PdfSurface preview={preview} page={resolvedPage} zoom={pdfZoom} />
 }
 
 export default ResourceDocumentSurface

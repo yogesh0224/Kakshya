@@ -248,7 +248,16 @@ export async function hydrateActiveLiveRoom(classId) {
   if (result.ok && result.session) {
     const current = getLiveRoomState(classId)
     const serverState = liveRoomStateFromServerSession(result.session)
-    if (!current || current.status !== 'live' || current.liveSessionId !== serverState.liveSessionId || (!current.resource && serverState.resource)) {
+    const hasNewerServerState =
+      current?.serverBacked &&
+      Number(serverState.revision || 0) > Number(current.revision || 0)
+    const shouldPublishServerState =
+      !current ||
+      current.status !== 'live' ||
+      current.liveSessionId !== serverState.liveSessionId ||
+      (!current.resource && serverState.resource) ||
+      hasNewerServerState
+    if (shouldPublishServerState) {
       publishLiveRoomState(classId, serverState)
     }
     return { ...result, state: serverState }

@@ -11,6 +11,8 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  ZoomIn,
+  ZoomOut,
   Search,
   UsersRound,
 } from 'lucide-react'
@@ -227,6 +229,7 @@ function ClassResourcesPage() {
   const [previewResource, setPreviewResource] = useState(null)
   const [previewPage, setPreviewPage] = useState(1)
   const [previewPageCount, setPreviewPageCount] = useState(1)
+  const [previewPdfZoom, setPreviewPdfZoom] = useState(1)
   const handlePreviewInfo = useCallback((info) => setPreviewPageCount(info.pageCount || 1), [])
   const [, setResourceRevision] = useState(0)
   const item = resolveClassWorkspace(classId)
@@ -336,6 +339,7 @@ function ClassResourcesPage() {
     returnFocusRef.current = document.activeElement
     setPreviewPage(1)
     setPreviewPageCount(1)
+    setPreviewPdfZoom(1)
     setPreviewResource(resource)
   }
 
@@ -568,11 +572,32 @@ function ClassResourcesPage() {
               <div className="min-h-0 flex-1 overflow-auto bg-subtle p-3 sm:p-5">
                 <ResourceDocumentSurface key={previewResource.id} resourceId={previewResource.id}
                   resourceName={previewResource.name} resourceKind={previewResource.type}
-                  page={previewPage} onDocumentInfo={handlePreviewInfo} />
+                  page={previewPage} onDocumentInfo={handlePreviewInfo} pdfZoom={previewPdfZoom} />
               </div>
               <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line p-3">
                 <span className="ui-meta text-muted">Preview only — no lesson started</span>
                 <div className="flex items-center gap-2">
+                  {previewResource.type === 'pdf' ? (
+                    <div className="mr-2 flex items-center gap-1 border-r border-line pr-3">
+                      <button type="button" disabled={previewPdfZoom <= 0.5}
+                        aria-label="Zoom out PDF" title="Zoom out"
+                        onClick={() => setPreviewPdfZoom((value) => Math.max(0.5, Math.round((value - 0.25) * 100) / 100))}
+                        className="focus-ring rounded-[7px] border border-line p-2 disabled:opacity-40">
+                        <ZoomOut size={17} aria-hidden="true" />
+                      </button>
+                      <button type="button" aria-label="Reset PDF zoom" title="Reset zoom"
+                        onClick={() => setPreviewPdfZoom(1)}
+                        className="focus-ring min-w-[48px] rounded-[7px] border border-line px-2 py-2 ui-meta tabular-nums">
+                        {Math.round(previewPdfZoom * 100)}%
+                      </button>
+                      <button type="button" disabled={previewPdfZoom >= 2.5}
+                        aria-label="Zoom in PDF" title="Zoom in"
+                        onClick={() => setPreviewPdfZoom((value) => Math.min(2.5, Math.round((value + 0.25) * 100) / 100))}
+                        className="focus-ring rounded-[7px] border border-line p-2 disabled:opacity-40">
+                        <ZoomIn size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ) : null}
                   <button type="button" disabled={previewPage <= 1}
                     aria-label="Previous preview page"
                     onClick={() => setPreviewPage((value) => Math.max(1, value - 1))}
