@@ -37,6 +37,7 @@ def with_local_dev_origins(origins, debug=False):
     return list(dict.fromkeys([
         *origins,
         "https://kakshyaa.com",
+        "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]))
 
@@ -136,7 +137,16 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-MEDIA_ROOT = BASE_DIR / "media"
+configured_media_root = (
+    os.environ.get("KAKSHYA_MEDIA_ROOT", "").strip()
+    or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "").strip()
+)
+if configured_media_root:
+    MEDIA_ROOT = Path(configured_media_root).expanduser()
+    if not MEDIA_ROOT.is_absolute():
+        MEDIA_ROOT = BASE_DIR / MEDIA_ROOT
+else:
+    MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 KAKSHYA_MAX_UPLOAD_BYTES = int(os.environ.get("KAKSHYA_MAX_UPLOAD_BYTES", 25 * 1024 * 1024))
 KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(

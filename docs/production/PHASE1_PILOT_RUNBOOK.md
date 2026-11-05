@@ -129,6 +129,13 @@ Do not trust arbitrary forwarding headers for IP detection.
 
 ## 4. Private files and backups
 
+- For a single Railway backend instance using `FileSystemStorage`, attach a
+  durable volume to the backend service. Django uses
+  `RAILWAY_VOLUME_MOUNT_PATH` automatically as `MEDIA_ROOT`; set
+  `KAKSHYA_MEDIA_ROOT` only when files need to live in a subdirectory. Local
+  development keeps using `backend/media` unless that override is set. A
+  database row does not contain the uploaded bytes, so files already missing
+  from the configured storage must be re-uploaded or restored from backup.
 - With multiple API replicas, local `FileSystemStorage` is insufficient
   unless all instances share a durable private volume. Prefer a private
   S3-compatible bucket (`KAKSHYA_STORAGE_BACKEND=s3`) with least-privilege
