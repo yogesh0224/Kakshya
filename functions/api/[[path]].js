@@ -23,7 +23,11 @@ export async function onRequest({ request, env }) {
   if (apiOrigin instanceof Response) return apiOrigin
 
   const incomingUrl = new URL(request.url)
-  const upstreamUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, apiOrigin)
+  // Keep the configured API origin even when the incoming path begins with
+  // two slashes (//attacker.example), which URL(base) would treat as a host.
+  const upstreamUrl = new URL(apiOrigin)
+  upstreamUrl.pathname = incomingUrl.pathname
+  upstreamUrl.search = incomingUrl.search
   const upstreamRequest = new Request(upstreamUrl, request)
 
   return fetch(upstreamRequest)
