@@ -223,13 +223,20 @@ class EmailVerificationResendView(APIView):
 @method_decorator(csrf_protect, name="dispatch")
 class EmailVerificationConfirmView(APIView):
     permission_classes = [AllowAny]
-    authentication_classes = []
+    # SessionAuthentication is intentional: existing-account and address-change
+    # confirmations must be bound to the currently signed-in account.
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "auth_email_verification_confirm"
 
     def post(self, request):
         token = request.data.get("token", "") if isinstance(request.data, dict) else ""
         proof = read_verification_token(token)
+        if proof and proof["purpose"] in {"existing", "change"}:
+            if not request.user.is_authenticated or str(request.user.pk) != proof["uid"]:
+                return Response(
+                    {"detail": "Sign in to the original Kakshya account and reopen this link."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         try:
             confirmed = confirm_verified_email(proof)
         except IntegrityError:
