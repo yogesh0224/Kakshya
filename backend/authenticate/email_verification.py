@@ -128,7 +128,9 @@ def confirm_verified_email(payload):
         user.is_active = True
         user.save(update_fields=["is_active"])
     elif purpose == "existing":
-        if not user.is_active or state.required_for_activation or state.verified_at:
+        if not user.is_active or state.required_for_activation or (
+            state.verified_at and state.verified_email.lower() == (user.email or "").lower()
+        ):
             return False
     elif purpose == "change":
         if not user.is_active or not state.pending_email:
@@ -157,6 +159,7 @@ def confirm_verified_email(payload):
             )
 
     state.verified_at = now
+    state.verified_email = user.email or ""
     state.token_nonce = _make_nonce()  # Makes every prior link unusable.
-    state.save(update_fields=["verified_at", "pending_email", "token_nonce"])
+    state.save(update_fields=["verified_at", "verified_email", "pending_email", "token_nonce"])
     return True
