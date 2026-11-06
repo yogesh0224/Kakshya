@@ -196,7 +196,11 @@ class EmailVerificationSecurityTests(APITestCase):
         self.assertEqual(user.email, "old@example.test")
         self.assertEqual(len(mail.outbox), 1)
         token = latest_token()
-        confirm = self.client.post(
+        # Unauthenticated recipients cannot approve a change to another account.
+        self.assertEqual(self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        ).status_code, 403)
+        confirm = client.post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         )
         self.assertEqual(confirm.status_code, 200)
@@ -205,7 +209,7 @@ class EmailVerificationSecurityTests(APITestCase):
         state = EmailVerificationState.objects.get(user=user)
         self.assertEqual(state.pending_email, "")
         self.assertIsNotNone(state.verified_at)
-        self.assertEqual(self.client.post(
+        self.assertEqual(client.post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         ).status_code, 400)
 
