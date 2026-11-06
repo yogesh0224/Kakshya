@@ -522,18 +522,12 @@ export function CheckEmailPage() {
         </div>
       </div>
 
-      <nav
-        aria-label="Other sign-in options"
-        className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-[#E9EFF8] pt-5 text-[12.5px] font-semibold"
-      >
-        <Link to="/auth/login" state={emailValid ? { email: displayEmail } : undefined} className="focus-ring rounded-md px-1 py-1 text-brand hover:underline">
-          Back to sign in
+      <p className="mt-4 border-t border-[#E9EFF8] pt-4 text-center text-[12.5px] text-[#64748B]">
+        Used the wrong email?{' '}
+        <Link to="/auth/register" className="focus-ring rounded-md px-1 py-1 font-bold text-brand hover:underline">
+          Start again with another address
         </Link>
-        <span className="hidden h-4 w-px bg-[#D8E2F0] sm:block" aria-hidden="true" />
-        <Link to="/auth/register" className="focus-ring rounded-md px-1 py-1 text-[#536783] hover:text-brand hover:underline">
-          Used the wrong email? Start again
-        </Link>
-      </nav>
+      </p>
     </VerificationLayout>
   )
 }
