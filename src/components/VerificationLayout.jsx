@@ -36,7 +36,7 @@ export default function VerificationLayout({
           {[1, 2, 3].map((step) => (
             <span
               key={step}
-              className={`h-[3px] w-8 rounded-full ${step <= stage ? 'bg-brand' : 'bg-[#DDE4EE]'}`}
+              className={`h-[3px] w-8 rounded-full ${step <= stage ? 'bg-brand' : 'bg-line'}`}
             />
           ))}
         </div>
