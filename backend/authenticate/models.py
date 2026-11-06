@@ -74,3 +74,24 @@ class TeachingAccessRequest(models.Model):
     def __str__(self):
         return f"{self.user} teaching request={self.status}"
 
+
+
+class EmailVerificationState(models.Model):
+    """Email ownership proof; legacy and institution-managed accounts may lack a row.
+
+    An unverified self-registered account must remain inactive until the
+    confirmation endpoint validates a single-use, time-limited link.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="email_verification_state",
+    )
+    required_for_activation = models.BooleanField(default=False)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    pending_email = models.EmailField(blank=True, default="")
+    token_nonce = models.CharField(max_length=96, blank=True, default="")
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"email verification for {self.user_id}"
