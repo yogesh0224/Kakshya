@@ -13,6 +13,7 @@ class UserAdmin(DjangoUserAdmin):
         ("Kakshya profile", {"fields": ("display_name", "email")}),
     )
     list_display = ("username", "display_name", "email", "must_change_password", "is_staff", "is_active")
+    search_fields = ("username", "display_name", "email")
 
 
 @admin.register(EmailVerificationState)
@@ -29,7 +30,6 @@ class EmailVerificationStateAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
-    search_fields = ("username", "display_name", "email")
 
 
 @admin.register(TeachingEntitlement)
