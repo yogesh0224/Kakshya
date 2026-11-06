@@ -227,7 +227,7 @@ class AuthApiTests(APITestCase):
             password="Original-Horse-71!",
             must_change_password=True,
         )
-        EmailVerificationState.objects.create(user=user, verified_at=timezone.now())
+        EmailVerificationState.objects.create(user=user, verified_at=timezone.now(), verified_email=user.email)
 
         requested = self.client.post(
             "/api/auth/password-reset/",
