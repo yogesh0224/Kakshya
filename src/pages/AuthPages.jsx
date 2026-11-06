@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Eye,
   EyeOff,
-  Info,
   KeyRound,
   Loader2,
   Mail,
