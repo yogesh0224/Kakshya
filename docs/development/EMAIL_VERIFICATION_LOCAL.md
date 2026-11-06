@@ -182,28 +182,30 @@ rather than `mail.kakshyaa.com`. Do **not** use the separate
 Business/Enterprise mailhostbox.com endpoints unless that is the specific
 email product assigned to this mailbox.
 
-For the common cPanel secure SMTP setting **port 465 + implicit SSL**,
-set these values in the private local `backend/.env`:
+The owner confirmed that cPanel lists **Outgoing SMTP server
+`mail.kakshyaa.com`, port `587`**. Assuming that port supports STARTTLS
+(the usual secure configuration for 587), use this in your **private local**
+`backend/.env`:
 
 ```dotenv
 DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
-EMAIL_HOST=EXACT_OUTGOING_SERVER_FROM_CPANEL
-EMAIL_PORT=465
+EMAIL_HOST=mail.kakshyaa.com
+EMAIL_PORT=587
 EMAIL_HOST_USER=no-reply@kakshyaa.com
-EMAIL_HOST_PASSWORD=MAILBOX_PASSWORD_FROM_CPANEL
-EMAIL_USE_SSL=1
-EMAIL_USE_TLS=0
+EMAIL_HOST_PASSWORD=YOUR_CPANEL_MAILBOX_PASSWORD
+EMAIL_USE_TLS=1
+EMAIL_USE_SSL=0
 EMAIL_TIMEOUT=15
 DEFAULT_FROM_EMAIL=Kakshya <no-reply@kakshyaa.com>
 FRONTEND_ORIGIN=http://localhost:5173
 ```
 
-If cPanel/Himalayan Host explicitly gives **SMTP 587 with STARTTLS**,
-set `EMAIL_PORT=587`, `EMAIL_USE_TLS=1`, `EMAIL_USE_SSL=0`.
-Never disable certificate verification to work around an incorrect
-outgoing-server hostname. Restart Django after updating `.env`.
-Test sending with the `send_mail` command below to an inbox you own.
-Receiving the email (not just an SMTP return value of 1) confirms delivery.
+If cPanel's security details say something other than STARTTLS for 587,
+confirm the encryption method with Himalayan Host first. Do not turn off
+TLS certificate verification or use `EMAIL_USE_TLS=0` just to force an
+insecure connection. Restart Django after updating `.env`. Test sending
+with the `send_mail` command below to an inbox you own. Receiving the
+message (not just an SMTP return value of 1) confirms delivery.
 
 In **cPanel → Email Deliverability**, review the `kakshyaa.com` SPF,
 DKIM and DMARC records and fix any warnings using the domain's actual DNS
