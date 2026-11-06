@@ -174,6 +174,8 @@ export function acceptServerIdentity(user) {
     userId: String(user.id),
     name: String(user.name || '').trim() || user.email || user.username || 'Kakshya user',
     email: String(user.email || ''),
+    emailVerified: user.email_verified === true,
+    pendingEmail: String(user.pending_email || ''),
     phone: String(user.phone || ''),
     institution: String(user.institution || ''),
     username: String(user.username || ''),
@@ -195,7 +197,7 @@ export function acceptServerIdentity(user) {
     email: session.email,
     phone: session.phone,
     institution: session.institution,
-    emailVerified: Boolean(session.email),
+    emailVerified: session.emailVerified,
   })
   applyDocumentSettings('account')
   return session
