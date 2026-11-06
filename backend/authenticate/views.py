@@ -34,7 +34,9 @@ def serialize_user(user):
     verification = EmailVerificationState.objects.filter(user=user).first()
     return {
         "id": str(user.id),
-        "email": user.email,
+        # Django may persist an email-less managed user as either NULL or an empty string.
+        # Expose a single API representation without changing stored account data.
+        "email": user.email or None,
         "username": user.username,
         "name": user.display_name,
         "phone": user.phone,
