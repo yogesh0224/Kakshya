@@ -182,7 +182,13 @@ class EmailVerificationResendView(APIView):
         current = request.user if request.user.is_authenticated else None
         # Logged-in legacy users can prove their own current address.
         # Anonymous callers can resend only to inactive self-signups.
-        if current and current.is_active and current.email and (
+        current_state = EmailVerificationState.objects.filter(user=current).first() if current else None
+        if (
+            current and current.is_active and current_state
+            and current_state.pending_email and email == current_state.pending_email.lower()
+        ):
+            user_id, purpose = current.pk, "change"
+        elif current and current.is_active and current.email and (
             not email or email == current.email.lower()
         ):
             user_id, purpose = current.pk, "existing"
@@ -197,11 +203,13 @@ class EmailVerificationResendView(APIView):
             with transaction.atomic():
                 user = User.objects.select_for_update().get(pk=user_id)
                 proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
-                if proof.verified_at or within_resend_cooldown(proof):
+                if within_resend_cooldown(proof):
                     return Response({"detail": GENERIC_MESSAGE})
-                if purpose == "signup" and (user.is_active or not proof.required_for_activation):
+                if purpose == "signup" and (user.is_active or not proof.required_for_activation or proof.verified_at):
                     return Response({"detail": GENERIC_MESSAGE})
-                if purpose == "existing" and (not user.is_active or proof.required_for_activation):
+                if purpose == "existing" and (not user.is_active or proof.required_for_activation or proof.verified_at):
+                    return Response({"detail": GENERIC_MESSAGE})
+                if purpose == "change" and (not user.is_active or proof.pending_email.lower() != email):
                     return Response({"detail": GENERIC_MESSAGE})
                 send_verification_link(user, proof, purpose)
         except Exception:
