@@ -45,7 +45,7 @@ def serialize_user(user):
         "is_superuser": user.is_superuser,
         "is_active": user.is_active,
         "must_change_password": user.must_change_password,
-        "email_verified": bool(verification and verification.verified_at),
+        "email_verified": bool(verification and verification.verified_at and verification.verified_email.lower() == (user.email or "").lower()),
         "pending_email": verification.pending_email if verification else "",
     }
 
@@ -207,7 +207,7 @@ class EmailVerificationResendView(APIView):
                     return Response({"detail": GENERIC_MESSAGE})
                 if purpose == "signup" and (user.is_active or not proof.required_for_activation or proof.verified_at):
                     return Response({"detail": GENERIC_MESSAGE})
-                if purpose == "existing" and (not user.is_active or proof.required_for_activation or proof.verified_at):
+                if purpose == "existing" and (not user.is_active or proof.required_for_activation or (proof.verified_at and proof.verified_email.lower() == (user.email or "").lower())):
                     return Response({"detail": GENERIC_MESSAGE})
                 if purpose == "change" and (not user.is_active or proof.pending_email.lower() != email):
                     return Response({"detail": GENERIC_MESSAGE})
@@ -351,7 +351,7 @@ class PasswordResetRequestView(APIView):
         # Reset links cannot be sent to an address ownership never proved.
         # Grandfathered users can sign in and verify via account settings.
         verified = bool(user and EmailVerificationState.objects.filter(
-            user=user, verified_at__isnull=False,
+            user=user, verified_at__isnull=False, verified_email__iexact=user.email,
         ).exists())
         if verified and user.email:
             uid = urlsafe_base64_encode(force_bytes(user.pk))
