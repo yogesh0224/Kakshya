@@ -1,6 +1,12 @@
+import re
+from urllib.parse import unquote
+
+from django.core import mail
+from django.test import override_settings
+
 from rest_framework.test import APIClient, APITestCase
 
-from .models import User
+from .models import EmailVerificationState, User
 
 
 class AccountProfileTests(APITestCase):
@@ -32,6 +38,10 @@ class AccountProfileTests(APITestCase):
         self.assertEqual(current.data["name"], "New Teacher")
         self.assertEqual(current.data["phone"], "+977-9800000000")
 
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        FRONTEND_ORIGIN="http://localhost:5173",
+    )
     def test_email_change_requires_current_password_and_rejects_duplicate(self):
         url = "/api/auth/me/"
         fields = {"email": "NEW115@example.com"}
@@ -47,10 +57,20 @@ class AccountProfileTests(APITestCase):
             url, {**fields, "current_password": "Strong-Pass-115!"}, format="json",
         )
         self.assertEqual(changed.status_code, 200)
-        self.assertEqual(changed.data["email"], "new115@example.com")
+        self.assertEqual(changed.data["email"], "teacher115@example.com")
+        self.assertEqual(changed.data["pending_email"], "new115@example.com")
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password("Strong-Pass-115!"))
+        self.assertEqual(self.user.email, "teacher115@example.com")
+        self.assertEqual(len(mail.outbox), 1)
+        token = unquote(re.search(r"#token=([^\\s]+)", mail.outbox[0].body).group(1))
+        confirmed = APIClient().post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        )
+        self.assertEqual(confirmed.status_code, 200)
+        self.user.refresh_from_db()
         self.assertEqual(self.user.email, "new115@example.com")
+        self.assertIsNotNone(EmailVerificationState.objects.get(user=self.user).verified_at)
 
     def test_rejects_empty_bad_email_oversized_and_privileged_fields(self):
         for patch in (
@@ -87,6 +107,10 @@ class AccountProfileTests(APITestCase):
         self.assertEqual(profile.data["institution"], "Test College")
         self.assertEqual(profile.data["email"], "teacher115@example.com")
 
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        FRONTEND_ORIGIN="http://localhost:5173",
+    )
     def test_managed_learner_can_update_ordinary_details_without_elevating_account(self):
         learner = User.objects.create_user(
             username="managed115", display_name="Managed Learner",
@@ -124,7 +148,16 @@ class AccountProfileTests(APITestCase):
             format="json",
         )
         self.assertEqual(updated.status_code, 200)
-        self.assertEqual(updated.data["email"], "learner115@example.com")
+        self.assertIsNone(updated.data["email"])
+        self.assertEqual(updated.data["pending_email"], "learner115@example.com")
+        learner.refresh_from_db()
+        self.assertIsNone(learner.email)
+        token = unquote(re.search(r"#token=([^\\s]+)", mail.outbox[-1].body).group(1))
+        self.assertEqual(APIClient().post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        ).status_code, 200)
+        learner.refresh_from_db()
+        self.assertEqual(learner.email, "learner115@example.com")
 
     def test_unique_email_race_reports_email_error_and_rolls_back(self):
         from unittest.mock import patch
