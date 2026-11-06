@@ -20,6 +20,22 @@ from .models import EmailVerificationState, User
 TOKEN_SALT = "kakshya.email-ownership.v1"
 GENERIC_MESSAGE = "If this address needs verification, check its inbox for a link."
 
+def is_blocked_disposable_email(email):
+    """Optional denylist for confirmed disposable domains and their subdomains.
+
+    This is a basic abuse filter, not proof of identity. Lists must be
+    maintained carefully to avoid excluding genuine school or work accounts.
+    """
+    if not isinstance(email, str) or "@" not in email:
+        return False
+    domain = email.rsplit("@", 1)[-1].strip().lower().rstrip(".")
+    return any(
+        domain == blocked or domain.endswith("." + blocked)
+        for blocked in getattr(settings, "KAKSHYA_EMAIL_BLOCKED_DOMAINS", ())
+        if blocked
+    )
+
+
 
 def _make_nonce():
     return secrets.token_urlsafe(32)
