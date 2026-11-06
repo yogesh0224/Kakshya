@@ -93,7 +93,7 @@ test('pending login is not accepted; verified-email flag follows Django truth', 
   }
 })
 
-test('verification UI stays on real email delivery and preserves honest resend states', () => {
+test('concept B verification UI preserves Kakshya theme, navigation and neutral resend', () => {
   const pages = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
   const layout = readFileSync(new URL('../src/components/VerificationLayout.jsx', import.meta.url), 'utf8')
   const checkPage = pages.slice(
@@ -105,25 +105,41 @@ test('verification UI stays on real email delivery and preserves honest resend s
     pages.indexOf('export function ManagedPasswordChangePage()'),
   )
 
-  assert.ok(layout.includes('max-w-[610px]'))
+  // Concept B uses the actual Kakshya design system rather than new colors.
+  assert.ok(layout.includes('max-w-[474px]'))
+  assert.ok(layout.includes('<BrandMark />'))
+  assert.ok(layout.includes('bg-canvas'))
+  assert.ok(layout.includes('font-sans'))
+  assert.ok(layout.includes('text-ink'))
+  assert.ok(layout.includes('bg-brand'))
+  assert.ok(layout.includes('border-line'))
+  assert.ok(layout.includes('Step ${stage} of 3'))
+  assert.ok(!layout.includes('HeroIcon'))
+  assert.ok(!layout.includes('blur-[110px]'))
+
+  // Simple account setup screen, one strong sign-in action, resend secondary.
   assert.ok(checkPage.includes('<VerificationLayout'))
-  assert.ok(checkPage.includes('Resend verification link'))
-  assert.ok(checkPage.includes('Check your inbox'))
-  assert.ok(checkPage.includes('Open your inbox'))
-  assert.ok(checkPage.includes('Confirm your email'))
-  assert.ok(checkPage.includes('I\'ve verified my email — Sign in'))
-  assert.ok(checkPage.includes('aria-expanded={resendOpen}'))
-  assert.ok(checkPage.includes('inboxForEmail(email)'))
+  assert.ok(checkPage.includes('title="Verify your email"'))
+  assert.ok(checkPage.includes('Verification address'))
+  assert.ok(checkPage.includes('I\'ve verified my email'))
+  assert.ok(checkPage.includes('Resend email'))
+  assert.ok(checkPage.includes('aria-expanded={showResend}'))
+  assert.ok(checkPage.includes('hidden={!showResend}'))
   assert.ok(checkPage.includes('resendKakshyaEmailVerification({ email: email.trim().toLowerCase() })'))
-  assert.ok(checkPage.includes('no-reply@kakshyaa.com'))
-  assert.ok(checkPage.includes('Request received. If this address needs verification'))
-  assert.ok(!checkPage.includes('Django terminal'))
+  assert.ok(checkPage.includes('If this address still needs verification'))
   assert.ok(checkPage.includes('to="/auth/login"'))
   assert.ok(checkPage.includes('to="/auth/register"'))
+  assert.ok(!checkPage.includes('Django terminal'))
+  assert.ok(!checkPage.includes('inboxForEmail'))
+  assert.ok(!checkPage.includes('Open your inbox'))
+
+  // Keep signed fragment tokens, strict single-use API and login prefill.
+  assert.ok(verifyPage.includes('window.location.hash'))
   assert.ok(verifyPage.includes('window.history.replaceState'))
   assert.ok(verifyPage.includes('confirmKakshyaEmailVerification(token)'))
   assert.ok(verifyPage.includes("state.status === 'success'"))
   assert.ok(verifyPage.includes("state.status === 'error'"))
+  assert.ok(verifyPage.includes('stage={success ? 3 : 2}'))
   assert.ok(verifyPage.includes('to="/auth/check-email"'))
   assert.ok(verifyPage.includes('state={!signedIn && state.email ? { email: state.email } : undefined}'))
   assert.ok(pages.includes("typeof location.state?.email === 'string' ? location.state.email : ''"))
