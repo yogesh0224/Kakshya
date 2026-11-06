@@ -213,6 +213,45 @@ class EmailVerificationSecurityTests(APITestCase):
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         ).status_code, 400)
 
+    def test_old_proof_does_not_verify_admin_reassigned_email(self):
+        user = User.objects.create_user(
+            username="admin-change", email="first@example.test",
+            password="Strong-Pass-71!", is_active=True,
+        )
+        EmailVerificationState.objects.create(
+            user=user, verified_at=timezone.now(), verified_email="first@example.test",
+        )
+        user.email = "second@example.test"  # Simulates an out-of-band admin edit.
+        user.save(update_fields=["email"])
+        client = APIClient()
+        client.force_authenticate(user=user)
+        profile = client.get("/api/auth/me/")
+        self.assertEqual(profile.status_code, 200)
+        self.assertFalse(profile.data["email_verified"])
+        self.assertEqual(self.client.post(
+            "/api/auth/password-reset/", {"email": "second@example.test"}, format="json",
+        ).status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_existing_email_proof_requires_original_account_session(self):
+        user = User.objects.create_user(
+            username="original", email="original@example.test",
+            password="Strong-Pass-71!", is_active=True,
+        )
+        signed_in = APIClient()
+        signed_in.force_authenticate(user=user)
+        requested = signed_in.post(
+            "/api/auth/verification/resend/", {"email": user.email}, format="json",
+        )
+        self.assertEqual(requested.status_code, 200)
+        token = latest_token()
+        self.assertEqual(self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        ).status_code, 403)
+        self.assertEqual(signed_in.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        ).status_code, 200)
+
     def test_managed_account_without_email_is_not_disabled(self):
         managed = User.objects.create_user(
             username="managed", email=None, must_change_password=True,
