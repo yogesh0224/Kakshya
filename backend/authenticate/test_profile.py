@@ -63,7 +63,7 @@ class AccountProfileTests(APITestCase):
         self.assertTrue(self.user.check_password("Strong-Pass-115!"))
         self.assertEqual(self.user.email, "teacher115@example.com")
         self.assertEqual(len(mail.outbox), 1)
-        token = unquote(re.search(r"#token=([^\\s]+)", mail.outbox[0].body).group(1))
+        token = unquote(re.search(r"#token=([^\s]+)", mail.outbox[0].body).group(1))
         confirmed = APIClient().post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         )
@@ -152,7 +152,7 @@ class AccountProfileTests(APITestCase):
         self.assertEqual(updated.data["pending_email"], "learner115@example.com")
         learner.refresh_from_db()
         self.assertIsNone(learner.email)
-        token = unquote(re.search(r"#token=([^\\s]+)", mail.outbox[-1].body).group(1))
+        token = unquote(re.search(r"#token=([^\s]+)", mail.outbox[-1].body).group(1))
         self.assertEqual(APIClient().post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         ).status_code, 200)
