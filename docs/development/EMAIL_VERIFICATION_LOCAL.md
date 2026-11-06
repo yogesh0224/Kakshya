@@ -170,9 +170,12 @@ be recorded rather than assuming CI is green.
 The default `console.EmailBackend` deliberately prints emails in Django's
 terminal. To receive them in a *real inbox*, first create a transactional
 email account with a provider such as Brevo or Resend, verify a domain you
-control, and configure that provider's required DNS records (DKIM, SPF and
-DMARC). A `@kakshya.local` sender cannot be used for legitimate delivery.
-Never use someone else's domain as the sender.
+control, and configure the provider's sender-authentication DNS records (including
+DKIM, and appropriate SPF/DMARC policy). Kakshya's sender address is
+`no-reply@kakshyaa.com`, but the sender domain must also be authenticated
+with your chosen SMTP provider before real delivery can be relied on.
+Creating a mailbox alone is not enough. A `@kakshya.local` sender is
+intended only for console/development mail.
 
 For example, if using **Brevo SMTP**, place the following in your private
 `backend/.env`, using the actual SMTP login and **SMTP key** from Brevo
@@ -187,7 +190,7 @@ EMAIL_HOST_PASSWORD=replace-with-brevo-smtp-key
 EMAIL_USE_TLS=1
 EMAIL_USE_SSL=0
 EMAIL_TIMEOUT=15
-DEFAULT_FROM_EMAIL=Kakshya <no-reply@your-verified-domain.example>
+DEFAULT_FROM_EMAIL=Kakshya <no-reply@kakshyaa.com>
 FRONTEND_ORIGIN=http://localhost:5173
 ```
 
