@@ -253,8 +253,12 @@ class EmailVerificationConfirmView(APIView):
                 {"detail": "The verification link is invalid, expired or already used."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        # The link alone never creates a login session.
-        return Response({"detail": "Email verified. You can now sign in."})
+        # A valid, single-use proof can safely return its verified address
+        # so the next sign-in screen can prefill it. This creates no session.
+        return Response({
+            "detail": "Email verified. You can now sign in.",
+            "email": proof["email"],
+        })
 
 
 @method_decorator(csrf_protect, name="dispatch")
