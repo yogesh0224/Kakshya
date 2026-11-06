@@ -151,7 +151,9 @@ class AccountProfileTests(APITestCase):
         self.assertIsNone(updated.data["email"])
         self.assertEqual(updated.data["pending_email"], "learner115@example.com")
         learner.refresh_from_db()
-        self.assertIsNone(learner.email)
+        # Django's create_user normalizes email=None to an empty string.
+        # Either storage value means no email, while the API returns null.
+        self.assertFalse(learner.email)
         # The managed-user password rotation must happen before normal
         # protected verification actions are permitted.
         rotated = client.post(
