@@ -105,11 +105,18 @@ test('verification UI stays on real email delivery and preserves honest resend s
     pages.indexOf('export function ManagedPasswordChangePage()'),
   )
 
-  assert.ok(layout.includes('max-w-[660px]'))
+  assert.ok(layout.includes('max-w-[610px]'))
   assert.ok(checkPage.includes('<VerificationLayout'))
   assert.ok(checkPage.includes('Resend verification link'))
+  assert.ok(checkPage.includes('Check your inbox'))
+  assert.ok(checkPage.includes('Open your inbox'))
+  assert.ok(checkPage.includes('Confirm your email'))
+  assert.ok(checkPage.includes('I\'ve verified my email — Sign in'))
+  assert.ok(checkPage.includes('aria-expanded={resendOpen}'))
+  assert.ok(checkPage.includes('inboxForEmail(email)'))
+  assert.ok(checkPage.includes('resendKakshyaEmailVerification({ email: email.trim().toLowerCase() })'))
   assert.ok(checkPage.includes('no-reply@kakshyaa.com'))
-  assert.ok(checkPage.includes('Request received. If this address still needs verification'))
+  assert.ok(checkPage.includes('Request received. If this address needs verification'))
   assert.ok(!checkPage.includes('Django terminal'))
   assert.ok(checkPage.includes('to="/auth/login"'))
   assert.ok(checkPage.includes('to="/auth/register"'))
@@ -118,4 +125,36 @@ test('verification UI stays on real email delivery and preserves honest resend s
   assert.ok(verifyPage.includes("state.status === 'success'"))
   assert.ok(verifyPage.includes("state.status === 'error'"))
   assert.ok(verifyPage.includes('to="/auth/check-email"'))
+  assert.ok(verifyPage.includes('state={!signedIn && state.email ? { email: state.email } : undefined}'))
+  assert.ok(pages.includes("typeof location.state?.email === 'string' ? location.state.email : ''"))
+})
+
+test('only recognized mailbox providers get safe direct inbox links', async () => {
+  const { inboxForEmail } = await import('../src/lib/emailInbox.js')
+  assert.equal(inboxForEmail(' Student+lesson@GMAIL.COM ').label, 'Open Gmail')
+  assert.equal(inboxForEmail('teacher@outlook.com').label, 'Open Outlook')
+  assert.equal(inboxForEmail('student@yahoo.com').label, 'Open Yahoo Mail')
+  assert.equal(inboxForEmail('student@xavier.edu.np'), null)
+  assert.equal(inboxForEmail('test@gmail.com.attacker.invalid'), null)
+  assert.equal(inboxForEmail('a@@gmail.com'), null)
+  assert.equal(inboxForEmail('not-an-address'), null)
+  assert.equal(inboxForEmail(null), null)
+})
+
+test('successful email confirmation carries verified address for sign-in prefill', async () => {
+  state.clear()
+  globalThis.fetch = async (url) => {
+    if (url === '/api/auth/csrf/') return jsonResponse({ csrfToken: 'local-csrf' }, 200)
+    if (url === '/api/auth/verification/confirm/') {
+      return jsonResponse({ detail: 'Email verified.', email: 'student@example.test' }, 200)
+    }
+    throw new Error('Unexpected request ' + url)
+  }
+  try {
+    const confirmed = await confirmKakshyaEmailVerification('signed-local-token')
+    assert.deepEqual(confirmed, { ok: true, error: '', email: 'student@example.test' })
+    assert.equal(getAuthSession(), null)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 })
