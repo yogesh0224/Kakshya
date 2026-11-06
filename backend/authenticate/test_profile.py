@@ -152,6 +152,16 @@ class AccountProfileTests(APITestCase):
         self.assertEqual(updated.data["pending_email"], "learner115@example.com")
         learner.refresh_from_db()
         self.assertIsNone(learner.email)
+        # The managed-user password rotation must happen before normal
+        # protected verification actions are permitted.
+        rotated = client.post(
+            "/api/auth/change-password/",
+            {"current_password": "Temporary-115!", "new_password": "Replacement-Horse-82!"},
+            format="json",
+        )
+        self.assertEqual(rotated.status_code, 200)
+        learner.refresh_from_db()
+        client.force_authenticate(user=learner)
         token = unquote(re.search(r"#token=([^\s]+)", mail.outbox[-1].body).group(1))
         self.assertEqual(client.post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
