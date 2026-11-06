@@ -44,6 +44,8 @@ import { Loader2, WifiOff } from 'lucide-react'
 import {
   AccountLoginPage,
   AccountRegisterPage,
+  CheckEmailPage,
+  VerifyEmailPage,
   ForgotPasswordPage,
   ManagedPasswordChangePage,
   ResetPasswordPage,
@@ -354,6 +356,8 @@ function AppRoutes() {
         <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
         <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
+        <Route path="/auth/check-email" element={<PublicAuthRoute><CheckEmailPage /></PublicAuthRoute>} />
+        <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
         <Route path="/auth/teacher/login" element={<Navigate to="/auth/login" replace />} />
         <Route path="/auth/teacher/register" element={<Navigate to="/auth/register" replace />} />
         <Route path="/auth/student/login" element={<Navigate to="/auth/login" replace />} />
