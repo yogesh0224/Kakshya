@@ -21,12 +21,17 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .models import TeachingAccessRequest, TeachingEntitlement, User
+from .models import EmailVerificationState, TeachingAccessRequest, TeachingEntitlement, User
+from .email_verification import (
+    GENERIC_MESSAGE, confirm_verified_email, read_verification_token,
+    send_verification_link, within_resend_cooldown,
+)
 from .access import can_create_personal_class
 
 
 def serialize_user(user):
     entitlement = TeachingEntitlement.objects.filter(user=user, enabled=True).first()
+    verification = EmailVerificationState.objects.filter(user=user).first()
     return {
         "id": str(user.id),
         "email": user.email,
@@ -40,6 +45,8 @@ def serialize_user(user):
         "is_superuser": user.is_superuser,
         "is_active": user.is_active,
         "must_change_password": user.must_change_password,
+        "email_verified": bool(verification and verification.verified_at),
+        "pending_email": verification.pending_email if verification else "",
     }
 
 
@@ -108,38 +115,124 @@ class RegisterView(APIView):
     throttle_scope = "auth_registration"
 
     def post(self, request):
-        name = str(request.data.get("name", "")).strip()
-        email = str(request.data.get("email", "")).strip().lower()
-        password = str(request.data.get("password", ""))
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Enter a name, email and password."}, status=400)
+        name = request.data.get("name", "")
+        email = request.data.get("email", "")
+        password = request.data.get("password", "")
+        if not all(isinstance(value, str) for value in (name, email, password)):
+            return Response({"detail": "Invalid signup details."}, status=400)
+        name, email = name.strip(), email.strip().lower()
+        if not name or len(name) > 150 or not password or len(email) > 254:
+            return Response({"detail": "Enter a valid name, email and password."}, status=400)
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response({"detail": "Enter a valid email address."}, status=400)
 
-        if not name or not email or not password:
-            return Response(
-                {"detail": "Name, email, and password are required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        username = create_username(email)
+        try:
+            validate_password(password, user=User(username=username, email=email, display_name=name))
+        except DjangoValidationError as exc:
+            return Response({"detail": list(exc.messages)}, status=400)
 
+        # Never reveal whether an email belongs to an existing account.
         if User.objects.filter(email__iexact=email).exists():
-            return Response(
-                {"detail": "An account already exists for this email."},
-                status=status.HTTP_409_CONFLICT,
-            )
+            return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
 
         try:
-            validate_password(password)
-        except DjangoValidationError as exc:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=username, email=email, display_name=name,
+                    password=password, is_active=False,
+                )
+                proof = EmailVerificationState.objects.create(
+                    user=user, required_for_activation=True,
+                )
+                send_verification_link(user, proof, "signup")
+        except IntegrityError:
+            return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
+        except Exception:
             return Response(
-                {"detail": list(exc.messages)},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": "Could not send a verification email. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        user = User.objects.create_user(
-            username=create_username(email),
-            email=email,
-            display_name=name,
-            password=password,
-        )
-        login(request, user)
-        return Response(serialize_user(user), status=status.HTTP_201_CREATED)
+        # No session is created. Django's inactive-user gate blocks login and API.
+        return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class EmailVerificationResendView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_email_verification_resend"
+
+    def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response({"detail": GENERIC_MESSAGE})
+
+        email = request.data.get("email", "")
+        if not isinstance(email, str):
+            return Response({"detail": GENERIC_MESSAGE})
+        email = email.strip().lower()
+        if len(email) > 254:
+            return Response({"detail": GENERIC_MESSAGE})
+
+        current = request.user if request.user.is_authenticated else None
+        # Logged-in legacy users can prove their own current address.
+        # Anonymous callers can resend only to inactive self-signups.
+        if current and current.is_active and current.email and (
+            not email or email == current.email.lower()
+        ):
+            user_id, purpose = current.pk, "existing"
+        else:
+            candidate = User.objects.filter(email__iexact=email, is_active=False).first() if email else None
+            state = EmailVerificationState.objects.filter(user=candidate).first() if candidate else None
+            if not state or not state.required_for_activation or state.verified_at:
+                return Response({"detail": GENERIC_MESSAGE})
+            user_id, purpose = candidate.pk, "signup"
+
+        try:
+            with transaction.atomic():
+                user = User.objects.select_for_update().get(pk=user_id)
+                proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
+                if proof.verified_at or within_resend_cooldown(proof):
+                    return Response({"detail": GENERIC_MESSAGE})
+                if purpose == "signup" and (user.is_active or not proof.required_for_activation):
+                    return Response({"detail": GENERIC_MESSAGE})
+                if purpose == "existing" and (not user.is_active or proof.required_for_activation):
+                    return Response({"detail": GENERIC_MESSAGE})
+                send_verification_link(user, proof, purpose)
+        except Exception:
+            return Response(
+                {"detail": "Verification email is temporarily unavailable."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"detail": GENERIC_MESSAGE})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class EmailVerificationConfirmView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_email_verification_confirm"
+
+    def post(self, request):
+        token = request.data.get("token", "") if isinstance(request.data, dict) else ""
+        proof = read_verification_token(token)
+        try:
+            confirmed = confirm_verified_email(proof)
+        except IntegrityError:
+            confirmed = False
+        if not confirmed:
+            return Response(
+                {"detail": "The verification link is invalid, expired or already used."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # The link alone never creates a login session.
+        return Response({"detail": "Email verified. You can now sign in."})
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -170,6 +263,19 @@ class LoginView(APIView):
             password=password,
         )
         if not user:
+            # Reveal pending status only with a correct password.
+            if (
+                user_record and not user_record.is_active
+                and user_record.check_password(password)
+                and EmailVerificationState.objects.filter(
+                    user=user_record, required_for_activation=True, verified_at__isnull=True,
+                ).exists()
+            ):
+                return Response(
+                    {"detail": "Verify your email before signing in. Check your inbox or resend the link.",
+                     "code": "email_verification_required"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
             return Response(
                 {"detail": "Invalid email, username, or password."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -227,8 +333,12 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         email = str(request.data.get("email", "")).strip().lower()
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-
-        if user and user.email:
+        # Reset links cannot be sent to an address ownership never proved.
+        # Grandfathered users can sign in and verify via account settings.
+        verified = bool(user and EmailVerificationState.objects.filter(
+            user=user, verified_at__isnull=False,
+        ).exists())
+        if verified and user.email:
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
             reset_url = (
