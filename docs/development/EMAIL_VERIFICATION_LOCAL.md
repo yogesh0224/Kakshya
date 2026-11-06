@@ -167,6 +167,55 @@ be recorded rather than assuming CI is green.
 
 ## Real inbox delivery during local testing (optional)
 
+### Himalayan Host cPanel mailbox (Kakshya's current sender)
+
+For the sender `no-reply@kakshyaa.com`, an existing Himalayan Host
+**cPanel Email Account** can be used as Django's SMTP sender; a separate
+transactional provider is not required just to test local inbox delivery.
+
+Log into Himalayan Host's cPanel and go to **Email → Email Accounts**.
+Beside `no-reply@kakshyaa.com`, click **Connect Devices**; then look under
+**Mail Client Manual Settings → Secure SSL/TLS Settings (Recommended)**.
+Copy the **Outgoing Server** hostname exactly as displayed. Depending on
+the hosting SSL certificate, the correct value can be a server hostname
+rather than `mail.kakshyaa.com`. Do **not** use the separate
+Business/Enterprise mailhostbox.com endpoints unless that is the specific
+email product assigned to this mailbox.
+
+For the common cPanel secure SMTP setting **port 465 + implicit SSL**,
+set these values in the private local `backend/.env`:
+
+```dotenv
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=EXACT_OUTGOING_SERVER_FROM_CPANEL
+EMAIL_PORT=465
+EMAIL_HOST_USER=no-reply@kakshyaa.com
+EMAIL_HOST_PASSWORD=MAILBOX_PASSWORD_FROM_CPANEL
+EMAIL_USE_SSL=1
+EMAIL_USE_TLS=0
+EMAIL_TIMEOUT=15
+DEFAULT_FROM_EMAIL=Kakshya <no-reply@kakshyaa.com>
+FRONTEND_ORIGIN=http://localhost:5173
+```
+
+If cPanel/Himalayan Host explicitly gives **SMTP 587 with STARTTLS**,
+set `EMAIL_PORT=587`, `EMAIL_USE_TLS=1`, `EMAIL_USE_SSL=0`.
+Never disable certificate verification to work around an incorrect
+outgoing-server hostname. Restart Django after updating `.env`.
+Test sending with the `send_mail` command below to an inbox you own.
+Receiving the email (not just an SMTP return value of 1) confirms delivery.
+
+In **cPanel → Email Deliverability**, review the `kakshyaa.com` SPF,
+DKIM and DMARC records and fix any warnings using the domain's actual DNS
+hosting provider. Do not overwrite existing SPF/DKIM/DMARC records
+blindly. Also check Himalayan Host sending quotas and shared-host
+deliverability before using this mailbox for larger-scale transactional
+email; managed transactional SMTP may be preferable at scale.
+
+The password is **the individual cPanel mailbox password**, never the
+cPanel administrator password, and it must not be committed or sent here.
+
+
 The default `console.EmailBackend` deliberately prints emails in Django's
 terminal. To receive them in a *real inbox*, first create a transactional
 email account with a provider such as Brevo or Resend, verify a domain you
