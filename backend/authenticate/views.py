@@ -552,13 +552,21 @@ class MeView(APIView):
             # A sending failure rolls back both profile and pending email
             # updates. Do not mutate the login email until link confirmation.
             with transaction.atomic():
-                user.save(update_fields=["display_name", "phone", "institution"])
                 if changed_email:
                     proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
-                    if proof.pending_email != email or not within_resend_cooldown(proof):
-                        proof.pending_email = email
-                        proof.save(update_fields=["pending_email"])
-                        send_verification_link(user, proof, "change")
+                    # Prevent an authenticated attacker from repeatedly changing
+                    # the destination to spam unrelated email addresses.
+                    if proof.pending_email != email and within_resend_cooldown(proof):
+                        return Response(
+                            {"detail": "Wait before requesting verification for another email.",
+                             "field": "email"},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS,
+                        )
+                user.save(update_fields=["display_name", "phone", "institution"])
+                if changed_email and (proof.pending_email != email or not within_resend_cooldown(proof)):
+                    proof.pending_email = email
+                    proof.save(update_fields=["pending_email"])
+                    send_verification_link(user, proof, "change")
         except IntegrityError:
             return Response(
                 {"detail": "That email is already used by another account.", "field": "email"},
