@@ -510,29 +510,49 @@ class MeView(APIView):
             return Response({"detail": "Current password is invalid.", "field": "current_password"}, status=400)
         changed_email = (user.email or "").lower() != email
         if changed_email:
+            # Password confirmation is necessary but cannot prove ownership
+            # of a new address. Keep old login/recovery email until verified.
+            if not email:
+                return Response(
+                    {"detail": "Contact an administrator to remove the sign-in email.",
+                     "field": "email"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             if not user.check_password(str(request.data.get("current_password", ""))):
                 return Response(
                     {"detail": "Enter your current password to change the sign-in email.",
                      "field": "current_password"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if email and User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
                 return Response(
                     {"detail": "That email is already used by another account.", "field": "email"},
                     status=status.HTTP_409_CONFLICT,
                 )
+
         user.display_name = name
-        user.email = email or None
         user.phone = phone
         user.institution = institution
         try:
-            # Nested atomic block keeps the outer transaction usable if a
-            # concurrent account claims the email after our uniqueness check.
+            # A sending failure rolls back both profile and pending email
+            # updates. Do not mutate the login email until link confirmation.
             with transaction.atomic():
-                user.save(update_fields=["display_name", "email", "phone", "institution"])
+                user.save(update_fields=["display_name", "phone", "institution"])
+                if changed_email:
+                    proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
+                    if proof.pending_email != email or not within_resend_cooldown(proof):
+                        proof.pending_email = email
+                        proof.save(update_fields=["pending_email"])
+                        send_verification_link(user, proof, "change")
         except IntegrityError:
             return Response(
                 {"detail": "That email is already used by another account.", "field": "email"},
                 status=status.HTTP_409_CONFLICT,
+            )
+        except Exception:
+            return Response(
+                {"detail": "Could not send the verification link. Your changes were not saved.",
+                 "field": "email"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return Response(serialize_user(user))
