@@ -24,7 +24,7 @@ from rest_framework.views import APIView
 from .models import EmailVerificationState, TeachingAccessRequest, TeachingEntitlement, User
 from .email_verification import (
     GENERIC_MESSAGE, confirm_verified_email, read_verification_token,
-    send_verification_link, within_resend_cooldown,
+    send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
 )
 from .access import can_create_personal_class
 
@@ -131,6 +131,11 @@ class RegisterView(APIView):
             validate_email(email)
         except DjangoValidationError:
             return Response({"detail": "Enter a valid email address."}, status=400)
+        if is_blocked_disposable_email(email):
+            return Response(
+                {"detail": "Use a permanent email address to register."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         username = create_username(email)
         try:
@@ -531,6 +536,11 @@ class MeView(APIView):
         if "current_password" in request.data and not isinstance(request.data["current_password"], str):
             return Response({"detail": "Current password is invalid.", "field": "current_password"}, status=400)
         changed_email = (user.email or "").lower() != email
+        if changed_email and is_blocked_disposable_email(email):
+            return Response(
+                {"detail": "Use a permanent email address for your account.", "field": "email"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if changed_email:
             # Password confirmation is necessary but cannot prove ownership
             # of a new address. Keep old login/recovery email until verified.
