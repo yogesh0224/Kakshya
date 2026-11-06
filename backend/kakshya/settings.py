@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    "anymail",
     "authenticate.apps.AuthenticateConfig",
     "classrooms.apps.ClassroomsConfig",
     "teaching.apps.TeachingConfig",
@@ -277,6 +278,11 @@ if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
         raise ImproperlyConfigured(
             "SMTP delivery requires EMAIL_HOST, EMAIL_HOST_USER and EMAIL_HOST_PASSWORD."
         )
+if EMAIL_BACKEND == "anymail.backends.resend.EmailBackend":
+    resend_api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    if not resend_api_key:
+        raise ImproperlyConfigured("Resend delivery requires RESEND_API_KEY.")
+    ANYMAIL = {"RESEND_API_KEY": resend_api_key}
 # Administrator-maintained optional blocklist of known throwaway mailbox
 # domains. Keep false positives low; email verification is still required.
 KAKSHYA_EMAIL_BLOCKED_DOMAINS = frozenset(
