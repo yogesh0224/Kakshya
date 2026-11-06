@@ -89,6 +89,7 @@ class EmailVerificationState(models.Model):
     )
     required_for_activation = models.BooleanField(default=False)
     verified_at = models.DateTimeField(null=True, blank=True)
+    verified_email = models.EmailField(blank=True, default="")
     pending_email = models.EmailField(blank=True, default="")
     token_nonce = models.CharField(max_length=96, blank=True, default="")
     last_sent_at = models.DateTimeField(null=True, blank=True)
