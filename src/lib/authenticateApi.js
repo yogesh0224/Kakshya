@@ -182,7 +182,11 @@ export async function confirmKakshyaEmailVerification(token) {
     const { response, payload } = await requestKakshya('/api/auth/verification/confirm/', {
       method: 'POST', csrf: true, body: { token },
     })
-    return { ok: response.ok, error: response.ok ? '' : errorMessage(payload, 'Email verification failed.') }
+    return {
+      ok: response.ok,
+      error: response.ok ? '' : errorMessage(payload, 'Email verification failed.'),
+      ...(response.ok && typeof payload?.email === 'string' ? { email: payload.email } : {}),
+    }
   } catch {
     return { ok: false, error: 'Cannot reach Django. Please retry your verification link.' }
   }
