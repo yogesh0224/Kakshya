@@ -1,0 +1,93 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const state = new Map()
+globalThis.window = {
+  localStorage: {
+    getItem(key) { return state.has(key) ? state.get(key) : null },
+    setItem(key, value) { state.set(key, String(value)) },
+    removeItem(key) { state.delete(key) },
+  },
+  dispatchEvent() {},
+  addEventListener() {},
+  removeEventListener() {},
+}
+globalThis.document = { documentElement: { lang: 'en', dataset: {} } }
+globalThis.CustomEvent = class {
+  constructor(type, options = {}) { this.type = type; this.detail = options.detail }
+}
+
+const {
+  registerWithKakshya, resendKakshyaEmailVerification, confirmKakshyaEmailVerification,
+  loginWithKakshya,
+} = await import('../src/lib/authenticateApi.js')
+const { acceptServerIdentity, getAuthSession } = await import('../src/lib/localAuth.js')
+const originalFetch = globalThis.fetch
+
+function jsonResponse(value, status) {
+  return new Response(JSON.stringify(value), {
+    status, headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+test('email sign-up, resend and verification never create a browser session', async () => {
+  state.clear()
+  const called = []
+  globalThis.fetch = async (url, opts = {}) => {
+    called.push({ url, body: opts.body ? JSON.parse(opts.body) : null })
+    if (url === '/api/auth/csrf/') return jsonResponse({ csrfToken: 'local-csrf' }, 200)
+    if (url === '/api/auth/register/') return jsonResponse({ detail: 'Check email.' }, 202)
+    if (url === '/api/auth/verification/resend/') return jsonResponse({ detail: 'Check email.' }, 200)
+    if (url === '/api/auth/verification/confirm/') return jsonResponse({ detail: 'Verified.' }, 200)
+    throw new Error('unexpected request ' + url)
+  }
+  try {
+    const registration = await registerWithKakshya({
+      name: 'New Learner', email: 'learner@example.test', password: 'Strong-Pass-71!',
+    })
+    assert.deepEqual(registration, { ok: true, verificationRequired: true })
+    assert.equal(getAuthSession(), null)
+
+    const resend = await resendKakshyaEmailVerification({ email: 'learner@example.test' })
+    assert.deepEqual(resend, { ok: true, error: '' })
+
+    const confirmed = await confirmKakshyaEmailVerification('signed-local-token')
+    assert.deepEqual(confirmed, { ok: true, error: '' })
+    assert.equal(getAuthSession(), null)
+    assert.deepEqual(called.filter((x) => x.url.startsWith('/api/auth/') && x.body).map((x) => x.url), [
+      '/api/auth/register/', '/api/auth/verification/resend/', '/api/auth/verification/confirm/',
+    ])
+    assert.equal(called.at(-1).body.token, 'signed-local-token')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('pending login is not accepted; verified-email flag follows Django truth', async () => {
+  state.clear()
+  globalThis.fetch = async (url) => {
+    if (url === '/api/auth/login/') return jsonResponse({
+      detail: 'Verify your email before signing in.', code: 'email_verification_required',
+    }, 403)
+    if (url === '/api/auth/csrf/') return jsonResponse({ csrfToken: 'local-csrf' }, 200)
+    throw new Error('unexpected request ' + url)
+  }
+  try {
+    const denied = await loginWithKakshya({ identifier: 'learner@example.test', password: 'correct' })
+    assert.equal(denied.ok, false)
+    assert.equal(denied.verificationRequired, true)
+    assert.equal(getAuthSession(), null)
+
+    const unverifiedLegacy = acceptServerIdentity({ id: 'legacy', email: 'legacy@example.test' })
+    assert.equal(unverifiedLegacy.emailVerified, false)
+    assert.equal(getAuthSession()?.emailVerified, false)
+    const verified = acceptServerIdentity({
+      id: 'verified', email: 'verified@example.test', email_verified: true,
+      pending_email: 'new@example.test',
+    })
+    assert.equal(verified.emailVerified, true)
+    assert.equal(verified.pendingEmail, 'new@example.test')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
