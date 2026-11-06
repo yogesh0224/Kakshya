@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 from django.conf import settings
 from django.core import signing
+from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
@@ -106,7 +107,7 @@ def confirm_verified_email(payload):
 
     try:
         user = User.objects.select_for_update().get(pk=payload["uid"])
-    except (User.DoesNotExist, ValueError, TypeError):
+    except (User.DoesNotExist, ValidationError, ValueError, TypeError):
         return False
 
     state = EmailVerificationState.objects.select_for_update().filter(user=user).first()
@@ -151,7 +152,8 @@ def confirm_verified_email(payload):
                     from_email=settings.DEFAULT_FROM_EMAIL,
                     recipient_list=[old],
                     fail_silently=True,
-                )
+                ),
+                robust=True,
             )
 
     state.verified_at = now
