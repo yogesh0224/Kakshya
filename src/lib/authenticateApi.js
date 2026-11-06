@@ -127,6 +127,7 @@ export async function loginWithKakshya({ identifier, password }) {
       return {
         ok: false,
         error: errorMessage(payload, 'Email, username or password is incorrect.'),
+        verificationRequired: payload?.code === 'email_verification_required',
       }
     }
 
@@ -155,13 +156,35 @@ export async function registerWithKakshya({ name, email, password }) {
       }
     }
 
-    csrfToken = ''
-    return { ok: true, session: acceptServerIdentity(payload) }
+    // Signup intentionally does not establish a session. Email must be proven.
+    return { ok: true, verificationRequired: true }
   } catch {
     return {
       ok: false,
       error: 'Kakshya could not reach the authentication service. Check that the backend is running and try again.',
     }
+  }
+}
+
+export async function resendKakshyaEmailVerification({ email = '' } = {}) {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/verification/resend/', {
+      method: 'POST', csrf: true, body: { email },
+    })
+    return { ok: response.ok, error: response.ok ? '' : errorMessage(payload, 'Could not send verification email.') }
+  } catch {
+    return { ok: false, error: 'Cannot reach Django to request a verification link.' }
+  }
+}
+
+export async function confirmKakshyaEmailVerification(token) {
+  try {
+    const { response, payload } = await requestKakshya('/api/auth/verification/confirm/', {
+      method: 'POST', csrf: true, body: { token },
+    })
+    return { ok: response.ok, error: response.ok ? '' : errorMessage(payload, 'Email verification failed.') }
+  } catch {
+    return { ok: false, error: 'Cannot reach Django. Please retry your verification link.' }
   }
 }
 
