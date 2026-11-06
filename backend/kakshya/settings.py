@@ -255,6 +255,8 @@ if os.environ.get("DJANGO_TRUST_PROXY_SSL_HEADER", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://kakshyaa.com")
+KAKSHYA_EMAIL_VERIFICATION_TTL_SECONDS = int(os.environ.get("KAKSHYA_EMAIL_VERIFICATION_TTL_SECONDS", 1800))
+KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = int(os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS", 120))
 EMAIL_BACKEND = os.environ.get(
     "DJANGO_EMAIL_BACKEND",
     "django.core.mail.backends.console.EmailBackend",
@@ -270,6 +272,8 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": os.environ.get("KAKSHYA_AUTH_LOGIN_RATE", "60/min"),
+        "auth_email_verification_resend": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_RATE", "5/hour"),
+        "auth_email_verification_confirm": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_CONFIRM_RATE", "20/hour"),
         "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
         "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
         "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
