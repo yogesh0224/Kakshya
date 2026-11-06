@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
 import {
   ArrowRight,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
+import { getAuthSession } from '../lib/localAuth'
 import AuthShell from '../components/AuthShell'
 import {
   changeKakshyaPassword,
@@ -20,6 +21,9 @@ import {
   loginWithKakshya,
   registerWithKakshya,
   requestKakshyaPasswordReset,
+  resendKakshyaEmailVerification,
+  confirmKakshyaEmailVerification,
+  hydrateAuthentication,
 } from '../lib/authenticateApi'
 
 function Field({
@@ -181,6 +185,10 @@ export function AccountLoginPage() {
     const result = await loginWithKakshya({ identifier: identifier.trim(), password })
     setBusy(false)
     if (!result.ok) {
+      if (result.verificationRequired) {
+        navigate('/auth/check-email', { state: { email: identifier.trim().toLowerCase() }, replace: true })
+        return
+      }
       setError(result.error)
       return
     }
@@ -269,10 +277,12 @@ export function AccountRegisterPage() {
       setError(result.error)
       return
     }
-    // Login/register already verified this identity. Load class memberships
-    // without holding the navigation spinner until every class query finishes.
-    void refreshClassroomDirectory()
-    navigate(location.state?.from || '/app', { replace: true })
+    // Registration creates an inactive account; verification must happen
+    // before the user can log in or access class data.
+    navigate('/auth/check-email', {
+      state: { email: email.trim().toLowerCase() },
+      replace: true,
+    })
   }
 
   return (
@@ -308,6 +318,129 @@ export function AccountRegisterPage() {
           Sign in
         </Link>
       </p>
+    </AuthShell>
+  )
+}
+
+export function CheckEmailPage() {
+  const location = useLocation()
+  const [email, setEmail] = useState(location.state?.email || '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  async function resend(event) {
+    event.preventDefault()
+    if (busy) return
+    const validationError = validateEmail(email)
+    if (validationError) { setError(validationError); return }
+    setError('')
+    setNotice('')
+    setBusy(true)
+    const result = await resendKakshyaEmailVerification({ email: email.trim() })
+    setBusy(false)
+    if (!result.ok) { setError(result.error); return }
+    setNotice('If this address needs verification, a new link will arrive if the resend limit allows it.')
+  }
+
+  return (
+    <AuthShell
+      title="Check your email"
+      subtitle="Before you can sign in, confirm that you own your email address."
+      backTo="/auth/login"
+      backLabel="Back to sign in"
+    >
+      <div role="status" className="mb-5 rounded-[10px] border border-brand/20 bg-brand-soft/45 p-4 text-[13px] leading-6 text-ink">
+        <Mail size={22} className="mb-2 text-brand" aria-hidden="true" />
+        We sent a verification link if the account is eligible. Open the link in your email, then sign in.
+        <p className="mt-2 text-muted">For local development, check the Django terminal for the email and link.</p>
+      </div>
+      <form onSubmit={resend} className="space-y-4">
+        <Field
+          label="Email for verification"
+          icon={Mail}
+          type="email"
+          value={email}
+          onChange={setEmail}
+          autoComplete="email"
+          placeholder="you@example.com"
+        />
+        <ErrorMessage>{error}</ErrorMessage>
+        {notice ? <p role="status" className="rounded-[9px] bg-success-soft p-3 text-[13px] text-success-strong">{notice}</p> : null}
+        <PrimaryButton disabled={busy || !email.trim()}>
+          {busy ? 'Requesting…' : 'Resend verification link'}
+        </PrimaryButton>
+      </form>
+      <Link to="/auth/login" className="focus-ring mt-5 block text-center text-[13px] font-semibold text-brand hover:underline">
+        Already verified? Sign in
+      </Link>
+    </AuthShell>
+  )
+}
+
+export function VerifyEmailPage() {
+  // The URL fragment isn't sent to the web server or HTTP Referer header.
+  // Remove it from browser history before calling Django.
+  const [token] = useState(() => (
+    typeof window === 'undefined'
+      ? ''
+      : (new URLSearchParams(window.location.hash.replace(/^#/, ''))).get('token') || ''
+  ))
+  const promiseRef = useRef(null)
+  const [state, setState] = useState({
+    status: token ? 'verifying' : 'error',
+    message: token ? '' : 'This verification link is missing its token.',
+  })
+
+  useEffect(() => {
+    if (!token) return undefined
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+    // Reuse one request across React strict-mode effect replays.
+    if (!promiseRef.current) {
+      promiseRef.current = confirmKakshyaEmailVerification(token).then(async (result) => {
+        if (result.ok && getAuthSession()?.authSource === 'django') {
+          await hydrateAuthentication()
+        }
+        return result
+      })
+    }
+    let active = true
+    promiseRef.current.then((result) => {
+      if (!active) return
+      setState(result.ok
+        ? { status: 'success', message: 'Your email is now verified.' }
+        : { status: 'error', message: result.error }
+      )
+    })
+    return () => { active = false }
+  }, [token])
+
+  return (
+    <AuthShell
+      title={state.status === 'success' ? 'Email verified' : 'Verify your email'}
+      subtitle="Confirming email ownership keeps Kakshya accounts safer."
+      backTo={getAuthSession() ? '/settings' : '/auth/login'}
+    >
+      {state.status === 'verifying' ? (
+        <p role="status" className="rounded-[10px] bg-brand-soft/45 p-4 text-[14px] text-ink">Verifying your link…</p>
+      ) : state.status === 'success' ? (
+        <div role="status" className="space-y-4">
+          <div className="rounded-[10px] border border-success/20 bg-success-soft p-4 text-[14px] text-success-strong">
+            <CheckCircle2 size={23} className="mb-2" aria-hidden="true" />
+            {state.message}
+          </div>
+          <Link to={getAuthSession() ? '/settings' : '/auth/login'} className="auth-primary focus-ring inline-flex h-[50px] w-full items-center justify-center rounded-[10px] bg-brand text-white">
+            {getAuthSession() ? 'Back to settings' : 'Sign in to Kakshya'}
+          </Link>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <ErrorMessage>{state.message}</ErrorMessage>
+          <Link to="/auth/check-email" className="focus-ring block text-[13px] font-semibold text-brand hover:underline">
+            Request a new verification link
+          </Link>
+        </div>
+      )}
     </AuthShell>
   )
 }
