@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
-from .models import TeachingAccessRequest, TeachingEntitlement, User
+from .models import EmailVerificationState, TeachingAccessRequest, TeachingEntitlement, User
 
 
 @admin.register(User)
@@ -13,6 +13,13 @@ class UserAdmin(DjangoUserAdmin):
         ("Kakshya profile", {"fields": ("display_name", "email")}),
     )
     list_display = ("username", "display_name", "email", "must_change_password", "is_staff", "is_active")
+
+
+@admin.register(EmailVerificationState)
+class EmailVerificationStateAdmin(admin.ModelAdmin):
+    list_display = ("user", "required_for_activation", "verified_at", "pending_email", "last_sent_at")
+    readonly_fields = ("user", "required_for_activation", "verified_at", "pending_email", "token_nonce", "last_sent_at")
+    search_fields = ("user__username", "user__email", "pending_email")
     search_fields = ("username", "display_name", "email")
 
 
