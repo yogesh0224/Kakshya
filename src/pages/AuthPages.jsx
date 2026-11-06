@@ -374,8 +374,8 @@ export function CheckEmailPage() {
 
   return (
     <VerificationLayout
-      title="Verify your email"
-      subtitle="Check your inbox for a message from Kakshya. Open the link in that email to activate your account."
+      title="Check your email"
+      subtitle="If this address needs verification, open the link in the email from Kakshya to activate your account."
     >
       <div className="rounded-control border border-line bg-subtle px-4 py-3.5">
         <p className="text-[12px] leading-5 text-muted">Verification address</p>
@@ -384,16 +384,12 @@ export function CheckEmailPage() {
         </p>
       </div>
 
-      <Link
-        to="/auth/login"
-        state={validEmail ? { email: displayEmail } : undefined}
-        className="auth-primary focus-ring mt-5 inline-flex min-h-[50px] w-full items-center justify-center gap-2 rounded-control bg-brand px-4 py-3 text-center text-[14px] font-semibold text-white hover:bg-brand-strong"
-      >
-        I've verified my email
-        <ArrowRight size={17} strokeWidth={2} aria-hidden="true" />
-      </Link>
+      <p className="mt-5 text-[13px] leading-[1.7] text-muted">
+        Open the message titled <span className="font-semibold text-ink">Verify your Kakshya email</span> and
+        select the link inside it. <span className="font-semibold text-ink">Only the email link confirms your address.</span>
+      </p>
 
-      <div className="mt-7 border-t border-line pt-5">
+      <div className="mt-6 border-t border-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <p className="text-[13px] text-muted">Didn't receive it?</p>
           <button
