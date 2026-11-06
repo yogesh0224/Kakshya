@@ -1,0 +1,223 @@
+"""Integration tests; Django test runner MUST use an isolated disposable DB.
+
+Do not run against the owner's persistent PostgreSQL database.
+"""
+import re
+from urllib.parse import unquote
+from unittest.mock import patch
+
+from django.core import mail
+from django.core.cache import cache
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient, APITestCase
+
+from .models import EmailVerificationState, User
+
+
+def latest_token():
+    match = re.search(r"#token=([^\s]+)", mail.outbox[-1].body)
+    assert match, "verification email must contain a URL-fragment token"
+    return unquote(match.group(1))
+
+
+@override_settings(
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    FRONTEND_ORIGIN="http://localhost:5173",
+    KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=0,
+    KAKSHYA_EMAIL_VERIFICATION_TTL_SECONDS=1800,
+)
+class EmailVerificationSecurityTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        mail.outbox.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    def register(self, email="learner@example.test"):
+        return self.client.post(
+            "/api/auth/register/",
+            {"name": "Local Learner", "email": email, "password": "Correct-Horse-71!"},
+            format="json",
+        )
+
+    def test_signup_requires_email_proof_and_has_no_session(self):
+        response = self.register()
+        self.assertEqual(response.status_code, 202)
+        self.assertNotIn("id", response.data)
+        user = User.objects.get(email="learner@example.test")
+        self.assertFalse(user.is_active)
+        state = EmailVerificationState.objects.get(user=user)
+        self.assertTrue(state.required_for_activation)
+        self.assertIsNone(state.verified_at)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        self.assertIn("/auth/verify-email#token=", mail.outbox[0].body)
+        self.assertNotIn("token=", response.content.decode())
+
+        unauthorized = self.client.get("/api/auth/me/")
+        self.assertIn(unauthorized.status_code, (401, 403))
+        denied = self.client.post("/api/auth/login/", {
+            "identifier": user.email, "password": "Correct-Horse-71!",
+        }, format="json")
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.data["code"], "email_verification_required")
+        guessed = self.client.post("/api/auth/login/", {
+            "identifier": user.email, "password": "incorrect",
+        }, format="json")
+        self.assertEqual(guessed.status_code, 400)
+
+        token = latest_token()
+        confirmed = self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        )
+        self.assertEqual(confirmed.status_code, 200)
+        replay = self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        )
+        self.assertEqual(replay.status_code, 400)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertIsNotNone(EmailVerificationState.objects.get(user=user).verified_at)
+        # Clicking an email link does not automatically authenticate the browser.
+        self.assertIn(self.client.get("/api/auth/me/").status_code, (401, 403))
+        login = self.client.post("/api/auth/login/", {
+            "identifier": user.email, "password": "Correct-Horse-71!",
+        }, format="json")
+        self.assertEqual(login.status_code, 200)
+        self.assertTrue(login.data["email_verified"])
+
+    def test_signup_rejects_bad_email_and_retains_duplicate_privacy(self):
+        for bad in ("not-an-email", "", "a" * 255 + "@example.test"):
+            result = self.register(bad)
+            self.assertEqual(result.status_code, 400)
+        self.assertEqual(User.objects.count(), 0)
+        original = User.objects.create_user(
+            username="existing", email="exists@example.test", password="Strong-Password-71!",
+        )
+        result = self.register(original.email)
+        self.assertEqual(result.status_code, 202)
+        self.assertEqual(len(mail.outbox), 0)
+        duplicate_resend = self.client.post(
+            "/api/auth/verification/resend/", {"email": original.email}, format="json",
+        )
+        self.assertEqual(duplicate_resend.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_resend_rotates_link_and_old_token_is_rejected(self):
+        self.register()
+        old_token = latest_token()
+        resent = self.client.post(
+            "/api/auth/verification/resend/", {"email": "learner@example.test"}, format="json",
+        )
+        self.assertEqual(resent.status_code, 200)
+        self.assertEqual(len(mail.outbox), 2)
+        new_token = latest_token()
+        self.assertNotEqual(old_token, new_token)
+        self.assertEqual(self.client.post(
+            "/api/auth/verification/confirm/", {"token": old_token}, format="json",
+        ).status_code, 400)
+        self.assertEqual(self.client.post(
+            "/api/auth/verification/confirm/", {"token": new_token}, format="json",
+        ).status_code, 200)
+
+    def test_expired_and_tampered_tokens_cannot_activate(self):
+        self.register()
+        token = latest_token()
+        self.assertEqual(self.client.post(
+            "/api/auth/verification/confirm/", {"token": token + "tampered"}, format="json",
+        ).status_code, 400)
+        import django.core.signing
+        issued = django.core.signing.time.time()
+        with patch("django.core.signing.time.time", return_value=issued + 1801):
+            expired = self.client.post(
+                "/api/auth/verification/confirm/", {"token": token}, format="json",
+            )
+        self.assertEqual(expired.status_code, 400)
+        self.assertFalse(User.objects.get(email="learner@example.test").is_active)
+
+    def test_email_backend_failure_does_not_leave_pending_account(self):
+        with override_settings(EMAIL_BACKEND="missing_backend.module.EmailBackend"):
+            response = self.register("fails@example.test")
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(User.objects.filter(email="fails@example.test").exists())
+
+    def test_legacy_account_login_survives_but_reset_requires_email_proof(self):
+        user = User.objects.create_user(
+            username="legacy", email="legacy@example.test",
+            password="Correct-Horse-71!", is_active=True,
+        )
+        login = self.client.post("/api/auth/login/", {
+            "identifier": user.email, "password": "Correct-Horse-71!",
+        }, format="json")
+        self.assertEqual(login.status_code, 200)
+        self.assertFalse(login.data["email_verified"])
+        reset = self.client.post(
+            "/api/auth/password-reset/", {"email": user.email}, format="json",
+        )
+        self.assertEqual(reset.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+        resend = self.client.post(
+            "/api/auth/verification/resend/", {"email": user.email}, format="json",
+        )
+        self.assertEqual(resend.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        token = latest_token()
+        confirm = self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        )
+        self.assertEqual(confirm.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertIsNotNone(EmailVerificationState.objects.get(user=user).verified_at)
+        reset2 = self.client.post(
+            "/api/auth/password-reset/", {"email": user.email}, format="json",
+        )
+        self.assertEqual(reset2.status_code, 200)
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_profile_email_change_requires_proof_and_preserves_old_address(self):
+        user = User.objects.create_user(
+            username="profile", email="old@example.test",
+            password="Strong-Pass-71!", is_active=True,
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+        result = client.patch("/api/auth/me/", {
+            "email": "new@example.test", "current_password": "Strong-Pass-71!",
+            "name": "Updated profile",
+        }, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data["email"], "old@example.test")
+        self.assertEqual(result.data["pending_email"], "new@example.test")
+        user.refresh_from_db()
+        self.assertEqual(user.email, "old@example.test")
+        self.assertEqual(len(mail.outbox), 1)
+        token = latest_token()
+        confirm = self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        )
+        self.assertEqual(confirm.status_code, 200)
+        user.refresh_from_db()
+        self.assertEqual(user.email, "new@example.test")
+        state = EmailVerificationState.objects.get(user=user)
+        self.assertEqual(state.pending_email, "")
+        self.assertIsNotNone(state.verified_at)
+        self.assertEqual(self.client.post(
+            "/api/auth/verification/confirm/", {"token": token}, format="json",
+        ).status_code, 400)
+
+    def test_managed_account_without_email_is_not_disabled(self):
+        managed = User.objects.create_user(
+            username="managed", email=None, must_change_password=True,
+            password="Temporary-71!", is_active=True,
+        )
+        login = self.client.post("/api/auth/login/", {
+            "identifier": managed.username, "password": "Temporary-71!",
+        }, format="json")
+        self.assertEqual(login.status_code, 200)
+        self.assertFalse(login.data["email_verified"])
+        self.assertTrue(login.data["must_change_password"])
+        self.assertFalse(EmailVerificationState.objects.filter(user=managed).exists())
