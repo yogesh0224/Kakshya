@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from django.core import mail
 from django.core.cache import cache
+from django.utils import timezone
 from django.core.management import call_command
 from django.db import connection
 from django.test import override_settings
@@ -11,7 +12,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework.throttling import ScopedRateThrottle
 
-from .models import TeachingAccessRequest, TeachingEntitlement, User
+from .models import EmailVerificationState, TeachingAccessRequest, TeachingEntitlement, User
 from .views import serialize_user
 
 
@@ -35,7 +36,11 @@ class AuthApiTests(APITestCase):
         self.assertTrue(payload["teaching_enabled"])
         self.assertFalse(payload["can_create_personal_class"])
 
-    def test_register_creates_session_and_me_returns_same_account(self):
+    @override_settings(
+        EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+        FRONTEND_ORIGIN="http://localhost:5173",
+    )
+    def test_register_requires_email_confirmation_and_does_not_login(self):
         response = self.client.post(
             "/api/auth/register/",
             {
@@ -46,19 +51,17 @@ class AuthApiTests(APITestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["email"], "aarav@example.com")
-        self.assertEqual(response.data["name"], "Aarav Shrestha")
-        self.assertEqual(response.data["teaching_enabled"], False)
-        self.assertEqual(response.data["is_staff"], False)
-        self.assertEqual(response.data["is_superuser"], False)
-        self.assertEqual(response.data["is_active"], True)
-        self.assertEqual(response.data["must_change_password"], False)
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
         self.assertEqual(User.objects.count(), 1)
+        user = User.objects.get(email="aarav@example.com")
+        self.assertEqual(user.display_name, "Aarav Shrestha")
+        self.assertFalse(user.is_active)
+        self.assertTrue(EmailVerificationState.objects.get(user=user).required_for_activation)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("/auth/verify-email#token=", mail.outbox[0].body)
 
         me = self.client.get("/api/auth/me/")
-        self.assertEqual(me.status_code, status.HTTP_200_OK)
-        self.assertEqual(me.data["id"], response.data["id"])
+        self.assertIn(me.status_code, (401, 403))
 
     def test_login_accepts_email(self):
         user = User.objects.create_user(
@@ -224,6 +227,7 @@ class AuthApiTests(APITestCase):
             password="Original-Horse-71!",
             must_change_password=True,
         )
+        EmailVerificationState.objects.create(user=user, verified_at=timezone.now())
 
         requested = self.client.post(
             "/api/auth/password-reset/",
