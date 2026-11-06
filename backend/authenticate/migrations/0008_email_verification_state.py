@@ -16,6 +16,7 @@ class Migration(migrations.Migration):
                 ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
                 ("required_for_activation", models.BooleanField(default=False)),
                 ("verified_at", models.DateTimeField(blank=True, null=True)),
+                ("verified_email", models.EmailField(blank=True, default="", max_length=254)),
                 ("pending_email", models.EmailField(blank=True, default="", max_length=254)),
                 ("token_nonce", models.CharField(blank=True, default="", max_length=96)),
                 ("last_sent_at", models.DateTimeField(blank=True, null=True)),
