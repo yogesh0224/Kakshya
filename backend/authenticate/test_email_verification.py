@@ -42,6 +42,38 @@ class EmailVerificationSecurityTests(APITestCase):
             format="json",
         )
 
+    @override_settings(KAKSHYA_EMAIL_BLOCKED_DOMAINS=frozenset({"mailinator.com"}))
+    def test_disposable_domain_list_blocks_signup_and_email_reassignment(self):
+        for email in ("test@mailinator.com", "test@sub.mailinator.com"):
+            with self.subTest(email=email):
+                response = self.register(email)
+                self.assertEqual(response.status_code, 400)
+        self.assertEqual(User.objects.count(), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+        existing = User.objects.create_user(
+            username="existing-permanent",
+            email="existing@example.test",
+            display_name="Existing User",
+            password="Strong-Pass-71!",
+        )
+        signed_in = APIClient()
+        signed_in.force_authenticate(user=existing)
+        change = signed_in.patch(
+            "/api/auth/me/",
+            {"email": "move@mailinator.com", "current_password": "Strong-Pass-71!"},
+            format="json",
+        )
+        self.assertEqual(change.status_code, 400)
+        existing.refresh_from_db()
+        self.assertEqual(existing.email, "existing@example.test")
+        self.assertFalse(EmailVerificationState.objects.filter(user=existing).exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+        accepted = self.register("schooluser@trusted-education.example")
+        self.assertEqual(accepted.status_code, 202)
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_signup_requires_email_proof_and_has_no_session(self):
         response = self.register()
         self.assertEqual(response.status_code, 202)
