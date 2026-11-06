@@ -163,3 +163,75 @@ be recorded rather than assuming CI is green.
 - The GitHub integration branch may generate automatic **preview** builds on
   push. None of this authorizes merging to `main`, promoting a preview or
   running Railway/production migrations.
+
+
+## Real inbox delivery during local testing (optional)
+
+The default `console.EmailBackend` deliberately prints emails in Django's
+terminal. To receive them in a *real inbox*, first create a transactional
+email account with a provider such as Brevo or Resend, verify a domain you
+control, and configure that provider's required DNS records (DKIM, SPF and
+DMARC). A `@kakshya.local` sender cannot be used for legitimate delivery.
+Never use someone else's domain as the sender.
+
+For example, if using **Brevo SMTP**, place the following in your private
+`backend/.env`, using the actual SMTP login and **SMTP key** from Brevo
+(not the Brevo API key):
+
+```dotenv
+DJANGO_EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp-relay.brevo.com
+EMAIL_PORT=587
+EMAIL_HOST_USER=replace-with-brevo-smtp-login
+EMAIL_HOST_PASSWORD=replace-with-brevo-smtp-key
+EMAIL_USE_TLS=1
+EMAIL_USE_SSL=0
+EMAIL_TIMEOUT=15
+DEFAULT_FROM_EMAIL=Kakshya <no-reply@your-verified-domain.example>
+FRONTEND_ORIGIN=http://localhost:5173
+```
+
+Alternatively, **Resend SMTP** uses `EMAIL_HOST=smtp.resend.com`,
+`EMAIL_PORT=465`, `EMAIL_HOST_USER=resend`, an API key as
+`EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS=0` and `EMAIL_USE_SSL=1`.
+Do **not** enable TLS and SSL together.
+
+Restart Django after changing `.env`. From `backend\`, test basic
+delivery to an inbox you control (replace the example address):
+
+```cmd
+py manage.py shell -c "from django.core.mail import send_mail; from django.conf import settings; print('Messages accepted for sending:', send_mail('Kakshya local SMTP test', 'Testing actual inbox delivery', settings.DEFAULT_FROM_EMAIL, ['your-own-inbox@example.com'], fail_silently=False))"
+```
+
+A return value of `1` means SMTP accepted the message for sending;
+**check the actual inbox** (and spam/junk folder) to confirm delivery.
+If sending fails, inspect SMTP credentials, verified sender/domain and network
+restrictions. Your local verification link still points at
+`http://localhost:5173`, which must be opened on the computer running Vite;
+it will not work from another person's device.
+
+Never commit `backend/.env`, SMTP passwords, API keys, verification
+tokens, or email messages containing tokens. For a local-only test, keep
+`DJANGO_DEBUG=1` and don't expose your server to the public internet.
+
+## Temporary mailbox mitigation
+
+Email verification establishes **inbox control at that moment**, not that
+the mailbox is permanent, that the person is real, or that a teacher belongs
+to a school. A temporary mailbox may receive a valid link.
+
+Kakshya has an optional domain-based denylist for signup and sign-in email
+changes. Set `KAKSHYA_EMAIL_BLOCKED_DOMAINS` in `backend/.env` to a
+comma-separated, operator-reviewed list of **known disposable domains**;
+for example, `mailinator.com`. Both the configured domain and its
+subdomains will be rejected. The default is empty to prevent unintended
+exclusion of students with unusual school or legitimate personal domains.
+
+The list is **not comprehensive**. Keep it updated, measure false positives,
+and offer appeals/alternate enrollment rather than treating it as infallible.
+Additional protections should include registration/IP rate limits, signup
+abuse monitoring, appropriate CAPTCHA or challenge at suspicious traffic
+levels, and administrator/institution approval before granting teaching or
+staff privileges. Do not grant trusted status solely because the email
+domain looks educational. Evaluate any external email-risk service's privacy,
+accuracy, operational and cost implications before using it.
