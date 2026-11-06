@@ -286,7 +286,7 @@ class EmailVerificationSecurityTests(APITestCase):
     def test_authenticated_email_target_rotation_is_limited(self):
         user = User.objects.create_user(
             username="change-limited", email="first@example.test",
-            password="Strong-Pass-71!",
+            display_name="Change Limited", password="Strong-Pass-71!",
         )
         client = APIClient()
         client.force_authenticate(user=user)
