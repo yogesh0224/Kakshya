@@ -105,6 +105,9 @@ class EmailVerificationSecurityTests(APITestCase):
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         )
         self.assertEqual(confirmed.status_code, 200)
+        # Return only the email proven by a valid token, so the UI can
+        # prefill the sign-in form without granting an authenticated session.
+        self.assertEqual(confirmed.data["email"], "learner@example.test")
         replay = self.client.post(
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         )
