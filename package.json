@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-loader ./tests/extensionless-loader.mjs --test tests/frontend-integrity.test.mjs tests/auth-logout.test.mjs tests/rendered-pptx.test.mjs tests/cloudflare-proxy.test.mjs",
+    "test": "node --experimental-loader ./tests/extensionless-loader.mjs --test tests/frontend-integrity.test.mjs tests/auth-logout.test.mjs tests/rendered-pptx.test.mjs tests/cloudflare-proxy.test.mjs tests/email-verification.test.mjs",
     "check": "npm test && npm run build"
   },
   "dependencies": {
