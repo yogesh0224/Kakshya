@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateEmail, validateLogin, validateRegistration, validatePasswordPair } from '../lib/authFormValidation'
 import {
+  AlertCircle,
   ArrowRight,
   CheckCircle2,
   Eye,
   EyeOff,
+  Info,
   KeyRound,
+  Loader2,
   Mail,
   QrCode,
   ShieldCheck,
@@ -15,6 +18,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { getAuthSession } from '../lib/localAuth'
 import AuthShell from '../components/AuthShell'
+import VerificationLayout from '../components/VerificationLayout'
 import {
   changeKakshyaPassword,
   confirmKakshyaPasswordReset,
@@ -324,57 +328,154 @@ export function AccountRegisterPage() {
 
 export function CheckEmailPage() {
   const location = useLocation()
-  const [email, setEmail] = useState(location.state?.email || '')
+  const [email, setEmail] = useState(
+    () => typeof location.state?.email === 'string' ? location.state.email : ''
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+
+  function updateEmail(value) {
+    setEmail(value)
+    setError('')
+    setNotice('')
+  }
 
   async function resend(event) {
     event.preventDefault()
     if (busy) return
     const validationError = validateEmail(email)
-    if (validationError) { setError(validationError); return }
+    if (validationError) {
+      setError(validationError)
+      return
+    }
+
     setError('')
     setNotice('')
     setBusy(true)
-    const result = await resendKakshyaEmailVerification({ email: email.trim() })
+    const result = await resendKakshyaEmailVerification({ email: email.trim().toLowerCase() })
     setBusy(false)
-    if (!result.ok) { setError(result.error); return }
-    setNotice('If this address needs verification, a new link will arrive if the resend limit allows it.')
+
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    // Django deliberately returns a neutral response for unknown, verified
+    // and rate-limited accounts. Do not claim an email was actually sent.
+    setNotice('Request received. If this address still needs verification, a new link will arrive when sending is allowed.')
   }
 
   return (
-    <AuthShell
+    <VerificationLayout
+      icon={Mail}
       title="Check your email"
-      subtitle="Before you can sign in, confirm that you own your email address."
-      backTo="/auth/login"
-      backLabel="Back to sign in"
+      subtitle="Confirm your email address before signing in to your Kakshya account."
     >
-      <div role="status" className="mb-5 rounded-[10px] border border-brand/20 bg-brand-soft/45 p-4 text-[13px] leading-6 text-ink">
-        <Mail size={22} className="mb-2 text-brand" aria-hidden="true" />
-        We sent a verification link if the account is eligible. Open the link in your email, then sign in.
-        <p className="mt-2 text-muted">For local development, check the Django terminal for the email and link.</p>
+      <div className="flex items-start gap-3.5 rounded-[16px] border border-[#D6E5FF] bg-[#F3F7FF] px-4 py-4 sm:px-5">
+        <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-white text-brand shadow-[0_2px_8px_rgba(21,94,239,0.07)]">
+          <Mail size={20} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-bold leading-6 text-[#142C57]">
+            Look for a message from Kakshya
+          </h2>
+          <p className="mt-1 text-[12.5px] leading-[1.7] text-[#4C6184] sm:text-[13px]">
+            If this account needs verification, a secure link will be sent from{' '}
+            <span className="font-semibold text-[#264877]">no-reply@kakshyaa.com</span>.
+            Open the link to confirm ownership, then sign in.
+          </p>
+        </div>
       </div>
-      <form onSubmit={resend} className="space-y-4">
-        <Field
-          label="Email for verification"
-          icon={Mail}
-          type="email"
-          value={email}
-          onChange={setEmail}
-          autoComplete="email"
-          placeholder="you@example.com"
-        />
-        <ErrorMessage>{error}</ErrorMessage>
-        {notice ? <p role="status" className="rounded-[9px] bg-success-soft p-3 text-[13px] text-success-strong">{notice}</p> : null}
-        <PrimaryButton disabled={busy || !email.trim()}>
-          {busy ? 'Requesting…' : 'Resend verification link'}
-        </PrimaryButton>
+
+      <form onSubmit={resend} className="mt-6" noValidate>
+        <label
+          htmlFor="verification-email"
+          className="block text-[13px] font-bold text-[#1C2C46]"
+        >
+          Email address
+        </label>
+        <div className="relative mt-2">
+          <Mail
+            size={19}
+            strokeWidth={1.8}
+            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#7E8BA3]"
+            aria-hidden="true"
+          />
+          <input
+            id="verification-email"
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            required
+            value={email}
+            onChange={(event) => updateEmail(event.target.value)}
+            placeholder="you@example.com"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'verification-email-error' : 'verification-email-help'}
+            className="focus-ring block h-[54px] w-full rounded-xl border border-[#D4DEED] bg-white pl-12 pr-4 text-[14px] font-semibold text-ink outline-none transition-colors placeholder:font-normal placeholder:text-[#9BA7BA] hover:border-[#AFC2DF] focus:border-brand sm:text-[15px]"
+          />
+        </div>
+        <p id="verification-email-help" className="mt-2 text-[12px] text-[#76839B]">
+          Use the address you registered with.
+        </p>
+
+        {error ? (
+          <p
+            id="verification-email-error"
+            role="alert"
+            className="mt-3 rounded-lg border border-danger/20 bg-danger-soft px-3.5 py-3 text-[13px] font-medium text-danger-strong"
+          >
+            {error}
+          </p>
+        ) : null}
+        {notice ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-3 flex items-start gap-2.5 rounded-xl border border-success/20 bg-success-soft px-3.5 py-3 text-[12.5px] leading-5 text-[#167347]"
+          >
+            <CheckCircle2 size={18} className="mt-0.5 flex-none" aria-hidden="true" />
+            <p>{notice}</p>
+          </div>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={busy || !email.trim()}
+          className="auth-primary focus-ring mt-5 inline-flex h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-[14px] font-bold text-white shadow-[0_10px_24px_rgba(21,94,239,0.20)] hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60 sm:text-[15px]"
+        >
+          {busy ? (
+            <Loader2 size={19} className="animate-spin" aria-hidden="true" />
+          ) : null}
+          <span>{busy ? 'Requesting link…' : 'Resend verification link'}</span>
+          {!busy ? <ArrowRight size={18} strokeWidth={2} aria-hidden="true" /> : null}
+        </button>
       </form>
-      <Link to="/auth/login" className="focus-ring mt-5 block text-center text-[13px] font-semibold text-brand hover:underline">
-        Already verified? Sign in
-      </Link>
-    </AuthShell>
+
+      <div className="mt-5 flex items-start gap-2.5 rounded-xl bg-[#F6F8FC] px-3.5 py-3.5">
+        <Info size={18} className="mt-0.5 flex-none text-[#5375B4]" aria-hidden="true" />
+        <p className="text-[12.5px] leading-[1.65] text-[#5B6B83]">
+          Can't find it? Check your spam or junk folder. School inboxes can take
+          longer to receive messages. Use the newest link if you request another.
+        </p>
+      </div>
+
+      <nav
+        aria-label="Email verification alternatives"
+        className="mt-6 flex flex-wrap items-center justify-center gap-x-5 gap-y-3 border-t border-[#EDF1F8] pt-5 text-[12.5px] font-bold sm:text-[13px]"
+      >
+        <Link to="/auth/login" className="focus-ring rounded-md px-1 py-1 text-brand hover:underline">
+          Already verified? Sign in
+        </Link>
+        <span className="hidden h-4 w-px bg-[#D8E2F0] sm:block" aria-hidden="true" />
+        <Link to="/auth/register" className="focus-ring rounded-md px-1 py-1 text-[#51617B] hover:text-brand hover:underline">
+          Start over with another email
+        </Link>
+      </nav>
+    </VerificationLayout>
   )
 }
 
@@ -415,33 +516,82 @@ export function VerifyEmailPage() {
     return () => { active = false }
   }, [token])
 
+  const signedIn = Boolean(getAuthSession())
+  const destination = signedIn ? '/settings' : '/auth/login'
+
   return (
-    <AuthShell
-      title={state.status === 'success' ? 'Email verified' : 'Verify your email'}
-      subtitle="Confirming email ownership keeps Kakshya accounts safer."
-      backTo={getAuthSession() ? '/settings' : '/auth/login'}
+    <VerificationLayout
+      icon={state.status === 'success' ? CheckCircle2 : state.status === 'error' ? AlertCircle : Mail}
+      tone={state.status === 'success' ? 'success' : state.status === 'error' ? 'danger' : 'brand'}
+      eyebrow={state.status === 'success' ? 'VERIFICATION COMPLETE' : 'ACCOUNT SECURITY'}
+      title={state.status === 'success' ? 'Email verified' : state.status === 'error' ? 'Link not verified' : 'Verifying your email'}
+      subtitle={state.status === 'success'
+        ? 'Your email address is confirmed. Your Kakshya account is one step closer to being ready.'
+        : state.status === 'error'
+          ? 'We could not confirm this verification link.'
+          : 'Please keep this page open while we securely check your link.'}
+      backTo={destination}
+      backLabel={signedIn ? 'Back to settings' : 'Back to sign in'}
     >
       {state.status === 'verifying' ? (
-        <p role="status" className="rounded-[10px] bg-brand-soft/45 p-4 text-[14px] text-ink">Verifying your link…</p>
-      ) : state.status === 'success' ? (
-        <div role="status" className="space-y-4">
-          <div className="rounded-[10px] border border-success/20 bg-success-soft p-4 text-[14px] text-success-strong">
-            <CheckCircle2 size={23} className="mb-2" aria-hidden="true" />
-            {state.message}
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-start gap-3.5 rounded-[16px] border border-[#D6E5FF] bg-[#F3F7FF] px-5 py-5"
+        >
+          <Loader2 size={22} className="mt-1 flex-none animate-spin text-brand" aria-hidden="true" />
+          <div>
+            <h2 className="text-[14px] font-bold text-[#142C57]">Checking your verification link</h2>
+            <p className="mt-1 text-[13px] leading-6 text-[#526785]">
+              We're confirming that the link is valid and has not already been used.
+            </p>
           </div>
-          <Link to={getAuthSession() ? '/settings' : '/auth/login'} className="auth-primary focus-ring inline-flex h-[50px] w-full items-center justify-center rounded-[10px] bg-brand text-white">
-            {getAuthSession() ? 'Back to settings' : 'Sign in to Kakshya'}
+        </div>
+      ) : state.status === 'success' ? (
+        <div className="space-y-5">
+          <div role="status" className="flex items-start gap-3.5 rounded-[16px] border border-[#BCE9CF] bg-[#F0FDF5] px-5 py-5">
+            <CheckCircle2 size={22} className="mt-0.5 flex-none text-[#039855]" aria-hidden="true" />
+            <div>
+              <h2 className="text-[14px] font-bold text-[#135D3B]">Email ownership confirmed</h2>
+              <p className="mt-1 text-[13px] leading-6 text-[#336951]">
+                {state.message} {signedIn ? 'Return to your account settings to continue.' : 'Sign in to continue to Kakshya.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            to={destination}
+            className="auth-primary focus-ring inline-flex h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-[14px] font-bold text-white hover:bg-brand-strong"
+          >
+            {signedIn ? 'Back to settings' : 'Sign in to Kakshya'}
+            <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
           </Link>
+          <p className="text-center text-[12px] leading-5 text-[#71809A]">
+            For your security, this verification link can only be used once.
+          </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          <ErrorMessage>{state.message}</ErrorMessage>
-          <Link to="/auth/check-email" className="focus-ring block text-[13px] font-semibold text-brand hover:underline">
+        <div className="space-y-5">
+          <div role="alert" className="flex items-start gap-3.5 rounded-[16px] border border-[#FBD4D0] bg-danger-soft px-5 py-5">
+            <AlertCircle size={22} className="mt-0.5 flex-none text-danger-strong" aria-hidden="true" />
+            <div>
+              <h2 className="text-[14px] font-bold text-[#922B22]">This link could not be confirmed</h2>
+              <p className="mt-1 text-[13px] leading-6 text-[#9D4037]">{state.message}</p>
+            </div>
+          </div>
+          <p className="text-center text-[13px] leading-6 text-[#65738B]">
+            Verification links expire and can only be used once. Request a new one
+            if your link has expired or is no longer valid.
+          </p>
+          <Link
+            to="/auth/check-email"
+            className="auth-primary focus-ring inline-flex h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-[14px] font-bold text-white hover:bg-brand-strong"
+          >
             Request a new verification link
+            <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
           </Link>
         </div>
       )}
-    </AuthShell>
+    </VerificationLayout>
   )
 }
 
