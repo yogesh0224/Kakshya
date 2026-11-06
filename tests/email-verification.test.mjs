@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 const state = new Map()
 globalThis.window = {
@@ -90,4 +91,31 @@ test('pending login is not accepted; verified-email flag follows Django truth', 
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+test('verification UI stays on real email delivery and preserves honest resend states', () => {
+  const pages = readFileSync(new URL('../src/pages/AuthPages.jsx', import.meta.url), 'utf8')
+  const layout = readFileSync(new URL('../src/components/VerificationLayout.jsx', import.meta.url), 'utf8')
+  const checkPage = pages.slice(
+    pages.indexOf('export function CheckEmailPage()'),
+    pages.indexOf('export function VerifyEmailPage()'),
+  )
+  const verifyPage = pages.slice(
+    pages.indexOf('export function VerifyEmailPage()'),
+    pages.indexOf('export function ManagedPasswordChangePage()'),
+  )
+
+  assert.match(layout, /max-w-\\[660px\\]/)
+  assert.match(checkPage, /<VerificationLayout/)
+  assert.match(checkPage, /Resend verification link/)
+  assert.match(checkPage, /no-reply@kakshyaa\\.com/)
+  assert.match(checkPage, /Request received\\. If this address still needs verification/)
+  assert.doesNotMatch(checkPage, /Django terminal/)
+  assert.match(checkPage, /to="\\/auth\\/login"/)
+  assert.match(checkPage, /to="\\/auth\\/register"/)
+  assert.match(verifyPage, /window\\.history\\.replaceState/)
+  assert.match(verifyPage, /confirmKakshyaEmailVerification\\(token\\)/)
+  assert.match(verifyPage, /state\\.status === 'success'/)
+  assert.match(verifyPage, /state\\.status === 'error'/)
+  assert.match(verifyPage, /to="\\/auth\\/check-email"/)
 })
