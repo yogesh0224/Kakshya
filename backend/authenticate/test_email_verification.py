@@ -252,6 +252,56 @@ class EmailVerificationSecurityTests(APITestCase):
             "/api/auth/verification/confirm/", {"token": token}, format="json",
         ).status_code, 200)
 
+    def test_reset_confirmation_refuses_unverified_legacy_email(self):
+        from django.contrib.auth.tokens import default_token_generator
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+        user = User.objects.create_user(
+            username="unverified-reset", email="unverified@example.test",
+            password="Strong-Pass-71!",
+        )
+        response = self.client.post(
+            "/api/auth/password-reset/confirm/",
+            {
+                "uid": urlsafe_base64_encode(force_bytes(user.pk)),
+                "token": default_token_generator.make_token(user),
+                "password": "Replacement-Horse-82!",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Strong-Pass-71!"))
+
+    def test_resend_cooldown_blocks_repeat_delivery(self):
+        self.register()
+        self.assertEqual(len(mail.outbox), 1)
+        with override_settings(KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=120):
+            self.assertEqual(self.client.post(
+                "/api/auth/verification/resend/",
+                {"email": "learner@example.test"}, format="json",
+            ).status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_authenticated_email_target_rotation_is_limited(self):
+        user = User.objects.create_user(
+            username="change-limited", email="first@example.test",
+            password="Strong-Pass-71!",
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+        self.assertEqual(client.patch("/api/auth/me/", {
+            "email": "second@example.test", "current_password": "Strong-Pass-71!",
+        }, format="json").status_code, 200)
+        with override_settings(KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS=120):
+            self.assertEqual(client.patch("/api/auth/me/", {
+                "email": "third@example.test", "current_password": "Strong-Pass-71!",
+            }, format="json").status_code, 429)
+        user.refresh_from_db()
+        self.assertEqual(user.email, "first@example.test")
+        self.assertEqual(EmailVerificationState.objects.get(user=user).pending_email, "second@example.test")
+        self.assertEqual(len(mail.outbox), 1)
+
     def test_managed_account_without_email_is_not_disabled(self):
         managed = User.objects.create_user(
             username="managed", email=None, must_change_password=True,
