@@ -400,7 +400,12 @@ class PasswordResetConfirmView(APIView):
         except (TypeError, ValueError, OverflowError, User.DoesNotExist):
             user = None
 
-        if not user or not default_token_generator.check_token(user, token):
+        # A previously issued reset token is not sufficient if the account's
+        # current email has never been verified, or was changed since proof.
+        verified = bool(user and EmailVerificationState.objects.filter(
+            user=user, verified_at__isnull=False, verified_email__iexact=user.email,
+        ).exists())
+        if not verified or not default_token_generator.check_token(user, token):
             return Response(
                 {"detail": "This password reset link is invalid or has expired."},
                 status=status.HTTP_400_BAD_REQUEST,
