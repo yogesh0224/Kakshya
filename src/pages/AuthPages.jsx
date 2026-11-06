@@ -568,7 +568,7 @@ export function VerifyEmailPage() {
     promiseRef.current.then((result) => {
       if (!active) return
       setState(result.ok
-        ? { status: 'success', message: 'Your email is now verified.' }
+        ? { status: 'success', message: 'Your email is now verified.', email: result.email || '' }
         : { status: 'error', message: result.error }
       )
     })
@@ -619,6 +619,7 @@ export function VerifyEmailPage() {
           </div>
           <Link
             to={destination}
+            state={!signedIn && state.email ? { email: state.email } : undefined}
             className="auth-primary focus-ring inline-flex h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-brand px-5 text-[14px] font-bold text-white hover:bg-brand-strong"
           >
             {signedIn ? 'Back to settings' : 'Sign in to Kakshya'}
@@ -647,6 +648,9 @@ export function VerifyEmailPage() {
           >
             Request a new verification link
             <ArrowRight size={18} strokeWidth={2} aria-hidden="true" />
+          </Link>
+          <Link to="/auth/login" className="focus-ring block rounded-lg py-2 text-center text-[13px] font-semibold text-brand hover:underline">
+            Already verified? Sign in instead
           </Link>
         </div>
       )}
