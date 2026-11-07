@@ -70,6 +70,14 @@ function isBundledSeedRequest(item) {
 // storage wholesale. This is also applied when a user is signed into Django.
 function pruneBundledDemoStorage() {
   if (typeof window === 'undefined') return
+  // Clear obsolete API-derived rosters even for visitors who are no longer
+  // signed in. These two keys contain no user-authored lesson drafts.
+  try {
+    window.localStorage.removeItem(SERVER_STORAGE_KEY)
+    window.localStorage.removeItem(SERVER_REQUESTS_KEY)
+  } catch {
+    // Browser storage may be unavailable.
+  }
   for (const [key, isFixture] of [
     [STORAGE_KEY, isBundledSeedMembership],
     [REQUESTS_KEY, isBundledSeedRequest],
