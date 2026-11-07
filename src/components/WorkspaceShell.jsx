@@ -230,8 +230,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
 
 
   useEffect(() => {
-    const refreshSession = (event) => {
-      setSession(event.detail?.session || getAuthSession())
+    const refreshSession = () => {
+      // Browser events are forgeable. Only use identity accepted from Django.
+      setSession(getAuthSession())
       setUnreadCount(getUnreadNotificationCount('account'))
     }
     return subscribeToAuthChanges(refreshSession)
