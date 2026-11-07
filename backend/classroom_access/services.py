@@ -1,0 +1,331 @@
+"""Coordinator-only preparation of portable institutional classroom sessions.
+
+These services do NOT authenticate a board or authorize teaching. PINs are
+secondary secrets whose verification will be usable only from an activated
+classroom shift in a later, separately audited implementation phase.
+"""
+import hashlib
+import hmac
+import re
+import secrets
+from datetime import date, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from classrooms.access import active_teacher_membership, classroom_accepts_changes
+from classrooms.models import Classroom
+from operations.models import Institution, InstitutionMembership
+
+from .models import (
+    ClassAccount, ClassShift, ClassroomAccessAudit, TeacherDailyPin, TeachingPeriod,
+)
+
+
+MANAGER_ROLES = (
+    InstitutionMembership.Role.OWNER,
+    InstitutionMembership.Role.COORDINATOR,
+)
+
+
+def require_coordinator(user, institution):
+    if not getattr(user, "is_authenticated", False) or not institution.active:
+        raise PermissionDenied("An active institution coordinator is required.")
+    if not InstitutionMembership.objects.filter(
+        institution=institution, user=user, active=True, role__in=MANAGER_ROLES,
+    ).exists():
+        raise PermissionDenied("An active institution coordinator is required.")
+
+
+def require_class_coordinator(user, classroom):
+    if not classroom.organization_id or not classroom.organization.active:
+        raise PermissionDenied("Institution-owned classrooms only.")
+    require_coordinator(user, classroom.organization)
+
+
+def eligible_teacher(teacher, classroom):
+    return (
+        classroom_accepts_changes(classroom)
+        and bool(getattr(teacher, "is_active", False))
+        and active_teacher_membership(teacher, classroom) is not None
+    )
+
+
+def audit(*, institution, actor, action, classroom=None, target_id=""):
+    ClassroomAccessAudit.objects.create(
+        institution=institution, classroom=classroom, actor=actor,
+        action=action, target_id=str(target_id)[:64],
+    )
+
+
+@transaction.atomic
+def issue_class_account(*, coordinator, classroom):
+    """Return a new password exactly once, never its hash or the old secret."""
+    require_class_coordinator(coordinator, classroom)
+    classroom = Classroom.objects.select_for_update().get(pk=classroom.pk)
+    password = secrets.token_urlsafe(24)
+    stored = ClassAccount.objects.select_for_update().filter(classroom=classroom).first()
+    if stored is None:
+        stored = ClassAccount.objects.create(
+            classroom=classroom,
+            login_name=f"class-{classroom.pk.hex}",
+            password_hash=make_password(password),
+        )
+        event = "class_account_created"
+    else:
+        stored.password_hash = make_password(password)
+        stored.generation += 1
+        stored.enabled = True
+        stored.rotated_at = timezone.now()
+        stored.save(update_fields=[
+            "password_hash", "generation", "enabled", "rotated_at",
+        ])
+        event = "class_account_rotated"
+    audit(
+        institution=classroom.organization, classroom=classroom, actor=coordinator,
+        action=event, target_id=stored.pk,
+    )
+    return {"id": str(stored.pk), "login_name": stored.login_name, "password": password}
+
+
+def _pin_hmac(institution_id, on_date, pin):
+    # Keep this pepper out of PostgreSQL. A separate production secret is
+    # strongly recommended because four digits can be enumerated otherwise.
+    pepper = getattr(settings, "KAKSHYA_CLASS_PIN_PEPPER", "") or settings.SECRET_KEY
+    message = f"kakshya-v1:{institution_id}:{on_date.isoformat()}:{pin}"
+    return hmac.new(
+        str(pepper).encode("utf-8"), message.encode("utf-8"), hashlib.sha256,
+    ).hexdigest()
+
+
+def _valid_date(value):
+    if not isinstance(value, date) or hasattr(value, "hour"):
+        raise ValidationError("Supply the institution-local teaching date.")
+    return value
+
+
+@transaction.atomic
+def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
+    """One four-digit secret per teacher/institution/day; collision-safe."""
+    require_coordinator(coordinator, institution)
+    on_date = _valid_date(on_date)
+    if not getattr(teacher, "is_active", False):
+        raise ValidationError("An active teacher is required.")
+    membership = InstitutionMembership.objects.filter(
+        institution=institution, user=teacher, active=True,
+        role__in=(
+            InstitutionMembership.Role.TEACHER,
+            InstitutionMembership.Role.COORDINATOR,
+            InstitutionMembership.Role.OWNER,
+        ),
+    ).exists()
+    if not membership or not Classroom.objects.filter(
+        organization=institution,
+        operational_status=Classroom.OperationalStatus.ACTIVE,
+        memberships__user=teacher,
+        memberships__role="teacher",
+        memberships__status="active",
+    ).exists():
+        raise ValidationError("Teacher must be actively assigned to an institution class.")
+
+    # Lock the parent for simultaneous issuance to different teachers: even
+    # a coincidental four-digit collision cannot be distributed to both.
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    record = TeacherDailyPin.objects.select_for_update().filter(
+        institution=institution, teacher=teacher, local_date=on_date,
+    ).first()
+    for _ in range(150):
+        pin = f"{secrets.randbelow(10000):04d}"
+        digest = _pin_hmac(institution.pk, on_date, pin)
+        if TeacherDailyPin.objects.filter(
+            institution=institution, local_date=on_date, pin_verifier=digest,
+        ).exclude(pk=record.pk if record else None).exists():
+            continue
+        try:
+            # A savepoint also handles the unique constraint gracefully.
+            with transaction.atomic():
+                if record:
+                    record.pin_verifier = digest
+                    record.revoked_at = None
+                    record.issued_by = coordinator
+                    record.generation += 1
+                    record.issued_at = timezone.now()
+                    record.save(update_fields=[
+                        "pin_verifier", "revoked_at", "issued_by", "generation", "issued_at",
+                    ])
+                else:
+                    record = TeacherDailyPin.objects.create(
+                        institution=institution, teacher=teacher, local_date=on_date,
+                        pin_verifier=digest, issued_by=coordinator,
+                    )
+            audit(
+                institution=institution, actor=coordinator,
+                action="teacher_daily_pin_issued", target_id=record.pk,
+            )
+            return {"teacher_id": str(teacher.pk), "local_date": on_date.isoformat(), "pin": pin}
+        except IntegrityError:
+            # Candidate was claimed concurrently: choose another one.
+            continue
+    raise ValidationError("Could not allocate a unique PIN. Try again.")
+
+
+def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
+    """Verification primitive, NOT a public board authorization endpoint.
+
+    Any future PIN-checking HTTP handler MUST first authenticate a restricted
+    class lobby, require an activated shift + authorized teacher/period, apply
+    persistent failed-attempt limits, and issue a narrowly scoped teaching grant.
+    """
+    if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4}", pin):
+        return False
+    if not isinstance(on_date, date) or hasattr(on_date, "hour"):
+        return False
+    record = TeacherDailyPin.objects.filter(
+        institution=institution, teacher=teacher,
+        local_date=on_date, revoked_at__isnull=True,
+    ).first()
+    if record is None or not institution.active or not teacher.is_active:
+        return False
+    return hmac.compare_digest(
+        record.pin_verifier, _pin_hmac(institution.pk, on_date, pin),
+    )
+
+
+@transaction.atomic
+def revoke_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
+    require_coordinator(coordinator, institution)
+    on_date = _valid_date(on_date)
+    record = TeacherDailyPin.objects.select_for_update().filter(
+        institution=institution, teacher=teacher, local_date=on_date,
+        revoked_at__isnull=True,
+    ).first()
+    if record is None:
+        return False
+    record.revoked_at = timezone.now()
+    record.generation += 1
+    record.save(update_fields=["revoked_at", "generation"])
+    audit(
+        institution=institution, actor=coordinator,
+        action="teacher_daily_pin_revoked", target_id=record.pk,
+    )
+    return True
+
+
+def _aware(value):
+    if timezone.is_naive(value):
+        raise ValidationError("Scheduled start and end must have a timezone.")
+    return value
+
+
+@transaction.atomic
+def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_at,
+                 timezone_name="Asia/Kathmandu"):
+    require_class_coordinator(coordinator, classroom)
+    if not classroom_accepts_changes(classroom):
+        raise ValidationError("The class is not active.")
+    label = str(label or "").strip()
+    if not label or len(label) > 80:
+        raise ValidationError("Specify a shift label (1–80 characters).")
+    local_date = _valid_date(local_date)
+    opens_at, closes_at = _aware(opens_at), _aware(closes_at)
+    if not opens_at < closes_at <= opens_at + timedelta(days=1):
+        raise ValidationError("Shift end must be after start and within 24 hours.")
+    try:
+        tz = ZoneInfo(timezone_name)
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        raise ValidationError("Unknown institutional timezone.")
+    if opens_at.astimezone(tz).date() != local_date:
+        raise ValidationError("Shift start must be on the stated local date.")
+    Classroom.objects.select_for_update().get(pk=classroom.pk)
+    if ClassShift.objects.filter(
+        classroom=classroom, local_date=local_date,
+    ).exclude(status=ClassShift.Status.CANCELLED).filter(
+        opens_at__lt=closes_at, closes_at__gt=opens_at,
+    ).exists():
+        raise ValidationError("This class already has an overlapping shift.")
+    shift = ClassShift.objects.create(
+        classroom=classroom, label=label, local_date=local_date,
+        timezone_name=timezone_name, opens_at=opens_at, closes_at=closes_at,
+    )
+    audit(
+        institution=classroom.organization, classroom=classroom,
+        actor=coordinator, action="class_shift_created", target_id=shift.pk,
+    )
+    return shift
+
+
+@transaction.atomic
+def create_period(*, coordinator, shift, teacher, position, subject,
+                  starts_at, ends_at):
+    shift = ClassShift.objects.select_for_update().select_related(
+        "classroom__organization",
+    ).get(pk=shift.pk)
+    require_class_coordinator(coordinator, shift.classroom)
+    if shift.status != ClassShift.Status.PLANNED:
+        raise ValidationError("Only planned shifts can be edited.")
+    if not eligible_teacher(teacher, shift.classroom):
+        raise ValidationError("This teacher is not authorized for this class.")
+    if not isinstance(position, int) or isinstance(position, bool) or not 1 <= position <= 30:
+        raise ValidationError("Period position must be between 1 and 30.")
+    subject = str(subject or "").strip()
+    if not subject or len(subject) > 180:
+        raise ValidationError("Specify the subject (1–180 characters).")
+    starts_at, ends_at = _aware(starts_at), _aware(ends_at)
+    if not shift.opens_at <= starts_at < ends_at <= shift.closes_at:
+        raise ValidationError("Period must fit inside its class shift.")
+    if TeachingPeriod.objects.filter(
+        shift=shift, scheduled_start_at__lt=ends_at,
+        scheduled_end_at__gt=starts_at,
+    ).exclude(status=TeachingPeriod.Status.CANCELLED).exists():
+        raise ValidationError("This period overlaps another class period.")
+    period = TeachingPeriod.objects.create(
+        shift=shift, teacher=teacher, position=position, subject=subject,
+        scheduled_start_at=starts_at, scheduled_end_at=ends_at,
+        effective_start_at=starts_at, effective_end_at=ends_at,
+    )
+    audit(
+        institution=shift.classroom.organization, classroom=shift.classroom,
+        actor=coordinator, action="teaching_period_created", target_id=period.pk,
+    )
+    return period
+
+
+@transaction.atomic
+def borrow_next_period_minutes(*, period, minutes, minimum_next_minutes=25):
+    """Internal scheduling primitive. Not exposed to PIN or board APIs yet."""
+    if minutes not in (5, 10):
+        raise ValidationError("Only five or ten additional minutes may be requested.")
+    shift = ClassShift.objects.select_for_update().get(pk=period.shift_id)
+    current = TeachingPeriod.objects.select_for_update().get(pk=period.pk)
+    next_period = TeachingPeriod.objects.select_for_update().filter(
+        shift=shift, position__gt=current.position,
+        status=TeachingPeriod.Status.SCHEDULED,
+    ).order_by("position").first()
+    if current.status != TeachingPeriod.Status.ACTIVE or shift.status != ClassShift.Status.ACTIVE:
+        raise ValidationError("An active teaching period and shift are required.")
+    if not next_period:
+        raise ValidationError("No next period to borrow from.")
+    if current.effective_end_at != next_period.effective_start_at:
+        raise ValidationError("Only adjacent periods can exchange time.")
+    borrowed_so_far = int((current.effective_end_at - current.scheduled_end_at).total_seconds() / 60)
+    if borrowed_so_far + minutes > 10:
+        raise ValidationError("This period has reached its extension limit.")
+    new_end = current.effective_end_at + timedelta(minutes=minutes)
+    new_next_start = next_period.effective_start_at + timedelta(minutes=minutes)
+    if new_end > shift.closes_at or (
+        next_period.effective_end_at - new_next_start
+    ).total_seconds() < minimum_next_minutes * 60:
+        raise ValidationError("Extension would shorten the next period too much.")
+    current.effective_end_at = new_end
+    next_period.effective_start_at = new_next_start
+    current.revision += 1
+    next_period.revision += 1
+    current.save(update_fields=["effective_end_at", "revision"])
+    next_period.save(update_fields=["effective_start_at", "revision"])
+    # Future controller must deliver an affected-teacher notification and audit
+    # before exposing this internal primitive as a user action.
+    return current, next_period
