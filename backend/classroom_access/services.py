@@ -315,6 +315,13 @@ def create_period(*, coordinator, shift, teacher, position, subject,
         scheduled_end_at__gt=starts_at,
     ).exclude(status=TeachingPeriod.Status.CANCELLED).exists():
         raise ValidationError("This period overlaps another class period.")
+    # Period numbering must agree with the actual chronological order.
+    if TeachingPeriod.objects.filter(
+        shift=shift, position__lt=position, scheduled_start_at__gte=starts_at,
+    ).exists() or TeachingPeriod.objects.filter(
+        shift=shift, position__gt=position, scheduled_start_at__lte=starts_at,
+    ).exists():
+        raise ValidationError("Period numbers must follow scheduled start time.")
     period = TeachingPeriod.objects.create(
         shift=shift, teacher=teacher, position=position, subject=subject,
         scheduled_start_at=starts_at, scheduled_end_at=ends_at,
@@ -336,12 +343,13 @@ def borrow_next_period_minutes(*, period, minutes, minimum_next_minutes=25):
     current = TeachingPeriod.objects.select_for_update().get(pk=period.pk)
     next_period = TeachingPeriod.objects.select_for_update().filter(
         shift=shift, position__gt=current.position,
-        status=TeachingPeriod.Status.SCHEDULED,
     ).order_by("position").first()
     if current.status != TeachingPeriod.Status.ACTIVE or shift.status != ClassShift.Status.ACTIVE:
         raise ValidationError("An active teaching period and shift are required.")
     if not next_period:
         raise ValidationError("No next period to borrow from.")
+    if next_period.status != TeachingPeriod.Status.SCHEDULED:
+        raise ValidationError("The immediately next period is already underway or unavailable.")
     if current.effective_end_at != next_period.effective_start_at:
         raise ValidationError("Only adjacent periods can exchange time.")
     borrowed_so_far = int((current.effective_end_at - current.scheduled_end_at).total_seconds() / 60)
