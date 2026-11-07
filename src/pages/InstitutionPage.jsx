@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
+import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
@@ -35,7 +36,7 @@ export default function InstitutionPage() {
   const organizations = list?.institutions || []
   const requestedOrg = searchParams.get('org')
   const selectedId = organizations.find((item) => item.id === requestedOrg)?.id || organizations[0]?.id || ''
-  const activeTab = ['overview', 'people', 'classes'].includes(searchParams.get('tab'))
+  const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
     ? searchParams.get('tab') : 'overview'
   const [modal, setModal] = useState(null)
   const [personQuery, setPersonQuery] = useState('')
@@ -320,6 +321,7 @@ export default function InstitutionPage() {
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
                 { id: 'classes', text: 'Classes', icon: BookOpen },
+                { id: 'classroom', text: 'Classroom setup', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => showTab(id)} aria-current={activeTab === id ? 'page' : undefined}
                   className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-[13px] font-semibold transition-colors ' +
@@ -442,6 +444,13 @@ export default function InstitutionPage() {
                   ))}
                 </div> : <p className="p-5 text-[13px] text-muted">No people match your search.</p>}
               </section>
+            ) : null}
+
+            {activeTab === 'classroom' ? (
+              ['owner', 'coordinator'].includes(overview.role) ?
+                <InstitutionClassroomAccess orgId={selectedId} classes={classes}
+                  initialClassId={selectedClassId} onOpenClasses={() => showTab('classes')}/> :
+                <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only an institution owner or academic coordinator can prepare classroom credentials, shifts and daily PINs.</section>
             ) : null}
 
             {activeTab === 'classes' ? (
