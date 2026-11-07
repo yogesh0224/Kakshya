@@ -65,6 +65,30 @@ function isBundledSeedRequest(item) {
   ) && item.requestedAt?.startsWith('2026-10-03T17:')
 }
 
+// Remove only known fixture entries previously written by Kakshya.
+// Do not wipe teacher drafts, custom memberships, offline data, or browser
+// storage wholesale. This is also applied when a user is signed into Django.
+function pruneBundledDemoStorage() {
+  if (typeof window === 'undefined') return
+  for (const [key, isFixture] of [
+    [STORAGE_KEY, isBundledSeedMembership],
+    [REQUESTS_KEY, isBundledSeedRequest],
+  ]) {
+    const stored = readRaw(key)
+    if (!stored) continue
+    const retained = stored.filter((item) => !isFixture(item))
+    if (retained.length === stored.length) continue
+    try {
+      if (retained.length) window.localStorage.setItem(key, JSON.stringify(retained))
+      else window.localStorage.removeItem(key)
+    } catch {
+      // Privacy cleanup will be retried on the next read if storage is blocked.
+    }
+  }
+}
+
+pruneBundledDemoStorage()
+
 function normalizeJoinCode(value = '') {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
 }
@@ -319,14 +343,11 @@ export function setClassMembershipRole({ classId, userId, role }) {
 }
 
 export function getJoinRequestsForClass(classId) {
-  const keyed = new Map()
-  readJoinRequests()
-    .filter((item) => item.classId === classId)
-    .forEach((item) => keyed.set(item.id, item))
-  readServerJoinRequests()
-    .filter((item) => item.classId === classId)
-    .forEach((item) => keyed.set(item.id, item))
-  return [...keyed.values()]
+  // Browser-created requests are never authoritative for a Django class.
+  if (getAuthSession()?.authSource === 'django') {
+    return readServerJoinRequests().filter((item) => item.classId === classId)
+  }
+  return readJoinRequests().filter((item) => item.classId === classId)
 }
 
 export function removeJoinRequest(requestId) {
