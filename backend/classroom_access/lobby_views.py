@@ -7,7 +7,7 @@ import hashlib
 import uuid
 
 from django.conf import settings
-from django.contrib.auth import logout as logout_personal_account
+from django.contrib.auth import SESSION_KEY, logout as logout_personal_account
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.middleware.csrf import get_token
@@ -120,8 +120,11 @@ class ClassLoginView(ClassOnlyAPIView):
         # full personal Django login alongside the restricted class cookie.
         # Only clear the personal session after the class credentials succeed.
         underlying_request = request._request
-        personal_user = getattr(underlying_request, "user", None)
-        if personal_user is not None and personal_user.is_authenticated:
+        # DRF's authentication_classes=[] deliberately marks this API request
+        # anonymous and can replace underlying_request.user with AnonymousUser,
+        # even while Django's personal-session _auth_user_id remains present.
+        # Inspect the authenticated session key instead of request.user.
+        if SESSION_KEY in underlying_request.session:
             logout_personal_account(underlying_request)
         response = no_store_response({
             "class_id": str(lobby.class_account.classroom_id),
