@@ -259,6 +259,10 @@ export function AccountLoginPage() {
         <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
         Create account
       </Link>
+      <p className="mt-5 text-center text-[12px] text-muted">
+        Using a shared smart board?{' '}
+        <Link to="/classroom" className="focus-ring rounded-md font-semibold text-brand hover:underline">Open class login</Link>
+      </p>
     </AuthShell>
   )
 }
