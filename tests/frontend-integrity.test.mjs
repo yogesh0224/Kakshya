@@ -102,7 +102,39 @@ const studentClassOverview = await import('../src/lib/studentClassOverview.js')
 const offlineResourceCache = await import('../src/lib/offlineResourceCache.js')
 
 beforeEach(() => {
+  auth.clearAuthenticatedSession()
   localStorage.clear()
+})
+
+test('localStorage identity is only a hint, never a verified teacher or admin session', () => {
+  localStorage.setItem('kakshya:auth-session:v2', JSON.stringify({
+    userId: 'spoofed-admin', authSource: 'django',
+    isStaff: true, teachingEnabled: true, isSuperuser: true,
+  }))
+  assert.equal(auth.getAuthSession(), null)
+  assert.equal(auth.getSessionHint()?.userId, 'spoofed-admin')
+  assert.equal(auth.isAuthenticated(), false)
+  assert.equal(teachingAccess.hasTeachingAccess('spoofed-admin'), false)
+
+  const server = auth.acceptServerIdentity({
+    id: 'real-student', name: 'Real Student', is_staff: false,
+    is_superuser: false, teaching_enabled: false, is_active: true,
+  })
+  assert.equal(server.isStaff, false)
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:auth-session:v2')), {
+    userId: 'real-student', authSource: 'django',
+  })
+
+  // Mutating the browser hint after validation cannot change route authority.
+  localStorage.setItem('kakshya:auth-session:v2', JSON.stringify({
+    userId: 'spoofed-admin', authSource: 'django', isStaff: true,
+  }))
+  assert.equal(auth.getAuthSession()?.userId, 'real-student')
+  assert.equal(auth.getAuthSession()?.isStaff, false)
+
+  auth.clearAuthenticatedSession()
+  assert.equal(auth.getAuthSession(), null)
+  assert.equal(localStorage.getItem('kakshya:auth-session:v2'), null)
 })
 
 test('active Django teaching entitlement satisfies teaching route guards', () => {
@@ -418,16 +450,12 @@ test('admin storage metric formatting stays readable', () => {
 })
 
 function setSession(userId, name = 'Test User') {
-  localStorage.setItem(
-    'kakshya:auth-session:v2',
-    JSON.stringify({
-      id: 'session-' + userId,
-      userId,
-      name,
-      email: userId + '@example.com',
-      createdAt: new Date().toISOString(),
-    }),
-  )
+  // A browser-stored string is no longer an authenticated identity.
+  // Tests use the same server-identity acceptance path as the real SPA.
+  auth.acceptServerIdentity({
+    id: userId, name, email: userId + '@example.com',
+    username: userId, teaching_enabled: true, is_active: true,
+  })
 }
 
 test('server classroom roles hydrate into synchronous route access', () => {
@@ -592,19 +620,22 @@ test('a new browser never receives shared-password demo account fixtures', () =>
   ]))
   assert.equal(auth.getAccount('teacher-suresh'), null)
   assert.equal(auth.getAccount(personal.id)?.name, personal.name)
-  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:auth-accounts:v2')), [personal])
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:auth-accounts:v2')), [{
+    id: personal.id, name: personal.name, username: personal.username, email: personal.email,
+  }])
 })
 
-test('new account email is not marked verified without verification', () => {
+test('old browser registration cannot create a local account or bypass email confirmation', () => {
   const result = auth.registerAccount({
     name: 'New User',
     email: 'new-user@example.com',
     password: 'password123',
   })
-
-  assert.equal(result.ok, true)
-  assert.equal(result.account.emailVerified, false)
-  assert.equal(auth.getAccount(result.account.id).emailVerified, false)
+  assert.equal(result.ok, false)
+  assert.match(result.error, /Browser-only accounts are no longer supported/)
+  assert.equal(localStorage.getItem('kakshya:auth-accounts:v2'), null)
+  assert.equal(auth.loginAccount({ identifier: 'new-user@example.com', password: 'password123' }).ok, false)
+  assert.equal(auth.resetPassword({ password: 'Another-Horse-81!' }).ok, false)
 })
 
 test('Library sharing creates a class-scoped resource association', () => {
@@ -3141,7 +3172,7 @@ test('startup routes never await the slow class list before showing verified das
   assert.match(app, /void refreshClassroomDirectory\(/)
   assert.doesNotMatch(app, /result\.authenticated \? hydrateClassrooms\(/)
   assert.match(app, /setAuthReady\(true\)/)
-  assert.match(app, /useState\(\(\) => !getAuthSession\(\)\)/)
+  assert.match(app, /useState\(\(\) => !getSessionHint\(\)\)/)
   assert.match(app, /setAuthReady\(!cachedIdentity\)/)
   assert.match(app, /if \(cachedIdentity\) setAuthUnavailable\(true\)/)
   assert.match(app, /<Route path="\/" element={<PublicLandingPage \/>} \/>/)
