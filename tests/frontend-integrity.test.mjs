@@ -573,6 +573,26 @@ test('account settings are isolated per signed-in user', () => {
   assert.equal(settings.getPreferences('account').live.cameraOn, true)
 })
 
+test('a new browser never receives shared-password demo account fixtures', () => {
+  assert.equal(auth.getAccount('teacher-suresh'), null)
+  assert.equal(auth.getAccount('student-aarav'), null)
+  assert.equal(localStorage.getItem('kakshya:auth-accounts:v2'), null)
+
+  // Older versions may already have written fake accounts. Remove only
+  // unchanged built-in fixtures; do not destroy separately created records.
+  const personal = {
+    id: 'user-local-kept', name: 'Personal Local Record', username: 'local',
+    email: 'local@example.test', password: 'private-record',
+  }
+  localStorage.setItem('kakshya:auth-accounts:v2', JSON.stringify([
+    { id: 'teacher-suresh', name: 'Suresh Adhikari', username: 'suresh', password: 'Kakshya123' },
+    personal,
+  ]))
+  assert.equal(auth.getAccount('teacher-suresh'), null)
+  assert.equal(auth.getAccount(personal.id)?.name, personal.name)
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:auth-accounts:v2')), [personal])
+})
+
 test('new account email is not marked verified without verification', () => {
   const result = auth.registerAccount({
     name: 'New User',
