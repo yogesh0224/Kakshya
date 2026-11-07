@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
+const ClassBoardPage = lazy(() => import('./pages/ClassBoardPage'))
+const ClassShiftApprovalPage = lazy(() => import('./pages/ClassShiftApprovalPage'))
 const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLessonReaderPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
@@ -365,6 +367,8 @@ function AppRoutes() {
         <Route path="/auth/reset-password" element={<PublicAuthRoute><ResetPasswordPage /></PublicAuthRoute>} />
         <Route path="/auth/change-password" element={<RequireAuth><ManagedPasswordChangePage /></RequireAuth>} />
 
+        <Route path="/classroom" element={<ClassBoardPage />} />
+        <Route path="/classroom/activate" element={<RequireAuth><ClassShiftApprovalPage /></RequireAuth>} />
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
 
