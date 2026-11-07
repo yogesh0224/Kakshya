@@ -1,4 +1,5 @@
 import re
+import time
 import uuid
 
 from django.conf import settings
@@ -308,6 +309,7 @@ class LoginView(APIView):
             )
 
         login(request, user)
+        request.session["kakshya_session_started_at"] = int(time.time())
         return Response(serialize_user(user))
 
 
