@@ -226,6 +226,15 @@ CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
     env_list("CSRF_TRUSTED_ORIGINS", "https://kakshyaa.com"), DEBUG
 )
 
+# Full account sessions are bounded even if a shared computer is abandoned.
+# A 12-hour absolute lifetime supports a teaching day without per-class
+# login. Classroom-device sessions need a separate, shorter policy later.
+SESSION_COOKIE_AGE = int(os.environ.get("KAKSHYA_SESSION_TTL_SECONDS", "43200"))
+if not 900 <= SESSION_COOKIE_AGE <= 604800:
+    raise ImproperlyConfigured(
+        "KAKSHYA_SESSION_TTL_SECONDS must be 900 to 604800 seconds."
+    )
+SESSION_SAVE_EVERY_REQUEST = False
 SESSION_COOKIE_HTTPONLY = True
 # Local HTTP development remains possible, but secure deployment is the default
 # whenever DEBUG is disabled. Explicit HTTP overrides are only for isolated CI.
