@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test, { beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -22,8 +22,15 @@ const {
   registerWithKakshya, resendKakshyaEmailVerification, confirmKakshyaEmailVerification,
   loginWithKakshya,
 } = await import('../src/lib/authenticateApi.js')
-const { acceptServerIdentity, getAuthSession } = await import('../src/lib/localAuth.js')
+const { acceptServerIdentity, getAuthSession, clearAuthenticatedSession } = await import('../src/lib/localAuth.js')
 const originalFetch = globalThis.fetch
+
+// Tests share the module's in-memory verified identity, not just localStorage.
+// Reset both between tests so one authenticated scenario cannot affect the next.
+beforeEach(() => {
+  clearAuthenticatedSession()
+  state.clear()
+})
 
 function jsonResponse(value, status) {
   return new Response(JSON.stringify(value), {
