@@ -122,6 +122,34 @@ class ClassroomAccessFoundationTests(TestCase):
         self.assertEqual(self.class_a.memberships.filter(user=self.teacher).count(), 1)
         self.assertEqual(self.class_b.memberships.filter(user=self.teacher).count(), 1)
 
+    def test_revoked_institution_membership_or_teaching_assignment_invalidates_pin(self):
+        result = issue_teacher_daily_pin(
+            coordinator=self.owner, institution=self.org,
+            teacher=self.teacher, on_date=self.day,
+        )
+        self.assertTrue(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.day, pin=result["pin"],
+        ))
+        membership = InstitutionMembership.objects.get(
+            institution=self.org, user=self.teacher,
+        )
+        membership.active = False
+        membership.save(update_fields=["active"])
+        self.assertFalse(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.day, pin=result["pin"],
+        ))
+        membership.active = True
+        membership.save(update_fields=["active"])
+        ClassMembership.objects.filter(
+            classroom__organization=self.org, user=self.teacher,
+        ).update(status=ClassMembership.Status.PAUSED)
+        self.assertFalse(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.day, pin=result["pin"],
+        ))
+
     def test_rotating_or_revoking_pin_invalidates_old_value(self):
         with patch("classroom_access.services.secrets.randbelow", side_effect=[1234, 5678]):
             first = issue_teacher_daily_pin(
