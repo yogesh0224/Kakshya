@@ -39,6 +39,7 @@ class ClassShift(models.Model):
         "classrooms.Classroom", on_delete=models.PROTECT, related_name="class_access_shifts",
     )
     local_date = models.DateField()
+    timezone_name = models.CharField(max_length=64, default="Asia/Kathmandu")
     label = models.CharField(max_length=80)
     opens_at = models.DateTimeField()
     closes_at = models.DateTimeField()
