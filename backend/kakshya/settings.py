@@ -140,6 +140,11 @@ else:
 # throttles use Django's "default" cache and otherwise fall back to the
 # per-process local-memory cache, which is unsuitable for distributed limits.
 redis_url = os.environ.get("KAKSHYA_REDIS_URL", "").strip()
+if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not DEBUG and not redis_url:
+    raise ImproperlyConfigured(
+        "Classroom login requires a shared KAKSHYA_REDIS_URL for rate limits "
+        "when enabled outside DEBUG."
+    )
 if redis_url:
     CACHES = {
         "default": {
@@ -165,6 +170,15 @@ TIME_ZONE = "UTC"
 KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
     "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
 ) == "1"
+# Class login / QR approval use a second explicit rollout gate. They do not
+# enable teaching PIN redemption or access to existing teaching APIs.
+KAKSHYA_CLASSROOM_LOBBY_ENABLED = os.environ.get(
+    "KAKSHYA_CLASSROOM_LOBBY_ENABLED", "0"
+) == "1"
+if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not KAKSHYA_CLASSROOM_ACCESS_ENABLED:
+    raise ImproperlyConfigured(
+        "Classroom lobby requires KAKSHYA_CLASSROOM_ACCESS_ENABLED=1."
+    )
 # A separate high-entropy production pepper is recommended for tiny 4-digit
 # PIN verifiers. Never expose it in browser builds or source control.
 KAKSHYA_CLASS_PIN_PEPPER = os.environ.get("KAKSHYA_CLASS_PIN_PEPPER", "")
