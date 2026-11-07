@@ -103,6 +103,27 @@ function scrubLegacyBrowserCredentials() {
 
 scrubLegacyBrowserCredentials()
 
+// Older builds stored the full teacher/student profile and role flags in
+// localStorage. Keep only a non-secret hint for the /api/auth/me/ round trip.
+function scrubOldBrowserSession() {
+  if (typeof window === 'undefined') return
+  const stored = readJson(SESSION_KEY, null)
+  const valid = stored?.authSource === 'django' &&
+    typeof stored.userId === 'string' && Boolean(stored.userId)
+  try {
+    if (valid) {
+      writeJson(SESSION_KEY, { userId: stored.userId, authSource: 'django' })
+    } else {
+      window.localStorage.removeItem(SESSION_KEY)
+    }
+    window.localStorage.removeItem(LEGACY_SESSION_KEY)
+  } catch {
+    // Failure to scrub does not turn storage into a trusted login.
+  }
+}
+
+scrubOldBrowserSession()
+
 function getAccounts() {
   // Also scrub legacy data written after module initialization (other tabs or
   // restored browser storage), without treating it as a valid login source.
