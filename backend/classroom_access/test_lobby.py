@@ -135,6 +135,18 @@ class ClassLobbyActivationTests(TestCase):
         # No Django sessionid issued for class-only identity.
         self.assertNotIn("sessionid", self.board.cookies)
 
+    def test_class_login_clears_preexisting_personal_teacher_session_on_board(self):
+        # A shared browser may have a human session from earlier use;
+        # class-only mode must remove it, not merely hide its navigation.
+        self.board.force_login(self.teacher)
+        before = self.board.get("/api/classes/")
+        self.assertEqual(before.status_code, 200)
+        self.login()
+        after = self.board.get("/api/classes/")
+        self.assertIn(after.status_code, (401, 403))
+        lobby = self.board.get("/api/classroom-access/lobby/")
+        self.assertEqual(lobby.status_code, 200)
+
     def test_class_login_rejects_wrong_password_and_separate_class_account(self):
         invalid = self.board.post(
             "/api/classroom-access/login/",
