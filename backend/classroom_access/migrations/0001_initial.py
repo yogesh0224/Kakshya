@@ -35,6 +35,7 @@ class Migration(migrations.Migration):
             fields=[
                 ("id", models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ("local_date", models.DateField()),
+                ("timezone_name", models.CharField(default="Asia/Kathmandu", max_length=64)),
                 ("label", models.CharField(max_length=80)),
                 ("opens_at", models.DateTimeField()),
                 ("closes_at", models.DateTimeField()),
