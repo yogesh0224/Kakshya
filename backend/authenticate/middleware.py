@@ -5,6 +5,19 @@ from django.contrib.auth import logout
 from django.http import JsonResponse
 
 
+# After expiry, these public endpoints must still work so a teacher can
+# get a fresh CSRF token and sign in again without an extra failed attempt.
+SESSION_RECOVERY_PATHS = {
+    "/api/auth/csrf/",
+    "/api/auth/login/",
+    "/api/auth/logout/",
+    "/api/auth/register/",
+    "/api/auth/verification/resend/",
+    "/api/auth/verification/confirm/",
+    "/api/auth/password-reset/",
+    "/api/auth/password-reset/confirm/",
+}
+
 EXEMPT_PATHS = {
     "/api/auth/csrf/",
     "/api/auth/login/",
@@ -38,7 +51,7 @@ class AbsoluteAccountSessionMiddleware:
 
             if started_at and (started_at > now + 60 or now - started_at >= settings.SESSION_COOKIE_AGE):
                 logout(request)
-                if request.path.startswith("/api/"):
+                if request.path.startswith("/api/") and request.path not in SESSION_RECOVERY_PATHS:
                     return JsonResponse(
                         {"detail": "Your session has expired. Please sign in again.",
                          "code": "session_expired"},
