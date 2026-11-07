@@ -1,0 +1,167 @@
+"""Feature-flagged coordinator preparation API.
+
+No class-lobby login, QR activation, or PIN unlock endpoint is exposed here.
+Those require a separate reviewed scoped capability and rate-limit boundary.
+"""
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.shortcuts import get_object_or_404
+from django.utils.dateparse import parse_date, parse_datetime
+from rest_framework import status
+from rest_framework.exceptions import NotFound
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from authenticate.models import User
+from classrooms.models import Classroom
+from operations.models import Institution
+
+from .models import ClassShift, TeachingPeriod
+from .services import (
+    create_period, create_shift, issue_class_account,
+    issue_teacher_daily_pin, require_class_coordinator, require_coordinator,
+    revoke_teacher_daily_pin,
+)
+
+
+class CoordinatorAccessView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not getattr(settings, "KAKSHYA_CLASSROOM_ACCESS_ENABLED", False):
+            raise NotFound("Institution classroom access is not enabled.")
+
+    def org(self, request, org_id):
+        org = get_object_or_404(Institution, pk=org_id, active=True)
+        require_coordinator(request.user, org)
+        return org
+
+    def classroom(self, request, org_id, class_id):
+        room = get_object_or_404(
+            Classroom.objects.select_related("organization"),
+            pk=class_id, organization_id=org_id,
+        )
+        require_class_coordinator(request.user, room)
+        return room
+
+
+def validation_response(exc):
+    return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+def secret_response(value, status_code=status.HTTP_200_OK):
+    response = Response(value, status=status_code)
+    response["Cache-Control"] = "private, no-store"
+    response["Pragma"] = "no-cache"
+    return response
+
+
+def serialize_period(period):
+    return {
+        "id": str(period.id),
+        "position": period.position,
+        "teacher_id": str(period.teacher_id),
+        "teacher_name": period.teacher.display_name or period.teacher.username,
+        "subject": period.subject,
+        "scheduled_start_at": period.scheduled_start_at,
+        "scheduled_end_at": period.scheduled_end_at,
+        "effective_start_at": period.effective_start_at,
+        "effective_end_at": period.effective_end_at,
+        "status": period.status,
+    }
+
+
+class ClassCredentialIssueView(CoordinatorAccessView):
+    def post(self, request, org_id, class_id):
+        classroom = self.classroom(request, org_id, class_id)
+        credentials = issue_class_account(coordinator=request.user, classroom=classroom)
+        # Show exactly once to coordinator, never in GET/list/logging.
+        return secret_response(credentials, status.HTTP_201_CREATED)
+
+
+class DailyTeacherPinView(CoordinatorAccessView):
+    def post(self, request, org_id, teacher_id):
+        org = self.org(request, org_id)
+        teacher = get_object_or_404(User, pk=teacher_id)
+        on_date = parse_date(str(request.data.get("local_date", "")))
+        try:
+            result = issue_teacher_daily_pin(
+                coordinator=request.user, institution=org,
+                teacher=teacher, on_date=on_date,
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return secret_response(result, status.HTTP_201_CREATED)
+
+    def delete(self, request, org_id, teacher_id):
+        org = self.org(request, org_id)
+        teacher = get_object_or_404(User, pk=teacher_id)
+        on_date = parse_date(str(request.data.get("local_date", "")))
+        try:
+            revoked = revoke_teacher_daily_pin(
+                coordinator=request.user, institution=org,
+                teacher=teacher, on_date=on_date,
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return Response({"revoked": revoked})
+
+
+class ClassShiftListCreateView(CoordinatorAccessView):
+    def get(self, request, org_id, class_id):
+        classroom = self.classroom(request, org_id, class_id)
+        shifts = ClassShift.objects.filter(classroom=classroom).prefetch_related(
+            "periods__teacher",
+        ).order_by("opens_at")
+        return Response({"shifts": [{
+            "id": str(shift.pk),
+            "local_date": shift.local_date,
+            "timezone_name": shift.timezone_name,
+            "label": shift.label,
+            "opens_at": shift.opens_at,
+            "closes_at": shift.closes_at,
+            "status": shift.status,
+            "periods": [serialize_period(period) for period in shift.periods.all()],
+        } for shift in shifts]})
+
+    def post(self, request, org_id, class_id):
+        classroom = self.classroom(request, org_id, class_id)
+        try:
+            shift = create_shift(
+                coordinator=request.user,
+                classroom=classroom,
+                label=request.data.get("label"),
+                local_date=parse_date(str(request.data.get("local_date", ""))),
+                opens_at=parse_datetime(str(request.data.get("opens_at", ""))),
+                closes_at=parse_datetime(str(request.data.get("closes_at", ""))),
+                timezone_name=str(request.data.get("timezone_name") or "Asia/Kathmandu"),
+            )
+        except (ValidationError, TypeError, AttributeError, ValueError) as exc:
+            if not isinstance(exc, ValidationError):
+                exc = ValidationError("Provide valid shift dates and times.")
+            return validation_response(exc)
+        return Response({"id": str(shift.pk), "status": shift.status},
+                        status=status.HTTP_201_CREATED)
+
+
+class TeachingPeriodCreateView(CoordinatorAccessView):
+    def post(self, request, org_id, class_id, shift_id):
+        classroom = self.classroom(request, org_id, class_id)
+        shift = get_object_or_404(ClassShift, pk=shift_id, classroom=classroom)
+        teacher = get_object_or_404(User, pk=request.data.get("teacher_id"))
+        try:
+            period = create_period(
+                coordinator=request.user, shift=shift, teacher=teacher,
+                position=request.data.get("position"),
+                subject=request.data.get("subject"),
+                starts_at=parse_datetime(str(request.data.get("starts_at", ""))),
+                ends_at=parse_datetime(str(request.data.get("ends_at", ""))),
+            )
+        except (ValidationError, TypeError, AttributeError, ValueError) as exc:
+            if not isinstance(exc, ValidationError):
+                exc = ValidationError("Provide valid period fields and timestamps.")
+            return validation_response(exc)
+        return Response({"id": str(period.pk), "status": period.status},
+                        status=status.HTTP_201_CREATED)
