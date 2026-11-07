@@ -84,6 +84,31 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
+  const setupStep = !selected
+    ? { title: 'Create your first class', detail: 'An institution class is the starting point for its timetable and portable board login.', action: 'Go to classes', target: 'classes' }
+    : !teachers.length
+      ? { title: 'Assign the teaching team', detail: 'Add at least one teacher to this class before preparing their periods.', action: 'Manage teachers', target: 'classes' }
+      : !dayShifts.length
+        ? { title: 'Create a teaching shift', detail: 'Choose the day and set the start and end times for this class.', action: 'Add a shift', target: 'shift' }
+        : currentShift && !currentShift.periods?.length
+          ? { title: 'Schedule the first period', detail: 'Assign the opening teacher and subject. The first teacher will approve the board QR.', action: 'Add first period', target: 'period' }
+          : { title: 'Timetable ready for a board pilot', detail: 'Issue a class login and the assigned teachers’ daily PINs. PIN-based teaching access is still unavailable.', action: 'Open class board', target: 'board' }
+  const periodCount = currentShift?.periods?.length || 0
+
+  function goToNextStep() {
+    if (setupStep.target === 'classes') { onOpenClasses?.(); return }
+    if (setupStep.target === 'board') { window.open('/classroom', '_blank', 'noopener,noreferrer'); return }
+    if (setupStep.target === 'shift') {
+      setEditor('shift')
+      document.getElementById('classroom-shift-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    if (setupStep.target === 'period') {
+      setEditor('period')
+      setPeriod((prev) => ({ ...prev, position: String(periodCount + 1) }))
+      document.getElementById('classroom-shift-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
 
   useEffect(() => {
     if (!selected?.id || !orgId) {
@@ -175,6 +200,19 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     {notice && <p role="status" className="mt-4 flex items-center gap-2 text-[12px] font-semibold text-[#167448]"><Check size={16}/>{notice}</p>}
     {disabled && <p className="mt-2 text-[12px] leading-5 text-muted">To use these controls in development, enable both Kakshya classroom-access backend flags and run the reviewed migrations in a dedicated development database. The UI cannot override a disabled API.</p>}
 
+    <div className="mt-4 flex flex-col gap-4 rounded-[18px] border border-[#D5E2F5] bg-white p-4 shadow-[0_8px_25px_rgba(26,70,126,0.035)] sm:flex-row sm:items-center sm:justify-between sm:p-5" role="region" aria-label="Recommended next step">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] bg-[#EBF2FF] text-[#155EEF]"><ChevronRight size={21}/></span>
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#597CA9]">Suggested next step · {date}</p>
+          <h3 className="mt-1 text-[16px] font-bold tracking-tight text-[#182D4A]">{setupStep.title}</h3>
+          <p className="mt-1 max-w-[600px] text-[12px] leading-5 text-[#61758E]">{loading ? 'Checking the current class timetable…' : setupStep.detail}</p>
+        </div>
+      </div>
+      <button type="button" onClick={goToNextStep} disabled={Boolean(busy) || loading || (disabled && setupStep.target !== 'classes' && setupStep.target !== 'board')}
+        className={button + ' w-full shrink-0 sm:w-auto'}>{setupStep.action} <ArrowRight size={16}/></button>
+    </div>
+
     <div className="mt-5 grid items-start gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
       <aside className="overflow-hidden rounded-[18px] border border-line bg-white" aria-label="Choose a class">
         <div className="border-b border-line px-4 py-4">
@@ -210,7 +248,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>
           </div>
 
-          <div className="rounded-[18px] border border-line bg-white p-5 sm:p-6">
+          <div id="classroom-shift-setup" className="scroll-mt-24 rounded-[18px] border border-line bg-white p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h3 className="flex items-center gap-2 text-[16px] font-bold text-ink"><CalendarDays size={18} className="text-brand"/> Class shifts & timetable</h3><p className="mt-1 text-[12px] text-muted">Each shift has its own ordered teaching periods.</p></div>
               <button type="button" onClick={() => void refresh()} disabled={Boolean(busy) || loading || disabled} className={outline} aria-label="Refresh shifts"><RefreshCw size={15}/>{loading ? 'Loading…' : 'Refresh'}</button>
