@@ -76,7 +76,8 @@ function migrateLegacyAccounts() {
 // Passwords from older browser-only builds are removed, while classroom drafts
 // and other account fields remain intact.
 function stripLegacyPasswords(accounts) {
-  return accounts.map(({ password: _discardedPassword, ...account }) => account)
+  return accounts.filter((item) => item && typeof item === 'object')
+    .map(({ password: _discardedPassword, ...account }) => account)
 }
 
 function scrubLegacyBrowserCredentials() {
@@ -85,7 +86,7 @@ function scrubLegacyBrowserCredentials() {
     const stored = readJson(key, null)
     if (!Array.isArray(stored)) continue
     const cleaned = stripLegacyPasswords(stored.filter((item) => !isUnchangedSampleAccount(item)))
-    if (cleaned.length === stored.length && stored.every((item) => !Object.hasOwn(item, 'password'))) continue
+    if (cleaned.length === stored.length && stored.every((item) => item && !Object.prototype.hasOwnProperty.call(item, 'password'))) continue
     try {
       if (cleaned.length) writeJson(key, cleaned)
       else window.localStorage.removeItem(key)
@@ -103,6 +104,9 @@ function scrubLegacyBrowserCredentials() {
 scrubLegacyBrowserCredentials()
 
 function getAccounts() {
+  // Also scrub legacy data written after module initialization (other tabs or
+  // restored browser storage), without treating it as a valid login source.
+  scrubLegacyBrowserCredentials()
   const stored = readJson(ACCOUNTS_KEY, null)
   const accounts = Array.isArray(stored) ? stored : (migrateLegacyAccounts() || [])
   return stripLegacyPasswords(accounts.filter((item) => !isUnchangedSampleAccount(item)))
