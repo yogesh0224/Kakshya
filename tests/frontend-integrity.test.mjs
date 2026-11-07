@@ -431,7 +431,10 @@ function setSession(userId, name = 'Test User') {
 }
 
 test('server classroom roles hydrate into synchronous route access', () => {
-  setSession('server-user', 'Server User')
+  auth.acceptServerIdentity({
+    id: 'server-user', name: 'Server User', email: 'server-user@example.com',
+    teaching_enabled: true, is_active: true,
+  })
   memberships.replaceServerMembershipsForUser({
     userId: 'server-user',
     userName: 'Server User',
@@ -457,6 +460,82 @@ test('server classroom roles hydrate into synchronous route access', () => {
   assert.equal(memberships.canStudentAccessClass('server-user', 'server-class-1'), true)
   assert.equal(memberships.getClassRole('server-user', 'server-class-2'), 'owner')
   assert.equal(memberships.canManageClass('server-user', 'server-class-2'), true)
+})
+
+test('Django ignores browser-written class roles and does not persist live rosters', () => {
+  auth.acceptServerIdentity({
+    id: 'privacy-teacher', name: 'Privacy Teacher', email: 'teacher@example.com',
+    teaching_enabled: true, is_active: true,
+  })
+
+  // These values are under the browser user's control and cannot authorize
+  // teacher access or substitute for the current Django membership list.
+  localStorage.setItem('kakshya:class-memberships:v2', JSON.stringify([{
+    id: 'fake-owner', classId: 'private-class', userId: 'privacy-teacher',
+    userName: 'Forged Teacher', role: 'owner', method: 'Browser edit',
+  }]))
+  localStorage.setItem('kakshya:class-join-requests:v2', JSON.stringify([{
+    id: 'fake-request', classId: 'private-class', userId: 'fake-student',
+    userName: 'Forged Student', method: 'Browser edit',
+  }]))
+  localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{
+    id: 'old-roster', classId: 'private-class', userId: 'student-old', email: 'private@example.com',
+  }]))
+  localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{
+    id: 'old-request', classId: 'private-class', userId: 'student-old',
+  }]))
+
+  assert.equal(memberships.canManageClass('privacy-teacher', 'private-class'), false)
+  assert.deepEqual(memberships.getJoinRequestsForClass('private-class'), [])
+
+  memberships.replaceServerMembershipsForUser({
+    userId: 'privacy-teacher', userName: 'Privacy Teacher',
+    classrooms: [{ id: 'allowed-class', membership_role: 'teacher', is_creator: false }],
+  })
+  memberships.replaceServerClassMemberships('allowed-class', [{
+    id: 'current-student', user_id: 'student-one', name: 'Student One',
+    email: 'student@example.com', role: 'student', status: 'active',
+  }])
+  memberships.replaceServerJoinRequestsForClass('allowed-class', [{
+    id: 'new-request', user_id: 'student-two', name: 'Student Two',
+    email: 'student-two@example.com',
+  }])
+
+  assert.equal(memberships.canManageClass('privacy-teacher', 'allowed-class'), true)
+  assert.equal(memberships.getMembershipForUser('allowed-class', 'student-one')?.email, 'student@example.com')
+  assert.equal(memberships.getJoinRequestsForClass('allowed-class')[0]?.userName, 'Student Two')
+  assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
+
+  // A second account on the same device must not inherit the first roster.
+  auth.acceptServerIdentity({
+    id: 'privacy-other', name: 'Other Teacher', email: 'other@example.com',
+    teaching_enabled: true, is_active: true,
+  })
+  assert.equal(memberships.getMembershipForUser('allowed-class', 'student-one'), null)
+  assert.deepEqual(memberships.getJoinRequestsForClass('allowed-class'), [])
+})
+
+test('old sample memberships are pruned without wiping custom local records', () => {
+  const personalRecord = {
+    id: 'my-local-member', classId: 'my-class', userId: 'my-user',
+    userName: 'My Local Learner', role: 'student', method: 'Added to class',
+  }
+  localStorage.setItem('kakshya:class-memberships:v2', JSON.stringify([
+    { id: 'membership-dbms-tuition-teacher-suresh', classId: 'dbms-tuition',
+      userId: 'teacher-suresh', userName: 'Suresh Adhikari', role: 'owner', method: 'Seed owner' },
+    personalRecord,
+  ]))
+  localStorage.setItem('kakshya:class-join-requests:v2', JSON.stringify([
+    { id: 'request-sagar-dbms', classId: 'dbms-tuition', requestedAt: '2026-10-03T17:48:00.000Z' },
+    { id: 'my-request', classId: 'my-class', requestedAt: '2026-11-07T08:00:00.000Z' },
+  ]))
+
+  assert.equal(memberships.getMembershipForUser('my-class', 'my-user')?.userName, 'My Local Learner')
+  assert.deepEqual(memberships.getMembershipsForClass('dbms-tuition'), [])
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:class-memberships:v2')), [personalRecord])
+  assert.deepEqual(memberships.getJoinRequestsForClass('dbms-tuition'), [])
+  assert.equal(JSON.parse(localStorage.getItem('kakshya:class-join-requests:v2')).length, 1)
 })
 
 test('signing out clears server classroom compatibility caches', () => {
