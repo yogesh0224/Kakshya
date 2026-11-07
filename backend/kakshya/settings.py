@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "classrooms.apps.ClassroomsConfig",
     "teaching.apps.TeachingConfig",
     "operations.apps.OperationsConfig",
+    "classroom_access.apps.ClassroomAccessConfig",
 ]
 
 MIDDLEWARE = [
@@ -157,6 +158,17 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
+
+# Institution classroom-access backend is an opt-in staging feature. Class
+# accounts and four-digit PINs do not grant teaching access until the separately
+# reviewed shift activation/scoped grant flow exists.
+KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
+    "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
+) == "1"
+# A separate high-entropy production pepper is recommended for tiny 4-digit
+# PIN verifiers. Never expose it in browser builds or source control.
+KAKSHYA_CLASS_PIN_PEPPER = os.environ.get("KAKSHYA_CLASS_PIN_PEPPER", "")
+
 USE_I18N = True
 USE_TZ = True
 
