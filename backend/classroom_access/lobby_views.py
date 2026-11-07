@@ -209,11 +209,20 @@ class TeacherActivationPreviewView(TeacherActivationAPIView):
 
 class TeacherActivationApproveView(TeacherActivationAPIView):
     def post(self, request):
-        shift = approve_shift_activation(
-            challenge_token=self.challenge(request),
-            teacher=request.user,
-            confirmed=request.data.get("confirm") is True,
-        )
+        try:
+            shift = approve_shift_activation(
+                challenge_token=self.challenge(request),
+                teacher=request.user,
+                confirmed=request.data.get("confirm") is True,
+            )
+        except ValidationError as exc:
+            # Service-layer Django ValidationError is not automatically
+            # converted by DRF; a declined confirmation is an HTTP 400,
+            # never an unhandled 500.
+            return no_store_response(
+                {"detail": " ".join(exc.messages)},
+                status.HTTP_400_BAD_REQUEST,
+            )
         return no_store_response({
             "activated": True, "shift_id": str(shift.pk),
             "class_id": str(shift.classroom_id),
