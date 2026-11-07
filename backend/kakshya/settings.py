@@ -168,6 +168,11 @@ KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
 # A separate high-entropy production pepper is recommended for tiny 4-digit
 # PIN verifiers. Never expose it in browser builds or source control.
 KAKSHYA_CLASS_PIN_PEPPER = os.environ.get("KAKSHYA_CLASS_PIN_PEPPER", "")
+if KAKSHYA_CLASSROOM_ACCESS_ENABLED and not DEBUG and len(KAKSHYA_CLASS_PIN_PEPPER) < 32:
+    raise ImproperlyConfigured(
+        "KAKSHYA_CLASS_PIN_PEPPER must be set to a separate random 32+ character "
+        "secret before enabling institution classroom access outside DEBUG."
+    )
 
 USE_I18N = True
 USE_TZ = True
