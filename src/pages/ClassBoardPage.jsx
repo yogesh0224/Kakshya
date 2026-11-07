@@ -165,9 +165,14 @@ export default function ClassBoardPage() {
             {shift.status === 'planned' ? <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6"><div className="max-w-[380px]"><p className="text-[13px] font-bold">Ready for first-teacher approval</p><p className="mt-1 text-[12px] leading-6 text-muted">Display the QR code. The first assigned teacher scans it using their own signed-in Kakshya account.</p></div><button className={button} type="button" disabled={Boolean(busy)} onClick={() => getChallenge(shift)}><KeyRound size={17}/>{busy === 'qr' ? 'Generating…' : 'Show opening QR'}</button></div>
               : shift.status === 'active' ? <div>
                 {shift.remaining_periods?.length ? <ol className="divide-y divide-[#EDF1F7]">
-                  {shift.remaining_periods.map((period) => <li key={period.id} className="flex items-center gap-4 px-5 py-5 sm:px-6">
-                    <div className="grid h-12 w-12 shrink-0 place-items-center rounded-[15px] bg-[#F0F5FF] font-mono text-[15px] font-bold text-[#4771B5]">{String(period.position).padStart(2, '0')}</div>
-                    <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-bold">{period.subject}</p><p className="mt-1 truncate text-[12px] text-muted">{period.teacher_name}</p></div>
+                  {shift.remaining_periods.map((period, index) => <li key={period.id}
+                    className={'flex items-center gap-4 px-5 py-5 sm:px-6 ' + (index === 0 ? 'bg-[#F4F8FF] sm:py-6' : 'bg-white')}>
+                    <div className={'grid h-12 w-12 shrink-0 place-items-center rounded-[15px] font-mono text-[15px] font-bold ' + (index === 0 ? 'bg-[#1D5FD5] text-white' : 'bg-[#F0F5FF] text-[#4771B5]')}>{String(period.position).padStart(2, '0')}</div>
+                    <div className="min-w-0 flex-1">
+                      {index === 0 && <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.15em] text-[#225EAB]">First remaining period</p>}
+                      <p className={'truncate font-bold ' + (index === 0 ? 'text-[17px] text-[#173A6B]' : 'text-[15px]')}>{period.subject}</p>
+                      <p className="mt-1 truncate text-[12px] text-muted">{period.teacher_name}</p>
+                    </div>
                     <div className="shrink-0 text-right"><p className="text-[12px] font-bold text-[#415A79]">{nepalTime(period.starts_at)}</p><p className="mt-1 text-[11px] text-[#8A9AB0]">{nepalTime(period.ends_at)} · Locked</p></div>
                   </li>)}
                 </ol> : <div className="flex items-center gap-3 p-6 text-[13px] text-[#526F62]"><CheckCircle2 size={19}/> No remaining teaching periods in this shift.</div>}
