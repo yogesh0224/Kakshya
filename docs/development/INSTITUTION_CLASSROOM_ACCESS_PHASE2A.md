@@ -10,7 +10,7 @@ This slice implements the *server-side* portable class lobby and the first assig
 - **`ClassLobbySession`**: independent, server-revocable eight-hour class-only session. A random opaque token is stored as a **SHA-256 digest** in PostgreSQL and sent as an HttpOnly class-scoped cookie; it does **not** authenticate a Django `User`.
 - **`ShiftActivationChallenge`**: expiring, one-time challenge linked to one class lobby and one dated class shift. The raw token is returned to that lobby exactly on issuance, never stored in plaintext.
 - Separate feature flag `KAKSHYA_CLASSROOM_LOBBY_ENABLED=0` by default. The existing preparation feature flag `KAKSHYA_CLASSROOM_ACCESS_ENABLED=0` must also be on before enabling the lobby.
-- **Class account login:** validates coordinator-issued strong class credentials, class/institution active status, login rate limits; password rotation invalidates old lobby sessions by credential generation. No board ID, room binding or personal teacher password.
+- **Class account login:** validates coordinator-issued strong class credentials, class/institution active status, login rate limits; password rotation invalidates old lobby sessions by credential generation. When entering class-only mode, any **pre-existing personal Django login on that same shared browser is explicitly logged out** to prevent residual access via ordinary teacher endpoints. No board ID, room binding or personal teacher password.
 - **Restricted class lobby:** shows the logical class, today's institution-local dated shifts, and only the **remaining period entries for the active shift**. Planned shifts show no teacher queue until activated. No private file, student list, personal teacher library or Class Memory API is exposed.
 - **QR activation:** lobby requests a challenge during the first period's activation window (15 minutes early to 15 minutes late). A teacher **already authenticated in their own personal Django account** previews the institution/class/shift and explicitly approves. Django verifies that teacher is the active, entitled, first scheduled teacher for the class and that the challenge/lobby is still valid. The shift becomes active once. QR reuse, other teachers, expired challenges and cross-class challenges are rejected.
 - **Logout:** class cookie is cleared, lobby session is revoked server-side and its pending QR challenges are consumed.
@@ -65,7 +65,7 @@ python backend\manage.py test classroom_access
 set "KAKSHYA_DATABASE_BACKEND="
 ```
 
-The previous Phase 1 suite had **15 passing tests as reported locally by the user**. Phase 2A adds **10 new tests** (25 total expected). The new tests have **not yet been run or verified**. Never point this test command at an existing user-data database. SQLite tests are a first check; PostgreSQL migrations and concurrency controls require separate testing against an isolated PostgreSQL **test database** before merging.
+The previous Phase 1 suite had **15 passing tests as reported locally by the user**. Phase 2A adds **11 new tests** (26 total expected). The new tests have **not yet been run or verified**. Never point this test command at an existing user-data database. SQLite tests are a first check; PostgreSQL migrations and concurrency controls require separate testing against an isolated PostgreSQL **test database** before merging.
 
 Do not enable either new feature flag in production and do not run production migrations, merge `main` or deploy as part of this staging work.
 
