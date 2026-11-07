@@ -140,11 +140,6 @@ else:
 # throttles use Django's "default" cache and otherwise fall back to the
 # per-process local-memory cache, which is unsuitable for distributed limits.
 redis_url = os.environ.get("KAKSHYA_REDIS_URL", "").strip()
-if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not DEBUG and not redis_url:
-    raise ImproperlyConfigured(
-        "Classroom login requires a shared KAKSHYA_REDIS_URL for rate limits "
-        "when enabled outside DEBUG."
-    )
 if redis_url:
     CACHES = {
         "default": {
@@ -178,6 +173,13 @@ KAKSHYA_CLASSROOM_LOBBY_ENABLED = os.environ.get(
 if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not KAKSHYA_CLASSROOM_ACCESS_ENABLED:
     raise ImproperlyConfigured(
         "Classroom lobby requires KAKSHYA_CLASSROOM_ACCESS_ENABLED=1."
+    )
+# The cache URL is read above, but the lobby flag is only defined here.
+# Keep this safety guard after both declarations so default startup works.
+if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not DEBUG and not redis_url:
+    raise ImproperlyConfigured(
+        "Classroom login requires a shared KAKSHYA_REDIS_URL for rate limits "
+        "when enabled outside DEBUG."
     )
 # A separate high-entropy production pepper is recommended for tiny 4-digit
 # PIN verifiers. Never expose it in browser builds or source control.
