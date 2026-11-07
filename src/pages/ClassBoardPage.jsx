@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
@@ -43,6 +43,40 @@ export default function ClassBoardPage() {
   const [clock, setClock] = useState(Date.now())
   const [updatedAt, setUpdatedAt] = useState('')
   const [checking, setChecking] = useState(true)
+  const qrDialogRef = useRef(null)
+  const qrCloseRef = useRef(null)
+
+  // A QR dialog must be usable with a keyboard, not just a touchscreen.
+  // Restore focus to the launching control when the dialog closes.
+  useEffect(() => {
+    if (!challenge) return undefined
+    const previous = document.activeElement
+    qrCloseRef.current?.focus()
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setChallenge(null)
+        return
+      }
+      if (event.key !== 'Tab' || !qrDialogRef.current) return
+      const actions = [...qrDialogRef.current.querySelectorAll(
+        'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      )]
+      if (!actions.length) return
+      if (event.shiftKey && document.activeElement === actions[0]) {
+        event.preventDefault()
+        actions[actions.length - 1].focus()
+      } else if (!event.shiftKey && document.activeElement === actions[actions.length - 1]) {
+        event.preventDefault()
+        actions[0].focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      if (previous?.isConnected) previous.focus()
+    }
+  }, [Boolean(challenge)])
 
   const refresh = useCallback(async ({ silent = false } = {}) => {
     const result = await loadBoardLobby()
@@ -190,10 +224,10 @@ export default function ClassBoardPage() {
     </div>
 
     {challenge && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4 backdrop-blur-sm" role="presentation">
-      <section role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" className="w-full max-w-[460px] rounded-[25px] bg-white p-6 text-center shadow-2xl sm:p-8">
-        <div className="flex items-start justify-between"><span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF5FE] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#4A76AF]"><ShieldCheck size={13}/> One-time approval</span><button type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close QR"><X size={20}/></button></div>
+      <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[460px] rounded-[25px] bg-white p-6 text-center shadow-2xl sm:p-8">
+        <div className="flex items-start justify-between"><span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF5FE] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#4A76AF]"><ShieldCheck size={13}/> One-time approval</span><button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close QR"><X size={20}/></button></div>
         <h2 id="shift-qr-heading" className="mt-5 text-[24px] font-extrabold tracking-tight text-[#172B49]">Open {challenge.shiftLabel}</h2>
-        <p className="mx-auto mt-2 max-w-[330px] text-[13px] leading-6 text-muted">The first scheduled teacher scans this with their own phone, checks the class details and taps Approve.</p>
+        <p id="shift-qr-instructions" className="mx-auto mt-2 max-w-[330px] text-[13px] leading-6 text-muted">The first scheduled teacher scans this with their own phone, checks the class details and taps Approve.</p>
         {remaining > 0 ? <div className="mx-auto mt-6 inline-flex rounded-[20px] border border-[#E0E8F3] bg-white p-4 shadow-[0_10px_35px_rgba(18,48,95,0.06)]"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div> : <div className="mx-auto mt-6 grid h-[260px] w-[260px] place-items-center rounded-[20px] border border-dashed border-line bg-[#F7F9FC]"><p className="px-7 text-[13px] font-semibold text-muted">QR expired. Generate a fresh one to continue.</p></div>}
         <p className="mt-3 font-mono text-[11px] font-semibold text-[#647B9A]">{remaining ? `Expires in ${remaining} seconds` : 'Expired'}</p>
         <p className="mt-2 text-[11px] text-[#73849D]">This QR cannot log a teacher into the smart board or unlock personal materials.</p>
