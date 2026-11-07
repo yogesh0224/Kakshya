@@ -449,12 +449,13 @@ test('admin storage metric formatting stays readable', () => {
   assert.equal(adminApi.formatAdminBytes(1073741824), '1.0 GB')
 })
 
-function setSession(userId, name = 'Test User') {
+function setSession(userId, name = 'Test User', serverProfile = {}) {
   // A browser-stored string is no longer an authenticated identity.
   // Tests use the same server-identity acceptance path as the real SPA.
   auth.acceptServerIdentity({
     id: userId, name, email: userId + '@example.com',
     username: userId, teaching_enabled: true, is_active: true,
+    ...serverProfile,
   })
 }
 
@@ -585,9 +586,8 @@ test('signing out clears server classroom compatibility caches', () => {
   assert.equal(localStorage.getItem('kakshya:server-class-memories:v1'), null)
 })
 
-test('account settings are isolated per signed-in user', () => {
-  setSession('alice', 'Alice')
-  settings.saveProfile('account', { phone: '111', institution: 'College A' })
+test('account preferences remain isolated and Django profile values stay authoritative', () => {
+  setSession('alice', 'Alice', { phone: '111', institution: 'College A' })
   settings.savePreferences('account', {
     live: { cameraOn: true },
   })
@@ -597,10 +597,15 @@ test('account settings are isolated per signed-in user', () => {
   assert.equal(settings.getPreferences('account').live.cameraOn, false)
   settings.saveProfile('account', { phone: '222' })
 
-  setSession('alice', 'Alice')
+  // On the next login the API supplies Alice's authoritative profile, while
+  // her previously saved device preference remains isolated from Bob.
+  setSession('alice', 'Alice', { phone: '111', institution: 'College A' })
   assert.equal(settings.getUserProfile('account').phone, '111')
   assert.equal(settings.getUserProfile('account').institution, 'College A')
   assert.equal(settings.getPreferences('account').live.cameraOn, true)
+  setSession('bob', 'Bob', { phone: '222' })
+  assert.equal(settings.getUserProfile('account').phone, '222')
+  assert.equal(settings.getPreferences('account').live.cameraOn, false)
 })
 
 test('a new browser never receives shared-password demo account fixtures', () => {
