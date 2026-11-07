@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from classrooms.access import active_teacher_membership, classroom_accepts_changes
 from classrooms.models import Classroom
+from authenticate.access import has_teaching_entitlement
 from operations.models import Institution, InstitutionMembership
 
 from .models import (
@@ -113,8 +114,8 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
     """One four-digit secret per teacher/institution/day; collision-safe."""
     require_coordinator(coordinator, institution)
     on_date = _valid_date(on_date)
-    if not getattr(teacher, "is_active", False):
-        raise ValidationError("An active teacher is required.")
+    if not getattr(teacher, "is_active", False) or not has_teaching_entitlement(teacher):
+        raise ValidationError("An active teacher with teaching entitlement is required.")
     membership = InstitutionMembership.objects.filter(
         institution=institution, user=teacher, active=True,
         role__in=(
@@ -242,6 +243,10 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
         raise ValidationError("Shift start must be on the stated local date.")
     Classroom.objects.select_for_update().get(pk=classroom.pk)
     if ClassShift.objects.filter(
+        classroom=classroom, local_date=local_date, label=label,
+    ).exists():
+        raise ValidationError("This class already has a shift with that label on this date.")
+    if ClassShift.objects.filter(
         classroom=classroom, local_date=local_date,
     ).exclude(status=ClassShift.Status.CANCELLED).filter(
         opens_at__lt=closes_at, closes_at__gt=opens_at,
@@ -277,6 +282,8 @@ def create_period(*, coordinator, shift, teacher, position, subject,
     starts_at, ends_at = _aware(starts_at), _aware(ends_at)
     if not shift.opens_at <= starts_at < ends_at <= shift.closes_at:
         raise ValidationError("Period must fit inside its class shift.")
+    if TeachingPeriod.objects.filter(shift=shift, position=position).exists():
+        raise ValidationError("This shift already contains that period number.")
     if TeachingPeriod.objects.filter(
         shift=shift, scheduled_start_at__lt=ends_at,
         scheduled_end_at__gt=starts_at,
