@@ -180,7 +180,9 @@ class ClassroomAccessFoundationTests(TestCase):
 
     def test_one_institution_day_cannot_issue_duplicate_pins(self):
         second_teacher = User.objects.create_user(
-            username="second-access-teacher", password="Second-Password-71!",
+            username="second-access-teacher",
+            email="second-access-teacher@example.test",
+            password="Second-Password-71!",
         )
         TeachingEntitlement.objects.create(user=second_teacher, enabled=True)
         InstitutionMembership.objects.create(
@@ -261,6 +263,26 @@ class ClassroomAccessFoundationTests(TestCase):
                 starts_at=when(1, 30), ends_at=when(2),
             )
         self.assertEqual(periods[0].status, TeachingPeriod.Status.SCHEDULED)
+
+    def test_form_encoded_period_position_normalizes_string_and_rejects_junk(self):
+        shift = create_shift(
+            coordinator=self.owner, classroom=self.class_a, label="Morning",
+            local_date=self.day, opens_at=when(0, 45), closes_at=when(5, 25),
+        )
+        # The ordinary Django test client submits form fields as strings.
+        accepted = create_period(
+            coordinator=self.owner, shift=shift, teacher=self.teacher,
+            position="1", subject="Computer Science",
+            starts_at=when(1), ends_at=when(1, 45),
+        )
+        self.assertEqual(accepted.position, 1)
+        for invalid in ("abc", "1.0", "31", "0", True, 1.0, None):
+            with self.subTest(value=invalid), self.assertRaises(ValidationError):
+                create_period(
+                    coordinator=self.owner, shift=shift, teacher=self.teacher,
+                    position=invalid, subject="Math",
+                    starts_at=when(1, 45), ends_at=when(2, 30),
+                )
 
     def test_extension_borrows_from_only_immediately_next_period(self):
         shift, periods = self._shift_and_periods()
