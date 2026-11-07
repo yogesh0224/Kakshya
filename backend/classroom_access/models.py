@@ -1,0 +1,163 @@
+"""Institution classroom access *foundations*.
+
+These are not Django users. No class login or daily PIN grants teaching rights
+until the separate shift-activation and scoped teaching-grant API is built.
+"""
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+
+class ClassAccount(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.OneToOneField(
+        "classrooms.Classroom", on_delete=models.PROTECT, related_name="class_account",
+    )
+    login_name = models.CharField(max_length=80, unique=True, db_index=True)
+    password_hash = models.CharField(max_length=255)
+    enabled = models.BooleanField(default=True)
+    generation = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    rotated_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"class account for {self.classroom_id}"
+
+
+class ClassShift(models.Model):
+    class Status(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        ACTIVE = "active", "Active"
+        CLOSING = "closing", "Closing"
+        CLOSED = "closed", "Closed"
+        CANCELLED = "cancelled", "Cancelled"
+        RECOVERY = "recovery", "Recovery required"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        "classrooms.Classroom", on_delete=models.PROTECT, related_name="class_access_shifts",
+    )
+    local_date = models.DateField()
+    label = models.CharField(max_length=80)
+    opens_at = models.DateTimeField()
+    closes_at = models.DateTimeField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PLANNED)
+    activated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="activated_class_shifts",
+    )
+    activated_at = models.DateTimeField(null=True, blank=True)
+    revision = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["classroom", "local_date", "label"],
+                name="unique_class_shift_date_label",
+            ),
+        ]
+        ordering = ["opens_at", "label"]
+
+    def __str__(self):
+        return f"{self.classroom_id}: {self.local_date} {self.label}"
+
+
+class TeachingPeriod(models.Model):
+    class Status(models.TextChoices):
+        SCHEDULED = "scheduled", "Scheduled"
+        ACTIVE = "active", "Active"
+        INTERRUPTED = "interrupted", "Interrupted"
+        FINALIZING = "finalizing", "Finalizing"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shift = models.ForeignKey(ClassShift, on_delete=models.PROTECT, related_name="periods")
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="assigned_institution_periods",
+    )
+    position = models.PositiveSmallIntegerField()
+    subject = models.CharField(max_length=180)
+    scheduled_start_at = models.DateTimeField()
+    scheduled_end_at = models.DateTimeField()
+    effective_start_at = models.DateTimeField()
+    effective_end_at = models.DateTimeField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.SCHEDULED)
+    teaching_session = models.OneToOneField(
+        "teaching.TeachingSession", on_delete=models.PROTECT, null=True, blank=True,
+        related_name="institution_period",
+    )
+    revision = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shift", "position"], name="unique_class_shift_period_position",
+            ),
+        ]
+        ordering = ["shift__opens_at", "position"]
+
+
+class TeacherDailyPin(models.Model):
+    """Four-digit, institution-scoped secondary verifier, never a password."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        "operations.Institution", on_delete=models.PROTECT,
+        related_name="classroom_daily_pins",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="institution_daily_pins",
+    )
+    local_date = models.DateField()
+    # Keyed HMAC (not unsalted hash): protects a 10,000-choice secret at rest
+    # unless both database and the independent server-side pepper are stolen.
+    pin_verifier = models.CharField(max_length=64)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="issued_classroom_daily_pins",
+    )
+    issued_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    generation = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "teacher", "local_date"],
+                name="unique_institution_teacher_day_pin",
+            ),
+            models.UniqueConstraint(
+                fields=["institution", "local_date", "pin_verifier"],
+                name="unique_institution_day_pin_value",
+            ),
+        ]
+
+
+class ClassroomAccessAudit(models.Model):
+    """No secret or raw class/password/PIN token may enter this table."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        "classrooms.Classroom", null=True, blank=True, on_delete=models.PROTECT,
+        related_name="classroom_access_audit",
+    )
+    institution = models.ForeignKey(
+        "operations.Institution", on_delete=models.PROTECT,
+        related_name="classroom_access_audit",
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="classroom_access_audit_events",
+    )
+    action = models.CharField(max_length=64)
+    target_id = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
