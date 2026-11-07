@@ -223,6 +223,12 @@ class ClassroomAccessFoundationTests(TestCase):
         with self.assertRaises(ValidationError):
             create_period(
                 coordinator=self.owner, shift=shift, teacher=self.teacher,
+                position=1, subject="Duplicate number",
+                starts_at=when(3, 15), ends_at=when(4),
+            )
+        with self.assertRaises(ValidationError):
+            create_period(
+                coordinator=self.owner, shift=shift, teacher=self.teacher,
                 position=4, subject="Collision",
                 starts_at=when(1, 30), ends_at=when(2),
             )
@@ -260,6 +266,7 @@ class ClassroomAccessFoundationTests(TestCase):
         periods[1].refresh_from_db()
         self.assertEqual(periods[1].effective_start_at, when(1, 45))
 
+    @override_settings(KAKSHYA_CLASSROOM_ACCESS_ENABLED=False)
     def test_feature_off_has_no_coordinator_api(self):
         self.client.force_login(self.owner)
         response = self.client.post(
@@ -293,6 +300,27 @@ class ClassroomAccessFoundationTests(TestCase):
             {}, format="json",
         )
         self.assertEqual(denied.status_code, 403)
+
+    @override_settings(KAKSHYA_CLASSROOM_ACCESS_ENABLED=True)
+    def test_coordinator_handles_invalid_date_and_teacher_id_without_500(self):
+        self.client.force_login(self.owner)
+        issued = self.client.post(
+            f"/api/institutions/{self.org.id}/classroom-pins/{self.teacher.id}/",
+            {"local_date": "2026-99-99"}, format="json",
+        )
+        self.assertEqual(issued.status_code, 400)
+        shift = create_shift(
+            coordinator=self.owner, classroom=self.class_a,
+            label="Morning", local_date=self.day,
+            opens_at=when(0, 45), closes_at=when(5, 25),
+        )
+        period = self.client.post(
+            f"/api/institutions/{self.org.id}/classes/{self.class_a.id}/class-shifts/{shift.id}/periods/",
+            {"teacher_id": "not-a-uuid", "position": 1, "subject": "Computer Science",
+             "starts_at": when(1).isoformat(), "ends_at": when(1, 45).isoformat()},
+            format="json",
+        )
+        self.assertEqual(period.status_code, 400)
 
     @override_settings(KAKSHYA_CLASSROOM_ACCESS_ENABLED=True)
     def test_coordinator_can_prepare_shift_and_assign_eligible_teacher(self):
