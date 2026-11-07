@@ -95,6 +95,24 @@ function persistAccounts(accounts) {
   writeJson(ACCOUNTS_KEY, accounts)
 }
 
+// An old browser may retain the known synthetic accounts even if no screen
+// asks for the legacy account list. Remove only unchanged sample identities
+// at module initialization, leaving custom browser records untouched.
+function pruneOldSampleAccounts() {
+  const existing = readJson(ACCOUNTS_KEY, null)
+  if (!Array.isArray(existing) || typeof window === 'undefined') return
+  const retained = existing.filter((item) => !isUnchangedSampleAccount(item))
+  if (retained.length === existing.length) return
+  try {
+    if (retained.length) writeJson(ACCOUNTS_KEY, retained)
+    else window.localStorage.removeItem(ACCOUNTS_KEY)
+  } catch {
+    // Continue without blocking normal Django sign-in.
+  }
+}
+
+pruneOldSampleAccounts()
+
 function createSession(account, mode = 'account') {
   return {
     id: 'session-' + Date.now(),
