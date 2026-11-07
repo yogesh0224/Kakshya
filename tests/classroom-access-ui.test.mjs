@@ -77,3 +77,13 @@ test('shared board prioritizes the next remaining lesson and keeps teaching lock
   assert.match(board, /First remaining period/)
   assert.match(board, /Teacher PIN unlock and lesson access are not enabled yet/)
 })
+
+test('classroom QR dialog supports keyboard close and focus management', () => {
+  const board = read('src/pages/ClassBoardPage.jsx')
+  assert.match(board, /qrDialogRef = useRef\(null\)/)
+  assert.match(board, /qrCloseRef\.current\?\.focus\(\)/)
+  assert.match(board, /event\.key === 'Escape'/)
+  assert.match(board, /event\.key !== 'Tab'/)
+  assert.match(board, /previous\?\.isConnected/)
+  assert.match(board, /aria-describedby="shift-qr-instructions"/)
+})
