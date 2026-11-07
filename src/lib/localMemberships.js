@@ -1,5 +1,6 @@
 import { classesPage } from '../data/classesPage'
 import { getCreatedClasses } from './localClasses'
+import { getAuthSession } from './localAuth'
 
 const STORAGE_KEY = 'kakshya:class-memberships:v2'
 const SERVER_STORAGE_KEY = 'kakshya:server-class-memberships:v1'
@@ -9,47 +10,60 @@ const REQUESTS_KEY = 'kakshya:class-join-requests:v2'
 const LEGACY_REQUESTS_KEY = 'kakshya:class-join-requests:v1'
 const EVENT_NAME = 'kakshya:class-memberships-changed'
 
-const seedJoinRequests = [
-  {
-    id: 'request-sagar-dbms',
-    classId: 'dbms-tuition',
-    classCode: '7K4B9D',
-    userId: 'student-sagar',
-    userName: 'Sagar Bista',
-    requestedAt: '2026-10-03T17:48:00.000Z',
-    requestedLabel: '12 min ago',
-    method: 'Class code',
-  },
-  {
-    id: 'request-anita-dbms',
-    classId: 'dbms-tuition',
-    classCode: '7K4B9D',
-    userId: 'student-anita',
-    userName: 'Anita Lama',
-    requestedAt: '2026-10-03T17:26:00.000Z',
-    requestedLabel: '34 min ago',
-    method: 'Invite link',
-  },
-]
+// The old sample teacher/student memberships and join requests are not
+// real enrollments. Never seed them into browser storage.
+//
+// Real Django rosters and pending join requests are intentionally kept only
+// in memory for the current account; a shared smart board must not retain
+// students' names or email addresses in persistent browser storage.
+let serverMembershipCache = []
+let serverJoinRequestCache = []
+let serverCacheIdentity = ''
 
-const seededMemberships = [
-  ...classesPage.classes.map(({ id: classId }) => ({
-    id: 'membership-' + classId + '-teacher-suresh',
-    classId,
-    userId: 'teacher-suresh',
-    userName: 'Suresh Adhikari',
-    role: 'owner',
-    method: 'Seed owner',
-  })),
-  ...['dbms-tuition', 'bca-college-a', 'web-tech-revision'].map((classId) => ({
-    id: 'membership-' + classId + '-student-aarav',
-    classId,
-    userId: 'student-aarav',
-    userName: 'Aarav Shrestha',
-    role: 'student',
-    method: 'Seed enrollment',
-  })),
-]
+function ensureServerCacheScope() {
+  const identity = String(getAuthSession()?.userId || '')
+  if (serverCacheIdentity !== identity) {
+    serverCacheIdentity = identity
+    serverMembershipCache = []
+    serverJoinRequestCache = []
+  }
+
+  // Remove only superseded, server-derived caches from older Kakshya builds.
+  // Do not touch local drafts, offline resources, or user-created demo records.
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(SERVER_STORAGE_KEY)
+      window.localStorage.removeItem(SERVER_REQUESTS_KEY)
+    } catch {
+      // Browsers can block storage; memory-only reads still work.
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('kakshya:auth-changed', (event) => {
+    const identity = String(event.detail?.session?.userId || '')
+    if (identity !== serverCacheIdentity) {
+      serverCacheIdentity = identity
+      serverMembershipCache = []
+      serverJoinRequestCache = []
+    }
+  })
+}
+
+function isBundledSeedMembership(item) {
+  return Boolean(item && (
+    (item.method === 'Seed owner' && item.id === 'membership-' + item.classId + '-teacher-suresh') ||
+    (item.method === 'Seed enrollment' && item.id === 'membership-' + item.classId + '-student-aarav')
+  ))
+}
+
+function isBundledSeedRequest(item) {
+  return item && (
+    item.id === 'request-sagar-dbms' ||
+    item.id === 'request-anita-dbms'
+  ) && item.requestedAt?.startsWith('2026-10-03T17:')
+}
 
 function normalizeJoinCode(value = '') {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
@@ -95,42 +109,53 @@ function readRaw(key) {
 
 function readMemberships() {
   const stored = readRaw(STORAGE_KEY)
-  if (stored) return stored.map(normalizeMembership).filter(Boolean)
+  if (stored) {
+    const retained = stored.filter((item) => !isBundledSeedMembership(item))
+    if (retained.length !== stored.length && typeof window !== 'undefined') {
+      // Preserve every nonfixture entry rather than clearing a whole browser key.
+      writeMemberships(retained, false)
+    }
+    return retained.map(normalizeMembership).filter(Boolean)
+  }
 
   const legacy = readRaw(LEGACY_STORAGE_KEY) || []
-  const migrated = legacy.map(normalizeMembership).filter(Boolean)
-  const createdOwners = getCreatedClasses().filter((item) => !item.serverBacked).map((item) => ({
-    id: 'membership-' + item.id + '-' + (item.ownerUserId || 'teacher-suresh'),
+  const migrated = legacy.filter((item) => !isBundledSeedMembership(item))
+    .map(normalizeMembership).filter(Boolean)
+  const createdOwners = getCreatedClasses().filter(
+    (item) => !item.serverBacked && item.ownerUserId,
+  ).map((item) => ({
+    id: 'membership-' + item.id + '-' + item.ownerUserId,
     classId: item.id,
     classCode: normalizeJoinCode(item.joinCode),
-    userId: item.ownerUserId || 'teacher-suresh',
-    userName: item.ownerUserId ? '' : 'Suresh Adhikari',
+    userId: item.ownerUserId,
+    userName: '',
     role: 'owner',
-    method: item.ownerUserId ? 'Class creator' : 'Legacy class creator',
+    method: 'Class creator',
   }))
   const keyed = new Map()
-  ;[...seededMemberships, ...createdOwners, ...migrated].forEach((item) => keyed.set(item.classId + ':' + item.userId, normalizeMembership(item)))
+  ;[...createdOwners, ...migrated].forEach((item) => keyed.set(item.classId + ':' + item.userId, normalizeMembership(item)))
   const initial = [...keyed.values()]
-  writeMemberships(initial, false)
+  if (initial.length) writeMemberships(initial, false)
   return initial
 }
 
 function readServerMemberships() {
-  const stored = readRaw(SERVER_STORAGE_KEY)
-  return stored ? stored.map(normalizeMembership).filter(Boolean) : []
+  ensureServerCacheScope()
+  return serverMembershipCache
 }
 
 function writeServerMemberships(items) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(SERVER_STORAGE_KEY, JSON.stringify(items))
-  window.dispatchEvent(new Event(EVENT_NAME))
+  ensureServerCacheScope()
+  serverMembershipCache = items.map(normalizeMembership).filter(Boolean)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENT_NAME))
 }
 
 function readAllMemberships() {
-  const keyed = new Map()
-  readMemberships().forEach((item) => keyed.set(item.classId + ':' + item.userId, item))
-  readServerMemberships().forEach((item) => keyed.set(item.classId + ':' + item.userId, item))
-  return [...keyed.values()]
+  const session = getAuthSession()
+  // Browser-written roles cannot grant Django classroom permissions, even
+  // if a user manually adds an owner membership to localStorage.
+  if (session?.authSource === 'django') return readServerMemberships()
+  return readMemberships()
 }
 
 function writeMemberships(items, publish = true) {
@@ -155,22 +180,31 @@ function normalizeRequest(item) {
 
 function readJoinRequests() {
   const stored = readRaw(REQUESTS_KEY)
-  if (stored) return stored.map(normalizeRequest).filter(Boolean)
-  const legacy = readRaw(LEGACY_REQUESTS_KEY)
-  const initial = (legacy || seedJoinRequests).map(normalizeRequest).filter(Boolean)
-  if (typeof window !== 'undefined') window.localStorage.setItem(REQUESTS_KEY, JSON.stringify(initial))
-  return initial
+  if (stored) {
+    const retained = stored.filter((item) => !isBundledSeedRequest(item))
+    if (retained.length !== stored.length && typeof window !== 'undefined') {
+      window.localStorage.setItem(REQUESTS_KEY, JSON.stringify(retained))
+    }
+    return retained.map(normalizeRequest).filter(Boolean)
+  }
+  const legacy = readRaw(LEGACY_REQUESTS_KEY) || []
+  const migrated = legacy.filter((item) => !isBundledSeedRequest(item))
+    .map(normalizeRequest).filter(Boolean)
+  if (migrated.length && typeof window !== 'undefined') {
+    window.localStorage.setItem(REQUESTS_KEY, JSON.stringify(migrated))
+  }
+  return migrated
 }
 
 function readServerJoinRequests() {
-  const stored = readRaw(SERVER_REQUESTS_KEY)
-  return stored ? stored.map(normalizeRequest).filter(Boolean) : []
+  ensureServerCacheScope()
+  return serverJoinRequestCache
 }
 
 function writeServerJoinRequests(items) {
-  if (typeof window === 'undefined') return
-  window.localStorage.setItem(SERVER_REQUESTS_KEY, JSON.stringify(items))
-  window.dispatchEvent(new Event(EVENT_NAME))
+  ensureServerCacheScope()
+  serverJoinRequestCache = items.map(normalizeRequest).filter(Boolean)
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(EVENT_NAME))
 }
 
 function writeJoinRequests(items) {
