@@ -967,7 +967,9 @@ test('class material cache never leaks between two teachers on the same device',
   assert.equal(classResources.getClassResources('shared-class')[0].id, 'second-material')
 
   setSession('first-teacher', 'First Teacher')
-  assert.equal(classResources.getClassResources('shared-class')[0].id, 'first-material')
+  // A shared device must not retain a previous teacher's server material
+  // metadata after another account uses it. Rehydrate from Django instead.
+  assert.deepEqual(classResources.getClassResources('shared-class', [], true), [])
 })
 
 test('teaching session mode is normalized and preserved on the active session', () => {
