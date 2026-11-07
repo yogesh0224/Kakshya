@@ -7,6 +7,7 @@ import hashlib
 import uuid
 
 from django.conf import settings
+from django.contrib.auth import logout as logout_personal_account
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.middleware.csrf import get_token
@@ -115,6 +116,13 @@ class ClassLoginView(ClassOnlyAPIView):
                 {"detail": "Invalid class credentials."},
                 status.HTTP_401_UNAUTHORIZED,
             )
+        # Shared boards must not accidentally retain an earlier teacher's
+        # full personal Django login alongside the restricted class cookie.
+        # Only clear the personal session after the class credentials succeed.
+        underlying_request = request._request
+        personal_user = getattr(underlying_request, "user", None)
+        if personal_user is not None and personal_user.is_authenticated:
+            logout_personal_account(underlying_request)
         response = no_store_response({
             "class_id": str(lobby.class_account.classroom_id),
             "class_name": lobby.class_account.classroom.name,
