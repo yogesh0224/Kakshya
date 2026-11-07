@@ -112,7 +112,9 @@ export default function ClassBoardPage() {
   const remaining = Math.max(0, Math.ceil(
     ((challenge?.expires_at ? new Date(challenge.expires_at).getTime() : 0) - clock) / 1000,
   ))
-  const qrLink = challenge?.challenge ? `${window.location.origin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
+  const approvalOrigin = (import.meta.env?.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\\/+$/, '')
+  const qrLink = challenge?.challenge ? `${approvalOrigin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
+  const localOnlyQr = /^(localhost|127\\.0\\.0\\.1)$/i.test(new URL(approvalOrigin).hostname)
 
   if (checking) return <Shell compact><div className="flex items-center justify-center gap-3 rounded-2xl bg-white p-14 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Checking this board…</div></Shell>
   if (!lobby) return <Shell compact>
@@ -190,6 +192,7 @@ export default function ClassBoardPage() {
         {remaining > 0 ? <div className="mx-auto mt-6 inline-flex rounded-[20px] border border-[#E0E8F3] bg-white p-4 shadow-[0_10px_35px_rgba(18,48,95,0.06)]"><QRCodeSVG value={qrLink} size={224} marginSize={2} level="M" aria-label="Scan to approve this class shift"/></div> : <div className="mx-auto mt-6 grid h-[260px] w-[260px] place-items-center rounded-[20px] border border-dashed border-line bg-[#F7F9FC]"><p className="px-7 text-[13px] font-semibold text-muted">QR expired. Generate a fresh one to continue.</p></div>}
         <p className="mt-3 font-mono text-[11px] font-semibold text-[#647B9A]">{remaining ? `Expires in ${remaining} seconds` : 'Expired'}</p>
         <p className="mt-2 text-[11px] text-[#73849D]">This QR cannot log a teacher into the smart board or unlock personal materials.</p>
+        {localOnlyQr && <p className="mt-2 rounded-xl bg-[#FFF4E2] px-3 py-2 text-[11px] leading-5 text-[#805B29]">This board is on localhost. Other phones cannot open this QR until the site is served from a reachable, secure address.</p>}
         <div className="mt-6 flex gap-2"><button type="button" className={outline + ' flex-1'} onClick={() => setChallenge(null)}>Close</button><button type="button" className={button + ' flex-1'} disabled={Boolean(busy)} onClick={() => getChallenge({ id: challenge.shiftId, label: challenge.shiftLabel })}><RefreshCw size={15}/> New code</button></div>
       </section>
     </div>}
