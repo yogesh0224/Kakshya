@@ -171,6 +171,40 @@ class AuthApiTests(APITestCase):
         self.assertEqual(self.client.get("/api/auth/me/").status_code, status.HTTP_200_OK)
 
     @override_settings(SESSION_COOKIE_AGE=43200)
+    def test_expired_login_allows_csrf_refresh_on_first_request(self):
+        user = User.objects.create_user(
+            username="csrf-recovery-teacher",
+            email="csrf-recovery@example.com",
+            display_name="CSRF Recovery Teacher",
+            password="Correct-Horse-71!",
+        )
+        signed_in = self.client.post(
+            "/api/auth/login/",
+            {"identifier": user.email, "password": "Correct-Horse-71!"},
+            format="json",
+        )
+        self.assertEqual(signed_in.status_code, status.HTTP_200_OK)
+        session = self.client.session
+        session["kakshya_session_started_at"] = int(time.time()) - 43201
+        session.save()
+
+        # A frontend attempting to sign in again fetches CSRF first. The old
+        # session must be revoked without blocking that public endpoint.
+        csrf = self.client.get("/api/auth/csrf/")
+        self.assertEqual(csrf.status_code, status.HTTP_200_OK)
+        self.assertTrue(csrf.json().get("csrfToken"))
+        self.assertIn(
+            self.client.get("/api/auth/me/").status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+        fresh = self.client.post(
+            "/api/auth/login/",
+            {"identifier": user.email, "password": "Correct-Horse-71!"},
+            format="json",
+        )
+        self.assertEqual(fresh.status_code, status.HTTP_200_OK)
+
+    @override_settings(SESSION_COOKIE_AGE=43200)
     def test_existing_login_without_timestamp_gets_bounded_grace_period(self):
         user = User.objects.create_user(
             username="older-session-teacher",
