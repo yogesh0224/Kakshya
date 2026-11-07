@@ -50,7 +50,7 @@ import {
   ManagedPasswordChangePage,
   ResetPasswordPage,
 } from './pages/AuthPages'
-import { clearAuthenticatedSession, getAuthSession } from './lib/localAuth'
+import { getAuthSession, getSessionHint } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { getServerClasses, replaceServerClasses, upsertServerClass } from './lib/localClasses'
 import { replaceServerMembershipsForUser } from './lib/localMemberships'
@@ -431,7 +431,7 @@ function AppRoutes() {
 }
 
 function App() {
-  const [authReady, setAuthReady] = useState(() => !getAuthSession())
+  const [authReady, setAuthReady] = useState(() => !getSessionHint())
   const [authUnavailable, setAuthUnavailable] = useState(false)
   const [authAttempt, setAuthAttempt] = useState(0)
   const [retrying, setRetrying] = useState(false)
@@ -457,7 +457,7 @@ function App() {
     setAuthUnavailable(false)
     // Start fetching the classes while verifying the cookie, but never
     // present private cached classes until /auth/me confirmed identity.
-    const cachedIdentity = getAuthSession()
+    const cachedIdentity = getSessionHint()
     // Guests render immediately; any cookie-based session check continues in the background.
     setAuthReady(!cachedIdentity)
     const classesRequest = cachedIdentity?.authSource === 'django'
@@ -505,11 +505,6 @@ function App() {
     setAuthAttempt((count) => count + 1)
   }
 
-  function handleSignOut() {
-    clearAuthenticatedSession()
-    window.location.href = '/auth/login'
-  }
-
   if (authUnavailable) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
@@ -520,6 +515,7 @@ function App() {
           <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted">
             Check that Django is running. Your local classroom data has not been cleared.
+            For security, keep this device attended until Kakshya reconnects and you can sign out.
           </p>
           <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-medium text-brand">
             <Loader2 size={12} className="animate-spin" aria-hidden="true" />
@@ -541,13 +537,7 @@ function App() {
                 'Retry connection'
               )}
             </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="focus-ring inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-4 text-[13px] font-medium text-ink hover:bg-subtle"
-            >
-              Sign in again
-            </button>
+
           </div>
         </div>
       </div>
