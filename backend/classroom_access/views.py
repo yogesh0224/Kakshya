@@ -85,26 +85,30 @@ class DailyTeacherPinView(CoordinatorAccessView):
     def post(self, request, org_id, teacher_id):
         org = self.org(request, org_id)
         teacher = get_object_or_404(User, pk=teacher_id)
-        on_date = parse_date(str(request.data.get("local_date", "")))
         try:
+            on_date = parse_date(str(request.data.get("local_date", "")))
             result = issue_teacher_daily_pin(
                 coordinator=request.user, institution=org,
                 teacher=teacher, on_date=on_date,
             )
-        except ValidationError as exc:
+        except (ValidationError, ValueError, TypeError) as exc:
+            if not isinstance(exc, ValidationError):
+                exc = ValidationError("Provide a valid teaching date.")
             return validation_response(exc)
         return secret_response(result, status.HTTP_201_CREATED)
 
     def delete(self, request, org_id, teacher_id):
         org = self.org(request, org_id)
         teacher = get_object_or_404(User, pk=teacher_id)
-        on_date = parse_date(str(request.data.get("local_date", "")))
         try:
+            on_date = parse_date(str(request.data.get("local_date", "")))
             revoked = revoke_teacher_daily_pin(
                 coordinator=request.user, institution=org,
                 teacher=teacher, on_date=on_date,
             )
-        except ValidationError as exc:
+        except (ValidationError, ValueError, TypeError) as exc:
+            if not isinstance(exc, ValidationError):
+                exc = ValidationError("Provide a valid teaching date.")
             return validation_response(exc)
         return Response({"revoked": revoked})
 
@@ -150,7 +154,12 @@ class TeachingPeriodCreateView(CoordinatorAccessView):
     def post(self, request, org_id, class_id, shift_id):
         classroom = self.classroom(request, org_id, class_id)
         shift = get_object_or_404(ClassShift, pk=shift_id, classroom=classroom)
-        teacher = get_object_or_404(User, pk=request.data.get("teacher_id"))
+        try:
+            import uuid
+            teacher_id = uuid.UUID(str(request.data.get("teacher_id", "")))
+        except (ValueError, TypeError, AttributeError):
+            return validation_response(ValidationError("Provide a valid teacher ID."))
+        teacher = get_object_or_404(User, pk=teacher_id)
         try:
             period = create_period(
                 coordinator=request.user, shift=shift, teacher=teacher,
