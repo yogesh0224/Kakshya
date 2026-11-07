@@ -66,8 +66,8 @@ function SecretDialog({ secret, onClose }) {
   </div>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], onOpenClasses }) {
-  const [classId, setClassId] = useState('')
+export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', onOpenClasses }) {
+  const [classId, setClassId] = useState(initialClassId)
   const selected = classes.find((item) => item.id === classId) || classes[0] || null
   const [shifts, setShifts] = useState([])
   const [shiftId, setShiftId] = useState('')
