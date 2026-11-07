@@ -509,7 +509,10 @@ function App() {
     setAuthAttempt((count) => count + 1)
   }
 
-  if (authUnavailable) {
+  // The shared-board class login is deliberately NOT a personal Django
+  // account route. A stale teacher session hint must not block this screen.
+  const classBoardRoute = window.location.pathname === '/classroom'
+  if (authUnavailable && !classBoardRoute) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
         <div role="alert" className="w-full max-w-[460px] rounded-2xl border border-line bg-white p-7 text-center shadow-[0_12px_40px_rgba(16,24,40,0.08)]">
@@ -547,7 +550,7 @@ function App() {
       </div>
     )
   }
-  if (!authReady) return <LoadingWorkspace />
+  if (!authReady && !classBoardRoute) return <LoadingWorkspace />
   return <AppRoutes />
 }
 
