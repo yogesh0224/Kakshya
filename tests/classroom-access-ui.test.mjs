@@ -58,3 +58,22 @@ test('unfinished teaching unlock remains visibly unavailable in the frontend', (
   const approval = read('src/pages/ClassShiftApprovalPage.jsx')
   assert.match(approval, /It does not unlock your personal files/)
 })
+
+test('coordinator setup exposes one actionable next step without fake completion indicators', () => {
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(coordinator, /const setupStep = !selected/)
+  assert.match(coordinator, /Assign the teaching team/)
+  assert.match(coordinator, /Create a teaching shift/)
+  assert.match(coordinator, /Schedule the first period/)
+  assert.match(coordinator, /PIN-based teaching access is still unavailable/)
+  assert.match(coordinator, /Recommended next step/)
+  assert.match(coordinator, /onClick={goToNextStep}/)
+  assert.doesNotMatch(coordinator, /localStorage\.setItem\(['"]classroom_setup_complete/)
+})
+
+test('shared board prioritizes the next remaining lesson and keeps teaching locked', () => {
+  const board = read('src/pages/ClassBoardPage.jsx')
+  assert.match(board, /shift\.remaining_periods\.map\(\(period, index\)/)
+  assert.match(board, /First remaining period/)
+  assert.match(board, /Teacher PIN unlock and lesson access are not enabled yet/)
+})
