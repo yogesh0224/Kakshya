@@ -1,4 +1,5 @@
 import re
+import time
 from unittest.mock import patch
 
 from django.core import mail
@@ -130,6 +131,56 @@ class AuthApiTests(APITestCase):
             )
             self.assertEqual(signed_in.status_code, status.HTTP_200_OK)
             self.assertNotIn("sessionid", self.client.get("/api/auth/me/").cookies)
+
+    @override_settings(SESSION_COOKIE_AGE=43200)
+    def test_expired_account_session_is_revoked_and_fresh_login_succeeds(self):
+        user = User.objects.create_user(
+            username="expired-session-teacher",
+            email="expired-session@example.com",
+            display_name="Expired Session Teacher",
+            password="Correct-Horse-71!",
+        )
+        initial = self.client.post(
+            "/api/auth/login/",
+            {"identifier": user.email, "password": "Correct-Horse-71!"},
+            format="json",
+        )
+        self.assertEqual(initial.status_code, status.HTTP_200_OK)
+
+        session = self.client.session
+        session["kakshya_session_started_at"] = int(time.time()) - 43201
+        session.save()
+
+        expired = self.client.get("/api/auth/me/")
+        self.assertEqual(expired.status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(expired.json()["code"], "session_expired")
+        self.assertIn(
+            self.client.get("/api/auth/me/").status_code,
+            (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+        # Expiry cannot trap users behind a failed CSRF or login request.
+        csrf = self.client.get("/api/auth/csrf/")
+        self.assertEqual(csrf.status_code, status.HTTP_200_OK)
+        again = self.client.post(
+            "/api/auth/login/",
+            {"identifier": user.email, "password": "Correct-Horse-71!"},
+            format="json",
+        )
+        self.assertEqual(again.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, status.HTTP_200_OK)
+
+    @override_settings(SESSION_COOKIE_AGE=43200)
+    def test_existing_login_without_timestamp_gets_bounded_grace_period(self):
+        user = User.objects.create_user(
+            username="older-session-teacher",
+            display_name="Older Session Teacher",
+            password="Correct-Horse-71!",
+        )
+        self.client.force_login(user)
+        self.assertNotIn("kakshya_session_started_at", self.client.session)
+        self.assertEqual(self.client.get("/api/auth/me/").status_code, status.HTTP_200_OK)
+        self.assertGreater(int(self.client.session["kakshya_session_started_at"]), 0)
 
     def test_login_limits_repeated_requests_from_same_ip(self):
         # Override only this scope to make the throttle deterministic.
