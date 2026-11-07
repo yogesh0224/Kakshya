@@ -16,52 +16,22 @@ const SERVER_SESSION_CACHE_KEYS = [
   'kakshya:server-class-memories:v1',
 ]
 
-const seedAccounts = [
-  {
-    id: 'teacher-suresh',
-    name: 'Suresh Adhikari',
-    email: 'suresh@example.com',
-    emailVerified: true,
-    username: 'suresh',
-    password: 'Kakshya123',
-    active: true,
-    legacyRole: 'teacher',
-    createdAt: '2026-09-01T08:00:00.000Z',
-  },
-  {
-    id: 'student-aarav',
-    name: 'Aarav Shrestha',
-    email: 'aarav@example.com',
-    emailVerified: true,
-    username: 'aarav',
-    password: 'Kakshya123',
-    active: true,
-    legacyRole: 'student',
-    createdAt: '2026-09-20T10:00:00.000Z',
-  },
-  {
-    id: 'student-sagar',
-    name: 'Sagar Bista',
-    email: '',
-    username: 'sagar.bista',
-    password: 'Kakshya123',
-    active: true,
-    legacyRole: 'student',
-    provisionedByTeacher: true,
-    createdAt: '2026-09-29T09:00:00.000Z',
-  },
-  {
-    id: 'student-anita',
-    name: 'Anita Lama',
-    email: '',
-    username: 'anita.lama',
-    password: 'Kakshya123',
-    active: true,
-    legacyRole: 'student',
-    provisionedByTeacher: true,
-    createdAt: '2026-09-29T09:30:00.000Z',
-  },
+// The old sample identities were once created with known passwords in
+// localStorage. These are not real Kakshya accounts and must never be
+// provisioned automatically on a teacher's or student's browser.
+const SAMPLE_ACCOUNT_IDENTITIES = [
+  ['teacher-suresh', 'suresh', 'Suresh Adhikari'],
+  ['student-aarav', 'aarav', 'Aarav Shrestha'],
+  ['student-sagar', 'sagar.bista', 'Sagar Bista'],
+  ['student-anita', 'anita.lama', 'Anita Lama'],
 ]
+
+function isUnchangedSampleAccount(account) {
+  return SAMPLE_ACCOUNT_IDENTITIES.some(([id, username, name]) => (
+    account?.id === id && account.username === username &&
+    account.name === name && account.password === 'Kakshya123'
+  ))
+}
 
 function readJson(key, fallback) {
   if (typeof window === 'undefined') return fallback
@@ -104,12 +74,21 @@ function migrateLegacyAccounts() {
 
 function getAccounts() {
   const stored = readJson(ACCOUNTS_KEY, null)
-  if (Array.isArray(stored)) return stored
+  const accounts = Array.isArray(stored) ? stored : (migrateLegacyAccounts() || [])
+  const retained = accounts.filter((item) => !isUnchangedSampleAccount(item))
 
-  const migrated = migrateLegacyAccounts()
-  const initial = migrated?.length ? migrated : seedAccounts
-  writeJson(ACCOUNTS_KEY, initial)
-  return initial
+  if (typeof window !== 'undefined') {
+    if (retained.length !== accounts.length) {
+      // Remove only unchanged synthetic fixture accounts. Preserve any
+      // independently created or edited local account records.
+      if (retained.length) writeJson(ACCOUNTS_KEY, retained)
+      else window.localStorage.removeItem(ACCOUNTS_KEY)
+    } else if (!Array.isArray(stored) && retained.length) {
+      writeJson(ACCOUNTS_KEY, retained)
+    }
+  }
+
+  return retained
 }
 
 function persistAccounts(accounts) {
