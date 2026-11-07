@@ -296,6 +296,10 @@ def create_period(*, coordinator, shift, teacher, position, subject,
         raise ValidationError("Only planned shifts can be edited.")
     if not eligible_teacher(teacher, shift.classroom):
         raise ValidationError("This teacher is not authorized for this class.")
+    # Form-encoded Django/DRF requests provide numeric fields as strings.
+    # Normalize plain decimal text, but reject booleans, floats and junk.
+    if isinstance(position, str) and re.fullmatch(r"[0-9]{1,2}", position.strip()):
+        position = int(position.strip())
     if not isinstance(position, int) or isinstance(position, bool) or not 1 <= position <= 30:
         raise ValidationError("Period position must be between 1 and 30.")
     subject = str(subject or "").strip()
