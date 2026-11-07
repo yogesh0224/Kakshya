@@ -237,10 +237,14 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
         raise PermissionDenied("Activation challenge is invalid or expired.")
     found = ShiftActivationChallenge.objects.filter(
         token_digest=_digest(challenge_token),
-    ).values_list("shift_id", flat=True).first()
+    ).values_list("shift_id", "lobby_session_id").first()
     if found is None:
         raise PermissionDenied("Activation challenge is invalid or expired.")
-    shift = ClassShift.objects.select_for_update().get(pk=found)
+    shift_id, lobby_id = found
+    shift = ClassShift.objects.select_for_update().get(pk=shift_id)
+    # Serialize approval with class-lobby logout/credential invalidation.
+    # Otherwise a QR could activate a shift while its lobby is being revoked.
+    ClassLobbySession.objects.select_for_update().get(pk=lobby_id)
     challenge, _ = _check_challenge(
         challenge_token=challenge_token, user=teacher, now=now,
     )
