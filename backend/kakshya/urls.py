@@ -9,4 +9,5 @@ urlpatterns = [
     path("api/support/", include("operations.support_urls")),
     path("api/", include("classrooms.urls")),
     path("api/", include("teaching.urls")),
+    path("api/", include("classroom_access.urls")),
 ]
