@@ -81,7 +81,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Morning shift', start: '06:30', end: '11:10' })
   const [period, setPeriod] = useState({ position: '', teacherId: '', subject: '', start: '', end: '' })
-  const currentShift = shifts.find((item) => item.id === shiftId) || shifts[0] || null
+  const dayShifts = shifts.filter((item) => item.local_date === date)
+  const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
 
   useEffect(() => {
@@ -235,9 +236,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </form>}
 
             <div className="mt-5">
-              {loading ? <p role="status" className="flex items-center gap-2 py-8 text-[12px] text-muted"><Loader2 size={16} className="animate-spin"/> Loading class timetable…</p> : shifts.length ? <>
+              {loading ? <p role="status" className="flex items-center gap-2 py-8 text-[12px] text-muted"><Loader2 size={16} className="animate-spin"/> Loading class timetable…</p> : dayShifts.length ? <>
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Choose shift">
-                  {shifts.map((item) => <button type="button" key={item.id} onClick={() => { setShiftId(item.id); setEditor('') }}
+                  {dayShifts.map((item) => <button type="button" key={item.id} onClick={() => { setShiftId(item.id); setEditor('') }}
                     aria-pressed={currentShift?.id === item.id}
                     className={'focus-ring rounded-xl border px-3.5 py-2.5 text-left transition-colors ' + (currentShift?.id === item.id ? 'border-[#94B9F5] bg-[#ECF3FF] text-[#174A9B]' : 'border-line bg-white text-[#526175] hover:bg-subtle')}>
                     <span className="block text-[12px] font-bold">{item.label}</span>
@@ -270,7 +271,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     </li>)}
                   </ol> : <div className="px-5 py-7 text-center"><BookOpen className="mx-auto text-[#91A4C1]" size={22}/><p className="mt-2 text-[12px] font-semibold">No periods allocated yet</p><p className="mt-1 text-[11px] text-muted">Add the first teacher’s period to prepare QR activation.</p></div>}
                 </div>}
-              </> : <div className="rounded-xl border border-dashed border-[#D7E1F0] bg-[#FBFCFF] px-5 py-9 text-center"><CalendarDays size={23} className="mx-auto text-[#91A4C1]"/><p className="mt-3 text-[13px] font-bold text-ink">Start with a shift</p><p className="mt-1 text-[12px] text-muted">Morning and day classes remain independent even when sharing one board.</p></div>}
+              </> : <div className="rounded-xl border border-dashed border-[#D7E1F0] bg-[#FBFCFF] px-5 py-9 text-center"><CalendarDays size={23} className="mx-auto text-[#91A4C1]"/><p className="mt-3 text-[13px] font-bold text-ink">Start with a shift</p><p className="mt-1 text-[12px] text-muted">No shifts are scheduled for {date}. Morning and day classes remain independent even on one board.</p></div>}
             </div>
           </div>
 
