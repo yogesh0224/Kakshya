@@ -84,6 +84,53 @@ class AuthApiTests(APITestCase):
         self.assertEqual(response.data["id"], str(user.id))
         self.assertEqual(response.data["teaching_enabled"], False)
 
+    def test_login_session_has_bounded_lifetime_and_logout_revokes_it(self):
+        user = User.objects.create_user(
+            username="session-teacher",
+            email="session-teacher@example.com",
+            display_name="Session Teacher",
+            password="Correct-Horse-71!",
+        )
+        with override_settings(SESSION_COOKIE_AGE=43200):
+            signed_in = self.client.post(
+                "/api/auth/login/",
+                {"identifier": user.email, "password": "Correct-Horse-71!"},
+                format="json",
+            )
+            self.assertEqual(signed_in.status_code, status.HTTP_200_OK)
+            cookie = signed_in.cookies.get("sessionid")
+            self.assertIsNotNone(cookie)
+            self.assertTrue(cookie["httponly"])
+            self.assertLessEqual(int(cookie["max-age"]), 43200)
+            self.assertGreater(int(cookie["max-age"]), 0)
+            self.assertEqual(
+                self.client.get("/api/auth/me/").status_code,
+                status.HTTP_200_OK,
+            )
+
+            logout_response = self.client.post("/api/auth/logout/", {}, format="json")
+            self.assertEqual(logout_response.status_code, status.HTTP_204_NO_CONTENT)
+            self.assertIn(
+                self.client.get("/api/auth/me/").status_code,
+                (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+            )
+
+    def test_session_expiry_is_not_refreshed_by_read_only_requests(self):
+        user = User.objects.create_user(
+            username="fixed-expiry-teacher",
+            email="fixed-expiry@example.com",
+            display_name="Fixed Expiry",
+            password="Correct-Horse-71!",
+        )
+        with override_settings(SESSION_COOKIE_AGE=43200, SESSION_SAVE_EVERY_REQUEST=False):
+            signed_in = self.client.post(
+                "/api/auth/login/",
+                {"identifier": user.email, "password": "Correct-Horse-71!"},
+                format="json",
+            )
+            self.assertEqual(signed_in.status_code, status.HTTP_200_OK)
+            self.assertNotIn("sessionid", self.client.get("/api/auth/me/").cookies)
+
     def test_login_limits_repeated_requests_from_same_ip(self):
         # Override only this scope to make the throttle deterministic.
         cache.clear()
