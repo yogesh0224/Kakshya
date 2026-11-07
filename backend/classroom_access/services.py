@@ -191,6 +191,28 @@ def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
     ).first()
     if record is None or not institution.active or not teacher.is_active:
         return False
+    if not has_teaching_entitlement(teacher):
+        return False
+    if not InstitutionMembership.objects.filter(
+        institution=institution, user=teacher, active=True,
+        role__in=(
+            InstitutionMembership.Role.TEACHER,
+            InstitutionMembership.Role.COORDINATOR,
+            InstitutionMembership.Role.OWNER,
+        ),
+    ).exists():
+        return False
+    # A previously issued PIN is no longer valid after all institutional
+    # class-teacher assignments are revoked. Period-specific checks remain
+    # mandatory in the future teaching-grant endpoint.
+    if not Classroom.objects.filter(
+        organization=institution,
+        operational_status=Classroom.OperationalStatus.ACTIVE,
+        memberships__user=teacher,
+        memberships__role="teacher",
+        memberships__status="active",
+    ).exists():
+        return False
     return hmac.compare_digest(
         record.pin_verifier, _pin_hmac(institution.pk, on_date, pin),
     )
