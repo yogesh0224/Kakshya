@@ -112,9 +112,9 @@ export default function ClassBoardPage() {
   const remaining = Math.max(0, Math.ceil(
     ((challenge?.expires_at ? new Date(challenge.expires_at).getTime() : 0) - clock) / 1000,
   ))
-  const approvalOrigin = (import.meta.env?.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\\/+$/, '')
+  const approvalOrigin = (import.meta.env?.VITE_PUBLIC_SITE_URL || window.location.origin).replace(/\/+$/, '')
   const qrLink = challenge?.challenge ? `${approvalOrigin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
-  const localOnlyQr = /^(localhost|127\\.0\\.0\\.1)$/i.test(new URL(approvalOrigin).hostname)
+  const localOnlyQr = /^(localhost|127\.0\.0\.1)$/i.test(new URL(approvalOrigin).hostname)
 
   if (checking) return <Shell compact><div className="flex items-center justify-center gap-3 rounded-2xl bg-white p-14 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Checking this board…</div></Shell>
   if (!lobby) return <Shell compact>
