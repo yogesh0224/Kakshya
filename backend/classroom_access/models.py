@@ -162,3 +162,41 @@ class ClassroomAccessAudit(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class ClassLobbySession(models.Model):
+    """Dedicated, revocable class-only cookie; never a Django user session."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    class_account = models.ForeignKey(
+        ClassAccount, on_delete=models.PROTECT, related_name="lobby_sessions",
+    )
+    token_digest = models.CharField(max_length=64, unique=True, db_index=True)
+    account_generation = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"class lobby {self.class_account_id}"
+
+
+class ShiftActivationChallenge(models.Model):
+    """One-time QR challenge; teacher must approve through personal auth."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shift = models.ForeignKey(
+        ClassShift, on_delete=models.PROTECT, related_name="activation_challenges",
+    )
+    lobby_session = models.ForeignKey(
+        ClassLobbySession, on_delete=models.PROTECT,
+        related_name="shift_activation_challenges",
+    )
+    token_digest = models.CharField(max_length=64, unique=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="approved_class_shift_challenges",
+    )
