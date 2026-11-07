@@ -60,9 +60,9 @@ export default function ClassBoardPage() {
       setLobby(null)
       setChallenge(null)
       if (!silent) setError('')
-    } else if (!silent) {
+    } else {
       setOffline(true)
-      setError(result.error)
+      if (!silent) setError(result.error)
     }
     setChecking(false)
     return result
@@ -142,7 +142,7 @@ export default function ClassBoardPage() {
   return <Shell>
     <div className="flex flex-wrap items-start justify-between gap-5">
       <div>
-        <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#436FB0]"><span className="h-2 w-2 rounded-full bg-[#439B79]"/> Class connected</p>
+        <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#436FB0]"><span className={'h-2 w-2 rounded-full ' + (offline ? 'bg-[#D38A3D]' : 'bg-[#439B79]')}/> {offline ? 'Connection needs attention' : 'Class connected'}</p>
         <h1 className="mt-2 text-[31px] font-extrabold tracking-[-0.055em] sm:text-[42px]">{lobby.class_name}</h1>
         <p className="mt-2 text-[14px] text-[#60738C]">{localClock()} · Nepal time</p>
       </div>
@@ -152,7 +152,7 @@ export default function ClassBoardPage() {
       </div>
     </div>
 
-    {error && <div role="alert" className="mt-6 flex items-center gap-2 rounded-xl border border-[#F1C9C9] bg-[#FFF7F7] p-4 text-[13px] text-[#A13333]"><WifiOff size={17}/>{error}</div>}
+    {(error || offline) && <div role="alert" className="mt-6 flex items-center gap-2 rounded-xl border border-[#F1C9C9] bg-[#FFF7F7] p-4 text-[13px] text-[#A13333]"><WifiOff size={17}/>{error || 'Connection lost. The displayed timetable may be out of date; refresh when your connection returns.'}</div>}
     <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div>
         <div className="mb-4 flex items-center justify-between"><h2 className="text-[17px] font-bold tracking-tight">Today's class shifts</h2><span className="font-mono text-[11px] text-[#8291A7]">{lobby.shifts?.length || 0} SCHEDULED</span></div>
