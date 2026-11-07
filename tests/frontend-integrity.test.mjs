@@ -503,6 +503,8 @@ test('Django ignores browser-written class roles and does not persist live roste
 
   assert.equal(memberships.canManageClass('privacy-teacher', 'allowed-class'), true)
   assert.equal(memberships.getMembershipForUser('allowed-class', 'student-one')?.email, 'student@example.com')
+  // A student-only roster refresh must not drop the already verified teacher.
+  assert.equal(memberships.canManageClass('privacy-teacher', 'allowed-class'), true)
   assert.equal(memberships.getJoinRequestsForClass('allowed-class')[0]?.userName, 'Student Two')
   assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
   assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
