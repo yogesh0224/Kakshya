@@ -467,7 +467,15 @@ export function replaceServerMembershipsForUser({ userId, userName = '', classro
 
 export function replaceServerClassMemberships(classId, items = []) {
   if (!classId) return
-  const current = readServerMemberships().filter((item) => item.classId !== classId)
+  const existing = readServerMemberships()
+  const current = existing.filter((item) => item.classId !== classId)
+  const ownUserId = String(getAuthSession()?.userId || '')
+  // The roster endpoint can return only students. Preserve the current
+  // account's *already server-confirmed* class role from /api/classes/.
+  // An explicit roster role for this account always takes precedence.
+  const confirmedSelf = existing.filter((item) => (
+    item.classId === classId && item.userId === ownUserId && item.source === 'server'
+  ))
   const mapped = items.map((item) => normalizeMembership({
     id: String(item.id),
     classId,
@@ -481,7 +489,12 @@ export function replaceServerClassMemberships(classId, items = []) {
     email: item.email || '',
   })).filter((item) => item.userId)
 
-  writeServerMemberships([...mapped, ...current])
+  const listedIds = new Set(mapped.map((item) => item.userId))
+  writeServerMemberships([
+    ...mapped,
+    ...confirmedSelf.filter((item) => !listedIds.has(item.userId)),
+    ...current,
+  ])
 }
 
 export function upsertServerMembership({ classId, membership, currentUserId = '', isCreator = false }) {
