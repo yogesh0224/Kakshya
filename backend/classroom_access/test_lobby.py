@@ -194,6 +194,11 @@ class ClassLobbyActivationTests(TestCase):
         self.assertEqual(preview.data["class_name"], "Management Morning")
         self.assertTrue(preview.data["confirmation_required"])
         self.assertEqual(not_confirmed.status_code, 400)
+        self.assertEqual(
+            not_confirmed.data["detail"],
+            "Explicit teacher confirmation is required.",
+        )
+        self.assertEqual(not_confirmed["Cache-Control"], "private, no-store")
         self.assertEqual(accepted.status_code, 200, accepted.data)
         self.assertEqual(accepted.data["teaching_unlocked"], False)
         self.assertEqual(replay.status_code, 403)
