@@ -1,0 +1,90 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowLeft, ArrowRight, Check, Clock3, GraduationCap, Loader2,
+  LockKeyhole, ShieldCheck, XCircle,
+} from 'lucide-react'
+import BrandMark from '../components/BrandMark'
+import { approveShiftChallenge, nepalTime, previewShiftChallenge } from '../lib/classroomAccessApi'
+import { getAuthSession } from '../lib/localAuth'
+
+export default function ClassShiftApprovalPage() {
+  // QR secrets are never persisted in localStorage, included in analytics, or
+  // intentionally kept in address history after arrival on the approval screen.
+  const [challenge] = useState(() => new URLSearchParams(window.location.search).get('challenge') || '')
+  const [preview, setPreview] = useState(null)
+  const [pending, setPending] = useState(true)
+  const [approving, setApproving] = useState(false)
+  const [error, setError] = useState('')
+  const [approved, setApproved] = useState(false)
+  const teacher = getAuthSession()
+
+  useEffect(() => {
+    if (challenge) {
+      window.history.replaceState(window.history.state, '', '/classroom/activate')
+    }
+    if (!challenge) { setPending(false); setError('No activation code was provided. Scan a fresh QR code on the class board.'); return undefined }
+    if (teacher?.authSource !== 'django') {
+      setPending(false); setError('Use your personal Kakshya account to approve a shift. Browser-local demonstration accounts cannot authorize a class board.')
+      return undefined
+    }
+    let active = true
+    previewShiftChallenge(challenge).then((result) => {
+      if (!active) return
+      setPending(false)
+      if (result.ok) setPreview(result.data)
+      else setError(result.error)
+    })
+    return () => { active = false }
+  }, [challenge, teacher?.userId, teacher?.authSource])
+
+  async function approve() {
+    if (approving || approved || !preview) return
+    setApproving(true); setError('')
+    const result = await approveShiftChallenge(challenge)
+    setApproving(false)
+    if (!result.ok) { setError(result.error); return }
+    setApproved(true)
+  }
+
+  return <div className="min-h-screen bg-[#F6F8FC] px-4 pb-16 pt-5 text-[#15263F] sm:px-6">
+    <div className="mx-auto max-w-[520px]">
+      <div className="flex items-center justify-between gap-3">
+        <Link to="/app" aria-label="Back to Kakshya workspace" className="focus-ring rounded-lg"><BrandMark/></Link>
+        <span className="rounded-full border border-[#D9E4F2] bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#61768F]">Personal teacher approval</span>
+      </div>
+      <main className="mt-12 overflow-hidden rounded-[27px] border border-[#DEE8F4] bg-white shadow-[0_22px_70px_rgba(27,67,115,0.07)] sm:mt-16">
+        <div className="bg-gradient-to-br from-[#173D75] via-[#15478B] to-[#2463B1] px-7 py-8 text-white sm:px-9 sm:py-10">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#DAE9FF]"><ShieldCheck size={14}/> Authenticated approval</span>
+          <h1 className="mt-5 text-[29px] font-extrabold tracking-[-0.045em] sm:text-[33px]">{approved ? 'Shift is open.' : 'Open today’s class shift?'}</h1>
+          <p className="mt-2 max-w-[380px] text-[13px] leading-6 text-[#CDDEF5]">
+            {approved ? 'The classroom board can now show its remaining periods.' : 'Confirm the classroom and timetable before authorizing this shared board.'}
+          </p>
+        </div>
+
+        <div className="px-7 py-7 sm:px-9 sm:py-9">
+          {pending && <div role="status" className="flex items-center gap-3 py-9 text-[13px] text-muted"><Loader2 className="animate-spin" size={19}/> Verifying your assignment and one-time code…</div>}
+          {approved && <div role="status" className="mb-6 flex items-center gap-3 rounded-2xl border border-[#CDE9D7] bg-[#EFFBF3] p-4 text-[13px] font-semibold text-[#177647]"><Check size={20}/> Approved. Return to the shared smart board; its class lobby will refresh automatically.</div>}
+          {error && <div role="alert" className="mb-5 flex items-start gap-3 rounded-2xl border border-[#F2D0CD] bg-[#FFF7F6] p-4 text-[12px] leading-6 text-[#943E39]"><XCircle size={19} className="mt-1 shrink-0"/>{error}</div>}
+          {preview && <div>
+            <div className="flex items-center gap-3 border-b border-[#EBF0F6] pb-5">
+              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#EAF2FF] text-[#3266AB]"><GraduationCap size={23}/></div>
+              <div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8A9AAD]">{preview.institution_name}</p><h2 className="mt-0.5 truncate text-[18px] font-extrabold tracking-tight">{preview.class_name}</h2></div>
+            </div>
+            <dl className="mt-5 space-y-4">
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Shift</dt><dd className="text-right text-[13px] font-bold">{preview.shift_label}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Scheduled time</dt><dd className="text-right text-[13px] font-bold">{nepalTime(preview.shift_start)} – {nepalTime(preview.shift_end)}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">First subject</dt><dd className="text-right text-[13px] font-bold">{preview.first_subject}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Authorized teacher</dt><dd className="text-right text-[13px] font-bold">{preview.teacher_name}</dd></div>
+            </dl>
+            <div className="mt-6 flex items-start gap-2 rounded-xl bg-[#F3F7FD] p-3.5 text-[11px] leading-5 text-[#5A6F8A]"><LockKeyhole size={17} className="mt-0.5 shrink-0 text-[#6484AD]"/> Approving opens this class shift only. It does not unlock your personal files or begin a lesson.</div>
+            {!approved && <button type="button" disabled={approving} onClick={approve} className="focus-ring mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[13px] bg-[#155EEF] px-5 text-[13px] font-bold text-white hover:bg-[#0E4DCF] disabled:opacity-50">{approving ? <Loader2 className="animate-spin" size={17}/> : <Check size={19}/>} {approving ? 'Approving…' : 'Approve and open shift'} <ArrowRight size={17}/></button>}
+          </div>}
+          <Link to="/app" className="focus-ring mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl text-[12px] font-semibold text-[#60768F] hover:bg-[#F7F9FD]"><ArrowLeft size={15}/>{approved ? 'Return to workspace' : 'Not my class — go back'}</Link>
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#9AA8B8]"><Clock3 size={13}/> Each opening QR can be approved only once and expires shortly.</p>
+        </div>
+      </main>
+      <p className="mx-auto mt-5 max-w-[370px] text-center text-[11px] leading-5 text-[#8494A8]">Never approve a shift you do not recognize. The class name and scheduled time must match the physical board.</p>
+    </div>
+  </div>
+}
