@@ -95,6 +95,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [disabled, setDisabled] = useState(false)
   const [availability, setAvailability] = useState('loading')
   const [view, setView] = useState('timetable')
+  const loadVersionRef = useRef(0)
   const [secret, setSecret] = useState(null)
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
@@ -104,13 +105,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
   useEffect(() => {
+    const version = ++loadVersionRef.current
     if (!selected?.id || !orgId) {
-      setShifts([]); setShiftId(''); return undefined
+      setShifts([]); setShiftId(''); setAvailability('ready'); return undefined
     }
-    let alive = true
     setLoading(true); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor('')
     loadClassShifts(orgId, selected.id).then((result) => {
-      if (!alive) return
+      if (version !== loadVersionRef.current) return
       setLoading(false)
       setDisabled(!result.ok && result.kind === 'disabled')
       setAvailability(result.ok ? 'ready' : result.kind || 'error')
@@ -119,12 +120,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       setShifts(next)
       setShiftId(next.find((s) => s.local_date === date)?.id || next[0]?.id || '')
     })
-    return () => { alive = false }
+    return () => { loadVersionRef.current += 1 }
   }, [orgId, selected?.id])
 
   async function refresh(prefer) {
     if (!selected) return
+    const version = ++loadVersionRef.current
     const result = await loadClassShifts(orgId, selected.id)
+    if (version !== loadVersionRef.current) return
     if (!result.ok) {
       setAvailability(result.kind || 'error')
       setDisabled(result.kind === 'disabled')
@@ -243,20 +246,26 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     {!loading && selected && availability === 'ready' && <>
       {error && <div role="alert" className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={16}/>{error}</div>}
       <div className="overflow-hidden rounded-panel border border-line bg-white">
-        <div role="tablist" aria-label="Classroom settings" className="flex gap-6 border-b border-line px-5">
-          <button type="button" role="tab" id="classroom-timetable-tab" aria-selected={view === 'timetable'} aria-controls="classroom-timetable-panel"
+        <div role="tablist" aria-label="Classroom settings" className="flex gap-6 border-b border-line px-5" onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          event.preventDefault()
+          const next = view === 'timetable' ? 'access' : 'timetable'
+          setView(next); setEditor('')
+          document.getElementById(next === 'timetable' ? 'classroom-timetable-tab' : 'classroom-access-tab')?.focus()
+        }}>
+          <button type="button" role="tab" id="classroom-timetable-tab" tabIndex={view === 'timetable' ? 0 : -1} aria-selected={view === 'timetable'} aria-controls="classroom-timetable-panel"
             onClick={() => { setView('timetable'); setEditor('') }}
             className={'focus-ring -mb-px flex min-h-[52px] items-center gap-2 border-b-2 px-1 text-[14px] font-semibold ' + (view === 'timetable' ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
             <CalendarDays size={17}/> Timetable
           </button>
-          <button type="button" role="tab" id="classroom-access-tab" aria-selected={view === 'access'} aria-controls="classroom-access-panel"
+          <button type="button" role="tab" id="classroom-access-tab" tabIndex={view === 'access' ? 0 : -1} aria-selected={view === 'access'} aria-controls="classroom-access-panel"
             onClick={() => { setView('access'); setEditor('') }}
             className={'focus-ring -mb-px flex min-h-[52px] items-center gap-2 border-b-2 px-1 text-[14px] font-semibold ' + (view === 'access' ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink')}>
             <KeyRound size={17}/> Board access
           </button>
         </div>
 
-        {view === 'timetable' && <div role="tabpanel" id="classroom-timetable-panel" aria-labelledby="classroom-timetable-tab" className="p-4 sm:p-6">
+        <div hidden={view !== 'timetable'} role="tabpanel" id="classroom-timetable-panel" aria-labelledby="classroom-timetable-tab" className="p-4 sm:p-6">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <Field label="Teaching date">
               <input type="date" value={date} className={input + ' max-w-[210px]'} onChange={(e) => { setDate(e.target.value); setShiftId(''); setEditor('') }}/>
@@ -341,9 +350,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <p className="mt-1 text-[13px] text-muted">Create a shift to start the timetable.</p>
             <button type="button" className={button + ' mt-4'} onClick={() => setEditor('shift')}><Plus size={15}/> Create shift</button>
           </div>}
-        </div>}
+        </div>
 
-        {view === 'access' && <div role="tabpanel" id="classroom-access-panel" aria-labelledby="classroom-access-tab" className="space-y-5 p-4 sm:p-6">
+        <div hidden={view !== 'access'} role="tabpanel" id="classroom-access-panel" aria-labelledby="classroom-access-tab" className="space-y-5 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-[16px] font-bold text-ink">Class sign-in</h3>
@@ -372,7 +381,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>}
             <p className="mt-3 text-[12px] text-muted">PIN-based teaching unlock is not available yet. Share PINs privately.</p>
           </div>
-        </div>}
+        </div>
       </div>
     </>}
     <SecretDialog secret={secret} onClose={() => setSecret(null)}/>
