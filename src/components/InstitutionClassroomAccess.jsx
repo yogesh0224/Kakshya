@@ -230,24 +230,24 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       <p className="text-[15px] font-semibold text-ink">No classroom yet</p>
       <button type="button" className={button + ' mt-4'} onClick={onOpenClasses}>Create a class <ArrowRight size={15}/></button>
     </div>}
-    {!loading && selected && availability !== 'ready' && availability !== 'loading' && <div role="alert" className="rounded-panel border border-line bg-white p-5 sm:p-6">
-      <div className="flex items-start gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-attention-soft text-attention-strong"><AlertCircle size={19}/></span>
+    {!loading && selected && availability !== 'ready' && availability !== 'loading' && <div role="alert" className="rounded-panel border border-line bg-white px-4 py-4 sm:px-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <AlertCircle size={19} className="shrink-0 text-attention-strong"/>
         <div className="min-w-0 flex-1">
-          <h3 className="text-[16px] font-bold text-ink">
+          <h3 className="text-[14px] font-bold text-ink">
             {availability === 'disabled' ? 'Classroom setup is off' : availability === 'forbidden' ? 'Access restricted' : 'Unable to load classroom'}
           </h3>
-          <p className="mt-1 text-[13px] leading-5 text-muted">{error}</p>
-          {availability === 'disabled' && <details className="mt-3 text-[12px] text-muted">
-            <summary className="focus-ring inline-block cursor-pointer rounded-md py-1 font-semibold text-brand">Local setup instructions</summary>
-            <div className="mt-2 rounded-lg bg-subtle p-3 leading-5">
-              <p>Use an isolated development database before enabling classroom access.</p>
-              <p className="mt-2">Set <code className="font-mono">KAKSHYA_CLASSROOM_ACCESS_ENABLED=1</code> and <code className="font-mono">KAKSHYA_CLASSROOM_LOBBY_ENABLED=1</code> for the local Django server. Apply reviewed migrations only to that isolated database.</p>
-            </div>
-          </details>}
-          <button type="button" className={outline + ' mt-3'} onClick={() => void refresh()}><RefreshCw size={15}/> Retry</button>
+          <p className="mt-0.5 text-[12px] leading-5 text-muted">{error}</p>
         </div>
+        <button type="button" className={outline + ' !min-h-9'} onClick={() => void refresh()}><RefreshCw size={15}/> Retry</button>
       </div>
+      {availability === 'disabled' && <details className="mt-3 border-t border-line pt-3 text-[12px] text-muted">
+        <summary className="focus-ring cursor-pointer font-semibold text-brand">Local testing guide</summary>
+        <div className="mt-2 space-y-2 leading-5">
+          <p>Check this backend with <code className="font-mono">python scripts/classroom_local_doctor.py</code>. It makes no database changes.</p>
+          <p>For functional testing, use a disposable database or verified clone. Enable <code className="font-mono">KAKSHYA_CLASSROOM_ACCESS_ENABLED=1</code> and <code className="font-mono">KAKSHYA_CLASSROOM_LOBBY_ENABLED=1</code> in that server process after reviewed migrations.</p>
+        </div>
+      </details>}
     </div>}
 
     {!loading && selected && ready && <>
