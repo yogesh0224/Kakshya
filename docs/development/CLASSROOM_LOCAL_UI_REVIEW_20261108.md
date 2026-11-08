@@ -26,14 +26,14 @@ For a quick visual check against your **existing** Django server, open `/institu
 
 ## Optional functional smoke test — isolated, disposable SQLite only
 
-This test database is **new and empty**. Your current PostgreSQL institution, teachers, and classes **will not appear** in it. Create disposable test accounts and an institution only after confirming the selected database.
+This test database is **new and empty**. Your current PostgreSQL institution, teachers, and classes **will not appear** in it. Confirm the named temporary SQLite file does not already exist before proceeding. If you want to test against your existing institution/class data, first create a separate, verified development **copy** of PostgreSQL and migrate the copy only (outside the scope of this UI review).
 
 In a **new Windows CMD terminal**, from this branch's repository root:
 
 ```cmd
 set "DJANGO_DEBUG=1"
 set "KAKSHYA_DATABASE_BACKEND=sqlite"
-set "KAKSHYA_SQLITE_NAME=classroom_ui_review.sqlite3"
+set "KAKSHYA_SQLITE_NAME=%TEMP%\\kakshya_classroom_ui_review_20261108.sqlite3"
 set "KAKSHYA_CLASSROOM_ACCESS_ENABLED=1"
 set "KAKSHYA_CLASSROOM_LOBBY_ENABLED=1"
 python backend\manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'], settings.DATABASES['default']['NAME'])"
@@ -46,7 +46,7 @@ python backend\manage.py migrate
 python backend\manage.py runserver 8000
 ```
 
-The migration in this CMD session creates tables **only in the separate SQLite file**. It does not read or change your existing PostgreSQL records. In another terminal start Vite (`npm run dev`). Use disposable development accounts to test coordinator setup, class selection, shifts and periods. Do **not** use or share real four-digit teacher PINs; the teaching grant is still unfinished.
+The migration in this CMD session creates tables **only in the separate SQLite file**, provided the preceding database-engine and path check passed. It does not read or change your existing PostgreSQL records. In another terminal start Vite (`npm run dev`). Use disposable development accounts to test coordinator setup, class selection, shifts and periods. Do **not** use or share real four-digit teacher PINs; the teaching grant is still unfinished.
 
 Close the disposable Django process when done. Local `set` variables affect only that CMD session. Review startup settings again before any future migration commands.
 
