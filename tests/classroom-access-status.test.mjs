@@ -5,7 +5,7 @@ import { classroomFailure } from '../src/lib/classroomAccessStatus.js'
 test('disabled Django coordinator route is not presented as a missing class', () => {
   assert.deepEqual(
     classroomFailure(404, { detail: 'Institution classroom access is not enabled.' }),
-    { kind: 'disabled', error: 'Classroom setup is turned off in this backend.' },
+    { kind: 'disabled', error: 'Classroom access is turned off on this server.' },
   )
 })
 
