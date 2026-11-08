@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { clearAuthenticatedSession } from './localAuth'
+import { classroomFailure } from './classroomAccessStatus'
 
 // This API is intentionally split: coordinator/teacher requests use a normal
 // Django personal session; class-only lobby requests use a separate restricted
@@ -18,8 +19,6 @@ async function payloadOf(response) {
   try { return await response.json() } catch { return null }
 }
 
-const unavailable = 'The classroom service is unavailable. Check that the backend and classroom-access feature flags are enabled.'
-
 async function personal(path, options = {}) {
   try {
     const { response, payload } = await requestKakshya(path, {
@@ -27,7 +26,7 @@ async function personal(path, options = {}) {
     })
     return response.ok ? { ok: true, data: payload } : {
       ok: false, status: response.status,
-      error: response.status === 404 ? unavailable : reason(payload, 'The request could not be completed.'),
+      ...classroomFailure(response.status, payload, 'The request could not be completed.'),
     }
   } catch {
     return { ok: false, error: 'Cannot reach the Kakshya server. Check your connection.' }
@@ -64,7 +63,7 @@ async function csrf() {
   })
   const data = await payloadOf(response)
   if (!response.ok || !data?.csrfToken) {
-    throw new Error(response.status === 404 ? unavailable : reason(data, 'Could not establish a secure board session.'))
+    throw new Error(classroomFailure(response.status, data, 'Could not establish a secure board session.').error)
   }
   boardCsrf = data.csrfToken
   return boardCsrf
@@ -87,7 +86,7 @@ async function board(path, { method = 'GET', body, retryCsrf = true } = {}) {
     }
     return response.ok ? { ok: true, data } : {
       ok: false, status: response.status,
-      error: response.status === 404 ? unavailable : reason(data, 'This class session is no longer available.'),
+      ...classroomFailure(response.status, data, 'This class session is no longer available.'),
     }
   } catch (error) {
     return { ok: false, error: error?.message || 'Cannot reach the classroom service.' }
