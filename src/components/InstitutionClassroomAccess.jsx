@@ -157,6 +157,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (issued) setSecret({ type: 'credential', name: issued.login_name, value: issued.password })
   }
   async function pinFor(teacher) {
+    if (!window.confirm('Issue a PIN for ' + teacher.name + ' on ' + date + '? Any existing institution-wide PIN for this teacher and date will be replaced.')) return
     const issued = await act('pin', () => issueDailyTeacherPin(orgId, teacher.id, date))
     if (issued) setSecret({ type: 'pin', owner: teacher.name, date, value: issued.pin })
   }
