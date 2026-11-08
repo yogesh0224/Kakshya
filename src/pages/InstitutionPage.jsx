@@ -242,16 +242,16 @@ export default function InstitutionPage() {
       <main className="app-page-enter ui-container-standard ui-page pb-14">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand">
+            {activeTab !== 'classroom' && <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand">
               <Building2 size={16} /> Institutions
-            </p>
-            <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">
+            </p>}
+            <h1 className={'mt-1 font-semibold tracking-[-0.035em] text-ink ' + (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
               {overview?.name || 'Your institution'}
             </h1>
-            <p className="mt-1 text-[13px] text-muted">
+            {activeTab !== 'classroom' && <p className="mt-1 text-[13px] text-muted">
               {overview ? 'People, classes and teaching activity in one place.' :
                 'Set up an institute without changing your personal classes.'}
-            </p>
+            </p>}
           </div>
           {overview ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working}>
             <RefreshCw size={15}/> Refresh

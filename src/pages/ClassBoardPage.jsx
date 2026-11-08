@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3, KeyRound,
+  ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3,
   Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, ShieldCheck, WifiOff, X,
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
+import { shiftQrAvailability } from '../lib/classroomShiftWindow'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   nepalTime, requestShiftChallenge,
@@ -22,14 +23,14 @@ const localClock = () => new Intl.DateTimeFormat('en-NP', {
 
 function Shell({ children, compact = false }) {
   return <div className="min-h-screen bg-[#F5F7FC] text-[#14243D]">
-    <div className="pointer-events-none fixed inset-0 -z-0 bg-[radial-gradient(ellipse_at_10%_0%,rgba(50,115,232,0.10),transparent_45%),radial-gradient(ellipse_at_95%_80%,rgba(45,99,170,0.07),transparent_50%)]"/>
+
     <header className="relative z-10 border-b border-[#E1E7F1] bg-white/90">
-      <div className="mx-auto flex h-[78px] w-full max-w-[1320px] items-center justify-between px-5 sm:px-9">
+      <div className="mx-auto flex h-[78px] w-full max-w-[1020px] items-center justify-between px-5 sm:px-9">
         <Link to="/" className="focus-ring rounded-lg" aria-label="Kakshya home"><BrandMark/></Link>
         <span className="inline-flex items-center gap-2 rounded-full border border-[#D8E3F4] bg-[#F8FAFD] px-3 py-2 text-[11px] font-bold text-[#64758E]"><Monitor size={15}/> CLASS BOARD</span>
       </div>
     </header>
-    <main className={'relative z-10 mx-auto w-full px-5 pb-16 sm:px-8 ' + (compact ? 'max-w-[550px] pt-10 sm:pt-16' : 'max-w-[1320px] pt-8 sm:pt-11')}>{children}</main>
+    <main className={'relative z-10 mx-auto w-full px-5 pb-16 sm:px-8 ' + (compact ? 'max-w-[550px] pt-10 sm:pt-16' : 'max-w-[1020px] pt-8 sm:pt-11')}>{children}</main>
   </div>
 }
 
@@ -175,86 +176,104 @@ export default function ClassBoardPage() {
   const qrLink = challenge?.challenge ? `${approvalOrigin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
   const localOnlyQr = /^(localhost|127\.0\.0\.1)$/i.test(new URL(approvalOrigin).hostname)
 
-  if (checking) return <Shell compact><div className="flex items-center justify-center gap-3 rounded-2xl bg-white p-14 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Checking this board…</div></Shell>
+  if (checking) return <Shell compact><div role="status" className="flex items-center justify-center gap-3 rounded-panel border border-line bg-surface p-12 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Opening class board…</div></Shell>
+
   if (!lobby) return <Shell compact>
-    <div className="mb-8 text-center">
-      <div className="mx-auto grid h-16 w-16 place-items-center rounded-[22px] border border-[#D9E6FC] bg-white shadow-[0_15px_35px_rgba(33,84,148,0.06)]"><Monitor size={28} strokeWidth={1.6} className="text-[#155EEF]"/></div>
-      <p className="mt-7 text-[11px] font-bold uppercase tracking-[0.22em] text-[#4675BB]">Shared classroom</p>
-      <h1 className="mt-2 text-[34px] font-extrabold tracking-[-0.055em] text-[#14243D] sm:text-[40px]">Open your classroom.</h1>
-      <p className="mx-auto mt-3 max-w-[350px] text-[13px] leading-6 text-[#687B95]">A private board for this class. An authorized teacher opens each shift by QR.</p>
+    <div className="rounded-panel border border-line bg-surface p-6 sm:p-8">
+      <div className="flex items-center gap-3">
+        <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
+        <div>
+          <h1 className="text-[24px] font-bold tracking-tight text-ink">Class board</h1>
+          <p className="text-[13px] text-muted">Sign in using the class account.</p>
+        </div>
+      </div>
+      <form onSubmit={logIn} className="mt-6 space-y-4">
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Class login ID</span>
+          <input autoComplete="username" required maxLength={80} className={field} placeholder="class-…" value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Password</span>
+          <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
+        </label>
+        {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
+        <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
+          {busy === 'login' ? <Loader2 className="animate-spin" size={17}/> : <LockKeyhole size={17}/>}
+          {busy === 'login' ? 'Signing in…' : 'Sign in to class board'} <ArrowRight size={17}/>
+        </button>
+      </form>
+      {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
     </div>
-    <form onSubmit={logIn} className="rounded-[24px] border border-[#E0E8F3] bg-white px-6 py-7 shadow-[0_20px_55px_rgba(24,60,107,0.07)] sm:px-9">
-      <h2 className="text-[17px] font-bold tracking-tight">Class account</h2>
-      <p className="mt-1 text-[12px] text-muted">Use the login issued by your academic coordinator.</p>
-      <label className="mt-7 block"><span className="mb-2 block text-[12px] font-bold text-[#52647B]">Class login ID</span>
-        <input autoComplete="username" required maxLength={80} className={field} placeholder="class-…" value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/></label>
-      <label className="mt-4 block"><span className="mb-2 block text-[12px] font-bold text-[#52647B]">Class password</span>
-        <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} placeholder="Enter class password"/></label>
-      {error && <p role="alert" className="mt-4 rounded-xl border border-[#F1C9C9] bg-[#FFF6F6] px-3 py-3 text-[12px] leading-5 text-[#A43333]">{error}</p>}
-      {offline && <p className="mt-2 text-[11px] leading-5 text-muted">The backend classroom feature flags must be enabled for development use. This screen does not bypass server permissions.</p>}
-      <button type="submit" disabled={Boolean(busy)} className={button + ' mt-6 w-full'}>{busy === 'login' ? <Loader2 className="animate-spin" size={17}/> : <LockKeyhole size={17}/>} {busy === 'login' ? 'Opening class…' : 'Enter classroom'} <ArrowRight size={17}/></button>
-      <div className="mt-5 flex items-start gap-2 border-t border-line pt-5 text-[11px] leading-5 text-muted"><ShieldCheck size={17} className="mt-0.5 shrink-0 text-[#6B8AB6]"/> A class login never opens a teacher’s personal files or teaching account.</div>
-    </form>
-    <div className="mt-6 text-center"><Link className="focus-ring inline-flex items-center gap-2 rounded-lg px-2 py-2 text-[12px] font-semibold text-[#526784] hover:text-brand" to="/auth/login"><ArrowLeft size={15}/> Sign in to a personal account instead</Link></div>
+    <div className="mt-4 text-center"><Link to="/auth/login" className="focus-ring inline-flex items-center gap-2 text-[13px] font-medium text-brand"><ArrowLeft size={15}/> Use a personal account</Link></div>
   </Shell>
 
   return <Shell>
-    <div className="flex flex-wrap items-start justify-between gap-5">
+    <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#436FB0]"><span className={'h-2 w-2 rounded-full ' + (offline ? 'bg-[#D38A3D]' : 'bg-[#439B79]')}/> {offline ? 'Connection needs attention' : 'Class connected'}</p>
-        <h1 className="mt-2 text-[31px] font-extrabold tracking-[-0.055em] sm:text-[42px]">{lobby.class_name}</h1>
-        <p className="mt-2 text-[14px] text-[#60738C]">{localClock()} · Nepal time</p>
+        <p className="flex items-center gap-2 text-[12px] font-semibold text-muted">
+          <span className={'h-2 w-2 rounded-full ' + (offline ? 'bg-attention-strong' : 'bg-success-strong')}/>
+          {offline ? 'Connection issue' : 'Class board'}
+        </p>
+        <h1 className="mt-1 text-[28px] font-bold tracking-tight text-ink sm:text-[34px]">{lobby.class_name}</h1>
+        <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void refresh()} className={outline} disabled={Boolean(busy)}><RefreshCw size={17}/> Refresh</button>
-        <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}><LogOut size={17}/> Sign out of class</button>
+        <button type="button" onClick={() => void refresh()} className={outline} disabled={Boolean(busy)} aria-label="Refresh board"><RefreshCw size={17}/> Refresh</button>
+        <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}><LogOut size={17}/> Sign out</button>
       </div>
-    </div>
+    </header>
 
-    {(error || offline) && <div role="alert" className="mt-6 flex items-center gap-2 rounded-xl border border-[#F1C9C9] bg-[#FFF7F7] p-4 text-[13px] text-[#A13333]"><WifiOff size={17}/>{error || 'Connection lost. Shift status may be out of date; refresh when your connection returns.'}</div>}
-    <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div>
-        <div className="mb-4 flex items-center justify-between"><h2 className="text-[17px] font-bold tracking-tight">Today's class shifts</h2><span className="font-mono text-[11px] text-[#8291A7]">{lobby.shifts?.length || 0} SCHEDULED</span></div>
-        {(lobby.shifts || []).length ? <div className="space-y-4">
-          {lobby.shifts.map((shift) => <section key={shift.id} className="overflow-hidden rounded-[22px] border border-[#E0E8F3] bg-white shadow-[0_10px_30px_rgba(15,49,90,0.035)]" aria-label={shift.label}>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#EDF1F7] p-5 sm:p-6">
-              <div><p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#7284A0]"><Clock3 size={14}/> {nepalTime(shift.opens_at)} – {nepalTime(shift.closes_at)}</p><h3 className="mt-2 text-[22px] font-bold tracking-tight">{shift.label}</h3></div>
-              <span className={'rounded-full px-3 py-1.5 text-[11px] font-bold ' + (shift.status === 'active' ? 'bg-[#EAF8F1] text-[#237A52]' : 'bg-[#F1F4F8] text-[#64748B]')}>{shift.status === 'active' ? 'Shift active' : shift.status === 'planned' ? 'Awaiting first teacher' : shift.status}</span>
+    {(error || offline) && <p role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">
+      <WifiOff size={17}/>{error || 'Connection lost. Refresh to update shift status.'}
+    </p>}
+
+    <section className="mt-7 space-y-3" aria-label="Today's classroom shifts">
+      <h2 className="text-[17px] font-bold text-ink">Today’s shifts</h2>
+      {(lobby.shifts || []).length ? (lobby.shifts || []).map((shift) =>
+        <div key={shift.id} className="rounded-panel border border-line bg-surface p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-[20px] font-bold text-ink">{shift.label}</h3>
+              <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><Clock3 size={15}/>{nepalTime(shift.opens_at)} – {nepalTime(shift.closes_at)}</p>
             </div>
-            {shift.status === 'planned' ? <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6"><div className="max-w-[380px]"><p className="text-[13px] font-bold">Ready for teacher approval</p><p className="mt-1 text-[12px] leading-6 text-muted">Display the QR code. An assigned teacher scans it using their own signed-in Kakshya account.</p></div><button className={button} type="button" disabled={Boolean(busy)} onClick={() => getChallenge(shift)}><KeyRound size={17}/>{busy === 'qr' ? 'Generating…' : 'Show opening QR'}</button></div>
-              : shift.status === 'active' ? <div>
-                <div className="flex items-center gap-3 p-5 sm:p-6">
-                  <CheckCircle2 size={19} className="shrink-0 text-success-strong"/>
-                  <div>
-                    <p className="text-[14px] font-semibold text-ink">Shift open</p>
-                    <p className="mt-1 text-[12px] text-muted">Your authorized teaching team can use this board once secure handoff is available.</p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2 border-t border-line bg-subtle px-5 py-3.5 text-[12px] text-muted">
-                  <LockKeyhole size={15} className="mt-0.5 shrink-0"/> Shared class PIN and teaching handoff are not enabled yet. Private teaching materials remain inaccessible.
-                </div>
-              </div>
-              : <p className="p-5 text-[13px] text-muted">This shift is not available for opening.</p>}
-          </section>)}
-        </div> : <div className="rounded-[22px] border border-dashed border-[#CFDAE9] bg-white px-8 py-16 text-center"><CalendarDays size={30} strokeWidth={1.4} className="mx-auto text-[#7B97BB]"/><h3 className="mt-4 text-[17px] font-bold">No shifts for today</h3><p className="mx-auto mt-2 max-w-[340px] text-[13px] leading-6 text-muted">The academic coordinator can schedule your class from Institutions → Classroom setup.</p></div>}
-      </div>
-      <aside className="space-y-4">
-        <div className="rounded-[22px] border border-[#D9E4F3] bg-white p-6"><div className="grid h-11 w-11 place-items-center rounded-[15px] bg-[#EDF4FF] text-brand"><ShieldCheck size={21}/></div><h3 className="mt-5 text-[16px] font-bold">Designed for shared boards</h3><p className="mt-2 text-[12px] leading-6 text-[#687D98]">No hardware pairing. No access to teacher libraries. Each shift opens only after approval by an authorized class teacher.</p><div className="mt-5 border-t border-line pt-4 text-[11px] text-muted">Signed in as a class, not a teacher.</div></div>
-        <div className="rounded-[22px] bg-[#142D54] p-6 text-white"><p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#ABC3E5]">Board safety</p><h3 className="mt-3 text-[17px] font-bold">Switching shifts?</h3><p className="mt-2 text-[12px] leading-6 text-[#C8D7ED]">Sign out of this class before signing in to the next stream or shift. Your class data stays separate.</p><button type="button" onClick={logOut} disabled={Boolean(busy)} className="focus-ring mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-[12px] font-bold text-[#17365D] hover:bg-[#EBF2FA]"><LogOut size={15}/> Sign out securely</button></div>
-        {updatedAt && <p className="px-2 text-[10px] text-[#91A0B3]">Last sync: {updatedAt}</p>}
-      </aside>
-    </div>
+            {shift.status === 'planned' && shiftQrAvailability(shift, clock) === 'ready'
+              ? <button className={button} type="button" disabled={Boolean(busy)} onClick={() => getChallenge(shift)}>
+                <Monitor size={17}/>{busy === 'qr' ? 'Preparing…' : 'Show opening QR'}
+              </button>
+              : <span className={'rounded-lg px-3 py-2 text-[12px] font-semibold ' + (shift.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
+                {shift.status === 'active' ? 'Shift open' : shift.status === 'planned' ? 'Waiting to open' : shift.status}
+              </span>}
+          </div>
+          {shift.status === 'planned' && <p className="mt-3 text-[12px] text-muted">{shiftQrAvailability(shift, clock) === 'early' ? 'QR available 15 minutes before the shift.' : shiftQrAvailability(shift, clock) === 'ended' ? 'Shift opening time has ended.' : 'An assigned teacher scans the QR and approves on their phone.'}</p>}
+          {shift.status === 'active' && <p className="mt-3 flex items-center gap-2 text-[12px] text-muted"><CheckCircle2 size={16} className="text-success-strong"/> QR approved. Teaching PIN handoff is not available yet.</p>}
+        </div>)
+        : <div className="rounded-panel border border-dashed border-line bg-surface p-8 text-center">
+          <CalendarDays size={23} className="mx-auto text-muted"/>
+          <p className="mt-3 text-[14px] font-semibold text-ink">No shifts today</p>
+          <p className="mt-1 text-[12px] text-muted">Ask the academic coordinator to create a shift.</p>
+        </div>}
+    </section>
+    <p className="mt-5 flex items-center gap-2 text-[12px] text-muted"><ShieldCheck size={16}/> Class-only access. Personal teaching files remain protected.</p>
+    {updatedAt && <p className="mt-2 text-[11px] text-muted">Last updated: {updatedAt}</p>}
 
-    {challenge && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4 backdrop-blur-sm" role="presentation">
-      <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[460px] rounded-[25px] bg-white p-6 text-center shadow-2xl sm:p-8">
-        <div className="flex items-start justify-between"><span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF5FE] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#4A76AF]"><ShieldCheck size={13}/> One-time approval</span><button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close QR"><X size={20}/></button></div>
-        <h2 id="shift-qr-heading" className="mt-5 text-[24px] font-extrabold tracking-tight text-[#172B49]">Open {challenge.shiftLabel}</h2>
-        <p id="shift-qr-instructions" className="mx-auto mt-2 max-w-[330px] text-[13px] leading-6 text-muted">An assigned teacher scans this with their signed-in phone, verifies the class and approves.</p>
-        {remaining > 0 ? <div className="mx-auto mt-6 inline-flex rounded-[20px] border border-[#E0E8F3] bg-white p-4 shadow-[0_10px_35px_rgba(18,48,95,0.06)]"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div> : <div className="mx-auto mt-6 grid h-[260px] w-[260px] place-items-center rounded-[20px] border border-dashed border-line bg-[#F7F9FC]"><p className="px-7 text-[13px] font-semibold text-muted">QR expired. Generate a fresh one to continue.</p></div>}
-        <p className="mt-3 font-mono text-[11px] font-semibold text-[#647B9A]">{remaining ? `Expires in ${remaining} seconds` : 'Expired'}</p>
-        <p className="mt-2 text-[11px] text-[#73849D]">This QR cannot log a teacher into the smart board or unlock personal materials.</p>
-        {localOnlyQr && <p className="mt-2 rounded-xl bg-[#FFF4E2] px-3 py-2 text-[11px] leading-5 text-[#805B29]">This board is on localhost. Other phones cannot open this QR until the site is served from a reachable, secure address.</p>}
-        <div className="mt-6 flex gap-2"><button type="button" className={outline + ' flex-1'} onClick={() => setChallenge(null)}>Close</button><button type="button" className={button + ' flex-1'} disabled={Boolean(busy)} onClick={() => getChallenge({ id: challenge.shiftId, label: challenge.shiftLabel })}><RefreshCw size={15}/> New code</button></div>
+    {challenge && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
+      <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">
+        <div className="flex items-center justify-between">
+          <p className="text-[12px] font-semibold text-muted">Open class shift</p>
+          <button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted" aria-label="Close QR"><X size={19}/></button>
+        </div>
+        <h2 id="shift-qr-heading" className="mt-2 text-[22px] font-bold text-ink">{challenge.shiftLabel}</h2>
+        <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">An assigned teacher scans this code with their signed-in Kakshya account.</p>
+        {remaining > 0 ? <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-white p-4"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div>
+          : <div className="mx-auto mt-5 grid h-[256px] w-[256px] place-items-center rounded-xl border border-dashed border-line bg-subtle p-5 text-[13px] text-muted">QR expired. Generate a new one.</div>}
+        <p className="mt-3 font-mono text-[12px] text-muted">{remaining ? 'Expires in ' + remaining + ' seconds' : 'Expired'}</p>
+        {localOnlyQr && <p className="mt-3 rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">A phone cannot open a QR pointing to this computer’s localhost. Use a secure, reachable local address for device testing.</p>}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button type="button" className={outline + ' flex-1'} onClick={() => setChallenge(null)}>Close</button>
+          <button type="button" className={button + ' flex-1'} disabled={Boolean(busy)} onClick={() => getChallenge({ id: challenge.shiftId, label: challenge.shiftLabel })}>
+            <RefreshCw size={16}/> New QR
+          </button>
+        </div>
       </section>
     </div>}
   </Shell>
