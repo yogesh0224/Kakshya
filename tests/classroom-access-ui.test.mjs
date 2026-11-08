@@ -61,6 +61,7 @@ test('unfinished teaching unlock remains visibly unavailable in the frontend', (
 
 test('coordinator setup is compact, theme-aligned and navigable', () => {
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  const institution = read('src/pages/InstitutionPage.jsx')
   assert.match(coordinator, /Classroom setup/)
   assert.match(coordinator, /role="tablist" aria-label="Classroom settings"/)
   assert.match(coordinator, /role="tabpanel" id="classroom-timetable-panel"/)
@@ -69,6 +70,10 @@ test('coordinator setup is compact, theme-aligned and navigable', () => {
   assert.match(coordinator, /const ready = availability === 'ready' && loadedKey === requestedKey/)
   assert.match(coordinator, /loadedKey === requestedKey/)
   assert.match(coordinator, /availability !== 'ready'/)
+  assert.match(coordinator, /python scripts\/classroom_local_doctor\.py/)
+  assert.match(coordinator, /Local testing guide/)
+  assert.doesNotMatch(coordinator, /Local setup instructions/)
+  assert.match(institution, /canCreate && activeTab === 'overview'/)
   assert.match(coordinator, /role="tablist" aria-label="Classroom settings"/)
   assert.match(coordinator, /KAKSHYA_CLASSROOM_ACCESS_ENABLED=1/)
   assert.match(coordinator, /KAKSHYA_CLASSROOM_LOBBY_ENABLED=1/)
