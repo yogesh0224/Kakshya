@@ -193,9 +193,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <h2 className="text-[23px] font-bold tracking-tight text-ink sm:text-[26px]">Classroom setup</h2>
         <p className="mt-1 text-[13px] text-muted">Timetable and board access</p>
       </div>
-      <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>
+      {availability === 'ready' && <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>
         <MonitorUp size={16}/> Open class board <ArrowRight size={15}/>
-      </Link>
+      </Link>}
     </header>
 
     <div className="flex flex-wrap items-end justify-between gap-3 rounded-panel border border-line bg-surface p-4">
@@ -270,9 +270,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <Field label="Teaching date">
               <input type="date" value={date} className={input + ' max-w-[210px]'} onChange={(e) => { setDate(e.target.value); setShiftId(''); setEditor('') }}/>
             </Field>
-            <button className={button} type="button" disabled={Boolean(busy)} onClick={() => setEditor(editor === 'shift' ? '' : 'shift')}>
+            {dayShifts.length > 0 && <button className={button} type="button" disabled={Boolean(busy)} onClick={() => setEditor(editor === 'shift' ? '' : 'shift')}>
               <Plus size={15}/> New shift
-            </button>
+            </button>}
           </div>
           {editor === 'shift' && <form onSubmit={addShift} className="mt-4 rounded-xl border border-line bg-subtle p-4">
             <div className="flex items-center justify-between gap-3">
@@ -309,10 +309,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   <h3 className="text-[15px] font-bold text-ink">{currentShift.label}</h3>
                   <p className="mt-0.5 text-[12px] text-muted">{nepalTime(currentShift.opens_at)} – {nepalTime(currentShift.closes_at)} · {currentShift.status}</p>
                 </div>
-                <button className={outline} type="button" disabled={Boolean(busy) || currentShift.status !== 'planned'} onClick={() => {
+                {currentShift.periods?.length > 0 && <button className={outline} type="button" disabled={Boolean(busy) || currentShift.status !== 'planned'} onClick={() => {
                   setEditor(editor === 'period' ? '' : 'period')
                   setPeriod((old) => ({ ...old, position: String((currentShift.periods?.length || 0) + 1) }))
-                }}><Plus size={15}/> Add period</button>
+                }}><Plus size={15}/> Add period</button>}
               </div>
               {editor === 'period' && <form onSubmit={addPeriod} className="border-b border-line p-4">
                 <h4 className="mb-3 text-[14px] font-semibold text-ink">New period</h4>
@@ -341,10 +341,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </li>)}
               </ol> : <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-6">
                 <p className="text-[13px] text-muted">No periods scheduled.</p>
-                <button type="button" className="focus-ring text-[13px] font-semibold text-brand" onClick={() => { setEditor('period'); setPeriod((old) => ({ ...old, position: '1' })) }}>Add first period <ArrowRight size={14} className="inline"/></button>
+                {editor !== 'period' && currentShift.status === 'planned' && <button type="button" className="focus-ring text-[13px] font-semibold text-brand" onClick={() => { setEditor('period'); setPeriod((old) => ({ ...old, position: '1' })) }}>Add first period <ArrowRight size={14} className="inline"/></button>}
               </div>}
             </div>}
-          </> : <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line bg-subtle px-4 py-9 text-center">
+          </> : editor !== 'shift' && <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line bg-subtle px-4 py-9 text-center">
             <CalendarDays size={24} className="text-muted"/>
             <h3 className="mt-3 text-[15px] font-semibold text-ink">No shifts for this date</h3>
             <p className="mt-1 text-[13px] text-muted">Create a shift to start the timetable.</p>
