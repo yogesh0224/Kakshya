@@ -516,7 +516,7 @@ export default function InstitutionPage() {
               </section>
             ) : null}
 
-            {canCreate ? <details className="mt-7 max-w-[450px] rounded-lg border border-line bg-white px-4 py-3">
+            {canCreate && activeTab === 'overview' ? <details className="mt-7 max-w-[450px] rounded-lg border border-line bg-white px-4 py-3">
               <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-muted">Manage additional institutions</summary>
               <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
                 <div className="min-w-[160px] flex-1">
