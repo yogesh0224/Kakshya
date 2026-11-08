@@ -4,13 +4,13 @@ Scope: coordinator classroom setup UI, disabled-service feedback, and the board 
 
 ## Why the 404 happens
 
-The route `/api/institutions/{org}/classes/{class}/class-shifts/` exists in `backend/classroom_access/urls.py`. Django's `CoordinatorAccessView.initial()` intentionally returns HTTP 404 with `Institution classroom access is not enabled.` while `KAKSHYA_CLASSROOM_ACCESS_ENABLED` is false (the default). The former frontend treated every 404 as an identical unavailable-service message. The updated frontend distinguishes the actual disabled flag from a missing route or class, and hides unusable coordinator actions.
+The route `/api/institutions/{org}/classes/{class}/class-shifts/` exists in `backend/classroom_access/urls.py`. Django's `CoordinatorAccessView.initial()` intentionally returns HTTP 404 with `Institution classroom access is not enabled.` while `KAKSHYA_CLASSROOM_ACCESS_ENABLED` is false (the default). The former frontend treated every 404 as an identical unavailable-service message. The updated backend exposes an **authenticated, read-only** `GET /api/classroom-access/status/`, which works without classroom tables and returns `{"coordinator_setup_enabled":false}` when the flag is off. The frontend checks this first instead of issuing a known-failing class-shifts request. If the status route is absent on an older backend, it falls back to the original URL without assuming every 404 means disabled.
 
 **Do not enable the flag against an existing PostgreSQL database with unapplied classroom migrations.** Doing so can cause missing-table errors. Never run migrations against the owner's persistent database without a reviewed backup and explicit approval.
 
 ## Verify the UI safely without a database change
 
-From a clean checkout/worktree of `ux/classroom-setup-local-20261108`:
+From a clean checkout/worktree of `fix/classroom-local-doctor-compact-state-20261108` (both Django and Vite must run from the **same** checkout):
 
 ```cmd
 npm ci
@@ -20,9 +20,9 @@ python -m unittest discover -s tests -p test_no_db_verify.py -v
 python backend\manage.py check
 ```
 
-These commands do not migrate or create a PostgreSQL database. `npm ci` modifies only local dependencies.
+These commands do not migrate or create a PostgreSQL database. `npm ci` modifies only local dependencies. `classroom_local_doctor.py` checks **this terminal’s** Django settings and URL registration, not an already-running Django process. To inspect existing table names without modifying them, separately run `python scripts\\classroom_local_doctor.py --check-schema` (connects to the configured database and runs read-only introspection).
 
-For a quick visual check against your **existing** Django server, open `/institutions?tab=classroom`. With the classroom feature disabled, the page will show a short unavailable state and a collapsed local setup guide. Timetable editing will remain locked, intentionally.
+For a quick visual check, open `/institutions?tab=classroom`. With the classroom feature disabled, the page will show a short unavailable state and a collapsed local setup guide. Timetable editing remains locked, intentionally. **Restart Django from the matching branch** before testing the new read-only status route; refreshing only Vite is not enough. If an unexplained 404 persists, inspect the browser Network tab’s response body and URL, without sharing cookies, password, PIN or CSRF tokens. A log line showing `404 5` does not establish the 404 cause by itself.
 
 ## Optional functional smoke test — isolated, disposable SQLite only
 
@@ -56,7 +56,7 @@ Close the disposable Django process when done. Local `set` variables affect only
 - [ ] `Timetable` and `Board access` are distinct; keyboard navigation, focus and 200% zoom remain usable.
 - [ ] Changing dates filters the timetable, choosing a different class never displays its previous shifts.
 - [ ] Shift creation, period allocation and credential/PIN actions work **only** when the isolated backend flags and migrations are available.
-- [ ] If the feature is disabled, the page shows a concise unavailable state with no active setup controls.
+- [ ] If the feature is disabled, the page shows a concise unavailable state with no active setup controls; the status request responds HTTP 200 instead of a repeated expected 404.\n- [ ] “Manage additional institutions” appears on the Institution Overview tab only.
 - [ ] A bad class ID, a 403 and a disabled feature produce different messages.
 - [ ] Credentials appear once, copy safely, and their dialog restores keyboard focus.
 - [ ] Check 390px, 768px, 1440px viewport widths and Nepali/long teacher names.
