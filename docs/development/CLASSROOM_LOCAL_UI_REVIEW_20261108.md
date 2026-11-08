@@ -16,11 +16,13 @@ From a clean checkout/worktree of `fix/classroom-local-doctor-compact-state-2026
 npm ci
 npm run check
 python scripts\no_db_verify.py
+python scripts\classroom_local_doctor.py
 python -m unittest discover -s tests -p test_no_db_verify.py -v
+python -m unittest discover -s tests -p test_classroom_local_doctor.py -v
 python backend\manage.py check
 ```
 
-These commands do not migrate or create a PostgreSQL database. `npm ci` modifies only local dependencies. `classroom_local_doctor.py` checks **this terminal’s** Django settings and URL registration, not an already-running Django process. To inspect existing table names without modifying them, separately run `python scripts\\classroom_local_doctor.py --check-schema` (connects to the configured database and runs read-only introspection).
+These commands do not migrate or create a PostgreSQL database. `npm ci` modifies only local dependencies. `classroom_local_doctor.py` checks **this terminal’s** Django settings and URL registration, not an already-running Django process. To inspect existing table names without modifying them, separately run `python scripts\classroom_local_doctor.py --check-schema` (connects to the configured database and runs read-only introspection).
 
 For a quick visual check, open `/institutions?tab=classroom`. With the classroom feature disabled, the page will show a short unavailable state and a collapsed local setup guide. Timetable editing remains locked, intentionally. **Restart Django from the matching branch** before testing the new read-only status route; refreshing only Vite is not enough. If an unexplained 404 persists, inspect the browser Network tab’s response body and URL, without sharing cookies, password, PIN or CSRF tokens. A log line showing `404 5` does not establish the 404 cause by itself.
 
@@ -33,13 +35,13 @@ In a **new Windows CMD terminal**, from this branch's repository root:
 ```cmd
 set "DJANGO_DEBUG=1"
 set "KAKSHYA_DATABASE_BACKEND=sqlite"
-set "KAKSHYA_SQLITE_NAME=%TEMP%\\kakshya_classroom_ui_review_20261108.sqlite3"
+set "KAKSHYA_SQLITE_NAME=%TEMP%\kakshya_classroom_ui_review_20261108.sqlite3"
 set "KAKSHYA_CLASSROOM_ACCESS_ENABLED=1"
 set "KAKSHYA_CLASSROOM_LOBBY_ENABLED=1"
 python backend\manage.py shell -c "from django.conf import settings; print(settings.DATABASES['default']['ENGINE'], settings.DATABASES['default']['NAME'])"
 ```
 
-**Stop if the printed engine is not `django.db.backends.sqlite3`, or if the database path is not the intended disposable `backend\classroom_ui_review.sqlite3`.** Confirm that no other Django process is holding port 8000, then and only then run:
+**Stop if the printed engine is not `django.db.backends.sqlite3`, or if the database path is not the intended disposable `%TEMP%\kakshya_classroom_ui_review_20261108.sqlite3`.** Confirm that no other Django process is holding port 8000, then and only then run:
 
 ```cmd
 python backend\manage.py migrate
@@ -56,7 +58,8 @@ Close the disposable Django process when done. Local `set` variables affect only
 - [ ] `Timetable` and `Board access` are distinct; keyboard navigation, focus and 200% zoom remain usable.
 - [ ] Changing dates filters the timetable, choosing a different class never displays its previous shifts.
 - [ ] Shift creation, period allocation and credential/PIN actions work **only** when the isolated backend flags and migrations are available.
-- [ ] If the feature is disabled, the page shows a concise unavailable state with no active setup controls; the status request responds HTTP 200 instead of a repeated expected 404.\n- [ ] “Manage additional institutions” appears on the Institution Overview tab only.
+- [ ] If the feature is disabled, the page shows a concise unavailable state with no active setup controls; the status request responds HTTP 200 instead of a repeated expected 404.
+- [ ] “Manage additional institutions” appears on the Institution Overview tab only.
 - [ ] A bad class ID, a 403 and a disabled feature produce different messages.
 - [ ] Credentials appear once, copy safely, and their dialog restores keyboard focus.
 - [ ] Check 390px, 768px, 1440px viewport widths and Nepali/long teacher names.
