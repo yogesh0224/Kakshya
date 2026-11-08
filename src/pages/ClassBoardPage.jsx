@@ -6,6 +6,7 @@ import {
   Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, ShieldCheck, WifiOff, X,
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
+import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   nepalTime, requestShiftChallenge,
@@ -45,6 +46,8 @@ export default function ClassBoardPage() {
   const [checking, setChecking] = useState(true)
   const qrDialogRef = useRef(null)
   const qrCloseRef = useRef(null)
+  const refreshFenceRef = useRef(null)
+  if (!refreshFenceRef.current) refreshFenceRef.current = createClassLobbyRefreshFence()
 
   // A QR dialog must be usable with a keyboard, not just a touchscreen.
   // Restore focus to the launching control when the dialog closes.
@@ -79,7 +82,10 @@ export default function ClassBoardPage() {
   }, [Boolean(challenge)])
 
   const refresh = useCallback(async ({ silent = false } = {}) => {
+    const ticket = refreshFenceRef.current.beginRefresh()
+    if (!ticket) return { ok: false, skipped: true }
     const result = await loadBoardLobby()
+    if (!refreshFenceRef.current.shouldApply(ticket)) return result
     if (result.ok) {
       setLobby(result.data)
       setOffline(false)
@@ -102,7 +108,10 @@ export default function ClassBoardPage() {
     return result
   }, [])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    void refresh()
+    return () => refreshFenceRef.current.invalidate()
+  }, [refresh])
   useEffect(() => {
     if (!lobby) return undefined
     const ticker = setInterval(() => { void refresh({ silent: true }) }, challenge ? 4000 : 15000)
@@ -117,7 +126,15 @@ export default function ClassBoardPage() {
     event.preventDefault()
     if (busy) return
     setBusy('login'); setError(''); setOffline(false)
-    const result = await loginClassBoard(form)
+    refreshFenceRef.current.beginSessionChange()
+    let result
+    try {
+      result = await loginClassBoard(form)
+    } catch {
+      result = { ok: false, error: 'Could not complete class sign-in. Please retry.' }
+    } finally {
+      refreshFenceRef.current.endSessionChange()
+    }
     setBusy('')
     if (!result.ok) {
       setError(result.error)
@@ -130,7 +147,15 @@ export default function ClassBoardPage() {
   async function logOut() {
     if (busy) return
     setBusy('logout'); setError('')
-    const result = await logoutClassBoard()
+    refreshFenceRef.current.beginSessionChange()
+    let result
+    try {
+      result = await logoutClassBoard()
+    } catch {
+      result = { ok: false, error: 'Could not confirm class sign-out. Please retry.' }
+    } finally {
+      refreshFenceRef.current.endSessionChange()
+    }
     setBusy('')
     if (!result.ok) { setError(result.error); return }
     setLobby(null); setChallenge(null); setForm({ login_name: '', password: '' })
