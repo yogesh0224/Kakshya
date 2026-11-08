@@ -35,7 +35,22 @@ async function personal(path, options = {}) {
 
 const orgRoot = (id) => '/api/institutions/' + encodeURIComponent(id) + '/'
 const classRoot = (orgId, classId) => orgRoot(orgId) + 'classes/' + encodeURIComponent(classId) + '/'
-export const loadClassShifts = (orgId, classId) => personal(classRoot(orgId, classId) + 'class-shifts/')
+export async function loadClassShifts(orgId, classId) {
+  // A disabled feature should not generate a known 404 on each visit.
+  // This read-only preflight works without classroom migrations, and remains
+  // available to normal authenticated accounts while the feature is off.
+  const capability = await personal('/api/classroom-access/status/')
+  if (capability.ok && capability.data?.coordinator_setup_enabled === false) {
+    return {
+      ok: false, kind: 'disabled',
+      error: 'Classroom access is turned off on this server.',
+    }
+  }
+  // Compatibility: old Django branches may lack this new status endpoint.
+  // Query the real coordinator API rather than treating every 404 as "off".
+  if (!capability.ok && capability.status !== 404) return capability
+  return personal(classRoot(orgId, classId) + 'class-shifts/')
+}
 export const issueClassCredential = (orgId, classId) => personal(classRoot(orgId, classId) + 'access-credential/', {
   method: 'POST', csrf: true, body: {},
 })
