@@ -76,6 +76,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [disabled, setDisabled] = useState(false)
+  const [availability, setAvailability] = useState('loading')
+  const [view, setView] = useState('timetable')
   const [secret, setSecret] = useState(null)
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
@@ -99,11 +101,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (setupStep.target === 'classes') { onOpenClasses?.(); return }
     if (setupStep.target === 'board') { window.open('/classroom', '_blank', 'noopener,noreferrer'); return }
     if (setupStep.target === 'shift') {
+      setView('timetable')
       setEditor('shift')
       document.getElementById('classroom-shift-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }
     if (setupStep.target === 'period') {
+      setView('timetable')
       setEditor('period')
       setPeriod((prev) => ({ ...prev, position: String(periodCount + 1) }))
       document.getElementById('classroom-shift-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -115,11 +119,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       setShifts([]); setShiftId(''); return undefined
     }
     let alive = true
-    setLoading(true); setError(''); setShifts([]); setShiftId(''); setEditor('')
+    setLoading(true); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor('')
     loadClassShifts(orgId, selected.id).then((result) => {
       if (!alive) return
       setLoading(false)
-      setDisabled(!result.ok && result.status === 404)
+      setDisabled(!result.ok && result.kind === 'disabled')
+      setAvailability(result.ok ? 'ready' : result.kind || 'error')
       if (!result.ok) { setError(result.error); return }
       const next = result.data?.shifts || []
       setShifts(next)
@@ -131,12 +136,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   async function refresh(prefer) {
     if (!selected) return
     const result = await loadClassShifts(orgId, selected.id)
-    if (!result.ok) { setError(result.error); return }
+    if (!result.ok) {
+      setAvailability(result.kind || 'error')
+      setDisabled(result.kind === 'disabled')
+      setError(result.error)
+      return
+    }
     const next = result.data?.shifts || []
     setShifts(next)
     setShiftId(prefer || currentShift?.id || next[0]?.id || '')
     setError('')
     setDisabled(false)
+    setAvailability('ready')
   }
   async function act(key, action, success, preferShift) {
     if (busy) return
