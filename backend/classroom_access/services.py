@@ -288,9 +288,9 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
 @transaction.atomic
 def create_period(*, coordinator, shift, teacher, position, subject,
                   starts_at, ends_at):
-    shift = ClassShift.objects.select_for_update().select_related(
-        "classroom__organization",
-    ).get(pk=shift.pk)
+    # Lock only the shift row; the nullable Classroom.organization relation
+    # cannot be included in PostgreSQL FOR UPDATE.
+    shift = ClassShift.objects.select_for_update().get(pk=shift.pk)
     require_class_coordinator(coordinator, shift.classroom)
     if shift.status != ClassShift.Status.PLANNED:
         raise ValidationError("Only planned shifts can be edited.")

@@ -58,7 +58,7 @@ export default function ClassShiftApprovalPage() {
           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#DAE9FF]"><ShieldCheck size={14}/> Authenticated approval</span>
           <h1 className="mt-5 text-[29px] font-extrabold tracking-[-0.045em] sm:text-[33px]">{approved ? 'Shift is open.' : 'Open today’s class shift?'}</h1>
           <p className="mt-2 max-w-[380px] text-[13px] leading-6 text-[#CDDEF5]">
-            {approved ? 'The classroom board can now show its remaining periods.' : 'Confirm the classroom and timetable before authorizing this shared board.'}
+            {approved ? 'The classroom board is ready for teaching handoffs.' : 'Confirm the classroom and shift before authorizing this shared board.'}
           </p>
         </div>
 
@@ -74,7 +74,6 @@ export default function ClassShiftApprovalPage() {
             <dl className="mt-5 space-y-4">
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Shift</dt><dd className="text-right text-[13px] font-bold">{preview.shift_label}</dd></div>
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Scheduled time</dt><dd className="text-right text-[13px] font-bold">{nepalTime(preview.shift_start)} – {nepalTime(preview.shift_end)}</dd></div>
-              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">First subject</dt><dd className="text-right text-[13px] font-bold">{preview.first_subject}</dd></div>
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Authorized teacher</dt><dd className="text-right text-[13px] font-bold">{preview.teacher_name}</dd></div>
             </dl>
             <div className="mt-6 flex items-start gap-2 rounded-xl bg-[#F3F7FD] p-3.5 text-[11px] leading-5 text-[#5A6F8A]"><LockKeyhole size={17} className="mt-0.5 shrink-0 text-[#6484AD]"/> Approving opens this class shift only. It does not unlock your personal files or begin a lesson.</div>

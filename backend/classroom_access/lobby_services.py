@@ -1,4 +1,4 @@
-"""Portable, non-human class-lobby sessions and first-period QR authorization.
+"""Portable, non-human class-lobby sessions and roster-based QR authorization.
 
 Explicitly DOES NOT authorize teaching, resource reads, classroom uploads, or
 ordinary Django account access. Teacher PIN redemption is a separate phase.
@@ -17,7 +17,6 @@ from classrooms.access import classroom_accepts_changes
 
 from .models import (
     ClassAccount, ClassLobbySession, ClassShift, ShiftActivationChallenge,
-    TeachingPeriod,
 )
 from .services import audit, eligible_teacher
 
@@ -25,7 +24,6 @@ from .services import audit, eligible_teacher
 LOBBY_MAX_AGE = timedelta(hours=8)
 CHALLENGE_MAX_AGE = timedelta(seconds=90)
 ACTIVATION_EARLY = timedelta(minutes=15)
-ACTIVATION_LATE = timedelta(minutes=15)
 
 
 def _digest(token):
@@ -106,7 +104,7 @@ def today_class_shifts(*, session, now=None):
         classroom_id=session.class_account.classroom_id,
         opens_at__lt=now + timedelta(days=1),
         closes_at__gt=now - timedelta(days=1),
-    ).prefetch_related("periods__teacher").order_by("opens_at")
+    ).order_by("opens_at")
     for shift in shifts:
         try:
             local_today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
@@ -119,59 +117,41 @@ def today_class_shifts(*, session, now=None):
         effective_status = (
             "expired" if now >= shift.closes_at else shift.status
         )
-        record = {
+        results.append({
             "id": str(shift.pk),
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "status": effective_status,
-            "remaining_periods": [],
-        }
-        if effective_status == ClassShift.Status.ACTIVE:
-            for period in shift.periods.all():
-                if period.status in (
-                    TeachingPeriod.Status.COMPLETED,
-                    TeachingPeriod.Status.CANCELLED,
-                ):
-                    continue
-                record["remaining_periods"].append({
-                    "id": str(period.pk),
-                    "teacher_name": period.teacher.display_name or period.teacher.username,
-                    "subject": period.subject,
-                    "position": period.position,
-                    "starts_at": period.effective_start_at,
-                    "ends_at": period.effective_end_at,
-                    "status": period.status,
-                })
-        results.append(record)
+        })
     return results
 
 
-def _first_teacher_or_denied(shift, *, now):
+def _activation_window_allowed(shift, *, now):
+    """Allow QR activation for a planned class shift without a fixed timetable.
+
+    Teacher identity is checked during authenticated challenge preview/approval.
+    """
     if shift.status != ClassShift.Status.PLANNED:
         raise PermissionDenied("This shift is not available for activation.")
-    first = shift.periods.select_related("teacher").order_by("position").first()
-    if first is None or not eligible_teacher(first.teacher, shift.classroom):
-        raise PermissionDenied("The first scheduled teacher is not eligible.")
-    if not (first.effective_start_at - ACTIVATION_EARLY <= now <=
-            first.effective_start_at + ACTIVATION_LATE and now < shift.closes_at):
-        raise PermissionDenied("The shift is outside its activation window.")
     if now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date:
         raise PermissionDenied("The shift is not scheduled for today.")
-    return first
-
+    if not shift.opens_at - ACTIVATION_EARLY <= now < shift.closes_at:
+        raise PermissionDenied("The shift is outside its activation window.")
 
 @transaction.atomic
 def create_shift_activation_challenge(*, session, shift_id, now=None):
     now = now or timezone.now()
     # Lock the shift so multiple simultaneous lobbies cannot create
     # mismatched shift states.
-    shift = ClassShift.objects.select_for_update().select_related(
-        "classroom__organization",
-    ).get(pk=shift_id, classroom_id=session.class_account.classroom_id)
+    # Lock only the shift; the class's organization FK is nullable and cannot
+    # participate in PostgreSQL FOR UPDATE across an outer join.
+    shift = ClassShift.objects.select_for_update().get(
+        pk=shift_id, classroom_id=session.class_account.classroom_id,
+    )
     if not _valid_lobby(session, now=now):
         raise PermissionDenied("Class lobby session is missing or expired.")
-    _first_teacher_or_denied(shift, now=now)
+    _activation_window_allowed(shift, now=now)
     ShiftActivationChallenge.objects.filter(
         shift=shift, lobby_session=session, consumed_at__isnull=True,
     ).update(consumed_at=now)
@@ -199,17 +179,15 @@ def _check_challenge(*, challenge_token, user, now):
         raise PermissionDenied("Activation challenge is invalid or expired.")
     if not _valid_lobby(challenge.lobby_session, now=now):
         raise PermissionDenied("Activation challenge is invalid or expired.")
-    first = _first_teacher_or_denied(shift, now=now)
-    if not getattr(user, "is_authenticated", False) or first.teacher_id != user.id:
-        raise PermissionDenied("Only the assigned first teacher may activate this shift.")
-    if not eligible_teacher(user, shift.classroom):
-        raise PermissionDenied("Only the assigned first teacher may activate this shift.")
-    return challenge, first
+    _activation_window_allowed(shift, now=now)
+    if not getattr(user, "is_authenticated", False) or not eligible_teacher(user, shift.classroom):
+        raise PermissionDenied("Only an authorized class teacher may activate this shift.")
+    return challenge
 
 
 def preview_shift_activation(*, challenge_token, teacher, now=None):
     now = now or timezone.now()
-    challenge, first = _check_challenge(
+    challenge = _check_challenge(
         challenge_token=challenge_token, user=teacher, now=now,
     )
     shift = challenge.shift
@@ -219,7 +197,6 @@ def preview_shift_activation(*, challenge_token, teacher, now=None):
         "shift_label": shift.label,
         "shift_start": shift.opens_at,
         "shift_end": shift.closes_at,
-        "first_subject": first.subject,
         "teacher_name": teacher.display_name or teacher.username,
         "expires_at": challenge.expires_at,
         "confirmation_required": True,
@@ -245,7 +222,7 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
     # Serialize approval with class-lobby logout/credential invalidation.
     # Otherwise a QR could activate a shift while its lobby is being revoked.
     ClassLobbySession.objects.select_for_update().get(pk=lobby_id)
-    challenge, _ = _check_challenge(
+    challenge = _check_challenge(
         challenge_token=challenge_token, user=teacher, now=now,
     )
     # This is the only service that activates shift. Still no teaching access.

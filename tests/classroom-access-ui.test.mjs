@@ -46,15 +46,15 @@ test('class lobby API remains isolated from teacher and coordinator sessions', (
   assert.doesNotMatch(api, /localStorage\.setItem|sessionStorage\.setItem/)
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(coordinator, /issueClassCredential/)
-  assert.match(coordinator, /issueDailyTeacherPin/)
   assert.match(coordinator, /createClassShift/)
-  assert.match(coordinator, /createClassPeriod/)
-  assert.match(coordinator, /private|privately/i)
+  assert.doesNotMatch(coordinator, /issueDailyTeacherPin|createClassPeriod/)
+  assert.match(coordinator, /Shared class PIN/)
+  assert.match(coordinator, /personal files|private|privately/i)
 })
 
 test('unfinished teaching unlock remains visibly unavailable in the frontend', () => {
   const ui = read('src/pages/ClassBoardPage.jsx')
-  assert.match(ui, /Teacher PIN unlock and lesson access are not enabled yet/)
+  assert.match(ui, /Shared class PIN and teaching handoff are not enabled yet/)
   const approval = read('src/pages/ClassShiftApprovalPage.jsx')
   assert.match(approval, /It does not unlock your personal files/)
 })
@@ -64,7 +64,7 @@ test('coordinator setup is compact, theme-aligned and navigable', () => {
   const institution = read('src/pages/InstitutionPage.jsx')
   assert.match(coordinator, /Classroom setup/)
   assert.match(coordinator, /role="tablist" aria-label="Classroom settings"/)
-  assert.match(coordinator, /role="tabpanel" id="classroom-timetable-panel"/)
+  assert.match(coordinator, /role="tabpanel" id="classroom-shifts-panel"/)
   assert.match(coordinator, /role="tabpanel" id="classroom-access-panel"/)
   assert.match(coordinator, /aria-label="Select classroom"/)
   assert.match(coordinator, /const ready = availability === 'ready' && loadedKey === requestedKey/)
@@ -92,11 +92,16 @@ test('credential dialog has keyboard escape and focus restoration', () => {
   assert.match(coordinator, /previous\?\.isConnected/)
 })
 
-test('shared board prioritizes the next remaining lesson and keeps teaching locked', () => {
+test('shared board opens shifts without exposing a preassigned teacher queue', () => {
   const board = read('src/pages/ClassBoardPage.jsx')
-  assert.match(board, /shift\.remaining_periods\.map\(\(period, index\)/)
-  assert.match(board, /First remaining period/)
-  assert.match(board, /Teacher PIN unlock and lesson access are not enabled yet/)
+  const approval = read('src/pages/ClassShiftApprovalPage.jsx')
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(board, /Ready for teacher approval/)
+  assert.match(board, /Shared class PIN and teaching handoff are not enabled yet/)
+  assert.doesNotMatch(board, /shift\.remaining_periods/)
+  assert.doesNotMatch(approval, /preview\.first_subject/)
+  assert.match(coordinator, /Any assigned teacher may open a shift/)
+  assert.doesNotMatch(coordinator, /createClassPeriod/)
 })
 
 test('classroom QR dialog supports keyboard close and focus management', () => {

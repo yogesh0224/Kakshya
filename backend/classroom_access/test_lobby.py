@@ -1,4 +1,4 @@
-"""Phase 2A tests for restricted class lobby and first-teacher shift activation.
+"""Phase 2A tests for restricted class lobby and roster-based shift activation.
 
 QR approval activates a shift only. It never grants lesson, file or teacher
 account permissions to the shared board.
@@ -14,8 +14,8 @@ from authenticate.models import TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership
 from operations.models import Institution, InstitutionMembership
 
-from .models import ClassLobbySession, ClassShift, ShiftActivationChallenge, TeachingPeriod
-from .services import create_period, create_shift, issue_class_account
+from .models import ClassLobbySession, ClassShift, ShiftActivationChallenge
+from .services import create_shift, issue_class_account
 
 
 @override_settings(
@@ -71,23 +71,13 @@ class ClassLobbyActivationTests(TestCase):
             coordinator=self.coordinator, classroom=self.science,
         )
         self.day = date(2026, 11, 8)
-        # Sunday 06:40 in Kathmandu; morning shift starts 06:30,
-        # teacher's first period begins 06:45. QR start window is open.
+        # The shift is inside its activation window; no fixed teaching
+        # period is necessary for the opening teacher.
         self.now = datetime(2026, 11, 8, 0, 55, tzinfo=utc_timezone.utc)
         self.shift = create_shift(
             coordinator=self.coordinator, classroom=self.management,
             label="Morning", local_date=self.day,
             opens_at=self.at(0, 45), closes_at=self.at(5, 25),
-        )
-        self.first_period = create_period(
-            coordinator=self.coordinator, shift=self.shift,
-            teacher=self.teacher, position=1, subject="Computer Science",
-            starts_at=self.at(1), ends_at=self.at(1, 45),
-        )
-        self.second_period = create_period(
-            coordinator=self.coordinator, shift=self.shift,
-            teacher=self.other, position=2, subject="Mathematics",
-            starts_at=self.at(1, 45), ends_at=self.at(2, 30),
         )
         self.board = APIClient()
         self.phone = APIClient()
@@ -160,16 +150,16 @@ class ClassLobbyActivationTests(TestCase):
         self.assertEqual(lobby.data["class_id"], str(self.science.pk))
         self.assertNotEqual(lobby.data["class_id"], str(self.management.pk))
 
-    def test_unactivated_shift_hides_teacher_queue_until_first_teacher_approves(self):
+    def test_unactivated_shift_hides_teacher_queue(self):
         self.login()
         with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
             lobby = self.board.get("/api/classroom-access/lobby/")
         self.assertEqual(lobby.status_code, 200)
         self.assertEqual(len(lobby.data["shifts"]), 1)
         self.assertEqual(lobby.data["shifts"][0]["status"], "planned")
-        self.assertEqual(lobby.data["shifts"][0]["remaining_periods"], [])
+        self.assertNotIn("remaining_periods", lobby.data["shifts"][0])
 
-    def test_qr_requires_personal_first_teacher_confirmation_then_is_one_use(self):
+    def test_qr_requires_personal_teacher_confirmation_then_is_one_use(self):
         self.login()
         challenge = self.challenge()
         with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
@@ -206,28 +196,46 @@ class ClassLobbyActivationTests(TestCase):
         self.assertEqual(self.shift.status, ClassShift.Status.ACTIVE)
         self.assertEqual(self.shift.activated_by_id, self.teacher.id)
         self.assertEqual(lobby.data["shifts"][0]["status"], "active")
-        self.assertEqual(len(lobby.data["shifts"][0]["remaining_periods"]), 2)
+        self.assertNotIn("remaining_periods", lobby.data["shifts"][0])
         self.assertEqual(ShiftActivationChallenge.objects.count(), 1)
 
-        self.first_period.status = TeachingPeriod.Status.COMPLETED
-        self.first_period.save(update_fields=["status"])
-        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
-            after = self.board.get("/api/classroom-access/lobby/")
-        self.assertEqual(len(after.data["shifts"][0]["remaining_periods"]), 1)
-        self.assertEqual(
-            after.data["shifts"][0]["remaining_periods"][0]["teacher_name"],
-            "Other Teacher",
-        )
-
-    def test_only_first_scheduled_teacher_can_approve_qr(self):
+    def test_any_assigned_teacher_can_open_a_shift_without_periods(self):
         self.login()
         challenge = self.challenge()
         with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
-            rejected = self.other_phone.post(
+            preview = self.other_phone.post(
+                "/api/classroom-access/activation/preview/",
+                {"challenge": challenge}, format="json",
+            )
+            approved = self.other_phone.post(
                 "/api/classroom-access/activation/approve/",
                 {"challenge": challenge, "confirm": True}, format="json",
             )
-            # The class account alone does not authenticate a human teacher.
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertNotIn("first_subject", preview.data)
+        self.assertEqual(preview.data["teacher_name"], "Other Teacher")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.activated_by_id, self.other.id)
+        self.assertFalse(approved.data["teaching_unlocked"])
+
+    def test_unassigned_teacher_and_class_lobby_cannot_approve(self):
+        self.login()
+        outsider = User.objects.create_user(
+            username="unassigned-shift-teacher", password="Never-Approved-71!",
+        )
+        TeachingEntitlement.objects.create(user=outsider, enabled=True)
+        InstitutionMembership.objects.create(
+            institution=self.org, user=outsider, role="teacher",
+        )
+        phone = APIClient()
+        phone.force_login(outsider)
+        challenge = self.challenge()
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            rejected = phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": challenge, "confirm": True}, format="json",
+            )
             anonymous = self.board.post(
                 "/api/classroom-access/activation/approve/",
                 {"challenge": challenge, "confirm": True}, format="json",
@@ -236,6 +244,21 @@ class ClassLobbyActivationTests(TestCase):
         self.assertIn(anonymous.status_code, (401, 403))
         self.shift.refresh_from_db()
         self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+
+    def test_qr_can_be_issued_late_but_not_after_shift_close(self):
+        self.login()
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.shift.closes_at - timedelta(minutes=10)):
+            accepted = self.board.post(
+                f"/api/classroom-access/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+        self.assertEqual(accepted.status_code, 201, accepted.data)
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.shift.closes_at):
+            rejected = self.board.post(
+                f"/api/classroom-access/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+        self.assertEqual(rejected.status_code, 403)
 
     def test_qr_expiry_and_replay_after_class_password_rotation(self):
         self.login()
