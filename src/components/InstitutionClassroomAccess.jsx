@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  ArrowRight, BookOpen, CalendarDays, Check, ChevronRight, Clock3, Copy,
-  KeyRound, LockKeyhole, MonitorUp, Plus, RefreshCw, ShieldCheck,
-  UsersRound, X, Loader2, AlertCircle,
+  ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
+  MonitorUp, Plus, RefreshCw, UsersRound, X, Loader2, AlertCircle,
 } from 'lucide-react'
 import {
   createClassPeriod, createClassShift, issueClassCredential, issueDailyTeacherPin,
@@ -24,6 +23,24 @@ function Field({ label, children, help }) {
 
 function SecretDialog({ secret, onClose }) {
   const [copied, setCopied] = useState(false)
+  const dialogRef = useRef(null)
+  const closeRef = useRef(null)
+  useEffect(() => {
+    if (!secret) return undefined
+    setCopied(false)
+    const previous = document.activeElement
+    closeRef.current?.focus()
+    function onKeyDown(event) {
+      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+      if (event.key !== 'Tab' || !dialogRef.current) return
+      const focusable = [...dialogRef.current.querySelectorAll('button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+      if (!focusable.length) return
+      if (event.shiftKey && document.activeElement === focusable[0]) { event.preventDefault(); focusable[focusable.length - 1].focus() }
+      else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus() }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('keydown', onKeyDown); if (previous?.isConnected) previous.focus() }
+  }, [Boolean(secret)])
   if (!secret) return null
   const text = secret.type === 'pin'
     ? secret.value : `Class login: ${secret.name}\nPassword: ${secret.value}`
@@ -34,10 +51,10 @@ function SecretDialog({ secret, onClose }) {
     } catch { setCopied(false) }
   }
   return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0A1530]/65 p-4 backdrop-blur-sm" role="presentation">
-    <section role="dialog" aria-modal="true" aria-labelledby="issued-secret-title" className="w-full max-w-[430px] rounded-[24px] border border-white/30 bg-white p-6 shadow-2xl sm:p-8">
+    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="issued-secret-title" className="w-full max-w-[430px] rounded-[24px] border border-white/30 bg-white p-6 shadow-2xl sm:p-8">
       <div className="flex items-start justify-between gap-4">
         <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#EDF3FF] text-brand"><KeyRound size={21}/></div>
-        <button type="button" className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close secret" onClick={onClose}><X size={19}/></button>
+        <button ref={closeRef} type="button" className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close secret" onClick={onClose}><X size={19}/></button>
       </div>
       <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.15em] text-brand">One-time credential</p>
       <h2 id="issued-secret-title" className="mt-1 text-[21px] font-bold tracking-tight text-ink">
@@ -86,34 +103,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
-  const setupStep = !selected
-    ? { title: 'Create your first class', detail: 'An institution class is the starting point for its timetable and portable board login.', action: 'Go to classes', target: 'classes' }
-    : !teachers.length
-      ? { title: 'Assign the teaching team', detail: 'Add at least one teacher to this class before preparing their periods.', action: 'Manage teachers', target: 'classes' }
-      : !dayShifts.length
-        ? { title: 'Create a teaching shift', detail: 'Choose the day and set the start and end times for this class.', action: 'Add a shift', target: 'shift' }
-        : currentShift && !currentShift.periods?.length
-          ? { title: 'Schedule the first period', detail: 'Assign the opening teacher and subject. The first teacher will approve the board QR.', action: 'Add first period', target: 'period' }
-          : { title: 'Timetable ready for a board pilot', detail: 'Issue a class login and the assigned teachers’ daily PINs. PIN-based teaching access is still unavailable.', action: 'Open class board', target: 'board' }
-  const periodCount = currentShift?.periods?.length || 0
-
-  function goToNextStep() {
-    if (setupStep.target === 'classes') { onOpenClasses?.(); return }
-    if (setupStep.target === 'board') { window.open('/classroom', '_blank', 'noopener,noreferrer'); return }
-    if (setupStep.target === 'shift') {
-      setView('timetable')
-      setEditor('shift')
-      document.getElementById('classroom-shift-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      return
-    }
-    if (setupStep.target === 'period') {
-      setView('timetable')
-      setEditor('period')
-      setPeriod((prev) => ({ ...prev, position: String(periodCount + 1) }))
-      document.getElementById('classroom-shift-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }
-
   useEffect(() => {
     if (!selected?.id || !orgId) {
       setShifts([]); setShiftId(''); return undefined
