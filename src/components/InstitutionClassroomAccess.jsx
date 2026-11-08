@@ -94,6 +94,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [notice, setNotice] = useState('')
   const [disabled, setDisabled] = useState(false)
   const [availability, setAvailability] = useState('loading')
+  const [loadedKey, setLoadedKey] = useState('')
   const [view, setView] = useState('timetable')
   const loadVersionRef = useRef(0)
   const [secret, setSecret] = useState(null)
@@ -104,18 +105,21 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
+  const requestedKey = selected && orgId ? orgId + '/' + selected.id : ''
+  const ready = availability === 'ready' && loadedKey === requestedKey
   useEffect(() => {
     const version = ++loadVersionRef.current
     if (!selected?.id || !orgId) {
-      setShifts([]); setShiftId(''); setAvailability('ready'); return undefined
+      setShifts([]); setShiftId(''); setLoadedKey(''); setAvailability('ready'); return undefined
     }
-    setLoading(true); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor('')
+    setLoading(true); setLoadedKey(''); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor('')
     loadClassShifts(orgId, selected.id).then((result) => {
       if (version !== loadVersionRef.current) return
       setLoading(false)
       setDisabled(!result.ok && result.kind === 'disabled')
       setAvailability(result.ok ? 'ready' : result.kind || 'error')
-      if (!result.ok) { setError(result.error); return }
+      if (!result.ok) { setLoadedKey(''); setError(result.error); return }
+      setLoadedKey(orgId + '/' + selected.id)
       const next = result.data?.shifts || []
       setShifts(next)
       setShiftId(next.find((s) => s.local_date === date)?.id || next[0]?.id || '')
@@ -131,11 +135,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!result.ok) {
       setAvailability(result.kind || 'error')
       setDisabled(result.kind === 'disabled')
+      setLoadedKey('')
       setError(result.error)
       return
     }
     const next = result.data?.shifts || []
     setShifts(next)
+    setLoadedKey(orgId + '/' + selected.id)
     setShiftId(prefer || currentShift?.id || next[0]?.id || '')
     setError('')
     setDisabled(false)
@@ -194,7 +200,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <h2 className="text-[23px] font-bold tracking-tight text-ink sm:text-[26px]">Classroom setup</h2>
         <p className="mt-1 text-[13px] text-muted">Timetable and board access</p>
       </div>
-      {availability === 'ready' && <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>
+      {ready && <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>
         <MonitorUp size={16}/> Open class board <ArrowRight size={15}/>
       </Link>}
     </header>
@@ -204,7 +210,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <p className="mb-1 text-[12px] font-semibold text-muted">Class</p>
         {classes.length > 1
           ? <select aria-label="Select classroom" className={input} value={selected?.id || ''} onChange={(e) => {
-            setClassId(e.target.value); setNotice(''); setSecret(null); setView('timetable')
+            setClassId(e.target.value); setLoadedKey(''); setAvailability('loading'); setNotice(''); setSecret(null); setView('timetable')
           }}>
             {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
@@ -217,14 +223,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </div>
 
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
-    {loading && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
+    {(loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
       <Loader2 className="animate-spin" size={18}/> Loading timetable…
     </p>}
     {!loading && !selected && <div className="rounded-panel border border-line bg-white p-6 text-center">
       <p className="text-[15px] font-semibold text-ink">No classroom yet</p>
       <button type="button" className={button + ' mt-4'} onClick={onOpenClasses}>Create a class <ArrowRight size={15}/></button>
     </div>}
-    {!loading && selected && availability !== 'ready' && <div role="alert" className="rounded-panel border border-line bg-white p-5 sm:p-6">
+    {!loading && selected && availability !== 'ready' && availability !== 'loading' && <div role="alert" className="rounded-panel border border-line bg-white p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-attention-soft text-attention-strong"><AlertCircle size={19}/></span>
         <div className="min-w-0 flex-1">
@@ -244,7 +250,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       </div>
     </div>}
 
-    {!loading && selected && availability === 'ready' && <>
+    {!loading && selected && ready && <>
       {error && <div role="alert" className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={16}/>{error}</div>}
       <div className="overflow-hidden rounded-panel border border-line bg-white">
         <div role="tablist" aria-label="Classroom settings" className="flex gap-6 border-b border-line px-5" onKeyDown={(event) => {
