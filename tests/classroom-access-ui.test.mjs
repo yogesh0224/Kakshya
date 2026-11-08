@@ -59,16 +59,30 @@ test('unfinished teaching unlock remains visibly unavailable in the frontend', (
   assert.match(approval, /It does not unlock your personal files/)
 })
 
-test('coordinator setup exposes one actionable next step without fake completion indicators', () => {
+test('coordinator setup is compact, theme-aligned and navigable', () => {
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(coordinator, /const setupStep = !selected/)
-  assert.match(coordinator, /Assign the teaching team/)
-  assert.match(coordinator, /Create a teaching shift/)
-  assert.match(coordinator, /Schedule the first period/)
-  assert.match(coordinator, /PIN-based teaching access is still unavailable/)
-  assert.match(coordinator, /Recommended next step/)
-  assert.match(coordinator, /onClick={goToNextStep}/)
-  assert.doesNotMatch(coordinator, /localStorage\.setItem\(['"]classroom_setup_complete/)
+  assert.match(coordinator, /Classroom setup/)
+  assert.match(coordinator, /role="tablist" aria-label="Classroom settings"/)
+  assert.match(coordinator, /role="tabpanel" id="classroom-timetable-panel"/)
+  assert.match(coordinator, /role="tabpanel" id="classroom-access-panel"/)
+  assert.match(coordinator, /aria-label="Select classroom"/)
+  assert.match(coordinator, /availability === 'ready'/)
+  assert.match(coordinator, /availability !== 'ready'/)
+  assert.match(coordinator, /KAKSHYA_CLASSROOM_ACCESS_ENABLED=1/)
+  assert.match(coordinator, /KAKSHYA_CLASSROOM_LOBBY_ENABLED=1/)
+  assert.match(coordinator, /bg-surface/)
+  assert.match(coordinator, /border-line/)
+  assert.doesNotMatch(coordinator, /One class\. Every teaching period\./)
+  assert.doesNotMatch(coordinator, /Recommended next step/)
+})
+
+test('credential dialog has keyboard escape and focus restoration', () => {
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(coordinator, /dialogRef = useRef\(null\)/)
+  assert.match(coordinator, /closeRef\.current\?\.focus\(\)/)
+  assert.match(coordinator, /event\.key === 'Escape'/)
+  assert.match(coordinator, /event\.key !== 'Tab'/)
+  assert.match(coordinator, /previous\?\.isConnected/)
 })
 
 test('shared board prioritizes the next remaining lesson and keeps teaching locked', () => {
