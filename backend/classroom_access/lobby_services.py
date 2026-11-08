@@ -18,6 +18,7 @@ from classrooms.access import classroom_accepts_changes
 from .models import (
     ClassAccount, ClassLobbySession, ClassShift, ShiftActivationChallenge,
 )
+from .room_services import valid_room_session
 from .services import audit, eligible_teacher
 
 
@@ -140,29 +141,35 @@ def _activation_window_allowed(shift, *, now):
         raise PermissionDenied("The shift is outside its activation window.")
 
 @transaction.atomic
-def create_shift_activation_challenge(*, session, shift_id, now=None):
+def create_shift_activation_challenge(*, shift_id, session=None, room_session=None, now=None):
+    """Issue a one-use QR only for this signed-in class or paired room board."""
     now = now or timezone.now()
-    # Lock the shift so multiple simultaneous lobbies cannot create
-    # mismatched shift states.
-    # Lock only the shift; the class's organization FK is nullable and cannot
-    # participate in PostgreSQL FOR UPDATE across an outer join.
-    shift = ClassShift.objects.select_for_update().get(
-        pk=shift_id, classroom_id=session.class_account.classroom_id,
-    )
-    if not _valid_lobby(session, now=now):
-        raise PermissionDenied("Class lobby session is missing or expired.")
+    if (session is None) == (room_session is None):
+        raise PermissionDenied("A valid board session is required.")
+    # Lock only the shift row. Classroom.organization is nullable.
+    shift = ClassShift.objects.select_for_update().get(pk=shift_id)
+    if session is not None:
+        if not _valid_lobby(session, now=now) or shift.classroom_id != session.class_account.classroom_id:
+            raise PermissionDenied("Class board may only open its own shift.")
+        match = {"lobby_session": session}
+    else:
+        if not valid_room_session(room_session, now=now):
+            raise PermissionDenied("Room board is not paired.")
+        room = room_session.room
+        if (shift.classroom.organization_id != room.institution_id
+                or not room.classrooms.filter(pk=shift.classroom_id).exists()):
+            raise PermissionDenied("This class is not assigned to this room.")
+        match = {"room_session": room_session}
     _activation_window_allowed(shift, now=now)
     ShiftActivationChallenge.objects.filter(
-        shift=shift, lobby_session=session, consumed_at__isnull=True,
+        shift=shift, consumed_at__isnull=True, **match,
     ).update(consumed_at=now)
-    challenge_token = secrets.token_urlsafe(48)
+    raw = secrets.token_urlsafe(48)
     challenge = ShiftActivationChallenge.objects.create(
-        shift=shift,
-        lobby_session=session,
-        token_digest=_digest(challenge_token),
-        expires_at=now + CHALLENGE_MAX_AGE,
+        shift=shift, token_digest=_digest(raw),
+        expires_at=now + CHALLENGE_MAX_AGE, **match,
     )
-    return challenge, challenge_token
+    return challenge, raw
 
 
 def _check_challenge(*, challenge_token, user, now):
@@ -171,13 +178,24 @@ def _check_challenge(*, challenge_token, user, now):
     challenge = ShiftActivationChallenge.objects.select_related(
         "shift__classroom__organization",
         "lobby_session__class_account__classroom__organization",
+        "room_session__room__institution",
     ).filter(token_digest=_digest(challenge_token)).first()
     if not challenge or challenge.consumed_at is not None or now >= challenge.expires_at:
         raise PermissionDenied("Activation challenge is invalid or expired.")
     shift = challenge.shift
-    if shift.classroom_id != challenge.lobby_session.class_account.classroom_id:
-        raise PermissionDenied("Activation challenge is invalid or expired.")
-    if not _valid_lobby(challenge.lobby_session, now=now):
+    if challenge.room_session_id is not None and challenge.lobby_session_id is None:
+        room_session = challenge.room_session
+        if not valid_room_session(room_session, now=now):
+            raise PermissionDenied("Activation challenge is invalid or expired.")
+        room = room_session.room
+        if (shift.classroom.organization_id != room.institution_id or
+                not room.classrooms.filter(pk=shift.classroom_id).exists()):
+            raise PermissionDenied("Activation challenge is invalid or expired.")
+    elif challenge.lobby_session_id is not None and challenge.room_session_id is None:
+        if (shift.classroom_id != challenge.lobby_session.class_account.classroom_id
+                or not _valid_lobby(challenge.lobby_session, now=now)):
+            raise PermissionDenied("Activation challenge is invalid or expired.")
+    else:
         raise PermissionDenied("Activation challenge is invalid or expired.")
     _activation_window_allowed(shift, now=now)
     if not getattr(user, "is_authenticated", False) or not eligible_teacher(user, shift.classroom):
@@ -214,14 +232,19 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
         raise PermissionDenied("Activation challenge is invalid or expired.")
     found = ShiftActivationChallenge.objects.filter(
         token_digest=_digest(challenge_token),
-    ).values_list("shift_id", "lobby_session_id").first()
+    ).values_list("shift_id", "lobby_session_id", "room_session_id").first()
     if found is None:
         raise PermissionDenied("Activation challenge is invalid or expired.")
-    shift_id, lobby_id = found
+    shift_id, lobby_id, room_id = found
     shift = ClassShift.objects.select_for_update().get(pk=shift_id)
-    # Serialize approval with class-lobby logout/credential invalidation.
-    # Otherwise a QR could activate a shift while its lobby is being revoked.
-    ClassLobbySession.objects.select_for_update().get(pk=lobby_id)
+    # Serialize approval against board session revocation before revalidating.
+    if lobby_id is not None:
+        ClassLobbySession.objects.select_for_update().get(pk=lobby_id)
+    elif room_id is not None:
+        from .models import RoomDeviceSession
+        RoomDeviceSession.objects.select_for_update().get(pk=room_id)
+    else:
+        raise PermissionDenied("Activation challenge is invalid or expired.")
     challenge = _check_challenge(
         challenge_token=challenge_token, user=teacher, now=now,
     )

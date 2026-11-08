@@ -1,0 +1,189 @@
+"""Room-scoped board pairing and coordinator management.
+
+Board cookie cannot authenticate a Django user or access teacher materials.
+Legacy class-account login remains a separate compatibility route.
+"""
+import hashlib
+
+from django.conf import settings
+from django.contrib.auth import SESSION_KEY, logout as logout_personal_account
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+
+from .lobby_services import create_shift_activation_challenge
+from .lobby_views import (
+    ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
+)
+from .models import ClassShift, RoomDevice
+from .room_services import (
+    ROOM_SESSION_AGE, create_room, issue_pair_code, pair_room,
+    revoke_room, room_from_cookie, room_shifts_today,
+    serialize_room, unpair_room_session, update_room_classes,
+)
+from .views import CoordinatorAccessView, validation_response
+
+
+ROOM_COOKIE = "kakshya_room_board"
+ROOM_COOKIE_PATH = "/api/classroom-access/"
+
+
+def _set_room_cookie(response, token):
+    response.set_cookie(
+        ROOM_COOKIE, token, path=ROOM_COOKIE_PATH,
+        max_age=int(ROOM_SESSION_AGE.total_seconds()),
+        httponly=True, samesite="Lax",
+        secure=bool(settings.SESSION_COOKIE_SECURE or not settings.DEBUG),
+    )
+
+
+def _clear_room_cookie(response):
+    response.delete_cookie(ROOM_COOKIE, path=ROOM_COOKIE_PATH, samesite="Lax")
+
+
+class RoomDeviceListView(CoordinatorAccessView):
+    def get(self, request, org_id):
+        org = self.org(request, org_id)
+        rooms = RoomDevice.objects.filter(institution=org).prefetch_related("classrooms")
+        return no_store_response({"rooms": [serialize_room(room) for room in rooms]})
+
+    @transaction.atomic
+    def post(self, request, org_id):
+        org = self.org(request, org_id)
+        try:
+            room = create_room(
+                coordinator=request.user, institution=org,
+                name=request.data.get("name"), class_ids=request.data.get("class_ids"),
+            )
+            code = issue_pair_code(coordinator=request.user, room=room)
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response({
+            "room": serialize_room(room), **code,
+        }, status.HTTP_201_CREATED)
+
+
+class RoomDevicePairCodeView(CoordinatorAccessView):
+    def post(self, request, org_id, room_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(
+            RoomDevice.objects.select_related("institution"),
+            pk=room_id, institution=org,
+        )
+        try:
+            result = issue_pair_code(coordinator=request.user, room=room)
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response(result, status.HTTP_201_CREATED)
+
+
+class RoomDeviceAssignmentsView(CoordinatorAccessView):
+    def post(self, request, org_id, room_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(
+            RoomDevice.objects.select_related("institution"),
+            pk=room_id, institution=org,
+        )
+        try:
+            room = update_room_classes(
+                coordinator=request.user, room=room,
+                class_ids=request.data.get("class_ids"),
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response({"room": serialize_room(room)})
+
+
+class RoomDeviceRevokeView(CoordinatorAccessView):
+    def post(self, request, org_id, room_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(
+            RoomDevice.objects.select_related("institution"),
+            pk=room_id, institution=org,
+        )
+        revoke_room(coordinator=request.user, room=room)
+        return no_store_response({"revoked": True})
+
+
+class RoomBoardMixin(ClassOnlyAPIView):
+    def room_session(self, request):
+        return room_from_cookie(token=request.COOKIES.get(ROOM_COOKIE, ""))
+
+
+class RoomPairView(ClassOnlyAPIView):
+    def post(self, request):
+        raw = request.data.get("pairing_code")
+        ip = str(request.META.get("REMOTE_ADDR") or "unknown")[:80]
+        # Do not log the secret or trust client-supplied forwarded-for headers.
+        _count_attempt(
+            "room-pair-ip:" + hashlib.sha256(ip.encode()).hexdigest(),
+            12, seconds=900,
+        )
+        try:
+            session, token = pair_room(code=raw)
+        except PermissionDenied:
+            return no_store_response(
+                {"detail": "Invalid or expired room pairing code."},
+                status.HTTP_401_UNAUTHORIZED,
+            )
+        # A shared board must never retain a prior personal teacher session.
+        underlying = request._request
+        if SESSION_KEY in underlying.session:
+            logout_personal_account(underlying)
+        response = no_store_response({
+            "room_id": str(session.room_id),
+            "room_name": session.room.name,
+            "expires_at": session.expires_at,
+        })
+        _set_room_cookie(response, token)
+        # Avoid preferring an old class-account cookie over the room pairing.
+        _clear_cookie(response)
+        return response
+
+
+class RoomLobbyView(RoomBoardMixin):
+    def get(self, request):
+        session = self.room_session(request)
+        return no_store_response({
+            "board_mode": "room",
+            "room_id": str(session.room_id),
+            "room_name": session.room.name,
+            "shifts": room_shifts_today(session=session),
+            "expires_at": session.expires_at,
+        })
+
+
+class RoomBoardLogoutView(RoomBoardMixin):
+    def post(self, request):
+        try:
+            session = self.room_session(request)
+            unpair_room_session(session=session)
+        except PermissionDenied:
+            pass
+        response = no_store_response({"signed_out": True})
+        _clear_room_cookie(response)
+        return response
+
+
+class RoomShiftChallengeView(RoomBoardMixin):
+    def post(self, request, shift_id):
+        session = self.room_session(request)
+        _count_attempt(
+            "room-shift-qr:" + str(session.pk),
+            6, seconds=300,
+        )
+        shift = get_object_or_404(
+            ClassShift,
+            pk=shift_id,
+            classroom__organization_id=session.room.institution_id,
+            classroom__room_devices=session.room,
+        )
+        challenge, raw = create_shift_activation_challenge(
+            room_session=session, shift_id=shift.pk,
+        )
+        return no_store_response({
+            "challenge": raw, "expires_at": challenge.expires_at,
+            "approval_requires_personal_account": True,
+            "teacher_activation_api": "/api/classroom-access/activation/approve/",
+        }, status.HTTP_201_CREATED)

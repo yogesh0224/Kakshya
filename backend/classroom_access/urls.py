@@ -10,8 +10,36 @@ from .views import (
     ClassroomAccessStatusView, ClassCredentialIssueView, ClassShiftListCreateView,
     DailyTeacherPinView, TeachingPeriodCreateView,
 )
+from .room_views import (
+    RoomDeviceListView, RoomDevicePairCodeView, RoomDeviceRevokeView,
+    RoomDeviceAssignmentsView,
+    RoomPairView, RoomLobbyView, RoomBoardLogoutView, RoomShiftChallengeView,
+)
 
 urlpatterns = [
+    path("classroom-access/rooms/pair/", RoomPairView.as_view(), name="room-pair"),
+    path("classroom-access/rooms/lobby/", RoomLobbyView.as_view(), name="room-lobby"),
+    path("classroom-access/rooms/logout/", RoomBoardLogoutView.as_view(), name="room-logout"),
+    path(
+        "classroom-access/rooms/shifts/<uuid:shift_id>/activation-challenge/",
+        RoomShiftChallengeView.as_view(), name="room-shift-qr",
+    ),
+    path(
+        "institutions/<uuid:org_id>/room-devices/",
+        RoomDeviceListView.as_view(), name="institution-room-devices",
+    ),
+    path(
+        "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/pair-code/",
+        RoomDevicePairCodeView.as_view(), name="institution-room-pair-code",
+    ),
+    path(
+        "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/assignments/",
+        RoomDeviceAssignmentsView.as_view(), name="institution-room-assignments",
+    ),
+    path(
+        "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/revoke/",
+        RoomDeviceRevokeView.as_view(), name="institution-room-revoke",
+    ),
     path("classroom-access/status/", ClassroomAccessStatusView.as_view(), name="classroom-access-status"),
     path("classroom-access/csrf/", ClassCsrfView.as_view(), name="classroom-access-csrf"),
     path("classroom-access/login/", ClassLoginView.as_view(), name="classroom-access-login"),

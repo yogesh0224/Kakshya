@@ -181,6 +181,67 @@ class ClassLobbySession(models.Model):
         return f"class lobby {self.class_account_id}"
 
 
+
+class RoomDevice(models.Model):
+    """One physical room board, allowed to host several institution classes."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        "operations.Institution", on_delete=models.PROTECT, related_name="room_devices",
+    )
+    name = models.CharField(max_length=80)
+    classrooms = models.ManyToManyField(
+        "classrooms.Classroom", related_name="room_devices", blank=True,
+    )
+    enabled = models.BooleanField(default=True)
+    generation = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    paired_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "name"], name="unique_room_device_institution_name",
+            ),
+        ]
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.institution_id})"
+
+
+class RoomPairingCode(models.Model):
+    """Short-lived, coordinator-issued, one-use high-entropy pairing code."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    room = models.ForeignKey(
+        RoomDevice, on_delete=models.PROTECT, related_name="pairing_codes",
+    )
+    code_digest = models.CharField(max_length=64, unique=True, db_index=True)
+    generation = models.PositiveIntegerField()
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="issued_room_pairing_codes",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+
+
+class RoomDeviceSession(models.Model):
+    """Revocable room-scoped cookie, never a Django personal-user session."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    room = models.ForeignKey(
+        RoomDevice, on_delete=models.PROTECT, related_name="device_sessions",
+    )
+    token_digest = models.CharField(max_length=64, unique=True, db_index=True)
+    device_generation = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+
+
 class ShiftActivationChallenge(models.Model):
     """One-time QR challenge; teacher must approve through personal auth."""
 
@@ -189,7 +250,11 @@ class ShiftActivationChallenge(models.Model):
         ClassShift, on_delete=models.PROTECT, related_name="activation_challenges",
     )
     lobby_session = models.ForeignKey(
-        ClassLobbySession, on_delete=models.PROTECT,
+        ClassLobbySession, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="shift_activation_challenges",
+    )
+    room_session = models.ForeignKey(
+        RoomDeviceSession, null=True, blank=True, on_delete=models.PROTECT,
         related_name="shift_activation_challenges",
     )
     token_digest = models.CharField(max_length=64, unique=True, db_index=True)
@@ -200,3 +265,14 @@ class ShiftActivationChallenge(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True,
         related_name="approved_class_shift_challenges",
     )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(lobby_session__isnull=False, room_session__isnull=True)
+                    | models.Q(lobby_session__isnull=True, room_session__isnull=False)
+                ),
+                name="shift_qr_exactly_one_board_session",
+            ),
+        ]

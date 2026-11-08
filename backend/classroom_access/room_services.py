@@ -1,0 +1,257 @@
+"""Coordinator-approved physical room pairing; no teacher or library authority."""
+import hashlib
+import secrets
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from classrooms.access import classroom_accepts_changes
+from classrooms.models import Classroom
+from .models import (
+    ClassShift, RoomDevice, RoomDeviceSession, RoomPairingCode,
+    ShiftActivationChallenge,
+)
+from .services import audit, require_coordinator
+
+
+PAIR_CODE_AGE = timedelta(minutes=10)
+ROOM_SESSION_AGE = timedelta(days=30)
+
+
+def _digest(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def serialize_room(room):
+    return {
+        "id": str(room.pk),
+        "name": room.name,
+        "enabled": room.enabled,
+        "paired_at": room.paired_at,
+        "paired": room.device_sessions.filter(
+            device_generation=room.generation, revoked_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).exists(),
+        "classes": [
+            {"id": str(klass.pk), "name": klass.name}
+            for klass in room.classrooms.all()
+        ],
+    }
+
+
+def _check_class_ids(institution, class_ids):
+    if not isinstance(class_ids, list) or not 1 <= len(class_ids) <= 30:
+        raise ValidationError("Select at least one class for this room.")
+    if not all(isinstance(value, str) for value in class_ids):
+        raise ValidationError("Invalid classroom selection.")
+    ids = list(dict.fromkeys(class_ids))
+    if len(ids) != len(class_ids):
+        raise ValidationError("Each class can be selected only once.")
+    try:
+        classes = list(Classroom.objects.filter(
+            id__in=ids, organization=institution,
+        ))
+    except (ValueError, TypeError):
+        raise ValidationError("Invalid classroom selection.") from None
+    if len(classes) != len(ids) or not all(classroom_accepts_changes(c) for c in classes):
+        raise ValidationError("Rooms can only be assigned to active classes in this institution.")
+    return classes
+
+
+@transaction.atomic
+def create_room(*, coordinator, institution, name, class_ids):
+    require_coordinator(coordinator, institution)
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+        raise ValidationError("Provide a room name (up to 80 characters).")
+    classes = _check_class_ids(institution, class_ids)
+    name = name.strip()
+    try:
+        with transaction.atomic():
+            room = RoomDevice.objects.create(institution=institution, name=name)
+    except IntegrityError:
+        raise ValidationError("A room with this name already exists.") from None
+    room.classrooms.set(classes)
+    audit(institution=institution, actor=coordinator, action="room_created", target_id=room.pk)
+    return room
+
+
+@transaction.atomic
+def update_room_classes(*, coordinator, room, class_ids, now=None):
+    """Coordinator changes the permitted class list, preserving board pairing."""
+    now = now or timezone.now()
+    require_coordinator(coordinator, room.institution)
+    classes = _check_class_ids(room.institution, class_ids)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    if not room.enabled:
+        raise ValidationError("This room is disabled.")
+    room.classrooms.set(classes)
+    # Any QR created against a previous assignment must be reissued.
+    ShiftActivationChallenge.objects.filter(
+        room_session__room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    audit(institution=room.institution, actor=coordinator,
+          action="room_classes_updated", target_id=room.pk)
+    return room
+
+
+@transaction.atomic
+def issue_pair_code(*, coordinator, room, now=None):
+    now = now or timezone.now()
+    require_coordinator(coordinator, room.institution)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    if not room.enabled or not room.classrooms.exists():
+        raise ValidationError("This room must be enabled and assigned to a class.")
+    # One new code replaces any older pairing or room session.
+    room.generation += 1
+    room.save(update_fields=["generation"])
+    RoomPairingCode.objects.filter(
+        room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    RoomDeviceSession.objects.filter(
+        room=room, revoked_at__isnull=True,
+    ).update(revoked_at=now)
+    ShiftActivationChallenge.objects.filter(
+        room_session__room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    code = secrets.token_urlsafe(24)
+    entry = RoomPairingCode.objects.create(
+        room=room, code_digest=_digest(code),
+        generation=room.generation, issued_by=coordinator,
+        expires_at=now + PAIR_CODE_AGE,
+    )
+    audit(institution=room.institution, actor=coordinator,
+          action="room_pair_code_issued", target_id=room.pk)
+    return {"room_id": str(room.pk), "room_name": room.name,
+            "pairing_code": code, "expires_at": entry.expires_at}
+
+
+@transaction.atomic
+def pair_room(*, code, now=None):
+    now = now or timezone.now()
+    if not isinstance(code, str) or not 32 <= len(code.strip()) <= 128:
+        raise PermissionDenied("Pairing code is invalid or expired.")
+    digest = _digest(code.strip())
+    # Maintain a consistent lock order with pairing-code rotation: room first,
+    # pairing entry second. The preliminary lookup is not authorization.
+    candidate = RoomPairingCode.objects.filter(
+        code_digest=digest,
+    ).values_list("room_id", flat=True).first()
+    if candidate is None:
+        raise PermissionDenied("Pairing code is invalid or expired.")
+    room = RoomDevice.objects.select_for_update().get(pk=candidate)
+    entry = RoomPairingCode.objects.select_for_update().filter(
+        code_digest=digest, room=room,
+    ).first()
+    if entry is None or entry.consumed_at is not None or now >= entry.expires_at:
+        raise PermissionDenied("Pairing code is invalid or expired.")
+    if (not room.enabled or not room.institution.active or
+            room.generation != entry.generation or not room.classrooms.exists()):
+        raise PermissionDenied("Pairing code is invalid or expired.")
+    token = secrets.token_urlsafe(48)
+    session = RoomDeviceSession.objects.create(
+        room=room, token_digest=_digest(token),
+        device_generation=room.generation,
+        expires_at=now + ROOM_SESSION_AGE,
+    )
+    entry.consumed_at = now
+    entry.save(update_fields=["consumed_at"])
+    room.paired_at = now
+    room.save(update_fields=["paired_at"])
+    return session, token
+
+
+def valid_room_session(session, *, now):
+    room = session.room
+    return (
+        room.enabled and room.institution.active
+        and session.device_generation == room.generation
+        and session.revoked_at is None and session.expires_at > now
+        and room.classrooms.exists()
+    )
+
+
+def room_from_cookie(*, token, now=None):
+    now = now or timezone.now()
+    if not isinstance(token, str) or not 32 <= len(token) <= 256:
+        raise PermissionDenied("Room board is not paired.")
+    session = RoomDeviceSession.objects.select_related(
+        "room__institution",
+    ).filter(token_digest=_digest(token)).first()
+    if not session or not valid_room_session(session, now=now):
+        raise PermissionDenied("Room board is not paired.")
+    return session
+
+
+@transaction.atomic
+def unpair_room_session(*, session, now=None):
+    now = now or timezone.now()
+    session = RoomDeviceSession.objects.select_for_update().get(pk=session.pk)
+    if session.revoked_at is None:
+        session.revoked_at = now
+        session.save(update_fields=["revoked_at"])
+    ShiftActivationChallenge.objects.filter(
+        room_session=session, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+
+
+@transaction.atomic
+def revoke_room(*, coordinator, room, now=None):
+    now = now or timezone.now()
+    require_coordinator(coordinator, room.institution)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    # Unpair, but retain the room configuration and class assignments so
+    # coordinators can issue a new code without recreating this room.
+    room.generation += 1
+    room.save(update_fields=["generation"])
+    RoomPairingCode.objects.filter(
+        room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    RoomDeviceSession.objects.filter(
+        room=room, revoked_at__isnull=True,
+    ).update(revoked_at=now)
+    ShiftActivationChallenge.objects.filter(
+        room_session__room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    audit(institution=room.institution, actor=coordinator, action="room_unpaired", target_id=room.pk)
+
+
+def room_shifts_today(*, session, now=None):
+    """Room-scoped public schedule metadata; no teacher private data."""
+    now = now or timezone.now()
+    if not valid_room_session(session, now=now):
+        raise PermissionDenied("Room board is not paired.")
+    classes = {
+        klass.pk: klass for klass in session.room.classrooms.all()
+        if classroom_accepts_changes(klass)
+        and klass.organization_id == session.room.institution_id
+    }
+    if not classes:
+        return []
+    shifts = ClassShift.objects.filter(
+        classroom_id__in=classes,
+        opens_at__lt=now + timedelta(days=1),
+        closes_at__gt=now - timedelta(days=1),
+    ).order_by("opens_at")
+    result = []
+    for shift in shifts:
+        try:
+            local_today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
+        except (KeyError, ValueError):
+            continue
+        if shift.local_date != local_today:
+            continue
+        if shift.status in (ClassShift.Status.CLOSED, ClassShift.Status.CANCELLED):
+            continue
+        result.append({
+            "id": str(shift.pk),
+            "class_id": str(shift.classroom_id),
+            "class_name": classes[shift.classroom_id].name,
+            "label": shift.label,
+            "opens_at": shift.opens_at,
+            "closes_at": shift.closes_at,
+            "status": "expired" if now >= shift.closes_at else shift.status,
+        })
+    return result

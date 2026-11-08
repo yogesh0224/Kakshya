@@ -6,6 +6,8 @@ import {
 } from 'lucide-react'
 import {
   createClassShift, issueClassCredential, loadClassShifts,
+  loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
+  updateRoomClasses,
   nepalDate, nepalIso, nepalTime,
 } from '../lib/classroomAccessApi'
 
@@ -42,7 +44,10 @@ function SecretDialog({ secret, onClose }) {
     return () => { document.removeEventListener('keydown', onKeyDown); if (previous?.isConnected) previous.focus() }
   }, [Boolean(secret)])
   if (!secret) return null
-  const text = `Class login: ${secret.name}\nPassword: ${secret.value}`
+  const pairing = secret.type === 'room'
+  const text = pairing
+    ? `Room: ${secret.name}\nPairing code: ${secret.value}`
+    : `Class login: ${secret.name}\nPassword: ${secret.value}`
   async function copy() {
     try {
       await navigator.clipboard.writeText(text)
@@ -57,14 +62,14 @@ function SecretDialog({ secret, onClose }) {
       </div>
       <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.15em] text-brand">One-time credential</p>
       <h2 id="issued-secret-title" className="mt-1 text-[21px] font-bold tracking-tight text-ink">
-        Classroom sign-in details
+        {pairing ? 'Pair this room board' : 'Classroom sign-in details'}
       </h2>
       <p className="mt-2 text-[13px] leading-6 text-muted">
-        Keep these details secure. Rotating the password invalidates existing class-board sessions.
+        {pairing ? 'Enter this code once on the room board. It expires in 10 minutes and is shown only here.' : 'Keep these details secure. Rotating the password invalidates existing class-board sessions.'}
       </p>
       <p className="mt-6 rounded-xl border border-line bg-[#F8FAFD] p-3 font-mono text-[12px] break-all text-[#344054]">{secret.name}</p>
       <div className="mt-3 rounded-2xl border border-[#CFE0FE] bg-[#F3F7FF] px-5 py-5 text-center">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">Password</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">{pairing ? 'Pairing code' : 'Password'}</p>
         <p className="mt-2 select-all break-all font-mono text-[17px] font-bold tracking-[0.07em] text-[#142650]">{secret.value}</p>
       </div>
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
@@ -92,6 +97,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [loadedKey, setLoadedKey] = useState('')
   const loadVersionRef = useRef(0)
   const [secret, setSecret] = useState(null)
+  const [roomDevices, setRoomDevices] = useState([])
+  const [roomsLoading, setRoomsLoading] = useState(false)
+  const [roomError, setRoomError] = useState('')
+  const [roomFormOpen, setRoomFormOpen] = useState(false)
+  const [editingRoomId, setEditingRoomId] = useState('')
+  const [editingClassIds, setEditingClassIds] = useState([])
+  const [roomName, setRoomName] = useState('')
+  const [roomClassIds, setRoomClassIds] = useState([])
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Morning shift', start: '06:30', end: '11:10' })
@@ -119,6 +132,33 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     })
     return () => { loadVersionRef.current += 1 }
   }, [orgId, selected?.id])
+
+  useEffect(() => {
+    if (!ready || !orgId) return undefined
+    let alive = true
+    setRoomsLoading(true)
+    loadRoomDevices(orgId).then((result) => {
+      if (!alive) return
+      setRoomsLoading(false)
+      if (result.ok) {
+        setRoomDevices(result.data?.rooms || [])
+        setRoomError('')
+      } else {
+        setRoomError(result.error || 'Room devices are unavailable.')
+      }
+    })
+    return () => { alive = false }
+  }, [orgId, ready])
+
+  async function refreshRooms() {
+    const result = await loadRoomDevices(orgId)
+    if (result.ok) {
+      setRoomDevices(result.data?.rooms || [])
+      setRoomError('')
+    } else {
+      setRoomError(result.error || 'Room devices are unavailable.')
+    }
+  }
 
   async function refresh(prefer) {
     if (!selected) return
@@ -165,6 +205,47 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     }), 'Shift created. An assigned teacher can open it by QR.', (value) => value?.id)
     if (made) setEditor('')
   }
+  async function addRoom(event) {
+    event.preventDefault()
+    if (!roomName.trim() || roomClassIds.length === 0) {
+      setRoomError('Choose a room name and at least one class.')
+      return
+    }
+    const issued = await act('room', () => createRoomDevice(orgId, roomName, roomClassIds))
+    if (!issued) return
+    setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
+    setRoomName('')
+    setRoomClassIds([])
+    setRoomFormOpen(false)
+    await refreshRooms()
+  }
+  async function newPairCode(room) {
+    if (!window.confirm('Replace the pairing code for ' + room.name + '? Any existing paired board in this room will be signed out.')) return
+    const issued = await act('room-code', () => issueRoomPairCode(orgId, room.id))
+    if (!issued) return
+    setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
+    await refreshRooms()
+  }
+  async function saveRoomClasses(event, room) {
+    event.preventDefault()
+    if (!editingClassIds.length) {
+      setRoomError('Select at least one class for this room.')
+      return
+    }
+    const result = await act('room-classes', () => updateRoomClasses(orgId, room.id, editingClassIds))
+    if (result) {
+      setEditingRoomId('')
+      setEditingClassIds([])
+      await refreshRooms()
+    }
+  }
+
+  async function revokeBoard(room) {
+    if (!window.confirm('Unpair ' + room.name + '? The board will need a new pairing code to reconnect.')) return
+    const result = await act('room-revoke', () => revokeRoomDevice(orgId, room.id))
+    if (result) await refreshRooms()
+  }
+
   return <section className="mt-5 max-w-[1040px] space-y-4 font-sans" aria-label="Classroom setup">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
@@ -261,22 +342,92 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       </section>
 
       <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
             <div>
-              <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Class board</h3>
-              <p className="text-[12px] text-muted">Use the class login on a separate classroom device or browser profile.</p>
+              <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Room boards</h3>
+              <p className="text-[12px] text-muted">Pair each room once. A room can host different assigned classes.</p>
             </div>
           </div>
           <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>Open board <ArrowRight size={15}/></Link>
         </div>
+        {roomsLoading && <p role="status" className="mt-4 text-[12px] text-muted">Loading rooms…</p>}
+        {roomError && <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-[12px] text-danger-strong">{roomError}</p>}
+        {!roomsLoading && <div className="mt-4 space-y-2">
+          {roomDevices.filter((room) => room.enabled).map((room) => <div key={room.id} className="rounded-xl border border-line px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-[14px] font-semibold text-ink">{room.name}</p>
+                <p className="mt-1 text-[12px] text-muted">{room.classes?.map((c) => c.name).join(' · ')}</p>
+              <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-success-strong' : 'text-muted')}>
+                {room.paired ? 'Board paired' : 'Board not paired'}
+              </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => {
+                  setEditingRoomId(editingRoomId === room.id ? '' : room.id)
+                  setEditingClassIds(room.classes.map((c) => c.id))
+                }}>Classes</button>
+                <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => newPairCode(room)}>New pairing code</button>
+                <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => revokeBoard(room)}>Unpair</button>
+              </div>
+            </div>
+            {editingRoomId === room.id && <form className="mt-4 border-t border-line pt-3" onSubmit={(event) => saveRoomClasses(event, room)}>
+              <fieldset>
+                <legend className="mb-2 text-[12px] font-semibold text-ink">Allowed classes in {room.name}</legend>
+                <div className="flex flex-wrap gap-2">
+                  {classes.map((klass) => <label key={klass.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-[12px]">
+                    <input type="checkbox" checked={editingClassIds.includes(klass.id)}
+                      onChange={(event) => setEditingClassIds((old) => event.target.checked ? [...old, klass.id] : old.filter((id) => id !== klass.id))}/>
+                    {klass.name}
+                  </label>)}
+                </div>
+              </fieldset>
+              <div className="mt-3 flex flex-wrap justify-end gap-2">
+                <button type="button" className={outline} onClick={() => setEditingRoomId('')}>Cancel</button>
+                <button type="submit" className={button} disabled={Boolean(busy) || !editingClassIds.length}>Save classes</button>
+              </div>
+            </form>}
+          </div>)}
+          {!roomDevices.some((room) => room.enabled) && <p className="text-[13px] text-muted">No room board paired yet.</p>}
+        </div>}
+        {!roomFormOpen
+          ? <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
+            setRoomClassIds(selected ? [selected.id] : [])
+            setRoomFormOpen(true)
+            setRoomError('')
+          }}><Plus size={16}/> Add room</button>
+          : <form onSubmit={addRoom} className="mt-4 rounded-xl border border-line bg-subtle p-4">
+            <div className="flex items-center justify-between">
+              <h4 className="text-[14px] font-bold text-ink">Pair a new room</h4>
+              <button type="button" onClick={() => setRoomFormOpen(false)} aria-label="Close room form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
+            </div>
+            <div className="mt-3 max-w-[350px]">
+              <Field label="Room name"><input className={input} required maxLength={80} placeholder="e.g. Room 101" value={roomName} onChange={(e) => setRoomName(e.target.value)}/></Field>
+            </div>
+            <fieldset className="mt-4">
+              <legend className="mb-2 text-[12px] font-semibold text-ink">Classes using this room</legend>
+              <div className="flex flex-wrap gap-2">
+                {classes.map((klass) => <label key={klass.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[13px] text-ink">
+                  <input type="checkbox" checked={roomClassIds.includes(klass.id)} onChange={(event) => {
+                    setRoomClassIds((previous) => event.target.checked
+                      ? [...previous, klass.id] : previous.filter((id) => id !== klass.id))
+                  }}/>{klass.name}
+                </label>)}
+              </div>
+            </fieldset>
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button type="button" className={outline} onClick={() => setRoomFormOpen(false)}>Cancel</button>
+              <button type="submit" className={button} disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>Create and get pairing code</button>
+            </div>
+          </form>}
         <details className="mt-4 border-t border-line pt-3">
-          <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-brand">Manage board login</summary>
+          <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-muted">Legacy class login</summary>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-subtle p-3">
-            <p className="max-w-[530px] text-[12px] text-muted">Create credentials for a new board, or rotate them if the existing password is lost.</p>
+            <p className="max-w-[530px] text-[12px] text-muted">Existing class-account boards can continue to sign in using their old credentials.</p>
             <button type="button" className={outline} onClick={credential} disabled={Boolean(busy) || disabled}>
-              <LockKeyhole size={15}/>{busy === 'credential' ? 'Generating…' : 'Issue / rotate login'}
+              <LockKeyhole size={15}/>{busy === 'credential' ? 'Generating…' : 'Issue / rotate class password'}
             </button>
           </div>
         </details>

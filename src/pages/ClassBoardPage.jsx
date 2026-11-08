@@ -10,6 +10,7 @@ import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { shiftQrAvailability } from '../lib/classroomShiftWindow'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
+  loadRoomBoardLobby, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
   nepalTime, requestShiftChallenge,
 } from '../lib/classroomAccessApi'
 
@@ -37,6 +38,7 @@ function Shell({ children, compact = false }) {
 export default function ClassBoardPage() {
   const [lobby, setLobby] = useState(null)
   const [form, setForm] = useState({ login_name: '', password: '' })
+  const [pairingCode, setPairingCode] = useState('')
   const [pending, setPending] = useState('')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -85,10 +87,16 @@ export default function ClassBoardPage() {
   const refresh = useCallback(async ({ silent = false } = {}) => {
     const ticket = refreshFenceRef.current.beginRefresh()
     if (!ticket) return { ok: false, skipped: true }
-    const result = await loadBoardLobby()
+    // Prefer room pairing. Legacy class login remains available as a fallback.
+    let result = await loadRoomBoardLobby()
+    let mode = 'room'
+    if (!result.ok && [401, 403, 404].includes(result.status)) {
+      result = await loadBoardLobby()
+      mode = 'class'
+    }
     if (!refreshFenceRef.current.shouldApply(ticket)) return result
     if (result.ok) {
-      setLobby(result.data)
+      setLobby({ ...result.data, board_mode: mode })
       setOffline(false)
       setUpdatedAt(localClock())
       setError('')
@@ -145,13 +153,34 @@ export default function ClassBoardPage() {
     setForm({ login_name: '', password: '' })
     await refresh()
   }
+  async function pairBoard(event) {
+    event.preventDefault()
+    if (busy) return
+    setBusy('pair'); setError(''); setOffline(false)
+    refreshFenceRef.current.beginSessionChange()
+    let result
+    try {
+      result = await pairRoomBoard(pairingCode.trim())
+    } catch {
+      result = { ok: false, error: 'Could not pair this board. Please retry.' }
+    } finally {
+      refreshFenceRef.current.endSessionChange()
+    }
+    setBusy('')
+    if (!result.ok) { setError(result.error); return }
+    setPairingCode('')
+    await refresh()
+  }
+
   async function logOut() {
     if (busy) return
+    if (lobby?.board_mode === 'room' &&
+        !window.confirm('Unpair this board? A coordinator must issue a new code before this room can reconnect.')) return
     setBusy('logout'); setError('')
     refreshFenceRef.current.beginSessionChange()
     let result
     try {
-      result = await logoutClassBoard()
+      result = lobby?.board_mode === 'room' ? await unpairRoomBoard() : await logoutClassBoard()
     } catch {
       result = { ok: false, error: 'Could not confirm class sign-out. Please retry.' }
     } finally {
@@ -164,10 +193,14 @@ export default function ClassBoardPage() {
   async function getChallenge(shift) {
     if (busy) return
     setBusy('qr'); setError('')
-    const result = await requestShiftChallenge(shift.id)
+    const result = await (lobby?.board_mode === 'room'
+      ? requestRoomShiftChallenge(shift.id) : requestShiftChallenge(shift.id))
     setBusy('')
     if (!result.ok) { setError(result.error); return }
-    setChallenge({ ...result.data, shiftId: shift.id, shiftLabel: shift.label })
+    setChallenge({
+      ...result.data, shiftId: shift.id, shiftLabel: shift.label,
+      className: shift.class_name || '',
+    })
   }
   const remaining = Math.max(0, Math.ceil(
     ((challenge?.expires_at ? new Date(challenge.expires_at).getTime() : 0) - clock) / 1000,
@@ -183,25 +216,35 @@ export default function ClassBoardPage() {
       <div className="flex items-center gap-3">
         <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
         <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-ink">Class board</h1>
-          <p className="text-[13px] text-muted">Sign in using the class account.</p>
+          <h1 className="text-[24px] font-bold tracking-tight text-ink">Pair this room board</h1>
+          <p className="text-[13px] text-muted">One-time setup by your academic coordinator.</p>
         </div>
       </div>
-      <form onSubmit={logIn} className="mt-6 space-y-4">
+      <form onSubmit={pairBoard} className="mt-6 space-y-4">
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Class login ID</span>
-          <input autoComplete="username" required maxLength={80} className={field} placeholder="class-…" value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
-        </label>
-        <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Password</span>
-          <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room pairing code</span>
+          <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
+            className={field + ' font-mono'} placeholder="Paste the room pairing code"
+            value={pairingCode} onChange={(event) => setPairingCode(event.target.value)}/>
         </label>
         {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
-          {busy === 'login' ? <Loader2 className="animate-spin" size={17}/> : <LockKeyhole size={17}/>}
-          {busy === 'login' ? 'Signing in…' : 'Sign in to class board'} <ArrowRight size={17}/>
+          {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
+          {busy === 'pair' ? 'Pairing…' : 'Pair room board'} <ArrowRight size={17}/>
         </button>
       </form>
+      <details className="mt-5 border-t border-line pt-4">
+        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use an existing class login instead</summary>
+        <form onSubmit={logIn} className="mt-4 space-y-3">
+          <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class login ID</span>
+            <input autoComplete="username" required maxLength={80} className={field} value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
+          </label>
+          <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class password</span>
+            <input type="password" autoComplete="current-password" required className={field} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })}/>
+          </label>
+          <button type="submit" disabled={Boolean(busy)} className={outline + ' w-full'}><LockKeyhole size={16}/> Sign in with legacy class account</button>
+        </form>
+      </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
     </div>
     <div className="mt-4 text-center"><Link to="/auth/login" className="focus-ring inline-flex items-center gap-2 text-[13px] font-medium text-brand"><ArrowLeft size={15}/> Use a personal account</Link></div>
@@ -214,12 +257,12 @@ export default function ClassBoardPage() {
           <span className={'h-2 w-2 rounded-full ' + (offline ? 'bg-attention-strong' : 'bg-success-strong')}/>
           {offline ? 'Connection issue' : 'Class board'}
         </p>
-        <h1 className="mt-1 text-[28px] font-bold tracking-tight text-ink sm:text-[34px]">{lobby.class_name}</h1>
+        <h1 className="mt-1 text-[28px] font-bold tracking-tight text-ink sm:text-[34px]">{lobby.room_name || lobby.class_name}</h1>
         <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => void refresh()} className={outline} disabled={Boolean(busy)} aria-label="Refresh board"><RefreshCw size={17}/> Refresh</button>
-        <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}><LogOut size={17}/> Sign out</button>
+        <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}><LogOut size={17}/> {lobby.board_mode === 'room' ? 'Unpair board' : 'Sign out'}</button>
       </div>
     </header>
 
@@ -234,6 +277,7 @@ export default function ClassBoardPage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="text-[20px] font-bold text-ink">{shift.label}</h3>
+              {shift.class_name && <p className="mt-1 text-[13px] font-semibold text-brand">{shift.class_name}</p>}
               <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><Clock3 size={15}/>{nepalTime(shift.opens_at)} – {nepalTime(shift.closes_at)}</p>
             </div>
             {shift.status === 'planned' && shiftQrAvailability(shift, clock) === 'ready'
@@ -262,7 +306,7 @@ export default function ClassBoardPage() {
           <p className="text-[12px] font-semibold text-muted">Open class shift</p>
           <button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted" aria-label="Close QR"><X size={19}/></button>
         </div>
-        <h2 id="shift-qr-heading" className="mt-2 text-[22px] font-bold text-ink">{challenge.shiftLabel}</h2>
+        <h2 id="shift-qr-heading" className="mt-2 text-[22px] font-bold text-ink">{challenge.className ? challenge.className + ' · ' : ''}{challenge.shiftLabel}</h2>
         <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">An assigned teacher scans this code with their signed-in Kakshya account.</p>
         {remaining > 0 ? <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-white p-4"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div>
           : <div className="mx-auto mt-5 grid h-[256px] w-[256px] place-items-center rounded-xl border border-dashed border-line bg-subtle p-5 text-[13px] text-muted">QR expired. Generate a new one.</div>}
@@ -270,7 +314,7 @@ export default function ClassBoardPage() {
         {localOnlyQr && <p className="mt-3 rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">A phone cannot open a QR pointing to this computer’s localhost. Use a secure, reachable local address for device testing.</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" className={outline + ' flex-1'} onClick={() => setChallenge(null)}>Close</button>
-          <button type="button" className={button + ' flex-1'} disabled={Boolean(busy)} onClick={() => getChallenge({ id: challenge.shiftId, label: challenge.shiftLabel })}>
+          <button type="button" className={button + ' flex-1'} disabled={Boolean(busy)} onClick={() => getChallenge({ id: challenge.shiftId, label: challenge.shiftLabel, class_name: challenge.className })}>
             <RefreshCw size={16}/> New QR
           </button>
         </div>

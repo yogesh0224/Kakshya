@@ -132,6 +132,11 @@ class ClassLoginView(ClassOnlyAPIView):
             "expires_at": lobby.expires_at,
         })
         _cookie(response, token)
+        # Legacy class login explicitly replaces a paired room board session
+        # in this browser, rather than accidentally sharing both identities.
+        response.delete_cookie(
+            "kakshya_room_board", path=CLASS_COOKIE_PATH, samesite="Lax",
+        )
         return response
 
 

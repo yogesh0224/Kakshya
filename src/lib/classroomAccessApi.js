@@ -51,6 +51,23 @@ export async function loadClassShifts(orgId, classId) {
   if (!capability.ok && capability.status !== 404) return capability
   return personal(classRoot(orgId, classId) + 'class-shifts/')
 }
+const roomRoot = (orgId) => orgRoot(orgId) + 'room-devices/'
+export const loadRoomDevices = (orgId) => personal(roomRoot(orgId))
+export const createRoomDevice = (orgId, name, classIds) => personal(roomRoot(orgId), {
+  method: 'POST', csrf: true, body: { name, class_ids: classIds },
+})
+export const issueRoomPairCode = (orgId, roomId) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/pair-code/',
+  { method: 'POST', csrf: true, body: {} },
+)
+export const updateRoomClasses = (orgId, roomId, classIds) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/assignments/',
+  { method: 'POST', csrf: true, body: { class_ids: classIds } },
+)
+export const revokeRoomDevice = (orgId, roomId) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/revoke/',
+  { method: 'POST', csrf: true, body: {} },
+)
 export const issueClassCredential = (orgId, classId) => personal(classRoot(orgId, classId) + 'access-credential/', {
   method: 'POST', csrf: true, body: {},
 })
@@ -99,9 +116,16 @@ async function board(path, { method = 'GET', body, retryCsrf = true } = {}) {
       boardCsrf = ''
       return board(path, { method, body, retryCsrf: false })
     }
-    return response.ok ? { ok: true, data } : {
+    if (response.ok) return { ok: true, data }
+    // Class-only boards are NOT personal Django accounts. A 401 on board
+    // pairing/login must not be called an expired personal session.
+    if (response.status === 401) return {
+      ok: false, status: 401, kind: 'unauthorized',
+      error: reason(data, 'Board sign-in or pairing code was rejected.'),
+    }
+    return {
       ok: false, status: response.status,
-      ...classroomFailure(response.status, data, 'This class session is no longer available.'),
+      ...classroomFailure(response.status, data, 'This board session is no longer available.'),
     }
   } catch (error) {
     return { ok: false, error: error?.message || 'Cannot reach the classroom service.' }
@@ -116,6 +140,26 @@ export async function loginClassBoard(values) {
   return result
 }
 export const loadBoardLobby = () => board('/api/classroom-access/lobby/')
+export const loadRoomBoardLobby = () => board('/api/classroom-access/rooms/lobby/')
+export async function pairRoomBoard(pairingCode) {
+  const result = await board('/api/classroom-access/rooms/pair/', {
+    method: 'POST', body: { pairing_code: pairingCode },
+  })
+  if (result.ok) clearAuthenticatedSession()
+  return result
+}
+export const requestRoomShiftChallenge = (shiftId) => board(
+  '/api/classroom-access/rooms/shifts/' + encodeURIComponent(shiftId) + '/activation-challenge/',
+  { method: 'POST', body: {} },
+)
+export async function unpairRoomBoard() {
+  const result = await board('/api/classroom-access/rooms/logout/', {
+    method: 'POST', body: {},
+  })
+  boardCsrf = ''
+  return result
+}
+
 export const requestShiftChallenge = (shiftId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/activation-challenge/',
   { method: 'POST', body: {} },
