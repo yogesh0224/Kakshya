@@ -25,6 +25,26 @@ from .services import (
 )
 
 
+
+class ClassroomAccessStatusView(APIView):
+    """Read-only capability check, available even while the feature is off.
+
+    Do not reveal credentials, PINs, memberships, schema, or file access. The
+    feature gate is still enforced by every actual coordinator operation.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        response = Response({
+            "coordinator_setup_enabled": bool(
+                getattr(settings, "KAKSHYA_CLASSROOM_ACCESS_ENABLED", False)
+            ),
+        })
+        response["Cache-Control"] = "private, no-store"
+        response["Pragma"] = "no-cache"
+        return response
+
+
 class CoordinatorAccessView(APIView):
     permission_classes = [IsAuthenticated]
 
