@@ -222,6 +222,47 @@ class BoardClassMemoryView(BoardMaterialAPIView):
         return no_store_response(serialize_board_lesson(lesson))
 
     @transaction.atomic
+    def post(self, request, shift_id):
+        """Idempotent bootstrap for old PIN turns predating durable lessons.
+
+        Unlike GET, POST may create the initial TeachingSession, but only for
+        a still-authorized, current class-board turn. Never adopt another live
+        teacher's personal TeachingSession or overwrite its stage.
+        """
+        from .teaching_views import _board_session
+        from teaching.services import start_teaching_session
+        board = _board_session(request)
+        shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id)
+        state = get_object_or_404(
+            ShiftTeachingState.objects.select_for_update(), shift=shift,
+        )
+        _, teacher = self.authorized(request, shift_id)
+        existing = TeachingSession.objects.filter(
+            classroom=shift.classroom, status=TeachingSession.Status.ACTIVE,
+        ).first()
+        if existing:
+            lesson = teaching_session_for_board(
+                shift=shift, teacher=teacher, state=state, **board,
+            )
+        else:
+            lesson = start_teaching_session(
+                classroom=shift.classroom, user=teacher,
+                mode=TeachingSession.Mode.CLASSROOM,
+            )
+            session = board.get("room_session") or board.get("lobby_session")
+            lesson.current_stage = {
+                "mode": "whiteboard", "whiteboard_client_key": "board-1",
+                "_board_turn": {
+                    "shift_id": str(shift.pk),
+                    "teacher_id": str(teacher.pk),
+                    "board_session_id": str(session.pk),
+                    "turn_started_at": state.started_at.isoformat(),
+                },
+            }
+            lesson.save(update_fields=["current_stage"])
+        return no_store_response(serialize_board_lesson(lesson))
+
+    @transaction.atomic
     def put(self, request, shift_id):
         # Same lock ordering as daily PIN claim and handoff.
         shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id)
