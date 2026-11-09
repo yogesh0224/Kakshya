@@ -1,0 +1,271 @@
+"""Persist restricted smartboard handwriting through the existing teaching engine.
+
+No new schema, personal Django login, or second Class Memory store.
+Every mutation revalidates the paired room/class board, active shift,
+PIN generation, assigned teacher and immutable turn binding.
+
+The browser sends FULL, bounded snapshots. A session revision prevents
+out-of-order or stale autosave from overwriting an acknowledged checkpoint.
+"""
+import json
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+
+from teaching.models import (
+    AnnotationDocument, TeachingMoment, TeachingSession, WhiteboardSheet,
+)
+from teaching.services import (
+    append_moment, create_whiteboard, end_teaching_session,
+    upsert_annotation_document,
+)
+from .board_materials import _resource_or_denied, current_board_material_owner
+from .models import ClassShift, ShiftTeachingState
+from .teaching_services import end_shift_teacher
+
+MAX_PAYLOAD_BYTES = 1_500_000
+MAX_BOARDS = 20
+MAX_PAGES = 160
+MAX_STROKES_PER_TARGET = 1600
+MAX_VISITS = 400
+VALID_BACKGROUNDS = {option[0] for option in WhiteboardSheet.BACKGROUND_STYLES}
+
+
+class BoardRevisionConflict(Exception):
+    def __init__(self, revision):
+        self.revision = revision
+
+
+def _turn_for(shift, teacher, state):
+    return {
+        "shift_id": str(shift.pk),
+        "teacher_id": str(teacher.pk),
+        "started_at": state.started_at.isoformat(),
+        "room_session_id": str(state.room_session_id) if state.room_session_id else None,
+        "lobby_session_id": str(state.lobby_session_id) if state.lobby_session_id else None,
+    }
+
+
+def board_lesson(*, shift, teacher, state, for_update=False):
+    qs = TeachingSession.objects
+    if for_update:
+        qs = qs.select_for_update()
+    session = qs.filter(
+        classroom=shift.classroom,
+        started_by=teacher,
+        status=TeachingSession.Status.ACTIVE,
+    ).first()
+    if not session or session.current_stage.get("board_turn") != _turn_for(shift, teacher, state):
+        raise PermissionDenied("This board is no longer bound to the active teaching lesson.")
+    return session
+
+
+def validate_checkpoint(payload):
+    if not isinstance(payload, dict):
+        raise ValidationError("Teaching checkpoint must be an object.")
+    try:
+        byte_count = len(json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8"))
+    except (TypeError, ValueError, OverflowError):
+        raise ValidationError("Teaching checkpoint contains invalid ink data.") from None
+    if byte_count > MAX_PAYLOAD_BYTES:
+        raise ValidationError("Teaching checkpoint is too large. Reduce annotations before saving.")
+    boards = payload.get("boards")
+    pages = payload.get("pages")
+    visits = payload.get("visits")
+    if not isinstance(boards, list) or not 1 <= len(boards) <= MAX_BOARDS:
+        raise ValidationError("Provide between 1 and 20 whiteboard sheets.")
+    if not isinstance(pages, list) or len(pages) > MAX_PAGES:
+        raise ValidationError("Too many annotated document pages.")
+    if not isinstance(visits, list) or len(visits) > MAX_VISITS:
+        raise ValidationError("Too many teaching stage visits.")
+    sheet_ids = set()
+    for board in boards:
+        if not isinstance(board, dict):
+            raise ValidationError("Invalid whiteboard sheet.")
+        key = board.get("id")
+        if (not isinstance(key, str) or len(key) > 80
+                or not key.startswith("board-") or not key[6:].isdigit()
+                or key in sheet_ids):
+            raise ValidationError("Invalid or duplicate whiteboard key.")
+        sheet_ids.add(key)
+        if (not isinstance(board.get("name"), str)
+                or not 1 <= len(board["name"].strip()) <= 120):
+            raise ValidationError("Invalid whiteboard name.")
+        if board.get("backgroundStyle", "grid") not in VALID_BACKGROUNDS:
+            raise ValidationError("Invalid whiteboard background.")
+        _validate_strokes(board.get("strokes"))
+    seen_pages = set()
+    for page in pages:
+        if not isinstance(page, dict):
+            raise ValidationError("Invalid document page.")
+        identity = (str(page.get("resourceId")), page.get("page"))
+        if identity in seen_pages:
+            raise ValidationError("Duplicate document page.")
+        seen_pages.add(identity)
+        if type(page.get("page")) is not int or not 1 <= page["page"] <= 400:
+            raise ValidationError("Invalid document page number.")
+        _validate_strokes(page.get("strokes"))
+    for visit in visits:
+        if not isinstance(visit, dict) or visit.get("kind") not in ("whiteboard", "resource"):
+            raise ValidationError("Invalid teaching visit.")
+        if visit["kind"] == "whiteboard" and visit.get("id") not in sheet_ids:
+            raise ValidationError("Visit refers to an unknown whiteboard.")
+        if visit["kind"] == "resource" and (
+            type(visit.get("page")) is not int or not 1 <= visit["page"] <= 400
+        ):
+            raise ValidationError("Visit refers to an invalid document page.")
+    return boards, pages, visits
+
+
+def _validate_strokes(value):
+    if not isinstance(value, list) or len(value) > MAX_STROKES_PER_TARGET:
+        raise ValidationError("Annotations must be a bounded list.")
+    for stroke in value:
+        if not isinstance(stroke, dict) or not isinstance(stroke.get("points"), list):
+            raise ValidationError("Invalid annotation stroke.")
+        if len(stroke["points"]) > 5000:
+            raise ValidationError("Annotation stroke has too many points.")
+
+
+@transaction.atomic
+def read_board_memory(*, shift_id, board):
+    shift, teacher = current_board_material_owner(shift_id=shift_id, board=board)
+    state = ShiftTeachingState.objects.get(shift=shift)
+    session = board_lesson(shift=shift, teacher=teacher, state=state)
+    sheet_rows = list(session.whiteboards.order_by("position"))
+    docs = list(session.annotation_documents.all())
+    whiteboard_docs = {str(item.whiteboard_id): item.strokes for item in docs if item.whiteboard_id}
+    page_docs = [
+        {"resourceId": str(item.resource_id),
+         "page": item.resource_position, "strokes": item.strokes}
+        for item in docs if item.resource_id
+    ]
+    boards = [{
+        "id": row.client_key,
+        "name": row.name,
+        "backgroundStyle": row.background_style,
+        "strokes": whiteboard_docs.get(str(row.pk), []),
+    } for row in sheet_rows]
+    visits = [{
+        "kind": item.kind,
+        "id": (item.whiteboard.client_key if item.whiteboard_id else str(item.resource_id)),
+        "page": item.resource_position,
+    } for item in session.moments.select_related("whiteboard").order_by("sequence")]
+    return {
+        "session_id": str(session.pk),
+        "revision": session.revision,
+        "boards": boards or [{
+            "id": "board-1", "name": "Whiteboard 1",
+            "backgroundStyle": "grid", "strokes": [],
+        }],
+        "pages": page_docs,
+        "visits": visits,
+        "stage": {
+            "mode": session.current_stage.get("mode", "whiteboard"),
+            "id": session.current_stage.get("id", "board-1"),
+            "page": session.current_stage.get("page", 1),
+        },
+    }
+
+
+@transaction.atomic
+def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
+    if type(expected_revision) is not int or expected_revision < 0:
+        raise ValidationError("Expected lesson revision must be a non-negative integer.")
+    boards, pages, visits = validate_checkpoint(payload)
+    # Lock shift first: same order as PIN claims and handoff.
+    shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id)
+    authorized, teacher = current_board_material_owner(shift_id=shift.pk, board=board)
+    state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
+    session = board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)
+    if session.revision != expected_revision:
+        raise BoardRevisionConflict(session.revision)
+
+    whiteboards = {}
+    for sheet in boards:
+        row, _ = create_whiteboard(
+            session=session, name=sheet["name"], client_key=sheet["id"],
+        )
+        if row.name != sheet["name"] or row.background_style != sheet.get("backgroundStyle", "grid"):
+            row.name = sheet["name"]
+            row.background_style = sheet.get("backgroundStyle", "grid")
+            row.save(update_fields=["name", "background_style"])
+        whiteboards[sheet["id"]] = row
+        key = f"whiteboard:{row.pk}"
+        old = session.annotation_documents.filter(target_key=key).first()
+        if old is None or old.strokes != sheet["strokes"]:
+            upsert_annotation_document(
+                session=session, target_kind=AnnotationDocument.TargetKind.WHITEBOARD,
+                target_key=key, strokes=sheet["strokes"],
+                expected_revision=old.revision if old else 0, whiteboard=row,
+            )
+    resource_pages = {}
+    for entry in pages:
+        item = _resource_or_denied(shift, teacher, entry["resourceId"])
+        key = f"resource:{item.pk}:{entry['page']}"
+        resource_pages[(str(item.pk), entry["page"])] = item
+        old = session.annotation_documents.filter(target_key=key).first()
+        if old is None or old.strokes != entry["strokes"]:
+            upsert_annotation_document(
+                session=session, target_kind=AnnotationDocument.TargetKind.RESOURCE,
+                target_key=key, strokes=entry["strokes"],
+                expected_revision=old.revision if old else 0,
+                resource=item, resource_position=entry["page"],
+            )
+    for index, visit in enumerate(visits):
+        client_key = f"board-visit:{index}"
+        if visit["kind"] == "whiteboard":
+            row = whiteboards[visit["id"]]
+            append_moment(
+                session=session, kind=TeachingMoment.Kind.WHITEBOARD,
+                whiteboard=row, client_key=client_key,
+            )
+        else:
+            item = resource_pages.get((str(visit["id"]), visit["page"]))
+            if item is None:
+                item = _resource_or_denied(shift, teacher, visit["id"])
+            append_moment(
+                session=session, kind=TeachingMoment.Kind.RESOURCE,
+                resource=item, resource_position=visit["page"],
+                client_key=client_key,
+            )
+    stage = payload.get("stage", {})
+    if not isinstance(stage, dict) or stage.get("mode") not in ("whiteboard", "resource"):
+        raise ValidationError("Invalid current teaching stage.")
+    if stage["mode"] == "whiteboard" and stage.get("id") not in whiteboards:
+        raise ValidationError("Current whiteboard is missing.")
+    if stage["mode"] == "resource":
+        if (type(stage.get("page")) is not int or
+                not 1 <= stage["page"] <= 400):
+            raise ValidationError("Invalid current document position.")
+        _resource_or_denied(shift, teacher, stage.get("id"))
+    session.current_stage = {
+        "board_turn": session.current_stage["board_turn"],
+        "mode": stage["mode"],
+        "id": stage.get("id"),
+        "page": stage.get("page", 1),
+    }
+    session.revision += 1
+    session.save(update_fields=["current_stage", "revision"])
+    return {"session_id": str(session.pk), "revision": session.revision,
+            "saved": True}
+
+
+@transaction.atomic
+def finish_board_memory(*, shift_id, board, payload, expected_revision):
+    # Saving and Class Memory finalization are one transaction. A failed
+    # commit leaves the PIN teaching turn active, with ink still on the board.
+    saved = checkpoint_board_memory(
+        shift_id=shift_id, board=board,
+        payload=payload, expected_revision=expected_revision,
+    )
+    shift = ClassShift.objects.select_for_update().get(pk=shift_id)
+    _, teacher = current_board_material_owner(shift_id=shift_id, board=board)
+    state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
+    session = board_lesson(shift=shift, teacher=teacher, state=state, for_update=True)
+    memory = end_teaching_session(session=session, user=teacher,
+                                  title=f"{shift.classroom.name} · {shift.label}")
+    result = end_shift_teacher(shift=shift, **board)
+    return {"ended": result["ended"], "saved": True,
+            "memory_id": str(memory.pk),
+            "session_id": saved["session_id"]}
