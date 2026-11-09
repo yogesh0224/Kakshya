@@ -110,9 +110,17 @@ def _valid_date(value):
 
 
 @transaction.atomic
-def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
-    """One four-digit secret per teacher/institution/day; collision-safe."""
-    require_coordinator(coordinator, institution)
+def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_service=False):
+    """One four-digit secret per teacher/institution/day; collision-safe.
+
+    An assigned teacher may rotate ONLY their own code through the authenticated
+    institution workspace. Coordinators still use the staff-only API.
+    """
+    if self_service:
+        if not getattr(coordinator, "is_authenticated", False) or coordinator.pk != teacher.pk:
+            raise PermissionDenied("You may issue only your own daily PIN.")
+    else:
+        require_coordinator(coordinator, institution)
     on_date = _valid_date(on_date)
     if not getattr(teacher, "is_active", False) or not has_teaching_entitlement(teacher):
         raise ValidationError("An active teacher with teaching entitlement is required.")
@@ -142,7 +150,7 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
     for _ in range(150):
         pin = f"{secrets.randbelow(10000):04d}"
         digest = _pin_hmac(institution.pk, on_date, pin)
-        if TeacherDailyPin.objects.filter(
+        if (record and hmac.compare_digest(record.pin_verifier, digest)) or TeacherDailyPin.objects.filter(
             institution=institution, local_date=on_date, pin_verifier=digest,
         ).exclude(pk=record.pk if record else None).exists():
             continue
@@ -165,7 +173,8 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
                     )
             audit(
                 institution=institution, actor=coordinator,
-                action="teacher_daily_pin_issued", target_id=record.pk,
+                action="teacher_daily_pin_self_issued" if self_service else "teacher_daily_pin_issued",
+                target_id=record.pk,
             )
             return {"teacher_id": str(teacher.pk), "local_date": on_date.isoformat(), "pin": pin}
         except IntegrityError:
