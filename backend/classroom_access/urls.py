@@ -18,10 +18,15 @@ from .room_views import (
 
 from .teaching_views import (
     InstitutionDailyClassPinView, PersonalDailyTeacherPinView,
+    CoordinatorTeacherPinReadinessView,
     BoardTeacherStartView, BoardTeacherEndView,
 )
 
 urlpatterns = [
+    path(
+        "institutions/<uuid:org_id>/classes/<uuid:class_id>/teacher-pin-status/",
+        CoordinatorTeacherPinReadinessView.as_view(), name="coordinator-teacher-pin-status",
+    ),
     path(
         "institutions/<uuid:org_id>/my-classroom-pin/",
         PersonalDailyTeacherPinView.as_view(), name="personal-daily-classroom-pin",
