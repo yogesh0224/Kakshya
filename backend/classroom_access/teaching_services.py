@@ -146,16 +146,46 @@ def _require_board_binding(state, *, room_session=None, lobby_session=None, now=
             raise PermissionDenied("This class board session has expired.")
 
 
+def shift_can_transfer_board(shift, state, *, now=None):
+    """An approved opener may move an *idle* opened shift to another board.
+
+    No automatic takeover is allowed. This merely advertises eligibility for
+    the ordinary personally authenticated teacher QR/manual approval. A live
+    or interrupted Django TeachingSession must be saved/recovered first.
+    """
+    from teaching.models import TeachingSession
+
+    now = now or timezone.now()
+    return bool(
+        shift.status == ClassShift.Status.ACTIVE
+        and shift.opens_at <= now < shift.closes_at
+        and state is not None
+        and state.current_teacher_id is None
+        and state.started_at is None
+        and not TeachingSession.objects.filter(
+            classroom=shift.classroom,
+            status=TeachingSession.Status.ACTIVE,
+        ).exists()
+    )
+
+
 def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=None):
     """Safe board-only roster; never disclose PIN, personal assets or verifier."""
     now = now or timezone.now()
     if shift.status != ClassShift.Status.ACTIVE:
         return {"teaching_ready": False}
     state = ShiftTeachingState.objects.filter(shift=shift).first()
-    if state is None or not _is_own_board(
+    if state is None:
+        return {"teaching_ready": False, "transfer_available": False}
+    if not _is_own_board(
         state, room_session=room_session, lobby_session=lobby_session,
     ):
-        return {"teaching_ready": False}
+        # This is NOT proof of another currently running class. It only
+        # records that a different board session approved the opening.
+        return {
+            "teaching_ready": False,
+            "transfer_available": shift_can_transfer_board(shift, state, now=now),
+        }
     if room_session is not None:
         from .room_services import valid_room_session
         if not valid_room_session(room_session, now=now):
