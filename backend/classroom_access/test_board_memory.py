@@ -125,7 +125,11 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(restored.status_code, 200, restored.data)
         self.assertEqual(restored.data["revision"], 1)
         self.assertEqual(restored.data["whiteboards"][0]["strokes"], self.ink("whiteboard-ink"))
-        self.assertEqual(restored.data["annotations"][0]["strokes"], self.ink("slide-ink"))
+        saved_resource = next(
+            item for item in restored.data["annotations"]
+            if item["resource_id"] == str(resource.pk)
+        )
+        self.assertEqual(saved_resource["strokes"], self.ink("slide-ink"))
         self.assertEqual(restored.data["stage"]["resource_id"], str(resource.pk))
 
         repeat = self.checkpoint(resource.pk, revision=1)
@@ -143,8 +147,10 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(ending.data["memory_id"], str(memory.pk))
         self.assertEqual(lesson.whiteboards.first().background_style, "dark")
         self.assertEqual(len(memory.snapshot["trace"]), 2)
-        self.assertEqual(
-            memory.snapshot["annotations"][0]["target_kind"], "whiteboard",
+        self.assertIn(
+            "whiteboard", [
+                item["target_kind"] for item in memory.snapshot["annotations"]
+            ],
         )
         self.assertEqual(memory.committed_by_id, self.teacher.id)
         self.assertEqual(
@@ -245,7 +251,7 @@ class BoardMemoryTests(TestCase):
             {"title": "Bypass shared board"}, format="json",
         )
         self.assertEqual(end.status_code, 409, end.data)
-        self.assertEqual(lesson.class_memory if hasattr(lesson, "class_memory") else None, None)
+        self.assertFalse(ClassMemory.objects.filter(session=lesson).exists())
         self.assertEqual(self.call("put", self.checkpoint()).status_code, 200)
 
     def test_existing_personal_lesson_blocks_pin_claim_without_consuming_code(self):
