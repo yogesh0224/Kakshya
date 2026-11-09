@@ -30,6 +30,13 @@ function ensureOwner(owner) {
   cacheOwner = owner
 }
 
+// When a shared classroom changes teachers, discard any PDF bytes held in
+// memory for the previous PIN-authorized turn. This does not replace the
+// backend's authorization on every file request.
+export function forgetProtectedPdfOwner(ownerKey) {
+  if (cacheOwner === String(ownerKey)) ensureOwner(null)
+}
+
 export function invalidateProtectedPdf(fileUrl, userId) {
   const key = String(userId || '') + ':' + String(fileUrl || '')
   const entry = documentCache.get(key)
