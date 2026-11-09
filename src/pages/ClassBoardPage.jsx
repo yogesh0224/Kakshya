@@ -11,7 +11,7 @@ import { shiftQrAvailability } from '../lib/classroomShiftWindow'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
-  nepalTime, requestShiftChallenge,
+  nepalTime, requestShiftChallenge, startBoardTeacher, endBoardTeacher,
 } from '../lib/classroomAccessApi'
 
 const button = 'focus-ring inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[13px] bg-[#175DEB] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#104DCF] disabled:cursor-not-allowed disabled:opacity-50'
@@ -46,6 +46,8 @@ export default function ClassBoardPage() {
   const [challenge, setChallenge] = useState(null)
   const [clock, setClock] = useState(Date.now())
   const [updatedAt, setUpdatedAt] = useState('')
+  const [teacherEntry, setTeacherEntry] = useState({ shiftId: '', teacherId: '', pin: '' })
+  const autoQrShiftRef = useRef('')
   const [checking, setChecking] = useState(true)
   const qrDialogRef = useRef(null)
   const qrCloseRef = useRef(null)
@@ -202,6 +204,36 @@ export default function ClassBoardPage() {
       className: shift.class_name || '',
     })
   }
+  async function beginTeacher(event, shift) {
+    event.preventDefault()
+    if (busy || !teacherEntry.teacherId || teacherEntry.shiftId !== shift.id) return
+    setBusy('teacher-start'); setError('')
+    const result = await startBoardTeacher(shift.id, teacherEntry.teacherId, teacherEntry.pin)
+    setTeacherEntry((previous) => ({ ...previous, pin: '' }))
+    setBusy('')
+    if (!result.ok) { setError(result.error); return }
+    setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
+    await refresh()
+  }
+  async function finishTeacher(shift) {
+    if (busy || !window.confirm('End this teacher’s session and allow the next teacher to take over?')) return
+    setBusy('teacher-end'); setError('')
+    const result = await endBoardTeacher(shift.id)
+    setBusy('')
+    if (!result.ok) { setError(result.error); return }
+    await refresh()
+  }
+
+  useEffect(() => {
+    if (!lobby || challenge || busy) return
+    const shift = (lobby.shifts || []).find((item) =>
+      item.status === 'planned' && shiftQrAvailability(item, clock) === 'ready')
+    if (shift && autoQrShiftRef.current !== shift.id) {
+      autoQrShiftRef.current = shift.id
+      void getChallenge(shift)
+    }
+  }, [lobby, Boolean(challenge), busy, clock])
+
   const remaining = Math.max(0, Math.ceil(
     ((challenge?.expires_at ? new Date(challenge.expires_at).getTime() : 0) - clock) / 1000,
   ))
@@ -289,7 +321,50 @@ export default function ClassBoardPage() {
               </span>}
           </div>
           {shift.status === 'planned' && <p className="mt-3 text-[12px] text-muted">{shiftQrAvailability(shift, clock) === 'early' ? 'QR available 15 minutes before the shift.' : shiftQrAvailability(shift, clock) === 'ended' ? 'Shift opening time has ended.' : 'An assigned teacher scans the QR and approves on their phone.'}</p>}
-          {shift.status === 'active' && <p className="mt-3 flex items-center gap-2 text-[12px] text-muted"><CheckCircle2 size={16} className="text-success-strong"/> QR approved. Teaching PIN handoff is not available yet.</p>}
+          {shift.status === 'active' && shift.teaching_ready && <div className="mt-5 border-t border-line pt-4">
+            {shift.current_teacher_id ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-success-soft p-4">
+              <div>
+                <p className="text-[12px] font-semibold text-success-strong">Teaching in progress</p>
+                <p className="mt-1 text-[19px] font-bold text-ink">{shift.current_teacher_name}</p>
+              </div>
+              <button type="button" disabled={Boolean(busy)} onClick={() => finishTeacher(shift)} className={outline}>End teaching · Hand over</button>
+            </div> : <>
+              <h4 className="text-[15px] font-bold text-ink">Who is teaching now?</h4>
+              <p className="mt-1 text-[12px] text-muted">Choose an assigned teacher, then enter today's PIN.</p>
+              <form onSubmit={(event) => beginTeacher(event, shift)} className="mt-4 space-y-4">
+                <fieldset>
+                  <legend className="sr-only">Select the teacher</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {(shift.teachers || []).map((teacher) => <label key={teacher.id} className={'flex items-center gap-2 rounded-xl border px-4 py-3 text-[13px] font-semibold ' + (teacher.used_today ? 'border-line bg-subtle text-muted' : 'cursor-pointer border-line bg-white text-ink')}>
+                      <input type="radio" name={'teacher-' + shift.id} value={teacher.id}
+                        checked={teacherEntry.shiftId === shift.id && teacherEntry.teacherId === teacher.id}
+                        disabled={Boolean(busy) || teacher.used_today || !shift.pin_issued}
+                        onChange={() => setTeacherEntry({ shiftId: shift.id, teacherId: teacher.id, pin: '' })}/>
+                      {teacher.name}{teacher.used_today && <span className="text-[11px] font-medium">· Used</span>}
+                    </label>)}
+                  </div>
+                </fieldset>
+                {shift.pin_locked ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Too many incorrect attempts. PIN entry is locked temporarily.</p>
+                  : !shift.pin_issued ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Ask the academic coordinator to issue today's shared PIN.</p>
+                  : <div className="flex flex-wrap items-end gap-3">
+                    <label className="w-full max-w-[220px]">
+                      <span className="mb-1.5 block text-[12px] font-semibold text-ink">Today's PIN</span>
+                      <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}
+                        required autoComplete="off" className={field + ' font-mono tracking-[0.3em]'}
+                        aria-label="Four-digit daily teaching PIN"
+                        value={teacherEntry.shiftId === shift.id ? teacherEntry.pin : ''}
+                        onChange={(event) => setTeacherEntry((old) => ({ ...old, shiftId: shift.id, pin: event.target.value.replace(/[^0-9]/g, '').slice(0, 4) }))}/>
+                    </label>
+                    <button className={button} type="submit"
+                      disabled={Boolean(busy) || teacherEntry.shiftId !== shift.id || !teacherEntry.teacherId || teacherEntry.pin.length !== 4}>
+                      <LockKeyhole size={17}/> Start teaching
+                    </button>
+                  </div>}
+              </form>
+            </>}
+            <p className="mt-3 text-[11px] text-muted">The shared code records a board handoff, not verified personal identity. Private teaching files remain locked.</p>
+          </div>}
+          {shift.status === 'active' && !shift.teaching_ready && <p className="mt-3 text-[12px] text-muted">This shift was opened by another board or before board handoffs were enabled.</p>}
         </div>)
         : <div className="rounded-panel border border-dashed border-line bg-surface p-8 text-center">
           <CalendarDays size={23} className="mx-auto text-muted"/>

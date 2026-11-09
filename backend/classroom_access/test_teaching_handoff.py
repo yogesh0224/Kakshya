@@ -1,0 +1,208 @@
+"""Shared institution PIN and one-use class/room teaching handoff tests.
+
+Only run through Django's isolated test-database mechanism, never a live DB.
+"""
+from unittest.mock import patch
+
+from authenticate.models import TeachingEntitlement, User
+from classrooms.models import ClassMembership
+from operations.models import InstitutionMembership
+
+from .models import ShiftTeacherPinUse, ShiftTeachingState
+from .test_room_pairing import RoomBoardPairingTests
+
+
+class SharedPinHandoffTests(RoomBoardPairingTests):
+    """Reuse room pairing fixture; inherited QR/room regression cases also run."""
+
+    def _open(self, klass=None, shift=None):
+        klass = klass or self.management
+        shift = shift or self.shift
+        entry = self.create_room([self.management, self.science])
+        self.pair(entry["pairing_code"])
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now), patch(
+            "classroom_access.lobby_services.timezone.now", return_value=self.now,
+        ):
+            qr = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(qr.status_code, 201, qr.data)
+            approved = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": qr.data["challenge"], "confirm": True}, format="json",
+            )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertTrue(ShiftTeachingState.objects.filter(shift=shift).exists())
+        return entry
+
+    def _issue(self):
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            res = self.manager.post(
+                f"/api/institutions/{self.org.pk}/classroom-shared-pin/",
+                {}, format="json",
+            )
+        self.assertEqual(res.status_code, 201, res.data)
+        return res.data["pin"]
+
+    def _claim(self, shift, teacher, code):
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            return self.board.post(
+                f"/api/classroom-access/shifts/{shift.pk}/teaching/start/",
+                {"teacher_id": str(teacher.pk), "pin": code}, format="json",
+            )
+
+    def _end(self, shift):
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            return self.board.post(
+                f"/api/classroom-access/shifts/{shift.pk}/teaching/end/",
+                {}, format="json",
+            )
+
+    def test_teacher_roster_after_qr_and_pin_not_leaked_from_status(self):
+        self._open()
+        code = self._issue()
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now):
+            lobby = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(lobby.status_code, 200, lobby.data)
+        shift = lobby.data["shifts"][0]
+        self.assertTrue(shift["teaching_ready"])
+        self.assertTrue(shift["pin_issued"])
+        self.assertEqual(len(shift["teachers"]), 1)
+        self.assertEqual(shift["teachers"][0]["id"], str(self.teacher.pk))
+        self.assertNotIn(code, str(lobby.data))
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            status = self.manager.get(f"/api/institutions/{self.org.pk}/classroom-shared-pin/")
+        self.assertTrue(status.data["issued"])
+        self.assertNotIn(code, str(status.data))
+        self.assertNotIn("verifier", str(status.data))
+
+    def test_one_shared_code_per_teacher_class_room_and_reuse_in_another_class(self):
+        self._open()
+        code = self._issue()
+        other = User.objects.create_user(
+            username="second-room-teacher", password="Test-Secret-95!",
+        )
+        TeachingEntitlement.objects.create(user=other, enabled=True)
+        InstitutionMembership.objects.create(
+            institution=self.org, user=other, role="teacher",
+        )
+        ClassMembership.objects.create(
+            classroom=self.management, user=other, role="teacher",
+        )
+        first = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertFalse(first.data["private_resources_unlocked"])
+        self.assertFalse(first.data["personal_identity_verified"])
+        simultaneous = self._claim(self.shift, other, code)
+        self.assertEqual(simultaneous.status_code, 400)
+        self.assertEqual(self._end(self.shift).status_code, 200)
+        repeated = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(repeated.status_code, 400)
+        second = self._claim(self.shift, other, code)
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(ShiftTeacherPinUse.objects.filter(shift=self.shift).count(), 2)
+        self.assertEqual(self._end(self.shift).status_code, 200)
+
+        # Same teacher is eligible to use the same daily PIN in another class.
+        ClassMembership.objects.create(
+            classroom=self.science, user=self.teacher, role="teacher",
+        )
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now), patch(
+            "classroom_access.lobby_services.timezone.now", return_value=self.now,
+        ):
+            qr = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{self.science_shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(qr.status_code, 201, qr.data)
+            activated = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": qr.data["challenge"], "confirm": True}, format="json",
+            )
+            self.assertEqual(activated.status_code, 200, activated.data)
+        other_class = self._claim(self.science_shift, self.teacher, code)
+        self.assertEqual(other_class.status_code, 200, other_class.data)
+
+    def test_same_teacher_cannot_reuse_on_second_shift_same_room_class_day(self):
+        from datetime import datetime, timezone as utc_timezone
+        from .services import create_shift
+        self._open()
+        code = self._issue()
+        self.assertEqual(self._claim(self.shift, self.teacher, code).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 200)
+        later = datetime(2026, 11, 8, 6, 0, tzinfo=utc_timezone.utc)
+        next_shift = create_shift(
+            coordinator=self.coordinator, classroom=self.management,
+            label="Later", local_date=self.shift.local_date,
+            opens_at=datetime(2026, 11, 8, 5, 30, tzinfo=utc_timezone.utc),
+            closes_at=datetime(2026, 11, 8, 8, 0, tzinfo=utc_timezone.utc),
+        )
+        with patch("classroom_access.room_services.timezone.now", return_value=later), patch(
+            "classroom_access.lobby_services.timezone.now", return_value=later,
+        ):
+            qr = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{next_shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(qr.status_code, 201, qr.data)
+            opened = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": qr.data["challenge"], "confirm": True}, format="json",
+            )
+        self.assertEqual(opened.status_code, 200, opened.data)
+        with patch("classroom_access.teaching_services.timezone.now", return_value=later):
+            reused = self.board.post(
+                f"/api/classroom-access/shifts/{next_shift.pk}/teaching/start/",
+                {"teacher_id": str(self.teacher.pk), "pin": code}, format="json",
+            )
+        self.assertEqual(reused.status_code, 400)
+
+    def test_five_failed_pins_lock_board_persistently_and_correct_pin_cannot_bypass(self):
+        self._open()
+        code = self._issue()
+        invalid = "0000" if code != "0000" else "1111"
+        for number in range(5):
+            result = self._claim(self.shift, self.teacher, invalid)
+            self.assertEqual(result.status_code, 429 if number == 4 else 403)
+        state = ShiftTeachingState.objects.get(shift=self.shift)
+        self.assertEqual(state.failed_attempts, 5)
+        self.assertIsNotNone(state.locked_until)
+        self.assertEqual(self._claim(self.shift, self.teacher, code).status_code, 429)
+        self.assertFalse(ShiftTeacherPinUse.objects.exists())
+
+    def test_rotation_revocation_and_claims_survive_rotation(self):
+        self._open()
+        original = self._issue()
+        replacement = self._issue()
+        self.assertNotEqual(original, replacement)
+        self.assertEqual(self._claim(self.shift, self.teacher, original).status_code, 403)
+        self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 200)
+        # Rotation never resets a teacher's consumed class/room/day claim.
+        self._issue()
+        self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 400)
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            revoked = self.manager.delete(f"/api/institutions/{self.org.pk}/classroom-shared-pin/")
+        self.assertEqual(revoked.status_code, 200)
+        self.assertTrue(revoked.data["revoked"])
+
+    def test_shift_must_be_qr_approved_before_pin_claim(self):
+        entry = self.create_room()
+        self.pair(entry["pairing_code"])
+        code = self._issue()
+        blocked = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertFalse(ShiftTeacherPinUse.objects.exists())
+
+    def test_unassigned_teacher_and_unpaired_device_cannot_claim(self):
+        self._open()
+        code = self._issue()
+        self.assertEqual(self._claim(self.shift, self.outsider, code).status_code, 403)
+        other_board = type(self.board)()
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            denied = other_board.post(
+                f"/api/classroom-access/shifts/{self.shift.pk}/teaching/start/",
+                {"teacher_id": str(self.teacher.pk), "pin": code}, format="json",
+            )
+        self.assertEqual(denied.status_code, 403)

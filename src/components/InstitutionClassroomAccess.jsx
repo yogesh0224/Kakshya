@@ -7,7 +7,7 @@ import {
 import {
   createClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
-  updateRoomClasses,
+  updateRoomClasses, loadSharedPinStatus, issueSharedPin, revokeSharedPin,
   nepalDate, nepalIso, nepalTime,
 } from '../lib/classroomAccessApi'
 
@@ -45,8 +45,9 @@ function SecretDialog({ secret, onClose }) {
   }, [Boolean(secret)])
   if (!secret) return null
   const pairing = secret.type === 'room'
-  const text = pairing
-    ? `Room: ${secret.name}\nPairing code: ${secret.value}`
+  const sharedPin = secret.type === 'shared-pin'
+  const text = sharedPin ? `Daily teaching PIN: ${secret.value}`
+    : pairing ? `Room: ${secret.name}\nPairing code: ${secret.value}`
     : `Class login: ${secret.name}\nPassword: ${secret.value}`
   async function copy() {
     try {
@@ -62,18 +63,18 @@ function SecretDialog({ secret, onClose }) {
       </div>
       <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.15em] text-brand">One-time credential</p>
       <h2 id="issued-secret-title" className="mt-1 text-[21px] font-bold tracking-tight text-ink">
-        {pairing ? 'Pair this room board' : 'Classroom sign-in details'}
+        {sharedPin ? 'Today’s shared teaching PIN' : pairing ? 'Pair this room board' : 'Classroom sign-in details'}
       </h2>
       <p className="mt-2 text-[13px] leading-6 text-muted">
-        {pairing ? 'Enter this code once on the room board. It expires in 10 minutes and is shown only here.' : 'Keep these details secure. Rotating the password invalidates existing class-board sessions.'}
+        {sharedPin ? 'One code for assigned teachers at this institution today. Share privately; it cannot identify a teacher or unlock private files.' : pairing ? 'Enter this code once on the room board. It expires in 10 minutes and is shown only here.' : 'Keep these details secure. Rotating the password invalidates existing class-board sessions.'}
       </p>
       <p className="mt-6 rounded-xl border border-line bg-[#F8FAFD] p-3 font-mono text-[12px] break-all text-[#344054]">{secret.name}</p>
       <div className="mt-3 rounded-2xl border border-[#CFE0FE] bg-[#F3F7FF] px-5 py-5 text-center">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">{pairing ? 'Pairing code' : 'Password'}</p>
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">{sharedPin ? '4-digit daily PIN' : pairing ? 'Pairing code' : 'Password'}</p>
         <p className="mt-2 select-all break-all font-mono text-[17px] font-bold tracking-[0.07em] text-[#142650]">{secret.value}</p>
       </div>
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
-        This password is shown only now. Save it securely before closing.
+        {sharedPin ? 'It is shown only now. Rotating it invalidates the old code.' : 'This credential is shown only now. Save it before closing.'}
       </p>
       <div className="mt-6 flex gap-2">
         <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : 'Copy securely'}</button>
@@ -105,6 +106,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
+  const [sharedPin, setSharedPin] = useState(null)
+  const [pinLoading, setPinLoading] = useState(true)
+  const [pinBusy, setPinBusy] = useState(false)
+  const [pinError, setPinError] = useState('')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Morning shift', start: '06:30', end: '11:10' })
@@ -149,6 +154,43 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     })
     return () => { alive = false }
   }, [orgId, ready])
+
+  useEffect(() => {
+    if (!ready || !orgId) return undefined
+    let live = true
+    setPinLoading(true)
+    loadSharedPinStatus(orgId).then((result) => {
+      if (!live) return
+      setPinLoading(false)
+      if (result.ok) {
+        setSharedPin(result.data)
+        setPinError('')
+      } else {
+        setPinError(result.error || 'Daily PIN status is unavailable.')
+      }
+    })
+    return () => { live = false }
+  }, [orgId, ready])
+
+  async function createDailyPin() {
+    if (pinBusy || pinLoading || !sharedPin) return
+    if (sharedPin?.issued && !window.confirm('Rotate today’s PIN for all classes at this institution? The old code will stop working.')) return
+    setPinBusy(true); setPinError('')
+    const result = await issueSharedPin(orgId)
+    setPinBusy(false)
+    if (!result.ok) { setPinError(result.error); return }
+    setSecret({ type: 'shared-pin', name: result.data.local_date, value: result.data.pin })
+    setSharedPin({ local_date: result.data.local_date, issued: true, generation: result.data.generation })
+  }
+
+  async function disableDailyPin() {
+    if (pinBusy || pinLoading || !sharedPin || !window.confirm('Revoke today’s PIN? No new teaching handoffs can start until a new PIN is issued.')) return
+    setPinBusy(true); setPinError('')
+    const result = await revokeSharedPin(orgId)
+    setPinBusy(false)
+    if (!result.ok) { setPinError(result.error); return }
+    setSharedPin((old) => ({ ...old, issued: false }))
+  }
 
   async function refreshRooms() {
     const result = await loadRoomDevices(orgId)
@@ -433,15 +475,26 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </details>
       </section>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Daily class PIN">
-        <div className="flex items-center gap-3">
-          <KeyRound size={19} className="shrink-0 text-muted"/>
-          <div>
-            <h3 className="text-[14px] font-bold text-ink">Daily class PIN</h3>
-            <p className="text-[12px] text-muted">Shared teacher PIN and handoff are not available yet.</p>
+      <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Daily teaching PIN">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <KeyRound size={19} className="shrink-0 text-muted"/>
+            <div>
+              <h3 className="text-[14px] font-bold text-ink">Daily teaching PIN</h3>
+              <p className="text-[12px] text-muted">
+                {sharedPin?.issued ? 'Issued for ' + sharedPin.local_date : 'No code issued for today'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {sharedPin?.issued && <button type="button" className={outline} disabled={pinBusy || pinLoading} onClick={disableDailyPin}>Revoke</button>}
+            <button type="button" className={button} disabled={pinBusy || pinLoading || !sharedPin} onClick={createDailyPin}>
+              <KeyRound size={15}/>{pinBusy ? 'Saving…' : pinLoading ? 'Checking…' : sharedPin?.issued ? 'Rotate PIN' : 'Issue today’s PIN'}
+            </button>
           </div>
         </div>
-        <span className="rounded-lg bg-subtle px-3 py-1.5 text-[12px] font-semibold text-muted">Coming next</span>
+        {pinError && <p role="alert" className="mt-3 text-[12px] text-danger-strong">{pinError}</p>}
+        <p className="mt-3 text-[12px] text-muted">Same code for all assigned teachers in this institution. Each teacher can use it once per class and room today.</p>
       </section>
     </>}
     <SecretDialog secret={secret} onClose={() => setSecret(null)}/>

@@ -1,0 +1,311 @@
+"""Restricted board-local teaching handoffs backed by a daily shared PIN.
+
+A shared four-digit PIN and selected roster name are NOT authenticated teacher
+identity. No private library, Django session, or teaching-resource grants.
+"""
+import hashlib
+import hmac
+import re
+import secrets
+from datetime import timedelta
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from authenticate.models import User
+from classrooms.models import ClassMembership
+from .models import (
+    ClassShift, InstitutionDailyClassPin, ShiftTeachingState,
+    ShiftTeacherPinUse,
+)
+from .services import eligible_teacher, require_coordinator
+
+
+NEPAL_ZONE = ZoneInfo("Asia/Kathmandu")
+ATTEMPT_WINDOW = timedelta(minutes=15)
+ATTEMPT_LIMIT = 5
+
+
+def nepal_day(now=None):
+    return (now or timezone.now()).astimezone(NEPAL_ZONE).date()
+
+
+def _verifier(institution_id, on_date, pin):
+    # A keyed digest is essential for a four-digit code; do not log the PIN.
+    pepper = getattr(settings, "KAKSHYA_CLASS_PIN_PEPPER", "") or settings.SECRET_KEY
+    raw = f"shared-classroom-v1:{institution_id}:{on_date.isoformat()}:{pin}"
+    return hmac.new(
+        str(pepper).encode("utf-8"), raw.encode("utf-8"), hashlib.sha256,
+    ).hexdigest()
+
+
+def pin_status(*, institution, now=None):
+    today = nepal_day(now)
+    record = InstitutionDailyClassPin.objects.filter(
+        institution=institution, local_date=today, revoked_at__isnull=True,
+    ).first()
+    return {
+        "local_date": today.isoformat(),
+        "issued": record is not None,
+        "issued_at": record.issued_at if record else None,
+        "generation": record.generation if record else None,
+    }
+
+
+@transaction.atomic
+def issue_shared_pin(*, coordinator, institution, now=None):
+    now = now or timezone.now()
+    require_coordinator(coordinator, institution)
+    # Lock the institution so concurrent rotations cannot create two valid PINs.
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    record = InstitutionDailyClassPin.objects.select_for_update().filter(
+        institution=institution, local_date=nepal_day(now),
+    ).first()
+    for _ in range(100):
+        pin = f"{secrets.randbelow(10000):04d}"
+        candidate = _verifier(institution.pk, nepal_day(now), pin)
+        if record is None or not hmac.compare_digest(record.verifier, candidate):
+            break
+    else:
+        raise ValidationError("Could not rotate the PIN.")
+    if record is None:
+        record = InstitutionDailyClassPin.objects.create(
+            institution=institution, local_date=nepal_day(now),
+            verifier=candidate,
+            issued_by=coordinator,
+        )
+    else:
+        record.verifier = candidate
+        record.issued_by = coordinator
+        record.issued_at = now
+        record.revoked_at = None
+        record.generation += 1
+        record.save(update_fields=[
+            "verifier", "issued_by", "issued_at", "revoked_at", "generation",
+        ])
+    return {"local_date": record.local_date.isoformat(), "pin": pin,
+            "generation": record.generation}
+
+
+@transaction.atomic
+def revoke_shared_pin(*, coordinator, institution, now=None):
+    now = now or timezone.now()
+    require_coordinator(coordinator, institution)
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    record = InstitutionDailyClassPin.objects.select_for_update().filter(
+        institution=institution, local_date=nepal_day(now),
+        revoked_at__isnull=True,
+    ).first()
+    if record is None:
+        return False
+    record.revoked_at = now
+    record.generation += 1
+    record.save(update_fields=["revoked_at", "generation"])
+    return True
+
+
+def roster_for_shift(shift):
+    """Only active, personally entitled and class-assigned teachers appear."""
+    members = ClassMembership.objects.filter(
+        classroom=shift.classroom, role=ClassMembership.Role.TEACHER,
+        status=ClassMembership.Status.ACTIVE,
+    ).select_related("user")
+    return [member.user for member in members
+            if eligible_teacher(member.user, shift.classroom)]
+
+
+def _is_own_board(state, *, room_session=None, lobby_session=None):
+    return (
+        (room_session is not None and state.room_session_id == room_session.pk
+         and state.lobby_session_id is None)
+        or (lobby_session is not None and state.lobby_session_id == lobby_session.pk
+            and state.room_session_id is None)
+    )
+
+
+def _require_board_binding(state, *, room_session=None, lobby_session=None, now=None):
+    now = now or timezone.now()
+    if not _is_own_board(state, room_session=room_session, lobby_session=lobby_session):
+        raise PermissionDenied("The shift was opened on another board.")
+    if room_session is not None:
+        from .room_services import valid_room_session
+        if not valid_room_session(room_session, now=now):
+            raise PermissionDenied("This room board is no longer paired.")
+        room = room_session.room
+        if (state.shift.classroom.organization_id != room.institution_id
+                or not room.classrooms.filter(pk=state.shift.classroom_id).exists()):
+            raise PermissionDenied("This room is not assigned to that class.")
+    if lobby_session is not None:
+        from .lobby_services import _valid_lobby
+        if not _valid_lobby(lobby_session, now=now):
+            raise PermissionDenied("This class board session has expired.")
+
+
+def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=None):
+    """Safe board-only roster; never disclose PIN, personal assets or verifier."""
+    now = now or timezone.now()
+    if shift.status != ClassShift.Status.ACTIVE:
+        return {"teaching_ready": False}
+    state = ShiftTeachingState.objects.filter(shift=shift).first()
+    if state is None or not _is_own_board(
+        state, room_session=room_session, lobby_session=lobby_session,
+    ):
+        return {"teaching_ready": False}
+    if room_session is not None:
+        from .room_services import valid_room_session
+        if not valid_room_session(room_session, now=now):
+            return {"teaching_ready": False}
+    if lobby_session is not None:
+        from .lobby_services import _valid_lobby
+        if not _valid_lobby(lobby_session, now=now):
+            return {"teaching_ready": False}
+    roster = roster_for_shift(shift)
+    claimed = set(ShiftTeacherPinUse.objects.filter(
+        classroom=shift.classroom, local_date=shift.local_date,
+        **({"room_id": state.room_session.room_id} if state.room_session_id else
+           {"shift": shift}),
+    ).values_list("teacher_id", flat=True))
+    has_pin = InstitutionDailyClassPin.objects.filter(
+        institution_id=shift.classroom.organization_id,
+        local_date=shift.local_date, revoked_at__isnull=True,
+    ).exists()
+    return {
+        "teaching_ready": True,
+        "pin_issued": has_pin and nepal_day(now) == shift.local_date,
+        "teachers": [{
+            "id": str(teacher.pk),
+            "name": teacher.display_name or teacher.username,
+            "used_today": teacher.pk in claimed,
+        } for teacher in roster],
+        "current_teacher_id": str(state.current_teacher_id) if state.current_teacher_id else None,
+        "current_teacher_name": (
+            (state.current_teacher.display_name or state.current_teacher.username)
+            if state.current_teacher_id else None
+        ),
+        "teaching_started_at": state.started_at,
+        "pin_locked": bool(state.locked_until and now < state.locked_until),
+    }
+
+
+@transaction.atomic
+def claim_shift_teacher(*, shift, teacher_id, pin,
+                        room_session=None, lobby_session=None, now=None):
+    now = now or timezone.now()
+    # Lock the parent shift before its state: same ordering as QR approval.
+    shift = ClassShift.objects.select_for_update().get(pk=shift.pk)
+    if shift.status != ClassShift.Status.ACTIVE:
+        raise PermissionDenied("A teacher must approve the opening QR first.")
+    if (now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date
+            or not shift.opens_at <= now < shift.closes_at):
+        raise PermissionDenied("Teaching is outside the class shift.")
+    # Do not SELECT FOR UPDATE across the nullable current_teacher FK:
+    # PostgreSQL rejects a lock on the nullable side of an outer join.
+    state = ShiftTeachingState.objects.select_for_update().filter(
+        shift=shift,
+    ).first()
+    if state is None:
+        raise PermissionDenied("This shift must be opened again from a supported board.")
+    _require_board_binding(
+        state, room_session=room_session, lobby_session=lobby_session, now=now,
+    )
+    if state.current_teacher_id:
+        raise ValidationError("End the current teacher's session before handing over.")
+    try:
+        teacher = User.objects.filter(pk=teacher_id).first()
+    except (ValidationError, ValueError, TypeError):
+        teacher = None
+    if teacher is None or not eligible_teacher(teacher, shift.classroom):
+        raise PermissionDenied("Only assigned class teachers can teach.")
+    room = room_session.room if room_session else None
+    if room is not None:
+        from .models import RoomDevice
+        RoomDevice.objects.select_for_update().get(pk=room.pk)
+        # Rotation/unpair also locks RoomDevice. Verify again after that lock.
+        room_session.refresh_from_db()
+        _require_board_binding(state, room_session=room_session, now=now)
+        if ShiftTeachingState.objects.filter(
+            room_session__room=room, current_teacher__isnull=False,
+        ).exclude(shift=shift).exists():
+            raise ValidationError("Another class is already using this room board.")
+    elif ShiftTeachingState.objects.filter(
+        lobby_session=lobby_session, current_teacher__isnull=False,
+    ).exclude(shift=shift).exists():
+        raise ValidationError("Another shift is already using this class board.")
+    used = ShiftTeacherPinUse.objects.filter(
+        classroom=shift.classroom, local_date=shift.local_date, teacher=teacher,
+        **({"room": room} if room is not None else {"shift": shift}),
+    ).exists()
+    if used:
+        raise ValidationError("This teacher has already used today's PIN for this class on this board.")
+    if state.locked_until and now < state.locked_until:
+        return {"ok": False, "locked": True}
+    # Serialize verification with coordinator PIN rotation/revocation.
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(
+        pk=shift.classroom.organization_id,
+    )
+    if not isinstance(pin, str) or re.fullmatch(r"[0-9]{4}", pin) is None:
+        matches = False
+    else:
+        daily = InstitutionDailyClassPin.objects.filter(
+            institution=shift.classroom.organization, local_date=shift.local_date,
+            revoked_at__isnull=True,
+        ).first()
+        matches = bool(daily and hmac.compare_digest(
+            daily.verifier, _verifier(shift.classroom.organization_id, shift.local_date, pin),
+        ))
+    if not matches:
+        if not state.failed_window_at or now >= state.failed_window_at + ATTEMPT_WINDOW:
+            state.failed_window_at = now
+            state.failed_attempts = 0
+        state.failed_attempts += 1
+        if state.failed_attempts >= ATTEMPT_LIMIT:
+            state.locked_until = now + ATTEMPT_WINDOW
+        state.save(update_fields=["failed_window_at", "failed_attempts", "locked_until"])
+        # Return, not raise: a raised exception would roll back the attempt count.
+        return {"ok": False, "locked": bool(state.locked_until and now < state.locked_until)}
+    daily = InstitutionDailyClassPin.objects.get(
+        institution=shift.classroom.organization, local_date=shift.local_date,
+        revoked_at__isnull=True,
+    )
+    ShiftTeacherPinUse.objects.create(
+        shift=shift, classroom=shift.classroom, room=room,
+        local_date=shift.local_date, teacher=teacher,
+        pin_generation=daily.generation,
+    )
+    state.current_teacher = teacher
+    state.started_at = now
+    state.failed_attempts = 0
+    state.failed_window_at = None
+    state.locked_until = None
+    state.save(update_fields=[
+        "current_teacher", "started_at", "failed_attempts",
+        "failed_window_at", "locked_until",
+    ])
+    return {"ok": True, "teacher_id": str(teacher.pk),
+            "teacher_name": teacher.display_name or teacher.username}
+
+
+@transaction.atomic
+def end_shift_teacher(*, shift, room_session=None, lobby_session=None, now=None):
+    now = now or timezone.now()
+    shift = ClassShift.objects.select_for_update().get(pk=shift.pk)
+    state = ShiftTeachingState.objects.select_for_update().filter(
+        shift=shift,
+    ).first()
+    if state is None:
+        raise PermissionDenied("This shift has no board teaching session.")
+    _require_board_binding(
+        state, room_session=room_session, lobby_session=lobby_session, now=now,
+    )
+    if state.current_teacher_id is None:
+        raise ValidationError("No teacher is currently using this board.")
+    state.current_teacher = None
+    state.started_at = None
+    state.save(update_fields=["current_teacher", "started_at"])
+    return {"ended": True}

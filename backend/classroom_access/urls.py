@@ -16,7 +16,23 @@ from .room_views import (
     RoomPairView, RoomLobbyView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
 
+from .teaching_views import (
+    InstitutionDailyClassPinView, BoardTeacherStartView, BoardTeacherEndView,
+)
+
 urlpatterns = [
+    path(
+        "institutions/<uuid:org_id>/classroom-shared-pin/",
+        InstitutionDailyClassPinView.as_view(), name="shared-classroom-pin",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/start/",
+        BoardTeacherStartView.as_view(), name="board-teaching-start",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/end/",
+        BoardTeacherEndView.as_view(), name="board-teaching-end",
+    ),
     path("classroom-access/rooms/pair/", RoomPairView.as_view(), name="room-pair"),
     path("classroom-access/rooms/lobby/", RoomLobbyView.as_view(), name="room-lobby"),
     path("classroom-access/rooms/logout/", RoomBoardLogoutView.as_view(), name="room-logout"),

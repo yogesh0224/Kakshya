@@ -78,6 +78,22 @@ export const createClassPeriod = (orgId, classId, shiftId, values) => personal(
   classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/periods/',
   { method: 'POST', csrf: true, body: values },
 )
+const sharedPinRoot = (orgId) => orgRoot(orgId) + 'classroom-shared-pin/'
+export const loadSharedPinStatus = (orgId) => personal(sharedPinRoot(orgId))
+export const issueSharedPin = (orgId) => personal(sharedPinRoot(orgId), {
+  method: 'POST', csrf: true, body: {},
+})
+export const revokeSharedPin = (orgId) => personal(sharedPinRoot(orgId), {
+  method: 'DELETE', csrf: true, body: {},
+})
+export const startBoardTeacher = (shiftId, teacherId, pin) => board(
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/start/',
+  { method: 'POST', body: { teacher_id: teacherId, pin } },
+)
+export const endBoardTeacher = (shiftId) => board(
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/end/',
+  { method: 'POST', body: {} },
+)
 export const issueDailyTeacherPin = (orgId, teacherId, day) => personal(
   orgRoot(orgId) + 'classroom-pins/' + encodeURIComponent(teacherId) + '/',
   { method: 'POST', csrf: true, body: { local_date: day } },

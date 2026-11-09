@@ -242,6 +242,111 @@ class RoomDeviceSession(models.Model):
 
 
 
+
+class InstitutionDailyClassPin(models.Model):
+    """Single rotating institution/day code, never a personal credential."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    institution = models.ForeignKey(
+        "operations.Institution", on_delete=models.PROTECT,
+        related_name="shared_classroom_daily_pins",
+    )
+    local_date = models.DateField()
+    verifier = models.CharField(max_length=64)
+    generation = models.PositiveIntegerField(default=1)
+    issued_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="issued_shared_classroom_pins",
+    )
+    issued_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["institution", "local_date"],
+                name="unique_shared_pin_institution_day",
+            ),
+        ]
+
+
+class ShiftTeachingState(models.Model):
+    """One active *board-local* teaching claim per opened class shift.
+
+    A PIN claim is not personal-account authentication. Never use this state
+    to authorize private teacher Library resources or Django user requests.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shift = models.OneToOneField(
+        ClassShift, on_delete=models.PROTECT, related_name="board_teaching",
+    )
+    room_session = models.ForeignKey(
+        RoomDeviceSession, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="teaching_states",
+    )
+    lobby_session = models.ForeignKey(
+        ClassLobbySession, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="teaching_states",
+    )
+    current_teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="claimed_class_board_sessions",
+    )
+    started_at = models.DateTimeField(null=True, blank=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    failed_window_at = models.DateTimeField(null=True, blank=True)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(room_session__isnull=False, lobby_session__isnull=True)
+                    | models.Q(room_session__isnull=True, lobby_session__isnull=False)
+                ),
+                name="shift_teaching_one_board_session",
+            ),
+        ]
+
+
+class ShiftTeacherPinUse(models.Model):
+    """Once per teacher/class/room/date, independently of shift count."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    shift = models.ForeignKey(
+        ClassShift, on_delete=models.PROTECT, related_name="pin_uses",
+    )
+    classroom = models.ForeignKey(
+        "classrooms.Classroom", on_delete=models.PROTECT,
+        related_name="class_board_pin_uses",
+    )
+    room = models.ForeignKey(
+        RoomDevice, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="class_pin_uses",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="class_board_pin_uses",
+    )
+    local_date = models.DateField()
+    pin_generation = models.PositiveIntegerField()
+    used_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shift", "teacher"], name="unique_shift_teacher_pin_use",
+            ),
+            models.UniqueConstraint(
+                fields=["room", "classroom", "local_date", "teacher"],
+                condition=models.Q(room__isnull=False),
+                name="unique_room_class_day_teacher_pin_use",
+            ),
+        ]
+
+
 class ShiftActivationChallenge(models.Model):
     """One-time QR challenge; teacher must approve through personal auth."""
 

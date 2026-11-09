@@ -118,13 +118,19 @@ def today_class_shifts(*, session, now=None):
         effective_status = (
             "expired" if now >= shift.closes_at else shift.status
         )
-        results.append({
+        record = {
             "id": str(shift.pk),
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "status": effective_status,
-        })
+        }
+        if shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
+            from .teaching_services import shift_teaching_summary
+            record.update(shift_teaching_summary(
+                shift, lobby_session=session, now=now,
+            ))
+        results.append(record)
     return results
 
 
@@ -254,6 +260,13 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
     shift.activated_at = now
     shift.revision += 1
     shift.save(update_fields=["status", "activated_by", "activated_at", "revision"])
+    # Tie every board-only PIN claim to the QR-approved device session.
+    from .models import ShiftTeachingState
+    ShiftTeachingState.objects.create(
+        shift=shift,
+        room_session=challenge.room_session,
+        lobby_session=challenge.lobby_session,
+    )
     challenge.consumed_at = now
     challenge.approved_by = teacher
     challenge.save(update_fields=["consumed_at", "approved_by"])

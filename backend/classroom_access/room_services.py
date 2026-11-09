@@ -245,7 +245,7 @@ def room_shifts_today(*, session, now=None):
             continue
         if shift.status in (ClassShift.Status.CLOSED, ClassShift.Status.CANCELLED):
             continue
-        result.append({
+        record = {
             "id": str(shift.pk),
             "class_id": str(shift.classroom_id),
             "class_name": classes[shift.classroom_id].name,
@@ -253,5 +253,11 @@ def room_shifts_today(*, session, now=None):
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "status": "expired" if now >= shift.closes_at else shift.status,
-        })
+        }
+        if shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
+            from .teaching_services import shift_teaching_summary
+            record.update(shift_teaching_summary(
+                shift, room_session=session, now=now,
+            ))
+        result.append(record)
     return result
