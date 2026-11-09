@@ -22,6 +22,8 @@ test('QR and manual code both require personal teacher approval', () => {
   const api = read('src/lib/classroomAccessApi.js')
   assert.match(board, /challenge\.manual_code/)
   assert.match(board, /remaining > 0 && challenge\.manual_code/)
+  assert.match(board, /shift\.revision !== old\.shiftRevision/)
+  assert.match(board, /shiftRevision: shift\.revision/)
   assert.match(teacher, /resolveManualShiftCode\(manualCode\)/)
   assert.match(teacher, /navigate\('\/classroom\/activate\?challenge='/)
   assert.match(approval, /approveShiftChallenge\(challenge\)/)
