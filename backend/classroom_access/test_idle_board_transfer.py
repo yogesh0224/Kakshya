@@ -90,6 +90,7 @@ class IdleBoardTransferTests(TestCase):
             )
             self.assertEqual(preview.status_code, 200, preview.data)
             self.assertTrue(preview.data["board_transfer"])
+            self.assertEqual(preview.data["target_board"], "Room 202")
             approved = self.phone.post(
                 "/api/classroom-access/activation/approve/",
                 {"challenge": proposed.data["challenge"], "confirm": True},
