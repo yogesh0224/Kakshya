@@ -32,7 +32,9 @@ test('an active teacher takes precedence over other ready or scheduled shifts', 
 test('after handoff, the opened shift stays open for the next teacher', () => {
   const opened = shift('a', { status: 'active', teaching_ready: true, current_teacher_id: null })
   assert.equal(selectBoardView([opened], now).mode, 'handoff')
-  assert.equal(selectBoardView([opened, shift('b')], now).mode, 'handoff')
+  assert.equal(selectBoardView([opened, shift('b')], now).mode, 'choose')
+  assert.equal(selectBoardView([opened, shift('b')], now, 'a').mode, 'handoff')
+  assert.equal(selectBoardView([opened, shift('b')], now, 'b').mode, 'opening')
 })
 
 test('never grant PIN entry for a shift opened on another board', () => {
@@ -58,4 +60,16 @@ test('two active classes without a teacher require deliberate selection', () => 
   const explicit = selectBoardView(candidates, now, 'b')
   assert.equal(explicit.mode, 'handoff')
   assert.equal(explicit.shift.id, 'b')
+})
+
+test('current class stays selectable during overlap; a new class still requires QR', () => {
+  const oldClass = shift('old', {
+    status: 'active', teaching_ready: true, current_teacher_id: null,
+  })
+  const newClass = shift('new', { class_name: 'New class' })
+  const choices = [oldClass, newClass]
+  assert.equal(selectBoardView(choices, now).mode, 'choose')
+  assert.equal(selectBoardView(choices, now, 'old').mode, 'handoff')
+  assert.equal(selectBoardView(choices, now, 'new').mode, 'opening')
+  assert.equal(selectBoardView(choices, now, 'new').selectedFromMany, true)
 })
