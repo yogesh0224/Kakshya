@@ -183,6 +183,19 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertEqual(self.board_get(self.list_url()).status_code, 403)
         self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 403)
 
+    def test_rotating_daily_pin_invalidates_existing_class_material_grant(self):
+        mine = self.material()
+        self.activate()
+        self.assertEqual(self.board_get(self.url(mine, "preview")).status_code, 200)
+        pin = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        pin.generation += 1
+        pin.save(update_fields=["generation"])
+        self.assertEqual(self.board_get(self.list_url()).status_code, 403)
+        self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 403)
+
     def test_handoff_unpair_and_shift_close_remove_material_access(self):
         mine = self.material()
         self.activate()
