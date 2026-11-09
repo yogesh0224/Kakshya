@@ -76,6 +76,11 @@ export default function SharedBoardTeachingDesk({
           setMaterials([])
           setResourceId('')
           setMode('whiteboard')
+          void import('../lib/pdfCanvasRenderer.js').then(
+            ({ forgetProtectedPdfOwner }) => forgetProtectedPdfOwner([
+              'board', shift.id, shift.current_teacher_id, shift.teaching_started_at,
+            ].join(':')),
+          ).catch(() => {})
         }
         return
       }
@@ -237,6 +242,7 @@ export default function SharedBoardTeachingDesk({
           onAddWhiteboard={() => { addSheet(); setMode('whiteboard') }}
           onAddResource={() => setMessage('Class materials must be attached by the teacher in their personal workspace.')}
           allowAddResources={false}
+          emptyResourceMessage="No files attached to this class by the current teacher. Add teaching materials from your personal workspace."
           mode={mode}
         />}
         <main aria-label="Shared classroom teaching desk" className={(mode === 'whiteboard' ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA]'}>
