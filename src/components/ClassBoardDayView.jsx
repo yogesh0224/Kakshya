@@ -100,7 +100,7 @@ export default function ClassBoardDayView({
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
         <CheckCircle2 size={17}/> {finished.length} teacher{finished.length === 1 ? '' : 's'} finished
       </div>}
-      <p className="mt-5 text-[12px] text-muted">Private teaching files remain locked until verified access is supported.</p>
+      <p className="mt-5 text-[12px] text-muted">Your daily PIN unlocks only your own files attached to this class for read-only presentation. Your personal Library and account remain locked on the shared board.</p>
     </section>
   }
 
