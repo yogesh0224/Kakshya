@@ -54,10 +54,23 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
             )
 
     def _end(self, shift):
-        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+        # The previous bare end endpoint is intentionally blocked: every
+        # board handoff must commit a native ClassMemory first.
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
             return self.board.post(
-                f"/api/classroom-access/shifts/{shift.pk}/teaching/end/",
-                {}, format="json",
+                f"/api/classroom-access/shifts/{shift.pk}/teaching/memory/finish/",
+                {
+                    "expected_revision": 0,
+                    "snapshot": {
+                        "boards": [{
+                            "id": "board-1", "name": "Whiteboard 1",
+                            "backgroundStyle": "grid", "strokes": [],
+                        }],
+                        "pages": [],
+                        "visits": [{"kind": "whiteboard", "id": "board-1"}],
+                        "stage": {"mode": "whiteboard", "id": "board-1", "page": 1},
+                    },
+                }, format="json",
             )
 
     def test_expired_previous_shift_claim_does_not_block_a_new_room_turn(self):
@@ -216,13 +229,13 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertFalse(first.data["personal_identity_verified"])
         simultaneous = self._claim(self.shift, other, other_code)
         self.assertEqual(simultaneous.status_code, 400)
-        self.assertEqual(self._end(self.shift).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 201)
         repeated = self._claim(self.shift, self.teacher, code)
         self.assertEqual(repeated.status_code, 400)
         second = self._claim(self.shift, other, other_code)
         self.assertEqual(second.status_code, 200, second.data)
         self.assertEqual(ShiftTeacherPinUse.objects.filter(shift=self.shift).count(), 2)
-        self.assertEqual(self._end(self.shift).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 201)
 
         # Same teacher is eligible to use the same daily PIN in another class.
         ClassMembership.objects.create(
@@ -250,7 +263,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self._open()
         code = self._issue()
         self.assertEqual(self._claim(self.shift, self.teacher, code).status_code, 200)
-        self.assertEqual(self._end(self.shift).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 201)
         later = datetime(2026, 11, 8, 6, 0, tzinfo=utc_timezone.utc)
         next_shift = create_shift(
             coordinator=self.coordinator, classroom=self.management,
@@ -298,7 +311,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertNotEqual(original, replacement)
         self.assertEqual(self._claim(self.shift, self.teacher, original).status_code, 403)
         self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 200)
-        self.assertEqual(self._end(self.shift).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 201)
         # Rotation never resets a teacher's consumed class/room/day claim.
         self._issue()
         self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 400)
