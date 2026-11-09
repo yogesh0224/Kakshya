@@ -129,6 +129,7 @@ export default function InstitutionTeacherWorkspacePage() {
   const [scanner, setScanner] = useState(false)
   const [revision, setRevision] = useState(0)
   const [privatePin, setPrivatePin] = useState('')
+  const pinRequestVersion = useRef(0)
   const [pinBusy, setPinBusy] = useState(false)
   const [pinError, setPinError] = useState('')
   const [pinIssued, setPinIssued] = useState(false)
@@ -147,8 +148,21 @@ export default function InstitutionTeacherWorkspacePage() {
     return () => { alive = false }
   }, [orgId, revision])
 
+  useEffect(() => {
+    pinRequestVersion.current += 1
+    setPrivatePin('')
+    setPinError('')
+  }, [orgId, revision])
+
+  useEffect(() => {
+    if (!privatePin) return undefined
+    const timeout = window.setTimeout(() => setPrivatePin(''), 30000)
+    return () => window.clearTimeout(timeout)
+  }, [privatePin])
+
   const showTab = (id) => {
     setScanner(false)
+    pinRequestVersion.current += 1
     setPrivatePin('')
     setParams({ tab: id }, { replace: true })
   }
@@ -156,8 +170,10 @@ export default function InstitutionTeacherWorkspacePage() {
   async function requestPrivatePin() {
     if (pinBusy) return
     if (pinIssued && !window.confirm('Replace your PIN for today? The previous code will stop working.')) return
+    const ticket = ++pinRequestVersion.current
     setPinBusy(true); setPinError(''); setPrivatePin('')
     const result = await issueMyInstitutionPin(orgId, pinIssued)
+    if (ticket !== pinRequestVersion.current) return
     setPinBusy(false)
     if (!result.ok) { setPinError(result.error || 'Could not issue your PIN.'); return }
     setPinIssued(true)
@@ -209,7 +225,7 @@ export default function InstitutionTeacherWorkspacePage() {
             <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
           </div> : <>
             <p className="mt-3 text-[14px] text-muted">{pinIssued
-              ? 'Your PIN is active today. Keep it private.'
+              ? 'Your PIN is active. Replace it if you no longer have the code.'
               : 'Get a private code to use on your assigned class board.'}</p>
             <button type="button" disabled={pinBusy} onClick={requestPrivatePin}
               className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-brand disabled:opacity-50">
@@ -217,7 +233,7 @@ export default function InstitutionTeacherWorkspacePage() {
             </button>
           </>}
           {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
-          <p className="mt-3 text-[12px] text-muted">Your private code cannot unlock personal files on the board.</p>
+          <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Your PIN does not unlock private files on a shared board.'}</p>
         </section>
         <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
           <h2 className="text-[17px] font-semibold text-ink">My assigned classes</h2>
