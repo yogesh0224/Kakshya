@@ -16,6 +16,7 @@ function ShiftHeading({ shift, timeLabel, compact = false }) {
 export default function ClassBoardDayView({
   view, busy, teacherEntry, setTeacherEntry, beginTeacher, finishTeacher,
   getChallenge, chooseShift, clearChoice, timeLabel,
+  error = '', offline = false,
 }) {
   const shift = view.shift
   const canChange = view.selectedFromMany === true
@@ -23,6 +24,7 @@ export default function ClassBoardDayView({
   if (view.mode === 'teaching') return <SharedBoardTeachingDesk
     key={shift.id + ':' + shift.current_teacher_id + ':' + shift.teaching_started_at}
     shift={shift} busy={busy} onFinish={finishTeacher}
+    error={error} offline={offline}
   />
 
   if (view.mode === 'choose') return <section aria-label="Choose today's class" className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-5 sm:p-8">
