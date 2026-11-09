@@ -56,11 +56,18 @@ test('ink edits remain immutable and undo/redo restore the right revision', () =
   assert.equal(redoTemporaryStrokes(base), base)
 })
 
-test('shared board clearly labels ink unsaved and holds private teacher files locked', () => {
+test('shared board truthfully labels unsaved annotations and loads only its teacher class materials', () => {
   const board = read('src/components/SharedBoardTeachingDesk.jsx')
   const live = read('src/pages/LiveTeachingPage.jsx')
-  assert.match(board, /Board-only preview: handwriting will be lost on refresh or handoff/)
-  assert.match(board, /Private teaching materials need a personal teacher-approved grant/)
+  const resource = read('src/components/BoardTeacherResourceStage.jsx')
+  assert.match(board, /Ink and slide annotations are NOT saved to Class Memory/)
+  assert.match(board, /loadBoardTeacherMaterials\(shift\.id\)/)
+  assert.match(board, /<BoardTeacherResourceStage/)
   assert.match(board, /Finish & hand over/)
+  assert.match(resource, /loadBoardTeacherMaterialPreview\(shift\.id, resourceId\)/)
+  assert.match(resource, /<PresentationWorkspace/)
+  assert.match(resource, /<ResourceDocumentSurface/)
+  assert.match(resource, /<AnnotationLayer/)
   assert.match(live, />\s*Not saved\s*</)
+  assert.doesNotMatch(board, /startServerTeachingSession|fetchActiveTeachingSession|requestKakshya|hydrateClassResources|localStorage/)
 })
