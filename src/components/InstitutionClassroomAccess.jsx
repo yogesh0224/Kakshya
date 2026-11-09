@@ -297,7 +297,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }
   async function removeRoom(room) {
     if (!window.confirm(
-      'Remove ' + roomLabel(room.name) + '?\\n\\n' +
+      'Remove ' + roomLabel(room.name) + '?\n\n' +
       'The paired board will disconnect. Room history and class assignments are kept, and you can restore this room later. This is not a permanent deletion.',
     )) return
     const result = await act('room-remove', () => removeRoomDevice(orgId, room.id),
