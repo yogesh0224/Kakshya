@@ -21,7 +21,7 @@ test('shared appliance mounts the same teaching desk controls as the original li
   }
   assert.match(day, /if \(view\.mode === 'teaching'\) return <SharedBoardTeachingDesk/)
   assert.match(classBoard, /if \(lobby && boardView\.mode === 'teaching'\)/)
-  assert.match(board, /memorySaveState=\{saveState === 'saved'/)
+  assert.match(board, /memorySaveState=\{visibleSaveState\}/)
   assert.match(live, /memorySaveState === 'board-ephemeral'/)
   assert.doesNotMatch(board, /startServerTeachingSession|fetchActiveTeachingSession|requestKakshya|hydrateClassResources|localStorage/)
   assert.doesNotMatch(board, /TeachingSaveIndicator state="saved"/)
