@@ -502,52 +502,109 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </div>
         {roomsLoading && <p role="status" className="mt-4 text-[12px] text-muted">Loading rooms…</p>}
         {roomError && <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-[12px] text-danger-strong">{roomError}</p>}
-        {!roomsLoading && <div className="mt-4 space-y-2">
-          {roomDevices.filter((room) => room.enabled).map((room) => <div key={room.id} className="rounded-xl border border-line px-4 py-3">
+        {!roomsLoading && <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[12px] font-medium text-muted">
+              {roomDevices.filter((room) => room.enabled).length} active room{roomDevices.filter((room) => room.enabled).length === 1 ? '' : 's'}
+            </p>
+            {roomDevices.filter((room) => room.enabled).length > 3 &&
+              <label className="min-w-[180px] flex-1 sm:max-w-[280px]">
+                <span className="sr-only">Find a room</span>
+                <input className={input} type="search" placeholder="Find room or class"
+                  value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)}/>
+              </label>}
+          </div>
+          {roomDevices.filter((room) => room.enabled && (
+            room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
+            room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
+          )).map((room) => <article key={room.id} className="rounded-xl border border-line bg-white p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[14px] font-semibold text-ink">{roomLabel(room.name)}</p>
-                <p className="mt-1 text-[12px] text-muted">{room.classes?.map((c) => c.name).join(' · ')}</p>
-              <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-success-strong' : 'text-muted')}>
-                {room.paired ? 'Connected' : 'Not connected'}
-              </p>
+              <div className="min-w-0 flex-1">
+                <h4 className="text-[15px] font-bold text-ink">{roomLabel(room.name)}</h4>
+                <p className="mt-1 text-[12px] text-muted">
+                  {room.classes?.length ? room.classes.map((klass) => klass.name).join(' · ') : 'No assigned classes'}
+                </p>
+                <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-success-strong' : 'text-muted')}>
+                  {room.paired ? 'Board connected' : 'Board not connected'}
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className={outline} disabled={Boolean(busy)}
+                  aria-label={'Manage room: ' + roomLabel(room.name)}
+                  onClick={() => {
+                    const opening = editingRoomId !== room.id
+                    setEditingRoomId(opening ? room.id : '')
+                    setEditingRoomName(opening ? room.name : '')
+                    setEditingClassIds(opening ? room.classes.map((klass) => klass.id) : [])
+                    setRoomError('')
+                  }}>
+                  {editingRoomId === room.id ? 'Close editor' : 'Edit room'}
+                </button>
                 {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
                   onClick={() => newPairCode(room)}><MonitorUp size={16}/> Get setup code</button>}
-                <details className="group">
-                  <summary className={outline + ' cursor-pointer list-none'}>Manage room</summary>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => {
-                      setEditingRoomId(editingRoomId === room.id ? '' : room.id)
-                      setEditingClassIds(room.classes.map((c) => c.id))
-                    }}>Assigned classes</button>
+                <details className="relative group">
+                  <summary className={outline + ' cursor-pointer list-none'}>More actions</summary>
+                  <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-line bg-subtle p-2">
                     {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
                       onClick={() => newPairCode(room)}>Replace setup code</button>}
                     {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
                       onClick={() => revokeBoard(room)}>Unpair board</button>}
+                    <button type="button" className={outline + ' text-danger-strong'} disabled={Boolean(busy)}
+                      onClick={() => removeRoom(room)}>Remove room</button>
                   </div>
                 </details>
               </div>
             </div>
-            {editingRoomId === room.id && <form className="mt-4 border-t border-line pt-3" onSubmit={(event) => saveRoomClasses(event, room)}>
-              <fieldset>
-                <legend className="mb-2 text-[12px] font-semibold text-ink">Allowed classes in {room.name}</legend>
+            {editingRoomId === room.id && <form className="mt-4 rounded-xl border border-line bg-subtle p-4" onSubmit={(event) => saveRoomClasses(event, room)}>
+              <h5 className="text-[14px] font-bold text-ink">Edit {roomLabel(room.name)}</h5>
+              <p className="mt-1 text-[12px] text-muted">Change the room number/name and which classes can use its board. Renaming does not disconnect the board.</p>
+              <div className="mt-3 max-w-[360px]">
+                <Field label="Room number or name">
+                  <input className={input} required maxLength={80} value={editingRoomName}
+                    placeholder="e.g. 101 or Science Lab" onChange={(event) => setEditingRoomName(event.target.value)}/>
+                </Field>
+              </div>
+              <fieldset className="mt-4">
+                <legend className="mb-2 text-[12px] font-semibold text-ink">Classes allowed in this room</legend>
                 <div className="flex flex-wrap gap-2">
-                  {classes.map((klass) => <label key={klass.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-[12px]">
+                  {classes.map((klass) => <label key={klass.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[12px]">
                     <input type="checkbox" checked={editingClassIds.includes(klass.id)}
-                      onChange={(event) => setEditingClassIds((old) => event.target.checked ? [...old, klass.id] : old.filter((id) => id !== klass.id))}/>
+                      onChange={(event) => setEditingClassIds((old) => event.target.checked
+                        ? [...old, klass.id] : old.filter((id) => id !== klass.id))}/>
                     {klass.name}
                   </label>)}
                 </div>
               </fieldset>
               <div className="mt-3 flex flex-wrap justify-end gap-2">
-                <button type="button" className={outline} onClick={() => setEditingRoomId('')}>Cancel</button>
-                <button type="submit" className={button} disabled={Boolean(busy) || !editingClassIds.length}>Save classes</button>
+                <button type="button" className={outline}
+                  onClick={() => { setEditingRoomId(''); setEditingRoomName(''); setEditingClassIds([]) }}>Cancel</button>
+                <button type="submit" className={button} disabled={Boolean(busy) || !editingRoomName.trim() || !editingClassIds.length}>
+                  {busy === 'room-edit' ? 'Saving…' : 'Save room changes'}
+                </button>
               </div>
             </form>}
-          </div>)}
-          {!roomDevices.some((room) => room.enabled) && <p className="text-[13px] text-muted">No rooms added yet.</p>}
+          </article>)}
+          {!roomDevices.some((room) => room.enabled) &&
+            <p className="rounded-xl border border-dashed border-line p-5 text-[13px] text-muted">
+              No rooms added yet. Create a room and assign its classes, then connect the board with its setup code.
+            </p>}
+          {roomDevices.some((room) => room.enabled) &&
+            !roomDevices.some((room) => room.enabled && (
+              room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
+              room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
+            )) && <p className="text-[13px] text-muted">No room matches your search.</p>}
+          {roomDevices.some((room) => !room.enabled) && <details className="rounded-xl border border-line bg-subtle px-4 py-3">
+            <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-ink">
+              Removed rooms ({roomDevices.filter((room) => !room.enabled).length})
+            </summary>
+            <p className="mt-2 text-[12px] text-muted">History is kept. Restoring requires a new board setup code.</p>
+            {roomDevices.filter((room) => !room.enabled).map((room) =>
+              <div key={room.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
+                <span className="text-[13px] font-medium text-ink">{roomLabel(room.name)}</span>
+                <button className={outline} type="button" disabled={Boolean(busy)}
+                  onClick={() => restoreRoom(room)}>{busy === 'room-restore' ? 'Restoring…' : 'Restore room'}</button>
+              </div>)}
+          </details>}
         </div>}
         {!roomFormOpen
           ? <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
@@ -561,7 +618,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               <button type="button" onClick={() => setRoomFormOpen(false)} aria-label="Close room form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
             </div>
             <div className="mt-3 max-w-[350px]">
-              <Field label="Room name"><input className={input} required maxLength={80} placeholder="e.g. Room 101" value={roomName} onChange={(e) => setRoomName(e.target.value)}/></Field>
+              <Field label="Room number or name"><input className={input} required maxLength={80} placeholder="e.g. 101 or Science Lab" value={roomName} onChange={(e) => setRoomName(e.target.value)}/></Field>
             </div>
             <fieldset className="mt-4">
               <legend className="mb-2 text-[12px] font-semibold text-ink">Classes using this room</legend>
