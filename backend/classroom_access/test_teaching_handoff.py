@@ -152,8 +152,12 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         with patch("classroom_access.room_services.timezone.now", return_value=self.now):
             before = self.board.get("/api/classroom-access/rooms/lobby/")
         self.assertEqual(before.status_code, 200, before.data)
-        self.assertEqual(before.data["shifts"][0]["class_subject"], "Software Engineering")
-        self.assertEqual(before.data["shifts"][0]["teachers"][0]["subjects"], [])
+        management_before = next(
+            item for item in before.data["shifts"]
+            if item["class_id"] == str(self.management.pk)
+        )
+        self.assertEqual(management_before["class_subject"], "Software Engineering")
+        self.assertEqual(management_before["teachers"][0]["subjects"], [])
 
         TeachingPeriod.objects.create(
             shift=self.shift, teacher=self.teacher, position=1,
@@ -166,7 +170,11 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         with patch("classroom_access.room_services.timezone.now", return_value=self.now):
             after = self.board.get("/api/classroom-access/rooms/lobby/")
         self.assertEqual(after.status_code, 200, after.data)
-        self.assertEqual(after.data["shifts"][0]["teachers"][0]["subjects"], ["Chemistry"])
+        management_after = next(
+            item for item in after.data["shifts"]
+            if item["class_id"] == str(self.management.pk)
+        )
+        self.assertEqual(management_after["teachers"][0]["subjects"], ["Chemistry"])
 
     def test_teacher_roster_after_qr_and_pin_not_leaked_from_status(self):
         self._open()
