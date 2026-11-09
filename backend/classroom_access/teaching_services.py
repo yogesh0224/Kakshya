@@ -158,7 +158,10 @@ def shift_can_transfer_board(shift, state, *, now=None):
     now = now or timezone.now()
     return bool(
         shift.status == ClassShift.Status.ACTIVE
-        and shift.opens_at <= now < shift.closes_at
+        # A QR may open a shift shortly *before* its teaching start.
+        # The stricter QR window is checked again on issue/preview/approve.
+        and now < shift.closes_at
+        and now.astimezone(ZoneInfo(shift.timezone_name)).date() == shift.local_date
         and state is not None
         and state.current_teacher_id is None
         and state.started_at is None
