@@ -43,6 +43,14 @@ export default function BoardTeacherResourceStage({
   const pdfOwnerKey = [
     'board', shift.id, shift.current_teacher_id, shift.teaching_started_at,
   ].join(':')
+  useEffect(() => () => {
+    // Removing the class-board teaching desk must not keep a previous
+    // teacher's PDF bytes in the renderer's cross-page memory cache.
+    void import('../lib/pdfCanvasRenderer.js').then(
+      ({ forgetProtectedPdfOwner }) => forgetProtectedPdfOwner(pdfOwnerKey),
+    ).catch(() => {})
+  }, [pdfOwnerKey])
+
   const previewLoader = useCallback(
     (resourceId) => loadBoardTeacherMaterialPreview(shift.id, resourceId),
     [shift.id],
