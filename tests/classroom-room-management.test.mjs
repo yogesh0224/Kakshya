@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('coordinator can navigate directly to rooms, schedules, teacher PINs', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /aria-label="Classroom setup sections"/)
+  assert.match(ui, /href="#board-section-title"/)
+  assert.match(ui, /href="#shift-section-title"/)
+  assert.match(ui, /href="#teacher-pins-section"/)
+  assert.match(ui, /id="teacher-pins-section"/)
+  assert.match(ui, /Find room or class/)
+})
+
+test('room number/name and class assignments can be edited together', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  const django = read('backend/classroom_access/room_views.py')
+  assert.match(ui, /Edit room/)
+  assert.match(ui, /Room number or name/)
+  assert.match(ui, /setEditingRoomName\(opening \? room\.name : ''\)/)
+  assert.match(ui, /editRoomDevice\(/)
+  assert.match(ui, /Save room changes/)
+  assert.match(api, /export const editRoomDevice/)
+  assert.match(api, /method: 'PATCH', csrf: true, body: \{ name, class_ids: classIds \}/)
+  assert.match(django, /class RoomDeviceDetailView\(CoordinatorAccessView\)/)
+  assert.match(django, /class_ids=request\.data\.get\("class_ids"\)/)
+})
+
+test('room removal is reversible and requires fresh device pairing', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  const service = read('backend/classroom_access/room_services.py')
+  assert.match(ui, /Remove room/)
+  assert.match(ui, /window\.confirm\(/)
+  assert.match(ui, /Removed rooms \(/)
+  assert.match(ui, /Restore room/)
+  assert.match(api, /export const removeRoomDevice/)
+  assert.match(api, /method: 'DELETE', csrf: true/)
+  assert.match(api, /export const restoreRoomDevice/)
+  assert.match(service, /room\.enabled = False/)
+  assert.match(service, /RoomDeviceSession\.objects\.filter\(/)
+  assert.match(service, /room\.generation \+= 1/)
+  assert.match(service, /A teacher is currently using this room/)
+  assert.match(service, /def restore_room\(/)
+})
+
+test('protected PDF sources stay valid JS and preserve URL isolation', async () => {
+  const { isAllowedProtectedPdfUrl } = await import('../src/lib/protectedPdfUrls.js')
+  const ui = read('src/lib/protectedPdfUrls.js')
+  assert.doesNotMatch(ui, /\)\n,\n  'i',/)
+  const id = 'd715787b-4a25-422e-a190-0edcf829817a'
+  const resource = 'b93b837a-962c-4181-a7d5-c63240481d63'
+  const allowed = '/api/classroom-access/shifts/' + id + '/teaching/materials/' + resource + '/file/'
+  assert.equal(isAllowedProtectedPdfUrl(allowed), true)
+  assert.equal(isAllowedProtectedPdfUrl(allowed + '?download=1'), false)
+  assert.equal(isAllowedProtectedPdfUrl('https://evil.example' + allowed), false)
+})
