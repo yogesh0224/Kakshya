@@ -75,6 +75,7 @@ class RoomDeviceDetailView(CoordinatorAccessView):
             updated = rename_room(
                 coordinator=request.user, room=room,
                 name=request.data.get("name"),
+                class_ids=request.data.get("class_ids"),
             )
         except ValidationError as exc:
             return validation_response(exc)
