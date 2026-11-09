@@ -79,7 +79,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         pin = self._issue()
         claim = self._claim(self.shift, self.teacher, pin)
         self.assertEqual(claim.status_code, 200, claim.data)
-        self.assertTrue(claim.data["ok"])
+        self.assertTrue(claim.data["started"])
 
     def test_authenticated_teacher_gets_own_pin_only_once_or_explicitly_rotates(self):
         from classroom_access.models import TeacherDailyPin
