@@ -158,3 +158,4 @@ export default function BoardWhiteboard() {
       Board-only ink. It is not saved and is cleared when the teacher changes or the board reloads.
     </p>
   </section>
+}
