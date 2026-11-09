@@ -119,13 +119,13 @@ def rename_room(*, coordinator, room, name, class_ids=None, now=None):
         return room
     if changing_classes:
         active_class_ids = set(ShiftTeachingState.objects.filter(
-            room_session__room=room, current_teacher__isnull=False,
+            room_session__room=room,
             shift__status=ClassShift.Status.ACTIVE,
             shift__opens_at__lte=now, shift__closes_at__gt=now,
         ).values_list("shift__classroom_id", flat=True))
         if not active_class_ids.issubset(new_ids):
             raise ValidationError(
-                "Finish and hand over before removing a class currently teaching in this room."
+                "This class has an open shift on the room board. Change assignments after that shift ends."
             )
     if changing_name:
         try:
@@ -154,12 +154,11 @@ def archive_room(*, coordinator, room, now=None):
     if not room.enabled:
         raise ValidationError("This room has already been removed.")
     if ShiftTeachingState.objects.filter(
-        room_session__room=room, current_teacher__isnull=False,
-        shift__status=ClassShift.Status.ACTIVE,
+        room_session__room=room, shift__status=ClassShift.Status.ACTIVE,
         shift__opens_at__lte=now, shift__closes_at__gt=now,
     ).exists():
         raise ValidationError(
-            "A teacher is currently using this room. Finish and hand over before removing it."
+            "A class shift is still open on this room board. Remove the room after that shift ends."
         )
     room.enabled = False
     room.generation += 1
