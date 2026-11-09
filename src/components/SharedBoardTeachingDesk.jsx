@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
+import BoardTeacherResourceStage from './BoardTeacherResourceStage'
+import { loadBoardTeacherMaterials } from '../lib/classroomAccessApi'
 import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
 } from '../pages/LiveTeachingPage'
@@ -19,7 +21,13 @@ export default function SharedBoardTeachingDesk({
   const rootRef = useRef(null)
   const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1)])
   const [activeId, setActiveId] = useState('board-1')
-  const [materialsOpen, setMaterialsOpen] = useState(false)
+  const [materialsOpen, setMaterialsOpen] = useState(true)
+  const [materials, setMaterials] = useState([])
+  const [materialsBusy, setMaterialsBusy] = useState(true)
+  const [materialsError, setMaterialsError] = useState('')
+  const [mode, setMode] = useState('whiteboard')
+  const [resourceId, setResourceId] = useState('')
+  const [hasResourceInk, setHasResourceInk] = useState(false)
   const [tool, setTool] = useState('pen')
   const [penColor, setPenColor] = useState('#155EEF')
   const [highlightColor, setHighlightColor] = useState('#FEC84B')
@@ -30,6 +38,59 @@ export default function SharedBoardTeachingDesk({
   const [message, setMessage] = useState('')
   const [seconds, setSeconds] = useState(0)
 
+  const onMaterialEvent = useCallback((action, id, total) => {
+    if (action === 'select') {
+      if (!materials.some((item) => item.id === id)) return
+      setResourceId(id)
+      setMode('resource')
+    } else if (action === 'metadata') {
+      const pageCount = Math.max(1, Math.min(400, Number(total || 1)))
+      setMaterials((previous) => {
+        const found = previous.find((item) => item.id === id)
+        return !found || found.total === pageCount ? previous :
+          previous.map((item) => item.id === id ? { ...item, total: pageCount } : item)
+      })
+    }
+  }, [materials])
+
+  useEffect(() => {
+    let mounted = true
+    setMaterialsBusy(true)
+    setMaterialsError('')
+    setMaterials([])
+    setResourceId('')
+    setMode('whiteboard')
+    void loadBoardTeacherMaterials(shift.id).then((result) => {
+      if (!mounted) return
+      setMaterialsBusy(false)
+      if (!result.ok || !Array.isArray(result.data?.materials)) {
+        setMaterialsError(result.error || 'Could not retrieve teacher class materials. Check the board session.')
+        return
+      }
+      const items = result.data.materials.map((item) => ({
+        id: String(item.id),
+        name: item.name || 'Untitled material',
+        kind: item.kind === 'pptx' ? 'slides' : item.kind,
+        total: 1, visibility: item.visibility || 'teacher-private',
+      }))
+      setMaterials(items)
+      if (items.length) {
+        setResourceId(items[0].id)
+        setMode('resource')
+        setMaterialsOpen(true)
+      }
+    })
+    return () => { mounted = false }
+  }, [shift.id, shift.current_teacher_id, shift.teaching_started_at])
+
+  const selectedResource = materials.find((item) => item.id === resourceId) || null
+  const finish = () => {
+    const hasInk = hasResourceInk || sheets.some((sheet) => sheet.strokes.length > 0)
+    if (hasInk && !window.confirm(
+      'Your classroom handwriting and slide annotations are not saved. Finish and discard this unsaved work?',
+    )) return
+    onFinish(shift)
+  }
   const index = Math.max(0, sheets.findIndex((sheet) => sheet.id === activeId))
   const active = sheets[index]
   const updateActive = useCallback((modifier) => {
@@ -75,6 +136,7 @@ export default function SharedBoardTeachingDesk({
   }, [shift.teaching_started_at])
 
   useEffect(() => {
+    if (mode !== 'whiteboard') return undefined
     function keyDown(event) {
       const action = resolveTeachingShortcut(event, {
         helpOpen, mode: 'whiteboard',
@@ -94,7 +156,7 @@ export default function SharedBoardTeachingDesk({
     }
     window.addEventListener('keydown', keyDown)
     return () => window.removeEventListener('keydown', keyDown)
-  }, [helpOpen, undo, redo, switchSheet])
+  }, [helpOpen, undo, redo, switchSheet, mode])
 
   return <div ref={rootRef} className="live-room-enter flex h-screen min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -105,13 +167,16 @@ export default function SharedBoardTeachingDesk({
         teachingMode="classroom"
         memorySaveState="board-ephemeral"
         endLabel="Finish & hand over"
-        onEnd={() => onFinish(shift)}
+        onEnd={finish}
         canEnd={!busy}
         materialsOpen={materialsOpen}
-        materialsCount={0}
+        materialsCount={materials.length}
         onToggleMaterials={() => setMaterialsOpen((old) => !old)}
-        onPresent={() => setMessage('Private teaching materials need a personal teacher-approved grant.')}
-        onWhiteboard={() => setTool('pen')}
+        onPresent={() => {
+          if (!materials.length) setMessage('No materials uploaded by this teacher to this class are available.')
+          else setMode('resource')
+        }}
+        onWhiteboard={() => setMode('whiteboard')}
         onShowShortcuts={() => setHelpOpen(true)}
         onFocus={() => {
           if (rootRef.current?.requestFullscreen && !document.fullscreenElement) {
@@ -122,24 +187,29 @@ export default function SharedBoardTeachingDesk({
             void document.exitFullscreen?.()
           }
         }}
-        stageMode="whiteboard"
+        stageMode={mode}
       />
       {(error || offline) && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] font-semibold text-danger">
         {error || 'Offline: board ink is temporary and cannot be saved.'}
       </p>}
       <div className="shrink-0 border-b border-attention/20 bg-attention-soft px-4 py-2 text-[12px] font-medium text-attention-strong">
         <AlertTriangle size={14} className="mr-1 inline-block" aria-hidden="true"/>
-        Board-only preview: handwriting will be lost on refresh or handoff. Private materials and Class Memory saving are not enabled for a PIN-only turn.
+        Teaching materials uploaded by this teacher to this class are available. Ink and slide annotations are NOT saved to Class Memory and will be lost on refresh or handoff.
       </div>
+      {materialsBusy && <p role="status" className="shrink-0 bg-white px-4 py-2 text-[12px] text-muted">Loading this teacher’s class materials…</p>}
+      {materialsError && <p role="alert" className="shrink-0 border-b border-danger/20 bg-danger-soft px-4 py-2 text-[12px] text-danger">{materialsError}</p>}
       <div className={'grid min-h-0 flex-1 grid-cols-1 ' + (materialsOpen ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : '')}>
         {materialsOpen && <DeskRail
-          resources={[]} positions={{}} activeId=""
-          onSelect={() => {}} boards={sheets} activeBoardId={activeId}
-          onWhiteboard={setActiveId} onAddWhiteboard={addSheet}
-          onAddResource={() => setMessage('Teacher Library resources are locked on the shared board until personally approved access is available.')}
-          mode="whiteboard"
+          resources={materials} positions={{}} activeId={resourceId}
+          onSelect={(id) => onMaterialEvent('select', id)}
+          boards={sheets} activeBoardId={activeId}
+          onWhiteboard={(id) => { setActiveId(id); setMode('whiteboard') }}
+          onAddWhiteboard={() => { addSheet(); setMode('whiteboard') }}
+          onAddResource={() => setMessage('Class materials must be attached by the teacher in their personal workspace.')}
+          allowAddResources={false}
+          mode={mode}
         />}
-        <main aria-label="Shared classroom teaching desk" className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA]">
+        <main aria-label="Shared classroom teaching desk" className={(mode === 'whiteboard' ? 'flex' : 'hidden') + ' min-h-0 min-w-0 flex-col overflow-hidden bg-[#F5F7FA]'}>
           <PresenterToolbar
             mode="whiteboard" classroom
             resource={null} resources={[]} boards={sheets}
@@ -184,6 +254,14 @@ export default function SharedBoardTeachingDesk({
             />
           </div>
         </main>
+        <BoardTeacherResourceStage
+          shift={shift} resource={selectedResource}
+          active={mode === 'resource'}
+          materials={materials}
+          onWhiteboard={() => setMode('whiteboard')}
+          onSelectResource={onMaterialEvent}
+          onInkChanged={setHasResourceInk}
+        />
       </div>
     </div>
     {helpOpen && <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" role="presentation">
