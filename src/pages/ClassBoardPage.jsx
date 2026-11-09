@@ -241,7 +241,9 @@ export default function ClassBoardPage() {
     await refresh()
   }
   async function finishTeacher(shift) {
-    if (busy || !window.confirm('Finish teaching and clear this board for the next teacher? Unsaved whiteboard ink will be lost.')) return
+    // The teaching desk flushes and confirms the exact revision first.
+    // No second warning about discarding unsaved ink is appropriate here.
+    if (busy) return
     setBusy('teacher-end'); setError('')
     const result = await endBoardTeacher(shift.id)
     setBusy('')
