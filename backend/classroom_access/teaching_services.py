@@ -18,10 +18,10 @@ from django.utils import timezone
 from authenticate.models import User
 from classrooms.models import ClassMembership
 from .models import (
-    ClassShift, InstitutionDailyClassPin, ShiftTeachingState,
-    ShiftTeacherPinUse,
+    ClassShift, InstitutionDailyClassPin, TeacherDailyPin,
+    ShiftTeachingState, ShiftTeacherPinUse,
 )
-from .services import eligible_teacher, require_coordinator
+from .services import eligible_teacher, require_coordinator, check_teacher_daily_pin
 
 
 NEPAL_ZONE = ZoneInfo("Asia/Kathmandu")
@@ -170,17 +170,20 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
         **({"room_id": state.room_session.room_id} if state.room_session_id else
            {"shift": shift}),
     ).values_list("teacher_id", flat=True))
-    has_pin = InstitutionDailyClassPin.objects.filter(
+    issued_ids = set(TeacherDailyPin.objects.filter(
         institution_id=shift.classroom.organization_id,
         local_date=shift.local_date, revoked_at__isnull=True,
-    ).exists()
+        teacher_id__in=[teacher.pk for teacher in roster],
+    ).values_list("teacher_id", flat=True))
+    valid_day = nepal_day(now) == shift.local_date
     return {
         "teaching_ready": True,
-        "pin_issued": has_pin and nepal_day(now) == shift.local_date,
+        "pin_issued": bool(issued_ids) and valid_day,
         "teachers": [{
             "id": str(teacher.pk),
             "name": teacher.display_name or teacher.username,
             "used_today": teacher.pk in claimed,
+            "pin_issued": valid_day and teacher.pk in issued_ids,
         } for teacher in roster],
         "current_teacher_id": str(state.current_teacher_id) if state.current_teacher_id else None,
         "current_teacher_name": (
@@ -249,16 +252,12 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     Institution.objects.select_for_update().get(
         pk=shift.classroom.organization_id,
     )
-    if not isinstance(pin, str) or re.fullmatch(r"[0-9]{4}", pin) is None:
-        matches = False
-    else:
-        daily = InstitutionDailyClassPin.objects.filter(
-            institution=shift.classroom.organization, local_date=shift.local_date,
-            revoked_at__isnull=True,
-        ).first()
-        matches = bool(daily and hmac.compare_digest(
-            daily.verifier, _verifier(shift.classroom.organization_id, shift.local_date, pin),
-        ))
+    # A selected roster name is not authentication. Verify only that teacher's
+    # institution-specific daily code. This never unlocks personal materials.
+    matches = check_teacher_daily_pin(
+        institution=shift.classroom.organization, teacher=teacher,
+        on_date=shift.local_date, pin=pin,
+    )
     if not matches:
         if not state.failed_window_at or now >= state.failed_window_at + ATTEMPT_WINDOW:
             state.failed_window_at = now
@@ -269,9 +268,9 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         state.save(update_fields=["failed_window_at", "failed_attempts", "locked_until"])
         # Return, not raise: a raised exception would roll back the attempt count.
         return {"ok": False, "locked": bool(state.locked_until and now < state.locked_until)}
-    daily = InstitutionDailyClassPin.objects.get(
-        institution=shift.classroom.organization, local_date=shift.local_date,
-        revoked_at__isnull=True,
+    daily = TeacherDailyPin.objects.get(
+        institution=shift.classroom.organization, teacher=teacher,
+        local_date=shift.local_date, revoked_at__isnull=True,
     )
     ShiftTeacherPinUse.objects.create(
         shift=shift, classroom=shift.classroom, room=room,
