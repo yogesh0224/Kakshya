@@ -167,10 +167,13 @@ def read_board_memory(*, shift_id, board):
        if item.whiteboard_id or item.resource_id in allowed_ids]
     stage_mode = session.current_stage.get("mode", "whiteboard")
     stage_id = session.current_stage.get("id", "board-1")
+    stage_page = session.current_stage.get("page", 1)
     if stage_mode == "resource" and str(stage_id) not in {
         str(pk) for pk in allowed_ids
     }:
-        stage_mode, stage_id = "whiteboard", (boards[0]["id"] if boards else "board-1")
+        stage_mode, stage_id, stage_page = (
+            "whiteboard", (boards[0]["id"] if boards else "board-1"), 1
+        )
     return {
         "session_id": str(session.pk),
         "revision": session.revision,
@@ -183,7 +186,7 @@ def read_board_memory(*, shift_id, board):
         "stage": {
             "mode": stage_mode,
             "id": stage_id,
-            "page": session.current_stage.get("page", 1),
+            "page": stage_page,
         },
     }
 
