@@ -344,6 +344,12 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
     shift.label, shift.local_date = label, local_date
     shift.opens_at, shift.closes_at = opens_at, closes_at
     shift.revision += 1
+    # QR and typed codes refer to the previous time/label. Revoke them atomically
+    # while holding the same shift lock used by challenge creation/approval.
+    from .models import ShiftActivationChallenge
+    ShiftActivationChallenge.objects.filter(
+        shift=shift, consumed_at__isnull=True,
+    ).update(consumed_at=now)
     shift.save(update_fields=[
         "label", "local_date", "opens_at", "closes_at", "revision",
     ])
