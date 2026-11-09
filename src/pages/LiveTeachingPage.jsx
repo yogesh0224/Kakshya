@@ -461,6 +461,7 @@ export function DeskRail({
   onAddResource,
   mode,
   navigationDisabled = false,
+  allowAddResources = true,
 }) {
   const resourceCount = resources.length
   const boardCount = boards.length
@@ -488,7 +489,7 @@ export function DeskRail({
             <span className="rounded-[6px] bg-[#E9EDF5] px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-[#526077]">
               {resourceCount}
             </span>
-            <button
+            {allowAddResources && <button
               type="button"
               onClick={onAddResource}
               disabled={navigationDisabled}
@@ -498,7 +499,7 @@ export function DeskRail({
             >
               <Plus size={13} strokeWidth={2} aria-hidden="true" />
               Add
-            </button>
+            </button>}
           </div>
 
           {resourceCount === 0 ? (
