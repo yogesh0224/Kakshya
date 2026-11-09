@@ -109,7 +109,9 @@ class ShiftEditAndManualOpenTests(TestCase):
         create_shift(
             coordinator=self.coordinator, classroom=self.klass,
             label="Later",
-            local_date=self.shift.local_date,
+            local_date=(self.end + timedelta(minutes=10)).astimezone(
+                ZoneInfo("Asia/Kathmandu")
+            ).date(),
             opens_at=self.end + timedelta(minutes=10),
             closes_at=self.end + timedelta(hours=2),
         )
