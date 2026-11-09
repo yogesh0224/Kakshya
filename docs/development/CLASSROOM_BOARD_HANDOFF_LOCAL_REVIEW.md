@@ -29,9 +29,12 @@ personal Kakshya account or Library. It focuses on exactly one of:
    The next class requires its own approved QR. A room may have one
    full teaching-day window or multiple optional shifts.
 
-The board polls for session changes. An active teacher stage has
-priority over a later scheduled shift and is never interrupted by
-another shift's QR. Competing ready classes are **not auto-selected**.
+The board polls for session changes. A teacher actively presenting
+takes priority and is never interrupted by another shift's QR. If an
+opened class overlaps another ready class, the board offers an explicit
+class switch; after a teacher handoff it keeps the current class selected
+until someone chooses **Change class**. A newly selected class still
+requires its own QR approval. Competing classes are **not auto-selected**.
 
 ## Subjects
 
