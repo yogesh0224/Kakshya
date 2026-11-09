@@ -112,6 +112,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
+  const eligiblePinIds = new Set(teacherPinReadiness.rows.map((row) => row.teacher_id))
+  const eligiblePinTeachers = teachers.filter((teacher) => eligiblePinIds.has(teacher.id))
+  const otherAssignedCount = teachers.length - eligiblePinTeachers.length
   const requestedKey = selected && orgId ? orgId + '/' + selected.id : ''
   const ready = availability === 'ready' && loadedKey === requestedKey
   useEffect(() => {
@@ -328,7 +331,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   ? 'Checking teacher readiness…'
                   : teacherPinReadiness.error ? 'Status unavailable'
                   : teacherPinReadiness.rows.filter((entry) => entry.issued).length +
-                    ' of ' + teacherPinReadiness.rows.length + ' teachers ready'}
+                    ' of ' + teacherPinReadiness.rows.length + ' eligible teachers ready'}
               </p>
             </div>
           </div>
@@ -339,7 +342,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {teacherPinReadiness.error
             ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
             : <div className="mt-4 divide-y divide-line border-t border-line">
-              {teachers.map((teacher) => {
+              {eligiblePinTeachers.map((teacher) => {
                 const status = teacherPinReadiness.rows.find((row) => row.teacher_id === teacher.id)
                 return <div key={teacher.id} className="flex items-center justify-between gap-3 py-3 text-[14px]">
                   <span className="font-medium text-ink">{teacher.name}</span>
@@ -349,6 +352,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </div>
               })}
             </div>}
+          {!teacherPinReadiness.error && otherAssignedCount > 0 &&
+            <p className="mt-3 text-[12px] text-muted">
+              {otherAssignedCount} other assigned teacher{otherAssignedCount === 1 ? '' : 's'} not currently eligible for classroom access.
+              Review their teaching access under Manage teachers.
+            </p>}
         </>}
         <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
       </section>
