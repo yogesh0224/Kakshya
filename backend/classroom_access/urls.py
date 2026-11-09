@@ -17,6 +17,11 @@ from .room_views import (
     RoomPairView, RoomLobbyView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
 
+from .board_materials import (
+    BoardTeacherMaterialsView, BoardMaterialPreviewView, BoardMaterialFileView,
+    BoardMaterialRenderedView, BoardMaterialMediaView,
+)
+
 from .teaching_views import (
     InstitutionDailyClassPinView, PersonalDailyTeacherPinView,
     CoordinatorTeacherPinReadinessView,
@@ -35,6 +40,27 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/classroom-shared-pin/",
         InstitutionDailyClassPinView.as_view(), name="shared-classroom-pin",
+    ),
+    # PIN-verified, read-only teacher materials scoped to one active board turn.
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/materials/",
+        BoardTeacherMaterialsView.as_view(), name="board-teacher-materials",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/preview/",
+        BoardMaterialPreviewView.as_view(), name="board-material-preview",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/file/",
+        BoardMaterialFileView.as_view(), name="board-material-file",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/rendered/",
+        BoardMaterialRenderedView.as_view(), name="board-material-rendered",
+    ),
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/materials/<uuid:resource_id>/pptx-media/",
+        BoardMaterialMediaView.as_view(), name="board-material-pptx-media",
     ),
     path(
         "classroom-access/shifts/<uuid:shift_id>/teaching/start/",
