@@ -207,7 +207,7 @@ class BoardTeacherMaterialTests(TestCase):
         mine = self.material()
         self.activate()
         self.assertEqual(self.board_get(self.list_url()).status_code, 200)
-        self.assertEqual(self._end(self.shift).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 201)
         self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 403)
 
     def test_room_unpair_removes_board_file_access(self):
