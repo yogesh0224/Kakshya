@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { assembleBoardMemory, hydrateBoardMemory } from '../src/lib/boardMemorySnapshot.js'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('whiteboard and resource-page ink round-trip through native memory payload', () => {
+  const ink = [{ id: 'mark', points: [{ x: 0.2, y: 0.5 }] }]
+  const sheets = [{
+    id: 'board-1', name: 'Whiteboard 1', backgroundStyle: 'grid',
+    strokes: ink, undo: [[]], redo: [],
+  }]
+  const resourceId = 'b93b837a-962c-4181-a7d5-c63240481d63'
+  const assembled = assembleBoardMemory({
+    sheets,
+    resourceInk: {
+      [resourceId + ':2']: { strokes: ink, undo: [], redo: [] },
+    },
+    resourcePages: { [resourceId]: 2 },
+    visits: [
+      { kind: 'whiteboard', id: 'board-1', strokes_snapshot: ink },
+      { kind: 'resource', id: resourceId, page: 2 },
+    ],
+    mode: 'resource', activeId: 'board-1', resourceId,
+  })
+  assert.deepEqual(assembled.boards[0].strokes, ink)
+  assert.equal(assembled.pages[0].page, 2)
+  assert.equal(assembled.stage.mode, 'resource')
+  assert.equal(JSON.stringify(assembled).includes('"undo"'), false)
+  const restored = hydrateBoardMemory({
+    ...assembled, revision: 7,
+  })
+  assert.equal(restored.revision, 7)
+  assert.equal(restored.resourcePages[resourceId], 2)
+  assert.deepEqual(restored.resourceInk[resourceId + ':2'].strokes, ink)
+  assert.deepEqual(restored.sheets[0].strokes, ink)
+  assert.deepEqual(restored.sheets[0].undo, [])
+  assert.deepEqual(restored.visits[0].strokes_snapshot, ink)
+})
+
+test('board-only handoff cannot bypass native Class Memory commit', () => {
+  const ui = read('src/components/SharedBoardTeachingDesk.jsx')
+  const page = read('src/pages/ClassBoardPage.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  const views = read('backend/classroom_access/teaching_views.py')
+  const urls = read('backend/classroom_access/urls.py')
+  assert.match(ui, /loadBoardTeachingMemory\(shift\.id\)/)
+  assert.match(ui, /checkpointBoardTeachingMemory\(/)
+  assert.match(ui, /finishBoardTeachingMemory\(/)
+  assert.match(ui, /if \(!await flushCheckpoint\(\)\) return/)
+  assert.match(ui, /onFinish\(shift, result\.data\)/)
+  assert.match(page, /if \(!receipt\?\.saved \|\| !receipt\?\.memory_id \|\| !receipt\?\.ended\)/)
+  assert.doesNotMatch(page, /endBoardTeacher\(/)
+  assert.match(views, /Save and hand over through the Class Memory finish action/)
+  assert.match(urls, /BoardMemoryFinishView\.as_view\(\)/)
+  assert.match(api, /expected_revision: expectedRevision/)
+})
+
+test('board writes use existing teaching persistence and room/PIN checks', () => {
+  const backend = read('backend/classroom_access/board_memory.py')
+  const claim = read('backend/classroom_access/teaching_services.py')
+  const personal = read('backend/teaching/views.py')
+  assert.match(claim, /start_teaching_session\(/)
+  assert.match(backend, /upsert_annotation_document\(/)
+  assert.match(backend, /append_moment\(/)
+  assert.match(backend, /end_teaching_session\(/)
+  assert.match(backend, /end_shift_teacher\(/)
+  assert.match(backend, /BoardRevisionConflict/)
+  assert.match(backend, /current_board_material_owner\(/)
+  assert.match(backend, /pin|room|board/i)
+  assert.match(personal, /session\.current_stage\.get\("board_turn"\)/)
+})
+
+test('an unacknowledged checkpoint cannot be presented as a successful save', () => {
+  const ui = read('src/components/SharedBoardTeachingDesk.jsx')
+  assert.match(ui, /setSaveState\('error'\)/)
+  assert.match(ui, /setSaveError\(result\.error/)
+  assert.match(ui, /Class Memory checkpoint:/)
+  assert.match(ui, /Save failed — handoff blocked/)
+  assert.match(ui, /revisionRef\.current = result\.data\.revision/)
+})
