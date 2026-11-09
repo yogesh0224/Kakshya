@@ -137,6 +137,13 @@ export default function ClassBoardDayView({
     <p className="mt-3 text-[13px] text-muted">The opening QR will appear shortly before class.</p>
   </div>
 
+  if (view.mode === 'finished') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
+    <Clock3 size={30} className="mx-auto text-muted"/>
+    <h2 className="mt-3 text-[22px] font-bold text-ink">Today's teaching hours have ended</h2>
+    <p className="mt-2 text-[14px] text-muted">{title(shift)} · {shift.label} ended at {timeLabel(shift.closes_at)}.</p>
+    <p className="mt-3 text-[13px] text-muted">The academic coordinator can schedule another nonoverlapping shift if teaching continues today.</p>
+  </div>
+
   return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <CalendarDays size={30} className="mx-auto text-muted"/>
     <h2 className="mt-3 text-[22px] font-bold text-ink">No shifts today</h2>
