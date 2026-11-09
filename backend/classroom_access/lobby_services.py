@@ -173,6 +173,7 @@ def today_class_shifts(*, session, now=None):
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "status": effective_status,
+            "revision": shift.revision,
         }
         if shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
             from .teaching_services import shift_teaching_summary
