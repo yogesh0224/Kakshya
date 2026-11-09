@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import BoardTeacherResourceStage from './BoardTeacherResourceStage'
-import { loadBoardTeacherMaterials } from '../lib/classroomAccessApi'
+import {
+  loadBoardTeacherMaterials, loadBoardTeachingMemory,
+  checkpointBoardTeachingMemory, finishBoardTeachingMemory,
+} from '../lib/classroomAccessApi'
+import { assembleBoardMemory, hydrateBoardMemory } from '../lib/boardMemorySnapshot'
 import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
 } from '../pages/LiveTeachingPage'
@@ -28,6 +32,18 @@ export default function SharedBoardTeachingDesk({
   const [mode, setMode] = useState('whiteboard')
   const [resourceId, setResourceId] = useState('')
   const [hasResourceInk, setHasResourceInk] = useState(false)
+  const [resourceInk, setResourceInk] = useState({})
+  const [resourcePages, setResourcePages] = useState({})
+  const [visits, setVisits] = useState([])
+  const [memoryReady, setMemoryReady] = useState(false)
+  const [saveState, setSaveState] = useState('loading')
+  const [saveError, setSaveError] = useState('')
+  const [finishing, setFinishing] = useState(false)
+  const revisionRef = useRef(0)
+  const acknowledgedRef = useRef('')
+  const latestSnapshotRef = useRef(null)
+  const flushPromiseRef = useRef(null)
+  const finishingRef = useRef(false)
   const [tool, setTool] = useState('pen')
   const [penColor, setPenColor] = useState('#155EEF')
   const [highlightColor, setHighlightColor] = useState('#FEC84B')
@@ -60,7 +76,6 @@ export default function SharedBoardTeachingDesk({
     setMaterialsError('')
     setMaterials([])
     setResourceId('')
-    setMode('whiteboard')
 
     async function refreshMaterials(initial = false) {
       const sequence = ++requestId
@@ -105,10 +120,7 @@ export default function SharedBoardTeachingDesk({
       setResourceId((current) => incoming.some((item) => item.id === current)
         ? current : (incoming[0]?.id || ''))
       if (!incoming.length) setMode('whiteboard')
-      if (initial && incoming.length) {
-        setMode('resource')
-        setMaterialsOpen(true)
-      }
+      if (initial && incoming.length) setMaterialsOpen(true)
     }
     void refreshMaterials(true)
     // PIN rotation, teacher removal and room revocation must lock files even
@@ -118,13 +130,123 @@ export default function SharedBoardTeachingDesk({
     return () => { mounted = false; window.clearInterval(timer) }
   }, [shift.id, shift.current_teacher_id, shift.teaching_started_at])
 
+  // Restore acknowledged ink and slide positions BEFORE accepting a pen
+  // stroke. A failed bootstrap must not fall back to an unsaved stage.
+  useEffect(() => {
+    let alive = true
+    setMemoryReady(false)
+    setSaveState('loading')
+    setSaveError('')
+    void loadBoardTeachingMemory(shift.id).then((result) => {
+      if (!alive) return
+      if (!result.ok || typeof result.data?.revision !== 'number') {
+        setSaveState('error')
+        setSaveError(result.error || 'Could not restore the saved lesson. Retry without drawing.')
+        return
+      }
+      const restored = hydrateBoardMemory(result.data)
+      setSheets(restored.sheets)
+      setActiveId(restored.activeId)
+      setResourceInk(restored.resourceInk)
+      setResourcePages(restored.resourcePages)
+      setVisits(restored.visits)
+      setMode(restored.mode)
+      if (restored.resourceId) setResourceId(restored.resourceId)
+      revisionRef.current = restored.revision
+      acknowledgedRef.current = JSON.stringify(assembleBoardMemory({
+        sheets: restored.sheets,
+        resourceInk: restored.resourceInk,
+        resourcePages: restored.resourcePages,
+        visits: restored.visits,
+        mode: restored.mode,
+        activeId: restored.activeId,
+        resourceId: restored.resourceId,
+      }))
+      setMemoryReady(true)
+      setSaveState('saved')
+    })
+    return () => { alive = false }
+  }, [shift.id, shift.current_teacher_id, shift.teaching_started_at])
+
+  useEffect(() => {
+    if (!memoryReady) return
+    const next = mode === 'resource'
+      ? { kind: 'resource', id: resourceId, page: resourcePages[resourceId] || 1 }
+      : { kind: 'whiteboard', id: activeId }
+    if (!next.id) return
+    setVisits((current) => {
+      const last = current[current.length - 1]
+      if (last?.kind === next.kind && last?.id === next.id &&
+          (last.page || 1) === (next.page || 1)) return current
+      return [...current, next].slice(-400)
+    })
+  }, [mode, activeId, resourceId, resourcePages, memoryReady])
+
+  const snapshot = useMemo(() => assembleBoardMemory({
+    sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId,
+  }), [sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId])
+  const snapshotJson = useMemo(() => JSON.stringify(snapshot), [snapshot])
+  latestSnapshotRef.current = snapshot
+
+  const flushCheckpoint = useCallback(async () => {
+    if (flushPromiseRef.current) return flushPromiseRef.current
+    const attempt = (async () => {
+      while (true) {
+        const pending = latestSnapshotRef.current
+        const encoded = JSON.stringify(pending)
+        if (encoded === acknowledgedRef.current) {
+          setSaveState('saved')
+          setSaveError('')
+          return true
+        }
+        setSaveState('saving')
+        const result = await checkpointBoardTeachingMemory(
+          shift.id, pending, revisionRef.current,
+        )
+        if (!result.ok) {
+          setSaveState('error')
+          setSaveError(result.error || 'Could not save this lesson. Your ink remains on this board.')
+          return false
+        }
+        revisionRef.current = result.data.revision
+        acknowledgedRef.current = encoded
+      }
+    })()
+    flushPromiseRef.current = attempt
+    try { return await attempt } finally { flushPromiseRef.current = null }
+  }, [shift.id])
+
+  useEffect(() => {
+    if (!memoryReady || finishingRef.current ||
+        snapshotJson === acknowledgedRef.current) return undefined
+    setSaveState('saving')
+    const timeout = window.setTimeout(() => { void flushCheckpoint() }, 650)
+    return () => window.clearTimeout(timeout)
+  }, [snapshotJson, memoryReady, flushCheckpoint])
+
   const selectedResource = materials.find((item) => item.id === resourceId) || null
-  const finish = () => {
-    const hasInk = hasResourceInk || sheets.some((sheet) => sheet.strokes.length > 0)
-    if (hasInk && !window.confirm(
-      'Your classroom handwriting and slide annotations are not saved. Finish and discard this unsaved work?',
-    )) return
-    onFinish(shift)
+  const finish = async () => {
+    if (!memoryReady || finishingRef.current || busy) return
+    if (!window.confirm('Save this teacher’s lesson to Class Memory and hand over the board?')) return
+    finishingRef.current = true
+    setFinishing(true)
+    try {
+      if (!await flushCheckpoint()) return
+      const latest = latestSnapshotRef.current
+      const result = await finishBoardTeachingMemory(
+        shift.id, latest, revisionRef.current,
+      )
+      if (!result.ok || !result.data?.memory_id) {
+        setSaveState('error')
+        setSaveError(result.error || 'Class Memory commit failed; the board has not been handed over.')
+        return
+      }
+      setSaveState('saved')
+      await onFinish(shift, result.data)
+    } finally {
+      finishingRef.current = false
+      setFinishing(false)
+    }
   }
   const index = Math.max(0, sheets.findIndex((sheet) => sheet.id === activeId))
   const active = sheets[index]
@@ -200,18 +322,19 @@ export default function SharedBoardTeachingDesk({
         elapsed={seconds}
         participantCount={0} totalStudents={0}
         teachingMode="classroom"
-        memorySaveState="board-ephemeral"
+        memorySaveState={saveState === 'saved' ? 'saved' : saveState}
         endLabel="Finish & hand over"
         onEnd={finish}
-        canEnd={!busy}
+        canEnd={!busy && memoryReady && !finishing}
         materialsOpen={materialsOpen}
         materialsCount={materials.length}
         onToggleMaterials={() => setMaterialsOpen((old) => !old)}
         onPresent={() => {
+          if (!memoryReady) return
           if (!materials.length) setMessage('No materials uploaded by this teacher to this class are available.')
           else setMode('resource')
         }}
-        onWhiteboard={() => setMode('whiteboard')}
+        onWhiteboard={() => { if (memoryReady) setMode('whiteboard') }}
         onShowShortcuts={() => setHelpOpen(true)}
         onFocus={() => {
           if (rootRef.current?.requestFullscreen && !document.fullscreenElement) {
@@ -227,13 +350,19 @@ export default function SharedBoardTeachingDesk({
       {(error || offline) && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] font-semibold text-danger">
         {error || 'Offline: board ink is temporary and cannot be saved.'}
       </p>}
-      <div className="shrink-0 border-b border-attention/20 bg-attention-soft px-4 py-2 text-[12px] font-medium text-attention-strong">
-        <AlertTriangle size={14} className="mr-1 inline-block" aria-hidden="true"/>
-        Teaching materials uploaded by this teacher to this class are available. Ink and slide annotations are NOT saved to Class Memory and will be lost on refresh or handoff.
-      </div>
+      {!memoryReady && <div role="status" className="shrink-0 bg-attention-soft px-4 py-3 text-[13px] text-attention-strong">
+        {saveError || 'Restoring this class’s saved teaching checkpoint before drawing…'}
+        {saveError && <button className="ml-3 underline" type="button" onClick={() => window.location.reload()}>Retry restore</button>}
+      </div>}
+      {memoryReady && saveError && <div role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] text-danger">
+        {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint() }}>Retry save</button>
+      </div>}
+      {memoryReady && <div className="shrink-0 border-b border-line bg-white px-4 py-1.5 text-[11px] text-muted">
+        Class Memory checkpoint: {saveState === 'saved' ? 'All changes saved' : saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save failed — handoff blocked' : 'Restoring…'}
+      </div>}
       {materialsBusy && <p role="status" className="shrink-0 bg-white px-4 py-2 text-[12px] text-muted">Loading this teacher’s class materials…</p>}
       {materialsError && <p role="alert" className="shrink-0 border-b border-danger/20 bg-danger-soft px-4 py-2 text-[12px] text-danger">{materialsError}</p>}
-      <div className={'grid min-h-0 flex-1 grid-cols-1 ' + (materialsOpen ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : '')}>
+      {memoryReady && <div className={'grid min-h-0 flex-1 grid-cols-1 ' + (materialsOpen ? 'lg:grid-cols-[256px_minmax(0,1fr)]' : '')}>
         {materialsOpen && <DeskRail
           resources={materials} positions={{}} activeId={resourceId}
           onSelect={(id) => onMaterialEvent('select', id)}
@@ -297,8 +426,10 @@ export default function SharedBoardTeachingDesk({
           onWhiteboard={() => setMode('whiteboard')}
           onSelectResource={onMaterialEvent}
           onInkChanged={setHasResourceInk}
+          resourceInk={resourceInk} onResourceInkChange={setResourceInk}
+          resourcePages={resourcePages} onResourcePagesChange={setResourcePages}
         />
-      </div>
+      </div>}
     </div>
     {helpOpen && <div className="fixed inset-0 z-[80] grid place-items-center bg-black/60 p-4" role="presentation">
       <section role="dialog" aria-modal="true" aria-labelledby="room-board-shortcuts" className="w-full max-w-[450px] rounded-xl bg-white p-6 shadow-xl">
