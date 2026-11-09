@@ -221,6 +221,54 @@ class BoardMemoryTests(TestCase):
             classroom=self.management, status=TeachingSession.Status.ACTIVE,
         ).count(), 1)
 
+    def test_personal_recovery_only_when_board_is_no_longer_usable(self):
+        from teaching.models import ClassMemory
+        self.activate()
+        committed = self.post(self.snapshot(self.ink()))
+        self.assertEqual(committed.status_code, 200)
+        recovery_url = "/api/classroom-access/teaching/recovery/"
+        finish_url = recovery_url + committed.data["session_id"] + "/finish/"
+        with patch("classroom_access.board_memory_recovery.timezone.now",
+                   return_value=self.now):
+            live_list = self.phone.get(recovery_url)
+            self.assertEqual(live_list.status_code, 200, live_list.data)
+            self.assertEqual(live_list.data["lessons"][0]["recoverable"], False)
+            rejected = self.phone.post(finish_url, {}, format="json")
+            self.assertEqual(rejected.status_code, 409, rejected.data)
+        self.assertFalse(ClassMemory.objects.exists())
+
+        # Simulate a room board that was unpaired before the teacher handed
+        # over. The original authenticated teacher can commit the LAST
+        # acknowledged snapshot, not unseen browser-only annotations.
+        unpair = self.board.post(
+            "/api/classroom-access/rooms/logout/", {}, format="json",
+        )
+        self.assertEqual(unpair.status_code, 200)
+        with patch("classroom_access.board_memory_recovery.timezone.now",
+                   return_value=self.now):
+            recoverable = self.phone.get(recovery_url)
+            self.assertTrue(recoverable.data["lessons"][0]["recoverable"])
+            finalized = self.phone.post(finish_url, {}, format="json")
+        self.assertEqual(finalized.status_code, 201, finalized.data)
+        memory = ClassMemory.objects.get(pk=finalized.data["memory_id"])
+        self.assertEqual(memory.committed_by, self.teacher)
+        self.assertEqual(memory.snapshot["annotations"][0]["strokes"], self.ink())
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+
+    def test_unrelated_user_cannot_finalize_teacher_board_memory(self):
+        from rest_framework.test import APIClient
+        self.activate()
+        checkpoint = self.post(self.snapshot(self.ink()))
+        self.assertEqual(checkpoint.status_code, 200)
+        self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
+        outsider = APIClient()
+        outsider.force_login(self.outsider)
+        target = ("/api/classroom-access/teaching/recovery/" +
+                  checkpoint.data["session_id"] + "/finish/")
+        denied = outsider.post(target, {}, format="json")
+        self.assertEqual(denied.status_code, 403)
+        self.assertFalse(ClassMemory.objects.exists())
+
     def test_conflicting_personal_session_rolls_back_pin_claim(self):
         self._open()
         from teaching.services import start_teaching_session
