@@ -202,9 +202,9 @@ class BoardTeacherStartView(ClassOnlyAPIView):
 class BoardTeacherEndView(ClassOnlyAPIView):
     def post(self, request, shift_id):
         session = _board_session(request)
-        shift = get_object_or_404(ClassShift, pk=shift_id)
-        try:
-            result = end_shift_teacher(shift=shift, **session)
-        except ValidationError as exc:
-            return validation_response(exc)
-        return no_store_response(result)
+        # The room board now owns a real Django TeachingSession. It cannot
+        # discard the board state by calling the retired handoff endpoint.
+        # Use /teaching/memory/finish/ for atomic checkpoint + ClassMemory.
+        return no_store_response({
+            "detail": "Save and hand over through the Class Memory finish action.",
+        }, status.HTTP_409_CONFLICT)
