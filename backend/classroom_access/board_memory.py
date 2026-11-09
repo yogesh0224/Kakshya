@@ -175,8 +175,20 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
     boards, pages, visits = validate_checkpoint(payload)
     # Lock shift first: same order as PIN claims and handoff.
     shift = get_object_or_404(ClassShift.objects.select_for_update(), pk=shift_id)
-    authorized, teacher = current_board_material_owner(shift_id=shift.pk, board=board)
     state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
+    # Match the PIN-claim lock ordering: shift -> state -> room -> institution.
+    # A coordinator unpair/PIN rotation must not slip between authorization
+    # and a Class Memory write.
+    from operations.models import Institution
+    if board.get("room_session") is not None:
+        from .models import RoomDevice
+        RoomDevice.objects.select_for_update().get(
+            pk=board["room_session"].room_id,
+        )
+    Institution.objects.select_for_update().get(
+        pk=shift.classroom.organization_id,
+    )
+    authorized, teacher = current_board_material_owner(shift_id=shift.pk, board=board)
     session = board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)
     if session.revision != expected_revision:
         raise BoardRevisionConflict(session.revision)
