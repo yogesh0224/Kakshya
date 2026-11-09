@@ -2,13 +2,14 @@
 
 Only run through Django's isolated test-database mechanism, never a live DB.
 """
+from datetime import timedelta
 from unittest.mock import patch
 
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import ClassMembership
 from operations.models import InstitutionMembership
 
-from .models import ShiftTeacherPinUse, ShiftTeachingState
+from .models import ShiftTeacherPinUse, ShiftTeachingState, RoomDeviceSession
 from .test_room_pairing import RoomBoardPairingTests
 
 
@@ -58,6 +59,27 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
                 f"/api/classroom-access/shifts/{shift.pk}/teaching/end/",
                 {}, format="json",
             )
+
+    def test_expired_previous_shift_claim_does_not_block_a_new_room_turn(self):
+        entry = self._open()
+        room_session = RoomDeviceSession.objects.get(
+            room_id=entry["room"]["id"], revoked_at__isnull=True,
+        )
+        self.science_shift.status = self.science_shift.Status.ACTIVE
+        self.science_shift.opens_at -= timedelta(days=1)
+        self.science_shift.closes_at -= timedelta(days=1)
+        self.science_shift.local_date -= timedelta(days=1)
+        self.science_shift.save(update_fields=[
+            "status", "opens_at", "closes_at", "local_date",
+        ])
+        ShiftTeachingState.objects.create(
+            shift=self.science_shift, room_session=room_session,
+            current_teacher=self.teacher, started_at=self.now - timedelta(days=1),
+        )
+        pin = self._issue()
+        claim = self._claim(self.shift, self.teacher, pin)
+        self.assertEqual(claim.status_code, 200, claim.data)
+        self.assertTrue(claim.data["ok"])
 
     def test_authenticated_teacher_gets_own_pin_only_once_or_explicitly_rotates(self):
         from classroom_access.models import TeacherDailyPin
