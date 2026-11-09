@@ -280,6 +280,15 @@ export default function ClassBoardPage() {
   const qrLink = challenge?.challenge ? `${approvalOrigin}/classroom/activate?challenge=${encodeURIComponent(challenge.challenge)}` : ''
   const localOnlyQr = /^(localhost|127\.0\.0\.1)$/i.test(new URL(approvalOrigin).hostname)
 
+  // The teaching screen must occupy the same full viewport as the existing
+  // /classes/:classId/live workspace, without the lobby header or max-width.
+  if (lobby && boardView.mode === 'teaching') {
+    return <ClassBoardDayView
+      view={boardView} busy={busy} finishTeacher={finishTeacher}
+      error={error} offline={offline}
+    />
+  }
+
   if (checking) return <Shell compact><div role="status" className="flex items-center justify-center gap-3 rounded-panel border border-line bg-surface p-12 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Opening class board…</div></Shell>
 
   if (!lobby) return <Shell compact>
