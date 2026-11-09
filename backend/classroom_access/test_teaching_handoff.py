@@ -59,6 +59,47 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
                 {}, format="json",
             )
 
+    def test_authenticated_teacher_gets_own_pin_only_once_or_explicitly_rotates(self):
+        from classroom_access.models import TeacherDailyPin
+        url = f"/api/institutions/{self.org.pk}/my-classroom-pin/"
+        with patch("classroom_access.teaching_services.nepal_day", return_value=self.shift.local_date):
+            issued = self.phone.post(url, {}, format="json")
+            self.assertEqual(issued.status_code, 201, issued.data)
+            first = issued.data["pin"]
+            self.assertEqual(len(first), 4)
+            status = self.phone.get(url)
+            self.assertEqual(status.status_code, 200)
+            self.assertTrue(status.data["issued"])
+            self.assertNotIn(first, str(status.data))
+            self.assertNotIn("pin_verifier", str(status.data))
+            repeated = self.phone.post(url, {}, format="json")
+            self.assertEqual(repeated.status_code, 409)
+            rotated = self.phone.post(url, {"rotate": True}, format="json")
+            self.assertEqual(rotated.status_code, 201, rotated.data)
+            self.assertNotEqual(first, rotated.data["pin"])
+        self.assertEqual(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        ).count(), 1)
+
+    def test_unassigned_person_cannot_issue_own_code_and_shared_code_cannot_claim(self):
+        url = f"/api/institutions/{self.org.pk}/my-classroom-pin/"
+        with patch("classroom_access.teaching_services.nepal_day", return_value=self.shift.local_date):
+            guest = type(self.phone)()
+            guest.force_authenticate(user=self.outsider)
+            denied = guest.post(url, {}, format="json")
+            self.assertEqual(denied.status_code, 403)
+        self._open()
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            shared = self.manager.post(
+                f"/api/institutions/{self.org.pk}/classroom-shared-pin/",
+                {}, format="json",
+            )
+            self.assertEqual(shared.status_code, 201, shared.data)
+        attempted = self._claim(self.shift, self.teacher, shared.data["pin"])
+        self.assertEqual(attempted.status_code, 403)
+        self.assertFalse(ShiftTeacherPinUse.objects.exists())
+
     def test_teacher_roster_after_qr_and_pin_not_leaked_from_status(self):
         self._open()
         code = self._issue()
