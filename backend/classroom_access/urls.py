@@ -7,7 +7,7 @@ from .lobby_views import (
     TeacherActivationApproveView,
 )
 from .views import (
-    ClassroomAccessStatusView, ClassCredentialIssueView, ClassShiftListCreateView,
+    ClassroomAccessStatusView, ClassCredentialIssueView, ClassShiftListCreateView, ClassShiftDetailView,
     DailyTeacherPinView, TeachingPeriodCreateView,
 )
 from .room_views import (
@@ -94,6 +94,10 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/classes/<uuid:class_id>/class-shifts/",
         ClassShiftListCreateView.as_view(), name="classroom-class-shifts",
+    ),
+    path(
+        "institutions/<uuid:org_id>/classes/<uuid:class_id>/class-shifts/<uuid:shift_id>/",
+        ClassShiftDetailView.as_view(), name="classroom-shift-detail",
     ),
     path(
         "institutions/<uuid:org_id>/classes/<uuid:class_id>/class-shifts/<uuid:shift_id>/periods/",
