@@ -249,6 +249,7 @@ def room_shifts_today(*, session, now=None):
             "id": str(shift.pk),
             "class_id": str(shift.classroom_id),
             "class_name": classes[shift.classroom_id].name,
+            "class_subject": classes[shift.classroom_id].subject,
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
