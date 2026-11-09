@@ -182,14 +182,12 @@ export default function InstitutionTeacherWorkspacePage() {
         </section>
         <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">My daily teaching PIN</h2></div>
-          <p className="mt-2 text-[13px] font-semibold text-ink">{data.pin_status === 'issued' ? 'Issued for today' : 'Not issued for today'}</p>
-          <p className="mt-2 text-[12px] text-muted">
-            {data.pin_delivery_available
-              ? 'Your private teaching PIN is available here.'
-              : 'Individual PIN delivery is not yet available here. The shared board PIN cannot unlock private materials.'}
+            <h2 className="text-[17px] font-semibold text-ink">Teaching PIN</h2></div>
+          <p className="mt-2 text-[13px] font-semibold text-ink">
+            {data.pin_delivery_available ? 'Your private PIN is ready' : 'Private PIN delivery is not available yet'}
           </p>
-          <p className="mt-3 flex items-center gap-2 text-[12px] text-muted"><ShieldCheck size={16}/> QR approval uses your personal account.</p>
+          <p className="mt-2 text-[12px] text-muted">Only your verified personal account can authorize access to private teaching materials.</p>
+          <p className="mt-3 flex items-center gap-2 text-[12px] text-muted"><ShieldCheck size={16}/> A shared PIN must never open private files.</p>
         </section>
         <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
           <h2 className="text-[17px] font-semibold text-ink">My assigned classes</h2>
@@ -216,8 +214,8 @@ export default function InstitutionTeacherWorkspacePage() {
 
       {data && activeTab === 'library' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
         <div className="flex items-center gap-3"><FolderOpen size={20} className="text-brand"/>
-          <h2 className="text-[17px] font-semibold text-ink">Teaching library</h2></div>
-        <p className="mt-3 text-[13px] text-muted">Prepare your resources on your personal device before class. Classroom boards cannot upload or edit materials.</p>
+          <h2 className="text-[17px] font-semibold text-ink">Preparation library</h2></div>
+        <p className="mt-3 text-[13px] text-muted">Prepare materials on your own device. Shared room boards are view-only and cannot upload or edit files.</p>
         <Link to="/library" className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
           Open my preparation library <ArrowRight size={16}/>
         </Link>
