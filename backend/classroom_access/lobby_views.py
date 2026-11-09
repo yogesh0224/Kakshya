@@ -182,6 +182,7 @@ class ShiftChallengeCreateView(ClassOnlyAPIView):
             "challenge": raw,
             "manual_code": issue_manual_activation_code(raw),
             "expires_at": challenge.expires_at,
+            "board_transfer": shift.status == ClassShift.Status.ACTIVE,
             "approval_requires_personal_account": True,
             "teacher_activation_api": "/api/classroom-access/activation/approve/",
         }, status.HTTP_201_CREATED)
