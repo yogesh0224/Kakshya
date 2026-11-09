@@ -28,13 +28,13 @@ class ShiftEditAndManualOpenTests(TestCase):
     def setUp(self):
         cache.clear()
         self.coordinator = User.objects.create_user(
-            username="shift-edit-manager", password="Manager-Test-28!",
+            username="shift-edit-manager", email="shift-edit-manager@example.test", password="Manager-Test-28!",
         )
         self.teacher = User.objects.create_user(
-            username="shift-edit-teacher", password="Teacher-Test-28!",
+            username="shift-edit-teacher", email="shift-edit-teacher@example.test", password="Teacher-Test-28!",
         )
         self.outsider = User.objects.create_user(
-            username="shift-edit-outsider", password="Outsider-Test-28!",
+            username="shift-edit-outsider", email="shift-edit-outsider@example.test", password="Outsider-Test-28!",
         )
         TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
         TeachingEntitlement.objects.create(user=self.outsider, enabled=True)
