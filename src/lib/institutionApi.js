@@ -29,6 +29,11 @@ export const createInstitution = (name) => read(root, {
 })
 export const getInstitutionOverview = (id) => read(route(id))
 export const getInstitutionTeacherWorkspace = (id) => read(route(id, 'teacher-workspace/'))
+export const getMyInstitutionPinStatus = (id) => read(route(id, 'my-classroom-pin/'))
+export const issueMyInstitutionPin = (id, rotate = false) => read(
+  route(id, 'my-classroom-pin/'),
+  { method: 'POST', csrf: true, body: { rotate } },
+)
 export const inviteExistingInstitutionAccount = (id, values) => read(route(id, 'invite/'), {
   method: 'POST', csrf: true, body: values,
 })
