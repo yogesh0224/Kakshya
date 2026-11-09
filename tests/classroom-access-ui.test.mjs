@@ -180,9 +180,11 @@ test('classroom setup keeps daily actions visible while hiding advanced room set
   assert.ok(coordinator.indexOf('aria-label="Teacher PIN setup"') <
     coordinator.indexOf('id="shift-section-title"'))
   assert.match(coordinator, /Teachers generate their own PIN from their institution Home page./)
-  assert.match(coordinator, /Manage room/)
+  assert.match(coordinator, /Edit room/)
+  assert.match(coordinator, /More actions/)
   assert.match(coordinator, /Get setup code/)
-  assert.match(coordinator, /Not connected/)
+  assert.match(coordinator, /Board not connected/)
+  assert.match(coordinator, /Save room changes/)
   assert.match(coordinator, /writeText\(secret\.value\)/)
   assert.doesNotMatch(coordinator, /writeText\(text\)/)
   assert.match(coordinator, /not the 4-digit teaching PIN/)
