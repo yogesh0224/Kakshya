@@ -178,7 +178,9 @@ export default function SharedBoardTeachingDesk({
       const last = current[current.length - 1]
       if (last?.kind === next.kind && last?.id === next.id &&
           (last.page || 1) === (next.page || 1)) return current
-      return [...current, next].slice(-400)
+      // Keep stable moment indexes: shifting the first entry would reuse a
+      // committed Django client_key and silently corrupt teaching chronology.
+      return current.length >= 400 ? current : [...current, next]
     })
   }, [mode, activeId, resourceId, resourcePages, memoryReady])
 
