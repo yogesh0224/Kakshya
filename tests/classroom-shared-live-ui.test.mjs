@@ -21,7 +21,7 @@ test('shared appliance mounts the same teaching desk controls as the original li
   }
   assert.match(day, /if \(view\.mode === 'teaching'\) return <SharedBoardTeachingDesk/)
   assert.match(classBoard, /if \(lobby && boardView\.mode === 'teaching'\)/)
-  assert.match(board, /memorySaveState="board-ephemeral"/)
+  assert.match(board, /memorySaveState=\{memory.state\}/)
   assert.match(live, /memorySaveState === 'board-ephemeral'/)
   assert.doesNotMatch(board, /startServerTeachingSession|fetchActiveTeachingSession|requestKakshya|hydrateClassResources|localStorage/)
   assert.doesNotMatch(board, /TeachingSaveIndicator state="saved"/)
@@ -56,11 +56,11 @@ test('ink edits remain immutable and undo/redo restore the right revision', () =
   assert.equal(redoTemporaryStrokes(base), base)
 })
 
-test('shared board truthfully labels unsaved annotations and loads only its teacher class materials', () => {
+test('shared board requires confirmed Django checkpoints and loads only its teacher class materials', () => {
   const board = read('src/components/SharedBoardTeachingDesk.jsx')
   const live = read('src/pages/LiveTeachingPage.jsx')
   const resource = read('src/components/BoardTeacherResourceStage.jsx')
-  assert.match(board, /Ink and slide annotations are NOT saved to Class Memory/)
+  assert.match(board, /Finish &amp; hand over commits the lesson to Class Memory/)
   assert.match(board, /loadBoardTeacherMaterials\(shift\.id\)/)
   assert.match(board, /<BoardTeacherResourceStage/)
   assert.match(board, /Finish & hand over/)
