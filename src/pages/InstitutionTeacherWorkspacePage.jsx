@@ -6,7 +6,9 @@ import {
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getInstitutionTeacherWorkspace, issueMyInstitutionPin } from '../lib/institutionApi'
-import { resolveManualShiftCode } from '../lib/classroomAccessApi'
+import {
+  resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson,
+} from '../lib/classroomAccessApi'
 
 const tabs = [
   { id: 'home', label: 'Home', icon: Building2 },
@@ -132,6 +134,10 @@ export default function InstitutionTeacherWorkspacePage() {
   const [manualCode, setManualCode] = useState('')
   const [manualError, setManualError] = useState('')
   const [manualBusy, setManualBusy] = useState(false)
+  const [interruptedLessons, setInterruptedLessons] = useState([])
+  const [recoveryError, setRecoveryError] = useState('')
+  const [recoveryBusy, setRecoveryBusy] = useState('')
+  const [recoveryNotice, setRecoveryNotice] = useState('')
   const [revision, setRevision] = useState(0)
   const [privatePin, setPrivatePin] = useState('')
   const pinRequestVersion = useRef(0)
@@ -149,6 +155,24 @@ export default function InstitutionTeacherWorkspacePage() {
         setPinIssued(result.data.pin_status === 'issued')
       }
       else setError(result.error || 'Cannot load your institution workspace.')
+    })
+    return () => { alive = false }
+  }, [orgId, revision])
+
+  useEffect(() => {
+    let alive = true
+    setRecoveryError('')
+    setRecoveryNotice('')
+    setInterruptedLessons([])
+    void loadInterruptedBoardLessons().then((result) => {
+      if (!alive) return
+      if (!result.ok) {
+        setRecoveryError(result.error || 'Could not check interrupted classroom lessons.')
+        return
+      }
+      setInterruptedLessons((result.data?.lessons || []).filter(
+        (item) => item.institution_id === orgId,
+      ))
     })
     return () => { alive = false }
   }, [orgId, revision])
@@ -187,6 +211,25 @@ export default function InstitutionTeacherWorkspacePage() {
     }
     setManualCode('')
     navigate('/classroom/activate?challenge=' + encodeURIComponent(result.data.challenge))
+  }
+
+  async function recoverInterruptedLesson(lesson) {
+    if (recoveryBusy || !lesson.recoverable) return
+    if (!window.confirm(
+      'Commit the last saved checkpoint for ' + lesson.class_name +
+      '? Unsaved ink that never reached the server cannot be recovered.',
+    )) return
+    setRecoveryBusy(lesson.session_id)
+    setRecoveryError(''); setRecoveryNotice('')
+    const result = await finalizeInterruptedBoardLesson(lesson.session_id)
+    setRecoveryBusy('')
+    if (!result.ok) {
+      setRecoveryError(result.error || 'The interrupted lesson could not be finalized.')
+      return
+    }
+    setInterruptedLessons((current) => current.filter((item) =>
+      item.session_id !== lesson.session_id))
+    setRecoveryNotice('Last acknowledged classroom checkpoint saved to Class Memory.')
   }
 
   async function requestPrivatePin() {
@@ -270,6 +313,27 @@ export default function InstitutionTeacherWorkspacePage() {
           {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
           <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Your PIN does not unlock private files on a shared board.'}</p>
         </section>
+        {(interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
+          <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2" aria-label="Interrupted teaching recovery">
+            <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
+            <p className="mt-2 text-[13px] text-muted">If a board disconnected or a shift ended before handoff, finalize the last saved Class Memory checkpoint from your personal account. Unsaved strokes are not recovered.</p>
+            {recoveryError && <p role="alert" className="mt-3 text-[13px] text-danger">{recoveryError}</p>}
+            {recoveryNotice && <p role="status" className="mt-3 text-[13px] text-success-strong">{recoveryNotice}</p>}
+            {interruptedLessons.map((lesson) => <div key={lesson.session_id}
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-subtle px-4 py-3">
+              <div>
+                <p className="text-[14px] font-semibold text-ink">{lesson.class_name}</p>
+                <p className="text-[12px] text-muted">{lesson.recoverable
+                  ? 'Board session ended — last server checkpoint can be finalized'
+                  : 'Board still active — finish and hand over there first'}</p>
+              </div>
+              <button type="button" disabled={!lesson.recoverable || Boolean(recoveryBusy)}
+                onClick={() => recoverInterruptedLesson(lesson)}
+                className="focus-ring min-h-11 rounded-xl border border-line bg-white px-4 text-[13px] font-semibold text-brand disabled:opacity-50">
+                {recoveryBusy === lesson.session_id ? 'Saving…' : 'Save recovered lesson'}
+              </button>
+            </div>)}
+          </section>}
         <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
           <h2 className="text-[17px] font-semibold text-ink">My assigned classes</h2>
           <div className="mt-2"><TeacherClassList classes={data.classes}/></div>
