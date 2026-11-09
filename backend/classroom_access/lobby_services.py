@@ -5,6 +5,7 @@ ordinary Django account access. Teacher PIN redemption is a separate phase.
 """
 import hashlib
 import secrets
+from django.core.cache import cache
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -29,6 +30,52 @@ ACTIVATION_EARLY = timedelta(minutes=15)
 
 def _digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+# Short-lived, high-entropy QR alternative. The teacher enters this on a
+# personally authenticated device, NOT on the shared board. It never grants
+# a teaching session, user identity, or private resource access.
+MANUAL_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+MANUAL_CODE_SIZE = 12
+
+
+def _manual_cache_key(compact):
+    return "classroom:manual-shift-open:" + _digest(compact)
+
+
+def issue_manual_activation_code(challenge_token):
+    """Bind a readable code to the already restricted, 90-second QR challenge.
+
+    Uses the existing shared Django cache, not a new table or migration.
+    An unavailable cache disables manual opening but leaves QR available.
+    """
+    for _ in range(5):
+        compact = "".join(
+            secrets.choice(MANUAL_CODE_ALPHABET) for _ in range(MANUAL_CODE_SIZE)
+        )
+        try:
+            if cache.add(_manual_cache_key(compact), challenge_token,
+                         timeout=int(CHALLENGE_MAX_AGE.total_seconds())):
+                return "-".join(compact[i:i + 4] for i in range(0, 12, 4))
+        except Exception:
+            return None
+    return None
+
+
+def resolve_manual_activation_code(*, code, teacher):
+    """Revalidate class assignment/shift/device via the normal QR preview."""
+    if not isinstance(code, str):
+        raise PermissionDenied("Opening code is invalid or expired.")
+    compact = code.upper().replace("-", "").replace(" ", "").strip()
+    if (len(compact) != MANUAL_CODE_SIZE
+            or any(character not in MANUAL_CODE_ALPHABET for character in compact)):
+        raise PermissionDenied("Opening code is invalid or expired.")
+    challenge = cache.get(_manual_cache_key(compact))
+    if not challenge:
+        raise PermissionDenied("Opening code is invalid or expired.")
+    # A valid personal account must be entitled to this class. Never expose the
+    # underlying challenge or class details until that check succeeds.
+    preview_shift_activation(challenge_token=challenge, teacher=teacher)
+    return challenge
 
 
 def _valid_lobby(session, *, now):
