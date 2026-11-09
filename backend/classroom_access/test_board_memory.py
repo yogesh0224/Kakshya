@@ -77,11 +77,14 @@ class BoardMemoryTests(TestCase):
         visits = [{
             "client_key": "visit-1", "kind": "whiteboard",
             "board_key": "board-1",
+            "strokes_snapshot": self.ink("whiteboard-ink"),
+            "background_style_snapshot": "grid",
         }]
         if resource_id:
             visits.append({
                 "client_key": "visit-2", "kind": "resource",
                 "resource_id": str(resource_id), "page": 2,
+                "strokes_snapshot": self.ink("slide-ink"),
             })
         return {
             "expected_revision": revision,
@@ -153,6 +156,38 @@ class BoardMemoryTests(TestCase):
             ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id,
         )
         self.assertEqual(self.call("get").status_code, 403)
+
+    def test_revisited_whiteboard_preserves_earlier_visit_snapshot(self):
+        lesson = self.open_turn()
+        resource = self.class_resource()
+        first = self.checkpoint(resource.pk)
+        self.assertEqual(self.call("put", first).status_code, 200)
+
+        revisited = self.checkpoint(resource.pk, revision=1)
+        revisited["whiteboards"][0]["strokes"] = self.ink("after-revisit")
+        revisited["whiteboards"][0]["background_style"] = "dark"
+        revisited["visits"].append({
+            "client_key": "visit-3", "kind": "whiteboard",
+            "board_key": "board-1",
+            "strokes_snapshot": self.ink("after-revisit"),
+            "background_style_snapshot": "dark",
+        })
+        revisited["stage"] = {"mode": "whiteboard", "board_key": "board-1"}
+        saved = self.call("put", revisited)
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(lesson.moments.count(), 3)
+        earlier, middle, later = lesson.moments.order_by("sequence")
+        self.assertEqual(earlier.strokes_snapshot, self.ink("whiteboard-ink"))
+        self.assertEqual(earlier.background_style_snapshot, "grid")
+        self.assertEqual(middle.strokes_snapshot, self.ink("slide-ink"))
+        self.assertEqual(later.strokes_snapshot, self.ink("after-revisit"))
+        self.assertEqual(later.background_style_snapshot, "dark")
+        self.assertEqual(self._end(self.shift).status_code, 200)
+        memory = ClassMemory.objects.get(session=lesson)
+        self.assertEqual(
+            [moment["strokes_snapshot"][0]["id"] for moment in memory.snapshot["trace"]],
+            ["whiteboard-ink", "slide-ink", "after-revisit"],
+        )
 
     def test_stale_checkpoint_cannot_overwrite_acknowledged_ink(self):
         lesson = self.open_turn()
