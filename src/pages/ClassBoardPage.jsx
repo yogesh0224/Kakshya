@@ -106,7 +106,7 @@ export default function ClassBoardPage() {
       setChallenge((old) => {
         if (!old) return null
         const shift = result.data.shifts?.find((item) => item.id === old.shiftId)
-        return !shift || shift.status !== 'planned' ? null : old
+        return !shift || shift.status !== 'planned' || shift.revision !== old.shiftRevision ? null : old
       })
     } else if (result.status === 403 || result.status === 401) {
       setLobby(null)
@@ -211,6 +211,7 @@ export default function ClassBoardPage() {
     if (!result.ok) { setError(result.error); return }
     setChallenge({
       ...result.data, shiftId: shift.id, shiftLabel: shift.label,
+      shiftRevision: shift.revision,
       className: shift.class_name || '',
     })
   }
