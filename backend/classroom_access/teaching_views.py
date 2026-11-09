@@ -30,6 +30,41 @@ from .teaching_services import (
 from .views import CoordinatorAccessView, validation_response
 
 
+class CoordinatorTeacherPinReadinessView(CoordinatorAccessView):
+    """Read-only readiness for actively assigned institution teachers.
+
+    Only staff can see issued/not-issued status. No code, verifier, private
+    resource, or personal-teacher session is returned.
+    """
+
+    def get(self, request, org_id, class_id):
+        from .teaching_services import nepal_day
+        from .services import eligible_teacher
+        org = self.org(request, org_id)
+        classroom = get_object_or_404(
+            Classroom, pk=class_id, organization=org,
+            operational_status=Classroom.OperationalStatus.ACTIVE,
+        )
+        members = ClassMembership.objects.filter(
+            classroom=classroom, role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        ).select_related("user")
+        teachers = [item.user for item in members
+                    if eligible_teacher(item.user, classroom)]
+        today = nepal_day()
+        issued = set(TeacherDailyPin.objects.filter(
+            institution=org, local_date=today, revoked_at__isnull=True,
+            teacher_id__in=[person.pk for person in teachers],
+        ).values_list("teacher_id", flat=True))
+        return no_store_response({
+            "local_date": today.isoformat(),
+            "teachers": [{
+                "teacher_id": str(person.pk),
+                "issued": person.pk in issued,
+            } for person in teachers],
+        })
+
+
 class PersonalDailyTeacherPinView(CoordinatorAccessView):
     """Issue a private code only into the authenticated assigned teacher's session.
 
