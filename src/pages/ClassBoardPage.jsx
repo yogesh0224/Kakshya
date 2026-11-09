@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowRight, CalendarDays, CheckCircle2, Clock3,
-  Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, ShieldCheck, WifiOff, X,
+  ArrowRight, Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, WifiOff, X,
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
+import ClassBoardDayView from '../components/ClassBoardDayView'
+import { selectBoardView } from '../lib/classroomBoardFlow'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
-import { shiftQrAvailability } from '../lib/classroomShiftWindow'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
@@ -48,6 +48,7 @@ export default function ClassBoardPage() {
   const [clock, setClock] = useState(Date.now())
   const [updatedAt, setUpdatedAt] = useState('')
   const [teacherEntry, setTeacherEntry] = useState({ shiftId: '', teacherId: '', pin: '' })
+  const [selectedShiftId, setSelectedShiftId] = useState('')
   const autoQrShiftRef = useRef('')
   const [checking, setChecking] = useState(true)
   const qrDialogRef = useRef(null)
@@ -198,7 +199,9 @@ export default function ClassBoardPage() {
     }
     setBusy('')
     if (!result.ok) { setError(result.error); return }
-    setLobby(null); setChallenge(null); setForm({ login_name: '', password: '' })
+    setLobby(null); setChallenge(null); setSelectedShiftId('')
+    setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
+    setForm({ login_name: '', password: '' })
   }
   async function getChallenge(shift) {
     if (busy) return
@@ -224,7 +227,7 @@ export default function ClassBoardPage() {
     await refresh()
   }
   async function finishTeacher(shift) {
-    if (busy || !window.confirm('End this teacher’s session and allow the next teacher to take over?')) return
+    if (busy || !window.confirm('Finish teaching and clear this board for the next teacher? Unsaved whiteboard ink will be lost.')) return
     setBusy('teacher-end'); setError('')
     const result = await endBoardTeacher(shift.id)
     setBusy('')
@@ -234,16 +237,17 @@ export default function ClassBoardPage() {
 
   useEffect(() => {
     if (!lobby || challenge || busy) return
-    // A room may host different classes. Never pick one silently if several
-    // shifts are openable at the same time; let the teacher choose the class.
-    const openable = (lobby.shifts || []).filter((item) =>
-      item.status === 'planned' && shiftQrAvailability(item, clock) === 'ready')
-    const shift = openable.length === 1 ? openable[0] : null
-    if (shift && autoQrShiftRef.current !== shift.id) {
-      autoQrShiftRef.current = shift.id
-      void getChallenge(shift)
+    // Never obscure a live teaching turn with a different shift's QR.
+    // If multiple classes can open, let someone choose the right class first.
+    const next = selectBoardView(lobby.shifts, clock, selectedShiftId)
+    if (next.mode !== 'opening' || next.selectedFromMany) return
+    if (autoQrShiftRef.current !== next.shift.id) {
+      autoQrShiftRef.current = next.shift.id
+      void getChallenge(next.shift)
     }
-  }, [lobby, Boolean(challenge), busy, clock])
+  }, [lobby, Boolean(challenge), busy, clock, selectedShiftId])
+
+  const boardView = selectBoardView(lobby?.shifts, clock, selectedShiftId)
 
   const remaining = Math.max(0, Math.ceil(
     ((challenge?.expires_at ? new Date(challenge.expires_at).getTime() : 0) - clock) / 1000,
@@ -297,99 +301,45 @@ export default function ClassBoardPage() {
   </Shell>
 
   return <Shell>
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <p className="flex items-center gap-2 text-[12px] font-semibold text-muted">
-          <span className={'h-2 w-2 rounded-full ' + (offline ? 'bg-attention-strong' : 'bg-success-strong')}/>
-          {offline ? 'Connection issue' : 'Class board'}
-        </p>
-        <h1 className="mt-1 text-[28px] font-bold tracking-tight text-ink sm:text-[34px]">{lobby.room_name
-          ? (/^room\b/i.test(lobby.room_name) ? lobby.room_name : 'Room ' + lobby.room_name)
+        <p className="text-[12px] font-semibold text-brand">Classroom board</p>
+        <h1 className="mt-1 text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">{lobby.room_name
+          ? (/^room\\b/i.test(lobby.room_name) ? lobby.room_name : 'Room ' + lobby.room_name)
           : lobby.class_name}</h1>
         <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={() => void refresh()} className={outline} disabled={Boolean(busy)} aria-label="Refresh board"><RefreshCw size={17}/> Refresh</button>
-        <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}><LogOut size={17}/> {lobby.board_mode === 'room' ? 'Unpair board' : 'Sign out'}</button>
-      </div>
+      {boardView.mode !== 'teaching' && <details className="group">
+        <summary className={outline + ' cursor-pointer list-none'}>Board options</summary>
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={() => void refresh()} className={outline}
+            disabled={Boolean(busy)}><RefreshCw size={17}/> Refresh</button>
+          <button type="button" onClick={logOut} className={outline} disabled={Boolean(busy)}>
+            <LogOut size={17}/>{lobby.board_mode === 'room' ? 'Unpair board' : 'Sign out'}
+          </button>
+        </div>
+      </details>}
     </header>
 
-    {(error || offline) && <p role="alert" className="mt-5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">
-      <WifiOff size={17}/>{error || 'Connection lost. Refresh to update shift status.'}
+    {(error || offline) && <p role="alert" className="mb-5 flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-4 text-[13px] text-danger-strong">
+      <WifiOff size={17}/>{error || 'Connection lost. Reconnect to update classroom status.'}
     </p>}
 
-    <section className="mt-7 space-y-3" aria-label="Today's classroom shifts">
-      <h2 className="text-[17px] font-bold text-ink">Today’s shifts</h2>
-      {(lobby.shifts || []).length ? (lobby.shifts || []).map((shift) =>
-        <div key={shift.id} className="rounded-panel border border-line bg-surface p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h3 className="text-[20px] font-bold text-ink">{shift.label}</h3>
-              {shift.class_name && <p className="mt-1 text-[13px] font-semibold text-brand">{shift.class_name}</p>}
-              <p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><Clock3 size={15}/>{nepalTime(shift.opens_at)} – {nepalTime(shift.closes_at)}</p>
-            </div>
-            {shift.status === 'planned' && shiftQrAvailability(shift, clock) === 'ready'
-              ? <button className={button} type="button" disabled={Boolean(busy)} onClick={() => getChallenge(shift)}>
-                <Monitor size={17}/>{busy === 'qr' ? 'Preparing…' : 'Show opening QR'}
-              </button>
-              : <span className={'rounded-lg px-3 py-2 text-[12px] font-semibold ' + (shift.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
-                {shift.status === 'active' ? 'Shift open' : shift.status === 'planned' ? 'Waiting to open' : shift.status}
-              </span>}
-          </div>
-          {shift.status === 'planned' && <p className="mt-3 text-[12px] text-muted">{shiftQrAvailability(shift, clock) === 'early' ? 'QR available 15 minutes before the shift.' : shiftQrAvailability(shift, clock) === 'ended' ? 'Shift opening time has ended.' : 'An assigned teacher scans the QR and approves on their phone.'}</p>}
-          {shift.status === 'active' && shift.teaching_ready && <div className="mt-5 border-t border-line pt-4">
-            {shift.current_teacher_id ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-success-soft p-4">
-              <div>
-                <p className="text-[12px] font-semibold text-success-strong">Teaching in progress</p>
-                <p className="mt-1 text-[19px] font-bold text-ink">{shift.current_teacher_name}</p>
-              </div>
-              <button type="button" disabled={Boolean(busy)} onClick={() => finishTeacher(shift)} className={outline}>End teaching · Hand over</button>
-            </div> : <>
-              <h4 className="text-[15px] font-bold text-ink">Who is teaching now?</h4>
-              <p className="mt-1 text-[12px] text-muted">Choose your name and enter the private PIN from your institution home.</p>
-              <form onSubmit={(event) => beginTeacher(event, shift)} className="mt-4 space-y-4">
-                <fieldset>
-                  <legend className="sr-only">Select the teacher</legend>
-                  <div className="flex flex-wrap gap-2">
-                    {(shift.teachers || []).map((teacher) => <label key={teacher.id} className={'flex items-center gap-2 rounded-xl border px-4 py-3 text-[13px] font-semibold ' + (teacher.used_today ? 'border-line bg-subtle text-muted' : 'cursor-pointer border-line bg-white text-ink')}>
-                      <input type="radio" name={'teacher-' + shift.id} value={teacher.id}
-                        checked={teacherEntry.shiftId === shift.id && teacherEntry.teacherId === teacher.id}
-                        disabled={Boolean(busy) || teacher.used_today || !teacher.pin_issued}
-                        onChange={() => setTeacherEntry({ shiftId: shift.id, teacherId: teacher.id, pin: '' })}/>
-                      {teacher.name}{teacher.used_today && <span className="text-[11px] font-medium">· Used</span>}{!teacher.used_today && !teacher.pin_issued && <span className="text-[11px] font-medium">· PIN needed</span>}
-                    </label>)}
-                  </div>
-                </fieldset>
-                {shift.pin_locked ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Too many incorrect attempts. PIN entry is locked temporarily.</p>
-                  : !shift.pin_issued ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Assigned teachers can get their private PIN from the institution Home page.</p>
-                  : <div className="flex flex-wrap items-end gap-3">
-                    <label className="w-full max-w-[220px]">
-                      <span className="mb-1.5 block text-[12px] font-semibold text-ink">Your PIN</span>
-                      <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}
-                        required autoComplete="off" className={field + ' font-mono tracking-[0.3em]'}
-                        aria-label="Four-digit daily teaching PIN"
-                        value={teacherEntry.shiftId === shift.id ? teacherEntry.pin : ''}
-                        onChange={(event) => setTeacherEntry((old) => ({ ...old, shiftId: shift.id, pin: event.target.value.replace(/[^0-9]/g, '').slice(0, 4) }))}/>
-                    </label>
-                    <button className={button} type="submit"
-                      disabled={Boolean(busy) || teacherEntry.shiftId !== shift.id || !teacherEntry.teacherId || teacherEntry.pin.length !== 4}>
-                      <LockKeyhole size={17}/> Start teaching
-                    </button>
-                  </div>}
-              </form>
-            </>}
-            <p className="mt-3 text-[11px] text-muted">The shared code records a board handoff, not verified personal identity. Private teaching files remain locked.</p>
-          </div>}
-          {shift.status === 'active' && !shift.teaching_ready && <p className="mt-3 text-[12px] text-muted">This shift was opened by another board or before board handoffs were enabled.</p>}
-        </div>)
-        : <div className="rounded-panel border border-dashed border-line bg-surface p-8 text-center">
-          <CalendarDays size={23} className="mx-auto text-muted"/>
-          <p className="mt-3 text-[14px] font-semibold text-ink">No shifts today</p>
-          <p className="mt-1 text-[12px] text-muted">Ask the academic coordinator to create a shift.</p>
-        </div>}
-    </section>
-    <p className="mt-5 flex items-center gap-2 text-[12px] text-muted"><ShieldCheck size={16}/> Class-only access. Personal teaching files remain protected.</p>
-    {updatedAt && <p className="mt-2 text-[11px] text-muted">Last updated: {updatedAt}</p>}
+    <ClassBoardDayView
+      view={boardView} busy={busy} teacherEntry={teacherEntry}
+      setTeacherEntry={setTeacherEntry} beginTeacher={beginTeacher} finishTeacher={finishTeacher}
+      getChallenge={getChallenge} timeLabel={nepalTime}
+      chooseShift={(shiftId) => {
+        setSelectedShiftId(shiftId)
+        setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
+      }}
+      clearChoice={() => {
+        setSelectedShiftId('')
+        setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
+      }}
+    />
+    {updatedAt && boardView.mode !== 'teaching' &&
+      <p className="mt-5 text-right text-[11px] text-muted">Updated: {updatedAt}</p>}
 
     {challenge && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
       <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">
