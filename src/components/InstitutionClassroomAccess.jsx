@@ -111,7 +111,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [pinError, setPinError] = useState('')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
-  const [shift, setShift] = useState({ label: 'Morning shift', start: '06:30', end: '11:10' })
+  const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
@@ -379,8 +379,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
             <div>
-              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Class shifts</h3>
-              <p className="text-[12px] text-muted">Choose a day. Teachers can arrive in any order.</p>
+              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Teaching hours</h3>
+              <p className="text-[12px] text-muted">One teaching day or separate shifts.</p>
             </div>
           </div>
           <label className="text-[12px] font-semibold text-muted">Date
@@ -399,14 +399,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               {item.status === 'planned' ? 'Scheduled' : item.status === 'active' ? 'Open' : item.status}
             </span>
           </div>)}
-          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No shift for this date.</p>}
+          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No teaching hours set for this date.</p>}
         </div>
-        {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => setEditor('shift')}>
-          <Plus size={16}/> New shift
+        {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
+          if (!dayShifts.length) setShift({ label: 'Teaching day', start: '08:00', end: '17:00' })
+          setEditor('shift')
+        }}>
+          <Plus size={16}/>{dayShifts.length ? 'Add another shift' : 'Set teaching hours'}
         </button>}
         {editor === 'shift' && <form onSubmit={addShift} className="mt-4 rounded-xl border border-line bg-subtle p-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-[14px] font-bold text-ink">Create a shift</h4>
+            <h4 className="text-[14px] font-bold text-ink">{dayShifts.length ? 'Add teaching shift' : 'Teaching day'}</h4>
             <button type="button" onClick={() => setEditor('')} aria-label="Close shift form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
@@ -414,7 +417,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               <button key={preset.label} type="button" className={outline + ' !min-h-9'} onClick={() => setShift({ label: preset.name, start: preset.start, end: preset.end })}>{preset.label}</button>)}
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
-            <Field label="Shift name"><input required maxLength={80} className={input} value={shift.label} onChange={(e) => setShift({ ...shift, label: e.target.value })}/></Field>
+            <Field label="Name"><input required maxLength={80} className={input} value={shift.label} onChange={(e) => setShift({ ...shift, label: e.target.value })}/></Field>
             <Field label="Start"><input required type="time" className={input} value={shift.start} onChange={(e) => setShift({ ...shift, start: e.target.value })}/></Field>
             <Field label="End"><input required type="time" className={input} value={shift.end} onChange={(e) => setShift({ ...shift, end: e.target.value })}/></Field>
           </div>

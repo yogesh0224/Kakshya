@@ -44,15 +44,20 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
-  const [managesInstitution, setManagesInstitution] = useState(false)
+  const [institutionNavigation, setInstitutionNavigation] = useState({ staff: false, teachers: [], invitations: false })
 
   useEffect(() => {
-    if (session?.authSource !== 'django') return undefined
     let active = true
+    setInstitutionNavigation({ staff: false, teachers: [], invitations: false })
+    if (session?.authSource !== 'django') return () => { active = false }
     void listInstitutions().then((result) => {
-      if (active) setManagesInstitution(Boolean(result.ok && (
-        result.data?.institutions?.length || result.data?.invitations?.length
-      )))
+      if (!active || !result.ok) return
+      const institutions = result.data?.institutions || []
+      setInstitutionNavigation({
+        staff: institutions.some((org) => ['owner', 'coordinator', 'manager'].includes(org.role)),
+        teachers: institutions.filter((org) => org.is_assigned_teacher),
+        invitations: Boolean(result.data?.invitations?.length),
+      })
     })
     return () => { active = false }
   }, [session?.userId, session?.authSource])
@@ -65,9 +70,15 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
-    ...((session?.authSource === 'django' && (session?.isStaff || managesInstitution))
+    ...((session?.authSource === 'django' && (session?.isStaff ||
+      institutionNavigation.staff || institutionNavigation.invitations))
       ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
       : []),
+    ...institutionNavigation.teachers.map((org) => ({
+      label: org.name || 'My institution',
+      icon: Building2,
+      to: '/institution-workspace/' + encodeURIComponent(org.id),
+    })),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
 
@@ -83,7 +94,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
         <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
           {navItems.map(({ label, icon: Icon, to, end }) => (
             <NavLink
-              key={label}
+              key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
@@ -97,7 +108,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
               }
             >
               <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">{label}</span>
+              <span className="truncate" title={label}>{label}</span>
             </NavLink>
           ))}
         </nav>
@@ -166,7 +177,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
             <nav aria-label="Mobile workspace navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
               {navItems.map(({ label, icon: Icon, to, end }) => (
                 <NavLink
-                  key={label}
+                  key={to}
                   to={to}
                   end={end}
                   onClick={onCloseMobile}
@@ -181,7 +192,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
                   }
                 >
                   <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span className="truncate" title={label}>{label}</span>
                 </NavLink>
               ))}
             </nav>

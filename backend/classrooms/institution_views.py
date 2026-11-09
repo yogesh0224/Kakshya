@@ -11,12 +11,13 @@ from datetime import timedelta
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Exists, OuterRef, Q
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated
 
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import TeachingEntitlement, User
@@ -131,8 +132,22 @@ def require_staff(request, organization):
 
 class InstitutionListCreateView(APIView):
     def get(self, request):
+        # Staff can manage an institution; assigned teachers only see their
+        # own institution entry. This does NOT grant admin overview access.
+        entitled = has_teaching_entitlement(request.user)
+        assigned = ClassMembership.objects.filter(
+            classroom__organization_id=OuterRef("institution_id"),
+            classroom__operational_status=Classroom.OperationalStatus.ACTIVE,
+            user=request.user, role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        )
         memberships = InstitutionMembership.objects.filter(
-            user=request.user, active=True, role__in=STAFF,
+            user=request.user, active=True, institution__active=True,
+        ).annotate(assigned_teacher=Exists(assigned)).filter(
+            Q(role__in=STAFF) | (
+                Q(role=InstitutionMembership.Role.TEACHER, assigned_teacher=True)
+                if entitled else Q(pk__isnull=True)
+            )
         ).select_related("institution")
         pending = InstitutionInvitation.objects.filter(
             user=request.user, status=InstitutionInvitation.Status.PENDING,
@@ -141,6 +156,7 @@ class InstitutionListCreateView(APIView):
         return Response({
             "institutions": [{
                 "id": str(m.institution_id), "name": m.institution.name, "role": m.role,
+                "is_assigned_teacher": bool(entitled and m.assigned_teacher),
             } for m in memberships],
             "invitations": [{
                 "id": str(inv.id), "institution_name": inv.institution.name,
@@ -164,6 +180,67 @@ class InstitutionListCreateView(APIView):
         )
         return Response({"id": str(org.id), "name": org.name, "role": "owner"},
                         status=status.HTTP_201_CREATED)
+
+
+class InstitutionTeacherWorkspaceView(APIView):
+    """Personal-account-only institution teaching dashboard; never board access."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, org_id):
+        from classroom_access.models import TeacherDailyPin
+        from classroom_access.teaching_services import nepal_day
+
+        org = get_object_or_404(Institution, id=org_id, active=True)
+        membership = InstitutionMembership.objects.filter(
+            institution=org, user=request.user, active=True,
+            role__in=(InstitutionMembership.Role.TEACHER, *STAFF),
+        ).first()
+        if (membership is None or not has_teaching_entitlement(request.user)):
+            return Response({"detail": "Teaching access to this institution is unavailable."},
+                            status=status.HTTP_403_FORBIDDEN)
+        classes = list(Classroom.objects.filter(
+            organization=org, operational_status=Classroom.OperationalStatus.ACTIVE,
+            memberships__user=request.user,
+            memberships__role=ClassMembership.Role.TEACHER,
+            memberships__status=ClassMembership.Status.ACTIVE,
+        ).distinct().order_by("name"))
+        if not classes:
+            return Response({"detail": "You are not assigned to an active class here."},
+                            status=status.HTTP_403_FORBIDDEN)
+        day = nepal_day()
+        from classroom_access.models import ClassShift
+        shifts = list(ClassShift.objects.filter(
+            classroom__in=classes, local_date=day,
+        ).order_by("opens_at").values(
+            "id", "classroom_id", "label", "opens_at", "closes_at", "status",
+        ))
+        # Not a deliverable PIN; the stored verifier cannot be reversed.
+        # Daily teacher secrets require separate authenticated delivery.
+        issued = TeacherDailyPin.objects.filter(
+            institution=org, teacher=request.user,
+            local_date=day, revoked_at__isnull=True,
+        ).exists()
+        return Response({
+            "id": str(org.id),
+            "display_name": org.name,
+            "role": membership.role,
+            "local_date": day.isoformat(),
+            "pin_status": "issued" if issued else "not_issued",
+            "pin_delivery_available": False,
+            "classes": [{
+                "id": str(c.id), "name": c.name, "subject": c.subject,
+                "rooms": [{
+                    "id": str(room.id), "name": room.name,
+                } for room in c.room_devices.filter(enabled=True).order_by("name")],
+            } for c in classes],
+            "shifts": [{
+                **item, "id": str(item["id"]),
+                "classroom_id": str(item["classroom_id"]),
+            } for item in shifts],
+            "uploads_on_classroom_board": False,
+            "personal_materials_on_classroom_board": False,
+        })
 
 
 class InstitutionInviteExistingView(APIView):

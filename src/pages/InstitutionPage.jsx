@@ -33,7 +33,10 @@ function FormField({ label, children }) {
 export default function InstitutionPage() {
   const [list, setList] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
-  const organizations = list?.institutions || []
+  // Institution administration never accepts ordinary teacher memberships.
+  // Assigned teachers use their own named workspace instead.
+  const organizations = (list?.institutions || []).filter((item) =>
+    ['owner', 'coordinator', 'manager'].includes(item.role))
   const requestedOrg = searchParams.get('org')
   const selectedId = organizations.find((item) => item.id === requestedOrg)?.id || organizations[0]?.id || ''
   const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
@@ -297,7 +300,7 @@ export default function InstitutionPage() {
                 <p className="mt-1 text-[13px] text-muted">You can invite teachers, organize classes and review their saved lessons.</p>
                 <form className="mt-5 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
                   <div className="min-w-[190px] flex-1">
-                    <FormField label="School or institute name">
+                    <FormField label="Institution display name">
                       <input className={field} autoFocus required minLength={2} maxLength={180} placeholder="e.g. Everest Academy"
                         value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
                     </FormField>

@@ -28,6 +28,7 @@ export const createInstitution = (name) => read(root, {
   method: 'POST', csrf: true, body: { name },
 })
 export const getInstitutionOverview = (id) => read(route(id))
+export const getInstitutionTeacherWorkspace = (id) => read(route(id, 'teacher-workspace/'))
 export const inviteExistingInstitutionAccount = (id, values) => read(route(id, 'invite/'), {
   method: 'POST', csrf: true, body: values,
 })
