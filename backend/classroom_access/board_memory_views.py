@@ -1,0 +1,59 @@
+"""Restricted smartboard checkpoint API — no personal account session."""
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+
+from .board_memory import (
+    BoardRevisionConflict, checkpoint_board_memory,
+    finish_board_memory, read_board_memory,
+)
+from .lobby_views import ClassOnlyAPIView, no_store_response
+from .teaching_views import _board_session
+
+
+def _error(error):
+    messages = getattr(error, "messages", [str(error)])
+    return no_store_response({"detail": "; ".join(messages)}, status.HTTP_400_BAD_REQUEST)
+
+
+class BoardMemoryView(ClassOnlyAPIView):
+    def get(self, request, shift_id):
+        return no_store_response(read_board_memory(
+            shift_id=shift_id, board=_board_session(request),
+        ))
+
+    def post(self, request, shift_id):
+        try:
+            result = checkpoint_board_memory(
+                shift_id=shift_id, board=_board_session(request),
+                payload=request.data.get("snapshot"),
+                expected_revision=request.data.get("expected_revision"),
+            )
+        except BoardRevisionConflict as exc:
+            return no_store_response({
+                "code": "stale_board_memory_revision",
+                "detail": "The board has a newer saved revision. Refresh safely before retrying.",
+                "current_revision": exc.revision,
+            }, status.HTTP_409_CONFLICT)
+        except DjangoValidationError as exc:
+            return _error(exc)
+        return no_store_response(result)
+
+
+class BoardMemoryFinishView(ClassOnlyAPIView):
+    def post(self, request, shift_id):
+        try:
+            result = finish_board_memory(
+                shift_id=shift_id, board=_board_session(request),
+                payload=request.data.get("snapshot"),
+                expected_revision=request.data.get("expected_revision"),
+            )
+        except BoardRevisionConflict as exc:
+            return no_store_response({
+                "code": "stale_board_memory_revision",
+                "detail": "A newer checkpoint exists; the board was not handed over.",
+                "current_revision": exc.revision,
+            }, status.HTTP_409_CONFLICT)
+        except DjangoValidationError as exc:
+            return _error(exc)
+        return no_store_response(result, status.HTTP_201_CREATED)
