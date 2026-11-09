@@ -21,15 +21,33 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
   if (teaching.length) return choose(teaching, 'teaching')
 
   const opened = entries.filter((shift) => shift.status === 'active' && shift.teaching_ready)
-  if (opened.length) return choose(opened, 'handoff')
-
-  // A shift opened on a different board must never show a teacher PIN form here.
-  const inaccessible = entries.filter((shift) => shift.status === 'active')
-  if (inaccessible.length) return { mode: 'blocked', options: inaccessible }
+  const inaccessible = entries.filter((shift) => shift.status === 'active' && !shift.teaching_ready)
+  // If nothing on this board has been opened, do not bypass an active
+  // shift bound to another board by opening another overlapping class.
+  if (!opened.length && inaccessible.length) {
+    return { mode: 'blocked', options: inaccessible }
+  }
 
   const ready = entries.filter((shift) =>
     shiftQrAvailability(shift, nowMs) === 'ready')
-  if (ready.length) return choose(ready, 'opening')
+  // A full-day shift can remain open when another class arrives in the room.
+  // Let a teacher choose which class is actually present, not assume that
+  // the earlier opened shift should always win.
+  const available = [...opened, ...ready]
+  if (available.length === 1) {
+    const selected = available[0]
+    return {
+      mode: selected.status === 'active' ? 'handoff' : 'opening',
+      shift: selected, selectedFromMany: false,
+    }
+  }
+  if (available.length > 1) {
+    const selected = available.find((shift) => shift.id === selectedShiftId)
+    return selected ? {
+      mode: selected.status === 'active' ? 'handoff' : 'opening',
+      shift: selected, selectedFromMany: true, options: available,
+    } : { mode: 'choose', options: available }
+  }
 
   const upcoming = entries.filter((shift) =>
     shiftQrAvailability(shift, nowMs) === 'early'
