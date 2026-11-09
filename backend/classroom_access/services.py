@@ -15,6 +15,7 @@ from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
+from django.db import models
 from django.utils import timezone
 
 from classrooms.access import active_teacher_membership, classroom_accepts_changes
@@ -290,6 +291,62 @@ def create_shift(*, coordinator, classroom, label, local_date, opens_at, closes_
     audit(
         institution=classroom.organization, classroom=classroom,
         actor=coordinator, action="class_shift_created", target_id=shift.pk,
+    )
+    return shift
+
+
+@transaction.atomic
+def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
+                 expected_revision, now=None):
+    """Change only a future planned shift. Never move active or historic lessons."""
+    now = now or timezone.now()
+    # Same lock order as create_shift: class first, shift second.
+    classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
+    require_class_coordinator(coordinator, classroom)
+    if not classroom_accepts_changes(classroom):
+        raise ValidationError("The class is not active.")
+    shift = ClassShift.objects.select_for_update().get(pk=shift.pk, classroom=classroom)
+    if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
+        raise ValidationError("Only planned shifts that have not started can be edited.")
+    if type(expected_revision) is not int or expected_revision != shift.revision:
+        raise ValidationError("This shift was changed elsewhere. Refresh and try again.")
+
+    label = str(label or "").strip()
+    if not label or len(label) > 80:
+        raise ValidationError("Specify a shift label (1–80 characters).")
+    local_date = _valid_date(local_date)
+    opens_at, closes_at = _aware(opens_at), _aware(closes_at)
+    if not now < opens_at < closes_at <= opens_at + timedelta(days=1):
+        raise ValidationError("Shift must start in the future and end within 24 hours.")
+    try:
+        tz = ZoneInfo(shift.timezone_name)
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        raise ValidationError("Unknown institutional timezone.")
+    if opens_at.astimezone(tz).date() != local_date:
+        raise ValidationError("Shift start must be on the stated local date.")
+
+    other_shifts = ClassShift.objects.filter(classroom=classroom).exclude(pk=shift.pk)
+    if other_shifts.filter(local_date=local_date, label=label).exists():
+        raise ValidationError("This class already has a shift with that label on this date.")
+    if other_shifts.exclude(status=ClassShift.Status.CANCELLED).filter(
+        opens_at__lt=closes_at, closes_at__gt=opens_at,
+    ).exists():
+        raise ValidationError("This class already has an overlapping shift.")
+    # Retain legacy scheduled periods; never strand an existing period.
+    if shift.periods.exclude(status=TeachingPeriod.Status.CANCELLED).filter(
+        models.Q(starts_at__lt=opens_at) | models.Q(ends_at__gt=closes_at)
+    ).exists():
+        raise ValidationError("Existing teaching periods must remain inside the shift.")
+
+    shift.label, shift.local_date = label, local_date
+    shift.opens_at, shift.closes_at = opens_at, closes_at
+    shift.revision += 1
+    shift.save(update_fields=[
+        "label", "local_date", "opens_at", "closes_at", "revision",
+    ])
+    audit(
+        institution=classroom.organization, classroom=classroom,
+        actor=coordinator, action="class_shift_updated", target_id=shift.pk,
     )
     return shift
 
