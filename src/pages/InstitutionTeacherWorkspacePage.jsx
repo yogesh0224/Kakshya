@@ -177,7 +177,7 @@ export default function InstitutionTeacherWorkspacePage() {
 
   async function submitManualCode(event) {
     event.preventDefault()
-    if (manualBusy || manualCode.replace(/[^A-Z2-9]/gi, '').length !== 12) return
+    if (manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/gi, '').length !== 12) return
     setManualBusy(true); setManualError('')
     const result = await resolveManualShiftCode(manualCode)
     setManualBusy(false)
@@ -241,9 +241,9 @@ export default function InstitutionTeacherWorkspacePage() {
             <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
               className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
               placeholder="XXXX-XXXX-XXXX" maxLength={14} value={manualCode}
-              onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^A-Z2-9-]/g, '').slice(0, 14)); setManualError('') }}/>
+              onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z-]/g, '').slice(0, 14)); setManualError('') }}/>
             {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
-            <button type="submit" disabled={manualBusy || manualCode.replace(/[^A-Z2-9]/g, '').length !== 12}
+            <button type="submit" disabled={manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
               className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
               {manualBusy ? 'Checking code…' : 'Review shift to open'}
             </button>
