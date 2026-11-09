@@ -76,8 +76,23 @@ export default function BoardWhiteboard() {
   const extendStroke = (event) => {
     if (pointerRef.current?.id !== event.pointerId) return
     event.preventDefault()
-    pointerRef.current.stroke.points.push(pointFrom(event))
-    redraw()
+    const stroke = pointerRef.current.stroke
+    const previous = stroke.points[stroke.points.length - 1]
+    const next = pointFrom(event)
+    stroke.points.push(next)
+    // Incrementally draw only the new segment; repainting all earlier
+    // strokes on every pointer event becomes very slow during long lessons.
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!ctx) return
+    ctx.beginPath()
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = stroke.erase ? 24 : 3
+    ctx.strokeStyle = stroke.erase ? '#ffffff' : stroke.color
+    ctx.moveTo(previous.x * canvas.clientWidth, previous.y * canvas.clientHeight)
+    ctx.lineTo(next.x * canvas.clientWidth, next.y * canvas.clientHeight)
+    ctx.stroke()
   }
   const endStroke = (event) => {
     if (pointerRef.current?.id !== event.pointerId) return
