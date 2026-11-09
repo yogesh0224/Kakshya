@@ -105,6 +105,71 @@ class BoardMemoryTests(TestCase):
         self.assertIsNone(state.current_teacher_id)
         self.assertEqual(self.get().status_code, 403)
 
+    def test_departed_visit_updates_existing_checkpointed_moment_only(self):
+        """A visited stage initially saved before navigation must replay its
+        departure ink, while later visits to the same sheet stay independent."""
+        from teaching.models import TeachingMoment
+
+        self.activate()
+        blank = self.snapshot([])
+        initial = self.post(blank)
+        self.assertEqual(initial.status_code, 200, initial.data)
+        session_id = initial.data["session_id"]
+        first = TeachingMoment.objects.get(session_id=session_id, sequence=1)
+        self.assertEqual(first.strokes_snapshot, [])
+
+        ink = self.ink()
+        departed = self.snapshot(ink)
+        departed["boards"].append({
+            "id": "board-2", "name": "Whiteboard 2",
+            "backgroundStyle": "dots", "strokes": [],
+        })
+        departed["visits"] = [
+            {"kind": "whiteboard", "id": "board-1",
+             "strokes_snapshot": ink, "background_style_snapshot": "grid"},
+            {"kind": "whiteboard", "id": "board-2"},
+        ]
+        departed["stage"] = {
+            "mode": "whiteboard", "id": "board-2", "page": 1,
+        }
+        second = self.post(departed, revision=1)
+        self.assertEqual(second.status_code, 200, second.data)
+        first.refresh_from_db()
+        self.assertEqual(first.strokes_snapshot, ink)
+        self.assertEqual(
+            TeachingMoment.objects.get(
+                session_id=session_id, sequence=2,
+            ).strokes_snapshot, [],
+        )
+
+        # A later visit to board-1 must not rewrite board-1's first visit.
+        revisited = self.snapshot([])
+        revisited["boards"][0]["strokes"] = []
+        revisited["boards"].append(departed["boards"][1])
+        revisited["visits"] = [
+            departed["visits"][0],
+            {"kind": "whiteboard", "id": "board-2",
+             "strokes_snapshot": []},
+            {"kind": "whiteboard", "id": "board-1"},
+        ]
+        third = self.post(revisited, revision=2)
+        self.assertEqual(third.status_code, 200, third.data)
+        first.refresh_from_db()
+        self.assertEqual(first.strokes_snapshot, ink)
+        self.assertEqual(
+            TeachingMoment.objects.get(
+                session_id=session_id, sequence=3,
+            ).strokes_snapshot, [],
+        )
+
+        done = self.post(revisited, revision=3, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        memory = ClassMemory.objects.get(pk=done.data["memory_id"])
+        self.assertEqual(
+            [moment["strokes_snapshot"] for moment in memory.snapshot["trace"]],
+            [ink, [], []],
+        )
+
     def test_revision_conflict_keeps_acknowledged_ink(self):
         self.activate()
         first = self.post(self.snapshot(self.ink()))
