@@ -258,6 +258,49 @@ class BoardMemoryTests(TestCase):
                  if item["target_kind"] == "resource"]), 1,
         )
 
+    def test_detached_material_restores_safe_whiteboard_and_can_finish(self):
+        """No removed private material should reappear on a shared device,
+        and a removed current slide must not trap an active lesson."""
+        from classrooms.models import Resource
+
+        item = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.TEACHER_PRIVATE,
+            name="Temporary private lesson",
+            source_url="https://example.org/teacher-notes",
+        )
+        self.activate()
+        snapshot = self.snapshot([])
+        snapshot["pages"] = [{
+            "resourceId": str(item.pk), "page": 3, "strokes": self.ink(),
+        }]
+        snapshot["visits"] = [{
+            "kind": "resource", "id": str(item.pk), "page": 3,
+            "strokes_snapshot": self.ink(),
+        }]
+        snapshot["stage"] = {
+            "mode": "resource", "id": str(item.pk), "page": 3,
+        }
+        saved = self.post(snapshot)
+        self.assertEqual(saved.status_code, 200, saved.data)
+
+        # Simulate a legacy resource no longer eligible to be presented:
+        # an assetless link changed into an assetless file attachment.
+        Resource.objects.filter(pk=item.pk).update(kind=Resource.Kind.PDF)
+        recovered = self.get()
+        self.assertEqual(recovered.status_code, 200, recovered.data)
+        self.assertEqual(recovered.data["stage"], {
+            "mode": "whiteboard", "id": "board-1", "page": 1,
+        })
+        self.assertEqual(recovered.data["pages"], [])
+        self.assertEqual(recovered.data["visits"], [])
+        self.assertNotIn(str(item.pk), str(recovered.data))
+
+        clean = self.snapshot([])
+        done = self.post(clean, revision=saved.data["revision"], finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertTrue(done.data["saved"])
+
     def test_unassigned_resource_page_cannot_be_saved_into_other_class_memory(self):
         from classrooms.models import Resource
         foreign = Resource.objects.create(
