@@ -81,7 +81,7 @@ class BoardTeacherMaterialTests(TestCase):
         mine = self.material()
         other_class = self.material(klass=self.science, name="Other class")
         other_teacher = User.objects.create_user(
-            username="board-mat-second", password="Test-Board-123!",
+            username="board-mat-second", email="board-mat-second@example.test", password="Test-Board-123!",
         )
         TeachingEntitlement.objects.create(user=other_teacher, enabled=True)
         InstitutionMembership.objects.create(
