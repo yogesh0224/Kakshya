@@ -168,7 +168,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self._open()
         code = self._issue()
         other = User.objects.create_user(
-            username="second-room-teacher", password="Test-Secret-95!",
+            username="second-room-teacher", email="second-room-teacher@example.test", password="Test-Secret-95!",
         )
         TeachingEntitlement.objects.create(user=other, enabled=True)
         InstitutionMembership.objects.create(
