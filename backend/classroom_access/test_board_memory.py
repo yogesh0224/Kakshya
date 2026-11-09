@@ -195,6 +195,26 @@ class BoardMemoryTests(TestCase):
             ["whiteboard-ink", "slide-ink", "after-revisit"],
         )
 
+    def test_legacy_pin_turn_bootstraps_only_its_own_board_lesson(self):
+        old = self.open_turn()
+        # Simulate a local turn created on the older ephemeral-only branch.
+        old.delete()
+        self.assertEqual(self.call("get").status_code, 403)
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            initial = self.board.post(self.url(), {}, format="json")
+            again = self.board.post(self.url(), {}, format="json")
+        self.assertEqual(initial.status_code, 200, initial.data)
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(initial.data["session_id"], again.data["session_id"])
+        self.assertEqual(
+            TeachingSession.objects.filter(
+                classroom=self.management, status=TeachingSession.Status.ACTIVE,
+            ).count(), 1,
+        )
+        self.assertEqual(self.call("put", self.checkpoint()).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 200)
+        self.assertTrue(ClassMemory.objects.exists())
+
     def test_stale_checkpoint_cannot_overwrite_acknowledged_ink(self):
         lesson = self.open_turn()
         first = self.call("put", self.checkpoint())
