@@ -319,6 +319,15 @@ def room_from_cookie(*, token, now=None):
 def unpair_room_session(*, session, now=None):
     now = now or timezone.now()
     session = RoomDeviceSession.objects.select_for_update().get(pk=session.pk)
+    # Self-unpair cannot strand a live, uncommitted Class Memory lesson.
+    from .models import ShiftTeachingState
+    if ShiftTeachingState.objects.filter(
+        room_session=session, current_teacher__isnull=False,
+        shift__status=ClassShift.Status.ACTIVE,
+    ).exists():
+        raise ValidationError(
+            "Finish and save this teacher's lesson before unpairing the room board."
+        )
     if session.revoked_at is None:
         session.revoked_at = now
         session.save(update_fields=["revoked_at"])
