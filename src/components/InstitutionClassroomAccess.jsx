@@ -7,6 +7,7 @@ import {
 import {
   createClassShift, updateClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
+  editRoomDevice, removeRoomDevice, restoreRoomDevice,
   updateRoomClasses, loadTeacherPinReadiness,
   nepalDate, nepalIso, nepalTime, nepalClock24,
 } from '../lib/classroomAccessApi'
@@ -102,6 +103,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomError, setRoomError] = useState('')
   const [roomFormOpen, setRoomFormOpen] = useState(false)
   const [editingRoomId, setEditingRoomId] = useState('')
+  const [editingRoomName, setEditingRoomName] = useState('')
+  const [roomSearch, setRoomSearch] = useState('')
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
@@ -278,16 +281,36 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }
   async function saveRoomClasses(event, room) {
     event.preventDefault()
-    if (!editingClassIds.length) {
-      setRoomError('Select at least one class for this room.')
+    if (!editingRoomName.trim() || !editingClassIds.length) {
+      setRoomError('Enter a room number/name and choose at least one class.')
       return
     }
-    const result = await act('room-classes', () => updateRoomClasses(orgId, room.id, editingClassIds))
+    const result = await act('room-edit', () => editRoomDevice(
+      orgId, room.id, editingRoomName.trim(), editingClassIds,
+    ), 'Room updated. The paired board will see the new name and classes after refresh.')
     if (result) {
       setEditingRoomId('')
+      setEditingRoomName('')
       setEditingClassIds([])
       await refreshRooms()
     }
+  }
+  async function removeRoom(room) {
+    if (!window.confirm(
+      'Remove ' + roomLabel(room.name) + '?\\n\\n' +
+      'The paired board will disconnect. Room history and class assignments are kept, and you can restore this room later. This is not a permanent deletion.',
+    )) return
+    const result = await act('room-remove', () => removeRoomDevice(orgId, room.id),
+      'Room removed from the active list. You can restore it from Removed rooms.')
+    if (result) {
+      if (editingRoomId === room.id) setEditingRoomId('')
+      await refreshRooms()
+    }
+  }
+  async function restoreRoom(room) {
+    const result = await act('room-restore', () => restoreRoomDevice(orgId, room.id),
+      'Room restored. Generate a fresh setup code to connect the board again.')
+    if (result) await refreshRooms()
   }
 
   async function revokeBoard(room) {
@@ -335,9 +358,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </section>}
 
     {!loading && selected && ready && <>
+      <nav aria-label="Classroom setup sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-white p-2">
+        <a className={outline} href="#board-section-title">Rooms</a>
+        <a className={outline} href="#shift-section-title">Teaching hours</a>
+        <a className={outline} href="#teacher-pins-section">Teacher PINs</a>
+      </nav>
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
 
-      <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
+      <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
