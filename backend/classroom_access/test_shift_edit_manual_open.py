@@ -60,7 +60,7 @@ class ShiftEditAndManualOpenTests(TestCase):
         # Django's shared timezone module, including session expiry checks.
         # Keep virtual opening near real time so the separately authenticated
         # teacher session remains valid (minimum configured TTL is 15 minutes).
-        self.start = (timezone.now() + timedelta(minutes=12)).replace(
+        self.start = (timezone.now() + timedelta(minutes=8)).replace(
             second=0, microsecond=0,
         )
         self.end = self.start + timedelta(hours=4)
@@ -188,9 +188,11 @@ class ShiftEditAndManualOpenTests(TestCase):
                 f"/api/classroom-access/shifts/{self.shift.pk}/activation-challenge/",
                 {}, format="json",
             )
+            # An error from an expired personal session must not make a
+            # negative authorization test appear to pass.
+            authenticated = self.phone.get("/api/auth/me/")
+            self.assertEqual(authenticated.status_code, 200, authenticated.data)
         self.assertEqual(response.status_code, 201, response.data)
-        authenticated = self.phone.get("/api/auth/me/")
-        self.assertEqual(authenticated.status_code, 200, authenticated.data)
         self.assertEqual(len(response.data["manual_code"]), 14)
         self.assertEqual(len(response.data["challenge"]) >= 32, True)
         self.assertEqual(response["Cache-Control"], "private, no-store")
