@@ -4,23 +4,20 @@ import {
   AnnotationLayer, DeskRail, LiveTopBar, PresenterToolbar, WhiteboardStage,
 } from '../pages/LiveTeachingPage'
 import { resolveTeachingShortcut } from '../lib/teachingKeyboardShortcuts'
+import {
+  temporaryBoardSheet, commitTemporaryStrokes, undoTemporaryStrokes, redoTemporaryStrokes,
+} from '../lib/sharedBoardInk'
 
 // The institution board is a restricted appliance, never a personal
 // authenticated teaching session. Reuse the same presentational components
 // as /classes/:classId/live, but NEVER call private teaching/material APIs
 // from the board's four-digit PIN claim.
-const emptySheet = (count) => ({
-  id: 'board-' + count,
-  name: 'Whiteboard ' + count,
-  backgroundStyle: 'grid',
-  strokes: [], undo: [], redo: [],
-})
 
 export default function SharedBoardTeachingDesk({
   shift, busy, onFinish, error = '', offline = false,
 }) {
   const rootRef = useRef(null)
-  const [sheets, setSheets] = useState(() => [emptySheet(1)])
+  const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1)])
   const [activeId, setActiveId] = useState('board-1')
   const [materialsOpen, setMaterialsOpen] = useState(false)
   const [tool, setTool] = useState('pen')
@@ -42,27 +39,12 @@ export default function SharedBoardTeachingDesk({
   }, [activeId])
 
   const recordStrokes = useCallback((next) => {
-    updateActive((sheet) => ({
-      ...sheet,
-      undo: [...sheet.undo.slice(-39), sheet.strokes],
-      strokes: typeof next === 'function' ? next(sheet.strokes) : next,
-      redo: [],
-    }))
+    updateActive((sheet) => commitTemporaryStrokes(
+      sheet, typeof next === 'function' ? next(sheet.strokes) : next,
+    ))
   }, [updateActive])
-  const undo = useCallback(() => updateActive((sheet) => sheet.undo.length
-    ? {
-      ...sheet,
-      strokes: sheet.undo[sheet.undo.length - 1],
-      undo: sheet.undo.slice(0, -1),
-      redo: [...sheet.redo, sheet.strokes],
-    } : sheet), [updateActive])
-  const redo = useCallback(() => updateActive((sheet) => sheet.redo.length
-    ? {
-      ...sheet,
-      strokes: sheet.redo[sheet.redo.length - 1],
-      redo: sheet.redo.slice(0, -1),
-      undo: [...sheet.undo, sheet.strokes],
-    } : sheet), [updateActive])
+  const undo = useCallback(() => updateActive(undoTemporaryStrokes), [updateActive])
+  const redo = useCallback(() => updateActive(redoTemporaryStrokes), [updateActive])
   const clear = useCallback(() => {
     if (!active.strokes.length || !window.confirm(
       'Clear this whiteboard sheet? Board-only ink has not been saved.',
@@ -74,7 +56,7 @@ export default function SharedBoardTeachingDesk({
       setMessage('Board-only mode supports up to 20 temporary whiteboard sheets.')
       return
     }
-    const next = emptySheet(sheets.length + 1)
+    const next = temporaryBoardSheet(sheets.length + 1)
     setSheets((current) => [...current, next])
     setActiveId(next.id)
   }, [sheets.length])
