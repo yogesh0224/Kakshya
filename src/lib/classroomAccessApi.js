@@ -113,6 +113,14 @@ export const endBoardTeacher = (shiftId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/end/',
   { method: 'POST', body: {} },
 )
+const boardMemoryPath = (shiftId) =>
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/'
+
+export const fetchBoardClassMemory = (shiftId) => board(boardMemoryPath(shiftId))
+export const saveBoardClassMemory = (shiftId, checkpoint) => board(
+  boardMemoryPath(shiftId),
+  { method: 'PUT', body: checkpoint },
+)
 const boardMaterialRoot = (shiftId) =>
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/materials/'
 
