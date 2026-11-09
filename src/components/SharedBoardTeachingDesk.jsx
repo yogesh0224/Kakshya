@@ -204,6 +204,11 @@ export default function SharedBoardTeachingDesk({
   }), [sheets, resourceInk, resourcePages, visits, mode, activeId, resourceId])
   const snapshotJson = useMemo(() => JSON.stringify(snapshot), [snapshot])
   latestSnapshotRef.current = snapshot
+  // Render the Save indicator from the actual acknowledged snapshot, not
+  // only a delayed effect. A newly drawn stroke must NEVER look saved.
+  const visibleSaveState = memoryReady &&
+    snapshotJson !== acknowledgedRef.current && saveState !== 'error'
+    ? 'saving' : saveState
 
   const flushCheckpoint = useCallback(async () => {
     if (flushPromiseRef.current) return flushPromiseRef.current
@@ -345,7 +350,7 @@ export default function SharedBoardTeachingDesk({
         elapsed={seconds}
         participantCount={0} totalStudents={0}
         teachingMode="classroom"
-        memorySaveState={saveState === 'saved' ? 'saved' : saveState}
+        memorySaveState={visibleSaveState}
         endLabel="Finish & hand over"
         onEnd={finish}
         canEnd={!busy && memoryReady && !finishing}
@@ -381,7 +386,7 @@ export default function SharedBoardTeachingDesk({
         {saveError} <button type="button" className="ml-2 underline" onClick={() => { void flushCheckpoint() }}>Retry save</button>
       </div>}
       {memoryReady && <div className="shrink-0 border-b border-line bg-white px-4 py-1.5 text-[11px] text-muted">
-        Class Memory checkpoint: {saveState === 'saved' ? 'All changes saved' : saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save failed — handoff blocked' : 'Restoring…'}
+        Class Memory checkpoint: {visibleSaveState === 'saved' ? 'All changes saved' : visibleSaveState === 'saving' ? 'Saving…' : visibleSaveState === 'error' ? 'Save failed — handoff blocked' : 'Restoring…'}
       </div>}
       {materialsBusy && <p role="status" className="shrink-0 bg-white px-4 py-2 text-[12px] text-muted">Loading this teacher’s class materials…</p>}
       {materialsError && <p role="alert" className="shrink-0 border-b border-danger/20 bg-danger-soft px-4 py-2 text-[12px] text-danger">{materialsError}</p>}
