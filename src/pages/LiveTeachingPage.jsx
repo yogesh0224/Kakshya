@@ -462,6 +462,7 @@ export function DeskRail({
   mode,
   navigationDisabled = false,
   allowAddResources = true,
+  emptyResourceMessage = 'No materials in this lesson. Add a file or start with a whiteboard.',
 }) {
   const resourceCount = resources.length
   const boardCount = boards.length
@@ -505,7 +506,7 @@ export function DeskRail({
           {resourceCount === 0 ? (
             <div className="mx-1 rounded-[9px] border border-dashed border-[#D8E2F0] bg-white px-3 py-3">
               <p className="text-[12px] font-medium leading-5 text-muted">
-                No materials in this lesson. Add a file or start with a whiteboard.
+                {emptyResourceMessage}
               </p>
             </div>
           ) : (
