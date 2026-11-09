@@ -78,6 +78,9 @@ export const createClassPeriod = (orgId, classId, shiftId, values) => personal(
   classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/periods/',
   { method: 'POST', csrf: true, body: values },
 )
+export const loadTeacherPinReadiness = (orgId, classId) => personal(
+  classRoot(orgId, classId) + 'teacher-pin-status/',
+)
 const sharedPinRoot = (orgId) => orgRoot(orgId) + 'classroom-shared-pin/'
 export const loadSharedPinStatus = (orgId) => personal(sharedPinRoot(orgId))
 export const issueSharedPin = (orgId) => personal(sharedPinRoot(orgId), {
