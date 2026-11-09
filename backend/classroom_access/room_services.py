@@ -364,7 +364,9 @@ def room_shifts_today(*, session, now=None):
         classroom_id__in=classes,
         opens_at__lt=now + timedelta(days=1),
         closes_at__gt=now - timedelta(days=1),
-    ).order_by("opens_at")
+    ).order_by("opens_at", "classroom__name", "pk")
+    # Multiple classes can start at the same time on a shared room board.
+    # Always present them in a stable order across polls and devices.
     result = []
     for shift in shifts:
         try:
