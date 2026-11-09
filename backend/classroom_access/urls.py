@@ -18,6 +18,7 @@ from .room_views import (
     RoomPairView, RoomLobbyView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
 
+from .board_memory import BoardClassMemoryView
 from .board_materials import (
     BoardTeacherMaterialsView, BoardMaterialPreviewView, BoardMaterialFileView,
     BoardMaterialRenderedView, BoardMaterialMediaView,
@@ -43,6 +44,10 @@ urlpatterns = [
         InstitutionDailyClassPinView.as_view(), name="shared-classroom-pin",
     ),
     # PIN-verified, read-only teacher materials scoped to one active board turn.
+    path(
+        "classroom-access/shifts/<uuid:shift_id>/teaching/memory/",
+        BoardClassMemoryView.as_view(), name="classroom-board-memory",
+    ),
     path(
         "classroom-access/shifts/<uuid:shift_id>/teaching/materials/",
         BoardTeacherMaterialsView.as_view(), name="board-teacher-materials",
