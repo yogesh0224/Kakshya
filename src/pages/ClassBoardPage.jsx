@@ -11,7 +11,7 @@ import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
-  nepalTime, requestShiftChallenge, startBoardTeacher, endBoardTeacher,
+  nepalTime, requestShiftChallenge, startBoardTeacher,
 } from '../lib/classroomAccessApi'
 
 const button = 'focus-ring inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[13px] bg-[#175DEB] px-5 text-[13px] font-bold text-white transition-colors hover:bg-[#104DCF] disabled:cursor-not-allowed disabled:opacity-50'
@@ -240,12 +240,15 @@ export default function ClassBoardPage() {
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
     await refresh()
   }
-  async function finishTeacher(shift) {
-    if (busy || !window.confirm('Finish teaching and clear this board for the next teacher? Unsaved whiteboard ink will be lost.')) return
-    setBusy('teacher-end'); setError('')
-    const result = await endBoardTeacher(shift.id)
-    setBusy('')
-    if (!result.ok) { setError(result.error); return }
+  async function finishTeacher(shift, receipt) {
+    // The teaching desk has ALREADY saved the final checkpoint, committed
+    // ClassMemory and cleared the board teacher in one Django transaction.
+    // Never call the old /teaching/end/ endpoint here.
+    if (!receipt?.saved || !receipt?.memory_id || !receipt?.ended) {
+      setError('Class Memory was not confirmed; handoff is blocked.')
+      return
+    }
+    setError('')
     setSelectedShiftId(shift.id)
     // Immediately unmount the local ink surface after confirmed handoff.
     // Never let an older polling response repaint the previous teacher.
