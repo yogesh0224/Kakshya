@@ -28,7 +28,7 @@ def _digest(token):
 
 def _visible_room_key(name):
     """The UI displays '101' and 'Room 101' as the same room label."""
-    return re.sub(r"^room\\s+", "", str(name).strip().casefold()).strip()
+    return re.sub(r"^room\s+", "", str(name).strip().casefold()).strip()
 
 
 def _assert_available_room_name(*, institution, name, exclude_pk=None):
