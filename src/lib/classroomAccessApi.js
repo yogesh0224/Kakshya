@@ -74,6 +74,10 @@ export const issueClassCredential = (orgId, classId) => personal(classRoot(orgId
 export const createClassShift = (orgId, classId, values) => personal(classRoot(orgId, classId) + 'class-shifts/', {
   method: 'POST', csrf: true, body: values,
 })
+export const updateClassShift = (orgId, classId, shiftId, values) => personal(
+  classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/',
+  { method: 'PATCH', csrf: true, body: values },
+)
 export const createClassPeriod = (orgId, classId, shiftId, values) => personal(
   classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/periods/',
   { method: 'POST', csrf: true, body: values },
@@ -188,6 +192,10 @@ export async function logoutClassBoard() {
   boardCsrf = ''
   return result
 }
+export const resolveManualShiftCode = (code) => personal(
+  '/api/classroom-access/activation/manual-code/',
+  { method: 'POST', csrf: true, body: { code } },
+)
 export const previewShiftChallenge = (challenge) => personal('/api/classroom-access/activation/preview/', {
   method: 'POST', csrf: true, body: { challenge },
 })
@@ -199,6 +207,13 @@ export const approveShiftChallenge = (challenge) => personal('/api/classroom-acc
 // explicitly Nepal local time. The backend stores fully offset-aware values.
 export const nepalDate = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kathmandu' })
 export const nepalIso = (date, time) => `${date}T${time}:00+05:45`
+export function nepalClock24(value) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(date)
+}
 export function nepalTime(value) {
   if (!value) return '—'
   const date = new Date(value)
