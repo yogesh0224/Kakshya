@@ -245,10 +245,14 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         _require_board_binding(state, room_session=room_session, now=now)
         if ShiftTeachingState.objects.filter(
             room_session__room=room, current_teacher__isnull=False,
+            shift__status=ClassShift.Status.ACTIVE,
+            shift__opens_at__lte=now, shift__closes_at__gt=now,
         ).exclude(shift=shift).exists():
             raise ValidationError("Another class is already using this room board.")
     elif ShiftTeachingState.objects.filter(
         lobby_session=lobby_session, current_teacher__isnull=False,
+        shift__status=ClassShift.Status.ACTIVE,
+        shift__opens_at__lte=now, shift__closes_at__gt=now,
     ).exclude(shift=shift).exists():
         raise ValidationError("Another shift is already using this class board.")
     used = ShiftTeacherPinUse.objects.filter(
