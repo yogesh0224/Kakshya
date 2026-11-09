@@ -49,6 +49,21 @@ export default function SharedBoardTeachingDesk({
     : { mode: 'whiteboard', board_key: activeId },
     [mode, resourceId, activePage, activeId],
   )
+  const visitSnapshot = useCallback((visit) => {
+    if (visit.kind === 'whiteboard') {
+      const sheet = sheets.find((entry) => entry.id === visit.board_key)
+      return {
+        strokes_snapshot: sheet?.strokes || [],
+        background_style_snapshot: sheet?.backgroundStyle || 'grid',
+      }
+    }
+    return {
+      strokes_snapshot: resourceInk[
+        String(visit.resource_id) + ':' + Number(visit.page || 1)
+      ]?.strokes || [],
+    }
+  }, [sheets, resourceInk])
+
   const draft = useMemo(() => ({
     whiteboards: sheets.map((sheet) => ({
       client_key: sheet.id, name: sheet.name,
@@ -62,8 +77,12 @@ export default function SharedBoardTeachingDesk({
         strokes: sheet.strokes,
       }
     }),
-    visits, stage,
-  }), [sheets, resourceInk, visits, stage])
+    // Only the current visit remains mutable. Earlier visits were frozen
+    // at the moment we navigated away, as in Django's TeachingMoment trace.
+    visits: visits.map((visit, i) => i === visits.length - 1
+      ? { ...visit, ...visitSnapshot(visit) } : visit),
+    stage,
+  }), [sheets, resourceInk, visits, stage, visitSnapshot])
 
   const restoreLesson = useCallback((saved) => {
     restoredStageModeRef.current = saved.stage?.mode === 'resource' ? 'resource' : 'whiteboard'
@@ -121,11 +140,19 @@ export default function SharedBoardTeachingDesk({
             : last.resource_id === target.resource_id && last.page === target.page)) {
         return previous
       }
-      return previous.length >= 250 ? previous : [
-        ...previous, { ...target, client_key: 'visit-' + (previous.length + 1) },
+      if (previous.length >= 250) return previous
+      const completed = last
+        ? [...previous.slice(0, -1), { ...last, ...visitSnapshot(last) }]
+        : previous
+      return [
+        ...completed, {
+          ...target,
+          ...visitSnapshot(target),
+          client_key: 'visit-' + (previous.length + 1),
+        },
       ]
     })
-  }, [memory.ready, stage])
+  }, [memory.ready, stage, visitSnapshot])
 
   const onMaterialEvent = useCallback((action, id, total) => {
     if (action === 'select') {
