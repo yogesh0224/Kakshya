@@ -98,6 +98,77 @@ def update_room_classes(*, coordinator, room, class_ids, now=None):
 
 
 @transaction.atomic
+def rename_room(*, coordinator, room, name):
+    """Rename the physical room without breaking pairing or class history."""
+    require_coordinator(coordinator, room.institution)
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+        raise ValidationError("Provide a room name (1–80 characters).")
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    if not room.enabled:
+        raise ValidationError("Restore the room before editing it.")
+    name = name.strip()
+    if room.name == name:
+        return room
+    try:
+        with transaction.atomic():
+            room.name = name
+            room.save(update_fields=["name"])
+    except IntegrityError:
+        raise ValidationError("A room with this name already exists.") from None
+    audit(institution=room.institution, actor=coordinator,
+          action="room_renamed", target_id=room.pk)
+    return room
+
+
+@transaction.atomic
+def archive_room(*, coordinator, room, now=None):
+    """Retire a room reversibly; never delete teaching/PIN/audit history."""
+    from .models import ShiftTeachingState
+    now = now or timezone.now()
+    require_coordinator(coordinator, room.institution)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    if not room.enabled:
+        raise ValidationError("This room has already been removed.")
+    if ShiftTeachingState.objects.filter(
+        room_session__room=room, current_teacher__isnull=False,
+        shift__status=ClassShift.Status.ACTIVE,
+        shift__opens_at__lte=now, shift__closes_at__gt=now,
+    ).exists():
+        raise ValidationError(
+            "A teacher is currently using this room. Finish and hand over before removing it."
+        )
+    room.enabled = False
+    room.generation += 1
+    room.save(update_fields=["enabled", "generation"])
+    RoomPairingCode.objects.filter(
+        room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    RoomDeviceSession.objects.filter(
+        room=room, revoked_at__isnull=True,
+    ).update(revoked_at=now)
+    ShiftActivationChallenge.objects.filter(
+        room_session__room=room, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    audit(institution=room.institution, actor=coordinator,
+          action="room_archived", target_id=room.pk)
+    return room
+
+
+@transaction.atomic
+def restore_room(*, coordinator, room):
+    """Restore saved room/class associations but require new pairing."""
+    require_coordinator(coordinator, room.institution)
+    room = RoomDevice.objects.select_for_update().get(pk=room.pk)
+    if room.enabled:
+        raise ValidationError("This room is already active.")
+    room.enabled = True
+    room.save(update_fields=["enabled"])
+    audit(institution=room.institution, actor=coordinator,
+          action="room_restored", target_id=room.pk)
+    return room
+
+
+@transaction.atomic
 def issue_pair_code(*, coordinator, room, now=None):
     now = now or timezone.now()
     require_coordinator(coordinator, room.institution)
