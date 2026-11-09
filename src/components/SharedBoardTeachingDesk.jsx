@@ -260,6 +260,9 @@ export default function SharedBoardTeachingDesk({
       }
       setSaveState('saved')
       await onFinish(shift, result.data)
+    } catch {
+      setSaveState('error')
+      setSaveError('The final save could not be confirmed. Check the class memory before retrying or closing this board.')
     } finally {
       finishingRef.current = false
       setFinishing(false)
@@ -282,7 +285,7 @@ export default function SharedBoardTeachingDesk({
   const redo = useCallback(() => updateActive(redoTemporaryStrokes), [updateActive])
   const clear = useCallback(() => {
     if (!active.strokes.length || !window.confirm(
-      'Clear this whiteboard sheet? Board-only ink has not been saved.',
+      'Clear this whiteboard sheet? The deletion will replace the saved ink at the next checkpoint.',
     )) return
     recordStrokes([])
   }, [active.strokes.length, recordStrokes])
@@ -333,6 +336,9 @@ export default function SharedBoardTeachingDesk({
   }, [helpOpen, undo, redo, switchSheet, mode])
 
   return <div ref={rootRef} className="live-room-enter flex h-screen min-h-0 w-full max-w-[100vw] overflow-hidden bg-[#F4F7FB]">
+    {finishing && <div role="status" aria-live="polite" className="fixed inset-0 z-[75] flex items-center justify-center bg-white/85 p-8 text-center text-[18px] font-semibold text-ink">
+      Saving the complete lesson to Class Memory. Keep this smartboard open until handoff is confirmed…
+    </div>}
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <LiveTopBar
         item={{ name: shift.class_name || 'Classroom', subject: shift.class_subject || '' }}
@@ -365,7 +371,7 @@ export default function SharedBoardTeachingDesk({
         stageMode={mode}
       />
       {(error || offline) && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] font-semibold text-danger">
-        {error || 'Offline: board ink is temporary and cannot be saved.'}
+        {error || 'Offline: new strokes remain on this screen until the server confirms a checkpoint. Do not close or hand over.'}
       </p>}
       {!memoryReady && <div role="status" className="shrink-0 bg-attention-soft px-4 py-3 text-[13px] text-attention-strong">
         {saveError || 'Restoring this class’s saved teaching checkpoint before drawing…'}
