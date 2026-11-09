@@ -192,6 +192,9 @@ class BoardTeacherStartView(ClassOnlyAPIView):
             "started": True, "teacher_id": result["teacher_id"],
             "teacher_name": result["teacher_name"],
             "personal_identity_verified": False,
+            # Only the active teacher's own class-attached files are readable
+            # through restricted board routes, never their personal Library.
+            "class_materials_unlocked": True,
             "private_resources_unlocked": False,
         })
 
