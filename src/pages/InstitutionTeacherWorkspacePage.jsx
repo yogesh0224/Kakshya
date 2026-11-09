@@ -150,6 +150,7 @@ export default function InstitutionTeacherWorkspacePage() {
 
   useEffect(() => {
     pinRequestVersion.current += 1
+    setPinBusy(false)
     setPrivatePin('')
     setPinError('')
   }, [orgId, revision])
@@ -163,6 +164,7 @@ export default function InstitutionTeacherWorkspacePage() {
   const showTab = (id) => {
     setScanner(false)
     pinRequestVersion.current += 1
+    setPinBusy(false)
     setPrivatePin('')
     setParams({ tab: id }, { replace: true })
   }
