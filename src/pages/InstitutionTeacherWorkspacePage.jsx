@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
 import { getInstitutionTeacherWorkspace, issueMyInstitutionPin } from '../lib/institutionApi'
+import { resolveManualShiftCode } from '../lib/classroomAccessApi'
 
 const tabs = [
   { id: 'home', label: 'Home', icon: Building2 },
@@ -121,12 +122,16 @@ function TeacherClassList({ classes }) {
 
 export default function InstitutionTeacherWorkspacePage() {
   const { orgId } = useParams()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const activeTab = tabs.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'home'
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [scanner, setScanner] = useState(false)
+  const [manualCode, setManualCode] = useState('')
+  const [manualError, setManualError] = useState('')
+  const [manualBusy, setManualBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const [privatePin, setPrivatePin] = useState('')
   const pinRequestVersion = useRef(0)
@@ -163,10 +168,25 @@ export default function InstitutionTeacherWorkspacePage() {
 
   const showTab = (id) => {
     setScanner(false)
+    setManualCode(''); setManualError('')
     pinRequestVersion.current += 1
     setPinBusy(false)
     setPrivatePin('')
     setParams({ tab: id }, { replace: true })
+  }
+
+  async function submitManualCode(event) {
+    event.preventDefault()
+    if (manualBusy || manualCode.replace(/[^A-Z2-9]/gi, '').length !== 12) return
+    setManualBusy(true); setManualError('')
+    const result = await resolveManualShiftCode(manualCode)
+    setManualBusy(false)
+    if (!result.ok) {
+      setManualError(result.error || 'Opening code invalid or expired. Request a fresh code on the board.')
+      return
+    }
+    setManualCode('')
+    navigate('/classroom/activate?challenge=' + encodeURIComponent(result.data.challenge))
   }
 
   async function requestPrivatePin() {
@@ -210,12 +230,25 @@ export default function InstitutionTeacherWorkspacePage() {
         <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
             <h2 className="text-[17px] font-semibold text-ink">Start teaching</h2></div>
-          <p className="mt-2 text-[13px] text-muted">Scan the QR shown on your classroom board, then approve the class on this phone.</p>
+          <p className="mt-2 text-[13px] text-muted">Scan the board QR, or type its temporary opening code below. Both require your personal account and class approval.</p>
           <button type="button" onClick={() => setScanner((s) => !s)}
             className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
             <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan classroom QR'}
           </button>
           {scanner && <ScanQr onClose={() => setScanner(false)}/>}
+          <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
+            <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Enter board opening code instead</label>
+            <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+              className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
+              placeholder="XXXX-XXXX-XXXX" maxLength={14} value={manualCode}
+              onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^A-Z2-9-]/g, '').slice(0, 14)); setManualError('') }}/>
+            {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
+            <button type="submit" disabled={manualBusy || manualCode.replace(/[^A-Z2-9]/g, '').length !== 12}
+              className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
+              {manualBusy ? 'Checking code…' : 'Review shift to open'}
+            </button>
+            <p className="mt-2 text-[11px] text-muted">The code expires with the board QR. Your daily teaching PIN is different.</p>
+          </form>
         </section>
         <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
