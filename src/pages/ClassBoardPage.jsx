@@ -305,7 +305,7 @@ export default function ClassBoardPage() {
       <div>
         <p className="text-[12px] font-semibold text-brand">Classroom board</p>
         <h1 className="mt-1 text-[26px] font-bold tracking-tight text-ink sm:text-[32px]">{lobby.room_name
-          ? (/^room\\b/i.test(lobby.room_name) ? lobby.room_name : 'Room ' + lobby.room_name)
+          ? (/^room\b/i.test(lobby.room_name) ? lobby.room_name : 'Room ' + lobby.room_name)
           : lobby.class_name}</h1>
         <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
