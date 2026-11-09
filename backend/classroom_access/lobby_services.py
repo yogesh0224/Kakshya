@@ -105,7 +105,7 @@ def today_class_shifts(*, session, now=None):
         classroom_id=session.class_account.classroom_id,
         opens_at__lt=now + timedelta(days=1),
         closes_at__gt=now - timedelta(days=1),
-    ).order_by("opens_at")
+    ).select_related("classroom").order_by("opens_at")
     for shift in shifts:
         try:
             local_today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
@@ -120,6 +120,8 @@ def today_class_shifts(*, session, now=None):
         )
         record = {
             "id": str(shift.pk),
+            "class_name": shift.classroom.name,
+            "class_subject": shift.classroom.subject,
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
