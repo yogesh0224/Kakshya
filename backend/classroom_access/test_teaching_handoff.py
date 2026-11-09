@@ -1,4 +1,4 @@
-"""Shared institution PIN and one-use class/room teaching handoff tests.
+"""Teacher-specific PIN and one-use class/room teaching handoff tests.
 
 Only run through Django's isolated test-database mechanism, never a live DB.
 """
@@ -12,7 +12,7 @@ from .models import ShiftTeacherPinUse, ShiftTeachingState
 from .test_room_pairing import RoomBoardPairingTests
 
 
-class SharedPinHandoffTests(RoomBoardPairingTests):
+class TeacherPinHandoffTests(RoomBoardPairingTests):
     """Reuse room pairing fixture; inherited QR/room regression cases also run."""
 
     def _open(self, klass=None, shift=None):
@@ -36,12 +36,12 @@ class SharedPinHandoffTests(RoomBoardPairingTests):
         self.assertTrue(ShiftTeachingState.objects.filter(shift=shift).exists())
         return entry
 
-    def _issue(self):
-        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
-            res = self.manager.post(
-                f"/api/institutions/{self.org.pk}/classroom-shared-pin/",
-                {}, format="json",
-            )
+    def _issue(self, teacher=None):
+        teacher = teacher or self.teacher
+        res = self.manager.post(
+            f"/api/institutions/{self.org.pk}/classroom-pins/{teacher.pk}/",
+            {"local_date": self.shift.local_date.isoformat()}, format="json",
+        )
         self.assertEqual(res.status_code, 201, res.data)
         return res.data["pin"]
 
@@ -72,12 +72,12 @@ class SharedPinHandoffTests(RoomBoardPairingTests):
         self.assertEqual(shift["teachers"][0]["id"], str(self.teacher.pk))
         self.assertNotIn(code, str(lobby.data))
         with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
-            status = self.manager.get(f"/api/institutions/{self.org.pk}/classroom-shared-pin/")
+            status = self.phone.get(f"/api/institutions/{self.org.pk}/my-classroom-pin/")
         self.assertTrue(status.data["issued"])
         self.assertNotIn(code, str(status.data))
         self.assertNotIn("verifier", str(status.data))
 
-    def test_one_shared_code_per_teacher_class_room_and_reuse_in_another_class(self):
+    def test_one_private_code_per_teacher_class_room_and_reuse_in_another_class(self):
         self._open()
         code = self._issue()
         other = User.objects.create_user(
@@ -90,16 +90,19 @@ class SharedPinHandoffTests(RoomBoardPairingTests):
         ClassMembership.objects.create(
             classroom=self.management, user=other, role="teacher",
         )
+        other_code = self._issue(other)
+        self.assertNotEqual(code, other_code)
+        self.assertEqual(self._claim(self.shift, other, code).status_code, 403)
         first = self._claim(self.shift, self.teacher, code)
         self.assertEqual(first.status_code, 200, first.data)
         self.assertFalse(first.data["private_resources_unlocked"])
         self.assertFalse(first.data["personal_identity_verified"])
-        simultaneous = self._claim(self.shift, other, code)
+        simultaneous = self._claim(self.shift, other, other_code)
         self.assertEqual(simultaneous.status_code, 400)
         self.assertEqual(self._end(self.shift).status_code, 200)
         repeated = self._claim(self.shift, self.teacher, code)
         self.assertEqual(repeated.status_code, 400)
-        second = self._claim(self.shift, other, code)
+        second = self._claim(self.shift, other, other_code)
         self.assertEqual(second.status_code, 200, second.data)
         self.assertEqual(ShiftTeacherPinUse.objects.filter(shift=self.shift).count(), 2)
         self.assertEqual(self._end(self.shift).status_code, 200)
@@ -182,8 +185,10 @@ class SharedPinHandoffTests(RoomBoardPairingTests):
         # Rotation never resets a teacher's consumed class/room/day claim.
         self._issue()
         self.assertEqual(self._claim(self.shift, self.teacher, replacement).status_code, 400)
-        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
-            revoked = self.manager.delete(f"/api/institutions/{self.org.pk}/classroom-shared-pin/")
+        revoked = self.manager.delete(
+            f"/api/institutions/{self.org.pk}/classroom-pins/{self.teacher.pk}/",
+            {"local_date": self.shift.local_date.isoformat()}, format="json",
+        )
         self.assertEqual(revoked.status_code, 200)
         self.assertTrue(revoked.data["revoked"])
 
