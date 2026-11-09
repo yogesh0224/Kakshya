@@ -98,25 +98,49 @@ def update_room_classes(*, coordinator, room, class_ids, now=None):
 
 
 @transaction.atomic
-def rename_room(*, coordinator, room, name):
-    """Rename the physical room without breaking pairing or class history."""
+def rename_room(*, coordinator, room, name, class_ids=None, now=None):
+    """Edit room label and allowed classes atomically, preserving board pairing."""
+    from .models import ShiftTeachingState
+    now = now or timezone.now()
     require_coordinator(coordinator, room.institution)
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValidationError("Provide a room name (1–80 characters).")
+    classes = (_check_class_ids(room.institution, class_ids)
+               if class_ids is not None else None)
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled:
         raise ValidationError("Restore the room before editing it.")
     name = name.strip()
-    if room.name == name:
+    changing_name = room.name != name
+    old_ids = set(room.classrooms.values_list("pk", flat=True))
+    new_ids = {klass.pk for klass in classes} if classes is not None else old_ids
+    changing_classes = new_ids != old_ids
+    if not changing_name and not changing_classes:
         return room
-    try:
-        with transaction.atomic():
-            room.name = name
-            room.save(update_fields=["name"])
-    except IntegrityError:
-        raise ValidationError("A room with this name already exists.") from None
+    if changing_classes:
+        active_class_ids = set(ShiftTeachingState.objects.filter(
+            room_session__room=room, current_teacher__isnull=False,
+            shift__status=ClassShift.Status.ACTIVE,
+            shift__opens_at__lte=now, shift__closes_at__gt=now,
+        ).values_list("shift__classroom_id", flat=True))
+        if not active_class_ids.issubset(new_ids):
+            raise ValidationError(
+                "Finish and hand over before removing a class currently teaching in this room."
+            )
+    if changing_name:
+        try:
+            with transaction.atomic():
+                room.name = name
+                room.save(update_fields=["name"])
+        except IntegrityError:
+            raise ValidationError("A room with this name already exists.") from None
+    if changing_classes:
+        room.classrooms.set(classes)
+        ShiftActivationChallenge.objects.filter(
+            room_session__room=room, consumed_at__isnull=True,
+        ).update(consumed_at=now)
     audit(institution=room.institution, actor=coordinator,
-          action="room_renamed", target_id=room.pk)
+          action="room_updated", target_id=room.pk)
     return room
 
 
