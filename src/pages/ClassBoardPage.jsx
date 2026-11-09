@@ -222,6 +222,8 @@ export default function ClassBoardPage() {
     setTeacherEntry((previous) => ({ ...previous, pin: '' }))
     setBusy('')
     if (!result.ok) { setError(result.error); return }
+    // Keep this class selected if another class becomes ready during a handoff.
+    setSelectedShiftId(shift.id)
     // Only after confirmed server success: enter the teaching stage without
     // waiting for a possibly offline lobby refresh. Discard stale GETs.
     refreshFenceRef.current.invalidate()
@@ -243,6 +245,7 @@ export default function ClassBoardPage() {
     const result = await endBoardTeacher(shift.id)
     setBusy('')
     if (!result.ok) { setError(result.error); return }
+    setSelectedShiftId(shift.id)
     // Immediately unmount the local ink surface after confirmed handoff.
     // Never let an older polling response repaint the previous teacher.
     refreshFenceRef.current.invalidate()
