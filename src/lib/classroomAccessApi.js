@@ -117,6 +117,18 @@ const boardMaterialRoot = (shiftId) =>
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/materials/'
 
 // Restricted class-only cookie, never a personal account credential.
+export const loadBoardTeachingMemory = (shiftId) => board(
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
+)
+export const checkpointBoardTeachingMemory = (shiftId, snapshot, expectedRevision) => board(
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
+  { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
+)
+export const finishBoardTeachingMemory = (shiftId, snapshot, expectedRevision) => board(
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/finish/',
+  { method: 'POST', body: { snapshot, expected_revision: expectedRevision } },
+)
+
 export const loadBoardTeacherMaterials = (shiftId) => board(boardMaterialRoot(shiftId))
 
 export async function loadBoardTeacherMaterialPreview(shiftId, resourceId) {
