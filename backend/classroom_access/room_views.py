@@ -225,6 +225,7 @@ class RoomShiftChallengeView(RoomBoardMixin):
         return no_store_response({
             "challenge": raw, "expires_at": challenge.expires_at,
             "manual_code": issue_manual_activation_code(raw),
+            "board_transfer": shift.status == ClassShift.Status.ACTIVE,
             "approval_requires_personal_account": True,
             "teacher_activation_api": "/api/classroom-access/activation/approve/",
         }, status.HTTP_201_CREATED)
