@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { selectBoardView } from '../src/lib/classroomBoardFlow.js'
 
 const now = Date.parse('2026-11-09T08:00:00+05:45')
@@ -41,6 +42,43 @@ test('never grant PIN entry for a shift opened on another board', () => {
   const blocked = shift('a', { status: 'active', teaching_ready: false })
   assert.equal(selectBoardView([blocked], now).mode, 'blocked')
   assert.equal(selectBoardView([blocked, shift('b')], now).mode, 'blocked')
+})
+
+test('idle shift opened on an old board offers teacher-approved transfer, not PIN access', () => {
+  const stale = shift('a', {
+    status: 'active', teaching_ready: false, transfer_available: true,
+  })
+  const proposed = selectBoardView([stale], now)
+  assert.equal(proposed.mode, 'transfer')
+  assert.equal(proposed.shift.id, 'a')
+  assert.notEqual(proposed.mode, 'handoff')
+
+  const options = [stale, shift('b', {
+    class_name: 'Second class', status: 'active',
+    teaching_ready: false, transfer_available: true,
+  })]
+  assert.equal(selectBoardView(options, now).mode, 'choose')
+  assert.equal(selectBoardView(options, now, 'b').mode, 'transfer')
+})
+
+test('unfinished or actively teaching shifts remain blocked from board transfer', () => {
+  const busy = shift('a', {
+    status: 'active', teaching_ready: false, transfer_available: false,
+  })
+  assert.equal(selectBoardView([busy], now).mode, 'blocked')
+  assert.equal(selectBoardView([busy], now).mode !== 'teaching', true)
+})
+
+test('board transfer requires separate teacher QR or manual code confirmation', () => {
+  const source = readFileSync(new URL('../src/components/ClassBoardDayView.jsx', import.meta.url), 'utf8')
+  const approve = readFileSync(new URL('../src/pages/ClassShiftApprovalPage.jsx', import.meta.url), 'utf8')
+  const backend = readFileSync(new URL('../backend/classroom_access/lobby_services.py', import.meta.url), 'utf8')
+  assert.match(source, /view\.mode === 'transfer'/)
+  assert.match(source, /getChallenge\(shift\)/)
+  assert.match(source, /Move opening to this board/)
+  assert.match(approve, /Approve board transfer/)
+  assert.match(backend, /class_shift_board_transferred/)
+  assert.match(backend, /shift_can_transfer_board\(shift, state, now=now\)/)
 })
 
 test('waiting and expired shifts never show a usable opening QR', () => {
