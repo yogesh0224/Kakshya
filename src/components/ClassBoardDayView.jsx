@@ -116,10 +116,29 @@ export default function ClassBoardDayView({
     {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
   </section>
 
+  if (view.mode === 'transfer') return <section className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-6 text-center sm:p-10" aria-label="Move opened shift to this board">
+    <Monitor className="mx-auto text-brand" size={32}/>
+    <p className="mt-5 text-[12px] font-semibold text-brand">Class is ready to move</p>
+    <h2 className="mt-2 text-[27px] font-bold text-ink">{title(shift)}</h2>
+    <p className="mt-2 text-[14px] text-muted">
+      This shift was opened on a previous board session. No active teaching lesson was detected, so an assigned teacher can approve using this board instead.
+    </p>
+    <p className="mt-2 text-[13px] text-muted">{shift.label} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
+    <button type="button" onClick={() => getChallenge(shift)} disabled={Boolean(busy)}
+      className={primary + ' mt-6 w-full max-w-[370px]'}>
+      {busy === 'qr' ? 'Preparing approval…' : 'Move opening to this board'}
+    </button>
+    <p className="mt-3 text-[12px] text-muted">
+      The teacher must approve the new QR or manual code in their personal account. Their four-digit daily PIN is entered only after the move is approved.
+    </p>
+    {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
+  </section>
+
   if (view.mode === 'blocked') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <LockKeyhole size={30} className="mx-auto text-muted"/>
-    <h2 className="mt-3 text-[21px] font-bold text-ink">Class is open on another board</h2>
-    <p className="mt-2 text-[14px] text-muted">Ask the coordinator to check which device opened this shift.</p>
+    <h2 className="mt-3 text-[21px] font-bold text-ink">This shift needs board recovery</h2>
+    <p className="mt-2 text-[14px] text-muted">The shift is bound to a different board session, or a teaching lesson has not been finalized. This does not necessarily mean another class is running.</p>
+    <p className="mt-3 text-[13px] text-muted">If teaching was interrupted, the original teacher must recover their saved Class Memory from their personal Institution Home. Otherwise, ask the coordinator to check the shift before starting a new one.</p>
   </div>
 
   if (view.mode === 'waiting') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
