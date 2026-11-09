@@ -248,7 +248,7 @@ test('one classroom appliance view moves between opening, teaching and handoff',
   assert.match(original, /onPointerMove=\{handlePointerMove\}/)
   assert.match(ink, /Undo/)
   assert.match(ink, /Clear/)
-  assert.match(ink, /NOT saved to Class Memory/)
+  assert.match(ink, /Class Memory checkpoint:/)
   assert.doesNotMatch(stage + ink, /type="file"|uploadResource|createResourceAsset/)
   assert.doesNotMatch(stage, /Private Library|My Library|Settings/)
 })
