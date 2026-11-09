@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('daily PIN turn creates a real Django teaching session and finalizes Class Memory', () => {
+  const service = read('backend/classroom_access/teaching_services.py')
+  const memory = read('backend/classroom_access/board_memory.py')
+  assert.match(service, /start_teaching_session\(/)
+  assert.match(service, /end_teaching_session\(/)
+  assert.match(service, /"memory_id": str\(memory\.pk\)/)
+  assert.match(service, /"_board_turn": marker/)
+  assert.match(memory, /from teaching\.services import \(/)
+  assert.match(memory, /create_whiteboard, upsert_annotation_document/)
+  assert.match(memory, /append_moment/)
+  assert.match(memory, /upsert_annotation_document\(/)
+})
+
+test('every board checkpoint is revisioned, authorized, scoped and atomic', () => {
+  const memory = read('backend/classroom_access/board_memory.py')
+  const views = read('backend/teaching/views.py')
+  assert.match(memory, /class BoardClassMemoryView\(BoardMaterialAPIView\)/)
+  assert.match(memory, /@transaction\.atomic\s+def put\(/)
+  assert.match(memory, /ShiftTeachingState\.objects\.select_for_update\(\)/)
+  assert.match(memory, /TeachingSession\.objects\.select_for_update\(\)/)
+  assert.match(memory, /revision != lesson\.revision/)
+  assert.match(memory, /"stale_board_memory_revision"/)
+  assert.match(memory, /board_owned_resources\(shift, teacher\)/)
+  assert.match(memory, /"board_session_id": str\(board\.pk\)/)
+  assert.match(memory, /"turn_started_at": state\.started_at\.isoformat\(\)/)
+  assert.match(views, /session\.current_stage or \{\}\)\.get\("_board_turn"\)/)
+  assert.doesNotMatch(memory, /request\.user\.is_authenticated|force_login|personal\(/)
+})
+
+test('frontend makes no false saved claim and blocks handoff until a server acknowledgement', () => {
+  const desk = read('src/components/SharedBoardTeachingDesk.jsx')
+  const parent = read('src/pages/ClassBoardPage.jsx')
+  const sync = read('src/lib/boardMemorySync.js')
+  const api = read('src/lib/classroomAccessApi.js')
+  assert.match(desk, /memorySaveState=\{memory\.state\}/)
+  assert.match(desk, /const acknowledged = await memory\.flush\(\)/)
+  assert.match(desk, /if \(!acknowledged\)/)
+  assert.match(parent, /await endBoardTeacher\(shift\.id\)/)
+  assert.match(sync, /setState\('saved'\)/)
+  assert.match(sync, /revisionRef\.current = result\.data\.revision/)
+  assert.match(sync, /setState\(blockedRef\.current \? 'conflict' : 'error'\)/)
+  assert.match(api, /export const fetchBoardClassMemory/)
+  assert.match(api, /export const saveBoardClassMemory/)
+  assert.doesNotMatch(desk, /memorySaveState="board-ephemeral"/)
+})
+
+test('both whiteboard and resource ink restore under one board revision', () => {
+  const desk = read('src/components/SharedBoardTeachingDesk.jsx')
+  const stage = read('src/components/BoardTeacherResourceStage.jsx')
+  const memory = read('backend/classroom_access/board_memory.py')
+  assert.match(desk, /setSheets\(restored\)/)
+  assert.match(desk, /setResourceInk\(nextInk\)/)
+  assert.match(desk, /resourceInk\)\.map/)
+  assert.match(stage, /pages, setPages, ink, setInk/)
+  assert.match(memory, /serialize_board_lesson\(/)
+  assert.match(memory, /"whiteboards": \[/)
+  assert.match(memory, /"annotations": \[/)
+  assert.match(memory, /"visits": \[/)
+  assert.match(memory, /"stage": \{/)
+})
