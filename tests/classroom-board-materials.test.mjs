@@ -59,7 +59,7 @@ test('board preview paths are rewritten away from personal-account APIs', () => 
 test('board handoff still has no false Class Memory saving badge', () => {
   const stage = read('src/components/SharedBoardTeachingDesk.jsx')
   const teaching = read('backend/classroom_access/teaching_views.py')
-  assert.match(stage, /memorySaveState=\{saveState === 'saved'/)
+  assert.match(stage, /memorySaveState=\{visibleSaveState\}/)
   assert.match(stage, /setMode\('resource'\)/)
   assert.match(stage, /finishBoardTeachingMemory\(/)
   assert.match(stage, /Class Memory checkpoint:/)
