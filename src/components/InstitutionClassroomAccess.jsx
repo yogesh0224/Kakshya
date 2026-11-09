@@ -5,10 +5,10 @@ import {
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
 } from 'lucide-react'
 import {
-  createClassShift, issueClassCredential, loadClassShifts,
+  createClassShift, updateClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   updateRoomClasses, loadTeacherPinReadiness,
-  nepalDate, nepalIso, nepalTime,
+  nepalDate, nepalIso, nepalTime, nepalClock24,
 } from '../lib/classroomAccessApi'
 
 const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
@@ -109,6 +109,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
+  const [editShiftId, setEditShiftId] = useState('')
+  const [shiftDraft, setShiftDraft] = useState(null)
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
@@ -122,7 +124,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!selected?.id || !orgId) {
       setShifts([]); setShiftId(''); setLoadedKey(''); setAvailability('ready'); return undefined
     }
-    setLoading(true); setLoadedKey(''); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor('')
+    setLoading(true); setLoadedKey(''); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor(''); setEditShiftId('')
     loadClassShifts(orgId, selected.id).then((result) => {
       if (version !== loadVersionRef.current) return
       setLoading(false)
@@ -235,8 +237,23 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       label: shift.label, local_date: date,
       opens_at: nepalIso(date, shift.start), closes_at: nepalIso(date, shift.end),
       timezone_name: 'Asia/Kathmandu',
-    }), 'Shift created. An assigned teacher can open it by QR.', (value) => value?.id)
+    }), 'Shift created. An assigned teacher can open it by QR or manual code.', (value) => value?.id)
     if (made) setEditor('')
+  }
+  async function saveShift(event) {
+    event.preventDefault()
+    if (!selected || !shiftDraft || !editShiftId) return
+    const updated = await act('shift', () => updateClassShift(orgId, selected.id, editShiftId, {
+      label: shiftDraft.label, local_date: shiftDraft.date,
+      opens_at: nepalIso(shiftDraft.date, shiftDraft.start),
+      closes_at: nepalIso(shiftDraft.date, shiftDraft.end),
+      revision: shiftDraft.revision,
+    }), 'Teaching hours updated. The board will see the new time on refresh.', () => editShiftId)
+    if (updated) {
+      setDate(shiftDraft.date)
+      setEditShiftId('')
+      setShiftDraft(null)
+    }
   }
   async function addRoom(event) {
     event.preventDefault()
@@ -372,19 +389,48 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
           <label className="text-[12px] font-semibold text-muted">Date
             <input type="date" aria-label="Shift date" value={date} className={input + ' mt-1 max-w-[200px]'} onChange={(event) => {
-              setDate(event.target.value); setShiftId(''); setEditor('')
+              setDate(event.target.value); setShiftId(''); setEditor(''); setEditShiftId('')
             }}/>
           </label>
         </div>
         <div className="mt-4 space-y-2">
-          {dayShifts.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
-            <div className="min-w-0">
-              <p className="text-[14px] font-semibold text-ink">{item.label}</p>
-              <p className="mt-0.5 text-[12px] text-muted">{nepalTime(item.opens_at)} – {nepalTime(item.closes_at)}</p>
+          {dayShifts.map((item) => <div key={item.id} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-ink">{item.label}</p>
+                <p className="mt-0.5 text-[12px] text-muted">{nepalTime(item.opens_at)} – {nepalTime(item.closes_at)}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={'rounded-lg px-3 py-1.5 text-[12px] font-semibold ' + (item.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
+                  {item.status === 'planned' ? 'Scheduled' : item.status === 'active' ? 'Open' : item.status}
+                </span>
+                {item.status === 'planned' && Date.parse(item.opens_at) > Date.now() && <button
+                  type="button" className={outline} disabled={Boolean(busy)}
+                  onClick={() => {
+                    setEditor('')
+                    setEditShiftId(item.id)
+                    setShiftDraft({
+                      label: item.label, date: item.local_date,
+                      start: nepalClock24(item.opens_at), end: nepalClock24(item.closes_at),
+                      revision: item.revision,
+                    })
+                  }}>Edit</button>}
+              </div>
             </div>
-            <span className={'rounded-lg px-3 py-1.5 text-[12px] font-semibold ' + (item.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
-              {item.status === 'planned' ? 'Scheduled' : item.status === 'active' ? 'Open' : item.status}
-            </span>
+            {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
+              <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
+              <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled teaching periods must still fit inside the updated window.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Field label="Name"><input required maxLength={80} className={input} value={shiftDraft.label} onChange={(e) => setShiftDraft({ ...shiftDraft, label: e.target.value })}/></Field>
+                <Field label="Date"><input required type="date" className={input} value={shiftDraft.date} onChange={(e) => setShiftDraft({ ...shiftDraft, date: e.target.value })}/></Field>
+                <Field label="Start"><input required type="time" className={input} value={shiftDraft.start} onChange={(e) => setShiftDraft({ ...shiftDraft, start: e.target.value })}/></Field>
+                <Field label="End"><input required type="time" className={input} value={shiftDraft.end} onChange={(e) => setShiftDraft({ ...shiftDraft, end: e.target.value })}/></Field>
+              </div>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" className={outline} onClick={() => { setEditShiftId(''); setShiftDraft(null) }}>Cancel</button>
+                <button type="submit" className={button} disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Save changes'}</button>
+              </div>
+            </form>}
           </div>)}
           {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No teaching hours set for this date.</p>}
         </div>
