@@ -201,6 +201,8 @@ class RoomBoardLogoutView(RoomBoardMixin):
             unpair_room_session(session=session)
         except PermissionDenied:
             pass
+        except ValidationError as exc:
+            return validation_response(exc)
         response = no_store_response({"signed_out": True})
         _clear_room_cookie(response)
         return response
