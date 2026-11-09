@@ -178,9 +178,24 @@ export default function SharedBoardTeachingDesk({
       const last = current[current.length - 1]
       if (last?.kind === next.kind && last?.id === next.id &&
           (last.page || 1) === (next.page || 1)) return current
-      // Keep stable moment indexes: shifting the first entry would reuse a
-      // committed Django client_key and silently corrupt teaching chronology.
-      return current.length >= 400 ? current : [...current, next]
+      if (current.length >= 400) return current
+      // Preserve the departing stage's exact ink before the next moment.
+      // This makes rapid A -> B -> A visits replay in teaching order, not
+      // as copies of the final state of A.
+      let recorded = current
+      if (last) {
+        const sheet = last.kind === 'whiteboard'
+          ? sheets.find((item) => item.id === last.id) : null
+        const resourceSheet = last.kind === 'resource'
+          ? resourceInk[last.id + ':' + last.page] : null
+        const captured = {
+          ...last,
+          strokes_snapshot: sheet?.strokes || resourceSheet?.strokes || [],
+          ...(sheet ? { background_style_snapshot: sheet.backgroundStyle } : {}),
+        }
+        recorded = [...current.slice(0, -1), captured]
+      }
+      return [...recorded, next]
     })
   }, [mode, activeId, resourceId, resourcePages, memoryReady])
 
