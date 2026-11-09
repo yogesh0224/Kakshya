@@ -285,7 +285,7 @@ const InPersonStageControls = memo(function InPersonStageControls({
   )
 })
 
-function ShortcutsHelpModal({ open, onClose }) {
+export function ShortcutsHelpModal({ open, onClose }) {
   const closeButtonRef = useRef(null)
   const previousFocusRef = useRef(null)
 
@@ -339,7 +339,7 @@ function ShortcutsHelpModal({ open, onClose }) {
   )
 }
 
-function LiveTopBar({
+export function LiveTopBar({
   item,
   elapsed,
   participantCount,
@@ -359,6 +359,7 @@ function LiveTopBar({
   onShowShortcuts,
   stageMode,
   navigationDisabled = false,
+  endLabel = 'End class',
 }) {
   const classroom = isClassroomTeaching(teachingMode)
   const modeMeta = getTeachingMode(teachingMode)
@@ -416,7 +417,12 @@ function LiveTopBar({
           </span>
         ) : null}
 
-        <TeachingSaveIndicator state={memorySaveState} />
+        {memorySaveState === 'board-ephemeral'
+          ? <span role="status" aria-label="Board ink not saved"
+              className="inline-flex shrink-0 rounded-full bg-attention-soft px-2 py-1 text-[11px] font-semibold text-attention-strong">
+              Not saved
+            </span>
+          : <TeachingSaveIndicator state={memorySaveState} />}
 
         {!classroom ? (
           <span className="hidden items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#D0D5DD] sm:inline-flex">
@@ -436,14 +442,14 @@ function LiveTopBar({
           title={canEnd ? 'End class' : 'Wait until the classroom recovery finishes'}
           className="focus-ring h-9 rounded-control bg-danger px-3 text-[12px] font-semibold text-white transition-colors hover:bg-danger-strong disabled:cursor-not-allowed disabled:opacity-50"
         >
-          End class
+          {endLabel}
         </button>
       </div>
     </header>
   )
 }
 
-function DeskRail({
+export function DeskRail({
   resources,
   positions,
   activeId,
@@ -703,7 +709,7 @@ function ImageStage(props) {
   return <ResourceStage {...props} page={1} />
 }
 
-function WhiteboardStage({ name, overlay, backgroundStyle = 'grid' }) {
+export function WhiteboardStage({ name, overlay, backgroundStyle = 'grid' }) {
   return (
     <div
       className="relative h-full min-h-0 w-full flex-1 overflow-hidden"
@@ -737,7 +743,7 @@ function ScreenShareStage() {
   )
 }
 
-function AnnotationLayer({
+export function AnnotationLayer({
   tool,
   color,
   width,
@@ -1184,7 +1190,7 @@ function AddResourceModal({ open, available, onClose, onAdd }) {
   )
 }
 
-function PresenterToolbar({
+export function PresenterToolbar({
   mode,
   classroom = false,
   focusMode = false,
