@@ -12,7 +12,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 
-from .lobby_services import create_shift_activation_challenge
+from .lobby_services import create_shift_activation_challenge, issue_manual_activation_code
 from .lobby_views import (
     ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
 )
@@ -184,6 +184,7 @@ class RoomShiftChallengeView(RoomBoardMixin):
         )
         return no_store_response({
             "challenge": raw, "expires_at": challenge.expires_at,
+            "manual_code": issue_manual_activation_code(raw),
             "approval_requires_personal_account": True,
             "teacher_activation_api": "/api/classroom-access/activation/approve/",
         }, status.HTTP_201_CREATED)
