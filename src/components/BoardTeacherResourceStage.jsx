@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AnnotationLayer, PresenterToolbar } from '../pages/LiveTeachingPage'
 import { ResourceDocumentSurface } from './ResourceDocumentSurface'
 import {
@@ -16,7 +16,7 @@ const emptyInk = () => ({ strokes: [], undo: [], redo: [] })
 
 export default function BoardTeacherResourceStage({
   shift, resource, active, onWhiteboard,
-  onSelectResource, materials,
+  onSelectResource, materials, onInkChanged,
 }) {
   const [pages, setPages] = useState({})
   const [aspects, setAspects] = useState({})
@@ -28,6 +28,10 @@ export default function BoardTeacherResourceStage({
   const [penSize, setPenSize] = useState(5)
   const [highlightSize, setHighlightSize] = useState(22)
   const [eraserRadius, setEraserRadius] = useState(8)
+
+  useEffect(() => {
+    onInkChanged?.(Object.values(ink).some((sheet) => sheet.strokes.length > 0))
+  }, [ink, onInkChanged])
 
   const id = resource?.id || ''
   const page = pages[id] || 1
@@ -46,7 +50,7 @@ export default function BoardTeacherResourceStage({
   const onInfo = useCallback((info) => {
     const resourceId = String(info?.resourceId || '')
     if (!resourceId) return
-    const total = Math.max(1, Number(info.pageCount || 1))
+    const total = Math.max(1, Math.min(400, Number(info.pageCount || 1)))
     const ratio = Number(info.aspectRatio || 0)
     onSelectResource('metadata', resourceId, total)
     if (ratio > 0) {
