@@ -60,6 +60,18 @@ export const issueRoomPairCode = (orgId, roomId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/pair-code/',
   { method: 'POST', csrf: true, body: {} },
 )
+export const editRoomDevice = (orgId, roomId, name, classIds) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/',
+  { method: 'PATCH', csrf: true, body: { name, class_ids: classIds } },
+)
+export const removeRoomDevice = (orgId, roomId) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/',
+  { method: 'DELETE', csrf: true },
+)
+export const restoreRoomDevice = (orgId, roomId) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/restore/',
+  { method: 'POST', csrf: true, body: {} },
+)
 export const updateRoomClasses = (orgId, roomId, classIds) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/assignments/',
   { method: 'POST', csrf: true, body: { class_ids: classIds } },
