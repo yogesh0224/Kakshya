@@ -114,6 +114,12 @@ def validate_checkpoint(payload):
             type(visit.get("page")) is not int or not 1 <= visit["page"] <= 400
         ):
             raise ValidationError("Visit refers to an invalid document page.")
+        if "strokes_snapshot" in visit and visit["strokes_snapshot"] is not None:
+            _validate_strokes(visit["strokes_snapshot"])
+        if ("background_style_snapshot" in visit
+                and visit["background_style_snapshot"] not in VALID_BACKGROUNDS
+                and visit["background_style_snapshot"] != ""):
+            raise ValidationError("Invalid teaching visit background.")
     return boards, pages, visits
 
 
@@ -150,6 +156,8 @@ def read_board_memory(*, shift_id, board):
         "kind": item.kind,
         "id": (item.whiteboard.client_key if item.whiteboard_id else str(item.resource_id)),
         "page": item.resource_position,
+        "strokes_snapshot": item.strokes_snapshot,
+        "background_style_snapshot": item.background_style_snapshot,
     } for item in session.moments.select_related("whiteboard").order_by("sequence")]
     return {
         "session_id": str(session.pk),
@@ -228,7 +236,7 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
         client_key = f"board-visit:{index}"
         if visit["kind"] == "whiteboard":
             row = whiteboards[visit["id"]]
-            append_moment(
+            moment, created = append_moment(
                 session=session, kind=TeachingMoment.Kind.WHITEBOARD,
                 whiteboard=row, client_key=client_key,
             )
@@ -236,11 +244,22 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
             item = resource_pages.get((str(visit["id"]), visit["page"]))
             if item is None:
                 item = _resource_or_denied(shift, teacher, visit["id"])
-            append_moment(
+            moment, created = append_moment(
                 session=session, kind=TeachingMoment.Kind.RESOURCE,
                 resource=item, resource_position=visit["page"],
                 client_key=client_key,
             )
+        if created and visit.get("strokes_snapshot") is not None:
+            # Capture ink when the teacher LEFT this page. A rapid switch
+            # between pages must not rewrite a past moment with final ink.
+            moment.strokes_snapshot = visit["strokes_snapshot"]
+            if visit["kind"] == "whiteboard":
+                moment.background_style_snapshot = visit.get(
+                    "background_style_snapshot", "",
+                ) or whiteboards[visit["id"]].background_style
+            moment.save(update_fields=[
+                "strokes_snapshot", "background_style_snapshot",
+            ])
     stage = payload.get("stage", {})
     if not isinstance(stage, dict) or stage.get("mode") not in ("whiteboard", "resource"):
         raise ValidationError("Invalid current teaching stage.")
