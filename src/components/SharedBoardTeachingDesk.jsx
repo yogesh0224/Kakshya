@@ -55,32 +55,62 @@ export default function SharedBoardTeachingDesk({
 
   useEffect(() => {
     let mounted = true
+    let requestId = 0
     setMaterialsBusy(true)
     setMaterialsError('')
     setMaterials([])
     setResourceId('')
     setMode('whiteboard')
-    void loadBoardTeacherMaterials(shift.id).then((result) => {
-      if (!mounted) return
-      setMaterialsBusy(false)
+
+    async function refreshMaterials(initial = false) {
+      const sequence = ++requestId
+      const result = await loadBoardTeacherMaterials(shift.id)
+      if (!mounted || sequence !== requestId) return
+      if (initial) setMaterialsBusy(false)
       if (!result.ok || !Array.isArray(result.data?.materials)) {
         setMaterialsError(result.error || 'Could not retrieve teacher class materials. Check the board session.')
+        // An explicit permission denial revokes the presentation immediately.
+        // A transient network failure leaves already rendered content visible
+        // to the classroom; no new file bytes can be fetched until recovery.
+        if (result.status === 401 || result.status === 403) {
+          setMaterials([])
+          setResourceId('')
+          setMode('whiteboard')
+        }
         return
       }
-      const items = result.data.materials.map((item) => ({
+      setMaterialsError('')
+      const incoming = result.data.materials.map((item) => ({
         id: String(item.id),
         name: item.name || 'Untitled material',
         kind: item.kind === 'pptx' ? 'slides' : item.kind,
-        total: 1, visibility: item.visibility || 'teacher-private',
+        visibility: item.visibility || 'teacher-private',
       }))
-      setMaterials(items)
-      if (items.length) {
-        setResourceId(items[0].id)
+      setMaterials((previous) => {
+        const old = new Map(previous.map((item) => [item.id, item]))
+        const next = incoming.map((item) => ({
+          ...item, total: old.get(item.id)?.total || 1,
+        }))
+        return previous.length === next.length && previous.every((item, i) =>
+          item.id === next[i].id && item.name === next[i].name &&
+          item.kind === next[i].kind && item.visibility === next[i].visibility &&
+          item.total === next[i].total
+        ) ? previous : next
+      })
+      setResourceId((current) => incoming.some((item) => item.id === current)
+        ? current : (incoming[0]?.id || ''))
+      if (!incoming.length) setMode('whiteboard')
+      if (initial && incoming.length) {
         setMode('resource')
         setMaterialsOpen(true)
       }
-    })
-    return () => { mounted = false }
+    }
+    void refreshMaterials(true)
+    // PIN rotation, teacher removal and room revocation must lock files even
+    // when this tab stays open. Endpoint authorization still runs on each
+    // individual file/preview request.
+    const timer = window.setInterval(() => { void refreshMaterials(false) }, 15000)
+    return () => { mounted = false; window.clearInterval(timer) }
   }, [shift.id, shift.current_teacher_id, shift.teaching_started_at])
 
   const selectedResource = materials.find((item) => item.id === resourceId) || null
