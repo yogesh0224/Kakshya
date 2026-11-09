@@ -334,7 +334,10 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
         raise ValidationError("This class already has an overlapping shift.")
     # Retain legacy scheduled periods; never strand an existing period.
     if shift.periods.exclude(status=TeachingPeriod.Status.CANCELLED).filter(
-        models.Q(starts_at__lt=opens_at) | models.Q(ends_at__gt=closes_at)
+        models.Q(scheduled_start_at__lt=opens_at) |
+        models.Q(scheduled_end_at__gt=closes_at) |
+        models.Q(effective_start_at__lt=opens_at) |
+        models.Q(effective_end_at__gt=closes_at)
     ).exists():
         raise ValidationError("Existing teaching periods must remain inside the shift.")
 
