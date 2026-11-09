@@ -7,7 +7,7 @@ import {
 import {
   createClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
-  updateRoomClasses,
+  updateRoomClasses, loadTeacherPinReadiness,
   nepalDate, nepalIso, nepalTime,
 } from '../lib/classroomAccessApi'
 
@@ -105,6 +105,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
+  const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], loading: true, error: '' })
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
@@ -149,6 +150,30 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     })
     return () => { alive = false }
   }, [orgId, ready])
+
+  useEffect(() => {
+    if (!ready || !orgId || !selected?.id) return undefined
+    let active = true
+    const key = orgId + '/' + selected.id
+    setTeacherPinReadiness({ key, rows: [], loading: true, error: '' })
+    loadTeacherPinReadiness(orgId, selected.id).then((result) => {
+      if (!active) return
+      setTeacherPinReadiness(result.ok
+        ? { key, rows: result.data?.teachers || [], loading: false, error: '' }
+        : { key, rows: [], loading: false, error: result.error || 'Unable to check PIN status.' })
+    })
+    return () => { active = false }
+  }, [orgId, selected?.id, ready])
+
+  async function refreshTeacherPins() {
+    if (!selected?.id || !orgId) return
+    const key = orgId + '/' + selected.id
+    setTeacherPinReadiness((old) => ({ ...old, loading: true, error: '' }))
+    const result = await loadTeacherPinReadiness(orgId, selected.id)
+    setTeacherPinReadiness(result.ok
+      ? { key, rows: result.data?.teachers || [], loading: false, error: '' }
+      : { key, rows: [], loading: false, error: result.error || 'Unable to check PIN status.' })
+  }
 
   async function refreshRooms() {
     const result = await loadRoomDevices(orgId)
@@ -261,10 +286,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             setNotice(''); setSecret(null); setEditor('')
           }}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
           : <h2 className="mt-1 text-[26px] font-bold tracking-tight text-ink">{selected?.name || 'Classroom setup'}</h2>}
-        {selected && <div className="mt-2 flex flex-wrap gap-2">
-          {teachers.map((teacher) => <span key={teacher.id} className="rounded-lg bg-subtle px-3 py-1.5 text-[12px] font-medium text-ink">{teacher.name}</span>)}
-          {!teachers.length && <span className="text-[12px] text-muted">No teachers assigned</span>}
-        </div>}
+        {selected && <p className="mt-2 text-[13px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
       </div>
       <button type="button" onClick={onOpenClasses} className={outline}><UsersRound size={16}/> Manage teachers <ArrowRight size={15}/></button>
     </div>
@@ -296,13 +318,39 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
 
       <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
-        <div className="flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
-          <div>
-            <h3 className="text-[16px] font-bold text-ink">Teacher PINs</h3>
-            <p className="mt-1 text-[13px] text-muted">Assigned teachers generate their own daily PIN in the institution Home page.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
+            <div>
+              <h3 className="text-[16px] font-bold text-ink">Today's teacher PINs</h3>
+              <p className="mt-1 text-[13px] text-muted">
+                {teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading
+                  ? 'Checking teacher readiness…'
+                  : teacherPinReadiness.error ? 'Status unavailable'
+                  : teacherPinReadiness.rows.filter((entry) => entry.issued).length +
+                    ' of ' + teacherPinReadiness.rows.length + ' teachers ready'}
+              </p>
+            </div>
           </div>
+          <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.loading}
+            className={outline}><RefreshCw size={15}/> Refresh</button>
         </div>
+        {teacherPinReadiness.key === requestedKey && !teacherPinReadiness.loading && <>
+          {teacherPinReadiness.error
+            ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
+            : <div className="mt-4 divide-y divide-line border-t border-line">
+              {teachers.map((teacher) => {
+                const status = teacherPinReadiness.rows.find((row) => row.teacher_id === teacher.id)
+                return <div key={teacher.id} className="flex items-center justify-between gap-3 py-3 text-[14px]">
+                  <span className="font-medium text-ink">{teacher.name}</span>
+                  <span className={'text-[12px] font-semibold ' + (status?.issued ? 'text-success-strong' : 'text-muted')}>
+                    {status?.issued ? 'Ready' : 'PIN needed'}
+                  </span>
+                </div>
+              })}
+            </div>}
+        </>}
+        <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
       </section>
 
       <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
