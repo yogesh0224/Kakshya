@@ -254,6 +254,7 @@ def room_shifts_today(*, session, now=None):
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "status": "expired" if now >= shift.closes_at else shift.status,
+            "revision": shift.revision,
         }
         if shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
             from .teaching_services import shift_teaching_summary
