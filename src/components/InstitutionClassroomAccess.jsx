@@ -7,7 +7,7 @@ import {
 import {
   createClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
-  updateRoomClasses, loadSharedPinStatus, issueSharedPin, revokeSharedPin,
+  updateRoomClasses,
   nepalDate, nepalIso, nepalTime,
 } from '../lib/classroomAccessApi'
 
@@ -105,10 +105,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
-  const [sharedPin, setSharedPin] = useState(null)
-  const [pinLoading, setPinLoading] = useState(true)
-  const [pinBusy, setPinBusy] = useState(false)
-  const [pinError, setPinError] = useState('')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
@@ -153,51 +149,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     })
     return () => { alive = false }
   }, [orgId, ready])
-
-  useEffect(() => {
-    if (!ready || !orgId) return undefined
-    let live = true
-    setPinLoading(true)
-    loadSharedPinStatus(orgId).then((result) => {
-      if (!live) return
-      setPinLoading(false)
-      if (result.ok) {
-        setSharedPin(result.data)
-        setPinError('')
-      } else {
-        setPinError(result.error || 'Daily PIN status is unavailable.')
-      }
-    })
-    return () => { live = false }
-  }, [orgId, ready])
-
-  async function refreshPin() {
-    setPinLoading(true); setPinError('')
-    const result = await loadSharedPinStatus(orgId)
-    setPinLoading(false)
-    if (result.ok) setSharedPin(result.data)
-    else { setSharedPin(null); setPinError(result.error || 'Cannot load PIN status.') }
-  }
-
-  async function createDailyPin() {
-    if (pinBusy || pinLoading || !sharedPin) return
-    if (sharedPin?.issued && !window.confirm('Rotate today’s PIN for all classes at this institution? The old code will stop working.')) return
-    setPinBusy(true); setPinError('')
-    const result = await issueSharedPin(orgId)
-    setPinBusy(false)
-    if (!result.ok) { setPinError(result.error); return }
-    setSecret({ type: 'shared-pin', name: result.data.local_date, value: result.data.pin })
-    setSharedPin({ local_date: result.data.local_date, issued: true, generation: result.data.generation })
-  }
-
-  async function disableDailyPin() {
-    if (pinBusy || pinLoading || !sharedPin || !window.confirm('Revoke today’s PIN? No new teaching handoffs can start until a new PIN is issued.')) return
-    setPinBusy(true); setPinError('')
-    const result = await revokeSharedPin(orgId)
-    setPinBusy(false)
-    if (!result.ok) { setPinError(result.error); return }
-    setSharedPin((old) => ({ ...old, issued: false }))
-  }
 
   async function refreshRooms() {
     const result = await loadRoomDevices(orgId)
@@ -349,7 +300,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
           <div>
             <h3 className="text-[16px] font-bold text-ink">Teacher PINs</h3>
-            <p className="mt-1 text-[13px] text-muted">Each assigned teacher gets a private daily PIN from their institution Home page.</p>
+            <p className="mt-1 text-[13px] text-muted">Assigned teachers generate their own daily PIN in the institution Home page.</p>
           </div>
         </div>
       </section>
