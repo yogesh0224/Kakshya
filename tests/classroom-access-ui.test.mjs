@@ -234,7 +234,7 @@ test('one classroom appliance view moves between opening, teaching and handoff',
   assert.match(board, /<ClassBoardDayView/)
   assert.doesNotMatch(board, /Today’s shifts/)
   assert.match(flow, /choose\(teaching, 'teaching'\)/)
-  assert.match(flow, /choose\(opened, 'handoff'\)/)
+  assert.match(flow, /selected\.status === 'active' \? 'handoff' : 'opening'/)
   assert.match(flow, /mode: 'blocked'/)
   assert.match(stage, /Finish & hand over/)
   assert.match(stage, /Who's teaching next\?/)
