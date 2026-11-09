@@ -21,6 +21,7 @@ from .room_services import (
     ROOM_SESSION_AGE, create_room, issue_pair_code, pair_room,
     revoke_room, room_from_cookie, room_shifts_today,
     serialize_room, unpair_room_session, update_room_classes,
+    rename_room, archive_room, restore_room,
 )
 from .views import CoordinatorAccessView, validation_response
 
@@ -62,6 +63,44 @@ class RoomDeviceListView(CoordinatorAccessView):
         return no_store_response({
             "room": serialize_room(room), **code,
         }, status.HTTP_201_CREATED)
+
+
+class RoomDeviceDetailView(CoordinatorAccessView):
+    """Coordinator-only rename or reversible removal (never hard-delete history)."""
+
+    def patch(self, request, org_id, room_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(RoomDevice, pk=room_id, institution=org)
+        try:
+            updated = rename_room(
+                coordinator=request.user, room=room,
+                name=request.data.get("name"),
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response({"room": serialize_room(updated)})
+
+    def delete(self, request, org_id, room_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(RoomDevice, pk=room_id, institution=org)
+        try:
+            archived = archive_room(coordinator=request.user, room=room)
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response({"room": serialize_room(archived)})
+
+
+class RoomDeviceRestoreView(CoordinatorAccessView):
+    """An archived room may be restored, but the board must be paired again."""
+
+    def post(self, request, org_id, room_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(RoomDevice, pk=room_id, institution=org)
+        try:
+            restored = restore_room(coordinator=request.user, room=room)
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response({"room": serialize_room(restored)})
 
 
 class RoomDevicePairCodeView(CoordinatorAccessView):
