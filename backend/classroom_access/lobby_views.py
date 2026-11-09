@@ -25,6 +25,7 @@ from .lobby_services import (
     LOBBY_MAX_AGE, approve_shift_activation, class_lobby_from_cookie,
     close_class_lobby, create_shift_activation_challenge, open_class_lobby,
     preview_shift_activation, today_class_shifts,
+    issue_manual_activation_code, resolve_manual_activation_code,
 )
 from .models import ClassShift
 
@@ -179,6 +180,7 @@ class ShiftChallengeCreateView(ClassOnlyAPIView):
         )
         return no_store_response({
             "challenge": raw,
+            "manual_code": issue_manual_activation_code(raw),
             "expires_at": challenge.expires_at,
             "approval_requires_personal_account": True,
             "teacher_activation_api": "/api/classroom-access/activation/approve/",
@@ -210,6 +212,20 @@ class TeacherActivationPreviewView(TeacherActivationAPIView):
             teacher=request.user,
         )
         return no_store_response(result)
+
+class TeacherManualCodeResolveView(TeacherActivationAPIView):
+    """QR-free opening: signed-in assigned teacher enters the board's code."""
+
+    def post(self, request):
+        _count_attempt(
+            "teacher-manual-open:" + str(request.user.pk),
+            8, seconds=300,
+        )
+        challenge = resolve_manual_activation_code(
+            code=request.data.get("code"), teacher=request.user,
+        )
+        return no_store_response({"challenge": challenge})
+
 
 
 class TeacherActivationApproveView(TeacherActivationAPIView):
