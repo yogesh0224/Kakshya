@@ -119,7 +119,7 @@ function PptxSlide({ preview, page }) {
   )
 }
 
-function PdfSurface({ preview, page, zoom = 1 }) {
+function PdfSurface({ preview, page, zoom = 1, pdfOwnerKey = '' }) {
   const containerRef = useRef(null)
   const canvasRef = useRef(null)
   const pendingRenderRef = useRef(null)
@@ -149,7 +149,7 @@ function PdfSurface({ preview, page, zoom = 1 }) {
     setDocument(null)
     setDocumentError('')
     import('../lib/pdfCanvasRenderer.js').then(async (renderer) => {
-      const userId = getAuthSession()?.userId
+      const userId = pdfOwnerKey || getAuthSession()?.userId
       if (revision > 0) renderer.invalidateProtectedPdf(preview.fileUrl, userId)
       return renderer.openProtectedPdf(preview.fileUrl, userId)
     }).then((pdf) => {
@@ -158,7 +158,7 @@ function PdfSurface({ preview, page, zoom = 1 }) {
       if (active) setDocumentError('This PDF could not be rendered. Check access and try again.')
     })
     return () => { active = false }
-  }, [preview.fileUrl, revision])
+  }, [preview.fileUrl, revision, pdfOwnerKey])
 
   useEffect(() => {
     if (!document || !width) return undefined
@@ -280,6 +280,7 @@ export function ResourceDocumentSurface({
   onDocumentInfo,
   reading = false,
   pdfZoom = 1,
+  pdfOwnerKey = '',
   previewLoader = fetchResourcePreview,
 }) {
   const [state, setState] = useState({ loading: true, preview: null, error: '' })
@@ -371,7 +372,7 @@ export function ResourceDocumentSurface({
   if (preview.kind === 'pptx') return <PptxSlide preview={preview} page={resolvedPage} />
   if (preview.kind === 'image') return <ImageSurface preview={preview} reading={reading} />
   if (preview.kind === 'link') return <LinkSurface preview={preview} name={resourceName} />
-  return <PdfSurface preview={preview} page={resolvedPage} zoom={pdfZoom} />
+  return <PdfSurface preview={preview} page={resolvedPage} zoom={pdfZoom} pdfOwnerKey={pdfOwnerKey} />
 }
 
 export default ResourceDocumentSurface
