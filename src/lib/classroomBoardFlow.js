@@ -25,6 +25,11 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
   // If nothing on this board has been opened, do not bypass an active
   // shift bound to another board by opening another overlapping class.
   if (!opened.length && inaccessible.length) {
+    // A shift may have been QR-approved by a previous board cookie, then
+    // the physical room was paired again. An assigned teacher can explicitly
+    // approve moving an IDLE shift; never offer PIN entry or silent takeover.
+    const transferable = inaccessible.filter((shift) => shift.transfer_available === true)
+    if (transferable.length) return choose(transferable, 'transfer')
     return { mode: 'blocked', options: inaccessible }
   }
 
