@@ -117,6 +117,45 @@ class IdleBoardTransferTests(TestCase):
             format="json",
         ).status_code, 403)
 
+    def test_repaired_same_physical_room_does_not_permanently_trap_open_shift(self):
+        state = self.open_on_first()
+        old_session_id = state.room_session_id
+        pair_code_url = (
+            f"/api/institutions/{self.org.pk}/room-devices/"
+            f"{self.original['room']['id']}/pair-code/"
+        )
+        replacement = self.manager.post(pair_code_url, {}, format="json")
+        self.assertEqual(replacement.status_code, 201, replacement.data)
+        repaired = APIClient()
+        with self.clock():
+            paired = repaired.post(
+                "/api/classroom-access/rooms/pair/",
+                {"pairing_code": replacement.data["pairing_code"]},
+                format="json",
+            )
+            self.assertEqual(paired.status_code, 200, paired.data)
+            ready = repaired.get("/api/classroom-access/rooms/lobby/")
+            self.assertEqual(ready.status_code, 200, ready.data)
+            self.assertFalse(ready.data["shifts"][0]["teaching_ready"])
+            self.assertTrue(ready.data["shifts"][0]["transfer_available"])
+            qr = self.qr(repaired)
+            self.assertEqual(qr.status_code, 201, qr.data)
+            approved = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": qr.data["challenge"], "confirm": True},
+                format="json",
+            )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        state.refresh_from_db()
+        self.assertNotEqual(state.room_session_id, old_session_id)
+        with self.clock():
+            ready_again = repaired.get("/api/classroom-access/rooms/lobby/")
+        self.assertTrue(ready_again.data["shifts"][0]["teaching_ready"])
+        self.assertIn(
+            self.board.get("/api/classroom-access/rooms/lobby/").status_code,
+            (401, 403),
+        )
+
     def test_no_silent_takeover_and_no_transfer_from_current_board(self):
         self.open_on_first()
         with self.clock():
