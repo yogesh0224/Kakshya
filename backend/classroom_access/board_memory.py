@@ -19,7 +19,9 @@ from teaching.services import (
     append_moment, create_whiteboard, end_teaching_session,
     upsert_annotation_document,
 )
-from .board_materials import _resource_or_denied, current_board_material_owner
+from .board_materials import (
+    _resource_or_denied, board_owned_resources, current_board_material_owner,
+)
 from .models import ClassShift, ShiftTeachingState
 from .teaching_services import end_shift_teacher
 
@@ -139,12 +141,15 @@ def read_board_memory(*, shift_id, board):
     state = ShiftTeachingState.objects.get(shift=shift)
     session = board_lesson(shift=shift, teacher=teacher, state=state)
     sheet_rows = list(session.whiteboards.order_by("position"))
+    # A file detached from the active teacher's class may remain referenced
+    # by older teaching data; never restore its ink to a shared appliance.
+    allowed_ids = set(board_owned_resources(shift, teacher).values_list("pk", flat=True))
     docs = list(session.annotation_documents.all())
     whiteboard_docs = {str(item.whiteboard_id): item.strokes for item in docs if item.whiteboard_id}
     page_docs = [
         {"resourceId": str(item.resource_id),
          "page": item.resource_position, "strokes": item.strokes}
-        for item in docs if item.resource_id
+        for item in docs if item.resource_id in allowed_ids
     ]
     boards = [{
         "id": row.client_key,
@@ -158,7 +163,8 @@ def read_board_memory(*, shift_id, board):
         "page": item.resource_position,
         "strokes_snapshot": item.strokes_snapshot,
         "background_style_snapshot": item.background_style_snapshot,
-    } for item in session.moments.select_related("whiteboard").order_by("sequence")]
+    } for item in session.moments.select_related("whiteboard").order_by("sequence")
+       if item.whiteboard_id or item.resource_id in allowed_ids]
     return {
         "session_id": str(session.pk),
         "revision": session.revision,
