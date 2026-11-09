@@ -87,6 +87,16 @@ def update_room_classes(*, coordinator, room, class_ids, now=None):
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled:
         raise ValidationError("This room is disabled.")
+    from .models import ShiftTeachingState
+    active_class_ids = set(ShiftTeachingState.objects.filter(
+        room_session__room=room,
+        shift__status=ClassShift.Status.ACTIVE,
+        shift__opens_at__lte=now, shift__closes_at__gt=now,
+    ).values_list("shift__classroom_id", flat=True))
+    if not active_class_ids.issubset({klass.pk for klass in classes}):
+        raise ValidationError(
+            "This class has an open shift on the room board. Change assignments after that shift ends."
+        )
     room.classrooms.set(classes)
     # Any QR created against a previous assignment must be reissued.
     ShiftActivationChallenge.objects.filter(
