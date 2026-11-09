@@ -75,6 +75,7 @@ export default function ClassShiftApprovalPage() {
             </div>
             <dl className="mt-5 space-y-4">
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Shift</dt><dd className="text-right text-[13px] font-bold">{preview.shift_label}</dd></div>
+              <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Target board</dt><dd className="text-right text-[13px] font-bold">{preview.target_board || 'Classroom board'}</dd></div>
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Scheduled time</dt><dd className="text-right text-[13px] font-bold">{nepalTime(preview.shift_start)} – {nepalTime(preview.shift_end)}</dd></div>
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Authorized teacher</dt><dd className="text-right text-[13px] font-bold">{preview.teacher_name}</dd></div>
             </dl>
