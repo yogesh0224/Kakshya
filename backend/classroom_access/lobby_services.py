@@ -300,6 +300,11 @@ def preview_shift_activation(*, challenge_token, teacher, now=None):
         "expires_at": challenge.expires_at,
         "confirmation_required": True,
         "board_transfer": shift.status == ClassShift.Status.ACTIVE,
+        "target_board": (
+            challenge.room_session.room.name
+            if challenge.room_session_id is not None
+            else "Legacy class board"
+        ),
     }
 
 
