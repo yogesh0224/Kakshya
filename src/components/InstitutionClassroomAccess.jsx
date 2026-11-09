@@ -344,34 +344,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     {!loading && selected && ready && <>
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
 
-      <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Daily teaching PIN">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
-            <div>
-              <h3 className="text-[16px] font-bold text-ink">Today's teaching PIN</h3>
-              <p className="mt-0.5 text-[12px] text-muted">
-                {pinLoading ? 'Checking status…' : sharedPin?.issued ? 'Issued for today' : pinError ? 'Status unavailable' : 'Not issued yet'}
-              </p>
-            </div>
+      <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
+          <div>
+            <h3 className="text-[16px] font-bold text-ink">Teacher PINs</h3>
+            <p className="mt-1 text-[13px] text-muted">Each assigned teacher gets a private daily PIN from their institution Home page.</p>
           </div>
-          {!sharedPin?.issued ? <button type="button" className={button}
-            disabled={pinBusy || pinLoading || !sharedPin} onClick={createDailyPin}>
-            <KeyRound size={16}/>{pinBusy ? 'Issuing…' : 'Issue teaching PIN'}
-          </button> : <details className="group">
-            <summary className={outline + ' cursor-pointer list-none'}>Manage PIN</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className={outline} disabled={pinBusy || pinLoading}
-                onClick={createDailyPin}>{pinBusy ? 'Working…' : 'Rotate PIN'}</button>
-              <button type="button" className={outline} disabled={pinBusy || pinLoading}
-                onClick={disableDailyPin}>Revoke PIN</button>
-            </div>
-          </details>}
         </div>
-        {pinError && <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-danger-strong">
-          <span>{pinError}</span>
-          <button type="button" onClick={() => void refreshPin()} className={outline}>Retry</button>
-        </div>}
       </section>
 
       <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
