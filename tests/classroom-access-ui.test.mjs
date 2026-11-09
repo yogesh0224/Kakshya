@@ -76,7 +76,7 @@ test('coordinator setup is compact, theme-aligned and navigable', () => {
   assert.doesNotMatch(coordinator, /Local setup instructions/)
   assert.match(institution, /canCreate && activeTab === 'overview'/)
   assert.match(coordinator, /Legacy class login/)
-  assert.match(coordinator, /Assigned teachers generate their own daily PIN/)
+  assert.match(coordinator, /Teachers generate their own PIN from their institution Home page./)
   assert.match(coordinator, /KAKSHYA_CLASSROOM_ACCESS_ENABLED=1/)
   assert.match(coordinator, /KAKSHYA_CLASSROOM_LOBBY_ENABLED=1/)
   assert.match(coordinator, /bg-surface/)
@@ -179,7 +179,7 @@ test('classroom setup keeps daily actions visible while hiding advanced room set
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.ok(coordinator.indexOf('aria-label="Teacher PIN setup"') <
     coordinator.indexOf('id="shift-section-title"'))
-  assert.match(coordinator, /Assigned teachers generate their own daily PIN/)
+  assert.match(coordinator, /Teachers generate their own PIN from their institution Home page./)
   assert.match(coordinator, /Manage room/)
   assert.match(coordinator, /Get setup code/)
   assert.match(coordinator, /Not connected/)
