@@ -1,5 +1,6 @@
-// Immutable, browser-memory-only whiteboard edits for restricted class boards.
-// This is NOT a Django teaching session and does NOT save Class Memory.
+// Immutable whiteboard edit operations for a restricted shared board.
+// The parent teaching desk checkpoints the resulting stroke state into the
+// normal Django TeachingSession; these functions alone do not persist data.
 export function temporaryBoardSheet(number) {
   if (!Number.isInteger(number) || number < 1) throw new Error('Invalid board number')
   return {
