@@ -116,7 +116,11 @@ export const endBoardTeacher = (shiftId) => board(
 const boardMemoryPath = (shiftId) =>
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/'
 
-export const fetchBoardClassMemory = (shiftId) => board(boardMemoryPath(shiftId))
+// POST is intentional: a legacy PIN turn may have no TeachingSession yet.
+// Authenticated current-turn bootstrap is idempotent. GET stays read-only.
+export const fetchBoardClassMemory = (shiftId) => board(
+  boardMemoryPath(shiftId), { method: 'POST', body: {} },
+)
 export const saveBoardClassMemory = (shiftId, checkpoint) => board(
   boardMemoryPath(shiftId),
   { method: 'PUT', body: checkpoint },
