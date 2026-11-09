@@ -117,6 +117,14 @@ const boardMaterialRoot = (shiftId) =>
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/materials/'
 
 // Restricted class-only cookie, never a personal account credential.
+export const loadInterruptedBoardLessons = () => personal(
+  '/api/classroom-access/teaching/recovery/',
+)
+export const finalizeInterruptedBoardLesson = (sessionId) => personal(
+  '/api/classroom-access/teaching/recovery/' + encodeURIComponent(sessionId) + '/finish/',
+  { method: 'POST', csrf: true, body: {} },
+)
+
 export const loadBoardTeachingMemory = (shiftId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/memory/',
 )
