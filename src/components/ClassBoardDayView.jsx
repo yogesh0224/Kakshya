@@ -31,7 +31,7 @@ export default function ClassBoardDayView({
         {busy === 'teacher-end' ? 'Finishing…' : 'Finish & hand over'}
       </button>
     </div>
-    <BoardWhiteboard key={shift.id + ':' + shift.current_teacher_id + ':' + shift.teaching_started_at}/>
+    <BoardWhiteboard key={shift.id + ':' + shift.current_teacher_id}/>
     <p className="text-[12px] text-muted">Private teaching files remain locked. A PIN starts only a board-local teaching turn.</p>
   </div>
 
