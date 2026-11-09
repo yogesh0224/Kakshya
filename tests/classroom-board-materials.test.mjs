@@ -56,12 +56,12 @@ test('board preview paths are rewritten away from personal-account APIs', () => 
   assert.doesNotMatch(presenter, /fetchResourcePreview|requestKakshya|startServerTeachingSession/)
 })
 
-test('board handoff still has no false Class Memory saving badge', () => {
+test('board handoff waits for acknowledged Class Memory save rather than claiming locally', () => {
   const stage = read('src/components/SharedBoardTeachingDesk.jsx')
   const teaching = read('backend/classroom_access/teaching_views.py')
-  assert.match(stage, /memorySaveState="board-ephemeral"/)
+  assert.match(stage, /memorySaveState=\{memory.state\}/)
   assert.match(stage, /setMode\('resource'\)/)
-  assert.match(stage, /Ink and slide annotations are NOT saved to Class Memory/)
+  assert.match(stage, /Finish &amp; hand over commits the lesson to Class Memory/)
   assert.match(teaching, /"class_materials_unlocked": True/)
   assert.match(teaching, /"personal_identity_verified": False/)
   assert.match(teaching, /"private_resources_unlocked": False/)
