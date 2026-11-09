@@ -101,6 +101,40 @@ export const endBoardTeacher = (shiftId) => board(
   '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/end/',
   { method: 'POST', body: {} },
 )
+const boardMaterialRoot = (shiftId) =>
+  '/api/classroom-access/shifts/' + encodeURIComponent(shiftId) + '/teaching/materials/'
+
+// Restricted class-only cookie, never a personal account credential.
+export const loadBoardTeacherMaterials = (shiftId) => board(boardMaterialRoot(shiftId))
+
+export async function loadBoardTeacherMaterialPreview(shiftId, resourceId) {
+  const response = await board(
+    boardMaterialRoot(shiftId) + encodeURIComponent(resourceId) + '/preview/',
+  )
+  if (!response.ok) return response
+  const payload = response.data || {}
+  if (!payload.resource_id || !payload.kind) {
+    return { ok: false, error: 'The classroom document preview is invalid.' }
+  }
+  // Shape matches normalizeResourcePreview but intentionally carries no
+  // personal API URLs or browser-stored private authentication.
+  return {
+    ok: true,
+    preview: {
+      resourceId: String(payload.resource_id),
+      name: payload.name || 'Class material',
+      kind: payload.kind,
+      pageCount: Math.max(1, Number(payload.page_count || 1)),
+      width: Number(payload.width || 0),
+      height: Number(payload.height || 0),
+      pages: Array.isArray(payload.pages) ? payload.pages : [],
+      slides: Array.isArray(payload.slides) ? payload.slides : [],
+      fileUrl: payload.file_url || '',
+      sourceUrl: payload.source_url || '',
+      rendered: payload.rendered === true,
+    },
+  }
+}
 export const issueDailyTeacherPin = (orgId, teacherId, day) => personal(
   orgRoot(orgId) + 'classroom-pins/' + encodeURIComponent(teacherId) + '/',
   { method: 'POST', csrf: true, body: { local_date: day } },
