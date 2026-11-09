@@ -43,7 +43,7 @@ test('room removal is reversible and requires fresh device pairing', () => {
   assert.match(service, /room\.enabled = False/)
   assert.match(service, /RoomDeviceSession\.objects\.filter\(/)
   assert.match(service, /room\.generation \+= 1/)
-  assert.match(service, /A teacher is currently using this room/)
+  assert.match(service, /A class shift is still open on this room board/)
   assert.match(service, /def restore_room\(/)
 })
 
