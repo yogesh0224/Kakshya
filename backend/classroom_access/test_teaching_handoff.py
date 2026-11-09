@@ -100,6 +100,25 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertEqual(attempted.status_code, 403)
         self.assertFalse(ShiftTeacherPinUse.objects.exists())
 
+    def test_only_coordinator_sees_per_teacher_pin_readiness_not_codes(self):
+        from classroom_access.teaching_services import nepal_day
+        url = (
+            f"/api/institutions/{self.org.pk}/classes/"
+            f"{self.management.pk}/teacher-pin-status/"
+        )
+        with patch("classroom_access.teaching_services.nepal_day", return_value=self.shift.local_date):
+            before = self.manager.get(url)
+            self.assertEqual(before.status_code, 200, before.data)
+            self.assertEqual(before.data["teachers"][0]["issued"], False)
+            code = self._issue()
+            after = self.manager.get(url)
+            self.assertEqual(after.status_code, 200, after.data)
+            self.assertTrue(after.data["teachers"][0]["issued"])
+            self.assertNotIn(code, str(after.data))
+            self.assertNotIn("verifier", str(after.data))
+            denied = self.phone.get(url)
+            self.assertEqual(denied.status_code, 403)
+
     def test_teacher_roster_after_qr_and_pin_not_leaked_from_status(self):
         self._open()
         code = self._issue()
