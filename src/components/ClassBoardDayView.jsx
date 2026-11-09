@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, Clock3, KeyRound, LockKeyhole, Monitor, Users } from 'lucide-react'
+import { CalendarDays, CheckCircle2, Clock3, LockKeyhole, Monitor, Users } from 'lucide-react'
 import BoardWhiteboard from './BoardWhiteboard'
 
 const primary = 'focus-ring inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[15px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
@@ -91,12 +91,12 @@ export default function ClassBoardDayView({
           </label>
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <input id="board-teacher-pin" type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}
-              autoComplete="off" autoFocus required aria-label="Your four-digit daily PIN"
+              autoComplete="off" autoFocus required disabled={shift.pin_locked} aria-label="Your four-digit daily PIN"
               className="focus-ring min-h-[56px] w-full max-w-[240px] rounded-xl border border-line bg-white px-4 text-center font-mono text-[24px] tracking-[0.35em] text-ink"
               value={teacherEntry.pin} onChange={(event) => setTeacherEntry((old) => ({
                 ...old, pin: event.target.value.replace(/[^0-9]/g, '').slice(0, 4),
               }))}/>
-            <button type="submit" disabled={Boolean(busy) || teacherEntry.pin.length !== 4}
+            <button type="submit" disabled={Boolean(busy) || shift.pin_locked || teacherEntry.pin.length !== 4}
               className={primary}><LockKeyhole size={18}/>{busy === 'teacher-start' ? 'Checking…' : 'Start teaching'}</button>
           </div>
           {shift.pin_locked && <p role="alert" className="mt-3 text-[13px] text-danger-strong">Too many attempts. PIN entry is temporarily locked.</p>}
