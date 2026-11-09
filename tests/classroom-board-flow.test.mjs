@@ -47,7 +47,7 @@ test('waiting and expired shifts never show a usable opening QR', () => {
   const future = shift('a', { opens_at: '2026-11-09T11:00:00+05:45' })
   assert.equal(selectBoardView([future], now).mode, 'waiting')
   const expired = shift('a', { status: 'expired' })
-  assert.equal(selectBoardView([expired], now).mode, 'empty')
+  assert.equal(selectBoardView([expired], now).mode, 'finished')
   assert.equal(selectBoardView([], now).mode, 'empty')
 })
 
@@ -72,4 +72,16 @@ test('current class stays selectable during overlap; a new class still requires 
   assert.equal(selectBoardView(choices, now, 'old').mode, 'handoff')
   assert.equal(selectBoardView(choices, now, 'new').mode, 'opening')
   assert.equal(selectBoardView(choices, now, 'new').selectedFromMany, true)
+})
+
+test('expired shift cannot open QR and is not misreported as unscheduled', () => {
+  const expired = shift('morning', {
+    label: 'Morning shift', status: 'expired',
+    opens_at: '2026-11-09T06:30:00+05:45',
+    closes_at: '2026-11-09T11:10:00+05:45',
+  })
+  const afternoon = Date.parse('2026-11-09T16:05:00+05:45')
+  const view = selectBoardView([expired], afternoon)
+  assert.equal(view.mode, 'finished')
+  assert.equal(view.shift.id, 'morning')
 })
