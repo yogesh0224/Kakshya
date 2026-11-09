@@ -56,7 +56,11 @@ class ShiftEditAndManualOpenTests(TestCase):
         ClassMembership.objects.create(
             classroom=self.klass, user=self.teacher, role="teacher",
         )
-        self.start = (timezone.now() + timedelta(days=2)).replace(
+        # Patching classroom_access.lobby_services.timezone.now also patches
+        # Django's shared timezone module, including session expiry checks.
+        # Keep virtual opening near real time so the separately authenticated
+        # teacher session remains valid (minimum configured TTL is 15 minutes).
+        self.start = (timezone.now() + timedelta(minutes=12)).replace(
             second=0, microsecond=0,
         )
         self.end = self.start + timedelta(hours=4)
@@ -185,6 +189,8 @@ class ShiftEditAndManualOpenTests(TestCase):
                 {}, format="json",
             )
         self.assertEqual(response.status_code, 201, response.data)
+        authenticated = self.phone.get("/api/auth/me/")
+        self.assertEqual(authenticated.status_code, 200, authenticated.data)
         self.assertEqual(len(response.data["manual_code"]), 14)
         self.assertEqual(len(response.data["challenge"]) >= 32, True)
         self.assertEqual(response["Cache-Control"], "private, no-store")
@@ -214,6 +220,8 @@ class ShiftEditAndManualOpenTests(TestCase):
         )
         self.assertEqual(edited.status_code, 200, edited.data)
         with patch("classroom_access.lobby_services.timezone.now", return_value=opening_now):
+            authenticated = self.phone.get("/api/auth/me/")
+            self.assertEqual(authenticated.status_code, 200, authenticated.data)
             old_code = self.phone.post(
                 "/api/classroom-access/activation/manual-code/",
                 {"code": issued.data["manual_code"]}, format="json",
@@ -229,6 +237,8 @@ class ShiftEditAndManualOpenTests(TestCase):
         issued, now = self.opening_code()
         address = "/api/classroom-access/activation/manual-code/"
         with patch("classroom_access.lobby_services.timezone.now", return_value=now):
+            outsider_authenticated = self.outside_phone.get("/api/auth/me/")
+            self.assertEqual(outsider_authenticated.status_code, 200, outsider_authenticated.data)
             denied = self.outside_phone.post(
                 address, {"code": issued["manual_code"]}, format="json",
             )
