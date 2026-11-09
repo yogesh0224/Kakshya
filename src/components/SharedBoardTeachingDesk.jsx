@@ -20,6 +20,7 @@ export default function SharedBoardTeachingDesk({
   shift, busy, onFinish, error = '', offline = false,
 }) {
   const rootRef = useRef(null)
+  const restoredStageModeRef = useRef('whiteboard')
   const [sheets, setSheets] = useState(() => [temporaryBoardSheet(1)])
   const [activeId, setActiveId] = useState('board-1')
   const [materialsOpen, setMaterialsOpen] = useState(true)
@@ -65,6 +66,7 @@ export default function SharedBoardTeachingDesk({
   }), [sheets, resourceInk, visits, stage])
 
   const restoreLesson = useCallback((saved) => {
+    restoredStageModeRef.current = saved.stage?.mode === 'resource' ? 'resource' : 'whiteboard'
     const restored = Array.isArray(saved.whiteboards) && saved.whiteboards.length
       ? saved.whiteboards.map((sheet, i) => ({
         ...temporaryBoardSheet(i + 1),
@@ -193,7 +195,9 @@ export default function SharedBoardTeachingDesk({
         ? current : (incoming[0]?.id || ''))
       if (!incoming.length) setMode('whiteboard')
       if (initial && incoming.length) {
-        setMode('resource')
+        // Do not override a restored whiteboard state just because the teacher
+        // has attached resources. Their last acknowledged stage wins.
+        if (restoredStageModeRef.current === 'resource') setMode('resource')
         setMaterialsOpen(true)
       }
     }
