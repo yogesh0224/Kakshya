@@ -196,12 +196,31 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertEqual(self.board_get(self.list_url()).status_code, 403)
         self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 403)
 
-    def test_handoff_unpair_and_shift_close_remove_material_access(self):
+    def test_handoff_removes_material_access(self):
         mine = self.material()
         self.activate()
         self.assertEqual(self.board_get(self.list_url()).status_code, 200)
         self.assertEqual(self._end(self.shift).status_code, 200)
         self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 403)
+
+    def test_room_unpair_removes_board_file_access(self):
+        mine = self.material()
+        self.activate()
+        self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 200)
+        result = self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
+        self.assertEqual(result.status_code, 200, getattr(result, "data", ""))
+        self.assertIn(self.board_get(self.url(mine, "file")).status_code, (401, 403))
+
+    def test_shift_expiry_or_closure_blocks_material_reads(self):
+        mine = self.material()
+        self.activate()
+        with patch("classroom_access.board_materials.timezone.now",
+                   return_value=self.shift.closes_at + timedelta(seconds=1)):
+            expired = self.board.get(self.url(mine, "file"))
+        self.assertEqual(expired.status_code, 403)
+        self.shift.status = self.shift.Status.CLOSED
+        self.shift.save(update_fields=["status"])
+        self.assertEqual(self.board_get(self.list_url()).status_code, 403)
 
     def test_unrelated_teacher_cannot_open_other_class_even_with_board_cookie(self):
         self.material()
