@@ -142,9 +142,16 @@ class BoardTeacherMaterialTests(TestCase):
         )
         self.assertNotIn("/api/resources/", str(response.data))
         streamed = self.board_get(self.url(mine, "file"))
-        self.assertEqual(streamed.status_code, 200)
-        self.assertEqual(streamed["Cache-Control"], "private, no-store")
-        self.assertEqual(b"".join(streamed.streaming_content), b"test class file\n")
+        try:
+            self.assertEqual(streamed.status_code, 200)
+            self.assertEqual(streamed["Cache-Control"], "private, no-store")
+            self.assertEqual(
+                b"".join(streamed.streaming_content), b"test class file\n",
+            )
+        finally:
+            # FileResponse owns an OS file handle. Windows will not remove the
+            # temporary MEDIA_ROOT until that handle is explicitly released.
+            streamed.close()
 
     def test_pptx_media_urls_use_only_board_scoped_routes(self):
         mine = self.material(kind="pptx")
@@ -206,7 +213,11 @@ class BoardTeacherMaterialTests(TestCase):
     def test_room_unpair_removes_board_file_access(self):
         mine = self.material()
         self.activate()
-        self.assertEqual(self.board_get(self.url(mine, "file")).status_code, 200)
+        before_unpair = self.board_get(self.url(mine, "file"))
+        try:
+            self.assertEqual(before_unpair.status_code, 200)
+        finally:
+            before_unpair.close()
         result = self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
         self.assertEqual(result.status_code, 200, getattr(result, "data", ""))
         self.assertIn(self.board_get(self.url(mine, "file")).status_code, (401, 403))
