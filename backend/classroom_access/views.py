@@ -19,6 +19,7 @@ from operations.models import Institution
 
 from .models import ClassShift, TeachingPeriod
 from .services import (
+    update_shift,
     create_period, create_shift, issue_class_account,
     issue_teacher_daily_pin, require_class_coordinator, require_coordinator,
     revoke_teacher_daily_pin,
@@ -147,6 +148,7 @@ class ClassShiftListCreateView(CoordinatorAccessView):
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "status": shift.status,
+            "revision": shift.revision,
             "periods": [serialize_period(period) for period in shift.periods.all()],
         } for shift in shifts]})
 
@@ -168,6 +170,32 @@ class ClassShiftListCreateView(CoordinatorAccessView):
             return validation_response(exc)
         return Response({"id": str(shift.pk), "status": shift.status},
                         status=status.HTTP_201_CREATED)
+
+
+
+class ClassShiftDetailView(CoordinatorAccessView):
+    """Coordinator changes future planned teaching hours without migrating data."""
+
+    def patch(self, request, org_id, class_id, shift_id):
+        classroom = self.classroom(request, org_id, class_id)
+        shift = get_object_or_404(ClassShift, pk=shift_id, classroom=classroom)
+        try:
+            updated = update_shift(
+                coordinator=request.user, shift=shift,
+                label=request.data.get("label"),
+                local_date=parse_date(str(request.data.get("local_date", ""))),
+                opens_at=parse_datetime(str(request.data.get("opens_at", ""))),
+                closes_at=parse_datetime(str(request.data.get("closes_at", ""))),
+                expected_revision=request.data.get("revision"),
+            )
+        except (ValidationError, TypeError, AttributeError, ValueError) as exc:
+            if not isinstance(exc, ValidationError):
+                exc = ValidationError("Provide valid shift dates and times.")
+            return validation_response(exc)
+        return Response({
+            "id": str(updated.pk), "status": updated.status,
+            "revision": updated.revision,
+        })
 
 
 class TeachingPeriodCreateView(CoordinatorAccessView):
