@@ -74,12 +74,13 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       institutionNavigation.staff || institutionNavigation.invitations))
       ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
       : []),
+    { label: 'Settings', icon: Settings, to: '/settings/profile' },
     ...institutionNavigation.teachers.map((org) => ({
       label: org.name || 'My institution',
       icon: Building2,
       to: '/institution-workspace/' + encodeURIComponent(org.id),
+      institutionWorkspace: true,
     })),
-    { label: 'Settings', icon: Settings, to: '/settings/profile' },
   ]
 
   return (
@@ -92,9 +93,12 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
         </div>
 
         <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
-          {navItems.map(({ label, icon: Icon, to, end }) => (
+          {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
+            <div key={to}>
+              {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Your institutions</p>}
+
             <NavLink
-              key={to}
               to={to}
               end={end}
               className={({ isActive }) =>
@@ -110,6 +114,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
               <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
               <span className="truncate" title={label}>{label}</span>
             </NavLink>
+            </div>
           ))}
         </nav>
 
@@ -175,9 +180,12 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
             </div>
 
             <nav aria-label="Mobile workspace navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
-              {navItems.map(({ label, icon: Icon, to, end }) => (
+              {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
+            <div key={to}>
+              {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Your institutions</p>}
+
                 <NavLink
-                  key={to}
                   to={to}
                   end={end}
                   onClick={onCloseMobile}
@@ -194,6 +202,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
                   <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
                   <span className="truncate" title={label}>{label}</span>
                 </NavLink>
+                </div>
               ))}
             </nav>
 
