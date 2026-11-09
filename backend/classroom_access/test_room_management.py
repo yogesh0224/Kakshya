@@ -57,7 +57,7 @@ class RoomManagementTests(TestCase):
             format="json",
         )
         self.assertEqual(second.status_code, 201, second.data)
-        for name in ("", " ", "Room 102", "x" * 81):
+        for name in ("", " ", "Room 102", "102", "rOoM 102", "x" * 81):
             attempt = self.manager.patch(self.detail(first["room"]["id"]), {
                 "name": name, "class_ids": [str(self.science.pk)],
             }, format="json")
@@ -65,6 +65,16 @@ class RoomManagementTests(TestCase):
         room = RoomDevice.objects.get(pk=first["room"]["id"])
         self.assertEqual(room.name, "Room 101")
         self.assertEqual(list(room.classrooms.values_list("pk", flat=True)), [self.management.pk])
+
+    def test_alias_of_existing_room_number_cannot_be_created(self):
+        self.create_room()
+        response = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/",
+            {"name": "101", "class_ids": [str(self.science.pk)]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertEqual(RoomDevice.objects.count(), 1)
 
     def test_archiving_unpairs_board_but_preserves_room_and_class_history(self):
         entry = self.create_room()
