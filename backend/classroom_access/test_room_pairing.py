@@ -28,13 +28,13 @@ class RoomBoardPairingTests(TestCase):
     def setUp(self):
         cache.clear()
         self.coordinator = User.objects.create_user(
-            username="room-coordinator", password="Test-Secret-91!",
+            username="room-coordinator", email="room-coordinator@example.test", password="Test-Secret-91!",
         )
         self.teacher = User.objects.create_user(
-            username="room-teacher", password="Test-Secret-92!",
+            username="room-teacher", email="room-teacher@example.test", password="Test-Secret-92!",
         )
         self.outsider = User.objects.create_user(
-            username="room-outsider", password="Test-Secret-93!",
+            username="room-outsider", email="room-outsider@example.test", password="Test-Secret-93!",
         )
         TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
         TeachingEntitlement.objects.create(user=self.outsider, enabled=True)
