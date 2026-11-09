@@ -54,5 +54,12 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
   ).sort((a, b) => Date.parse(a.opens_at) - Date.parse(b.opens_at))
   if (upcoming.length) return { mode: 'waiting', shift: upcoming[0] }
 
+  // An expired shift still existed today. Do not misreport it as "no
+  // shifts today" or offer the opening QR outside the approval window.
+  const finished = entries.filter((shift) => shift.status === 'expired' ||
+    (shift.status === 'planned' && Number.isFinite(Date.parse(shift.closes_at)) &&
+      Date.parse(shift.closes_at) <= nowMs))
+  if (finished.length) return { mode: 'finished', shift: finished[finished.length - 1] }
+
   return { mode: 'empty' }
 }
