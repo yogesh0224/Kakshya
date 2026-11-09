@@ -371,15 +371,20 @@ export default function ClassBoardPage() {
           <button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted" aria-label="Close QR"><X size={19}/></button>
         </div>
         <h2 id="shift-qr-heading" className="mt-2 text-[22px] font-bold text-ink">{challenge.className ? challenge.className + ' · ' : ''}{challenge.shiftLabel}</h2>
-        <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">An assigned teacher scans this code with their signed-in Kakshya account.</p>
+        <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">An assigned teacher scans the QR or enters the opening code in their signed-in Kakshya account.</p>
         {remaining > 0 ? <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-white p-4"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div>
           : <div className="mx-auto mt-5 grid h-[256px] w-[256px] place-items-center rounded-xl border border-dashed border-line bg-subtle p-5 text-[13px] text-muted">QR expired. Generate a new one.</div>}
+        {remaining > 0 && challenge.manual_code && <div className="mt-4 rounded-xl border border-brand/20 bg-brand-soft px-4 py-3">
+          <p className="text-[12px] font-semibold text-ink">No camera? Enter this code on your signed-in teacher device</p>
+          <p className="mt-1 select-all font-mono text-[25px] font-bold tracking-[0.13em] text-ink" aria-label="Manual opening code">{challenge.manual_code}</p>
+          <p className="mt-1 text-[11px] text-muted">One-use shift opening only. Not your daily four-digit teaching PIN.</p>
+        </div>}
         <p className="mt-3 font-mono text-[12px] text-muted">{remaining ? 'Expires in ' + remaining + ' seconds' : 'Expired'}</p>
         {localOnlyQr && <p className="mt-3 rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">A phone cannot open a QR pointing to this computer’s localhost. Use a secure, reachable local address for device testing.</p>}
         <div className="mt-5 flex flex-wrap gap-2">
           <button type="button" className={outline + ' flex-1'} onClick={() => setChallenge(null)}>Close</button>
           <button type="button" className={button + ' flex-1'} disabled={Boolean(busy)} onClick={() => getChallenge({ id: challenge.shiftId, label: challenge.shiftLabel, class_name: challenge.className })}>
-            <RefreshCw size={16}/> New QR
+            <RefreshCw size={16}/> New QR / code
           </button>
         </div>
       </section>
