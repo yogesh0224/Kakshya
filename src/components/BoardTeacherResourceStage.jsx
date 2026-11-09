@@ -17,10 +17,9 @@ const emptyInk = () => ({ strokes: [], undo: [], redo: [] })
 export default function BoardTeacherResourceStage({
   shift, resource, active, onWhiteboard,
   onSelectResource, materials, onInkChanged,
+  pages, setPages, ink, setInk,
 }) {
-  const [pages, setPages] = useState({})
   const [aspects, setAspects] = useState({})
-  const [ink, setInk] = useState({})
   const [viewports, setViewports] = useState({})
   const [tool, setTool] = useState('pointer')
   const [penColor, setPenColor] = useState('#155EEF')
