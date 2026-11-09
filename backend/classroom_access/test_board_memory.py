@@ -4,6 +4,7 @@ Django TestCase must run against an isolated disposable test DB.
 """
 from unittest.mock import patch
 
+from django.core.exceptions import ValidationError
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -273,6 +274,37 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(end.status_code, 409, end.data)
         self.assertFalse(ClassMemory.objects.filter(session=lesson).exists())
         self.assertEqual(self.call("put", self.checkpoint()).status_code, 200)
+
+    def test_failed_class_memory_commit_preserves_active_teacher_turn(self):
+        lesson = self.open_turn()
+        self.assertEqual(self.call("put", self.checkpoint()).status_code, 200)
+        with patch("teaching.services.end_teaching_session",
+                   side_effect=ValidationError("Simulated memory commit failure")):
+            result = self._end(self.shift)
+        self.assertEqual(result.status_code, 400, result.data)
+        self.assertEqual(
+            ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id,
+            self.teacher.pk,
+        )
+        self.assertEqual(
+            TeachingSession.objects.get(pk=lesson.pk).status,
+            TeachingSession.Status.ACTIVE,
+        )
+        self.assertFalse(ClassMemory.objects.filter(session=lesson).exists())
+
+    def test_room_cannot_unpair_during_live_memory_and_can_after_handoff(self):
+        self.open_turn()
+        before = self.board.post(
+            "/api/classroom-access/rooms/logout/", {}, format="json",
+        )
+        self.assertEqual(before.status_code, 400, getattr(before, "data", ""))
+        self.assertIn("kakshya_room_board", self.board.cookies)
+        self.assertEqual(self.call("put", self.checkpoint()).status_code, 200)
+        self.assertEqual(self._end(self.shift).status_code, 200)
+        after = self.board.post(
+            "/api/classroom-access/rooms/logout/", {}, format="json",
+        )
+        self.assertEqual(after.status_code, 200, getattr(after, "data", ""))
 
     def test_existing_personal_lesson_blocks_pin_claim_without_consuming_code(self):
         self._open()
