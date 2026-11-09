@@ -1,5 +1,14 @@
 # Shared class board — reuse original classroom teaching controls
 
+> **Update (November 9):** The newer
+> [PIN-scoped class materials review](CLASSROOM_PIN_SCOPED_MATERIALS_LOCAL_REVIEW_20261109.md)
+> supersedes this document's statements that the shared board cannot open
+> class-attached teacher materials. The current branch now includes restricted
+> read-only PDFs, PPTX slides, images and links owned by the active PIN teacher
+> and attached to the allocated class. Annotation persistence and Class Memory
+> saving are **still not implemented** for the shared-board turn.
+
+
 Branch: `feat/classroom-shift-edit-manual-opening-20261109`  
 Status: **Local UI acceptance only; not merged; not deployed.**
 
