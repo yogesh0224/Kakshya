@@ -380,11 +380,13 @@ export default function ClassBoardPage() {
     {challenge && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
       <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">
         <div className="flex items-center justify-between">
-          <p className="text-[12px] font-semibold text-muted">Open class shift</p>
+          <p className="text-[12px] font-semibold text-muted">{challenge.board_transfer ? 'Move class shift to this board' : 'Open class shift'}</p>
           <button ref={qrCloseRef} type="button" onClick={() => setChallenge(null)} className="focus-ring rounded-lg p-2 text-muted" aria-label="Close QR"><X size={19}/></button>
         </div>
         <h2 id="shift-qr-heading" className="mt-2 text-[22px] font-bold text-ink">{challenge.className ? challenge.className + ' · ' : ''}{challenge.shiftLabel}</h2>
-        <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">An assigned teacher scans the QR or enters the opening code in their signed-in Kakshya account.</p>
+        <p id="shift-qr-instructions" className="mt-2 text-[13px] text-muted">{challenge.board_transfer
+          ? 'An assigned teacher must explicitly approve moving this idle shift from the previous board session. Scan the QR or enter the code from a signed-in personal account.'
+          : 'An assigned teacher scans the QR or enters the opening code in their signed-in Kakshya account.'}</p>
         {remaining > 0 ? <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-white p-4"><QRCodeSVG value={qrLink} size={224} marginSize={4} level="M" title="Scan to approve this class shift"/></div>
           : <div className="mx-auto mt-5 grid h-[256px] w-[256px] place-items-center rounded-xl border border-dashed border-line bg-subtle p-5 text-[13px] text-muted">QR expired. Generate a new one.</div>}
         {remaining > 0 && challenge.manual_code && <div className="mt-4 rounded-xl border border-brand/20 bg-brand-soft px-4 py-3">
