@@ -70,6 +70,7 @@ class IdleBoardTransferTests(TestCase):
 
     def test_idle_shift_can_move_after_teacher_explicitly_approves_new_qr(self):
         state = self.open_on_first()
+        self.shift.refresh_from_db()
         original_session_id = state.room_session_id
         previous_activation = self.shift.activated_at
         first_lobby = self.lobby(self.board)
