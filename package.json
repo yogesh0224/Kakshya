@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --experimental-loader ./tests/extensionless-loader.mjs --test tests/frontend-integrity.test.mjs tests/auth-logout.test.mjs tests/rendered-pptx.test.mjs tests/cloudflare-proxy.test.mjs tests/email-verification.test.mjs tests/classroom-access-ui.test.mjs tests/classroom-refresh-fence.test.mjs tests/classroom-access-status.test.mjs tests/classroom-shift-window.test.mjs tests/classroom-board-flow.test.mjs tests/classroom-pairing-code.test.mjs tests/institution-teacher-workspace.test.mjs tests/classroom-shift-edit-manual.test.mjs",
+    "test": "node --experimental-loader ./tests/extensionless-loader.mjs --test tests/frontend-integrity.test.mjs tests/auth-logout.test.mjs tests/rendered-pptx.test.mjs tests/cloudflare-proxy.test.mjs tests/email-verification.test.mjs tests/classroom-access-ui.test.mjs tests/classroom-refresh-fence.test.mjs tests/classroom-access-status.test.mjs tests/classroom-shift-window.test.mjs tests/classroom-board-flow.test.mjs tests/classroom-pairing-code.test.mjs tests/institution-teacher-workspace.test.mjs tests/classroom-shift-edit-manual.test.mjs tests/classroom-shared-live-ui.test.mjs",
     "check": "npm test && npm run build"
   },
   "dependencies": {
