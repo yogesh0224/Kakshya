@@ -266,7 +266,7 @@ export default function SharedBoardTeachingDesk({
   const redo = useCallback(() => updateActive(redoTemporaryStrokes), [updateActive])
   const clear = useCallback(() => {
     if (!active.strokes.length || !window.confirm(
-      'Clear this whiteboard sheet? Board-only ink has not been saved.',
+      'Clear this whiteboard sheet? The change will be saved to Class Memory after Django acknowledges it.',
     )) return
     recordStrokes([])
   }, [active.strokes.length, recordStrokes])
@@ -348,7 +348,7 @@ export default function SharedBoardTeachingDesk({
         stageMode={mode}
       />
       {(error || offline) && <p role="alert" className="shrink-0 border-b border-danger/30 bg-danger-soft px-4 py-2 text-[12px] font-semibold text-danger">
-        {error || 'Offline: board ink is temporary and cannot be saved.'}
+        {error || 'Offline: new handwriting is not saved. Reconnect and Retry saves before handing over.'}
       </p>}
       <div className="shrink-0 border-b border-attention/20 bg-attention-soft px-4 py-2 text-[12px] font-medium text-attention-strong">
         <AlertTriangle size={14} className="mr-1 inline-block" aria-hidden="true"/>
@@ -435,10 +435,10 @@ export default function SharedBoardTeachingDesk({
           ink={resourceInk} setInk={setResourceInk}
         />
       </div>
-      {!memory.ready && <div className="absolute inset-0 z-[60] grid place-items-center bg-white/95 p-6 text-center" role="status">
+      {(!memory.ready || memory.state === 'conflict') && <div className="absolute inset-0 z-[60] grid place-items-center bg-white/95 p-6 text-center" role="status">
         <div>
           <p className="text-[17px] font-semibold text-ink">
-            {memory.state === 'loading' ? 'Restoring your saved classroom lesson…' : 'Classroom lesson unavailable'}
+            {memory.state === 'loading' ? 'Restoring your saved classroom lesson…' : 'Classroom lesson locked to protect saved work'}
           </p>
           <p className="mt-2 max-w-[500px] text-[13px] text-muted">
             {memory.error || 'The shared board will unlock writing after Django confirms the latest saved revision.'}
