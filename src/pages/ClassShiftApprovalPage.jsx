@@ -56,9 +56,11 @@ export default function ClassShiftApprovalPage() {
       <main className="mt-12 overflow-hidden rounded-[27px] border border-[#DEE8F4] bg-white shadow-[0_22px_70px_rgba(27,67,115,0.07)] sm:mt-16">
         <div className="bg-gradient-to-br from-[#173D75] via-[#15478B] to-[#2463B1] px-7 py-8 text-white sm:px-9 sm:py-10">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#DAE9FF]"><ShieldCheck size={14}/> Authenticated approval</span>
-          <h1 className="mt-5 text-[29px] font-extrabold tracking-[-0.045em] sm:text-[33px]">{approved ? 'Shift is open.' : 'Open today’s class shift?'}</h1>
+          <h1 className="mt-5 text-[29px] font-extrabold tracking-[-0.045em] sm:text-[33px]">{approved ? (preview?.board_transfer ? 'Board transfer approved.' : 'Shift is open.') : (preview?.board_transfer ? 'Move this class to a different board?' : 'Open today’s class shift?')}</h1>
           <p className="mt-2 max-w-[380px] text-[13px] leading-6 text-[#CDDEF5]">
-            {approved ? 'The classroom board is ready for teaching handoffs.' : 'Confirm the classroom and shift before authorizing this shared board.'}
+            {approved ? 'The classroom board is ready for teaching handoffs.' : preview?.board_transfer
+              ? 'This shift is already open on a previous board session. Confirm its new physical board before authorizing the transfer.'
+              : 'Confirm the classroom and shift before authorizing this shared board.'}
           </p>
         </div>
 
@@ -76,8 +78,11 @@ export default function ClassShiftApprovalPage() {
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Scheduled time</dt><dd className="text-right text-[13px] font-bold">{nepalTime(preview.shift_start)} – {nepalTime(preview.shift_end)}</dd></div>
               <div className="flex items-center justify-between gap-4"><dt className="text-[12px] text-muted">Authorized teacher</dt><dd className="text-right text-[13px] font-bold">{preview.teacher_name}</dd></div>
             </dl>
+            {preview.board_transfer && <div role="status" className="mt-6 rounded-xl border border-[#F5D8A8] bg-[#FFF7E8] p-3.5 text-[12px] leading-5 text-[#7F510F]">
+              This will disconnect the previous board session from this shift. Approve only if you have checked the physical room and no lesson is in progress. Interrupted work must be recovered first.
+            </div>}
             <div className="mt-6 flex items-start gap-2 rounded-xl bg-[#F3F7FD] p-3.5 text-[11px] leading-5 text-[#5A6F8A]"><LockKeyhole size={17} className="mt-0.5 shrink-0 text-[#6484AD]"/> Approving opens this class shift only. It does not unlock your personal files or begin a lesson.</div>
-            {!approved && <button type="button" disabled={approving} onClick={approve} className="focus-ring mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[13px] bg-[#155EEF] px-5 text-[13px] font-bold text-white hover:bg-[#0E4DCF] disabled:opacity-50">{approving ? <Loader2 className="animate-spin" size={17}/> : <Check size={19}/>} {approving ? 'Approving…' : 'Approve and open shift'} <ArrowRight size={17}/></button>}
+            {!approved && <button type="button" disabled={approving} onClick={approve} className="focus-ring mt-6 inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-[13px] bg-[#155EEF] px-5 text-[13px] font-bold text-white hover:bg-[#0E4DCF] disabled:opacity-50">{approving ? <Loader2 className="animate-spin" size={17}/> : <Check size={19}/>} {approving ? 'Approving…' : (preview.board_transfer ? 'Approve board transfer' : 'Approve and open shift')} <ArrowRight size={17}/></button>}
           </div>}
           <Link to="/app" className="focus-ring mt-5 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl text-[12px] font-semibold text-[#60768F] hover:bg-[#F7F9FD]"><ArrowLeft size={15}/>{approved ? 'Return to workspace' : 'Not my class — go back'}</Link>
           <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-[10px] text-[#9AA8B8]"><Clock3 size={13}/> Each opening QR can be approved only once and expires shortly.</p>
