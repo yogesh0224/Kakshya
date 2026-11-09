@@ -311,7 +311,7 @@ export default function InstitutionTeacherWorkspacePage() {
             </button>
           </>}
           {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
-          <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Your PIN does not unlock private files on a shared board.'}</p>
+          <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Your PIN lets the class board present only your files attached to that class; your full Library stays private.'}</p>
         </section>
         {(interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
           <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2" aria-label="Interrupted teaching recovery">
