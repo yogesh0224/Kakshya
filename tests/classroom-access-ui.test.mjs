@@ -163,7 +163,7 @@ test('room QR opens roster handoff without granting personal teaching-resource a
   assert.match(board, /startBoardTeacher/)
   assert.match(board, /endBoardTeacher/)
   assert.match(read('src/components/ClassBoardDayView.jsx'), /used_today/)
-  assert.match(read('src/components/ClassBoardDayView.jsx'), /PIN starts a restricted class-board teaching turn/)
+  assert.match(read('src/components/ClassBoardDayView.jsx'), /daily PIN unlocks only your own files attached to this class/)
   assert.match(coordinator, /Today's teacher PINs/)
   assert.match(read('src/components/ClassBoardDayView.jsx'), /teacher\.pin_issued/)
   assert.match(urls, /PersonalDailyTeacherPinView\.as_view\(\)/)
