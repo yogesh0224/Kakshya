@@ -346,7 +346,7 @@ export default function ClassBoardPage() {
               <button type="button" disabled={Boolean(busy)} onClick={() => finishTeacher(shift)} className={outline}>End teaching · Hand over</button>
             </div> : <>
               <h4 className="text-[15px] font-bold text-ink">Who is teaching now?</h4>
-              <p className="mt-1 text-[12px] text-muted">Choose an assigned teacher, then enter today's PIN.</p>
+              <p className="mt-1 text-[12px] text-muted">Choose your name and enter the private PIN from your institution home.</p>
               <form onSubmit={(event) => beginTeacher(event, shift)} className="mt-4 space-y-4">
                 <fieldset>
                   <legend className="sr-only">Select the teacher</legend>
@@ -354,17 +354,17 @@ export default function ClassBoardPage() {
                     {(shift.teachers || []).map((teacher) => <label key={teacher.id} className={'flex items-center gap-2 rounded-xl border px-4 py-3 text-[13px] font-semibold ' + (teacher.used_today ? 'border-line bg-subtle text-muted' : 'cursor-pointer border-line bg-white text-ink')}>
                       <input type="radio" name={'teacher-' + shift.id} value={teacher.id}
                         checked={teacherEntry.shiftId === shift.id && teacherEntry.teacherId === teacher.id}
-                        disabled={Boolean(busy) || teacher.used_today || !shift.pin_issued}
+                        disabled={Boolean(busy) || teacher.used_today || !teacher.pin_issued}
                         onChange={() => setTeacherEntry({ shiftId: shift.id, teacherId: teacher.id, pin: '' })}/>
-                      {teacher.name}{teacher.used_today && <span className="text-[11px] font-medium">· Used</span>}
+                      {teacher.name}{teacher.used_today && <span className="text-[11px] font-medium">· Used</span>}{!teacher.used_today && !teacher.pin_issued && <span className="text-[11px] font-medium">· PIN needed</span>}
                     </label>)}
                   </div>
                 </fieldset>
                 {shift.pin_locked ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Too many incorrect attempts. PIN entry is locked temporarily.</p>
-                  : !shift.pin_issued ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Ask the academic coordinator to issue today's shared PIN.</p>
+                  : !shift.pin_issued ? <p className="rounded-xl bg-attention-soft p-3 text-[12px] text-attention-strong">Assigned teachers can get their private PIN from the institution Home page.</p>
                   : <div className="flex flex-wrap items-end gap-3">
                     <label className="w-full max-w-[220px]">
-                      <span className="mb-1.5 block text-[12px] font-semibold text-ink">Today's PIN</span>
+                      <span className="mb-1.5 block text-[12px] font-semibold text-ink">Your PIN</span>
                       <input type="password" inputMode="numeric" pattern="[0-9]{4}" maxLength={4}
                         required autoComplete="off" className={field + ' font-mono tracking-[0.3em]'}
                         aria-label="Four-digit daily teaching PIN"
