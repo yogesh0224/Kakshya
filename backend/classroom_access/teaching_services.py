@@ -1,4 +1,4 @@
-"""Restricted board-local teaching handoffs backed by a daily shared PIN.
+"""Restricted board-local teaching handoffs backed by teacher-specific daily PINs.
 
 A shared four-digit PIN and selected roster name are NOT authenticated teacher
 identity. No private library, Django session, or teaching-resource grants.
@@ -18,7 +18,7 @@ from django.utils import timezone
 from authenticate.models import User
 from classrooms.models import ClassMembership
 from .models import (
-    ClassShift, InstitutionDailyClassPin, TeacherDailyPin,
+    ClassShift, InstitutionDailyClassPin, TeacherDailyPin, TeachingPeriod,
     ShiftTeachingState, ShiftTeacherPinUse,
 )
 from .services import eligible_teacher, require_coordinator, check_teacher_daily_pin
@@ -175,6 +175,17 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
         local_date=shift.local_date, revoked_at__isnull=True,
         teacher_id__in=[teacher.pk for teacher in roster],
     ).values_list("teacher_id", flat=True))
+    # Subjects are optional metadata from explicitly assigned teaching
+    # periods. Do not invent an individual subject from the class title or
+    # force a fixed teacher timetable on a flexible teaching day.
+    subjects_by_teacher = {}
+    for teacher_id, subject in TeachingPeriod.objects.filter(
+        shift=shift, teacher_id__in=[teacher.pk for teacher in roster],
+    ).values_list("teacher_id", "subject"):
+        value = (subject or "").strip()
+        subjects = subjects_by_teacher.setdefault(teacher_id, [])
+        if value and value not in subjects:
+            subjects.append(value)
     valid_day = nepal_day(now) == shift.local_date
     return {
         "teaching_ready": True,
@@ -184,6 +195,7 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
             "name": teacher.display_name or teacher.username,
             "used_today": teacher.pk in claimed,
             "pin_issued": valid_day and teacher.pk in issued_ids,
+            "subjects": subjects_by_teacher.get(teacher.pk, []),
         } for teacher in roster],
         "current_teacher_id": str(state.current_teacher_id) if state.current_teacher_id else None,
         "current_teacher_name": (
