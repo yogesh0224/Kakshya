@@ -271,16 +271,32 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
         raise ValidationError("Invalid current teaching stage.")
     if stage["mode"] == "whiteboard" and stage.get("id") not in whiteboards:
         raise ValidationError("Current whiteboard is missing.")
+    selected_resource = None
     if stage["mode"] == "resource":
         if (type(stage.get("page")) is not int or
                 not 1 <= stage["page"] <= 400):
             raise ValidationError("Invalid current document position.")
-        _resource_or_denied(shift, teacher, stage.get("id"))
+        selected_resource = _resource_or_denied(shift, teacher, stage.get("id"))
     session.current_stage = {
         "board_turn": session.current_stage["board_turn"],
         "mode": stage["mode"],
         "id": stage.get("id"),
         "page": stage.get("page", 1),
+        # Match the established TeachingSession stage contract so student
+        # Follow Class can reuse its current resource/whiteboard projection.
+        **({
+            "resource_id": str(selected_resource.pk),
+            "resource": {
+                "id": str(selected_resource.pk),
+                "name": selected_resource.name,
+                "kind": selected_resource.kind,
+            },
+        } if selected_resource else {
+            "board": {
+                "id": str(whiteboards[stage["id"]].pk),
+                "name": whiteboards[stage["id"]].name,
+            },
+        }),
     }
     session.revision += 1
     session.save(update_fields=["current_stage", "revision"])
