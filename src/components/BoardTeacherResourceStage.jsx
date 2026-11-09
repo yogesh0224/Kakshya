@@ -10,8 +10,8 @@ import { loadBoardTeacherMaterialPreview } from '../lib/classroomAccessApi'
 import { commitTemporaryStrokes, redoTemporaryStrokes, undoTemporaryStrokes } from '../lib/sharedBoardInk'
 
 // Restricted board resources reuse the *actual* teaching presentation and ink
-// components. They are read-only as files, and annotations are temporary until
-// a future, separately audited Django TeachingSession integration is ready.
+// components. Board resources remain read-only as files; ink now participates
+// in the native Django TeachingSession checkpoints owned by the parent desk.
 const emptyInk = () => ({ strokes: [], undo: [], redo: [] })
 
 export default function BoardTeacherResourceStage({
