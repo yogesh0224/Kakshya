@@ -3,6 +3,15 @@ import hashlib
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.core.cache import cache
+from rest_framework.permissions import IsAuthenticated
+
+from operations.models import Institution, InstitutionMembership
+from classrooms.models import Classroom, ClassMembership
+from authenticate.access import has_teaching_entitlement
+from .models import TeacherDailyPin
+from .services import issue_teacher_daily_pin
 from rest_framework import status
 from rest_framework.exceptions import Throttled
 
@@ -19,6 +28,68 @@ from .teaching_services import (
     pin_status, revoke_shared_pin,
 )
 from .views import CoordinatorAccessView, validation_response
+
+
+class PersonalDailyTeacherPinView(CoordinatorAccessView):
+    """Issue a private code only into the authenticated assigned teacher's session.
+
+    The code is not recoverable later: the teacher can rotate it explicitly.
+    This endpoint does not grant board access or personal teaching resources.
+    """
+
+    def _assigned(self, request, org_id):
+        org = get_object_or_404(Institution, pk=org_id, active=True)
+        if not has_teaching_entitlement(request.user):
+            raise PermissionDenied("Active teaching access is required.")
+        if not InstitutionMembership.objects.filter(
+            institution=org, user=request.user, active=True,
+            role__in=("teacher", "owner", "coordinator"),
+        ).exists() or not Classroom.objects.filter(
+            organization=org, operational_status=Classroom.OperationalStatus.ACTIVE,
+            memberships__user=request.user,
+            memberships__role=ClassMembership.Role.TEACHER,
+            memberships__status=ClassMembership.Status.ACTIVE,
+        ).exists():
+            raise PermissionDenied("You are not assigned to teach at this institution.")
+        return org
+
+    def get(self, request, org_id):
+        org = self._assigned(request, org_id)
+        from .teaching_services import nepal_day
+        today = nepal_day()
+        record = TeacherDailyPin.objects.filter(
+            institution=org, teacher=request.user, local_date=today,
+            revoked_at__isnull=True,
+        ).first()
+        return no_store_response({
+            "local_date": today.isoformat(), "issued": record is not None,
+            "issued_at": record.issued_at if record else None,
+        })
+
+    def post(self, request, org_id):
+        org = self._assigned(request, org_id)
+        from .teaching_services import nepal_day
+        from .lobby_views import _count_attempt
+        # At most 5 requested rotations in 15 minutes per authenticated
+        # user/institution; never allow a caller-supplied teacher identifier.
+        _count_attempt(f"teacher-pin-self:{org.pk}:{request.user.pk}", 5, seconds=900)
+        today = nepal_day()
+        already = TeacherDailyPin.objects.filter(
+            institution=org, teacher=request.user, local_date=today,
+            revoked_at__isnull=True,
+        ).exists()
+        if already and request.data.get("rotate") is not True:
+            return no_store_response({
+                "detail": "Your PIN is already issued. Choose Replace PIN to create a new one.",
+            }, status.HTTP_409_CONFLICT)
+        try:
+            issued = issue_teacher_daily_pin(
+                coordinator=request.user, institution=org, teacher=request.user,
+                on_date=today, self_service=True,
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response(issued, status.HTTP_201_CREATED)
 
 
 class InstitutionDailyClassPinView(CoordinatorAccessView):
