@@ -119,6 +119,33 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
             denied = self.phone.get(url)
             self.assertEqual(denied.status_code, 403)
 
+    def test_optional_subjects_are_only_from_explicit_teacher_periods(self):
+        from datetime import timedelta
+        from .models import TeachingPeriod
+
+        self.management.subject = "Software Engineering"
+        self.management.save(update_fields=["subject"])
+        self._open()
+        self._issue()
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now):
+            before = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(before.status_code, 200, before.data)
+        self.assertEqual(before.data["shifts"][0]["class_subject"], "Software Engineering")
+        self.assertEqual(before.data["shifts"][0]["teachers"][0]["subjects"], [])
+
+        TeachingPeriod.objects.create(
+            shift=self.shift, teacher=self.teacher, position=1,
+            subject="Chemistry",
+            scheduled_start_at=self.shift.opens_at,
+            scheduled_end_at=self.shift.opens_at + timedelta(minutes=30),
+            effective_start_at=self.shift.opens_at,
+            effective_end_at=self.shift.opens_at + timedelta(minutes=30),
+        )
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now):
+            after = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(after.status_code, 200, after.data)
+        self.assertEqual(after.data["shifts"][0]["teachers"][0]["subjects"], ["Chemistry"])
+
     def test_teacher_roster_after_qr_and_pin_not_leaked_from_status(self):
         self._open()
         code = self._issue()
