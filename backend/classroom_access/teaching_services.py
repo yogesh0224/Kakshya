@@ -288,6 +288,27 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         institution=shift.classroom.organization, teacher=teacher,
         local_date=shift.local_date, revoked_at__isnull=True,
     )
+    # A successful PIN turn gets a real, teacher-owned Django lesson. Do not
+    # consume the one-use PIN if that class has another active lesson.
+    from teaching.models import TeachingSession
+    from teaching.services import start_teaching_session
+    lesson = start_teaching_session(
+        classroom=shift.classroom, user=teacher,
+        mode=TeachingSession.Mode.CLASSROOM,
+    )
+    marker = {
+        "shift_id": str(shift.pk),
+        "board_session_id": str(
+            room_session.pk if room_session else lobby_session.pk
+        ),
+        "teacher_id": str(teacher.pk),
+        "turn_started_at": now.isoformat(),
+    }
+    lesson.current_stage = {
+        "mode": "whiteboard", "whiteboard_client_key": "board-1",
+        "_board_turn": marker,
+    }
+    lesson.save(update_fields=["current_stage"])
     ShiftTeacherPinUse.objects.create(
         shift=shift, classroom=shift.classroom, room=room,
         local_date=shift.local_date, teacher=teacher,
@@ -320,7 +341,20 @@ def end_shift_teacher(*, shift, room_session=None, lobby_session=None, now=None)
     )
     if state.current_teacher_id is None:
         raise ValidationError("No teacher is currently using this board.")
+    # Finalize before removing the board principal; if Class Memory cannot be
+    # committed, the transaction rolls back and the teacher keeps the turn.
+    from .board_memory import teaching_session_for_board
+    from teaching.services import end_teaching_session
+    session = teaching_session_for_board(
+        shift=shift, teacher=state.current_teacher, state=state,
+        room_session=room_session, lobby_session=lobby_session,
+    )
+    memory = end_teaching_session(
+        session=session, user=state.current_teacher,
+        title=(shift.classroom.name + " — " + shift.label),
+    )
     state.current_teacher = None
     state.started_at = None
     state.save(update_fields=["current_teacher", "started_at"])
-    return {"ended": True}
+    return {"ended": True, "memory_id": str(memory.pk),
+            "teaching_session_id": str(session.pk)}
