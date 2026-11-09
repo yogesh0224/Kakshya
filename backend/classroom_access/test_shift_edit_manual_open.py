@@ -190,6 +190,41 @@ class ShiftEditAndManualOpenTests(TestCase):
         self.assertEqual(response["Cache-Control"], "private, no-store")
         return response.data, opening_now
 
+    def test_edit_invalidates_outstanding_manual_and_qr_challenges(self):
+        credentials = issue_class_account(
+            coordinator=self.coordinator, classroom=self.klass,
+        )
+        opening_now = self.start - timedelta(minutes=10)
+        with patch("classroom_access.lobby_services.timezone.now", return_value=opening_now):
+            login = self.board.post(
+                "/api/classroom-access/login/",
+                {"login_name": credentials["login_name"], "password": credentials["password"]},
+                format="json",
+            )
+            self.assertEqual(login.status_code, 200)
+            issued = self.board.post(
+                f"/api/classroom-access/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(issued.status_code, 201)
+        edited = self.manager.patch(
+            self.url(),
+            self.payload(self.start + timedelta(minutes=5), self.end),
+            format="json",
+        )
+        self.assertEqual(edited.status_code, 200, edited.data)
+        with patch("classroom_access.lobby_services.timezone.now", return_value=opening_now):
+            old_code = self.phone.post(
+                "/api/classroom-access/activation/manual-code/",
+                {"code": issued.data["manual_code"]}, format="json",
+            )
+            self.assertEqual(old_code.status_code, 403)
+            old_qr = self.phone.post(
+                "/api/classroom-access/activation/preview/",
+                {"challenge": issued.data["challenge"]}, format="json",
+            )
+            self.assertEqual(old_qr.status_code, 403)
+
     def test_manual_code_requires_personal_teacher_and_explicit_approval(self):
         issued, now = self.opening_code()
         address = "/api/classroom-access/activation/manual-code/"
