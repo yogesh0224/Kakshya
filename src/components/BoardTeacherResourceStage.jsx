@@ -9,9 +9,9 @@ import {
 import { loadBoardTeacherMaterialPreview } from '../lib/classroomAccessApi'
 import { commitTemporaryStrokes, redoTemporaryStrokes, undoTemporaryStrokes } from '../lib/sharedBoardInk'
 
-// Restricted board resources reuse the *actual* teaching presentation and ink
-// components. They are read-only as files, and annotations are temporary until
-// a future, separately audited Django TeachingSession integration is ready.
+// Restricted board resources reuse the actual teaching presentation and ink
+// controls. The parent owns revisioned Django autosave; this child only edits
+// its in-memory draft, never impersonates a personal Django session.
 const emptyInk = () => ({ strokes: [], undo: [], redo: [] })
 
 export default function BoardTeacherResourceStage({
@@ -85,7 +85,7 @@ export default function BoardTeacherResourceStage({
   const redo = useCallback(() => modifyInk(redoTemporaryStrokes), [modifyInk])
   const clear = useCallback(() => {
     if (!strokes.strokes.length || !window.confirm(
-      'Clear annotations on this page? Board-only ink has not been saved.',
+      'Clear annotations on this page? Django will save the changed slide after confirmation.',
     )) return
     modifyInk((state) => commitTemporaryStrokes(state, []))
   }, [strokes.strokes.length, modifyInk])
