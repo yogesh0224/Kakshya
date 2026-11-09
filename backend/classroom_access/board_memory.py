@@ -65,8 +65,9 @@ def _validate_strokes(strokes):
     for stroke in strokes:
         if not isinstance(stroke, dict):
             raise ValidationError("A stroke must be an object.")
-        if len(stroke.get("points", [])) > MAX_POINTS_PER_STROKE:
-            raise ValidationError("Too many points in a single stroke.")
+        points = stroke.get("points", [])
+        if not isinstance(points, list) or len(points) > MAX_POINTS_PER_STROKE:
+            raise ValidationError("Invalid or oversized ink points.")
     return strokes
 
 
@@ -140,6 +141,7 @@ def _validate_checkpoint(payload, allowed_resources):
                 or len(key) > 150 or key in visit_keys):
             raise ValidationError("Teaching visit IDs must be unique.")
         visit_keys.add(key)
+        _validate_strokes(visit.get("strokes_snapshot", []))
         if kind == "whiteboard":
             if visit.get("board_key") not in sheet_keys:
                 raise ValidationError("Teaching visit references an unknown sheet.")
@@ -185,6 +187,8 @@ def serialize_board_lesson(session):
         "visits": [{
             "client_key": moment.client_key.removeprefix("board:"),
             "kind": moment.kind,
+            "strokes_snapshot": moment.strokes_snapshot or [],
+            "background_style_snapshot": moment.background_style_snapshot,
             **({"board_key": by_id.get(moment.whiteboard_id)}
                if moment.kind == "whiteboard" else
                {"resource_id": str(moment.resource_id),
@@ -289,6 +293,18 @@ class BoardClassMemoryView(BoardMaterialAPIView):
                 resource=resource, resource_position=visit.get("page"),
                 client_key="board:" + visit["client_key"],
             )
+            # Preserve the ink that was present at EACH visit. Writing again
+            # on a later visit must not rewrite an earlier replay moment.
+            snapshot = visit.get("strokes_snapshot", [])
+            background = (visit.get("background_style_snapshot") or
+                          (whiteboard.background_style if whiteboard else ""))
+            if (moment.strokes_snapshot != snapshot or
+                    moment.background_style_snapshot != background):
+                moment.strokes_snapshot = snapshot
+                moment.background_style_snapshot = background
+                moment.save(update_fields=[
+                    "strokes_snapshot", "background_style_snapshot",
+                ])
 
         marker = (lesson.current_stage or {})["_board_turn"]
         new_stage = {"mode": stage["mode"], "_board_turn": marker}
