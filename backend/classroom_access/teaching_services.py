@@ -302,7 +302,29 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         "current_teacher", "started_at", "failed_attempts",
         "failed_window_at", "locked_until",
     ])
-    return {"ok": True, "teacher_id": str(teacher.pk),
+    # Create the SAME Django TeachingSession used by personal teaching.
+    # The board's credential remains a room-only cookie; it never becomes
+    # the teacher's authenticated session. Bind this turn to its board and
+    # immutable started_at, so the next teacher cannot reuse its lesson.
+    from teaching.services import start_teaching_session
+    from teaching.models import TeachingSession
+    lesson = start_teaching_session(
+        classroom=shift.classroom, user=teacher,
+        mode=TeachingSession.Mode.CLASSROOM,
+    )
+    lesson.current_stage = {
+        "mode": "whiteboard",
+        "board_turn": {
+            "shift_id": str(shift.pk),
+            "teacher_id": str(teacher.pk),
+            "started_at": now.isoformat(),
+            "room_session_id": str(room_session.pk) if room_session else None,
+            "lobby_session_id": str(lobby_session.pk) if lobby_session else None,
+        },
+    }
+    lesson.save(update_fields=["current_stage"])
+    return {"ok": True, "session_id": str(lesson.pk),
+            "teacher_id": str(teacher.pk),
             "teacher_name": teacher.display_name or teacher.username}
 
 
