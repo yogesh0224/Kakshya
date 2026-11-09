@@ -5,7 +5,7 @@ import {
   FolderOpen, Loader2, LockKeyhole, RefreshCw, Settings, ShieldCheck, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
-import { getInstitutionTeacherWorkspace } from '../lib/institutionApi'
+import { getInstitutionTeacherWorkspace, issueMyInstitutionPin } from '../lib/institutionApi'
 
 const tabs = [
   { id: 'home', label: 'Home', icon: Building2 },
@@ -128,13 +128,20 @@ export default function InstitutionTeacherWorkspacePage() {
   const [loading, setLoading] = useState(true)
   const [scanner, setScanner] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [privatePin, setPrivatePin] = useState('')
+  const [pinBusy, setPinBusy] = useState(false)
+  const [pinError, setPinError] = useState('')
+  const [pinIssued, setPinIssued] = useState(false)
   useEffect(() => {
     let alive = true
     setLoading(true); setData(null); setError('')
     void getInstitutionTeacherWorkspace(orgId).then((result) => {
       if (!alive) return
       setLoading(false)
-      if (result.ok) setData(result.data)
+      if (result.ok) {
+        setData(result.data)
+        setPinIssued(result.data.pin_status === 'issued')
+      }
       else setError(result.error || 'Cannot load your institution workspace.')
     })
     return () => { alive = false }
@@ -142,7 +149,19 @@ export default function InstitutionTeacherWorkspacePage() {
 
   const showTab = (id) => {
     setScanner(false)
+    setPrivatePin('')
     setParams({ tab: id }, { replace: true })
+  }
+
+  async function requestPrivatePin() {
+    if (pinBusy) return
+    if (pinIssued && !window.confirm('Replace your PIN for today? The previous code will stop working.')) return
+    setPinBusy(true); setPinError(''); setPrivatePin('')
+    const result = await issueMyInstitutionPin(orgId, pinIssued)
+    setPinBusy(false)
+    if (!result.ok) { setPinError(result.error || 'Could not issue your PIN.'); return }
+    setPinIssued(true)
+    setPrivatePin(result.data.pin)
   }
 
   return <WorkspaceShell mode="study" label={data?.display_name || 'Institution teaching'}>
@@ -182,12 +201,23 @@ export default function InstitutionTeacherWorkspacePage() {
         </section>
         <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Teaching PIN</h2></div>
-          <p className="mt-2 text-[13px] font-semibold text-ink">
-            {data.pin_delivery_available ? 'Your private PIN is ready' : 'Private PIN delivery is not available yet'}
-          </p>
-          <p className="mt-2 text-[12px] text-muted">Only your verified personal account can authorize access to private teaching materials.</p>
-          <p className="mt-3 flex items-center gap-2 text-[12px] text-muted"><ShieldCheck size={16}/> A shared PIN must never open private files.</p>
+            <h2 className="text-[17px] font-semibold text-ink">My teaching PIN</h2>
+          </div>
+          {privatePin ? <div className="mt-4">
+            <p className="text-[13px] font-medium text-ink">Your private PIN for today</p>
+            <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
+            <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
+          </div> : <>
+            <p className="mt-3 text-[14px] text-muted">{pinIssued
+              ? 'Your PIN is active today. Keep it private.'
+              : 'Get a private code to use on your assigned class board.'}</p>
+            <button type="button" disabled={pinBusy} onClick={requestPrivatePin}
+              className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-brand disabled:opacity-50">
+              <LockKeyhole size={17}/>{pinBusy ? 'Generating…' : pinIssued ? 'Replace PIN' : 'Get my PIN'}
+            </button>
+          </>}
+          {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
+          <p className="mt-3 text-[12px] text-muted">Your private code cannot unlock personal files on the board.</p>
         </section>
         <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2">
           <h2 className="text-[17px] font-semibold text-ink">My assigned classes</h2>
