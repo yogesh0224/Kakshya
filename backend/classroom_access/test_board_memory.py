@@ -145,6 +145,69 @@ class BoardMemoryTests(TestCase):
         self.assertEqual(result.status_code, 400)
         self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
 
+    def test_document_annotation_uses_existing_resource_moments_and_student_projection(self):
+        from classrooms.models import Resource
+        from teaching.access import student_memory_snapshot
+        public = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.CLASS_VISIBLE,
+            name="Shared reading", source_url="https://example.org/reading",
+        )
+        private = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.TEACHER_PRIVATE,
+            name="Private preparation", source_url="https://example.org/private",
+        )
+        self.activate()
+        ink = self.ink()
+        payload = self.snapshot([])
+        payload["pages"] = [
+            {"resourceId": str(public.pk), "page": 1, "strokes": ink},
+            {"resourceId": str(private.pk), "page": 1, "strokes": ink},
+        ]
+        payload["visits"] = [
+            {"kind": "whiteboard", "id": "board-1", "strokes_snapshot": []},
+            {"kind": "resource", "id": str(public.pk), "page": 1,
+             "strokes_snapshot": ink},
+            {"kind": "resource", "id": str(private.pk), "page": 1,
+             "strokes_snapshot": ink},
+        ]
+        payload["stage"] = {"mode": "resource", "id": str(private.pk), "page": 1}
+        checkpoint = self.post(payload)
+        self.assertEqual(checkpoint.status_code, 200, checkpoint.data)
+        session = TeachingSession.objects.get(pk=checkpoint.data["session_id"])
+        self.assertEqual(session.current_stage["resource_id"], str(private.pk))
+        self.assertEqual(AnnotationDocument.objects.filter(session=session).count(), 3)
+        result = self.post(payload, revision=1, finish=True)
+        self.assertEqual(result.status_code, 201, result.data)
+        memory = ClassMemory.objects.get(pk=result.data["memory_id"])
+        self.assertEqual(len(memory.snapshot["trace"]), 3)
+        self.assertEqual(memory.snapshot["trace"][1]["strokes_snapshot"], ink)
+        projected = student_memory_snapshot(memory)
+        shown = [item["resource"]["id"] for item in projected["trace"]
+                 if item["kind"] == "resource"]
+        self.assertEqual(shown, [str(public.pk)])
+        self.assertNotIn(str(private.pk), str(projected))
+        self.assertEqual(
+            len([item for item in projected["annotations"]
+                 if item["target_kind"] == "resource"]), 1,
+        )
+
+    def test_unassigned_resource_page_cannot_be_saved_into_other_class_memory(self):
+        from classrooms.models import Resource
+        foreign = Resource.objects.create(
+            classroom=self.science, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, name="Other class",
+            source_url="https://example.org/foreign",
+        )
+        self.activate()
+        payload = self.snapshot()
+        payload["pages"] = [{
+            "resourceId": str(foreign.pk), "page": 1, "strokes": self.ink(),
+        }]
+        self.assertEqual(self.post(payload).status_code, 403)
+        self.assertFalse(AnnotationDocument.objects.exists())
+
     def test_revoked_pin_and_ended_shift_reject_new_writes(self):
         self.activate()
         from .models import TeacherDailyPin
