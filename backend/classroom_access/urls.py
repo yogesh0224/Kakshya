@@ -5,6 +5,7 @@ from .lobby_views import (
     ClassCsrfView, ClassLoginView, ClassLobbyView, ClassLogoutView,
     ShiftChallengeCreateView, TeacherActivationPreviewView,
     TeacherActivationApproveView,
+    TeacherManualCodeResolveView,
 )
 from .views import (
     ClassroomAccessStatusView, ClassCredentialIssueView, ClassShiftListCreateView, ClassShiftDetailView,
@@ -78,6 +79,10 @@ urlpatterns = [
     path(
         "classroom-access/activation/preview/",
         TeacherActivationPreviewView.as_view(), name="classroom-activation-preview",
+    ),
+    path(
+        "classroom-access/activation/manual-code/",
+        TeacherManualCodeResolveView.as_view(), name="classroom-manual-code",
     ),
     path(
         "classroom-access/activation/approve/",
