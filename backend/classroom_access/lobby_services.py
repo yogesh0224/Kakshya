@@ -189,8 +189,16 @@ def _activation_window_allowed(shift, *, now):
 
     Teacher identity is checked during authenticated challenge preview/approval.
     """
-    if shift.status != ClassShift.Status.PLANNED:
+    if shift.status not in (ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE):
         raise PermissionDenied("This shift is not available for activation.")
+    if shift.status == ClassShift.Status.ACTIVE:
+        from .models import ShiftTeachingState
+        from .teaching_services import shift_can_transfer_board
+        state = ShiftTeachingState.objects.filter(shift=shift).first()
+        if not shift_can_transfer_board(shift, state, now=now):
+            raise PermissionDenied(
+                "This shift has a teaching turn or unfinished lesson. Finish or recover it before moving boards."
+            )
     if now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date:
         raise PermissionDenied("The shift is not scheduled for today.")
     if not shift.opens_at - ACTIVATION_EARLY <= now < shift.closes_at:
@@ -217,6 +225,14 @@ def create_shift_activation_challenge(*, shift_id, session=None, room_session=No
             raise PermissionDenied("This class is not assigned to this room.")
         match = {"room_session": room_session}
     _activation_window_allowed(shift, now=now)
+    if shift.status == ClassShift.Status.ACTIVE:
+        from .models import ShiftTeachingState
+        from .teaching_services import _is_own_board
+        state = ShiftTeachingState.objects.get(shift=shift)
+        if _is_own_board(
+            state, room_session=room_session, lobby_session=session,
+        ):
+            raise PermissionDenied("This shift is already open on this board.")
     ShiftActivationChallenge.objects.filter(
         shift=shift, consumed_at__isnull=True, **match,
     ).update(consumed_at=now)
@@ -254,6 +270,15 @@ def _check_challenge(*, challenge_token, user, now):
     else:
         raise PermissionDenied("Activation challenge is invalid or expired.")
     _activation_window_allowed(shift, now=now)
+    if shift.status == ClassShift.Status.ACTIVE:
+        from .models import ShiftTeachingState
+        from .teaching_services import _is_own_board
+        state = ShiftTeachingState.objects.get(shift=shift)
+        if _is_own_board(
+            state, room_session=challenge.room_session,
+            lobby_session=challenge.lobby_session,
+        ):
+            raise PermissionDenied("This shift is already open on this board.")
     if not getattr(user, "is_authenticated", False) or not eligible_teacher(user, shift.classroom):
         raise PermissionDenied("Only an authorized class teacher may activate this shift.")
     return challenge
@@ -274,6 +299,7 @@ def preview_shift_activation(*, challenge_token, teacher, now=None):
         "teacher_name": teacher.display_name or teacher.username,
         "expires_at": challenge.expires_at,
         "confirmation_required": True,
+        "board_transfer": shift.status == ClassShift.Status.ACTIVE,
     }
 
 
@@ -304,19 +330,38 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
     challenge = _check_challenge(
         challenge_token=challenge_token, user=teacher, now=now,
     )
-    # This is the only service that activates shift. Still no teaching access.
-    shift.status = ClassShift.Status.ACTIVE
-    shift.activated_by = teacher
-    shift.activated_at = now
-    shift.revision += 1
-    shift.save(update_fields=["status", "activated_by", "activated_at", "revision"])
-    # Tie every board-only PIN claim to the QR-approved device session.
+    # Never discard a live board turn. A teacher-approved transfer updates
+    # only the *idle* shift's board binding. The original activation and all
+    # committed Class Memory records remain intact.
     from .models import ShiftTeachingState
-    ShiftTeachingState.objects.create(
-        shift=shift,
-        room_session=challenge.room_session,
-        lobby_session=challenge.lobby_session,
-    )
+    transferring = shift.status == ClassShift.Status.ACTIVE
+    if transferring:
+        from .teaching_services import shift_can_transfer_board
+        state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
+        if not shift_can_transfer_board(shift, state, now=now):
+            raise PermissionDenied("The previous board started teaching. Finish or recover it first.")
+        state.room_session = challenge.room_session
+        state.lobby_session = challenge.lobby_session
+        state.failed_attempts = 0
+        state.failed_window_at = None
+        state.locked_until = None
+        state.save(update_fields=[
+            "room_session", "lobby_session", "failed_attempts",
+            "failed_window_at", "locked_until",
+        ])
+        shift.revision += 1
+        shift.save(update_fields=["revision"])
+    else:
+        shift.status = ClassShift.Status.ACTIVE
+        shift.activated_by = teacher
+        shift.activated_at = now
+        shift.revision += 1
+        shift.save(update_fields=["status", "activated_by", "activated_at", "revision"])
+        ShiftTeachingState.objects.create(
+            shift=shift,
+            room_session=challenge.room_session,
+            lobby_session=challenge.lobby_session,
+        )
     challenge.consumed_at = now
     challenge.approved_by = teacher
     challenge.save(update_fields=["consumed_at", "approved_by"])
@@ -325,6 +370,9 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
     ).update(consumed_at=now)
     audit(
         institution=shift.classroom.organization, classroom=shift.classroom,
-        actor=teacher, action="class_shift_activated", target_id=shift.pk,
+        actor=teacher,
+        action=("class_shift_board_transferred" if transferring
+                else "class_shift_activated"),
+        target_id=shift.pk,
     )
     return shift
