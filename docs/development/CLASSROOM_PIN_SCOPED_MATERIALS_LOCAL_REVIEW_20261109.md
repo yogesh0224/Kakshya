@@ -1,5 +1,12 @@
 # Restricted classboard: teacher's own class materials via daily PIN
 
+> **Superseded persistence note (November 9):** The same development branch
+> now contains native Django TeachingSession checkpoints, Class Memory
+> finalization and authenticated interrupted-lesson recovery. Refer to
+> [CLASSROOM_BOARD_CLASS_MEMORY_LOCAL_REVIEW_20261109.md](CLASSROOM_BOARD_CLASS_MEMORY_LOCAL_REVIEW_20261109.md).
+> The older statements below about ephemeral ink describe an earlier milestone.
+
+
 Branch: `feat/classroom-shift-edit-manual-opening-20261109`  
 Acceptance: **local only**. No main merge, no deploy, no new schema migration or persistent-DB change in this slice.
 
