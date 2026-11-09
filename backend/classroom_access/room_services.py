@@ -1,5 +1,6 @@
 """Coordinator-approved physical room pairing; no teacher or library authority."""
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 from zoneinfo import ZoneInfo
@@ -23,6 +24,23 @@ ROOM_SESSION_AGE = timedelta(days=30)
 
 def _digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _visible_room_key(name):
+    """The UI displays '101' and 'Room 101' as the same room label."""
+    return re.sub(r"^room\\s+", "", str(name).strip().casefold()).strip()
+
+
+def _assert_available_room_name(*, institution, name, exclude_pk=None):
+    key = _visible_room_key(name)
+    # Preserve names of archived rooms so restoring cannot create two visually
+    # indistinguishable classroom devices. The institution lock serializes edits.
+    others = RoomDevice.objects.filter(institution=institution)
+    if exclude_pk is not None:
+        others = others.exclude(pk=exclude_pk)
+    if any(_visible_room_key(other) == key
+           for other in others.values_list("name", flat=True)):
+        raise ValidationError("A room with this name or number already exists.")
 
 
 def serialize_room(room):
@@ -68,6 +86,9 @@ def create_room(*, coordinator, institution, name, class_ids):
         raise ValidationError("Provide a room name (up to 80 characters).")
     classes = _check_class_ids(institution, class_ids)
     name = name.strip()
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    _assert_available_room_name(institution=institution, name=name)
     try:
         with transaction.atomic():
             room = RoomDevice.objects.create(institution=institution, name=name)
@@ -117,10 +138,15 @@ def rename_room(*, coordinator, room, name, class_ids=None, now=None):
         raise ValidationError("Provide a room name (1–80 characters).")
     classes = (_check_class_ids(room.institution, class_ids)
                if class_ids is not None else None)
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=room.institution_id)
     room = RoomDevice.objects.select_for_update().get(pk=room.pk)
     if not room.enabled:
         raise ValidationError("Restore the room before editing it.")
     name = name.strip()
+    _assert_available_room_name(
+        institution=room.institution, name=name, exclude_pk=room.pk,
+    )
     changing_name = room.name != name
     old_ids = set(room.classrooms.values_list("pk", flat=True))
     new_ids = {klass.pk for klass in classes} if classes is not None else old_ids
