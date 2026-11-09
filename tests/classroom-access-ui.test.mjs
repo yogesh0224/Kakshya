@@ -48,7 +48,7 @@ test('class lobby API remains isolated from teacher and coordinator sessions', (
   assert.match(coordinator, /issueClassCredential/)
   assert.match(coordinator, /createClassShift/)
   assert.doesNotMatch(coordinator, /issueDailyTeacherPin|createClassPeriod/)
-  assert.match(coordinator, /Teacher PINs/)
+  assert.match(coordinator, /Today's teacher PINs/)
   assert.match(coordinator, /writeText\(secret\.value\)/)
 })
 
@@ -103,7 +103,7 @@ test('shared board opens shifts without exposing a preassigned teacher queue', (
   assert.doesNotMatch(board, /<aside|shift\.remaining_periods/)
   assert.doesNotMatch(approval, /preview\.first_subject/)
   assert.match(coordinator, /One teaching day or separate shifts/)
-  assert.match(coordinator, /Teacher PINs/)
+  assert.match(coordinator, /Today's teacher PINs/)
   assert.doesNotMatch(coordinator, /createClassPeriod/)
 })
 
@@ -164,7 +164,7 @@ test('room QR opens roster handoff without granting personal teaching-resource a
   assert.match(board, /endBoardTeacher/)
   assert.match(board, /used_today/)
   assert.match(board, /personal identity/)
-  assert.match(coordinator, /Teacher PINs/)
+  assert.match(coordinator, /Today's teacher PINs/)
   assert.match(board, /teacher\.pin_issued/)
   assert.match(urls, /PersonalDailyTeacherPinView\.as_view\(\)/)
   assert.match(api, /\/api\/classroom-access\/shifts\//)
