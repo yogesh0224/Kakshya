@@ -261,17 +261,26 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
                 resource=item, resource_position=visit["page"],
                 client_key=client_key,
             )
-        if created and visit.get("strokes_snapshot") is not None:
-            # Capture ink when the teacher LEFT this page. A rapid switch
-            # between pages must not rewrite a past moment with final ink.
-            moment.strokes_snapshot = visit["strokes_snapshot"]
+        if visit.get("strokes_snapshot") is not None:
+            # A visit may be checkpointed while the teacher is still on that
+            # stage. On the NEXT checkpoint, after navigating away, the
+            # client adds its explicit departure ink to the SAME client_key.
+            # Update that exact visit on replay; never mutate other visits
+            # to the same document or use its later final strokes.
+            changes = []
+            if moment.strokes_snapshot != visit["strokes_snapshot"]:
+                moment.strokes_snapshot = visit["strokes_snapshot"]
+                changes.append("strokes_snapshot")
             if visit["kind"] == "whiteboard":
-                moment.background_style_snapshot = visit.get(
-                    "background_style_snapshot", "",
-                ) or whiteboards[visit["id"]].background_style
-            moment.save(update_fields=[
-                "strokes_snapshot", "background_style_snapshot",
-            ])
+                background = (
+                    visit.get("background_style_snapshot")
+                    or whiteboards[visit["id"]].background_style
+                )
+                if moment.background_style_snapshot != background:
+                    moment.background_style_snapshot = background
+                    changes.append("background_style_snapshot")
+            if changes:
+                moment.save(update_fields=changes)
     stage = payload.get("stage", {})
     if not isinstance(stage, dict) or stage.get("mode") not in ("whiteboard", "resource"):
         raise ValidationError("Invalid current teaching stage.")
