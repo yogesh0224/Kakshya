@@ -222,6 +222,18 @@ export default function ClassBoardPage() {
     setTeacherEntry((previous) => ({ ...previous, pin: '' }))
     setBusy('')
     if (!result.ok) { setError(result.error); return }
+    // Only after confirmed server success: enter the teaching stage without
+    // waiting for a possibly offline lobby refresh. Discard stale GETs.
+    refreshFenceRef.current.invalidate()
+    setLobby((old) => old ? ({
+      ...old, shifts: (old.shifts || []).map((item) => item.id === shift.id ? {
+        ...item,
+        current_teacher_id: result.data.teacher_id,
+        current_teacher_name: result.data.teacher_name,
+        teachers: (item.teachers || []).map((teacher) =>
+          teacher.id === result.data.teacher_id ? { ...teacher, used_today: true } : teacher),
+      } : item),
+    }) : old)
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
     await refresh()
   }
@@ -231,6 +243,15 @@ export default function ClassBoardPage() {
     const result = await endBoardTeacher(shift.id)
     setBusy('')
     if (!result.ok) { setError(result.error); return }
+    // Immediately unmount the local ink surface after confirmed handoff.
+    // Never let an older polling response repaint the previous teacher.
+    refreshFenceRef.current.invalidate()
+    setLobby((old) => old ? ({
+      ...old, shifts: (old.shifts || []).map((item) => item.id === shift.id ? {
+        ...item, current_teacher_id: null, current_teacher_name: null,
+        teaching_started_at: null,
+      } : item),
+    }) : old)
     await refresh()
   }
 
