@@ -19,6 +19,9 @@ from .room_views import (
 )
 
 from .board_memory_views import BoardMemoryView, BoardMemoryFinishView
+from .board_memory_recovery import (
+    PersonalInterruptedBoardLessonsView, PersonalInterruptedBoardLessonFinishView,
+)
 from .board_materials import (
     BoardTeacherMaterialsView, BoardMaterialPreviewView, BoardMaterialFileView,
     BoardMaterialRenderedView, BoardMaterialMediaView,
@@ -42,6 +45,16 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/classroom-shared-pin/",
         InstitutionDailyClassPinView.as_view(), name="shared-classroom-pin",
+    ),
+    path(
+        "classroom-access/teaching/recovery/",
+        PersonalInterruptedBoardLessonsView.as_view(),
+        name="classroom-interrupted-board-lessons",
+    ),
+    path(
+        "classroom-access/teaching/recovery/<uuid:session_id>/finish/",
+        PersonalInterruptedBoardLessonFinishView.as_view(),
+        name="classroom-interrupted-board-finish",
     ),
     path(
         "classroom-access/shifts/<uuid:shift_id>/teaching/memory/",
