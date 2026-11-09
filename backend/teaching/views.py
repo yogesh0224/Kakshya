@@ -103,6 +103,13 @@ def teacher_session_or_403(request, session_id):
             {"detail": f"This class is {session.classroom.operational_status}; live teaching changes are locked."},
             status=status.HTTP_409_CONFLICT,
         )
+    if (session.current_stage or {}).get("_board_turn"):
+        # Board turns are owned by the authenticated teacher in historical
+        # records, but writes must come through the room/shift/PIN boundary.
+        # Otherwise a personal live tab can overwrite the board checkpoint.
+        return session, Response({
+            "detail": "This class is teaching on a shared board. Finish that board turn first.",
+        }, status=status.HTTP_409_CONFLICT)
     return session, None
 
 
