@@ -1,5 +1,5 @@
 import { CalendarDays, CheckCircle2, Clock3, LockKeyhole, Monitor, Users } from 'lucide-react'
-import BoardWhiteboard from './BoardWhiteboard'
+import SharedBoardTeachingDesk from './SharedBoardTeachingDesk'
 
 const primary = 'focus-ring inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[15px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
 const secondary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
@@ -20,20 +20,10 @@ export default function ClassBoardDayView({
   const shift = view.shift
   const canChange = view.selectedFromMany === true
 
-  if (view.mode === 'teaching') return <div className="space-y-4" aria-label="Teaching stage">
-    <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-4 sm:p-5">
-      <div>
-        <p className="text-[12px] font-semibold text-success-strong">Teaching now · {title(shift)}</p>
-        <h2 className="mt-1 text-[23px] font-bold text-ink">{shift.current_teacher_name}</h2>
-        <p className="text-[13px] text-muted">{shift.class_subject || shift.label}</p>
-      </div>
-      <button type="button" className={secondary} disabled={Boolean(busy)} onClick={() => finishTeacher(shift)}>
-        {busy === 'teacher-end' ? 'Finishing…' : 'Finish & hand over'}
-      </button>
-    </div>
-    <BoardWhiteboard key={shift.id + ':' + shift.current_teacher_id}/>
-    <p className="text-[12px] text-muted">Private teaching files remain locked. A PIN starts only a board-local teaching turn.</p>
-  </div>
+  if (view.mode === 'teaching') return <SharedBoardTeachingDesk
+    key={shift.id + ':' + shift.current_teacher_id + ':' + shift.teaching_started_at}
+    shift={shift} busy={busy} onFinish={finishTeacher}
+  />
 
   if (view.mode === 'choose') return <section aria-label="Choose today's class" className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-5 sm:p-8">
     <p className="text-[12px] font-semibold text-brand">Room board</p>
