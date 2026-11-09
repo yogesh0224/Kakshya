@@ -249,3 +249,21 @@ test('one classroom appliance view moves between opening, teaching and handoff',
   assert.doesNotMatch(stage + ink, /type="file"|uploadResource|createResourceAsset/)
   assert.doesNotMatch(stage, /Private Library|My Library|Settings/)
 })
+
+test('coordinator PIN readiness distinguishes eligible teachers from assigned teachers', () => {
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(coordinator, /eligiblePinTeachers = teachers\.filter/)
+  assert.match(coordinator, /eligiblePinTeachers\.map/)
+  assert.match(coordinator, /eligible teachers ready/)
+  assert.match(coordinator, /not currently eligible for classroom access/)
+  assert.doesNotMatch(coordinator, /\{teachers\.map\(\(teacher\) => \{/)
+})
+
+test('classroom board distinguishes finished teaching hours from no schedule', () => {
+  const flow = read('src/lib/classroomBoardFlow.js')
+  const stage = read('src/components/ClassBoardDayView.jsx')
+  assert.match(flow, /mode: 'finished'/)
+  assert.match(stage, /Today's teaching hours have ended/)
+  assert.match(stage, /No shifts today/)
+  assert.match(stage, /another nonoverlapping shift/)
+})
