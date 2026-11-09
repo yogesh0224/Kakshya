@@ -2,12 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import {
-  ArrowLeft, ArrowRight, CalendarDays, CheckCircle2, Clock3,
+  ArrowRight, CalendarDays, CheckCircle2, Clock3,
   Loader2, LockKeyhole, LogOut, Monitor, RefreshCw, ShieldCheck, WifiOff, X,
 } from 'lucide-react'
 import BrandMark from '../components/BrandMark'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { shiftQrAvailability } from '../lib/classroomShiftWindow'
+import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
@@ -158,6 +159,8 @@ export default function ClassBoardPage() {
   async function pairBoard(event) {
     event.preventDefault()
     if (busy) return
+    const issue = roomSetupCodeError(pairingCode)
+    if (issue) { setError(issue); return }
     setBusy('pair'); setError(''); setOffline(false)
     refreshFenceRef.current.beginSessionChange()
     let result
@@ -169,7 +172,12 @@ export default function ClassBoardPage() {
       refreshFenceRef.current.endSessionChange()
     }
     setBusy('')
-    if (!result.ok) { setError(result.error); return }
+    if (!result.ok) {
+      setError(result.status === 401
+        ? 'Room setup code invalid, expired, or already used. Get a fresh code from Room boards.'
+        : result.error)
+      return
+    }
     setPairingCode('')
     await refresh()
   }
@@ -226,8 +234,11 @@ export default function ClassBoardPage() {
 
   useEffect(() => {
     if (!lobby || challenge || busy) return
-    const shift = (lobby.shifts || []).find((item) =>
+    // A room may host different classes. Never pick one silently if several
+    // shifts are openable at the same time; let the teacher choose the class.
+    const openable = (lobby.shifts || []).filter((item) =>
       item.status === 'planned' && shiftQrAvailability(item, clock) === 'ready')
+    const shift = openable.length === 1 ? openable[0] : null
     if (shift && autoQrShiftRef.current !== shift.id) {
       autoQrShiftRef.current = shift.id
       void getChallenge(shift)
@@ -248,21 +259,24 @@ export default function ClassBoardPage() {
       <div className="flex items-center gap-3">
         <span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-soft text-brand"><Monitor size={23}/></span>
         <div>
-          <h1 className="text-[24px] font-bold tracking-tight text-ink">Pair this room board</h1>
-          <p className="text-[13px] text-muted">One-time setup by your academic coordinator.</p>
+          <h1 className="text-[24px] font-bold tracking-tight text-ink">Set up this room board</h1>
+          <p className="text-[13px] text-muted">Connect the board to its classroom once.</p>
         </div>
       </div>
       <form onSubmit={pairBoard} className="mt-6 space-y-4">
         <label className="block">
-          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room pairing code</span>
+          <span className="mb-1.5 block text-[13px] font-semibold text-ink">Room setup code</span>
           <input autoComplete="off" autoCapitalize="off" spellCheck={false} required
-            className={field + ' font-mono'} placeholder="Paste the room pairing code"
-            value={pairingCode} onChange={(event) => setPairingCode(event.target.value)}/>
+            className={field + ' font-mono'} placeholder="Paste the long setup code"
+            value={pairingCode} onChange={(event) => {
+              setPairingCode(event.target.value); if (error) setError('')
+            }}/>
+          <span className="mt-2 block text-[12px] text-muted">From Institutions → Classroom setup → Room boards. Not the 4-digit teaching PIN.</span>
         </label>
         {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
           {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
-          {busy === 'pair' ? 'Pairing…' : 'Pair room board'} <ArrowRight size={17}/>
+          {busy === 'pair' ? 'Connecting…' : 'Connect room board'} <ArrowRight size={17}/>
         </button>
       </form>
       <details className="mt-5 border-t border-line pt-4">
@@ -279,7 +293,7 @@ export default function ClassBoardPage() {
       </details>
       {offline && <p className="mt-3 text-[12px] text-muted">Classroom access is unavailable on this server.</p>}
     </div>
-    <div className="mt-4 text-center"><Link to="/auth/login" className="focus-ring inline-flex items-center gap-2 text-[13px] font-medium text-brand"><ArrowLeft size={15}/> Use a personal account</Link></div>
+    <p className="mt-4 text-center text-[12px] text-muted">Teachers use their personal account on their phone after scanning the opening QR.</p>
   </Shell>
 
   return <Shell>
@@ -289,7 +303,9 @@ export default function ClassBoardPage() {
           <span className={'h-2 w-2 rounded-full ' + (offline ? 'bg-attention-strong' : 'bg-success-strong')}/>
           {offline ? 'Connection issue' : 'Class board'}
         </p>
-        <h1 className="mt-1 text-[28px] font-bold tracking-tight text-ink sm:text-[34px]">{lobby.room_name || lobby.class_name}</h1>
+        <h1 className="mt-1 text-[28px] font-bold tracking-tight text-ink sm:text-[34px]">{lobby.room_name
+          ? (/^room\b/i.test(lobby.room_name) ? lobby.room_name : 'Room ' + lobby.room_name)
+          : lobby.class_name}</h1>
         <p className="mt-1 text-[13px] text-muted">{localClock()}</p>
       </div>
       <div className="flex flex-wrap gap-2">

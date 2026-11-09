@@ -11,13 +11,15 @@ import {
   nepalDate, nepalIso, nepalTime,
 } from '../lib/classroomAccessApi'
 
-const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[13px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
-const button = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#155EEF] px-4 text-[12px] font-semibold text-white transition-colors hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
-const outline = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[12px] font-semibold text-[#344054] transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
+const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
+const button = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#155EEF] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
+const outline = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-[#344054] transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
+const roomLabel = (name) => /^room\b/i.test(String(name || '').trim())
+  ? String(name).trim() : 'Room ' + String(name || '').trim()
 
 function Field({ label, children, help }) {
   return <label className="block min-w-0">
-    <span className="mb-1.5 block text-[12px] font-semibold text-[#475467]">{label}</span>
+    <span className="mb-1.5 block text-[13px] font-semibold text-[#475467]">{label}</span>
     {children}
     {help && <span className="mt-1 block text-[11px] leading-relaxed text-muted">{help}</span>}
   </label>
@@ -46,38 +48,35 @@ function SecretDialog({ secret, onClose }) {
   if (!secret) return null
   const pairing = secret.type === 'room'
   const sharedPin = secret.type === 'shared-pin'
-  const text = sharedPin ? `Daily teaching PIN: ${secret.value}`
-    : pairing ? `Room: ${secret.name}\nPairing code: ${secret.value}`
-    : `Class login: ${secret.name}\nPassword: ${secret.value}`
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(secret.value)
       setCopied(true)
     } catch { setCopied(false) }
   }
   return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0A1530]/65 p-4 backdrop-blur-sm" role="presentation">
     <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="issued-secret-title" className="w-full max-w-[430px] rounded-[24px] border border-white/30 bg-white p-6 shadow-2xl sm:p-8">
       <div className="flex items-start justify-between gap-4">
-        <div className="grid h-11 w-11 place-items-center rounded-2xl bg-[#EDF3FF] text-brand"><KeyRound size={21}/></div>
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand">{pairing ? <MonitorUp size={20}/> : <KeyRound size={20}/>}</div>
         <button ref={closeRef} type="button" className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close secret" onClick={onClose}><X size={19}/></button>
       </div>
-      <p className="mt-5 text-[11px] font-bold uppercase tracking-[0.15em] text-brand">One-time credential</p>
+      <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.12em] text-brand">{pairing ? 'ROOM BOARD SETUP' : sharedPin ? 'TEACHING PIN' : 'CLASS ACCOUNT'}</p>
       <h2 id="issued-secret-title" className="mt-1 text-[21px] font-bold tracking-tight text-ink">
-        {sharedPin ? 'Today’s shared teaching PIN' : pairing ? 'Pair this room board' : 'Classroom sign-in details'}
+        {pairing ? 'Setup code for ' + roomLabel(secret.name) : sharedPin ? 'Today’s teaching PIN' : 'Class account details'}
       </h2>
       <p className="mt-2 text-[13px] leading-6 text-muted">
-        {sharedPin ? 'One code for assigned teachers at this institution today. Share privately; it cannot identify a teacher or unlock private files.' : pairing ? 'Enter this code once on the room board. It expires in 10 minutes and is shown only here.' : 'Keep these details secure. Rotating the password invalidates existing class-board sessions.'}
+        {pairing ? 'On the room device or in a separate browser profile, paste this at /classroom — not the 4-digit teaching PIN.' : sharedPin ? 'For assigned teachers after a shift opens. Keep it private.' : 'Keep this password private.'}
       </p>
-      <p className="mt-6 rounded-xl border border-line bg-[#F8FAFD] p-3 font-mono text-[12px] break-all text-[#344054]">{secret.name}</p>
-      <div className="mt-3 rounded-2xl border border-[#CFE0FE] bg-[#F3F7FF] px-5 py-5 text-center">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">{sharedPin ? '4-digit daily PIN' : pairing ? 'Pairing code' : 'Password'}</p>
-        <p className="mt-2 select-all break-all font-mono text-[17px] font-bold tracking-[0.07em] text-[#142650]">{secret.value}</p>
+      {!pairing && <p className="mt-4 text-[12px] text-muted">{sharedPin ? 'Teaching date: ' : 'Login ID: '}{secret.name}</p>}
+      <div className="mt-4 rounded-xl border border-[#CFE0FE] bg-brand-soft px-4 py-5 text-center">
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#60718C]">{pairing ? 'ROOM SETUP CODE · ONE USE' : sharedPin ? '4-DIGIT TEACHING PIN' : 'PASSWORD'}</p>
+        <p className={'mt-2 select-all break-all font-mono font-bold text-ink ' + (sharedPin ? 'text-[28px] tracking-[0.25em]' : 'text-[15px] tracking-[0.05em] sm:text-[17px]')}>{secret.value}</p>
       </div>
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
-        {sharedPin ? 'It is shown only now. Rotating it invalidates the old code.' : 'This credential is shown only now. Save it before closing.'}
+        {pairing ? 'Expires in 10 minutes. The board remains connected after pairing.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
       </p>
       <div className="mt-6 flex gap-2">
-        <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : 'Copy securely'}</button>
+        <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : pairing ? 'Copy setup code' : sharedPin ? 'Copy PIN' : 'Copy password'}</button>
         <button type="button" className={button + ' flex-1'} onClick={onClose}>Done</button>
       </div>
     </section>
@@ -172,6 +171,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     return () => { live = false }
   }, [orgId, ready])
 
+  async function refreshPin() {
+    setPinLoading(true); setPinError('')
+    const result = await loadSharedPinStatus(orgId)
+    setPinLoading(false)
+    if (result.ok) setSharedPin(result.data)
+    else { setSharedPin(null); setPinError(result.error || 'Cannot load PIN status.') }
+  }
+
   async function createDailyPin() {
     if (pinBusy || pinLoading || !sharedPin) return
     if (sharedPin?.issued && !window.confirm('Rotate today’s PIN for all classes at this institution? The old code will stop working.')) return
@@ -225,9 +232,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   async function act(key, action, success, preferShift) {
     if (busy) return
     setBusy(key); setError(''); setNotice('')
+    if (key.startsWith('room')) setRoomError('')
     const result = await action()
     setBusy('')
-    if (!result.ok) { setError(result.error); return null }
+    if (!result.ok) {
+      if (key.startsWith('room')) setRoomError(result.error)
+      else setError(result.error)
+      return null
+    }
     if (success) setNotice(success)
     if (key === 'shift') await refresh(preferShift?.(result.data))
     return result.data
@@ -262,7 +274,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     await refreshRooms()
   }
   async function newPairCode(room) {
-    if (!window.confirm('Replace the pairing code for ' + room.name + '? Any existing paired board in this room will be signed out.')) return
+    if (room.paired && !window.confirm('Replace the setup code for ' + roomLabel(room.name) + '? The current board will be unpaired.')) return
     const issued = await act('room-code', () => issueRoomPairCode(orgId, room.id))
     if (!issued) return
     setSecret({ type: 'room', name: issued.room_name, value: issued.pairing_code })
@@ -283,7 +295,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }
 
   async function revokeBoard(room) {
-    if (!window.confirm('Unpair ' + room.name + '? The board will need a new pairing code to reconnect.')) return
+    if (!window.confirm('Unpair ' + roomLabel(room.name) + '? The board will need a new setup code to reconnect.')) return
     const result = await act('room-revoke', () => revokeRoomDevice(orgId, room.id))
     if (result) await refreshRooms()
   }
@@ -331,6 +343,36 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
     {!loading && selected && ready && <>
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
+
+      <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Daily teaching PIN">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
+            <div>
+              <h3 className="text-[16px] font-bold text-ink">Today's teaching PIN</h3>
+              <p className="mt-0.5 text-[12px] text-muted">
+                {pinLoading ? 'Checking status…' : sharedPin?.issued ? 'Issued for today' : pinError ? 'Status unavailable' : 'Not issued yet'}
+              </p>
+            </div>
+          </div>
+          {!sharedPin?.issued ? <button type="button" className={button}
+            disabled={pinBusy || pinLoading || !sharedPin} onClick={createDailyPin}>
+            <KeyRound size={16}/>{pinBusy ? 'Issuing…' : 'Issue teaching PIN'}
+          </button> : <details className="group">
+            <summary className={outline + ' cursor-pointer list-none'}>Manage PIN</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" className={outline} disabled={pinBusy || pinLoading}
+                onClick={createDailyPin}>{pinBusy ? 'Working…' : 'Rotate PIN'}</button>
+              <button type="button" className={outline} disabled={pinBusy || pinLoading}
+                onClick={disableDailyPin}>Revoke PIN</button>
+            </div>
+          </details>}
+        </div>
+        {pinError && <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-danger-strong">
+          <span>{pinError}</span>
+          <button type="button" onClick={() => void refreshPin()} className={outline}>Retry</button>
+        </div>}
+      </section>
 
       <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -389,10 +431,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
             <div>
               <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Room boards</h3>
-              <p className="text-[12px] text-muted">Pair each room once. A room can host different assigned classes.</p>
+              <p className="text-[12px] text-muted">Set up once on the room device or in a separate browser profile.</p>
             </div>
           </div>
-          <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}>Open board <ArrowRight size={15}/></Link>
+          <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline} title="Use a separate browser profile or the classroom device">Board screen <ArrowRight size={15}/></Link>
         </div>
         {roomsLoading && <p role="status" className="mt-4 text-[12px] text-muted">Loading rooms…</p>}
         {roomError && <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-[12px] text-danger-strong">{roomError}</p>}
@@ -400,19 +442,28 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {roomDevices.filter((room) => room.enabled).map((room) => <div key={room.id} className="rounded-xl border border-line px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-[14px] font-semibold text-ink">{room.name}</p>
+                <p className="text-[14px] font-semibold text-ink">{roomLabel(room.name)}</p>
                 <p className="mt-1 text-[12px] text-muted">{room.classes?.map((c) => c.name).join(' · ')}</p>
               <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-success-strong' : 'text-muted')}>
-                {room.paired ? 'Board paired' : 'Board not paired'}
+                {room.paired ? 'Connected' : 'Not connected'}
               </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => {
-                  setEditingRoomId(editingRoomId === room.id ? '' : room.id)
-                  setEditingClassIds(room.classes.map((c) => c.id))
-                }}>Classes</button>
-                <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => newPairCode(room)}>New pairing code</button>
-                <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => revokeBoard(room)}>Unpair</button>
+              <div className="flex flex-wrap items-center gap-2">
+                {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
+                  onClick={() => newPairCode(room)}><MonitorUp size={16}/> Get setup code</button>}
+                <details className="group">
+                  <summary className={outline + ' cursor-pointer list-none'}>Manage room</summary>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button type="button" className={outline} disabled={Boolean(busy)} onClick={() => {
+                      setEditingRoomId(editingRoomId === room.id ? '' : room.id)
+                      setEditingClassIds(room.classes.map((c) => c.id))
+                    }}>Assigned classes</button>
+                    {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
+                      onClick={() => newPairCode(room)}>Replace setup code</button>}
+                    {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
+                      onClick={() => revokeBoard(room)}>Unpair board</button>}
+                  </div>
+                </details>
               </div>
             </div>
             {editingRoomId === room.id && <form className="mt-4 border-t border-line pt-3" onSubmit={(event) => saveRoomClasses(event, room)}>
@@ -432,7 +483,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               </div>
             </form>}
           </div>)}
-          {!roomDevices.some((room) => room.enabled) && <p className="text-[13px] text-muted">No room board paired yet.</p>}
+          {!roomDevices.some((room) => room.enabled) && <p className="text-[13px] text-muted">No rooms added yet.</p>}
         </div>}
         {!roomFormOpen
           ? <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
@@ -442,7 +493,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           }}><Plus size={16}/> Add room</button>
           : <form onSubmit={addRoom} className="mt-4 rounded-xl border border-line bg-subtle p-4">
             <div className="flex items-center justify-between">
-              <h4 className="text-[14px] font-bold text-ink">Pair a new room</h4>
+              <h4 className="text-[14px] font-bold text-ink">Add a room</h4>
               <button type="button" onClick={() => setRoomFormOpen(false)} aria-label="Close room form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
             </div>
             <div className="mt-3 max-w-[350px]">
@@ -461,7 +512,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </fieldset>
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button type="button" className={outline} onClick={() => setRoomFormOpen(false)}>Cancel</button>
-              <button type="submit" className={button} disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>Create and get pairing code</button>
+              <button type="submit" className={button} disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>Create room & get setup code</button>
             </div>
           </form>}
         <details className="mt-4 border-t border-line pt-3">
@@ -475,27 +526,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </details>
       </section>
 
-      <section className="rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Daily teaching PIN">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <KeyRound size={19} className="shrink-0 text-muted"/>
-            <div>
-              <h3 className="text-[14px] font-bold text-ink">Daily teaching PIN</h3>
-              <p className="text-[12px] text-muted">
-                {sharedPin?.issued ? 'Issued for ' + sharedPin.local_date : 'No code issued for today'}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {sharedPin?.issued && <button type="button" className={outline} disabled={pinBusy || pinLoading} onClick={disableDailyPin}>Revoke</button>}
-            <button type="button" className={button} disabled={pinBusy || pinLoading || !sharedPin} onClick={createDailyPin}>
-              <KeyRound size={15}/>{pinBusy ? 'Saving…' : pinLoading ? 'Checking…' : sharedPin?.issued ? 'Rotate PIN' : 'Issue today’s PIN'}
-            </button>
-          </div>
-        </div>
-        {pinError && <p role="alert" className="mt-3 text-[12px] text-danger-strong">{pinError}</p>}
-        <p className="mt-3 text-[12px] text-muted">Same code for all assigned teachers in this institution. Each teacher can use it once per class and room today.</p>
-      </section>
     </>}
     <SecretDialog secret={secret} onClose={() => setSecret(null)}/>
   </section>
