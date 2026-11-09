@@ -78,6 +78,7 @@ class PersonalInterruptedBoardLessonsView(APIView):
                 "session_id": str(session.pk),
                 "shift_id": str(shift.pk),
                 "class_name": session.classroom.name,
+                "institution_id": str(session.classroom.organization_id),
                 "started_at": session.started_at,
                 "recoverable": can_recover_board_lesson(session, shift, state),
             })
