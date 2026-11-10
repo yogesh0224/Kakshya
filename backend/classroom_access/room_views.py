@@ -240,6 +240,14 @@ class RoomShiftChallengeView(RoomBoardMixin):
             classroom__organization_id=session.room.institution_id,
             classroom__room_devices=session.room,
         )
+        if shift.status == ClassShift.Status.PLANNED:
+            from .room_launch import paired_room_launch_ready
+            if not paired_room_launch_ready(
+                shift=shift, room_session=session,
+            ):
+                raise PermissionDenied(
+                    "Waiting for the coordinator to launch this class in this room."
+                )
         challenge, raw = create_shift_activation_challenge(
             room_session=session, shift_id=shift.pk,
         )
