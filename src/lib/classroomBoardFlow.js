@@ -34,10 +34,11 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
   }
 
   const ready = entries.filter((shift) =>
-    shift.status === 'planned' && (
-      shift.pin_open_ready === true ||
-      (!shift.board_pin_enabled && shiftQrAvailability(shift, nowMs) === 'ready')
-    ))
+    shift.status === 'planned' &&
+    shiftQrAvailability(shift, nowMs) === 'ready' &&
+    (shift.board_launch_required
+      ? shift.coordinator_launch_ready === true
+      : true))
   // A full-day shift can remain open when another class arrives in the room.
   // Let a teacher choose which class is actually present, not assume that
   // the earlier opened shift should always win.
@@ -45,22 +46,28 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
   if (available.length === 1) {
     const selected = available[0]
     return {
-      mode: selected.status === 'active' || selected.pin_open_ready ? 'handoff' : 'opening',
+      mode: selected.status === 'active' ? 'handoff' : 'opening',
       shift: selected, selectedFromMany: false,
     }
   }
   if (available.length > 1) {
     const selected = available.find((shift) => shift.id === selectedShiftId)
     return selected ? {
-      mode: selected.status === 'active' || selected.pin_open_ready ? 'handoff' : 'opening',
+      mode: selected.status === 'active' ? 'handoff' : 'opening',
       shift: selected, selectedFromMany: true, options: available,
     } : { mode: 'choose', options: available }
   }
 
+  const waitingLaunch = entries.filter((shift) =>
+    shift.status === 'planned' &&
+    shift.board_launch_required === true &&
+    !shift.coordinator_launch_ready &&
+    shiftQrAvailability(shift, nowMs) === 'ready'
+  ).sort((a, b) => Date.parse(a.opens_at) - Date.parse(b.opens_at))
+  if (waitingLaunch.length) return choose(waitingLaunch, 'await-coordinator')
+
   const upcoming = entries.filter((shift) =>
-    shiftQrAvailability(shift, nowMs) === 'early' ||
-    (shift.status === 'planned' && shift.board_pin_enabled &&
-      !shift.pin_open_ready && shiftQrAvailability(shift, nowMs) === 'ready')
+    shiftQrAvailability(shift, nowMs) === 'early'
   ).sort((a, b) => Date.parse(a.opens_at) - Date.parse(b.opens_at))
   if (upcoming.length) return { mode: 'waiting', shift: upcoming[0] }
 
