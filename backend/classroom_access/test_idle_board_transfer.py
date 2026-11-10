@@ -51,6 +51,7 @@ class IdleBoardTransferTests(TestCase):
         )
 
     def open_on_first(self):
+        self.launch(room_id=self.original["room"]["id"])
         with self.clock():
             opening = self.qr(self.board)
             self.assertEqual(opening.status_code, 201, opening.data)
