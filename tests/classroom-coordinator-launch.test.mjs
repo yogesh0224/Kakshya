@@ -52,7 +52,9 @@ test('paired board auto-shows QR but never before the coordinator launch', () =>
   assert.match(board, /next\.shift\.coordinator_launch_ready !== true/)
   assert.match(board, /void getChallenge\(next\.shift\)/)
   assert.match(stage, /Waiting for the coordinator/)
-  assert.match(stage, /Show opening QR \/ code/)
+  assert.match(stage, /Class opening QR and manual code/)
+  assert.match(stage, /<QRCodeSVG value=\{openingQrLink\}/)
+  assert.match(stage, /openingChallenge\.manual_code/)
   assert.match(views, /paired_room_launch_ready\(/)
   assert.match(lobby, /record\["coordinator_launch_ready"\]/)
 })
@@ -73,7 +75,7 @@ test('PIN cannot open a scheduled room before personally approved one-time QR', 
   assert.match(migration, /unique_legacy_shift_teacher_pin_use/)
 })
 
-test('teacher's personal Home makes QR approval and daily PIN visible', () => {
+test("teacher's personal Home makes QR approval and daily PIN visible", () => {
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   assert.ok(page.indexOf('Step 1 · Approve classroom opening') <
     page.indexOf('Step 2 · My daily teaching PIN'))
