@@ -389,11 +389,13 @@ def room_shifts_today(*, session, now=None):
             "revision": shift.revision,
         }
         if shift.status == ClassShift.Status.PLANNED and now < shift.closes_at:
-            from .teaching_services import planned_paired_room_summary
-            record["board_pin_enabled"] = True
-            record.update(planned_paired_room_summary(
-                shift, room_session=session, now=now,
-            ))
+            from .room_launch import paired_room_launch_ready
+            record["coordinator_launch_ready"] = paired_room_launch_ready(
+                shift=shift, room_session=session, now=now,
+            )
+            # Do not expose teacher PIN entry on unopened shifts: the
+            # coordinator launch + assigned-teacher QR approval comes first.
+            record["pin_open_ready"] = False
         elif shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
             from .teaching_services import shift_teaching_summary
             record.update(shift_teaching_summary(
