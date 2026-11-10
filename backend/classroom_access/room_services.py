@@ -377,6 +377,24 @@ def room_shifts_today(*, session, now=None):
             continue
         if shift.status in (ClassShift.Status.CLOSED, ClassShift.Status.CANCELLED):
             continue
+        # A native lesson remains owned by its teacher until Class Memory is
+        # committed. A clock boundary alone must NEVER unmount the teaching
+        # desk and discard local ink before they can press Finish & hand over.
+        unfinished_turn = False
+        if shift.status == ClassShift.Status.ACTIVE and now >= shift.closes_at:
+            from .board_memory import board_lesson
+            state = ShiftTeachingState.objects.filter(
+                shift=shift, current_teacher__isnull=False,
+            ).select_related("current_teacher").first()
+            if state is not None:
+                try:
+                    board_lesson(
+                        shift=shift, teacher=state.current_teacher, state=state,
+                    )
+                except PermissionDenied:
+                    pass
+                else:
+                    unfinished_turn = True
         record = {
             "id": str(shift.pk),
             "class_id": str(shift.classroom_id),
@@ -385,7 +403,7 @@ def room_shifts_today(*, session, now=None):
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
-            "status": "expired" if now >= shift.closes_at else shift.status,
+            "status": "expired" if now >= shift.closes_at and not unfinished_turn else shift.status,
             "revision": shift.revision,
         }
         if shift.status == ClassShift.Status.PLANNED and now < shift.closes_at:
@@ -400,7 +418,7 @@ def room_shifts_today(*, session, now=None):
             record.update(planned_room_day_summary(
                 shift, room_session=session, now=now,
             ))
-        elif shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
+        elif shift.status == ClassShift.Status.ACTIVE and (now < shift.closes_at or unfinished_turn):
             from .teaching_services import shift_teaching_summary
             record.update(shift_teaching_summary(
                 shift, room_session=session, now=now,
