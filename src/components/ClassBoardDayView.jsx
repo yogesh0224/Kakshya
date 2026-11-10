@@ -1,5 +1,6 @@
 import { CalendarDays, CheckCircle2, Clock3, LockKeyhole, Monitor, Users } from 'lucide-react'
 import SharedBoardTeachingDesk from './SharedBoardTeachingDesk'
+import { QRCodeSVG } from 'qrcode.react'
 
 const primary = 'focus-ring inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[15px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
 const secondary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
@@ -16,6 +17,8 @@ function ShiftHeading({ shift, timeLabel, compact = false }) {
 export default function ClassBoardDayView({
   view, busy, teacherEntry, setTeacherEntry, beginTeacher, finishTeacher,
   getChallenge, chooseShift, clearChoice, timeLabel,
+  openingChallenge = null, openingQrLink = '', openingRemaining = 0,
+  openingLocalOnlyQr = false, assignedClasses = [],
   error = '', offline = false,
 }) {
   const shift = view.shift
@@ -120,9 +123,31 @@ export default function ClassBoardDayView({
     <h2 className="mt-2 text-[29px] font-bold text-ink">{title(shift)}</h2>
     {shift.class_subject && <p className="mt-1 text-[15px] text-muted">{shift.class_subject}</p>}
     <p className="mt-2 text-[14px] text-muted">{shift.label} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
-    <button type="button" onClick={() => getChallenge(shift)} disabled={Boolean(busy)}
-      className={primary + ' mt-7 w-full max-w-[350px]'}>{busy === 'qr' ? 'Preparing…' : 'Show opening QR / code'}</button>
-    <p className="mt-4 text-[13px] text-muted">The QR/code appears automatically. An assigned teacher approves it in their personal account; then every assigned teacher can choose their name and use their daily PIN.</p>
+    {openingChallenge?.shiftId === shift.id && openingRemaining > 0 ? <div
+      role="region" aria-label="Class opening QR and manual code"
+      className="mx-auto mt-6 max-w-[460px] space-y-4 rounded-2xl border border-brand/20 bg-subtle p-5">
+      <p className="text-[14px] font-semibold text-ink">1. Assigned teacher: approve this class opening</p>
+      <div className="inline-flex rounded-xl border border-line bg-white p-3">
+        <QRCodeSVG value={openingQrLink} size={208} marginSize={4} level="M"
+          title="Scan to approve class opening"/>
+      </div>
+      {openingChallenge.manual_code && <div className="rounded-xl bg-white px-3 py-3">
+        <p className="text-[12px] text-muted">No camera? Use this code on your signed-in teacher device:</p>
+        <p className="mt-2 select-all break-all font-mono text-[22px] font-bold tracking-[0.1em] text-ink"
+          aria-label="Manual class opening code">{openingChallenge.manual_code}</p>
+      </div>}
+      <p className="text-[12px] text-muted">Expires in {openingRemaining} seconds. The code is only for opening the class; each teacher still uses their own daily PIN to teach.</p>
+      {openingLocalOnlyQr && <p role="status" className="rounded-lg bg-attention-soft p-2 text-[12px] text-attention-strong">
+        A phone cannot open a QR pointing to this computer's localhost. Use the manual code from Institution Home during local tests.
+      </p>}
+      <button type="button" className={secondary} disabled={Boolean(busy)}
+        onClick={() => getChallenge(shift)}>New QR / code</button>
+    </div> : <div className="mt-7">
+      <p role="status" className="text-[14px] font-medium text-muted">Preparing the class opening QR and code…</p>
+      <button type="button" className={secondary + ' mt-3'} disabled={Boolean(busy)}
+        onClick={() => getChallenge(shift)}>{busy === 'qr' ? 'Preparing…' : 'Retry opening code'}</button>
+    </div>}
+    <p className="mt-4 text-[13px] text-muted">2. After a teacher approves the opening from their own account, this board shows all assigned teachers. The teacher taking the lesson selects their name and enters today's four-digit PIN.</p>
     {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
   </section>
 
@@ -167,7 +192,12 @@ export default function ClassBoardDayView({
 
   return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <CalendarDays size={30} className="mx-auto text-muted"/>
-    <h2 className="mt-3 text-[22px] font-bold text-ink">No classes scheduled for this room</h2>
-    <p className="mt-2 text-[14px] text-muted">The coordinator should check both the teaching date and that this class is assigned to this room under Room boards. A schedule for another class will not appear here.</p>
+    <h2 className="mt-3 text-[22px] font-bold text-ink">No classes scheduled for this room today</h2>
+    {assignedClasses.length > 0 && <p className="mt-3 text-[14px] text-ink">
+      This board is assigned to: <strong>{assignedClasses.map((item) => item.name).join(' · ')}</strong>.
+    </p>}
+    <p className="mt-2 text-[14px] text-muted">
+      The coordinator must schedule today's teaching hours for one of these classes and launch it on this exact room. A shift scheduled for a different class or date will not appear here.
+    </p>
   </div>
 }
