@@ -230,10 +230,6 @@ class RoomBoardLogoutView(RoomBoardMixin):
 class RoomShiftChallengeView(RoomBoardMixin):
     def post(self, request, shift_id):
         session = self.room_session(request)
-        _count_attempt(
-            "room-shift-qr:" + str(session.pk),
-            6, seconds=300,
-        )
         shift = get_object_or_404(
             ClassShift,
             pk=shift_id,
@@ -248,6 +244,12 @@ class RoomShiftChallengeView(RoomBoardMixin):
                 raise PermissionDenied(
                     "Waiting for the coordinator to launch this class in this room."
                 )
+        # An unauthorized QR request must not exhaust the rate limit before
+        # the coordinator has launched the class.
+        _count_attempt(
+            "room-shift-qr:" + str(session.pk),
+            6, seconds=300,
+        )
         challenge, raw = create_shift_activation_challenge(
             room_session=session, shift_id=shift.pk,
         )
