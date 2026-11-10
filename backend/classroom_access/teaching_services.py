@@ -213,35 +213,6 @@ def _board_roster_payload(shift, *, room=None, now=None):
     }
 
 
-def planned_paired_room_summary(shift, *, room_session, now=None):
-    """Allow a teacher's PIN to open a scheduled shift on its paired board.
-
-    This is *not* a QR transfer: an already opened shift bound to another
-    device still needs personally authenticated approval.
-    """
-    from .room_services import valid_room_session
-    now = now or timezone.now()
-    if (shift.status != ClassShift.Status.PLANNED
-            or not valid_room_session(room_session, now=now)
-            or shift.classroom.organization_id != room_session.room.institution_id
-            or not room_session.room.classrooms.filter(pk=shift.classroom_id).exists()):
-        return {"pin_open_ready": False}
-    today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
-    ready = (today == shift.local_date and
-             shift.opens_at <= now < shift.closes_at and
-             nepal_day(now) == shift.local_date)
-    if not ready:
-        return {"pin_open_ready": False}
-    return {
-        "pin_open_ready": True,
-        **_board_roster_payload(shift, room=room_session.room, now=now),
-        "current_teacher_id": None,
-        "current_teacher_name": None,
-        "teaching_started_at": None,
-        "pin_locked": False,
-    }
-
-
 def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=None):
     """Safe board-only roster; never disclose PIN, assets or verifier."""
     now = now or timezone.now()
