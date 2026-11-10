@@ -183,6 +183,11 @@ def _board_roster_payload(shift, *, room=None, now=None):
     """
     now = now or timezone.now()
     roster = roster_for_shift(shift)
+    assigned_count = ClassMembership.objects.filter(
+        classroom=shift.classroom,
+        role=ClassMembership.Role.TEACHER,
+        status=ClassMembership.Status.ACTIVE,
+    ).count()
     claimed = set(ShiftTeacherPinUse.objects.filter(
         shift=shift, classroom=shift.classroom, local_date=shift.local_date,
         room=room,
@@ -203,6 +208,10 @@ def _board_roster_payload(shift, *, room=None, now=None):
     valid_day = nepal_day(now) == shift.local_date
     return {
         "pin_issued": bool(issued_ids) and valid_day,
+        # Counts only: board must not expose inactive teachers' identities or
+        # entitlement details. The signed-in coordinator gets diagnostics.
+        "assigned_teacher_count": assigned_count,
+        "unavailable_teacher_count": max(0, assigned_count - len(roster)),
         "teachers": [{
             "id": str(teacher.pk),
             "name": teacher.display_name or teacher.username,
