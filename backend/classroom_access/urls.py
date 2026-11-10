@@ -29,6 +29,7 @@ from .board_materials import (
 
 from .teaching_views import (
     InstitutionDailyClassPinView, PersonalDailyTeacherPinView,
+    PersonalDailyTeacherPinRevealView,
     CoordinatorTeacherPinReadinessView,
     BoardTeacherStartView, BoardTeacherEndView,
 )
@@ -41,6 +42,10 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/my-classroom-pin/",
         PersonalDailyTeacherPinView.as_view(), name="personal-daily-classroom-pin",
+    ),
+    path(
+        "institutions/<uuid:org_id>/my-classroom-pin/reveal/",
+        PersonalDailyTeacherPinRevealView.as_view(), name="personal-daily-classroom-pin-reveal",
     ),
     path(
         "institutions/<uuid:org_id>/classroom-shared-pin/",
