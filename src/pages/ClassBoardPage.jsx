@@ -106,7 +106,10 @@ export default function ClassBoardPage() {
       setChallenge((old) => {
         if (!old) return null
         const shift = result.data.shifts?.find((item) => item.id === old.shiftId)
-        return !shift || shift.status !== 'planned' || shift.revision !== old.shiftRevision ? null : old
+        return !shift || (old.board_transfer
+          ? (shift.status !== 'active' || !shift.transfer_available)
+          : shift.status !== 'planned') ||
+          shift.revision !== old.shiftRevision ? null : old
       })
     } else if (result.status === 403 || result.status === 401) {
       setLobby(null)
@@ -231,6 +234,9 @@ export default function ClassBoardPage() {
     setLobby((old) => old ? ({
       ...old, shifts: (old.shifts || []).map((item) => item.id === shift.id ? {
         ...item,
+        status: 'active',
+        teaching_ready: true,
+        pin_open_ready: false,
         current_teacher_id: result.data.teacher_id,
         current_teacher_name: result.data.teacher_name,
         teachers: (item.teachers || []).map((teacher) =>
@@ -267,7 +273,10 @@ export default function ClassBoardPage() {
     // Never obscure a live teaching turn with a different shift's QR.
     // If multiple classes can open, let someone choose the right class first.
     const next = selectBoardView(lobby.shifts, clock, selectedShiftId)
-    if (next.mode !== 'opening' || next.selectedFromMany) return
+    if (next.mode !== 'opening' || next.selectedFromMany ||
+        lobby.board_mode === 'room') return
+    // Legacy class-login boards retain explicit QR activation. Paired
+    // physical room boards now start directly through assigned teacher PIN.
     if (autoQrShiftRef.current !== next.shift.id) {
       autoQrShiftRef.current = next.shift.id
       void getChallenge(next.shift)
