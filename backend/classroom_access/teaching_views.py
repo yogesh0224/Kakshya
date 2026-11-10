@@ -209,6 +209,18 @@ class BoardTeacherStartView(ClassOnlyAPIView):
             20, seconds=900,
         )
         shift = get_object_or_404(ClassShift, pk=shift_id)
+        if shift.status == ClassShift.Status.PLANNED:
+            # A four-digit PIN cannot be brute-forced to open the next
+            # scheduled class. These shared-cache limits also work BEFORE a
+            # ShiftTeachingState exists to count failed PIN attempts.
+            _count_attempt(
+                f"board-room-day-first-pin:{board.pk}:{shift.pk}:15m",
+                5, seconds=900,
+            )
+            _count_attempt(
+                f"board-room-day-first-pin:{board.pk}:{shift.pk}:day",
+                12, seconds=86400,
+            )
         try:
             result = claim_shift_teacher(
                 shift=shift, teacher_id=request.data.get("teacher_id"),
