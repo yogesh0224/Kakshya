@@ -68,7 +68,8 @@ class DirectPairedBoardPinStartTests(TestCase):
         self.assertIsNotNone(self.shift.activated_at)
         state = ShiftTeachingState.objects.get(shift=self.shift)
         self.assertEqual(state.current_teacher_id, self.teacher.pk)
-        self.assertEqual(state.room_session.room_id, entry_id(self.board, state))
+        self.assertEqual(state.room_session.room.institution_id, self.org.pk)
+        self.assertEqual(state.room_session.room.name, "Room 101")
         lesson = TeachingSession.objects.get(
             classroom=self.management, started_by=self.teacher,
             status=TeachingSession.Status.ACTIVE,
@@ -210,8 +211,3 @@ class DirectPairedBoardPinStartTests(TestCase):
             )
         self.assertEqual(denied.status_code, 403, denied.data)
 
-
-def entry_id(board, state):
-    # Avoid making this test's truth depend on a second room query:
-    # the authorized paired room session is exactly the stored room object.
-    return state.room_session.room_id
