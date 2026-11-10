@@ -19,7 +19,7 @@ from operations.models import Institution
 
 from .models import ClassShift, TeachingPeriod
 from .services import (
-    update_shift,
+    update_shift, cancel_shift,
     create_period, create_shift, issue_class_account,
     issue_teacher_daily_pin, require_class_coordinator, require_coordinator,
     revoke_teacher_daily_pin,
@@ -195,6 +195,22 @@ class ClassShiftDetailView(CoordinatorAccessView):
         return Response({
             "id": str(updated.pk), "status": updated.status,
             "revision": updated.revision,
+        })
+
+    def delete(self, request, org_id, class_id, shift_id):
+        classroom = self.classroom(request, org_id, class_id)
+        shift = get_object_or_404(ClassShift, pk=shift_id, classroom=classroom)
+        try:
+            cancelled = cancel_shift(
+                coordinator=request.user, shift=shift,
+                expected_revision=request.data.get("revision"),
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return Response({
+            "id": str(cancelled.pk), "status": cancelled.status,
+            "revision": cancelled.revision,
+            "deleted": False, "cancelled": True,
         })
 
 
