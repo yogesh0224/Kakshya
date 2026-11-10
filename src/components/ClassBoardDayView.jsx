@@ -55,12 +55,10 @@ export default function ClassBoardDayView({
       </div>
       <div className="mt-7 flex items-center gap-3">
         <Users size={21} className="text-brand"/>
-        <h3 className="text-[22px] font-bold text-ink">{shift.status === 'planned' ? 'Who is teaching this class?' : 'Who is teaching next?'}</h3>
+        <h3 className="text-[22px] font-bold text-ink">'Choose your name'</h3>
       </div>
       {remaining.length ? <>
-        <p className="mt-1 text-[13px] text-muted">{shift.pin_open_ready
-          ? 'Select your name and enter today’s PIN. The class opens immediately—no QR or extra approval.'
-          : 'Select your name and enter today’s PIN.'}</p>
+        <p className="mt-1 text-[13px] text-muted">'Opening approved. Select your name and enter your daily PIN to start your teaching session.'</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {remaining.map((teacher) => {
             const available = teacher.pin_issued
@@ -97,9 +95,7 @@ export default function ClassBoardDayView({
         </form>}
         {shift.pin_locked && !selected && <p role="alert" className="mt-4 text-[13px] text-danger-strong">PIN entry is temporarily locked.</p>}
       </> : <div className="mt-6 rounded-xl bg-subtle p-6 text-[15px] text-muted">
-        {shift.status === 'planned'
-          ? 'No assigned teacher is available. Ask the coordinator to assign a teacher, then that teacher can generate today’s PIN from Institution Home.'
-          : 'All available teachers have finished for this class today.'}
+        'No teacher is available for this class. Ask the coordinator to check assignments and daily PIN readiness.'
       </div>}
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
         <CheckCircle2 size={17}/> {finished.length} teacher{finished.length === 1 ? '' : 's'} finished
@@ -108,15 +104,25 @@ export default function ClassBoardDayView({
     </section>
   }
 
+  if (view.mode === 'await-coordinator') return <section className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-6 text-center sm:p-10" aria-label="Waiting for coordinator to launch class">
+    <Clock3 className="mx-auto text-brand" size={34}/>
+    <p className="mt-5 text-[12px] font-semibold text-brand">Scheduled for this room</p>
+    <h2 className="mt-2 text-[28px] font-bold text-ink">{title(shift)}</h2>
+    <p className="mt-2 text-[14px] text-muted">{shift.label} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
+    <h3 className="mt-6 text-[20px] font-semibold text-ink">Waiting for the coordinator</h3>
+    <p className="mt-2 text-[14px] text-muted">The coordinator opens this class from Institution → Classroom setup. Its opening QR and manual code will appear here automatically.</p>
+    {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
+  </section>
+
   if (view.mode === 'opening') return <section className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-6 text-center sm:p-10">
     <Monitor className="mx-auto text-brand" size={32}/>
-    <p className="mt-5 text-[12px] font-semibold text-brand">Ready to open</p>
+    <p className="mt-5 text-[12px] font-semibold text-brand">Coordinator launched this class</p>
     <h2 className="mt-2 text-[29px] font-bold text-ink">{title(shift)}</h2>
     {shift.class_subject && <p className="mt-1 text-[15px] text-muted">{shift.class_subject}</p>}
     <p className="mt-2 text-[14px] text-muted">{shift.label} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
     <button type="button" onClick={() => getChallenge(shift)} disabled={Boolean(busy)}
-      className={primary + ' mt-7 w-full max-w-[350px]'}>{busy === 'qr' ? 'Preparing…' : 'Show opening QR'}</button>
-    <p className="mt-4 text-[13px] text-muted">An assigned teacher scans the QR on their phone.</p>
+      className={primary + ' mt-7 w-full max-w-[350px]'}>{busy === 'qr' ? 'Preparing…' : 'Show opening QR / code'}</button>
+    <p className="mt-4 text-[13px] text-muted">The QR/code appears automatically. An assigned teacher approves it in their personal account; then every assigned teacher can choose their name and use their daily PIN.</p>
     {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
   </section>
 
@@ -149,9 +155,7 @@ export default function ClassBoardDayView({
     <Clock3 className="mx-auto text-brand" size={30}/>
     <h2 className="mt-3 text-[23px] font-bold text-ink">Next class: {title(shift)}</h2>
     <p className="mt-2 text-[14px] text-muted">{shift.label} begins at {timeLabel(shift.opens_at)}.</p>
-    <p className="mt-3 text-[13px] text-muted">{shift.board_pin_enabled
-      ? 'When class time begins, choose your name and enter today’s teacher PIN. No shift-opening QR is needed.'
-      : 'Opening QR is available shortly before class.'}</p>
+    <p className="mt-3 text-[13px] text-muted">'The coordinator can launch this class shortly before it starts. The opening QR will appear on this paired board.'</p>
   </div>
 
   if (view.mode === 'finished') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
@@ -163,7 +167,7 @@ export default function ClassBoardDayView({
 
   return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <CalendarDays size={30} className="mx-auto text-muted"/>
-    <h2 className="mt-3 text-[22px] font-bold text-ink">No shifts today</h2>
-    <p className="mt-2 text-[14px] text-muted">Ask the academic coordinator to set today's teaching hours.</p>
+    <h2 className="mt-3 text-[22px] font-bold text-ink">No classes scheduled for this room</h2>
+    <p className="mt-2 text-[14px] text-muted">The coordinator should check both the teaching date and that this class is assigned to this room under Room boards. A schedule for another class will not appear here.</p>
   </div>
 }
