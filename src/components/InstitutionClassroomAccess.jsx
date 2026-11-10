@@ -110,7 +110,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
-  const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], loading: true, error: '' })
+  const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], ineligible: [], loading: true, error: '' })
   const [coordinatorMode, setCoordinatorMode] = useState('today')
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
@@ -176,12 +176,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!ready || !orgId || !selected?.id) return undefined
     let active = true
     const key = orgId + '/' + selected.id
-    setTeacherPinReadiness({ key, rows: [], loading: true, error: '' })
+    setTeacherPinReadiness({ key, rows: [], ineligible: [], loading: true, error: '' })
     loadTeacherPinReadiness(orgId, selected.id).then((result) => {
       if (!active) return
       setTeacherPinReadiness(result.ok
-        ? { key, rows: result.data?.teachers || [], loading: false, error: '' }
-        : { key, rows: [], loading: false, error: result.error || 'Unable to check PIN status.' })
+        ? { key, rows: result.data?.teachers || [], ineligible: result.data?.ineligible || [], loading: false, error: '' }
+        : { key, rows: [], ineligible: [], loading: false, error: result.error || 'Unable to check PIN status.' })
     })
     return () => { active = false }
   }, [orgId, selected?.id, ready])
@@ -248,8 +248,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     setTeacherPinReadiness((old) => ({ ...old, loading: true, error: '' }))
     const result = await loadTeacherPinReadiness(orgId, selected.id)
     setTeacherPinReadiness(result.ok
-      ? { key, rows: result.data?.teachers || [], loading: false, error: '' }
-      : { key, rows: [], loading: false, error: result.error || 'Unable to check PIN status.' })
+      ? { key, rows: result.data?.teachers || [], ineligible: result.data?.ineligible || [], loading: false, error: '' }
+      : { key, rows: [], ineligible: [], loading: false, error: result.error || 'Unable to check PIN status.' })
   }
 
   async function refreshRooms() {
@@ -534,7 +534,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <p className="mt-1 text-[18px] font-bold text-ink">
               {!teacherReadinessKnown
                 ? teacherPinReadiness.error ? 'Status unavailable' : 'Checking access'
-                : eligiblePinTeachers.length + ' eligible'}
+                : eligiblePinTeachers.length + ' of ' + teachers.length + ' eligible'}
             </p>
             <p className="mt-1 text-[12px] text-muted">Teachers use their own daily PINs.</p>
             <button type="button" onClick={onOpenClasses} className="mt-2 text-[12px] font-semibold text-brand underline">Manage teachers</button>
@@ -935,10 +935,22 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               </div>
             </details>}
           {!teacherPinReadiness.error && otherAssignedCount > 0 &&
-            <p className="mt-3 text-[12px] text-muted">
-              {otherAssignedCount} other assigned teacher{otherAssignedCount === 1 ? '' : 's'} not currently eligible for classroom access.
-              Review their teaching access under Manage teachers.
-            </p>}
+            <div role="status" className="mt-3 rounded-xl border border-line bg-subtle p-4">
+              <p className="text-[13px] font-semibold text-ink">
+                {otherAssignedCount} assigned teacher{otherAssignedCount === 1 ? ' is' : 's are'} not eligible to use the smartboard
+              </p>
+              <p className="mt-1 text-[12px] text-muted">Class assignment alone does not grant teaching access. Fix the account or institution role before they can appear on Room boards.</p>
+              <ul className="mt-3 space-y-2">
+                {(teacherPinReadiness.ineligible || []).map((teacher) =>
+                  <li key={teacher.teacher_id} className="flex flex-wrap items-baseline justify-between gap-2 text-[12px]">
+                    <span className="font-semibold text-ink">{teacher.name}</span>
+                    <span className="text-muted">{teacher.reason}</span>
+                  </li>)}
+              </ul>
+              <button type="button" className={outline + ' mt-3'} onClick={onOpenClasses}>
+                Review teacher assignments and access
+              </button>
+            </div>}
         </>}
         <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
       </section>
