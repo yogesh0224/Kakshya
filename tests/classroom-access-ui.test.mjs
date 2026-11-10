@@ -280,7 +280,10 @@ test('coordinator PIN readiness distinguishes eligible teachers from assigned te
   assert.match(coordinator, /eligiblePinTeachers = teachers\.filter/)
   assert.match(coordinator, /eligiblePinTeachers\.map/)
   assert.match(coordinator, /eligible teachers ready/)
-  assert.match(coordinator, /not currently eligible for classroom access/)
+  assert.match(coordinator, /not eligible to use the smartboard/)
+  assert.match(coordinator, /teacherPinReadiness\.ineligible/)
+  assert.match(coordinator, /teacher\.reason/)
+  assert.match(coordinator, /Review teacher assignments and access/)
   assert.doesNotMatch(coordinator, /\{teachers\.map\(\(teacher\) => \{/)
 })
 
