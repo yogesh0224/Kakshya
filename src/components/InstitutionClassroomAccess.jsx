@@ -452,7 +452,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <p className="text-[11px] font-semibold text-muted">Teaching hours</p>
             <p className="mt-1 text-[18px] font-bold text-ink">{runnableDayShifts.length} scheduled</p>
             <p className="mt-1 text-[12px] text-muted">For the selected classroom and date.</p>
-            <button type="button" onClick={() => openSetup('shift-section-title', { newShift: true })}
+            <button type="button" onClick={() => openSetup('shift-section-title')}
               className="mt-2 text-[12px] font-semibold text-brand underline">Edit teaching hours</button>
           </div>
         </div>
