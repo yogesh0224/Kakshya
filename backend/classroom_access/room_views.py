@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status
 
 from .lobby_services import create_shift_activation_challenge, issue_manual_activation_code
-from .room_launch import launch_room_shift
+from .room_launch import launch_room_shift, day_launch_preview, launch_institution_day
 from .lobby_views import (
     ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
 )
@@ -145,6 +145,23 @@ class RoomDeviceRevokeView(CoordinatorAccessView):
         )
         revoke_room(coordinator=request.user, room=room)
         return no_store_response({"revoked": True})
+
+
+class CoordinatorDayLaunchView(CoordinatorAccessView):
+    """Staff-only preview / one-click launch for all eligible classes today."""
+
+    def get(self, request, org_id):
+        org = self.org(request, org_id)
+        return no_store_response(day_launch_preview(
+            coordinator=request.user, institution=org,
+        ))
+
+    def post(self, request, org_id):
+        org = self.org(request, org_id)
+        result = launch_institution_day(
+            coordinator=request.user, institution=org,
+        )
+        return no_store_response(result, status.HTTP_202_ACCEPTED)
 
 
 class CoordinatorRoomShiftLaunchView(CoordinatorAccessView):
