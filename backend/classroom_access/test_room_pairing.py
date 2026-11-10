@@ -96,6 +96,25 @@ class RoomBoardPairingTests(TestCase):
         self.assertTrue(self.board.cookies["kakshya_room_board"]["httponly"])
         return result
 
+    def launch(self, shift=None, room_id=None, now=None):
+        """Simulate coordinator launch, never silently grant board authority."""
+        shift = shift or self.shift
+        if room_id is None:
+            session = RoomDeviceSession.objects.filter(
+                room__classrooms=shift.classroom, revoked_at__isnull=True,
+            ).order_by("-created_at").first()
+            self.assertIsNotNone(session, "Pair a room before launching.")
+            room_id = session.room_id
+        with patch("classroom_access.room_launch.timezone.now",
+                   return_value=now or self.now):
+            response = self.manager.post(
+                f"/api/institutions/{self.org.pk}/room-devices/"
+                f"{room_id}/shifts/{shift.pk}/launch/",
+                {}, format="json",
+            )
+        self.assertEqual(response.status_code, 202, getattr(response, "data", ""))
+        return response
+
     def test_coordinator_sets_up_room_once_and_sees_no_code_on_get(self):
         entry = self.create_room()
         self.assertEqual(len(entry["pairing_code"]), 32)
@@ -144,6 +163,7 @@ class RoomBoardPairingTests(TestCase):
     def test_room_shift_qr_is_scoped_and_teacher_is_personally_authenticated(self):
         entry = self.create_room()
         self.pair(entry["pairing_code"])
+        self.launch(room_id=entry["room"]["id"])
         with patch("classroom_access.room_services.timezone.now", return_value=self.now):
             lobby = self.board.get("/api/classroom-access/rooms/lobby/")
         self.assertEqual(lobby.status_code, 200, lobby.data)
@@ -198,6 +218,7 @@ class RoomBoardPairingTests(TestCase):
     def test_coordinator_can_reassign_room_without_repairing(self):
         entry = self.create_room()
         self.pair(entry["pairing_code"])
+        self.launch(room_id=entry["room"]["id"])
         with patch("classroom_access.room_services.timezone.now", return_value=self.now), patch(
             "classroom_access.lobby_services.timezone.now", return_value=self.now,
         ):
@@ -230,6 +251,7 @@ class RoomBoardPairingTests(TestCase):
     def test_rotating_code_invalidates_old_board_and_unapproved_qr(self):
         entry = self.create_room()
         self.pair(entry["pairing_code"])
+        self.launch(room_id=entry["room"]["id"])
         with patch("classroom_access.room_services.timezone.now", return_value=self.now), patch(
             "classroom_access.lobby_services.timezone.now", return_value=self.now,
         ):
