@@ -192,7 +192,8 @@ def read_board_memory(*, shift_id, board):
 
 
 @transaction.atomic
-def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
+def checkpoint_board_memory(*, shift_id, board, payload, expected_revision,
+                            allow_finalization=False):
     if type(expected_revision) is not int or expected_revision < 0:
         raise ValidationError("Expected lesson revision must be a non-negative integer.")
     boards, pages, visits = validate_checkpoint(payload)
@@ -211,7 +212,10 @@ def checkpoint_board_memory(*, shift_id, board, payload, expected_revision):
     Institution.objects.select_for_update().get(
         pk=shift.classroom.organization_id,
     )
-    authorized, teacher = current_board_material_owner(shift_id=shift.pk, board=board)
+    authorized, teacher = current_board_material_owner(
+        shift_id=shift.pk, board=board,
+        allow_finalization=allow_finalization,
+    )
     session = board_lesson(shift=authorized, teacher=teacher, state=state, for_update=True)
     if session.revision != expected_revision:
         raise BoardRevisionConflict(session.revision)
@@ -329,9 +333,12 @@ def finish_board_memory(*, shift_id, board, payload, expected_revision):
     saved = checkpoint_board_memory(
         shift_id=shift_id, board=board,
         payload=payload, expected_revision=expected_revision,
+        allow_finalization=True,
     )
     shift = ClassShift.objects.select_for_update().get(pk=shift_id)
-    _, teacher = current_board_material_owner(shift_id=shift_id, board=board)
+    _, teacher = current_board_material_owner(
+        shift_id=shift_id, board=board, allow_finalization=True,
+    )
     state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
     session = board_lesson(shift=shift, teacher=teacher, state=state, for_update=True)
     memory = end_teaching_session(session=session, user=teacher,
