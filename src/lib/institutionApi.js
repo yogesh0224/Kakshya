@@ -34,6 +34,10 @@ export const issueMyInstitutionPin = (id, rotate = false) => read(
   route(id, 'my-classroom-pin/'),
   { method: 'POST', csrf: true, body: { rotate } },
 )
+export const revealMyInstitutionPin = (id) => read(
+  route(id, 'my-classroom-pin/reveal/'),
+  { method: 'POST', csrf: true, body: {} },
+)
 export const inviteExistingInstitutionAccount = (id, values) => read(route(id, 'invite/'), {
   method: 'POST', csrf: true, body: values,
 })
