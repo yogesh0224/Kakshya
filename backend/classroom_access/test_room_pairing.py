@@ -134,6 +134,29 @@ class RoomBoardPairingTests(TestCase):
         )
         self.assertEqual(replay.status_code, 401)
 
+    def test_room_without_its_own_shift_shows_assigned_classes_not_another_class_schedule(self):
+        # The coordinator can have a shift for Science while Room 101 is
+        # assigned Management. This is not a missing/failed Django schedule:
+        # the board must explain the class/room mismatch without exposing
+        # teacher credentials or another class's resources.
+        entry = self.create_room([self.management])
+        self.pair(entry["pairing_code"])
+        self.science_shift.status = ClassShift.Status.ACTIVE
+        self.science_shift.save(update_fields=["status"])
+        self.shift.status = ClassShift.Status.CANCELLED
+        self.shift.save(update_fields=["status"])
+        with patch("classroom_access.room_services.timezone.now", return_value=self.now):
+            board = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(board.status_code, 200, board.data)
+        self.assertEqual(board.data["room_name"], "Room 101")
+        self.assertEqual(board.data["assigned_classes"], [{
+            "id": str(self.management.pk), "name": "Management",
+        }])
+        self.assertEqual(board.data["shifts"], [])
+        self.assertNotIn("Science", str(board.data))
+        self.assertNotIn("password", str(board.data))
+        self.assertNotIn("pin", str(board.data).lower())
+
     def test_non_coordinator_cannot_create_rooms_or_read_room_directory(self):
         other = APIClient()
         other.force_login(self.teacher)
