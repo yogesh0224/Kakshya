@@ -7,7 +7,7 @@ import {
 import {
   createClassShift, updateClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
-  editRoomDevice, removeRoomDevice, restoreRoomDevice,
+  editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   updateRoomClasses, loadTeacherPinReadiness,
   nepalDate, nepalIso, nepalTime, nepalClock24,
 } from '../lib/classroomAccessApi'
@@ -105,6 +105,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editingRoomId, setEditingRoomId] = useState('')
   const [editingRoomName, setEditingRoomName] = useState('')
   const [roomSearch, setRoomSearch] = useState('')
+  const [launchRooms, setLaunchRooms] = useState({})
   const [editingClassIds, setEditingClassIds] = useState([])
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
@@ -115,6 +116,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editShiftId, setEditShiftId] = useState('')
   const [shiftDraft, setShiftDraft] = useState(null)
   const dayShifts = shifts.filter((item) => item.local_date === date)
+  const classRooms = roomDevices.filter((room) =>
+    room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
+  const pairedClassRooms = classRooms.filter((room) => room.paired)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
   const eligiblePinIds = new Set(teacherPinReadiness.rows.map((row) => row.teacher_id))
@@ -228,6 +232,23 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (key === 'shift') await refresh(preferShift?.(result.data))
     return result.data
   }
+  async function launchClass(shiftItem) {
+    if (!selected || busy) return
+    const roomId = launchRooms[shiftItem.id] || pairedClassRooms[0]?.id
+    const room = pairedClassRooms.find((item) => item.id === roomId)
+    if (!room) {
+      setError('Assign this class to a paired room board before launching.')
+      return
+    }
+    const launched = await act('shift-launch',
+      () => launchRoomShift(orgId, room.id, shiftItem.id),
+      'Class launched for ' + roomLabel(room.name) +
+        '. The opening QR/code will appear automatically on its paired board.')
+    if (launched) {
+      setShiftId(shiftItem.id)
+    }
+  }
+
   async function credential() {
     if (!selected || !window.confirm('Issue a new class password? If this class already has one, its current board sessions will be invalidated.')) return
     const issued = await act('credential', () => issueClassCredential(orgId, selected.id))
@@ -240,7 +261,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       label: shift.label, local_date: date,
       opens_at: nepalIso(date, shift.start), closes_at: nepalIso(date, shift.end),
       timezone_name: 'Asia/Kathmandu',
-    }), 'Shift created. An assigned teacher can open it by QR or manual code.', (value) => value?.id)
+    }), 'Shift scheduled. Choose its paired room and press Launch class when the opening window begins.', (value) => value?.id)
     if (made) setEditor('')
   }
   async function saveShift(event) {
@@ -445,6 +466,39 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   }}>Edit</button>}
               </div>
             </div>
+            {item.status === 'planned' && <div className="rounded-xl border border-line bg-subtle p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-semibold text-ink">Start this class on a room board</p>
+                  <p className="mt-1 text-[12px] text-muted">One coordinator action. The room automatically shows the QR/code for an assigned teacher to approve.</p>
+                </div>
+                {pairedClassRooms.length > 0 && <div className="flex flex-wrap items-center gap-2">
+                  {pairedClassRooms.length > 1 && <select aria-label={'Launch room for ' + item.label}
+                    className={input} value={launchRooms[item.id] || pairedClassRooms[0].id}
+                    onChange={(event) => setLaunchRooms((previous) => ({ ...previous, [item.id]: event.target.value }))}>
+                    {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>{roomLabel(room.name)}</option>)}
+                  </select>}
+                  <button type="button" className={button} disabled={Boolean(busy)}
+                    onClick={() => launchClass(item)}>
+                    <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
+                      'Launch class on ' + roomLabel(
+                        pairedClassRooms.find((room) => room.id === (launchRooms[item.id] || pairedClassRooms[0].id))?.name,
+                      )}
+                  </button>
+                </div>}
+              </div>
+              {!classRooms.length
+                ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
+                    No room is assigned to this class. Under Room boards, edit a room and add this class before launching.
+                  </p>
+                : !pairedClassRooms.length
+                  ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
+                      This class has a room, but its board is not connected. Pair it under Room boards first.
+                    </p>
+                  : <p className="mt-2 text-[12px] text-muted">
+                      Launch is available shortly before the shift starts and remains available during the shift. PIN entry opens only after QR approval.
+                    </p>}
+            </div>}
             {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
               <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
               <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled teaching periods must still fit inside the updated window.</p>
