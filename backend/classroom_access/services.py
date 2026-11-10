@@ -184,6 +184,42 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
     raise ValidationError("Could not allocate a unique PIN. Try again.")
 
 
+def recover_teacher_daily_pin(*, institution, teacher, on_date):
+    """Reveal an issued daily PIN to its authenticated owner, without storage changes.
+
+    Because this secondary code has only 10,000 possibilities, the server
+    holding the independent HMAC pepper can match the stored verifier against
+    every candidate. Never expose this function on board or coordinator APIs.
+    The personal HTTP endpoint is authenticated, CSRF-protected, rate-limited
+    and returns no-store responses. Missing/rotated/revoked codes cannot be
+    recovered through this method.
+    """
+    on_date = _valid_date(on_date)
+    record = TeacherDailyPin.objects.filter(
+        institution=institution, teacher=teacher, local_date=on_date,
+        revoked_at__isnull=True,
+    ).first()
+    if record is None:
+        raise ValidationError("Today's PIN has not been generated. Choose Get my PIN.")
+    if not getattr(teacher, "is_authenticated", False) or not getattr(teacher, "is_active", False):
+        raise PermissionDenied("Only the teacher may view their active PIN.")
+    # The caller must additionally enforce active institution/class membership.
+    # Avoid caching the plaintext anywhere, including the model or database.
+    for candidate in range(10000):
+        pin = f"{candidate:04d}"
+        if hmac.compare_digest(
+            record.pin_verifier, _pin_hmac(institution.pk, on_date, pin),
+        ):
+            audit(
+                institution=institution, actor=teacher,
+                action="teacher_daily_pin_self_viewed", target_id=record.pk,
+            )
+            return {"pin": pin, "local_date": on_date.isoformat()}
+    raise ValidationError(
+        "Today's PIN cannot be recovered with the current server key. Replace it to continue."
+    )
+
+
 def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
     """Verification primitive, NOT a public board authorization endpoint.
 
