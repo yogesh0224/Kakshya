@@ -177,8 +177,11 @@ test('room QR opens roster handoff without granting personal teaching-resource a
 
 test('classroom setup keeps daily actions visible while hiding advanced room settings', () => {
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.ok(coordinator.indexOf('aria-label="Teacher PIN setup"') <
+  assert.ok(coordinator.indexOf('id="board-section-title"') <
     coordinator.indexOf('id="shift-section-title"'))
+  assert.ok(coordinator.indexOf('id="shift-section-title"') <
+    coordinator.indexOf('aria-label="Teacher PIN setup"'))
+  assert.match(coordinator, /View PIN readiness for/)
   assert.match(coordinator, /Teachers generate their own PIN from their institution Home page./)
   assert.match(coordinator, /Edit room/)
   assert.match(coordinator, /More actions/)
