@@ -213,7 +213,13 @@ export default function ClassBoardPage() {
     const result = await (lobby?.board_mode === 'room'
       ? requestRoomShiftChallenge(shift.id) : requestShiftChallenge(shift.id))
     setBusy('')
-    if (!result.ok) { setError(result.error); return }
+    if (!result.ok) {
+      // Expired launch or an interrupted connection must not keep a stale
+      // QR visible or trigger endless automatic renewal requests.
+      setChallenge(null)
+      setError(result.error)
+      return
+    }
     setChallenge({
       ...result.data, shiftId: shift.id, shiftLabel: shift.label,
       shiftRevision: shift.revision,
