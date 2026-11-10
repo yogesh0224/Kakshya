@@ -19,7 +19,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from authenticate.models import User
-from classrooms.models import ClassMembership
+from classrooms.models import ClassMembership, Classroom
 from .models import (
     ClassShift, InstitutionDailyClassPin, TeacherDailyPin, TeachingPeriod,
     ShiftTeachingState, ShiftTeacherPinUse,
@@ -286,7 +286,10 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
 def claim_shift_teacher(*, shift, teacher_id, pin,
                         room_session=None, lobby_session=None, now=None):
     now = now or timezone.now()
-    # Lock the parent shift before its state: same ordering as QR approval.
+    # A planned shift can be edited by the coordinator until it begins.
+    # Align with update_shift's lock order (class -> shift), and serialize
+    # native TeachingSession starts on the classroom row.
+    Classroom.objects.select_for_update().get(pk=shift.classroom_id)
     shift = ClassShift.objects.select_for_update().get(pk=shift.pk)
     direct_open = (shift.status == ClassShift.Status.PLANNED
                    and room_session is not None and lobby_session is None)
