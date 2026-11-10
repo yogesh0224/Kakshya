@@ -19,6 +19,35 @@ test('coordinator Today shows classroom readiness and launches without entering 
   assert.match(ui, /coordinatorMode === 'manage' && <>/)
 })
 
+test('coordinator shortcuts navigate to the actual edit forms', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /function openSetup\(section/)
+  assert.match(ui, /document\.getElementById\(setupFocus\)\?\.scrollIntoView/)
+  assert.match(ui, /openSetup\('board-section-title'\)/)
+  assert.match(ui, /openSetup\('shift-section-title', \{ newShift: true \}\)/)
+  assert.ok(ui.indexOf('id="board-section-title"') <
+    ui.indexOf('id="shift-section-title"'))
+  assert.ok(ui.indexOf('id="shift-section-title"') <
+    ui.indexOf('id="teacher-pins-section"'))
+})
+
+test('future-shift cancellation is audited, revision-controlled and never a hard delete', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  const api = read('src/lib/classroomAccessApi.js')
+  const service = read('backend/classroom_access/services.py')
+  const view = read('backend/classroom_access/views.py')
+  assert.match(ui, /Cancel shift/)
+  assert.match(ui, /cancelScheduledShift\(item\)/)
+  assert.match(ui, /cancelClassShift\(orgId, selected\.id, item\.id, item\.revision\)/)
+  assert.match(api, /export const cancelClassShift/)
+  assert.match(api, /method: 'DELETE', csrf: true, body: \{ revision \}/)
+  assert.match(view, /cancel_shift\(/)
+  assert.match(service, /shift\.status = ClassShift\.Status\.CANCELLED/)
+  assert.match(service, /class_shift_cancelled/)
+  assert.match(service, /ShiftActivationChallenge\.objects\.filter\(/)
+  assert.doesNotMatch(service.slice(service.indexOf('def cancel_shift('), service.indexOf('def create_period(')), /shift\.delete\(/)
+})
+
 test('coordinator cannot confuse a paired room with an actually online board', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /Paired does not confirm a board is online/)
