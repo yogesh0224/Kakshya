@@ -21,6 +21,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         shift = shift or self.shift
         entry = self.create_room([self.management, self.science])
         self.pair(entry["pairing_code"])
+        self.launch(shift=shift, room_id=entry["room"]["id"])
         with patch("classroom_access.room_services.timezone.now", return_value=self.now), patch(
             "classroom_access.lobby_services.timezone.now", return_value=self.now,
         ):
@@ -241,6 +242,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         ClassMembership.objects.create(
             classroom=self.science, user=self.teacher, role="teacher",
         )
+        self.launch(shift=self.science_shift)
         with patch("classroom_access.room_services.timezone.now", return_value=self.now), patch(
             "classroom_access.lobby_services.timezone.now", return_value=self.now,
         ):
@@ -257,7 +259,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         other_class = self._claim(self.science_shift, self.teacher, code)
         self.assertEqual(other_class.status_code, 200, other_class.data)
 
-    def test_same_teacher_cannot_reuse_on_second_shift_same_room_class_day(self):
+    def test_same_daily_pin_is_reusable_for_another_shift_in_same_room(self):
         from datetime import datetime, timezone as utc_timezone
         from .services import create_shift
         self._open()
@@ -271,6 +273,7 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
             opens_at=datetime(2026, 11, 8, 5, 30, tzinfo=utc_timezone.utc),
             closes_at=datetime(2026, 11, 8, 8, 0, tzinfo=utc_timezone.utc),
         )
+        self.launch(shift=next_shift, now=later)
         with patch("classroom_access.room_services.timezone.now", return_value=later), patch(
             "classroom_access.lobby_services.timezone.now", return_value=later,
         ):
@@ -289,7 +292,12 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
                 f"/api/classroom-access/shifts/{next_shift.pk}/teaching/start/",
                 {"teacher_id": str(self.teacher.pk), "pin": code}, format="json",
             )
-        self.assertEqual(reused.status_code, 400)
+        self.assertEqual(reused.status_code, 200, reused.data)
+        self.assertEqual(
+            ShiftTeacherPinUse.objects.filter(
+                classroom=self.management, teacher=self.teacher,
+            ).count(), 2,
+        )
 
     def test_five_failed_pins_lock_board_persistently_and_correct_pin_cannot_bypass(self):
         self._open()
@@ -322,20 +330,20 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertEqual(revoked.status_code, 200)
         self.assertTrue(revoked.data["revoked"])
 
-    def test_paired_room_pin_opens_scheduled_shift_without_qr(self):
+    def test_planned_shift_rejects_pin_until_coordinator_launch_and_qr_approval(self):
         entry = self.create_room()
         self.pair(entry["pairing_code"])
         code = self._issue()
-        started = self._claim(self.shift, self.teacher, code)
-        self.assertEqual(started.status_code, 200, started.data)
-        self.assertTrue(started.data["shift_opened_by_pin"])
-        self.shift.refresh_from_db()
-        self.assertEqual(self.shift.status, self.shift.Status.ACTIVE)
-        # PIN-verified presence is not personal-account authentication.
-        self.assertIsNone(self.shift.activated_by_id)
-        self.assertTrue(ShiftTeacherPinUse.objects.filter(
-            shift=self.shift, teacher=self.teacher,
-        ).exists())
+        blocked = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertFalse(ShiftTeacherPinUse.objects.exists())
+        self.assertFalse(ShiftTeachingState.objects.exists())
+        self.launch(room_id=entry["room"]["id"])
+        # Launch alone is not authentication; an assigned teacher must
+        # personally approve the board QR before its PIN roster opens.
+        still_blocked = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(still_blocked.status_code, 403)
+        self.assertFalse(ShiftTeachingState.objects.exists())
 
     def test_unassigned_teacher_and_unpaired_device_cannot_claim(self):
         self._open()
