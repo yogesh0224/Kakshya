@@ -28,6 +28,7 @@ A *different ClassShift* (even in the same physical room) previously required an
 - A teacher who completed a shift cannot claim that same shift/room again. The PIN remains valid for different authorized shifts/rooms.
 - No board-level API may enumerate the teacher's private Library or access teacher-private class resources. Shared class materials are filtered by the teacher, class and explicit visibility.
 - Class Memory writes must be server-acknowledged before changing teacher. The old `/teaching/end/` endpoint is intentionally blocked.
+- If the scheduled end passes while the original teacher is still teaching, the board continues to show that active unsaved lesson on the **same Nepal-local day**. Normal material reads and ongoing checkpoint requests remain time-bound, but **Finish & hand over** may submit its final checkpoint and save Class Memory after the clock boundary. Another class on that physical room remains blocked while the previous native TeachingSession is unsaved, even if the earlier shift has expired. Across midnight, personal interrupted-lesson recovery is required; do not delete the teaching state manually.
 - The batch launch has **partial success**, not all-or-nothing semantics: skipped shifts are listed. Coordinators must review reasons and fix ambiguous room assignments manually. Merely paired does not prove the board is presently online.
 
 ## Local test commands — Windows CMD
