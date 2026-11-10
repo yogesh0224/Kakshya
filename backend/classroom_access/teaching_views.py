@@ -115,8 +115,21 @@ class PersonalDailyTeacherPinView(CoordinatorAccessView):
         ).exists()
         if already and request.data.get("rotate") is not True:
             return no_store_response({
-                "detail": "Your PIN is already issued. Choose Replace PIN to create a new one.",
+                "detail": "Your PIN is already issued. Choose View today's PIN or Replace PIN.",
             }, status.HTTP_409_CONFLICT)
+        if already and request.data.get("rotate") is True:
+            from .models import ShiftTeachingState
+            # Rotating during a shared-board turn would revoke its file and
+            # Class Memory access, potentially stranding unsaved annotations.
+            if ShiftTeachingState.objects.filter(
+                shift__classroom__organization=org,
+                shift__local_date=today,
+                shift__status=ClassShift.Status.ACTIVE,
+                current_teacher=request.user,
+            ).exists():
+                return no_store_response({
+                    "detail": "Finish and save the current classroom lesson before replacing your PIN.",
+                }, status.HTTP_409_CONFLICT)
         try:
             issued = issue_teacher_daily_pin(
                 coordinator=request.user, institution=org, teacher=request.user,
