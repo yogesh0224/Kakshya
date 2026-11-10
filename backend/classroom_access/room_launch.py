@@ -119,3 +119,105 @@ def launch_room_shift(*, coordinator, shift, room, now=None):
 def finish_room_launch(*, shift, room_session):
     if room_session:
         cache.delete(_key(shift.pk, room_session.pk))
+
+
+def day_launch_preview(*, coordinator, institution, now=None):
+    """Prepare an institution-wide launch plan without modifying shift states.
+
+    Only planned, unfinished shifts on the Nepal-local day are candidates.
+    Ambiguous room assignments or unpaired rooms must be fixed explicitly;
+    silently choosing a room could expose a class on the wrong smartboard.
+    """
+    from classrooms.access import classroom_accepts_changes
+    from .models import RoomDevice
+    from .teaching_services import roster_for_shift
+
+    now = now or timezone.now()
+    require_coordinator(coordinator, institution)
+    day = now.astimezone(DAY_ZONE).date()
+    rooms = list(RoomDevice.objects.filter(
+        institution=institution, enabled=True,
+    ).prefetch_related("classrooms"))
+    sessions = {
+        session.room_id: session
+        for session in RoomDeviceSession.objects.filter(
+            room__institution=institution, room__enabled=True,
+            revoked_at__isnull=True, expires_at__gt=now,
+        ).select_related("room").order_by("created_at")
+        if valid_room_session(session, now=now)
+    }
+    shifts = ClassShift.objects.filter(
+        classroom__organization=institution,
+        local_date=day, status=ClassShift.Status.PLANNED,
+        closes_at__gt=now,
+    ).select_related("classroom").order_by("opens_at", "classroom__name", "pk")
+    ready, skipped = [], []
+    for shift in shifts:
+        name = shift.classroom.name
+        entry = {
+            "shift_id": str(shift.pk),
+            "class_id": str(shift.classroom_id),
+            "class_name": name,
+            "label": shift.label,
+            "opens_at": shift.opens_at,
+            "closes_at": shift.closes_at,
+        }
+        assigned = [room for room in rooms
+                    if any(klass.pk == shift.classroom_id for klass in room.classrooms.all())]
+        paired = [room for room in assigned if room.pk in sessions]
+        reason = None
+        if not classroom_accepts_changes(shift.classroom):
+            reason = "Class is unavailable."
+        elif not roster_for_shift(shift):
+            reason = "No eligible assigned teacher for this class."
+        elif not assigned:
+            reason = "Assign the class to a room."
+        elif not paired:
+            reason = "Pair the assigned room board."
+        elif len(assigned) != 1 or len(paired) != 1:
+            reason = "Class belongs to multiple rooms. Select its room individually."
+        if reason:
+            skipped.append({**entry, "reason": reason})
+            continue
+        room = paired[0]
+        entry.update({"room_id": str(room.pk), "room_name": room.name})
+        entry["already_launched"] = paired_room_launch_ready(
+            shift=shift, room_session=sessions[room.pk], now=now,
+        )
+        ready.append(entry)
+    return {"local_date": day.isoformat(), "ready": ready, "skipped": skipped}
+
+
+def launch_institution_day(*, coordinator, institution, now=None):
+    """Coordinator issues intents for all unambiguous paired shifts in one action.
+
+    Does not activate shifts, mint a teacher PIN, create a TeachingSession,
+    or mark any room-day as QR-approved. Each shift still requires normal
+    timing/teacher checks when teaching actually begins.
+    """
+    now = now or timezone.now()
+    plan = day_launch_preview(coordinator=coordinator, institution=institution, now=now)
+    launched, skipped = [], list(plan["skipped"])
+    from .models import RoomDevice
+    for item in plan["ready"]:
+        if item["already_launched"]:
+            continue
+        shift = ClassShift.objects.select_related("classroom__organization").get(
+            pk=item["shift_id"],
+        )
+        room = RoomDevice.objects.get(pk=item["room_id"])
+        try:
+            launch_room_shift(
+                coordinator=coordinator, room=room, shift=shift, now=now,
+            )
+        except (ValidationError, PermissionDenied) as exc:
+            skipped.append({
+                **item, "reason": str(exc),
+            })
+        else:
+            launched.append(item)
+    return {
+        "local_date": plan["local_date"], "launched": launched,
+        "already_launched": [item for item in plan["ready"] if item["already_launched"]],
+        "skipped": skipped,
+    }
