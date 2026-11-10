@@ -110,6 +110,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomName, setRoomName] = useState('')
   const [roomClassIds, setRoomClassIds] = useState([])
   const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], loading: true, error: '' })
+  const [coordinatorMode, setCoordinatorMode] = useState('today')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
@@ -379,12 +380,104 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </section>}
 
     {!loading && selected && ready && <>
+      <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-[19px] font-bold text-ink">Run today’s classes</h3>
+            <p className="mt-1 text-[13px] text-muted">Choose the class and date, check the room, and launch. Teachers handle their own PINs.</p>
+          </div>
+          <label className="text-[12px] font-semibold text-muted">Teaching date
+            <input type="date" aria-label="Daily classroom date" className={input + ' mt-1'}
+              value={date} onChange={(event) => {
+                setDate(event.target.value); setShiftId(''); setEditor(''); setEditShiftId('')
+              }}/>
+          </label>
+        </div>
+        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          <div className="rounded-xl bg-subtle p-3">
+            <p className="text-[11px] font-semibold text-muted">Teachers assigned</p>
+            <p className="mt-1 text-[18px] font-bold text-ink">{eligiblePinTeachers.length} eligible</p>
+            <p className="mt-1 text-[12px] text-muted">Teachers use their own daily PINs.</p>
+            <button type="button" onClick={onOpenClasses} className="mt-2 text-[12px] font-semibold text-brand underline">Manage teachers</button>
+          </div>
+          <div className="rounded-xl bg-subtle p-3">
+            <p className="text-[11px] font-semibold text-muted">Room setup</p>
+            <p className="mt-1 text-[18px] font-bold text-ink">
+              {pairedClassRooms.length ? pairedClassRooms.length + ' paired' : 'Needs pairing'}
+            </p>
+            <p className="mt-1 text-[12px] text-muted">Paired does not confirm a board is online.</p>
+            <button type="button" onClick={() => setCoordinatorMode('manage')}
+              className="mt-2 text-[12px] font-semibold text-brand underline">Manage room boards</button>
+          </div>
+          <div className="rounded-xl bg-subtle p-3">
+            <p className="text-[11px] font-semibold text-muted">Teaching hours</p>
+            <p className="mt-1 text-[18px] font-bold text-ink">{dayShifts.length} scheduled</p>
+            <p className="mt-1 text-[12px] text-muted">For the selected classroom and date.</p>
+            <button type="button" onClick={() => { setCoordinatorMode('manage'); setEditor('shift') }}
+              className="mt-2 text-[12px] font-semibold text-brand underline">Edit teaching hours</button>
+          </div>
+        </div>
+        <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
+          {!eligiblePinTeachers.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
+            No eligible teacher is assigned to this class. Manage teachers before opening it.
+          </p>}
+          {!pairedClassRooms.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
+            No board is paired for this classroom. Set up its room board once before launching.
+          </p>}
+          {!dayShifts.length && <div className="rounded-xl border border-dashed border-line p-4">
+            <p className="text-[14px] font-semibold text-ink">No teaching hours for this date</p>
+            <p className="mt-1 text-[12px] text-muted">Schedule today's first class, then launch it here.</p>
+            <button type="button" onClick={() => { setCoordinatorMode('manage'); setEditor('shift') }}
+              className={button + ' mt-3'}>Set teaching hours</button>
+          </div>}
+          {dayShifts.map((item) => <div key={item.id}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-semibold text-ink">{item.label}</p>
+              <p className="mt-1 text-[12px] text-muted">{nepalTime(item.opens_at)} – {nepalTime(item.closes_at)}</p>
+              <p className="mt-1 text-[12px] font-medium text-muted">
+                {item.status === 'planned' ? 'Scheduled · Not yet opened'
+                  : item.status === 'active' ? 'Class opened'
+                    : item.status === 'closed' ? 'Finished' : item.status}
+              </p>
+            </div>
+            {item.status === 'planned' && <div className="flex flex-wrap items-center gap-2">
+              {pairedClassRooms.length > 1 && <select className={input}
+                aria-label={'Daily launch room for ' + item.label}
+                value={launchRooms[item.id] || pairedClassRooms[0].id}
+                onChange={(event) => setLaunchRooms((previous) => ({
+                  ...previous, [item.id]: event.target.value,
+                }))}>
+                {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>
+                  {roomLabel(room.name)}
+                </option>)}
+              </select>}
+              <button type="button" className={button}
+                disabled={Boolean(busy) || !pairedClassRooms.length || !eligiblePinTeachers.length}
+                onClick={() => launchClass(item)}>
+                <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
+                  'Launch class on ' + roomLabel(pairedClassRooms.find(
+                    (room) => room.id === (launchRooms[item.id] || pairedClassRooms[0]?.id)
+                  )?.name || 'board')}
+              </button>
+            </div>}
+          </div>)}
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
+          <p className="text-[12px] text-muted">Once launched, the board shows a QR or manual code. Any assigned teacher may approve it.</p>
+          <button type="button" className={outline}
+            onClick={() => setCoordinatorMode((mode) => mode === 'today' ? 'manage' : 'today')}>
+            {coordinatorMode === 'today' ? 'Setup & manage' : 'Hide setup controls'}
+          </button>
+        </div>
+      </section>
+      {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
+      {coordinatorMode === 'manage' && <>
       <nav aria-label="Classroom setup sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-white p-2">
         <a className={outline} href="#board-section-title">Rooms</a>
         <a className={outline} href="#shift-section-title">Teaching hours</a>
         <a className={outline} href="#teacher-pins-section">Teacher PINs</a>
       </nav>
-      {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
 
       <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -701,6 +794,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </details>
       </section>
 
+      </>}
     </>}
     <SecretDialog secret={secret} onClose={() => setSecret(null)}/>
   </section>
