@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from rest_framework import status
 
 from .lobby_services import create_shift_activation_challenge, issue_manual_activation_code
+from .room_launch import launch_room_shift
 from .lobby_views import (
     ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
 )
@@ -144,6 +145,26 @@ class RoomDeviceRevokeView(CoordinatorAccessView):
         )
         revoke_room(coordinator=request.user, room=room)
         return no_store_response({"revoked": True})
+
+
+class CoordinatorRoomShiftLaunchView(CoordinatorAccessView):
+    """Coordinator chooses a scheduled class and paired physical room."""
+
+    def post(self, request, org_id, room_id, shift_id):
+        org = self.org(request, org_id)
+        room = get_object_or_404(RoomDevice, pk=room_id, institution=org)
+        shift = get_object_or_404(
+            ClassShift.objects.select_related("classroom__organization"),
+            pk=shift_id, classroom__organization=org,
+        )
+        try:
+            launched = launch_room_shift(
+                coordinator=request.user, room=room, shift=shift,
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response(launched, status.HTTP_202_ACCEPTED)
+
 
 
 class RoomBoardMixin(ClassOnlyAPIView):
