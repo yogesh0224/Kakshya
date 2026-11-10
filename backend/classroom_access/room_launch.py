@@ -1,12 +1,15 @@
-"""Coordinator-authorized, short-lived launch intent for an already paired room.
+"""Daily coordinator launch plans and first-teacher room approval.
 
-A launch is NOT a shift activation and does not mint teacher credentials.
-The device still issues its own session-bound one-time QR; an assigned teacher
-must approve that challenge through a personal Django session before a
-teacher-specific daily PIN may start a native teaching session.
+A launch prepares a specific scheduled class on an already-paired room; it
+never authenticates the teacher or starts a native TeachingSession.
+The FIRST class on each room/day requires a personally signed-in assigned
+teacher to approve its session-bound QR (or manual code). Only after that
+approval may subsequent, separately launched shifts on that SAME room session
+open through their own class-assigned teacher's daily PIN.
 
-The intent lives in Django's configured shared cache, not in a production
-schema migration. It expires, and pairing a new device invalidates the intent.
+Both approval and launch intents live in the shared cache, expire on the
+Nepal-local day/shift deadline, and do not survive board re-pairing or an
+environment without persistent shared cache. No schema migration is needed.
 """
 from datetime import datetime, timedelta, time
 from zoneinfo import ZoneInfo
