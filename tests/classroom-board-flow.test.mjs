@@ -23,6 +23,45 @@ test('board opens one QR but does not choose between overlapping classes', () =>
   assert.equal(selected.selectedFromMany, true)
 })
 
+test('paired room opens a planned class straight through name and daily PIN', () => {
+  const today = shift('a', {
+    board_pin_enabled: true,
+    pin_open_ready: true,
+    teachers: [{ id: 'teacher-a', name: 'Assigned teacher', pin_issued: true }],
+  })
+  const view = selectBoardView([today], now)
+  assert.equal(view.mode, 'handoff')
+  assert.equal(view.shift.id, 'a')
+  assert.equal(view.shift.status, 'planned')
+  assert.notEqual(view.mode, 'opening')
+})
+
+test('paired room waits until shift starts rather than asking for QR', () => {
+  const before = shift('a', {
+    board_pin_enabled: true, pin_open_ready: false,
+    opens_at: '2026-11-09T08:15:00+05:45',
+  })
+  const view = selectBoardView([before], now)
+  assert.equal(view.mode, 'waiting')
+  assert.equal(view.shift.id, 'a')
+})
+
+test('two overlapping ready classes require choosing the right class before PIN', () => {
+  const a = shift('a', { board_pin_enabled: true, pin_open_ready: true })
+  const b = shift('b', {
+    board_pin_enabled: true, pin_open_ready: true, class_name: 'Different class',
+  })
+  const view = selectBoardView([a, b], now)
+  assert.equal(view.mode, 'choose')
+  assert.equal(selectBoardView([a, b], now, 'b').mode, 'handoff')
+  assert.equal(selectBoardView([a, b], now, 'b').shift.class_name, 'Different class')
+})
+
+test('legacy class board still uses the QR before a first PIN handoff', () => {
+  const legacy = shift('legacy', { board_pin_enabled: false })
+  assert.equal(selectBoardView([legacy], now).mode, 'opening')
+})
+
 test('an active teacher takes precedence over other ready or scheduled shifts', () => {
   const working = shift('a', { status: 'active', teaching_ready: true, current_teacher_id: 'teacher-1' })
   const view = selectBoardView([shift('b'), working], now)
