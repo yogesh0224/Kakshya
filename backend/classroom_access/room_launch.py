@@ -13,7 +13,6 @@ from datetime import timedelta
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils import timezone
-from zoneinfo import ZoneInfo
 
 from classrooms.access import classroom_accepts_changes
 
