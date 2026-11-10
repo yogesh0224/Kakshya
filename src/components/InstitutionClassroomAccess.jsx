@@ -124,6 +124,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const teachers = selected?.teachers || []
   const eligiblePinIds = new Set(teacherPinReadiness.rows.map((row) => row.teacher_id))
   const eligiblePinTeachers = teachers.filter((teacher) => eligiblePinIds.has(teacher.id))
+  const teacherReadinessKnown = teacherPinReadiness.key === (selected && orgId ? orgId + '/' + selected.id : '')
+    && !teacherPinReadiness.loading && !teacherPinReadiness.error
+  const teacherLaunchAllowed = !teacherReadinessKnown || eligiblePinTeachers.length > 0
   const otherAssignedCount = teachers.length - eligiblePinTeachers.length
   const requestedKey = selected && orgId ? orgId + '/' + selected.id : ''
   const ready = availability === 'ready' && loadedKey === requestedKey
@@ -396,7 +399,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           <div className="rounded-xl bg-subtle p-3">
             <p className="text-[11px] font-semibold text-muted">Teachers assigned</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">{eligiblePinTeachers.length} eligible</p>
+            <p className="mt-1 text-[18px] font-bold text-ink">
+              {!teacherReadinessKnown ? 'Checking access' : eligiblePinTeachers.length + ' eligible'}
+            </p>
             <p className="mt-1 text-[12px] text-muted">Teachers use their own daily PINs.</p>
             <button type="button" onClick={onOpenClasses} className="mt-2 text-[12px] font-semibold text-brand underline">Manage teachers</button>
           </div>
@@ -418,7 +423,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
         </div>
         <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
-          {!eligiblePinTeachers.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
+          {teacherReadinessKnown && !eligiblePinTeachers.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
             No eligible teacher is assigned to this class. Manage teachers before opening it.
           </p>}
           {!pairedClassRooms.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
@@ -453,7 +458,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </option>)}
               </select>}
               <button type="button" className={button}
-                disabled={Boolean(busy) || !pairedClassRooms.length || !eligiblePinTeachers.length}
+                disabled={Boolean(busy) || !pairedClassRooms.length || !teacherLaunchAllowed}
                 onClick={() => launchClass(item)}>
                 <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
                   'Launch class on ' + roomLabel(pairedClassRooms.find(
