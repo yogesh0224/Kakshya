@@ -187,9 +187,10 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
 def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
     """Verification primitive, NOT a public board authorization endpoint.
 
-    Any future PIN-checking HTTP handler MUST first authenticate a restricted
-    class lobby, require an activated shift + authorized teacher/period, apply
-    persistent failed-attempt limits, and issue a narrowly scoped teaching grant.
+    A PIN-checking HTTP handler MUST require a valid restricted board cookie,
+    an assigned teacher, local shift date/time, tight attempt limits, and a
+    class-scoped teaching grant. Planned shifts may open *atomically* on paired
+    physical boards. Legacy class-login boards still need QR approval.
     """
     if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4}", pin):
         return False
