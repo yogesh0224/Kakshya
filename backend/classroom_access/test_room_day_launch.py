@@ -1,0 +1,253 @@
+"""Bulk institution-day launch and first QR -> PIN-only room continuity.
+
+Django's test runner must use an isolated disposable test DB, never the
+persistent classroom PostgreSQL. No production migrations are needed here.
+"""
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from classrooms.models import ClassMembership
+from teaching.models import TeachingSession
+
+from .models import ClassShift, RoomDeviceSession, ShiftTeachingState, ShiftTeacherPinUse
+from .room_launch import paired_room_launch_ready, room_day_approved
+from .test_room_pairing import RoomBoardPairingTests
+from .test_teaching_handoff import TeacherPinHandoffTests
+
+
+@override_settings(
+    KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
+    KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
+)
+class RoomDayLaunchTests(TestCase):
+    create_room = RoomBoardPairingTests.create_room
+    pair = RoomBoardPairingTests.pair
+    _issue = TeacherPinHandoffTests._issue
+    _end = TeacherPinHandoffTests._end
+
+    def setUp(self):
+        RoomBoardPairingTests.setUp(self)
+        cache.clear()
+        # Two different classes on one room with different teaching hours.
+        ClassMembership.objects.create(
+            classroom=self.science, user=self.teacher, role="teacher",
+        )
+        self.science_shift.opens_at = self.now + timedelta(minutes=30)
+        self.science_shift.closes_at = self.now + timedelta(hours=3)
+        self.science_shift.save(update_fields=["opens_at", "closes_at"])
+        self.room = self.create_room([self.management, self.science])
+        self.pair(self.room["pairing_code"])
+        self.url = f"/api/institutions/{self.org.pk}/classroom-day/launch/"
+
+    def _time(self):
+        return patch("classroom_access.room_launch.timezone.now",
+                     return_value=self.now)
+
+    def _bulk(self):
+        with self._time():
+            response = self.manager.post(self.url, {}, format="json")
+        self.assertEqual(response.status_code, 202, response.data)
+        return response
+
+    def _approve_first_qr(self):
+        with patch("classroom_access.lobby_services.timezone.now",
+                   return_value=self.now), patch(
+            "classroom_access.room_services.timezone.now",
+            return_value=self.now,
+        ):
+            qr = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+        self.assertEqual(qr.status_code, 201, qr.data)
+        # TestCase delays on_commit callbacks. Run that callback just as a real
+        # committed HTTP request would, with the same simulated local day.
+        with self._time(), self.captureOnCommitCallbacks(execute=True):
+            with patch("classroom_access.lobby_services.timezone.now",
+                       return_value=self.now):
+                approved = self.phone.post(
+                    "/api/classroom-access/activation/approve/",
+                    {"challenge": qr.data["challenge"], "confirm": True},
+                    format="json",
+                )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        session = RoomDeviceSession.objects.get(
+            room_id=self.room["room"]["id"], revoked_at__isnull=True,
+        )
+        self.assertTrue(room_day_approved(
+            room_session=session, day=self.shift.local_date, now=self.now,
+        ))
+        self.assertTrue(ShiftTeachingState.objects.filter(shift=self.shift).exists())
+        return session
+
+    def _lobby(self, *, now=None, client=None):
+        with patch("classroom_access.room_services.timezone.now",
+                   return_value=now or self.now):
+            response = (client or self.board).get(
+                "/api/classroom-access/rooms/lobby/",
+            )
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def _pin_claim(self, shift, *, now=None, code=None, client=None):
+        with patch("classroom_access.teaching_services.timezone.now",
+                   return_value=now or self.now):
+            return (client or self.board).post(
+                f"/api/classroom-access/shifts/{shift.pk}/teaching/start/",
+                {"teacher_id": str(self.teacher.pk), "pin": code},
+                format="json",
+            )
+
+    def test_coordinator_launch_all_prepares_both_classes_without_starting_lecture(self):
+        with self._time():
+            preview = self.manager.get(self.url)
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual(len(preview.data["ready"]), 2)
+        self.assertEqual(preview.data["skipped"], [])
+        self.assertFalse(any(item["already_launched"] for item in preview.data["ready"]))
+        result = self._bulk()
+        self.assertEqual(len(result.data["launched"]), 2)
+        self.assertEqual(len(result.data["skipped"]), 0)
+        self.assertEqual(ClassShift.objects.filter(status=ClassShift.Status.PLANNED).count(), 2)
+        self.assertFalse(ShiftTeachingState.objects.exists())
+        self.assertFalse(TeachingSession.objects.exists())
+        session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
+        self.assertTrue(paired_room_launch_ready(
+            shift=self.science_shift, room_session=session, now=self.now,
+        ))
+        with self._time():
+            repeat = self.manager.post(self.url, {}, format="json")
+        self.assertEqual(repeat.status_code, 202, repeat.data)
+        self.assertEqual(len(repeat.data["launched"]), 0)
+        self.assertEqual(len(repeat.data["already_launched"]), 2)
+
+    def test_second_shift_stays_locked_until_first_personal_qr_approval(self):
+        self._bulk()
+        future = self.now + timedelta(minutes=32)
+        before = self._lobby(now=future)
+        science = next(item for item in before["shifts"]
+                       if item["id"] == str(self.science_shift.pk))
+        self.assertFalse(science["pin_open_ready"])
+        pin = self._issue()
+        denied = self._pin_claim(self.science_shift, now=future, code=pin)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertFalse(ShiftTeachingState.objects.exists())
+        self.assertEqual(self.science_shift.status, ClassShift.Status.PLANNED)
+
+    def test_first_teacher_qr_then_class_memory_then_next_shift_uses_pin_only(self):
+        self._bulk()
+        session = self._approve_first_qr()
+        pin = self._issue()
+        current = self._pin_claim(self.shift, code=pin)
+        self.assertEqual(current.status_code, 200, current.data)
+        self.assertTrue(current.data["started"])
+        self.assertFalse(current.data["shift_opened_by_pin"])
+        finished = self._end(self.shift)
+        self.assertEqual(finished.status_code, 201, finished.data)
+        self.assertTrue(finished.data["saved"])
+        self.assertTrue(finished.data["memory_id"])
+        self.assertTrue(finished.data["ended"])
+
+        # The first teacher finished; the class still has its saved memory and
+        # the room no longer exposes their private presentation resources.
+        state = ShiftTeachingState.objects.get(shift=self.shift)
+        self.assertIsNone(state.current_teacher_id)
+        self.assertTrue(room_day_approved(
+            room_session=session, day=self.shift.local_date, now=self.now,
+        ))
+        future = self.now + timedelta(minutes=32)
+        info = self._lobby(now=future)
+        science = next(item for item in info["shifts"]
+                       if item["id"] == str(self.science_shift.pk))
+        self.assertTrue(science["pin_open_ready"])
+        self.assertTrue(science["coordinator_launch_ready"])
+        self.assertEqual(science["status"], ClassShift.Status.PLANNED)
+        self.assertEqual(science["teachers"][0]["id"], str(self.teacher.pk))
+
+        subsequent = self._pin_claim(self.science_shift, now=future, code=pin)
+        self.assertEqual(subsequent.status_code, 200, subsequent.data)
+        self.assertTrue(subsequent.data["shift_opened_by_pin"])
+        self.science_shift.refresh_from_db()
+        self.assertEqual(self.science_shift.status, ClassShift.Status.ACTIVE)
+        self.assertIsNone(self.science_shift.activated_by_id)
+        self.assertEqual(
+            ShiftTeacherPinUse.objects.filter(teacher=self.teacher).count(), 2,
+        )
+        self.assertEqual(
+            TeachingSession.objects.filter(
+                classroom=self.science, started_by=self.teacher,
+                status=TeachingSession.Status.ACTIVE,
+            ).count(), 1,
+        )
+        duplicate = self._pin_claim(self.science_shift, now=future, code=pin)
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(
+            TeachingSession.objects.filter(
+                classroom=self.science, status=TeachingSession.Status.ACTIVE,
+            ).count(), 1,
+        )
+
+    def test_repaired_room_never_inherits_first_board_room_day_approval(self):
+        self._bulk()
+        old_session = self._approve_first_qr()
+        code_url = (f"/api/institutions/{self.org.pk}/room-devices/"
+                    f"{self.room['room']['id']}/pair-code/")
+        issued = self.manager.post(code_url, {}, format="json")
+        self.assertEqual(issued.status_code, 201, issued.data)
+        replacement = APIClient()
+        with patch("classroom_access.room_services.timezone.now",
+                   return_value=self.now):
+            paired = replacement.post(
+                "/api/classroom-access/rooms/pair/",
+                {"pairing_code": issued.data["pairing_code"]},
+                format="json",
+            )
+        self.assertEqual(paired.status_code, 200, paired.data)
+        new_session = RoomDeviceSession.objects.get(
+            room_id=self.room["room"]["id"], revoked_at__isnull=True,
+        )
+        self.assertNotEqual(new_session.pk, old_session.pk)
+        self.assertFalse(room_day_approved(
+            room_session=new_session, day=self.shift.local_date, now=self.now,
+        ))
+        # Even a fresh coordinator launch for the new session does not give
+        # it today's personally approved first-QR privilege.
+        with self._time():
+            new_launch = self.manager.post(
+                f"/api/institutions/{self.org.pk}/room-devices/"
+                f"{self.room['room']['id']}/shifts/{self.science_shift.pk}/launch/",
+                {}, format="json",
+            )
+        self.assertEqual(new_launch.status_code, 202, new_launch.data)
+        future = self.now + timedelta(minutes=32)
+        info = self._lobby(now=future, client=replacement)
+        science = next(item for item in info["shifts"]
+                       if item["id"] == str(self.science_shift.pk))
+        self.assertFalse(science["pin_open_ready"])
+
+    def test_ambiguous_or_unpaired_room_and_unassigned_class_are_skipped(self):
+        self._bulk()
+        second = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/",
+            {"name": "Room 202",
+             "class_ids": [str(self.management.pk)]},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 201, second.data)
+        with self._time():
+            preview = self.manager.get(self.url)
+        self.assertEqual(preview.status_code, 200, preview.data)
+        self.assertEqual(len(preview.data["skipped"]), 1)
+        self.assertIn("multiple rooms", preview.data["skipped"][0]["reason"])
+        self.assertEqual(preview.data["ready"][0]["class_id"], str(self.science.pk))
+
+    def test_teacher_cannot_bulk_launch_or_read_coordinator_plan(self):
+        client = APIClient()
+        client.force_login(self.teacher)
+        self.assertEqual(client.get(self.url).status_code, 403)
+        self.assertEqual(client.post(self.url, {}, format="json").status_code, 403)
+        self.assertFalse(ShiftTeachingState.objects.exists())
