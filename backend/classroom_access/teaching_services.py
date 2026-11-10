@@ -172,8 +172,75 @@ def shift_can_transfer_board(shift, state, *, now=None):
     )
 
 
+def _board_roster_payload(shift, *, room=None, now=None):
+    """The minimal, class-scoped teacher chooser for a paired device.
+
+    A room cookie can see the assigned teacher roster but not PIN values,
+    private account details or any teacher materials before a valid claim.
+    """
+    now = now or timezone.now()
+    roster = roster_for_shift(shift)
+    claimed = set(ShiftTeacherPinUse.objects.filter(
+        classroom=shift.classroom, local_date=shift.local_date,
+        **({"room": room} if room is not None else {"shift": shift}),
+    ).values_list("teacher_id", flat=True))
+    issued_ids = set(TeacherDailyPin.objects.filter(
+        institution_id=shift.classroom.organization_id,
+        local_date=shift.local_date, revoked_at__isnull=True,
+        teacher_id__in=[teacher.pk for teacher in roster],
+    ).values_list("teacher_id", flat=True))
+    subjects_by_teacher = {}
+    for teacher_id, subject in TeachingPeriod.objects.filter(
+        shift=shift, teacher_id__in=[teacher.pk for teacher in roster],
+    ).values_list("teacher_id", "subject"):
+        value = (subject or "").strip()
+        subjects = subjects_by_teacher.setdefault(teacher_id, [])
+        if value and value not in subjects:
+            subjects.append(value)
+    valid_day = nepal_day(now) == shift.local_date
+    return {
+        "pin_issued": bool(issued_ids) and valid_day,
+        "teachers": [{
+            "id": str(teacher.pk),
+            "name": teacher.display_name or teacher.username,
+            "used_today": teacher.pk in claimed,
+            "pin_issued": valid_day and teacher.pk in issued_ids,
+            "subjects": subjects_by_teacher.get(teacher.pk, []),
+        } for teacher in roster],
+    }
+
+
+def planned_paired_room_summary(shift, *, room_session, now=None):
+    """Allow a teacher's PIN to open a scheduled shift on its paired board.
+
+    This is *not* a QR transfer: an already opened shift bound to another
+    device still needs personally authenticated approval.
+    """
+    from .room_services import valid_room_session
+    now = now or timezone.now()
+    if (shift.status != ClassShift.Status.PLANNED
+            or not valid_room_session(room_session, now=now)
+            or shift.classroom.organization_id != room_session.room.institution_id
+            or not room_session.room.classrooms.filter(pk=shift.classroom_id).exists()):
+        return {"pin_open_ready": False}
+    today = now.astimezone(ZoneInfo(shift.timezone_name)).date()
+    ready = (today == shift.local_date and
+             shift.opens_at <= now < shift.closes_at and
+             nepal_day(now) == shift.local_date)
+    if not ready:
+        return {"pin_open_ready": False}
+    return {
+        "pin_open_ready": True,
+        **_board_roster_payload(shift, room=room_session.room, now=now),
+        "current_teacher_id": None,
+        "current_teacher_name": None,
+        "teaching_started_at": None,
+        "pin_locked": False,
+    }
+
+
 def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=None):
-    """Safe board-only roster; never disclose PIN, personal assets or verifier."""
+    """Safe board-only roster; never disclose PIN, assets or verifier."""
     now = now or timezone.now()
     if shift.status != ClassShift.Status.ACTIVE:
         return {"teaching_ready": False}
@@ -183,8 +250,6 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
     if not _is_own_board(
         state, room_session=room_session, lobby_session=lobby_session,
     ):
-        # This is NOT proof of another currently running class. It only
-        # records that a different board session approved the opening.
         return {
             "teaching_ready": False,
             "transfer_available": shift_can_transfer_board(shift, state, now=now),
@@ -197,39 +262,13 @@ def shift_teaching_summary(shift, *, room_session=None, lobby_session=None, now=
         from .lobby_services import _valid_lobby
         if not _valid_lobby(lobby_session, now=now):
             return {"teaching_ready": False}
-    roster = roster_for_shift(shift)
-    claimed = set(ShiftTeacherPinUse.objects.filter(
-        classroom=shift.classroom, local_date=shift.local_date,
-        **({"room_id": state.room_session.room_id} if state.room_session_id else
-           {"shift": shift}),
-    ).values_list("teacher_id", flat=True))
-    issued_ids = set(TeacherDailyPin.objects.filter(
-        institution_id=shift.classroom.organization_id,
-        local_date=shift.local_date, revoked_at__isnull=True,
-        teacher_id__in=[teacher.pk for teacher in roster],
-    ).values_list("teacher_id", flat=True))
-    # Subjects are optional metadata from explicitly assigned teaching
-    # periods. Do not invent an individual subject from the class title or
-    # force a fixed teacher timetable on a flexible teaching day.
-    subjects_by_teacher = {}
-    for teacher_id, subject in TeachingPeriod.objects.filter(
-        shift=shift, teacher_id__in=[teacher.pk for teacher in roster],
-    ).values_list("teacher_id", "subject"):
-        value = (subject or "").strip()
-        subjects = subjects_by_teacher.setdefault(teacher_id, [])
-        if value and value not in subjects:
-            subjects.append(value)
-    valid_day = nepal_day(now) == shift.local_date
     return {
         "teaching_ready": True,
-        "pin_issued": bool(issued_ids) and valid_day,
-        "teachers": [{
-            "id": str(teacher.pk),
-            "name": teacher.display_name or teacher.username,
-            "used_today": teacher.pk in claimed,
-            "pin_issued": valid_day and teacher.pk in issued_ids,
-            "subjects": subjects_by_teacher.get(teacher.pk, []),
-        } for teacher in roster],
+        **_board_roster_payload(
+            shift,
+            room=state.room_session.room if state.room_session_id else None,
+            now=now,
+        ),
         "current_teacher_id": str(state.current_teacher_id) if state.current_teacher_id else None,
         "current_teacher_name": (
             (state.current_teacher.display_name or state.current_teacher.username)
