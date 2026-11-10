@@ -7,7 +7,10 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from .models import ClassroomAccessAudit, TeacherDailyPin
+from .models import (
+    ClassShift, ClassroomAccessAudit, RoomDeviceSession,
+    ShiftTeachingState, TeacherDailyPin,
+)
 from .test_room_pairing import RoomBoardPairingTests
 
 
@@ -84,6 +87,30 @@ class TeacherDailyPinRevealTests(TestCase):
         admin = self.call("post", client=self.manager, path=self.reveal_url)
         self.assertEqual(admin.status_code, 403)
         self.assertNotIn(pin, str(admin.data))
+
+    def test_rotation_during_active_classroom_turn_is_blocked(self):
+        issued = self.call("post")
+        self.assertEqual(issued.status_code, 201, issued.data)
+        room = RoomBoardPairingTests.create_room(self)
+        RoomBoardPairingTests.pair(self, room["pairing_code"])
+        session = RoomDeviceSession.objects.get(
+            room_id=room["room"]["id"], revoked_at__isnull=True,
+        )
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        ShiftTeachingState.objects.create(
+            shift=self.shift, room_session=session,
+            current_teacher=self.teacher, started_at=self.now,
+        )
+        denied = self.call("post", data={"rotate": True})
+        self.assertEqual(denied.status_code, 409, denied.data)
+        self.assertEqual(self.call("post", path=self.reveal_url).data["pin"],
+                         issued.data["pin"])
+        record = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        self.assertEqual(record.generation, 1)
 
     def test_reveal_limited_even_for_authenticated_teacher(self):
         self.call("post")
