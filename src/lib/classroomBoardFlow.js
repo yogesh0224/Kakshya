@@ -46,14 +46,14 @@ export function selectBoardView(shifts, nowMs = Date.now(), selectedShiftId = ''
   if (available.length === 1) {
     const selected = available[0]
     return {
-      mode: selected.status === 'active' ? 'handoff' : 'opening',
+      mode: selected.status === 'active' || selected.pin_open_ready === true ? 'handoff' : 'opening',
       shift: selected, selectedFromMany: false,
     }
   }
   if (available.length > 1) {
     const selected = available.find((shift) => shift.id === selectedShiftId)
     return selected ? {
-      mode: selected.status === 'active' ? 'handoff' : 'opening',
+      mode: selected.status === 'active' || selected.pin_open_ready === true ? 'handoff' : 'opening',
       shift: selected, selectedFromMany: true, options: available,
     } : { mode: 'choose', options: available }
   }
