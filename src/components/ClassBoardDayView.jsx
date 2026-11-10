@@ -97,7 +97,9 @@ export default function ClassBoardDayView({
         </form>}
         {shift.pin_locked && !selected && <p role="alert" className="mt-4 text-[13px] text-danger-strong">PIN entry is temporarily locked.</p>}
       </> : <div className="mt-6 rounded-xl bg-subtle p-6 text-[15px] text-muted">
-        All available teachers have finished for this class today.
+        {shift.status === 'planned'
+          ? 'No assigned teacher is available. Ask the coordinator to assign a teacher, then that teacher can generate today’s PIN from Institution Home.'
+          : 'All available teachers have finished for this class today.'}
       </div>}
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
         <CheckCircle2 size={17}/> {finished.length} teacher{finished.length === 1 ? '' : 's'} finished
