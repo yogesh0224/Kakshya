@@ -36,7 +36,7 @@ test('daily PIN can be viewed unchanged without a forced rotation', () => {
   assert.match(page, /revealMyInstitutionPin\(orgId\)/)
   assert.match(page, /requestPrivatePin\(\{ replace: true \}\)/)
   assert.ok(page.indexOf('My PIN for today') <
-    page.indexOf('First class only · Approve opening'))
+    page.indexOf('When a class is launched · Approve opening'))
   assert.match(api, /export const revealMyInstitutionPin/)
   assert.match(api, /my-classroom-pin\/reveal\//)
   assert.match(routes, /PersonalDailyTeacherPinRevealView\.as_view/)
