@@ -50,6 +50,7 @@ export default function ClassBoardDayView({
     const roster = shift.teachers || []
     const remaining = roster.filter((teacher) => !teacher.used_today)
     const finished = roster.filter((teacher) => teacher.used_today)
+    const unavailable = Math.max(0, Number(shift.unavailable_teacher_count) || 0)
     const selected = remaining.find((teacher) => teacher.id === teacherEntry.teacherId && teacherEntry.shiftId === shift.id)
     return <section className="mx-auto max-w-[820px] rounded-2xl border border-line bg-surface p-5 sm:p-8" aria-label="Next teacher">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -99,8 +100,23 @@ export default function ClassBoardDayView({
           {shift.pin_locked && <p role="alert" className="mt-3 text-[13px] text-danger-strong">Too many attempts. PIN entry is temporarily locked.</p>}
         </form>}
         {shift.pin_locked && !selected && <p role="alert" className="mt-4 text-[13px] text-danger-strong">PIN entry is temporarily locked.</p>}
-      </> : <div className="mt-6 rounded-xl bg-subtle p-6 text-[15px] text-muted">
-        No teacher is available for this class. Ask the coordinator to check assignments and daily PIN readiness.
+      </> : <div role="status" className="mt-6 rounded-xl bg-subtle p-6 text-[14px] text-muted">
+        <p className="font-semibold text-ink">No teachers remaining for this shift</p>
+        <p className="mt-2">
+          {finished.length > 0
+            ? 'All currently eligible teachers have already used their turn for this shift.'
+            : 'There are no currently eligible teachers assigned to this class.'}
+        </p>
+        {unavailable > 0 && <p className="mt-2">
+          {unavailable} other assigned teacher{unavailable === 1 ? ' is' : 's are'} not
+          authorized for classroom teaching yet. The coordinator can review
+          their access in Institution → Classroom setup → Setup &amp; manage
+          → Today's teacher PINs.
+        </p>}
+        {unavailable === 0 && finished.length > 0 && <p className="mt-2">
+          A teacher who has finished cannot reuse this same board and shift.
+          The coordinator should schedule a separate shift if another lesson is required.
+        </p>}
       </div>}
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
         <CheckCircle2 size={17}/> {finished.length} teacher{finished.length === 1 ? '' : 's'} finished
