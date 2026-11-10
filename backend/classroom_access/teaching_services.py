@@ -1,7 +1,10 @@
-"""Restricted board-local teaching handoffs backed by teacher-specific daily PINs.
+"""Restricted class-board starts and handoffs using teacher-specific daily PINs.
 
-A shared four-digit PIN and selected roster name are NOT authenticated teacher
-identity. No private library, Django session, or teaching-resource grants.
+A paired physical room plus the teacher's own PIN can atomically open a
+scheduled shift and start a native Django TeachingSession. This is *not*
+personal Django authentication: only teacher-owned, class-attached materials
+and class-scoped TeachingSession writes are permitted, never personal Library
+enumeration or profile access. A QR remains required for device transfers.
 """
 import hashlib
 import hmac
