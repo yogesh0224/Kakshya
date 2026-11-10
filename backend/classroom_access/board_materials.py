@@ -80,10 +80,14 @@ def current_board_material_owner(*, shift_id, board, now=None):
 
 
 def board_owned_resources(shift, teacher):
-    # Membership does not imply other teachers' upload ownership. Keep the
-    # dual-user ownership check from classroom ResourceListCreateView.
+    # Only resources deliberately shared with this class for presentation
+    # or class viewing. Teacher-private class attachments and the entire
+    # personal Library must never appear on a public smartboard. An explicit
+    # Resource row links the uploaded asset to this particular class.
     return Resource.objects.filter(
         classroom=shift.classroom, uploaded_by=teacher,
+        visibility__in=(Resource.Visibility.CLASS_VISIBLE,
+                        Resource.Visibility.PRESENT_ONLY),
     ).filter(
         Q(kind=Resource.Kind.LINK, asset__isnull=True) |
         (~Q(kind=Resource.Kind.LINK) & Q(asset__uploaded_by=teacher))
@@ -96,6 +100,8 @@ def _resource_or_denied(shift, teacher, resource_id):
     )
     if resource.classroom_id != shift.classroom_id or (
         resource.uploaded_by_id != teacher.pk
+    ) or resource.visibility not in (
+        Resource.Visibility.CLASS_VISIBLE, Resource.Visibility.PRESENT_ONLY,
     ) or (
         resource.kind == Resource.Kind.LINK and resource.asset_id is not None
     ) or (
