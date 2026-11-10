@@ -292,8 +292,7 @@ export default function InstitutionTeacherWorkspacePage() {
             </button>
             <p className="mt-2 text-[11px] text-muted">The code expires with the board QR. Your daily teaching PIN is different.</p>
           </form>
-        </div>
-          </section>
+        </section>
         <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
             <h2 className="text-[17px] font-semibold text-ink">Step 2 · My daily teaching PIN</h2>
