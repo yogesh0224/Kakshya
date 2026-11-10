@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 
 from teaching.models import AnnotationDocument, ClassMemory, TeachingSession
 from .models import ShiftTeacherPinUse, ShiftTeachingState
+from .test_room_pairing import RoomBoardPairingTests
 from .test_teaching_handoff import TeacherPinHandoffTests
 
 
@@ -20,6 +21,8 @@ from .test_teaching_handoff import TeacherPinHandoffTests
 class BoardMemoryTests(TestCase):
     create_room = TeacherPinHandoffTests.create_room
     pair = TeacherPinHandoffTests.pair
+    # _open now requires the coordinator's explicit launch step.
+    launch = RoomBoardPairingTests.launch
     _open = TeacherPinHandoffTests._open
     _issue = TeacherPinHandoffTests._issue
     _claim = TeacherPinHandoffTests._claim
