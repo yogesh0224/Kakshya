@@ -95,6 +95,10 @@ export const updateClassShift = (orgId, classId, shiftId, values) => personal(
   classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/',
   { method: 'PATCH', csrf: true, body: values },
 )
+export const cancelClassShift = (orgId, classId, shiftId, revision) => personal(
+  classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/',
+  { method: 'DELETE', csrf: true, body: { revision } },
+)
 export const createClassPeriod = (orgId, classId, shiftId, values) => personal(
   classRoot(orgId, classId) + 'class-shifts/' + encodeURIComponent(shiftId) + '/periods/',
   { method: 'POST', csrf: true, body: values },
