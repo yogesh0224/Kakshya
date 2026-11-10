@@ -388,7 +388,13 @@ def room_shifts_today(*, session, now=None):
             "status": "expired" if now >= shift.closes_at else shift.status,
             "revision": shift.revision,
         }
-        if shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
+        if shift.status == ClassShift.Status.PLANNED and now < shift.closes_at:
+            from .teaching_services import planned_paired_room_summary
+            record["board_pin_enabled"] = True
+            record.update(planned_paired_room_summary(
+                shift, room_session=session, now=now,
+            ))
+        elif shift.status == ClassShift.Status.ACTIVE and now < shift.closes_at:
             from .teaching_services import shift_teaching_summary
             record.update(shift_teaching_summary(
                 shift, room_session=session, now=now,
