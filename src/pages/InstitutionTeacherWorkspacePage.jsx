@@ -271,32 +271,10 @@ export default function InstitutionTeacherWorkspacePage() {
 
       {data && activeTab === 'home' && <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-line bg-white p-5">
-          <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Start teaching</h2></div>
-          <p className="mt-2 text-[13px] text-muted">Scan the board QR, or type its temporary opening code below. Both require your personal account and class approval.</p>
-          <button type="button" onClick={() => setScanner((s) => !s)}
-            className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
-            <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan classroom QR'}
-          </button>
-          {scanner && <ScanQr onClose={() => setScanner(false)}/>}
-          <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
-            <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Enter board opening code instead</label>
-            <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
-              className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
-              placeholder="XXXX-XXXX-XXXX" maxLength={14} value={manualCode}
-              onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z-]/g, '').slice(0, 14)); setManualError('') }}/>
-            {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
-            <button type="submit" disabled={manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
-              className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
-              {manualBusy ? 'Checking code…' : 'Review shift to open'}
-            </button>
-            <p className="mt-2 text-[11px] text-muted">The code expires with the board QR. Your daily teaching PIN is different.</p>
-          </form>
-        </section>
-        <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">My teaching PIN</h2>
+            <h2 className="text-[17px] font-semibold text-ink">My daily teaching PIN</h2>
           </div>
+          <p className="mt-2 text-[13px] text-muted">Daily classroom routine: on the paired room board, select your name and enter this PIN. No QR scan or extra approval.</p>
           {privatePin ? <div className="mt-4">
             <p className="text-[13px] font-medium text-ink">Your private PIN for today</p>
             <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
@@ -313,6 +291,34 @@ export default function InstitutionTeacherWorkspacePage() {
           {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
           <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Your PIN lets the class board present only your files attached to that class; your full Library stays private.'}</p>
         </section>
+        <details className="rounded-xl border border-line bg-white lg:col-span-2">
+          <summary className="focus-ring cursor-pointer p-5 text-[14px] font-semibold text-ink">Other board actions · Transfer a shift or use a legacy class board</summary>
+          <div className="border-t border-line">
+        <div className="p-5">
+          <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
+            <h2 className="text-[17px] font-semibold text-ink">Approve a board move</h2></div>
+          <p className="mt-2 text-[13px] text-muted">For a paired room, you do not need a QR to start class. Use this only to move an opened shift to another board, or for a legacy class board. Confirm the target room before approving.</p>
+          <button type="button" onClick={() => setScanner((s) => !s)}
+            className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
+            <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
+          </button>
+          {scanner && <ScanQr onClose={() => setScanner(false)}/>}
+          <form onSubmit={submitManualCode} className="mt-4 border-t border-line pt-4">
+            <label htmlFor="manual-classroom-open-code" className="block text-[13px] font-semibold text-ink">Enter temporary board opening or transfer code</label>
+            <input id="manual-classroom-open-code" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+              className="focus-ring mt-2 min-h-12 w-full rounded-xl border border-line bg-white px-3 font-mono text-[17px] uppercase tracking-widest text-ink"
+              placeholder="XXXX-XXXX-XXXX" maxLength={14} value={manualCode}
+              onChange={(event) => { setManualCode(event.target.value.toUpperCase().replace(/[^2-9A-HJ-NP-Z-]/g, '').slice(0, 14)); setManualError('') }}/>
+            {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
+            <button type="submit" disabled={manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
+              className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
+              {manualBusy ? 'Checking code…' : 'Review board request'}
+            </button>
+            <p className="mt-2 text-[11px] text-muted">The code expires with the board QR. Your daily teaching PIN is different.</p>
+          </form>
+        </div>
+          </div>
+        </details>
         {(interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
           <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2" aria-label="Interrupted teaching recovery">
             <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
