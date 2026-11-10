@@ -479,163 +479,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <a className={outline} href="#teacher-pins-section">Teacher PINs</a>
       </nav>
 
-      <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
-            <div>
-              <h3 className="text-[16px] font-bold text-ink">Today's teacher PINs</h3>
-              <p className="mt-1 text-[13px] text-muted">
-                {teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading
-                  ? 'Checking teacher readiness…'
-                  : teacherPinReadiness.error ? 'Status unavailable'
-                  : teacherPinReadiness.rows.filter((entry) => entry.issued).length +
-                    ' of ' + teacherPinReadiness.rows.length + ' eligible teachers ready'}
-              </p>
-            </div>
-          </div>
-          <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.loading}
-            className={outline}><RefreshCw size={15}/> Refresh</button>
-        </div>
-        {teacherPinReadiness.key === requestedKey && !teacherPinReadiness.loading && <>
-          {teacherPinReadiness.error
-            ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
-            : <div className="mt-4 divide-y divide-line border-t border-line">
-              {eligiblePinTeachers.map((teacher) => {
-                const status = teacherPinReadiness.rows.find((row) => row.teacher_id === teacher.id)
-                return <div key={teacher.id} className="flex items-center justify-between gap-3 py-3 text-[14px]">
-                  <span className="font-medium text-ink">{teacher.name}</span>
-                  <span className={'text-[12px] font-semibold ' + (status?.issued ? 'text-success-strong' : 'text-muted')}>
-                    {status?.issued ? 'Ready' : 'PIN needed'}
-                  </span>
-                </div>
-              })}
-            </div>}
-          {!teacherPinReadiness.error && otherAssignedCount > 0 &&
-            <p className="mt-3 text-[12px] text-muted">
-              {otherAssignedCount} other assigned teacher{otherAssignedCount === 1 ? '' : 's'} not currently eligible for classroom access.
-              Review their teaching access under Manage teachers.
-            </p>}
-        </>}
-        <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
-      </section>
-
-      <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
-            <div>
-              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Teaching hours</h3>
-              <p className="text-[12px] text-muted">One teaching day or separate shifts.</p>
-            </div>
-          </div>
-          <label className="text-[12px] font-semibold text-muted">Date
-            <input type="date" aria-label="Shift date" value={date} className={input + ' mt-1 max-w-[200px]'} onChange={(event) => {
-              setDate(event.target.value); setShiftId(''); setEditor(''); setEditShiftId('')
-            }}/>
-          </label>
-        </div>
-        <div className="mt-4 space-y-2">
-          {dayShifts.map((item) => <div key={item.id} className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-ink">{item.label}</p>
-                <p className="mt-0.5 text-[12px] text-muted">{nepalTime(item.opens_at)} – {nepalTime(item.closes_at)}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={'rounded-lg px-3 py-1.5 text-[12px] font-semibold ' + (item.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
-                  {item.status === 'planned' ? 'Scheduled' : item.status === 'active' ? 'Open' : item.status}
-                </span>
-                {item.status === 'planned' && Date.parse(item.opens_at) > Date.now() && <button
-                  type="button" className={outline} disabled={Boolean(busy)}
-                  onClick={() => {
-                    setEditor('')
-                    setEditShiftId(item.id)
-                    setShiftDraft({
-                      label: item.label, date: item.local_date,
-                      start: nepalClock24(item.opens_at), end: nepalClock24(item.closes_at),
-                      revision: item.revision,
-                    })
-                  }}>Edit</button>}
-              </div>
-            </div>
-            {item.status === 'planned' && <div className="rounded-xl border border-line bg-subtle p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-[13px] font-semibold text-ink">Start this class on a room board</p>
-                  <p className="mt-1 text-[12px] text-muted">One coordinator action. The room automatically shows the QR/code for an assigned teacher to approve.</p>
-                </div>
-                {pairedClassRooms.length > 0 && <div className="flex flex-wrap items-center gap-2">
-                  {pairedClassRooms.length > 1 && <select aria-label={'Launch room for ' + item.label}
-                    className={input} value={launchRooms[item.id] || pairedClassRooms[0].id}
-                    onChange={(event) => setLaunchRooms((previous) => ({ ...previous, [item.id]: event.target.value }))}>
-                    {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>{roomLabel(room.name)}</option>)}
-                  </select>}
-                  <button type="button" className={button} disabled={Boolean(busy)}
-                    onClick={() => launchClass(item)}>
-                    <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
-                      'Launch class on ' + roomLabel(
-                        pairedClassRooms.find((room) => room.id === (launchRooms[item.id] || pairedClassRooms[0].id))?.name,
-                      )}
-                  </button>
-                </div>}
-              </div>
-              {!classRooms.length
-                ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
-                    No room is assigned to this class. Under Room boards, edit a room and add this class before launching.
-                  </p>
-                : !pairedClassRooms.length
-                  ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
-                      This class has a room, but its board is not connected. Pair it under Room boards first.
-                    </p>
-                  : <p className="mt-2 text-[12px] text-muted">
-                      Launch is available shortly before the shift starts and remains available during the shift. PIN entry opens only after QR approval.
-                    </p>}
-            </div>}
-            {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
-              <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
-              <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled teaching periods must still fit inside the updated window.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Field label="Name"><input required maxLength={80} className={input} value={shiftDraft.label} onChange={(e) => setShiftDraft({ ...shiftDraft, label: e.target.value })}/></Field>
-                <Field label="Date"><input required type="date" className={input} value={shiftDraft.date} onChange={(e) => setShiftDraft({ ...shiftDraft, date: e.target.value })}/></Field>
-                <Field label="Start"><input required type="time" className={input} value={shiftDraft.start} onChange={(e) => setShiftDraft({ ...shiftDraft, start: e.target.value })}/></Field>
-                <Field label="End"><input required type="time" className={input} value={shiftDraft.end} onChange={(e) => setShiftDraft({ ...shiftDraft, end: e.target.value })}/></Field>
-              </div>
-              <div className="mt-4 flex justify-end gap-2">
-                <button type="button" className={outline} onClick={() => { setEditShiftId(''); setShiftDraft(null) }}>Cancel</button>
-                <button type="submit" className={button} disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Save changes'}</button>
-              </div>
-            </form>}
-          </div>)}
-          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No teaching hours set for this date.</p>}
-        </div>
-        {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
-          if (!dayShifts.length) setShift({ label: 'Teaching day', start: '08:00', end: '17:00' })
-          setEditor('shift')
-        }}>
-          <Plus size={16}/>{dayShifts.length ? 'Add another shift' : 'Set teaching hours'}
-        </button>}
-        {editor === 'shift' && <form onSubmit={addShift} className="mt-4 rounded-xl border border-line bg-subtle p-4">
-          <div className="flex items-center justify-between">
-            <h4 className="text-[14px] font-bold text-ink">{dayShifts.length ? 'Add teaching shift' : 'Teaching day'}</h4>
-            <button type="button" onClick={() => setEditor('')} aria-label="Close shift form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[{ label: 'Morning', name: 'Morning shift', start: '06:30', end: '11:10' }, { label: 'Afternoon', name: 'Day shift', start: '11:45', end: '17:15' }].map((preset) =>
-              <button key={preset.label} type="button" className={outline + ' !min-h-9'} onClick={() => setShift({ label: preset.name, start: preset.start, end: preset.end })}>{preset.label}</button>)}
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
-            <Field label="Name"><input required maxLength={80} className={input} value={shift.label} onChange={(e) => setShift({ ...shift, label: e.target.value })}/></Field>
-            <Field label="Start"><input required type="time" className={input} value={shift.start} onChange={(e) => setShift({ ...shift, start: e.target.value })}/></Field>
-            <Field label="End"><input required type="time" className={input} value={shift.end} onChange={(e) => setShift({ ...shift, end: e.target.value })}/></Field>
-          </div>
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <button className={outline} type="button" onClick={() => setEditor('')}>Cancel</button>
-            <button className={button} type="submit" disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Create shift'}</button>
-          </div>
-        </form>}
-      </section>
-
       <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -792,6 +635,168 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </button>
           </div>
         </details>
+      </section>
+
+      <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
+            <div>
+              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Teaching hours</h3>
+              <p className="text-[12px] text-muted">One teaching day or separate shifts.</p>
+            </div>
+          </div>
+          <label className="text-[12px] font-semibold text-muted">Date
+            <input type="date" aria-label="Shift date" value={date} className={input + ' mt-1 max-w-[200px]'} onChange={(event) => {
+              setDate(event.target.value); setShiftId(''); setEditor(''); setEditShiftId('')
+            }}/>
+          </label>
+        </div>
+        <div className="mt-4 space-y-2">
+          {dayShifts.map((item) => <div key={item.id} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-ink">{item.label}</p>
+                <p className="mt-0.5 text-[12px] text-muted">{nepalTime(item.opens_at)} – {nepalTime(item.closes_at)}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className={'rounded-lg px-3 py-1.5 text-[12px] font-semibold ' + (item.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
+                  {item.status === 'planned' ? 'Scheduled' : item.status === 'active' ? 'Open' : item.status}
+                </span>
+                {item.status === 'planned' && Date.parse(item.opens_at) > Date.now() && <button
+                  type="button" className={outline} disabled={Boolean(busy)}
+                  onClick={() => {
+                    setEditor('')
+                    setEditShiftId(item.id)
+                    setShiftDraft({
+                      label: item.label, date: item.local_date,
+                      start: nepalClock24(item.opens_at), end: nepalClock24(item.closes_at),
+                      revision: item.revision,
+                    })
+                  }}>Edit</button>}
+              </div>
+            </div>
+            {item.status === 'planned' && <div className="rounded-xl border border-line bg-subtle p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-[13px] font-semibold text-ink">Start this class on a room board</p>
+                  <p className="mt-1 text-[12px] text-muted">One coordinator action. The room automatically shows the QR/code for an assigned teacher to approve.</p>
+                </div>
+                {pairedClassRooms.length > 0 && <div className="flex flex-wrap items-center gap-2">
+                  {pairedClassRooms.length > 1 && <select aria-label={'Launch room for ' + item.label}
+                    className={input} value={launchRooms[item.id] || pairedClassRooms[0].id}
+                    onChange={(event) => setLaunchRooms((previous) => ({ ...previous, [item.id]: event.target.value }))}>
+                    {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>{roomLabel(room.name)}</option>)}
+                  </select>}
+                  <button type="button" className={button} disabled={Boolean(busy)}
+                    onClick={() => launchClass(item)}>
+                    <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
+                      'Launch class on ' + roomLabel(
+                        pairedClassRooms.find((room) => room.id === (launchRooms[item.id] || pairedClassRooms[0].id))?.name,
+                      )}
+                  </button>
+                </div>}
+              </div>
+              {!classRooms.length
+                ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
+                    No room is assigned to this class. Under Room boards, edit a room and add this class before launching.
+                  </p>
+                : !pairedClassRooms.length
+                  ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
+                      This class has a room, but its board is not connected. Pair it under Room boards first.
+                    </p>
+                  : <p className="mt-2 text-[12px] text-muted">
+                      Launch is available shortly before the shift starts and remains available during the shift. PIN entry opens only after QR approval.
+                    </p>}
+            </div>}
+            {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
+              <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
+              <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled teaching periods must still fit inside the updated window.</p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <Field label="Name"><input required maxLength={80} className={input} value={shiftDraft.label} onChange={(e) => setShiftDraft({ ...shiftDraft, label: e.target.value })}/></Field>
+                <Field label="Date"><input required type="date" className={input} value={shiftDraft.date} onChange={(e) => setShiftDraft({ ...shiftDraft, date: e.target.value })}/></Field>
+                <Field label="Start"><input required type="time" className={input} value={shiftDraft.start} onChange={(e) => setShiftDraft({ ...shiftDraft, start: e.target.value })}/></Field>
+                <Field label="End"><input required type="time" className={input} value={shiftDraft.end} onChange={(e) => setShiftDraft({ ...shiftDraft, end: e.target.value })}/></Field>
+              </div>
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" className={outline} onClick={() => { setEditShiftId(''); setShiftDraft(null) }}>Cancel</button>
+                <button type="submit" className={button} disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Save changes'}</button>
+              </div>
+            </form>}
+          </div>)}
+          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No teaching hours set for this date.</p>}
+        </div>
+        {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
+          if (!dayShifts.length) setShift({ label: 'Teaching day', start: '08:00', end: '17:00' })
+          setEditor('shift')
+        }}>
+          <Plus size={16}/>{dayShifts.length ? 'Add another shift' : 'Set teaching hours'}
+        </button>}
+        {editor === 'shift' && <form onSubmit={addShift} className="mt-4 rounded-xl border border-line bg-subtle p-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-[14px] font-bold text-ink">{dayShifts.length ? 'Add teaching shift' : 'Teaching day'}</h4>
+            <button type="button" onClick={() => setEditor('')} aria-label="Close shift form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[{ label: 'Morning', name: 'Morning shift', start: '06:30', end: '11:10' }, { label: 'Afternoon', name: 'Day shift', start: '11:45', end: '17:15' }].map((preset) =>
+              <button key={preset.label} type="button" className={outline + ' !min-h-9'} onClick={() => setShift({ label: preset.name, start: preset.start, end: preset.end })}>{preset.label}</button>)}
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
+            <Field label="Name"><input required maxLength={80} className={input} value={shift.label} onChange={(e) => setShift({ ...shift, label: e.target.value })}/></Field>
+            <Field label="Start"><input required type="time" className={input} value={shift.start} onChange={(e) => setShift({ ...shift, start: e.target.value })}/></Field>
+            <Field label="End"><input required type="time" className={input} value={shift.end} onChange={(e) => setShift({ ...shift, end: e.target.value })}/></Field>
+          </div>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button className={outline} type="button" onClick={() => setEditor('')}>Cancel</button>
+            <button className={button} type="submit" disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Create shift'}</button>
+          </div>
+        </form>}
+      </section>
+
+      <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
+            <div>
+              <h3 className="text-[16px] font-bold text-ink">Today's teacher PINs</h3>
+              <p className="mt-1 text-[13px] text-muted">
+                {teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading
+                  ? 'Checking teacher readiness…'
+                  : teacherPinReadiness.error ? 'Status unavailable'
+                  : teacherPinReadiness.rows.filter((entry) => entry.issued).length +
+                    ' of ' + teacherPinReadiness.rows.length + ' eligible teachers ready'}
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.loading}
+            className={outline}><RefreshCw size={15}/> Refresh</button>
+        </div>
+        {teacherPinReadiness.key === requestedKey && !teacherPinReadiness.loading && <>
+          {teacherPinReadiness.error
+            ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
+            : <details className="mt-4 rounded-xl border border-line p-3">
+              <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">
+                View PIN readiness for {eligiblePinTeachers.length} eligible teacher{eligiblePinTeachers.length === 1 ? '' : 's'}
+              </summary>
+              <div className="mt-3 divide-y divide-line border-t border-line">
+              {eligiblePinTeachers.map((teacher) => {
+                const status = teacherPinReadiness.rows.find((row) => row.teacher_id === teacher.id)
+                return <div key={teacher.id} className="flex items-center justify-between gap-3 py-3 text-[14px]">
+                  <span className="font-medium text-ink">{teacher.name}</span>
+                  <span className={'text-[12px] font-semibold ' + (status?.issued ? 'text-success-strong' : 'text-muted')}>
+                    {status?.issued ? 'Ready' : 'PIN needed'}
+                  </span>
+                </div>
+              })}
+              </div>
+            </details>}
+          {!teacherPinReadiness.error && otherAssignedCount > 0 &&
+            <p className="mt-3 text-[12px] text-muted">
+              {otherAssignedCount} other assigned teacher{otherAssignedCount === 1 ? '' : 's'} not currently eligible for classroom access.
+              Review their teaching access under Manage teachers.
+            </p>}
+        </>}
+        <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
       </section>
 
       </>}
