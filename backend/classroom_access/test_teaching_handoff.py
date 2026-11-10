@@ -322,13 +322,20 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
         self.assertEqual(revoked.status_code, 200)
         self.assertTrue(revoked.data["revoked"])
 
-    def test_shift_must_be_qr_approved_before_pin_claim(self):
+    def test_paired_room_pin_opens_scheduled_shift_without_qr(self):
         entry = self.create_room()
         self.pair(entry["pairing_code"])
         code = self._issue()
-        blocked = self._claim(self.shift, self.teacher, code)
-        self.assertEqual(blocked.status_code, 403)
-        self.assertFalse(ShiftTeacherPinUse.objects.exists())
+        started = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(started.status_code, 200, started.data)
+        self.assertTrue(started.data["shift_opened_by_pin"])
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, self.shift.Status.ACTIVE)
+        # PIN-verified presence is not personal-account authentication.
+        self.assertIsNone(self.shift.activated_by_id)
+        self.assertTrue(ShiftTeacherPinUse.objects.filter(
+            shift=self.shift, teacher=self.teacher,
+        ).exists())
 
     def test_unassigned_teacher_and_unpaired_device_cannot_claim(self):
         self._open()
