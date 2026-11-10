@@ -28,6 +28,8 @@ class BoardTeacherMaterialTests(TestCase):
 
     create_room = RoomBoardPairingTests.create_room
     pair = RoomBoardPairingTests.pair
+    # _open now requires the coordinator's explicit launch step.
+    launch = RoomBoardPairingTests.launch
     _open = TeacherPinHandoffTests._open
     _issue = TeacherPinHandoffTests._issue
     _claim = TeacherPinHandoffTests._claim
