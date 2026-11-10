@@ -5,7 +5,7 @@ import {
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
 } from 'lucide-react'
 import {
-  createClassShift, updateClassShift, issueClassCredential, loadClassShifts,
+  createClassShift, updateClassShift, cancelClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   updateRoomClasses, loadTeacherPinReadiness,
@@ -118,6 +118,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editShiftId, setEditShiftId] = useState('')
   const [shiftDraft, setShiftDraft] = useState(null)
   const dayShifts = shifts.filter((item) => item.local_date === date)
+  const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
   const classRooms = roomDevices.filter((room) =>
     room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
   const pairedClassRooms = classRooms.filter((room) => room.paired)
@@ -275,6 +276,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     const issued = await act('credential', () => issueClassCredential(orgId, selected.id))
     if (issued) setSecret({ type: 'credential', name: issued.login_name, value: issued.password })
   }
+  async function cancelScheduledShift(item) {
+    if (!selected || busy || item.status !== 'planned' ||
+        Date.parse(item.opens_at) <= Date.now()) return
+    if (!window.confirm(
+      'Cancel ' + item.label + '? This prevents the class from opening at this time. ' +
+      'The cancelled record will remain for audit; it is not permanently deleted.',
+    )) return
+    const result = await act(
+      'shift', () => cancelClassShift(orgId, selected.id, item.id, item.revision),
+      'Scheduled shift cancelled. Its history was kept.',
+    )
+    if (result) { setEditShiftId(''); setShiftDraft(null) }
+  }
+
   async function addShift(event) {
     event.preventDefault()
     if (!selected) return
@@ -433,7 +448,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
           <div className="rounded-xl bg-subtle p-3">
             <p className="text-[11px] font-semibold text-muted">Teaching hours</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">{dayShifts.length} scheduled</p>
+            <p className="mt-1 text-[18px] font-bold text-ink">{runnableDayShifts.length} scheduled</p>
             <p className="mt-1 text-[12px] text-muted">For the selected classroom and date.</p>
             <button type="button" onClick={() => openSetup('shift-section-title', { newShift: true })}
               className="mt-2 text-[12px] font-semibold text-brand underline">Edit teaching hours</button>
@@ -446,13 +461,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {!pairedClassRooms.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
             No board is paired for this classroom. Set up its room board once before launching.
           </p>}
-          {!dayShifts.length && <div className="rounded-xl border border-dashed border-line p-4">
+          {!runnableDayShifts.length && <div className="rounded-xl border border-dashed border-line p-4">
             <p className="text-[14px] font-semibold text-ink">No teaching hours for this date</p>
             <p className="mt-1 text-[12px] text-muted">Schedule today's first class, then launch it here.</p>
             <button type="button" onClick={() => openSetup('shift-section-title', { newShift: true })}
               className={button + ' mt-3'}>Set teaching hours</button>
           </div>}
-          {dayShifts.map((item) => <div key={item.id}
+          {runnableDayShifts.map((item) => <div key={item.id}
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-semibold text-ink">{item.label}</p>
@@ -696,6 +711,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                       revision: item.revision,
                     })
                   }}>Edit</button>}
+                {item.status === 'planned' && Date.parse(item.opens_at) > Date.now() &&
+                  <button type="button" className={outline + ' text-danger-strong'}
+                    disabled={Boolean(busy)} onClick={() => cancelScheduledShift(item)}>
+                    Cancel shift
+                  </button>}
               </div>
             </div>
             {item.status === 'planned' && <div className="rounded-xl border border-line bg-subtle p-4">
