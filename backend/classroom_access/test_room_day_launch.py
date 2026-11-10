@@ -193,6 +193,43 @@ class RoomDayLaunchTests(TestCase):
             ).count(), 1,
         )
 
+    def test_camera_free_first_opening_code_grants_same_room_day(self):
+        self._bulk()
+        with patch("classroom_access.room_services.timezone.now",
+                   return_value=self.now), patch(
+            "classroom_access.lobby_services.timezone.now",
+            return_value=self.now,
+        ):
+            issued = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+        self.assertEqual(issued.status_code, 201, issued.data)
+        with patch("classroom_access.lobby_services.timezone.now",
+                   return_value=self.now):
+            resolved = self.phone.post(
+                "/api/classroom-access/activation/manual-code/",
+                {"code": issued.data["manual_code"]},
+                format="json",
+            )
+        self.assertEqual(resolved.status_code, 200, resolved.data)
+        self.assertEqual(resolved.data["challenge"], issued.data["challenge"])
+        with self._time(), self.captureOnCommitCallbacks(execute=True):
+            with patch("classroom_access.lobby_services.timezone.now",
+                       return_value=self.now):
+                approved = self.phone.post(
+                    "/api/classroom-access/activation/approve/",
+                    {"challenge": resolved.data["challenge"], "confirm": True},
+                    format="json",
+                )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        future = self.now + timedelta(minutes=32)
+        lobby = self._lobby(now=future)
+        second = next(item for item in lobby["shifts"]
+                      if item["id"] == str(self.science_shift.pk))
+        self.assertTrue(second["pin_open_ready"])
+        self.assertTrue(second["teachers"])
+
     def test_next_teacher_same_shift_returns_to_remaining_roster_after_saved_memory(self):
         second = User.objects.create_user(
             username="room-day-next-teacher",
