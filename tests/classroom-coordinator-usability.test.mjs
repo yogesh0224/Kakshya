@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('coordinator Today shows classroom readiness and launches without entering setup screens', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /coordinatorMode, setCoordinatorMode\] = useState\('today'\)/)
+  assert.match(ui, /aria-label="Coordinator daily classroom dashboard"/)
+  assert.match(ui, /Run today’s classes/)
+  assert.match(ui, /Daily classroom date/)
+  assert.match(ui, /Teacher.*PINs|Teachers use their own daily PINs/)
+  assert.match(ui, /Manage teachers/)
+  assert.match(ui, /Manage room boards/)
+  assert.match(ui, /Edit teaching hours/)
+  assert.match(ui, /launchClass\(item\)/)
+  assert.match(ui, /Setup & manage/)
+  assert.match(ui, /coordinatorMode === 'manage' && <>/)
+})
+
+test('coordinator cannot confuse a paired room with an actually online board', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /Paired does not confirm a board is online/)
+})
+
+test('daily PIN can be viewed unchanged without a forced rotation', () => {
+  const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
+  const api = read('src/lib/institutionApi.js')
+  const service = read('backend/classroom_access/services.py')
+  const view = read('backend/classroom_access/teaching_views.py')
+  const routes = read('backend/classroom_access/urls.py')
+  assert.match(page, /View today’s PIN/)
+  assert.match(page, /My PIN for today/)
+  assert.match(page, /viewPrivatePin\(\)/)
+  assert.match(page, /revealMyInstitutionPin\(orgId\)/)
+  assert.match(page, /requestPrivatePin\(\{ replace: true \}\)/)
+  assert.ok(page.indexOf('My PIN for today') <
+    page.indexOf('First class only · Approve opening'))
+  assert.match(api, /export const revealMyInstitutionPin/)
+  assert.match(api, /my-classroom-pin\/reveal\//)
+  assert.match(routes, /PersonalDailyTeacherPinRevealView\.as_view/)
+  assert.match(view, /class PersonalDailyTeacherPinRevealView/)
+  assert.match(view, /teacher-pin-reveal:/)
+  assert.match(view, /_assigned\(request, org_id\)/)
+  assert.match(service, /def recover_teacher_daily_pin/)
+  assert.match(service, /hmac\.compare_digest/)
+  assert.match(service, /teacher_daily_pin_self_viewed/)
+  assert.doesNotMatch(page, /Replace it if you no longer have the code/)
+})
+
+test('PIN disclosure stays explicit and temporary on teacher account only', () => {
+  const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
+  const view = read('backend/classroom_access/teaching_views.py')
+  assert.match(page, /window\.setTimeout\(\(\) => setPrivatePin\(''\), 30000\)/)
+  assert.match(page, /PIN lost or seen by someone else/)
+  assert.match(page, /Your old code will stop working immediately/)
+  assert.match(view, /no_store_response\(result\)/)
+  assert.match(view, /_count_attempt\(/)
+  assert.match(view, /request\.user/)
+})
