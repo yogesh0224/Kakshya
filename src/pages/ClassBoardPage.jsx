@@ -129,7 +129,9 @@ export default function ClassBoardPage() {
   }, [refresh])
   useEffect(() => {
     if (!lobby) return undefined
-    const ticker = setInterval(() => { void refresh({ silent: true }) }, challenge ? 4000 : 15000)
+    // Coordinator launch is a short-lived server-side signal. Check a
+    // waiting board promptly; once a QR is visible, poll for approval.
+    const ticker = setInterval(() => { void refresh({ silent: true }) }, challenge ? 3000 : 5000)
     return () => clearInterval(ticker)
   }, [Boolean(lobby), Boolean(challenge), refresh])
   useEffect(() => {
@@ -270,18 +272,34 @@ export default function ClassBoardPage() {
 
   useEffect(() => {
     if (!lobby || challenge || busy) return
-    // Never obscure a live teaching turn with a different shift's QR.
-    // If multiple classes can open, let someone choose the right class first.
+    // Coordinator launched this shift on the exact paired room session:
+    // display its QR/code automatically. For overlapping classes, require
+    // an explicit class selection before issuing any challenge.
     const next = selectBoardView(lobby.shifts, clock, selectedShiftId)
-    if (next.mode !== 'opening' || next.selectedFromMany ||
-        lobby.board_mode === 'room') return
-    // Legacy class-login boards retain explicit QR activation. Paired
-    // physical room boards now start directly through assigned teacher PIN.
-    if (autoQrShiftRef.current !== next.shift.id) {
-      autoQrShiftRef.current = next.shift.id
-      void getChallenge(next.shift)
-    }
+    if (next.mode !== 'opening') return
+    if (lobby.board_mode === 'room' &&
+        next.shift.coordinator_launch_ready !== true) return
+    if (lobby.board_mode !== 'room' && next.selectedFromMany) return
+    const key = next.shift.id + ':' + next.shift.revision + ':' + lobby.board_mode
+    if (autoQrShiftRef.current === key) return
+    autoQrShiftRef.current = key
+    void getChallenge(next.shift)
   }, [lobby, Boolean(challenge), busy, clock, selectedShiftId])
+
+  useEffect(() => {
+    // Refresh an expired opening code without asking the coordinator
+    // to relaunch. The underlying launch intent is short-lived; the server
+    // refuses regeneration once it expires or the shift has opened.
+    if (!lobby || lobby.board_mode !== 'room' ||
+        !challenge || busy || !challenge.shiftId || !challenge.expires_at ||
+        new Date(challenge.expires_at).getTime() > clock) return
+    const shift = lobby.shifts?.find((item) => item.id === challenge.shiftId)
+    if (!shift || shift.status !== 'planned' || !shift.coordinator_launch_ready) {
+      setChallenge(null)
+      return
+    }
+    void getChallenge(shift)
+  }, [lobby, challenge, busy, clock])
 
   const boardView = selectBoardView(lobby?.shifts, clock, selectedShiftId)
 
