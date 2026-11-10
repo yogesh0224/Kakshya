@@ -263,7 +263,11 @@ export default function ClassBoardPage() {
       return
     }
     setError('')
-    setSelectedShiftId(shift.id)
+    // An overlapping next class may now be ready on this room. After a
+    // confirmed save, let the board show an explicit class chooser instead
+    // of forcing it to stay on the finished lesson's old shift. If there is
+    // only one opened shift, its remaining-teacher roster appears directly.
+    setSelectedShiftId('')
     // Immediately unmount the local ink surface after confirmed handoff.
     // Never let an older polling response repaint the previous teacher.
     refreshFenceRef.current.invalidate()
