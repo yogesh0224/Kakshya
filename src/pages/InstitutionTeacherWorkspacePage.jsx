@@ -321,7 +321,7 @@ export default function InstitutionTeacherWorkspacePage() {
         </section>
         <section className="rounded-xl border border-line bg-white p-5">
           <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">First class only · Approve opening</h2></div>
+            <h2 className="text-[17px] font-semibold text-ink">When a class is launched · Approve opening</h2></div>
           <p className="mt-2 text-[13px] text-muted">When a coordinator launches a class, any assigned teacher can approve its opening QR or manual code. After approval, the teacher taking the lesson enters their own daily PIN on the smartboard.</p>
           <button type="button" onClick={() => setScanner((s) => !s)}
             className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
