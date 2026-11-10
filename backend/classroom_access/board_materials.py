@@ -29,15 +29,24 @@ from .services import eligible_teacher
 from .teaching_views import _board_session
 
 
-def current_board_material_owner(*, shift_id, board, now=None):
+def current_board_material_owner(*, shift_id, board, now=None,
+                                 allow_finalization=False):
     """Authorize every read against the *current*, not a remembered, PIN turn."""
     now = now or timezone.now()
     shift = get_object_or_404(
         ClassShift.objects.select_related("classroom__organization"),
         pk=shift_id,
     )
+    inside_shift = shift.opens_at <= now < shift.closes_at
+    # Finish & hand over may legitimately run seconds/minutes after the
+    # scheduled end. Its final checkpoint must not lose Class Memory.
+    # This narrow server-only flag is used by the finish endpoint alone;
+    # normal materials, reads and periodic checkpoints remain time-bound.
+    overtime_finish = (
+        allow_finalization and now >= shift.closes_at and now >= shift.opens_at
+    )
     if shift.status != ClassShift.Status.ACTIVE or not (
-        shift.opens_at <= now < shift.closes_at
+        inside_shift or overtime_finish
     ):
         raise PermissionDenied("No active teaching turn on this board.")
     try:
