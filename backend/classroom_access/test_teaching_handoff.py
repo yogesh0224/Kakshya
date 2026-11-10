@@ -299,6 +299,56 @@ class TeacherPinHandoffTests(RoomBoardPairingTests):
             ).count(), 2,
         )
 
+    def test_same_daily_pin_reused_on_different_room_after_authorized_transfer(self):
+        from rest_framework.test import APIClient
+        from teaching.models import TeachingSession
+
+        self._open()
+        code = self._issue()
+        first = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(self._end(self.shift).status_code, 201)
+
+        made = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/",
+            {"name": "Room 202", "class_ids": [str(self.management.pk)]},
+            format="json",
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        second_board = APIClient()
+        self.assertEqual(second_board.post(
+            "/api/classroom-access/rooms/pair/",
+            {"pairing_code": made.data["pairing_code"]},
+            format="json",
+        ).status_code, 200)
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            qr = second_board.post(
+                f"/api/classroom-access/rooms/shifts/{self.shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(qr.status_code, 201, qr.data)
+            self.assertTrue(qr.data["board_transfer"])
+            approved = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": qr.data["challenge"], "confirm": True},
+                format="json",
+            )
+        self.assertEqual(approved.status_code, 200, approved.data)
+        with patch("classroom_access.teaching_services.timezone.now", return_value=self.now):
+            reuse = second_board.post(
+                f"/api/classroom-access/shifts/{self.shift.pk}/teaching/start/",
+                {"teacher_id": str(self.teacher.pk), "pin": code},
+                format="json",
+            )
+        self.assertEqual(reuse.status_code, 200, reuse.data)
+        self.assertEqual(ShiftTeacherPinUse.objects.filter(
+            shift=self.shift, teacher=self.teacher,
+        ).count(), 2)
+        self.assertEqual(TeachingSession.objects.filter(
+            classroom=self.management, started_by=self.teacher,
+        ).count(), 2)
+        self.assertEqual(self._claim(self.shift, self.teacher, code).status_code, 403)
+
     def test_five_failed_pins_lock_board_persistently_and_correct_pin_cannot_bypass(self):
         self._open()
         code = self._issue()
