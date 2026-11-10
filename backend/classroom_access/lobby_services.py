@@ -373,6 +373,11 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
     ShiftActivationChallenge.objects.filter(
         shift=shift, consumed_at__isnull=True,
     ).update(consumed_at=now)
+    if not transferring and challenge.room_session_id:
+        from .room_launch import finish_room_launch
+        finish_room_launch(
+            shift=shift, room_session=challenge.room_session,
+        )
     audit(
         institution=shift.classroom.organization, classroom=shift.classroom,
         actor=teacher,
