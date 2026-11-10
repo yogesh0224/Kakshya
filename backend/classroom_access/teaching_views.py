@@ -49,8 +49,36 @@ class CoordinatorTeacherPinReadinessView(CoordinatorAccessView):
             classroom=classroom, role=ClassMembership.Role.TEACHER,
             status=ClassMembership.Status.ACTIVE,
         ).select_related("user")
-        teachers = [item.user for item in members
-                    if eligible_teacher(item.user, classroom)]
+        teachers, unavailable = [], []
+        for member in members:
+            person = member.user
+            if eligible_teacher(person, classroom):
+                teachers.append(person)
+                continue
+            # Only the authenticated coordinator may see assignment-specific
+            # access diagnostics. Never send names, account or entitlement
+            # state to the public board roster.
+            if not person.is_active:
+                reason = "Account is inactive."
+            elif not has_teaching_entitlement(person):
+                reason = "Teaching access is not enabled for this account."
+            elif not InstitutionMembership.objects.filter(
+                institution=org, user=person, active=True,
+                role__in=(
+                    InstitutionMembership.Role.TEACHER,
+                    InstitutionMembership.Role.OWNER,
+                    InstitutionMembership.Role.COORDINATOR,
+                    InstitutionMembership.Role.MANAGER,
+                ),
+            ).exists():
+                reason = "Institution teaching membership is missing or inactive."
+            else:
+                reason = "Teaching authorization needs review."
+            unavailable.append({
+                "teacher_id": str(person.pk),
+                "name": person.display_name or person.username,
+                "reason": reason,
+            })
         today = nepal_day()
         issued = set(TeacherDailyPin.objects.filter(
             institution=org, local_date=today, revoked_at__isnull=True,
@@ -58,6 +86,8 @@ class CoordinatorTeacherPinReadinessView(CoordinatorAccessView):
         ).values_list("teacher_id", flat=True))
         return no_store_response({
             "local_date": today.isoformat(),
+            "assigned_count": len(teachers) + len(unavailable),
+            "ineligible": unavailable,
             "teachers": [{
                 "teacher_id": str(person.pk),
                 "issued": person.pk in issued,
