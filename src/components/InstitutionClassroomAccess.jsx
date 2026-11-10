@@ -432,7 +432,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="rounded-xl bg-subtle p-3">
             <p className="text-[11px] font-semibold text-muted">Teachers assigned</p>
             <p className="mt-1 text-[18px] font-bold text-ink">
-              {!teacherReadinessKnown ? 'Checking access' : eligiblePinTeachers.length + ' eligible'}
+              {!teacherReadinessKnown
+                ? teacherPinReadiness.error ? 'Status unavailable' : 'Checking access'
+                : eligiblePinTeachers.length + ' eligible'}
             </p>
             <p className="mt-1 text-[12px] text-muted">Teachers use their own daily PINs.</p>
             <button type="button" onClick={onOpenClasses} className="mt-2 text-[12px] font-semibold text-brand underline">Manage teachers</button>
