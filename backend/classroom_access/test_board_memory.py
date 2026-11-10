@@ -220,8 +220,8 @@ class BoardMemoryTests(TestCase):
         )
         private = Resource.objects.create(
             classroom=self.management, uploaded_by=self.teacher,
-            kind=Resource.Kind.LINK, visibility=Resource.Visibility.TEACHER_PRIVATE,
-            name="Private preparation", source_url="https://example.org/private",
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.PRESENT_ONLY,
+            name="Class presentation only", source_url="https://example.org/private",
         )
         self.activate()
         ink = self.ink()
@@ -265,8 +265,8 @@ class BoardMemoryTests(TestCase):
 
         item = Resource.objects.create(
             classroom=self.management, uploaded_by=self.teacher,
-            kind=Resource.Kind.LINK, visibility=Resource.Visibility.TEACHER_PRIVATE,
-            name="Temporary private lesson",
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.PRESENT_ONLY,
+            name="Temporary presentation",
             source_url="https://example.org/teacher-notes",
         )
         self.activate()
