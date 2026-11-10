@@ -26,14 +26,20 @@ class RosterExplanationTests(TestCase):
     _end = TeacherPinHandoffTests._end
 
     def test_three_assigned_only_one_authorized_after_memory_handoff(self):
-        first = User.objects.create_user(username="missing-entitlement")
+        first = User.objects.create_user(
+            username="missing-entitlement",
+            email="missing-entitlement@example.test",
+        )
         InstitutionMembership.objects.create(
             institution=self.org, user=first, role="teacher",
         )
         ClassMembership.objects.create(
             classroom=self.management, user=first, role="teacher",
         )
-        second = User.objects.create_user(username="missing-institution-role")
+        second = User.objects.create_user(
+            username="missing-institution-role",
+            email="missing-institution-role@example.test",
+        )
         TeachingEntitlement.objects.create(user=second, enabled=True)
         ClassMembership.objects.create(
             classroom=self.management, user=second, role="teacher",
