@@ -77,6 +77,13 @@ export const launchRoomShift = (orgId, roomId, shiftId) => personal(
     encodeURIComponent(shiftId) + '/launch/',
   { method: 'POST', csrf: true, body: {} },
 )
+export const previewInstitutionDay = (orgId) => personal(
+  orgRoot(orgId) + 'classroom-day/launch/',
+)
+export const launchInstitutionDay = (orgId) => personal(
+  orgRoot(orgId) + 'classroom-day/launch/',
+  { method: 'POST', csrf: true, body: {} },
+)
 export const updateRoomClasses = (orgId, roomId, classIds) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/assignments/',
   { method: 'POST', csrf: true, body: { class_ids: classIds } },
