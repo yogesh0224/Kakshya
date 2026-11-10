@@ -8,6 +8,7 @@ import {
   createClassShift, updateClassShift, cancelClassShift, issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
+  previewInstitutionDay, launchInstitutionDay,
   updateRoomClasses, loadTeacherPinReadiness,
   nepalDate, nepalIso, nepalTime, nepalClock24,
 } from '../lib/classroomAccessApi'
@@ -111,6 +112,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomClassIds, setRoomClassIds] = useState([])
   const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], loading: true, error: '' })
   const [coordinatorMode, setCoordinatorMode] = useState('today')
+  const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
+  const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
@@ -182,6 +185,62 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     })
     return () => { active = false }
   }, [orgId, selected?.id, ready])
+
+  async function refreshDayPlan() {
+    if (!orgId) return
+    setDayPlan((prev) => ({ ...prev, loading: true, error: '' }))
+    const result = await previewInstitutionDay(orgId)
+    setDayPlan(result.ok ? {
+      ready: result.data?.ready || [], skipped: result.data?.skipped || [],
+      localDate: result.data?.local_date || '',
+      loading: false, error: '',
+    } : {
+      ready: [], skipped: [], loading: false,
+      error: result.error || 'Could not load the institution launch plan.',
+    })
+  }
+
+  useEffect(() => {
+    if (!orgId || date !== nepalDate() || !ready) return undefined
+    let active = true
+    setDayPlan((prev) => ({ ...prev, loading: true, error: '' }))
+    previewInstitutionDay(orgId).then((result) => {
+      if (!active) return
+      setDayPlan(result.ok ? {
+        ready: result.data?.ready || [], skipped: result.data?.skipped || [],
+        localDate: result.data?.local_date || '',
+        loading: false, error: '',
+      } : {
+        ready: [], skipped: [], loading: false,
+        error: result.error || 'Could not load the institution launch plan.',
+      })
+    })
+    return () => { active = false }
+  }, [orgId, date, ready])
+
+  async function launchAllToday() {
+    if (!orgId || busy || date !== nepalDate() || dayPlan.loading) return
+    const pending = dayPlan.ready.filter((item) => !item.already_launched)
+    if (!pending.length) return
+    if (!window.confirm(
+      'Prepare ' + pending.length + ' scheduled class shift' + (pending.length === 1 ? '' : 's') +
+      ' across the institution today? This will NOT start teacher lessons or give access to teacher files.',
+    )) return
+    setBusy('day-launch')
+    setError('')
+    setNotice('')
+    const result = await launchInstitutionDay(orgId)
+    setBusy('')
+    if (!result.ok) { setError(result.error); return }
+    const data = result.data || {}
+    setDayLaunchReceipt(data)
+    const launchedCount = (data.launched || []).length
+    const skippedCount = (data.skipped || []).length
+    setNotice(launchedCount + ' class shift' + (launchedCount === 1 ? '' : 's') +
+      ' prepared for today.' + (skippedCount ? ' ' + skippedCount + ' need attention.' : '') +
+      ' The first assigned teacher must approve the board QR before PIN-only teaching.')
+    await Promise.all([refreshDayPlan(), refresh()])
+  }
 
   async function refreshTeacherPins() {
     if (!selected?.id || !orgId) return
@@ -428,6 +487,47 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               }}/>
           </label>
         </div>
+        {date === nepalDate() && <section className="mt-5 rounded-xl border border-brand/25 bg-brand-soft/30 p-4" aria-label="Launch all institution classes today">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <h4 className="text-[16px] font-bold text-ink">Launch all today's classes</h4>
+              <p className="mt-1 text-[12px] text-muted">
+                Prepares every eligible scheduled class across this institution once.
+                The first teacher scans the QR on each room board. After that, scheduled teachers use their daily PIN.
+              </p>
+              {dayPlan.loading ? <p role="status" className="mt-2 text-[12px] text-muted">Checking all classrooms…</p>
+                : dayPlan.error ? <p role="alert" className="mt-2 text-[12px] text-danger-strong">{dayPlan.error}</p>
+                : <p className="mt-2 text-[13px] font-semibold text-ink">
+                  {dayPlan.ready.filter((item) => !item.already_launched).length} ready to launch
+                  {' · '}{dayPlan.ready.filter((item) => item.already_launched).length} already prepared
+                  {' · '}{dayPlan.skipped.length} need attention
+                </p>}
+            </div>
+            <button type="button" className={button}
+              disabled={Boolean(busy) || dayPlan.loading || Boolean(dayPlan.error) ||
+                !dayPlan.ready.some((item) => !item.already_launched)}
+              onClick={launchAllToday}>
+              <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
+            </button>
+          </div>
+          {dayPlan.skipped.length > 0 && <details className="mt-3 rounded-lg border border-line bg-white p-3">
+            <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">
+              Review {dayPlan.skipped.length} shift{dayPlan.skipped.length === 1 ? '' : 's'} needing setup
+            </summary>
+            <div className="mt-3 space-y-2">
+              {dayPlan.skipped.map((item) => <p key={item.shift_id} className="text-[12px] text-muted">
+                <strong className="text-ink">{item.class_name} · {item.label}:</strong> {item.reason}
+              </p>)}
+            </div>
+          </details>}
+          {dayLaunchReceipt && <p role="status" className="mt-3 text-[12px] text-muted">
+            Last launch: {(dayLaunchReceipt.launched || []).length} prepared,
+            {' '}{(dayLaunchReceipt.already_launched || []).length} previously prepared,
+            {' '}{(dayLaunchReceipt.skipped || []).length} skipped.
+          </p>}
+          <button type="button" className="focus-ring mt-3 text-[12px] font-semibold text-brand underline"
+            disabled={Boolean(busy)} onClick={() => void refreshDayPlan()}>Refresh day's launch plan</button>
+        </section>}
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           <div className="rounded-xl bg-subtle p-3">
             <p className="text-[11px] font-semibold text-muted">Teachers assigned</p>
