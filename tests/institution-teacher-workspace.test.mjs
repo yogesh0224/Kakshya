@@ -47,7 +47,7 @@ test('institution QR scanner accepts only the current site classroom approval ch
   assert.match(page, /getUserMedia/)
   assert.match(page, /getTracks\(\)\.forEach\(\(track\) => track\.stop\(\)\)/)
   assert.match(page, /Use your phone camera/)
-  assert.match(page, /Scan classroom QR/)
+  assert.match(page, /Scan board QR/)
 })
 
 test('shared board and teacher institution workspace do not upload teaching materials', () => {
@@ -82,6 +82,6 @@ test('institution navigation is distinctly grouped without changing personal wor
   assert.match(page, /Hide PIN/)
   assert.match(page, /issueMyInstitutionPin/)
   assert.doesNotMatch(page, /Issued for today/)
-  assert.match(page, /Your PIN does not unlock private files on a shared board\./)
+  assert.match(page, /your full Library stays private\./)
   assert.match(page, /Preparation library/)
 })
