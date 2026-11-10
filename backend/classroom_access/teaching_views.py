@@ -176,6 +176,16 @@ class BoardTeacherStartView(ClassOnlyAPIView):
             20, seconds=900,
         )
         shift = get_object_or_404(ClassShift, pk=shift_id)
+        if shift.status == ClassShift.Status.PLANNED and session.get("room_session"):
+            # Four-digit codes need a *tight* limit before a shift has a
+            # ShiftTeachingState. Do not let wrong attempts claim/lock a shift
+            # to a paired device. Shared Redis cache is required outside DEBUG.
+            opening_key = (
+                "paired-room-first-pin:" + str(shift.pk) +
+                ":" + str(board.pk)
+            )
+            _count_attempt(opening_key + ":short", 5, seconds=900)
+            _count_attempt(opening_key + ":day", 12, seconds=86400)
         try:
             result = claim_shift_teacher(
                 shift=shift, teacher_id=request.data.get("teacher_id"),
@@ -189,7 +199,8 @@ class BoardTeacherStartView(ClassOnlyAPIView):
             }, status.HTTP_429_TOO_MANY_REQUESTS if result["locked"] else
                status.HTTP_403_FORBIDDEN)
         return no_store_response({
-            "started": True, "teacher_id": result["teacher_id"],
+            "started": True, "shift_opened_by_pin": result["shift_opened_by_pin"],
+            "teacher_id": result["teacher_id"],
             "teacher_name": result["teacher_name"],
             "personal_identity_verified": False,
             # Only the active teacher's own class-attached files are readable
