@@ -72,6 +72,11 @@ export const restoreRoomDevice = (orgId, roomId) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/restore/',
   { method: 'POST', csrf: true, body: {} },
 )
+export const launchRoomShift = (orgId, roomId, shiftId) => personal(
+  roomRoot(orgId) + encodeURIComponent(roomId) + '/shifts/' +
+    encodeURIComponent(shiftId) + '/launch/',
+  { method: 'POST', csrf: true, body: {} },
+)
 export const updateRoomClasses = (orgId, roomId, classIds) => personal(
   roomRoot(orgId) + encodeURIComponent(roomId) + '/assignments/',
   { method: 'POST', csrf: true, body: { class_ids: classIds } },
