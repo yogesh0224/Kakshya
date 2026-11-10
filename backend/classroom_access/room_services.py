@@ -13,7 +13,7 @@ from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
 from .models import (
     ClassShift, RoomDevice, RoomDeviceSession, RoomPairingCode,
-    ShiftActivationChallenge,
+    ShiftActivationChallenge, ShiftTeachingState,
 )
 from .services import audit, require_coordinator
 
