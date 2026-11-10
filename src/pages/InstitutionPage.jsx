@@ -46,6 +46,7 @@ export default function InstitutionPage() {
   const [selectedClassId, setSelectedClassId] = useState('')
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [listRetryAttempt, setListRetryAttempt] = useState(0)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -58,6 +59,8 @@ export default function InstitutionPage() {
 
   useEffect(() => {
     let active = true
+    setLoading(true)
+    setError('')
     listInstitutions().then((result) => {
       if (!active) return
       setLoading(false)
@@ -65,7 +68,7 @@ export default function InstitutionPage() {
       setList(result.data)
     })
     return () => { active = false }
-  }, [])
+  }, [listRetryAttempt])
 
   useEffect(() => {
     if (!selectedId) { setOverview(null); return undefined }
@@ -261,7 +264,13 @@ export default function InstitutionPage() {
           </button> : null}
         </header>
 
-        {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">{error}</div> : null}
+        {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
+          <p>{error}</p>
+          {!list && !loading && <button type="button" className={secondary + ' mt-3'}
+            onClick={() => setListRetryAttempt((attempt) => attempt + 1)}>
+            <RefreshCw size={15}/> Retry loading institutions
+          </button>}
+        </div> : null}
         {notice ? <p role="status" className="mt-3 flex items-center gap-2 text-[12px] font-medium text-success-strong"><CheckCircle2 size={16}/>{notice}</p> : null}
         {loading ? <p role="status" className="mt-6 text-[13px] text-muted"><Loader2 size={16} className="mr-2 inline animate-spin"/> Loading your institutions…</p> : null}
 
