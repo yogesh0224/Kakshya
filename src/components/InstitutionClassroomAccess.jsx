@@ -111,6 +111,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomClassIds, setRoomClassIds] = useState([])
   const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], loading: true, error: '' })
   const [coordinatorMode, setCoordinatorMode] = useState('today')
+  const [setupFocus, setSetupFocus] = useState('')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
@@ -236,6 +237,22 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (key === 'shift') await refresh(preferShift?.(result.data))
     return result.data
   }
+  function openSetup(section, { newShift = false } = {}) {
+    setCoordinatorMode('manage')
+    setSetupFocus(section)
+    if (newShift) setEditor('shift')
+  }
+
+  useEffect(() => {
+    if (coordinatorMode !== 'manage' || !setupFocus) return
+    // Navigation targets exist only after switching to the advanced view.
+    // This keeps the one-click "Set teaching hours" CTA actionable.
+    document.getElementById(setupFocus)?.scrollIntoView({
+      behavior: 'smooth', block: 'start',
+    })
+    setSetupFocus('')
+  }, [coordinatorMode, setupFocus])
+
   async function launchClass(shiftItem) {
     if (!selected || busy) return
     const roomId = launchRooms[shiftItem.id] || pairedClassRooms[0]?.id
@@ -411,14 +428,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               {pairedClassRooms.length ? pairedClassRooms.length + ' paired' : 'Needs pairing'}
             </p>
             <p className="mt-1 text-[12px] text-muted">Paired does not confirm a board is online.</p>
-            <button type="button" onClick={() => setCoordinatorMode('manage')}
+            <button type="button" onClick={() => openSetup('board-section-title')}
               className="mt-2 text-[12px] font-semibold text-brand underline">Manage room boards</button>
           </div>
           <div className="rounded-xl bg-subtle p-3">
             <p className="text-[11px] font-semibold text-muted">Teaching hours</p>
             <p className="mt-1 text-[18px] font-bold text-ink">{dayShifts.length} scheduled</p>
             <p className="mt-1 text-[12px] text-muted">For the selected classroom and date.</p>
-            <button type="button" onClick={() => { setCoordinatorMode('manage'); setEditor('shift') }}
+            <button type="button" onClick={() => openSetup('shift-section-title', { newShift: true })}
               className="mt-2 text-[12px] font-semibold text-brand underline">Edit teaching hours</button>
           </div>
         </div>
@@ -432,7 +449,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {!dayShifts.length && <div className="rounded-xl border border-dashed border-line p-4">
             <p className="text-[14px] font-semibold text-ink">No teaching hours for this date</p>
             <p className="mt-1 text-[12px] text-muted">Schedule today's first class, then launch it here.</p>
-            <button type="button" onClick={() => { setCoordinatorMode('manage'); setEditor('shift') }}
+            <button type="button" onClick={() => openSetup('shift-section-title', { newShift: true })}
               className={button + ' mt-3'}>Set teaching hours</button>
           </div>}
           {dayShifts.map((item) => <div key={item.id}
