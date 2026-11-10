@@ -58,7 +58,7 @@ export default function ClassBoardPage() {
   // A QR dialog must be usable with a keyboard, not just a touchscreen.
   // Restore focus to the launching control when the dialog closes.
   useEffect(() => {
-    if (!challenge) return undefined
+    if (!challenge || (lobby?.board_mode === 'room' && !challenge.board_transfer)) return undefined
     const previous = document.activeElement
     qrCloseRef.current?.focus()
     function onKeyDown(event) {
@@ -85,7 +85,7 @@ export default function ClassBoardPage() {
       document.removeEventListener('keydown', onKeyDown)
       if (previous?.isConnected) previous.focus()
     }
-  }, [Boolean(challenge)])
+  }, [Boolean(challenge), lobby?.board_mode, challenge?.board_transfer])
 
   const refresh = useCallback(async ({ silent = false } = {}) => {
     const ticket = refreshFenceRef.current.beginRefresh()
@@ -398,6 +398,11 @@ export default function ClassBoardPage() {
       view={boardView} busy={busy} teacherEntry={teacherEntry}
       setTeacherEntry={setTeacherEntry} beginTeacher={beginTeacher} finishTeacher={finishTeacher}
       getChallenge={getChallenge} timeLabel={nepalTime}
+      openingChallenge={lobby.board_mode === 'room' && !challenge?.board_transfer ? challenge : null}
+      openingQrLink={qrLink}
+      openingRemaining={remaining}
+      openingLocalOnlyQr={localOnlyQr}
+      assignedClasses={lobby.assigned_classes || []}
       chooseShift={(shiftId) => {
         setSelectedShiftId(shiftId)
         setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })
@@ -410,7 +415,7 @@ export default function ClassBoardPage() {
     {updatedAt && boardView.mode !== 'teaching' &&
       <p className="mt-5 text-right text-[11px] text-muted">Updated: {updatedAt}</p>}
 
-    {challenge && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
+    {challenge && (lobby.board_mode !== 'room' || challenge.board_transfer) && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0C1C36]/80 p-4" role="presentation">
       <section ref={qrDialogRef} role="dialog" aria-modal="true" aria-labelledby="shift-qr-heading" aria-describedby="shift-qr-instructions" className="w-full max-w-[440px] rounded-panel bg-surface p-5 text-center shadow-2xl sm:p-7">
         <div className="flex items-center justify-between">
           <p className="text-[12px] font-semibold text-muted">{challenge.board_transfer ? 'Move class shift to this board' : 'Open class shift'}</p>
