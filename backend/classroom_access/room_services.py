@@ -393,6 +393,7 @@ def room_shifts_today(*, session, now=None):
             record["coordinator_launch_ready"] = paired_room_launch_ready(
                 shift=shift, room_session=session, now=now,
             )
+            record["board_launch_required"] = True
             # Do not expose teacher PIN entry on unopened shifts: the
             # coordinator launch + assigned-teacher QR approval comes first.
             record["pin_open_ready"] = False
