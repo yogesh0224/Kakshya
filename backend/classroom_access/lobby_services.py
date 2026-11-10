@@ -374,14 +374,16 @@ def approve_shift_activation(*, challenge_token, teacher, confirmed, now=None):
         shift=shift, consumed_at__isnull=True,
     ).update(consumed_at=now)
     if not transferring and challenge.room_session_id:
-        from .room_launch import finish_room_launch, approve_room_day
+        from .room_launch import finish_room_launch
         finish_room_launch(
             shift=shift, room_session=challenge.room_session,
         )
-        # Only a successful, personally authenticated QR approval marks this
-        # paired room session ready for subsequent scheduled PIN-only handoffs.
-        # Schedule cache write after DB commit to avoid authorizing a failed
-        # transaction. The original shift remains separately bound to this room.
+    if challenge.room_session_id:
+        from .room_launch import approve_room_day
+        # A personally signed-in teacher has explicitly approved this
+        # physical room session, either to open its first shift or safely
+        # transfer an idle class. Both count as the first QR for this room/day.
+        # Cache only after commit: rollback must never grant day authorization.
         transaction.on_commit(lambda: approve_room_day(
             room_session=challenge.room_session, day=shift.local_date,
         ))
