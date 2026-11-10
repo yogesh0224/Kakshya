@@ -285,8 +285,10 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     now = now or timezone.now()
     # Lock the parent shift before its state: same ordering as QR approval.
     shift = ClassShift.objects.select_for_update().get(pk=shift.pk)
-    if shift.status != ClassShift.Status.ACTIVE:
-        raise PermissionDenied("A teacher must approve the opening QR first.")
+    direct_open = (shift.status == ClassShift.Status.PLANNED
+                   and room_session is not None and lobby_session is None)
+    if shift.status != ClassShift.Status.ACTIVE and not direct_open:
+        raise PermissionDenied("The shift is not open on this class board.")
     if (now.astimezone(ZoneInfo(shift.timezone_name)).date() != shift.local_date
             or not shift.opens_at <= now < shift.closes_at):
         raise PermissionDenied("Teaching is outside the class shift.")
@@ -295,12 +297,15 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     state = ShiftTeachingState.objects.select_for_update().filter(
         shift=shift,
     ).first()
-    if state is None:
+    if state is None and not direct_open:
         raise PermissionDenied("This shift must be opened again from a supported board.")
-    _require_board_binding(
-        state, room_session=room_session, lobby_session=lobby_session, now=now,
-    )
-    if state.current_teacher_id:
+    if state is not None:
+        if direct_open:
+            raise PermissionDenied("This shift needs coordinator review before opening.")
+        _require_board_binding(
+            state, room_session=room_session, lobby_session=lobby_session, now=now,
+        )
+    if state is not None and state.current_teacher_id:
         raise ValidationError("End the current teacher's session before handing over.")
     try:
         teacher = User.objects.filter(pk=teacher_id).first()
@@ -314,7 +319,14 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         RoomDevice.objects.select_for_update().get(pk=room.pk)
         # Rotation/unpair also locks RoomDevice. Verify again after that lock.
         room_session.refresh_from_db()
-        _require_board_binding(state, room_session=room_session, now=now)
+        if state is not None:
+            _require_board_binding(state, room_session=room_session, now=now)
+        else:
+            from .room_services import valid_room_session
+            if (not valid_room_session(room_session, now=now)
+                    or shift.classroom.organization_id != room.institution_id
+                    or not room.classrooms.filter(pk=shift.classroom_id).exists()):
+                raise PermissionDenied("This board is not paired to this class.")
         if ShiftTeachingState.objects.filter(
             room_session__room=room, current_teacher__isnull=False,
             shift__status=ClassShift.Status.ACTIVE,
@@ -333,7 +345,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     ).exists()
     if used:
         raise ValidationError("This teacher has already used today's PIN for this class on this board.")
-    if state.locked_until and now < state.locked_until:
+    if state is not None and state.locked_until and now < state.locked_until:
         return {"ok": False, "locked": True}
     # Serialize verification with coordinator PIN rotation/revocation.
     from operations.models import Institution
@@ -347,6 +359,11 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         on_date=shift.local_date, pin=pin,
     )
     if not matches:
+        if state is None:
+            # Wrong codes must not lock a planned shift to the first device
+            # that attempts it. The view limits paired-board first-start
+            # attempts to five per fifteen minutes using the shared cache.
+            return {"ok": False, "locked": False}
         if not state.failed_window_at or now >= state.failed_window_at + ATTEMPT_WINDOW:
             state.failed_window_at = now
             state.failed_attempts = 0
@@ -360,6 +377,24 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         institution=shift.classroom.organization, teacher=teacher,
         local_date=shift.local_date, revoked_at__isnull=True,
     )
+    if direct_open:
+        # The paired board plus teacher-specific PIN replaces the redundant
+        # daily QR ceremony. Keep this *distinct* from personally signed
+        # approval: activated_by remains NULL because no Django user login
+        # occurred on the public device.
+        shift.status = ClassShift.Status.ACTIVE
+        shift.activated_at = now
+        shift.revision += 1
+        shift.save(update_fields=["status", "activated_at", "revision"])
+        state = ShiftTeachingState.objects.create(
+            shift=shift, room_session=room_session,
+        )
+        from .services import audit
+        audit(
+            institution=shift.classroom.organization,
+            classroom=shift.classroom, actor=teacher,
+            action="class_shift_opened_by_pin_claim", target_id=shift.pk,
+        )
     ShiftTeacherPinUse.objects.create(
         shift=shift, classroom=shift.classroom, room=room,
         local_date=shift.local_date, teacher=teacher,
@@ -396,6 +431,7 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     }
     lesson.save(update_fields=["current_stage"])
     return {"ok": True, "session_id": str(lesson.pk),
+            "shift_opened_by_pin": direct_open,
             "teacher_id": str(teacher.pk),
             "teacher_name": teacher.display_name or teacher.username}
 
