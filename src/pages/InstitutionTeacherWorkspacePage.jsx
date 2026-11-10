@@ -271,33 +271,9 @@ export default function InstitutionTeacherWorkspacePage() {
 
       {data && activeTab === 'home' && <div className="mt-5 grid gap-4 lg:grid-cols-2">
         <section className="rounded-xl border border-line bg-white p-5">
-          <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">My daily teaching PIN</h2>
-          </div>
-          <p className="mt-2 text-[13px] text-muted">Daily classroom routine: on the paired room board, select your name and enter this PIN. No QR scan or extra approval.</p>
-          {privatePin ? <div className="mt-4">
-            <p className="text-[13px] font-medium text-ink">Your private PIN for today</p>
-            <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
-            <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
-          </div> : <>
-            <p className="mt-3 text-[14px] text-muted">{pinIssued
-              ? 'Your PIN is active. Replace it if you no longer have the code.'
-              : 'Get a private code to use on your assigned class board.'}</p>
-            <button type="button" disabled={pinBusy} onClick={requestPrivatePin}
-              className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-brand disabled:opacity-50">
-              <LockKeyhole size={17}/>{pinBusy ? 'Generating…' : pinIssued ? 'Replace PIN' : 'Get my PIN'}
-            </button>
-          </>}
-          {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
-          <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Your PIN lets the class board present only your files attached to that class; your full Library stays private.'}</p>
-        </section>
-        <details className="rounded-xl border border-line bg-white lg:col-span-2">
-          <summary className="focus-ring cursor-pointer p-5 text-[14px] font-semibold text-ink">Other board actions · Transfer a shift or use a legacy class board</summary>
-          <div className="border-t border-line">
-        <div className="p-5">
           <div className="flex items-center gap-3"><Camera size={20} className="text-brand"/>
-            <h2 className="text-[17px] font-semibold text-ink">Approve a board move</h2></div>
-          <p className="mt-2 text-[13px] text-muted">For a paired room, you do not need a QR to start class. Use this only to move an opened shift to another board, or for a legacy class board. Confirm the target room before approving.</p>
+            <h2 className="text-[17px] font-semibold text-ink">Step 1 · Approve classroom opening</h2></div>
+          <p className="mt-2 text-[13px] text-muted">After the coordinator launches the class, scan its board QR or enter its temporary code. Any assigned teacher may approve it from their own signed-in account. This opens the classroom but does not sign them into the board.</p>
           <button type="button" onClick={() => setScanner((s) => !s)}
             className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
             <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
@@ -312,13 +288,33 @@ export default function InstitutionTeacherWorkspacePage() {
             {manualError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{manualError}</p>}
             <button type="submit" disabled={manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/g, '').length !== 12}
               className="focus-ring mt-3 min-h-11 rounded-xl bg-brand px-5 text-[13px] font-semibold text-white disabled:opacity-50">
-              {manualBusy ? 'Checking code…' : 'Review board request'}
+              {manualBusy ? 'Checking code…' : 'Review classroom opening'}
             </button>
             <p className="mt-2 text-[11px] text-muted">The code expires with the board QR. Your daily teaching PIN is different.</p>
           </form>
         </div>
+          </section>
+        <section className="rounded-xl border border-line bg-white p-5">
+          <div className="flex items-center gap-3"><LockKeyhole size={20} className="text-brand"/>
+            <h2 className="text-[17px] font-semibold text-ink">Step 2 · My daily teaching PIN</h2>
           </div>
-        </details>
+          <p className="mt-2 text-[13px] text-muted">Once an assigned teacher approves the opening QR, return to the room board, select your name, and enter this private daily PIN to begin teaching.</p>
+          {privatePin ? <div className="mt-4">
+            <p className="text-[13px] font-medium text-ink">Your private PIN for today</p>
+            <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
+            <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
+          </div> : <>
+            <p className="mt-3 text-[14px] text-muted">{pinIssued
+              ? 'Your PIN is active. Replace it if you no longer have the code.'
+              : 'Get a private code to use on your assigned class board.'}</p>
+            <button type="button" disabled={pinBusy} onClick={requestPrivatePin}
+              className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-brand disabled:opacity-50">
+              <LockKeyhole size={17}/>{pinBusy ? 'Generating…' : pinIssued ? 'Replace PIN' : 'Get my PIN'}
+            </button>
+          </>}
+          {pinError && <p role="alert" className="mt-3 text-[13px] text-danger-strong">{pinError}</p>}
+          <p className="mt-3 text-[12px] text-muted">{privatePin ? 'This code hides after 30 seconds.' : 'Only your materials explicitly shared with the class for presentation are accessible on the smartboard. Your personal Library and teacher-private files stay locked.'}</p>
+        </section>
         {(interruptedLessons.length > 0 || recoveryError || recoveryNotice) &&
           <section className="rounded-xl border border-line bg-white p-5 lg:col-span-2" aria-label="Interrupted teaching recovery">
             <h2 className="text-[17px] font-semibold text-ink">Recover interrupted teaching</h2>
