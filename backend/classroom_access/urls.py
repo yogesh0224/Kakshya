@@ -13,7 +13,7 @@ from .views import (
 )
 from .room_views import (
     RoomDeviceListView, RoomDevicePairCodeView, RoomDeviceRevokeView,
-    RoomDeviceDetailView, RoomDeviceRestoreView,
+    RoomDeviceDetailView, RoomDeviceRestoreView, CoordinatorRoomShiftLaunchView,
     RoomDeviceAssignmentsView,
     RoomPairView, RoomLobbyView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
@@ -111,6 +111,10 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/restore/",
         RoomDeviceRestoreView.as_view(), name="institution-room-restore",
+    ),
+    path(
+        "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/shifts/<uuid:shift_id>/launch/",
+        CoordinatorRoomShiftLaunchView.as_view(), name="institution-room-shift-launch",
     ),
     path(
         "institutions/<uuid:org_id>/room-devices/<uuid:room_id>/pair-code/",
