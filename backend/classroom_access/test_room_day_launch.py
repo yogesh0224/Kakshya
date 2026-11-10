@@ -230,6 +230,42 @@ class RoomDayLaunchTests(TestCase):
         self.assertTrue(second["pin_open_ready"])
         self.assertTrue(second["teachers"])
 
+    def test_expired_previous_shift_with_unsaved_native_lesson_blocks_next_class(self):
+        from .board_memory import _turn_for
+
+        self._bulk()
+        session = self._approve_first_qr()
+        previous = ShiftTeachingState.objects.get(shift=self.shift)
+        previous.current_teacher = self.teacher
+        previous.started_at = self.now
+        previous.save(update_fields=["current_teacher", "started_at"])
+        TeachingSession.objects.create(
+            classroom=self.management, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            status=TeachingSession.Status.ACTIVE,
+            current_stage={
+                "mode": "whiteboard",
+                "board_turn": _turn_for(self.shift, self.teacher, previous),
+            },
+        )
+        self.shift.closes_at = self.now + timedelta(minutes=1)
+        self.shift.save(update_fields=["closes_at"])
+        pin = self._issue()
+        future = self.now + timedelta(minutes=32)
+        self.assertTrue(room_day_approved(
+            room_session=session, day=self.shift.local_date, now=future,
+        ))
+        denied = self._pin_claim(self.science_shift, now=future, code=pin)
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.assertIn("unfinished earlier lesson", str(denied.data))
+        self.assertFalse(ShiftTeachingState.objects.filter(
+            shift=self.science_shift,
+        ).exists())
+        self.assertEqual(
+            ClassShift.objects.get(pk=self.science_shift.pk).status,
+            ClassShift.Status.PLANNED,
+        )
+
     def test_next_teacher_same_shift_returns_to_remaining_roster_after_saved_memory(self):
         second = User.objects.create_user(
             username="room-day-next-teacher",
