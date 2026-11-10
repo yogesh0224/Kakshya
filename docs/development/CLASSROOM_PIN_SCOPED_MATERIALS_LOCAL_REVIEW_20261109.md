@@ -1,3 +1,5 @@
+> **Updated November 10:** The normal paired-room daily QR opening described in earlier reviews has been replaced by **teacher name + daily PIN on the already paired board**. QR/manual approval is now an exceptional legacy-board or board-transfer operation. See [PIN-first classroom acceptance](CLASSROOM_PIN_FIRST_LOCAL_REVIEW_20261110.md). This earlier document is retained as a historical implementation review.
+
 # Restricted classboard: teacher's own class materials via daily PIN
 
 > **Superseded persistence note (November 9):** The same development branch
