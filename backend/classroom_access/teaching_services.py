@@ -184,8 +184,8 @@ def _board_roster_payload(shift, *, room=None, now=None):
     now = now or timezone.now()
     roster = roster_for_shift(shift)
     claimed = set(ShiftTeacherPinUse.objects.filter(
-        classroom=shift.classroom, local_date=shift.local_date,
-        **({"room": room} if room is not None else {"shift": shift}),
+        shift=shift, classroom=shift.classroom, local_date=shift.local_date,
+        room=room,
     ).values_list("teacher_id", flat=True))
     issued_ids = set(TeacherDailyPin.objects.filter(
         institution_id=shift.classroom.organization_id,
@@ -336,11 +336,11 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     ).exclude(shift=shift).exists():
         raise ValidationError("Another shift is already using this class board.")
     used = ShiftTeacherPinUse.objects.filter(
-        classroom=shift.classroom, local_date=shift.local_date, teacher=teacher,
-        **({"room": room} if room is not None else {"shift": shift}),
+        shift=shift, classroom=shift.classroom,
+        local_date=shift.local_date, teacher=teacher, room=room,
     ).exists()
     if used:
-        raise ValidationError("This teacher has already used today's PIN for this class on this board.")
+        raise ValidationError("This teacher has already used their PIN for this shift on this board.")
     if state.locked_until and now < state.locked_until:
         return {"ok": False, "locked": True}
     # Serialize verification with coordinator PIN rotation/revocation.
