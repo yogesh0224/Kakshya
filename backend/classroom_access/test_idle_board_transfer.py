@@ -184,7 +184,10 @@ class IdleBoardTransferTests(TestCase):
         self.assertEqual(blocked.status_code, 403)
         self.assertEqual(additional.status_code, 403)
         state.refresh_from_db()
-        self.assertEqual(state.room_session.room_id, self.original["room"]["id"])
+        # Django returns UUID objects for PKs; serialized room API returns strings.
+        self.assertEqual(str(state.room_session.room_id), self.original["room"]["id"])
+        self.assertEqual(state.current_teacher_id, self.teacher.pk)
+        self.assertIsNotNone(state.started_at)
         self.assertFalse(self.lobby(self.new_board).data["shifts"][0]["transfer_available"])
 
     def test_interrupted_native_lesson_blocks_transfer_even_if_roster_is_idle(self):
