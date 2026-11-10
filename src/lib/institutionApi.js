@@ -15,8 +15,14 @@ async function read(path, options = {}) {
     })
     return response.ok ? { ok: true, data: payload } :
       { ok: false, error: message(payload, 'The institution service could not complete this request.') }
-  } catch {
-    return { ok: false, error: 'Unable to connect to the institution service. Try again.' }
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+      return { ok: false, error: 'The institution request timed out. Please retry. If it keeps happening, check the backend logs.' }
+    }
+    if (error instanceof TypeError) {
+      return { ok: false, error: 'Could not reach the institution API. Check your connection and retry.' }
+    }
+    return { ok: false, error: 'The institution request could not be completed. Please retry.' }
   }
 }
 
