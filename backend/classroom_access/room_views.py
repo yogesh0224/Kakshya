@@ -210,6 +210,12 @@ class RoomLobbyView(RoomBoardMixin):
             "board_mode": "room",
             "room_id": str(session.room_id),
             "room_name": session.room.name,
+            # Safe board-only directory: helpful when a coordinator scheduled
+            # another class but this room has no class shift today.
+            "assigned_classes": [
+                {"id": str(klass.pk), "name": klass.name}
+                for klass in session.room.classrooms.all().order_by("name", "pk")
+            ],
             "shifts": room_shifts_today(session=session),
             "expires_at": session.expires_at,
         })
