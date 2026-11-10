@@ -42,7 +42,7 @@ class BoardTeacherMaterialTests(TestCase):
         self.addCleanup(media_override.disable)
 
     def material(self, *, teacher=None, klass=None, kind="image",
-                 visibility="teacher-private", name="My uploaded file"):
+                 visibility="class-visible", name="My uploaded file"):
         teacher = teacher or self.teacher
         klass = klass or self.management
         asset = ResourceAsset(
@@ -80,6 +80,9 @@ class BoardTeacherMaterialTests(TestCase):
     def test_only_current_pin_teacher_class_attached_files_are_listed(self):
         mine = self.material()
         other_class = self.material(klass=self.science, name="Other class")
+        private = self.material(
+            visibility="teacher-private", name="Teacher's private prep",
+        )
         other_teacher = User.objects.create_user(
             username="board-mat-second", email="board-mat-second@example.test", password="Test-Board-123!",
         )
@@ -109,12 +112,15 @@ class BoardTeacherMaterialTests(TestCase):
         self.assertEqual(allowed.status_code, 200, allowed.data)
         ids = {item["id"] for item in allowed.data["materials"]}
         self.assertEqual(ids, {str(mine.pk), str(mine_link.pk)})
+        self.assertNotIn(str(private.pk), str(allowed.data))
         self.assertNotIn(str(foreign.pk), str(allowed.data))
         self.assertNotIn(str(other_class.pk), str(allowed.data))
         self.assertNotIn(str(ghost.pk), str(allowed.data))
         self.assertNotIn("storage_key", str(allowed.data))
         self.assertNotIn("asset_id", str(allowed.data))
         self.assertEqual(allowed["Cache-Control"], "private, no-store")
+        self.assertEqual(self.board_get(self.url(private, "preview")).status_code, 403)
+        self.assertEqual(self.board_get(self.url(private, "file")).status_code, 403)
         self.assertEqual(self.board_get(self.url(foreign, "preview")).status_code, 403)
         self.assertEqual(self.board_get(self.url(other_class, "preview")).status_code, 403)
         self.assertIn(
