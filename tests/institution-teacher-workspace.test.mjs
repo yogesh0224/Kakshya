@@ -82,6 +82,6 @@ test('institution navigation is distinctly grouped without changing personal wor
   assert.match(page, /Hide PIN/)
   assert.match(page, /issueMyInstitutionPin/)
   assert.doesNotMatch(page, /Issued for today/)
-  assert.match(page, /your full Library stays private\./)
+  assert.match(page, /Your personal Library and teacher-private files stay locked\./)
   assert.match(page, /Preparation library/)
 })
