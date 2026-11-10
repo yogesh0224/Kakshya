@@ -312,7 +312,11 @@ class ShiftTeachingState(models.Model):
 
 
 class ShiftTeacherPinUse(models.Model):
-    """Once per teacher/class/room/date, independently of shift count."""
+    """One use per teacher, shift and physical room; fresh daily PIN each date.
+
+    Different shifts or different paired rooms may reuse today's same PIN.
+    A legacy class-login board has its own once-per-shift rule.
+    """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     shift = models.ForeignKey(
@@ -337,12 +341,14 @@ class ShiftTeacherPinUse(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["shift", "teacher"], name="unique_shift_teacher_pin_use",
+                fields=["shift", "room", "teacher"],
+                condition=models.Q(room__isnull=False),
+                name="unique_room_shift_teacher_pin_use",
             ),
             models.UniqueConstraint(
-                fields=["room", "classroom", "local_date", "teacher"],
-                condition=models.Q(room__isnull=False),
-                name="unique_room_class_day_teacher_pin_use",
+                fields=["shift", "teacher"],
+                condition=models.Q(room__isnull=True),
+                name="unique_legacy_shift_teacher_pin_use",
             ),
         ]
 
