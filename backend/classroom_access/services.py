@@ -398,6 +398,38 @@ def update_shift(*, coordinator, shift, label, local_date, opens_at, closes_at,
 
 
 @transaction.atomic
+def cancel_shift(*, coordinator, shift, expected_revision, now=None):
+    """Safely cancel an unopened future shift, without deleting any records."""
+    now = now or timezone.now()
+    # Match the class -> shift lock ordering used by edits and QR approval.
+    classroom = Classroom.objects.select_for_update().get(pk=shift.classroom_id)
+    require_class_coordinator(coordinator, classroom)
+    shift = ClassShift.objects.select_for_update().get(
+        pk=shift.pk, classroom=classroom,
+    )
+    if shift.status != ClassShift.Status.PLANNED or now >= shift.opens_at:
+        raise ValidationError(
+            "Only scheduled shifts that have not started may be cancelled."
+        )
+    if type(expected_revision) is not int or expected_revision != shift.revision:
+        raise ValidationError("This shift changed elsewhere. Refresh and try again.")
+    # Do not destroy period, teacher or historical records. Revoked challenges
+    # cannot be used to open a now-cancelled shift.
+    from .models import ShiftActivationChallenge
+    ShiftActivationChallenge.objects.filter(
+        shift=shift, consumed_at__isnull=True,
+    ).update(consumed_at=now)
+    shift.status = ClassShift.Status.CANCELLED
+    shift.revision += 1
+    shift.save(update_fields=["status", "revision"])
+    audit(
+        institution=classroom.organization, classroom=classroom,
+        actor=coordinator, action="class_shift_cancelled", target_id=shift.pk,
+    )
+    return shift
+
+
+@transaction.atomic
 def create_period(*, coordinator, shift, teacher, position, subject,
                   starts_at, ends_at):
     # Lock only the shift row; the nullable Classroom.organization relation
