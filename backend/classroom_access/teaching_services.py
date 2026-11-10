@@ -342,6 +342,27 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
                 raise PermissionDenied("The class needs coordinator launch and today's room approval.")
         else:
             _require_board_binding(state, room_session=room_session, now=now)
+        # A shift may have expired while its native Class Memory lesson is
+        # still ACTIVE. The old time-window-only room lock would let the next
+        # class start and overwrite the physical board before saving it.
+        # Ignore genuinely obsolete stale states (no matching active native
+        # lesson), preserving previous-day stale-lock recovery behavior.
+        from .board_memory import board_lesson
+        for prior in ShiftTeachingState.objects.filter(
+            room_session__room=room, current_teacher__isnull=False,
+        ).exclude(shift=shift).select_related(
+            "shift", "current_teacher",
+        ):
+            try:
+                board_lesson(
+                    shift=prior.shift, teacher=prior.current_teacher,
+                    state=prior,
+                )
+            except PermissionDenied:
+                continue
+            raise ValidationError(
+                "This room has an unfinished earlier lesson. The previous teacher must save or recover Class Memory before the next class starts."
+            )
         if ShiftTeachingState.objects.filter(
             room_session__room=room, current_teacher__isnull=False,
             shift__status=ClassShift.Status.ACTIVE,
