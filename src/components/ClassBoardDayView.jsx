@@ -55,10 +55,12 @@ export default function ClassBoardDayView({
       </div>
       <div className="mt-7 flex items-center gap-3">
         <Users size={21} className="text-brand"/>
-        <h3 className="text-[22px] font-bold text-ink">Who's teaching next?</h3>
+        <h3 className="text-[22px] font-bold text-ink">{shift.status === 'planned' ? 'Who is teaching this class?' : 'Who is teaching next?'}</h3>
       </div>
       {remaining.length ? <>
-        <p className="mt-1 text-[13px] text-muted">Select your name, then enter your personal PIN.</p>
+        <p className="mt-1 text-[13px] text-muted">{shift.pin_open_ready
+          ? 'Select your name and enter today’s PIN. The class opens immediately—no QR or extra approval.'
+          : 'Select your name and enter today’s PIN.'}</p>
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {remaining.map((teacher) => {
             const available = teacher.pin_issued
@@ -100,7 +102,7 @@ export default function ClassBoardDayView({
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
         <CheckCircle2 size={17}/> {finished.length} teacher{finished.length === 1 ? '' : 's'} finished
       </div>}
-      <p className="mt-5 text-[12px] text-muted">Your daily PIN unlocks only your own files attached to this class for read-only presentation. Your personal Library and account remain locked on the shared board.</p>
+      <p className="mt-5 text-[12px] text-muted">Your daily PIN grants this teaching turn access only to your own files attached to this class. It does not sign your personal account into the public board.</p>
     </section>
   }
 
@@ -145,7 +147,9 @@ export default function ClassBoardDayView({
     <Clock3 className="mx-auto text-brand" size={30}/>
     <h2 className="mt-3 text-[23px] font-bold text-ink">Next class: {title(shift)}</h2>
     <p className="mt-2 text-[14px] text-muted">{shift.label} begins at {timeLabel(shift.opens_at)}.</p>
-    <p className="mt-3 text-[13px] text-muted">The opening QR will appear shortly before class.</p>
+    <p className="mt-3 text-[13px] text-muted">{shift.board_pin_enabled
+      ? 'When class time begins, choose your name and enter today’s teacher PIN. No shift-opening QR is needed.'
+      : 'Opening QR is available shortly before class.'}</p>
   </div>
 
   if (view.mode === 'finished') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
