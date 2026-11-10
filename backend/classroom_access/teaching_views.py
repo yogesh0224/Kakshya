@@ -11,7 +11,7 @@ from operations.models import Institution, InstitutionMembership
 from classrooms.models import Classroom, ClassMembership
 from authenticate.access import has_teaching_entitlement
 from .models import TeacherDailyPin
-from .services import issue_teacher_daily_pin
+from .services import issue_teacher_daily_pin, recover_teacher_daily_pin
 from rest_framework import status
 from rest_framework.exceptions import Throttled
 
@@ -66,10 +66,10 @@ class CoordinatorTeacherPinReadinessView(CoordinatorAccessView):
 
 
 class PersonalDailyTeacherPinView(CoordinatorAccessView):
-    """Issue a private code only into the authenticated assigned teacher's session.
+    """Own teacher PIN only: status, issue, explicit reveal and rotation.
 
-    The code is not recoverable later: the teacher can rotate it explicitly.
-    This endpoint does not grant board access or personal teaching resources.
+    A reveal uses an authenticated personal session; it never grants a
+    personal login to the classroom board or exposes someone else's code.
     """
 
     def _assigned(self, request, org_id):
@@ -125,6 +125,26 @@ class PersonalDailyTeacherPinView(CoordinatorAccessView):
         except ValidationError as exc:
             return validation_response(exc)
         return no_store_response(issued, status.HTTP_201_CREATED)
+
+
+class PersonalDailyTeacherPinRevealView(PersonalDailyTeacherPinView):
+    """Explicitly view your *existing* four-digit PIN, without rotating it."""
+
+    def post(self, request, org_id):
+        org = self._assigned(request, org_id)
+        from .teaching_services import nepal_day
+        # Limited even for signed-in teachers: 10,000 candidate HMAC checks
+        # have bounded server cost, and repeated secret disclosure is risky.
+        _count_attempt(
+            f"teacher-pin-reveal:{org.pk}:{request.user.pk}", 4, seconds=900,
+        )
+        try:
+            result = recover_teacher_daily_pin(
+                institution=org, teacher=request.user, on_date=nepal_day(),
+            )
+        except ValidationError as exc:
+            return validation_response(exc)
+        return no_store_response(result)
 
 
 class InstitutionDailyClassPinView(CoordinatorAccessView):
