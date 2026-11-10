@@ -77,7 +77,7 @@ test('coordinator launch-all is institution-wide and explains skipped rooms', ()
   assert.match(service, /Class belongs to multiple rooms/)
 })
 
-test('room's first QR and later roster have distinct instructions', () => {
+test("room\'s first QR and later roster have distinct instructions", () => {
   const ui = read('src/components/ClassBoardDayView.jsx')
   assert.match(ui, /Assigned teacher: approve this class opening/)
   assert.match(ui, /This room was verified earlier today/)
