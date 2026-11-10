@@ -95,6 +95,57 @@ class ShiftEditAndManualOpenTests(TestCase):
             "revision": revision,
         }
 
+    def test_coordinator_can_cancel_future_shift_without_deleting_history(self):
+        response = self.manager.delete(
+            self.url(), {"revision": 0}, format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data["cancelled"])
+        self.assertFalse(response.data["deleted"])
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.CANCELLED)
+        self.assertEqual(self.shift.revision, 1)
+        self.assertTrue(ClassShift.objects.filter(pk=self.shift.pk).exists())
+        self.assertEqual(
+            self.manager.patch(self.url(), self.payload(revision=1),
+                               format="json").status_code, 400,
+        )
+
+    def test_cancelling_an_open_or_started_shift_is_refused(self):
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        denied = self.manager.delete(
+            self.url(), {"revision": 0}, format="json",
+        )
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.ACTIVE)
+
+        self.shift.status = ClassShift.Status.PLANNED
+        self.shift.save(update_fields=["status"])
+        with patch("classroom_access.services.timezone.now",
+                   return_value=self.start + timedelta(seconds=1)):
+            late = self.manager.delete(
+                self.url(), {"revision": 0}, format="json",
+            )
+        self.assertEqual(late.status_code, 400, late.data)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+
+    def test_shift_cancel_requires_coordinator_and_current_revision(self):
+        outdated = self.manager.delete(
+            self.url(), {"revision": 17}, format="json",
+        )
+        self.assertEqual(outdated.status_code, 400, outdated.data)
+        teacher = APIClient()
+        teacher.force_login(self.teacher)
+        forbidden = teacher.delete(
+            self.url(), {"revision": 0}, format="json",
+        )
+        self.assertEqual(forbidden.status_code, 403, forbidden.data)
+        self.assertEqual(ClassShift.objects.get(pk=self.shift.pk).status,
+                         ClassShift.Status.PLANNED)
+
     def test_coordinator_can_edit_name_date_and_times_before_start(self):
         moved = self.start + timedelta(days=1, minutes=20)
         changed = self.manager.patch(
