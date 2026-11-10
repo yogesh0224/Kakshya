@@ -23,37 +23,42 @@ test('board opens one QR but does not choose between overlapping classes', () =>
   assert.equal(selected.selectedFromMany, true)
 })
 
-test('paired room opens a planned class straight through name and daily PIN', () => {
-  const today = shift('a', {
-    board_pin_enabled: true,
-    pin_open_ready: true,
-    teachers: [{ id: 'teacher-a', name: 'Assigned teacher', pin_issued: true }],
+test('paired room waits for a coordinator launch before displaying opening QR', () => {
+  const planned = shift('a', {
+    board_launch_required: true, coordinator_launch_ready: false,
+    pin_open_ready: false,
   })
-  const view = selectBoardView([today], now)
-  assert.equal(view.mode, 'handoff')
-  assert.equal(view.shift.id, 'a')
-  assert.equal(view.shift.status, 'planned')
-  assert.notEqual(view.mode, 'opening')
+  const view = selectBoardView([planned], now)
+  assert.equal(view.mode, 'await-coordinator')
+  assert.notEqual(view.mode, 'handoff')
+  const launched = { ...planned, coordinator_launch_ready: true }
+  assert.equal(selectBoardView([launched], now).mode, 'opening')
+  const approved = {
+    ...launched, status: 'active', teaching_ready: true,
+    teachers: [{ id: 'teacher-a', name: 'Teacher' }],
+  }
+  assert.equal(selectBoardView([approved], now).mode, 'handoff')
 })
 
-test('paired room waits until shift starts rather than asking for QR', () => {
+test('planned room waits for its opening window; no premature QR', () => {
   const before = shift('a', {
-    board_pin_enabled: true, pin_open_ready: false,
-    opens_at: '2026-11-09T08:15:00+05:45',
+    board_launch_required: true, coordinator_launch_ready: false,
+    opens_at: '2026-11-09T09:00:00+05:45',
   })
-  const view = selectBoardView([before], now)
-  assert.equal(view.mode, 'waiting')
-  assert.equal(view.shift.id, 'a')
+  assert.equal(selectBoardView([before], now).mode, 'waiting')
 })
 
-test('two overlapping ready classes require choosing the right class before PIN', () => {
-  const a = shift('a', { board_pin_enabled: true, pin_open_ready: true })
+test('two overlapping launched classes require selecting the correct class', () => {
+  const a = shift('a', {
+    board_launch_required: true, coordinator_launch_ready: true,
+  })
   const b = shift('b', {
-    board_pin_enabled: true, pin_open_ready: true, class_name: 'Different class',
+    board_launch_required: true, coordinator_launch_ready: true,
+    class_name: 'Different class',
   })
   const view = selectBoardView([a, b], now)
   assert.equal(view.mode, 'choose')
-  assert.equal(selectBoardView([a, b], now, 'b').mode, 'handoff')
+  assert.equal(selectBoardView([a, b], now, 'b').mode, 'opening')
   assert.equal(selectBoardView([a, b], now, 'b').shift.class_name, 'Different class')
 })
 
