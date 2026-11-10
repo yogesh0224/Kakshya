@@ -389,6 +389,12 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         state = ShiftTeachingState.objects.create(
             shift=shift, room_session=room_session,
         )
+        # An outstanding QR approved after this first PIN turn had ended
+        # must not reactivate/transfer the shift using an old challenge.
+        from .models import ShiftActivationChallenge
+        ShiftActivationChallenge.objects.filter(
+            shift=shift, consumed_at__isnull=True,
+        ).update(consumed_at=now)
         from .services import audit
         audit(
             institution=shift.classroom.organization,
