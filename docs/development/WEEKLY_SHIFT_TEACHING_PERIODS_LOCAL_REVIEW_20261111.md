@@ -1,49 +1,66 @@
-# Weekly classroom shifts containing multiple teacher periods
+# Daily / weekly classroom timetable and room-board setup
 
-**Branch:** `feat/classroom-shift-periods-20261111` (based on existing classroom feature branch, not main). Development only. No production, persistent database or deployment modifications.
+**Development branch:** `feat/classroom-shift-periods-20261111`  
+**Scope:** branch-only changes. No merges to `main`, no production deploy/configuration changes, and no database changes were performed by ChatGPT.
 
-## Scope of this increment
+## Coordinator experience
 
-- A `WeeklyRoutine` is a continuous **class + room shift** (e.g. morning 07:00–12:00), recurring on configured weekdays.
-- An optional ordered collection of `WeeklyRoutinePeriod` rows defines the teaching subjects, teachers, times and weekdays within that shift. Gaps are breaks. A shift may contain one or more periods.
-- The existing `weekly-routines/` POST/PATCH endpoint accepts an optional `periods` array and returns nested `periods`. Legacy routines without a period array behave as before.
-- On a matching day, a room poll materializes exactly one `ClassShift` and the matching dated `TeachingPeriod` rows. These are not retroactively rewritten when a template changes.
-- The first teacher's QR is ready **five minutes before the first actual teaching period** (not the administrative start). Approval still requires the first assigned teacher's authenticated account. No PIN or materials become available automatically.
-- Periods must remain within shift hours; cannot overlap on the same day; all shift days must have a teaching period; assigned teachers must be eligible. Multiple teaching periods from the **same teacher on the same day** are currently rejected because the existing PIN design allows one claim per teacher per shift/board.
-- With explicit period templates, the teacher can claim a lesson only within their scheduled period. The board handoff and Class Memory saving rules are not bypassed.
+### Rooms & boards
+- The setup view leads with status counts, three concise setup steps, and compact room cards.
+- Pairing and editing are primary actions; re-pairing, unpairing and removal stay under **More** with the existing confirmation safeguards.
+- A paired device is accurately described as **online unverified** until real online-presence instrumentation exists.
+- The original one-time setup code dialog and class-account fallback are retained.
 
-## Deliberate limitations
+### Recurring timetable
+- **Daily — same schedule:** choose a set of weekdays; each has identical teaching periods. The default is all seven days. A school can choose Sun–Fri instead.
+- **Weekly — different by weekday:** choose active weekdays; edit each day's subject/teacher/time separately, and copy one day's schedule onto another.
+- One **weekly shift** is an administrative class/room block, with one or more teacher periods. Breaks are the gaps between periods.
+- At T−5 before the first teaching period, an eligible paired board prepares its QR. Teacher approval, PIN and Class Memory are unchanged.
+- Templates repeat next week without new coordinator setup. Current PIN rules still block the same teacher from returning later in one shift.
 
-1. This is class/room-scoped shift grouping, **not yet** a reusable institution-wide shift hours template shared across classes.
-2. Date exceptions beyond existing skip dates, true substitutes, individual period cancellation, and changing a single future occurrence need a subsequent slice.
-3. Existing one-use shift PIN semantics prevent teachers from returning later in one shift; do **not** silently relax that without a designed period-bound PIN claim and tests.
-4. The board uses restricted lobby polling; it has no independently verified online heartbeat.
-5. The UI includes a nested period editor, but has not yet passed physical touch-board/teacher-phone or coordinator usability acceptance.
-6. Automatic QR readiness means **prepare challenge only**; personal opening approval, PIN and Class Memory remain separately secured.
-7. Migration `classroom_access/0007_weekly_routine_periods.py` is new and **must only be run against an isolated disposable database** for local testing.
+### Change one date only
+- Select **Change one date** on the recurring shift, then choose an upcoming scheduled date.
+- Change that date's shift label, hours, teachers, subjects and periods, optionally including a reason.
+- Date-specific overrides persist independently of the weekly rule. The next week uses its unchanged recurring timetable.
+- An occurrence already started cannot be edited. If a dated shift was prepared but not started, its pending teaching periods are replaced transactionally and outstanding QR challenges are revoked.
+- **Restore weekly** reverts a planned one-date override. **Skip date** remains a separate, intentional holiday/cancellation.
+- This first slice does *not* support moving a one-date override to a different physical room. Room reassignment and substitute authorizations beyond eligible class teachers require separate design.
 
-## Owner-safe local test sequence (Windows Command Prompt)
+## Schema and approval boundary
 
-Run these commands in a **separate checkout/worktree** for the feature branch; preserve any existing uncommitted changes and avoid touching the live server:
+The branch adds **migration 0008** (`classroom_access/migrations/0008_weekly_day_overrides.py`) to store explicit date-only replacements. It depends on development migrations 0006 and 0007. The migration file is only committed on this feature branch; **it has not been applied by ChatGPT to any database**.
+
+The owner wants to keep their **existing PostgreSQL database**, not create another database. Before any schema migration, determine whether local PostgreSQL is shared with the live deployed application. If shared, **do not migrate it for unapproved feature-branch code**. Merge/deployment and persistent schema changes remain separately gated by the owner's explicit approval.
+
+Django will raise missing-table errors for the new date-override feature if migration 0008 has not been applied to a testable schema. That is an expected setup limitation, not an instruction to migrate a live database.
+
+## Local code checks (Windows Command Prompt, existing branch checkout)
 
 ```bat
+git status --short
+git branch --show-current
 git fetch origin
-git worktree add -b review-shift-periods ..\Kakshya-shift-periods origin/feat/classroom-shift-periods-20261111
-cd ..\Kakshya-shift-periods
-npm ci
-npm run check
+git pull --ff-only origin feat/classroom-shift-periods-20261111
+npm test
+npm run build
 python scripts\no_db_verify.py
-python backend\manage.py check
+python scripts\classroom_local_doctor.py --check-schema
+python backend\manage.py showmigrations classroom_access
 ```
 
-Before **database-backed tests**, check that your environment actually points at an isolated disposable test DB. Do not run migrate, flush, seed or regular Django tests against persistent PostgreSQL. The following uses the repository's documented SQLite test setting (verify it in your checkout first):
+These commands do not apply migrations or create another database. The final two inspect the configured database and **do not write to it**. Do not run `migrate`, `flush`, `loaddata`, or data-reset commands against an unidentified/shared database.
 
-```bat
-set "KAKSHYA_DATABASE_BACKEND=sqlite"
-python backend\manage.py test classroom_access.test_weekly_routines classroom_access.test_room_day_launch classroom_access.test_teaching_handoff classroom_access.test_board_memory --noinput
-set "KAKSHYA_DATABASE_BACKEND="
-```
+### Manual acceptance checklist
 
-Functional coordinator/phone/board review requires a **separate disposable development DB** with migrations through 0007 applied; that is not done by checking out or pulling the branch.
+1. Pairing workflow, room search, edit assignment and destructive confirmations still work.
+2. Daily mode: same lessons on each selected day, repeated in a later week.
+3. Weekly mode: different Monday and Tuesday periods repeat on their corresponding weekday next week.
+4. Copy Monday to Tuesday changes Tuesday only.
+5. Save one-date substitution; following week's schedule remains unchanged.
+6. Restore a pending one-date change; original lesson subjects/times return.
+7. Attempt to override after shift start: rejected; Class Memory untouched.
+8. Teacher not assigned to an override's first period cannot approve its QR.
+9. Paired board shows QR no earlier than T−5 before first actual period, never self-authenticates, and never interrupts active unsaved Class Memory.
+10. Existing institution, accounts, rooms and one-off shifts remain available on the original connected database.
 
-No merges, deploys, production feature flags, GitHub Actions workflow edits, or live database mutations have been performed in this increment.
+Backend tests are included for these contracts, but **have not yet been executed by ChatGPT**. Verify the local database target before running database-backed tests or migrations.
