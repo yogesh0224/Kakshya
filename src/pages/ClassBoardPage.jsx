@@ -116,6 +116,7 @@ export default function ClassBoardPage() {
     } else if (result.status === 403 || result.status === 401) {
       setLobby(null)
       setChallenge(null)
+      setOffline(false)
       if (!silent) setError('')
     } else {
       setOffline(true)
@@ -130,12 +131,13 @@ export default function ClassBoardPage() {
     return () => refreshFenceRef.current.invalidate()
   }, [refresh])
   useEffect(() => {
-    if (!lobby) return undefined
-    // Coordinator launch is a short-lived server-side signal. Check a
-    // waiting board promptly; once a QR is visible, poll for approval.
-    const ticker = setInterval(() => { void refresh({ silent: true }) }, challenge ? 3000 : 5000)
+    if (!lobby && !offline) return undefined
+    // Also recover when the board opens before the backend is available.
+    // Don't poll an unpaired device or ask for a fresh pairing on 401.
+    const interval = lobby ? (challenge ? 3000 : 5000) : 10000
+    const ticker = setInterval(() => { void refresh({ silent: true }) }, interval)
     return () => clearInterval(ticker)
-  }, [Boolean(lobby), Boolean(challenge), refresh])
+  }, [Boolean(lobby), Boolean(challenge), offline, refresh])
   useEffect(() => {
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(ticker)
@@ -367,6 +369,17 @@ export default function ClassBoardPage() {
   }
 
   if (checking) return <Shell compact><div role="status" className="flex items-center justify-center gap-3 rounded-panel border border-line bg-surface p-12 text-[13px] text-muted"><Loader2 className="animate-spin" size={20}/> Opening class board…</div></Shell>
+
+  if (!lobby && offline) return <Shell compact>
+    <div role="status" className="rounded-panel border border-line bg-surface p-8 text-center">
+      <WifiOff size={30} className="mx-auto text-muted"/>
+      <h1 className="mt-4 text-[22px] font-bold text-ink">Connecting to Kakshya</h1>
+      <p className="mt-2 text-[13px] text-muted">The classroom service is unavailable. This board will retry automatically.</p>
+      <button type="button" className={outline + ' mt-5'} onClick={() => void refresh()}>
+        <RefreshCw size={16}/> Try now
+      </button>
+    </div>
+  </Shell>
 
   if (!lobby) return <Shell compact>
     <div className="rounded-panel border border-line bg-surface p-6 sm:p-8">
