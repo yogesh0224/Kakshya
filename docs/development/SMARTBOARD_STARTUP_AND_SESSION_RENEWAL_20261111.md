@@ -15,16 +15,16 @@ On each **physical smartboard PC**, create or use a dedicated Windows account fo
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\install-smartboard-startup.ps1 -BoardUrl "https://YOUR-KAKSHYA-DOMAIN/classroom" -Browser Edge -LaunchNow
 ```
 
-The script makes a **per-user Startup shortcut** launching Kakshya in an app-style fullscreen window with a dedicated **persistent browser profile**. It does not automatically sign into Windows, configure an operating-system kiosk lockdown, change Windows security policy or start the Django/Vite servers.
+The installer creates a **per-user Startup shortcut** and copies a small launcher into the room account's `%LOCALAPPDATA%\Kakshya` directory. The launcher waits for the `/classroom` page to respond before opening an app-style fullscreen browser window with a dedicated **persistent browser profile**. While the site is unreachable, its PowerShell window reports retries every 10 seconds; it does not silently open an unusable browser error page. It does not automatically sign into Windows, configure an operating-system kiosk lockdown, change a machine-wide security policy, or start Django/Vite.
 
 4. In Kakshya Institution → Classrooms → Rooms & boards, issue **Pair board** for the room. Paste the setup code **once** in that PC's `/classroom` window. Don't transfer the browser profile to another room.
 5. Restart the board, sign in to the same Windows account, and confirm the same room name appears **without** another pairing code.
 
-On future Windows sign-ins, the Startup shortcut opens Kakshya automatically. If Windows sign-in is required, an administrator must sign in first; this script never enables passwordless Windows logon.
+On future Windows sign-ins, the Startup shortcut checks for Kakshya and opens it once available. If Windows sign-in is required, an administrator must sign in first; this script never enables passwordless Windows logon. The installer requests the process-only `RemoteSigned` policy for the launcher; stricter organization-enforced script restrictions may require IT to approve it.
 
 ### Local development
 
-For testing on **the same computer** running Vite, `-BoardUrl "http://localhost:5173/classroom"` is allowed. A different board computer **cannot** reach the teacher's `localhost`. For multi-device testing and a pilot, use a reachable HTTPS origin; configure any private DNS or certificate through school IT. The frontend must be reachable when the browser starts. If the **frontend itself** is offline, Chromium's built-in error screen may need a manual reload; the in-app retry only runs after frontend code has loaded.
+For testing on **the same computer** running Vite, `-BoardUrl "http://localhost:5173/classroom"` is allowed. A different board computer **cannot** reach the teacher's `localhost`. For multi-device testing and a pilot, use a reachable HTTPS origin; configure any private DNS or certificate through school IT. The frontend must be reachable when the browser starts. If the **frontend itself** is offline at Windows sign-in, the startup launcher continues checking until it responds. Once the frontend has loaded, React retries transient Django failures. If the frontend stops responding **after** its browser window has already opened, the page may still need a manual reload; this slice does not install a browser watchdog or bypass Windows startup controls.
 
 ### Remove
 
@@ -84,4 +84,4 @@ Manual acceptance:
 6. Simulated expiry and 180-day lifetime tests reject renewal. CSRF-omitted POST is rejected.
 7. Open the browser with a different Windows account/profile: pairing must **not** transfer.
 
-Known limitations: no active device heartbeat yet; paired is not the same as online. No auto-restart when the **browser process** is force-closed after Windows login; reopening the installed shortcut is required. The localhost development server itself is not automatically started. These are infrastructure tasks, not permissions to modify production or deployment.
+Known limitations: no active device heartbeat yet; paired is not the same as online. The launcher runs once at Windows sign-in: if the **browser is force-closed later**, a staff member must reopen the installed shortcut. The localhost development server itself is not automatically started. This installation is not executed remotely by GitHub; it must be run on each real board. No production deployment is authorized.
