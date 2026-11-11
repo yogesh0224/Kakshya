@@ -18,6 +18,10 @@ from .room_views import (
     RoomPairView, RoomLobbyView, RoomSessionRenewView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
 
+from .weekly_views import (
+    WeeklyRoutineListCreateView, WeeklyRoutineDetailView, WeeklyRoutineSkipView,
+)
+
 from .board_memory_views import BoardMemoryView, BoardMemoryFinishView
 from .board_memory_recovery import (
     PersonalInterruptedBoardLessonsView, PersonalInterruptedBoardLessonFinishView,
@@ -35,6 +39,18 @@ from .teaching_views import (
 )
 
 urlpatterns = [
+    path(
+        "institutions/<uuid:org_id>/weekly-routines/",
+        WeeklyRoutineListCreateView.as_view(), name="weekly-routines",
+    ),
+    path(
+        "institutions/<uuid:org_id>/weekly-routines/<uuid:routine_id>/",
+        WeeklyRoutineDetailView.as_view(), name="weekly-routine-detail",
+    ),
+    path(
+        "institutions/<uuid:org_id>/weekly-routines/<uuid:routine_id>/skip/",
+        WeeklyRoutineSkipView.as_view(), name="weekly-routine-skip",
+    ),
     path(
         "institutions/<uuid:org_id>/classes/<uuid:class_id>/teacher-pin-status/",
         CoordinatorTeacherPinReadinessView.as_view(), name="coordinator-teacher-pin-status",
