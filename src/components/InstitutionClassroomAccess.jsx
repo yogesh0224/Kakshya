@@ -588,8 +588,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   ? <div className="mt-2 flex flex-wrap items-center gap-3">
                       <p className="text-[13px] text-muted">No classes scheduled today.</p>
                       <button type="button" className="focus-ring text-[13px] font-semibold text-brand underline"
-                        onClick={() => openSetup('shift-section-title', { newShift: true })}>
-                        Set hours for {selected.name}
+                        onClick={() => selectWorkspaceSection('schedule')}>
+                        View weekly timetable
                       </button>
                     </div>
                   : <p className="mt-2 text-[13px] font-semibold text-ink">
