@@ -464,7 +464,8 @@ export default function InstitutionPage() {
               ['owner', 'coordinator'].includes(overview.role) ?
                 <InstitutionClassroomAccess orgId={selectedId} classes={classes}
                   initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
-                  onOpenClasses={() => showTab('classes')}/> :
+                  onOpenClasses={() => showTab('classes')}
+                  onOpenPeople={() => showTab('people')}/> :
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 
