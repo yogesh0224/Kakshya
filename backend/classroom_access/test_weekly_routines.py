@@ -14,6 +14,7 @@ from classrooms.models import ClassMembership
 
 from .models import (
     ClassShift, RoomDeviceSession, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod,
+    WeeklyRoutineDayOverride,
 )
 from .room_launch import paired_room_launch_ready, room_day_approved
 from .room_services import room_from_cookie
@@ -480,3 +481,153 @@ class WeeklyRoutineTests(TestCase):
             if item.get("shift_id") == str(shift.pk)
         )
         self.assertIn("lost class access", skipped["reason"])
+
+
+    def test_weekly_weekday_has_different_periods_next_week_too(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make(
+            label="Morning shift", teacher_id=None, weekdays=[6, 0],
+            periods=[
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "Sunday maths",
+                    "weekdays": [6], "start_time": "07:00", "end_time": "07:50",
+                },
+                {
+                    "teacher_id": str(self.outsider.pk), "subject": "Monday physics",
+                    "weekdays": [0], "start_time": "07:00", "end_time": "07:50",
+                },
+            ],
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        for weekday_offset, expected in [
+            (0, "Sunday maths"), (1, "Monday physics"),
+            (7, "Sunday maths"), (8, "Monday physics"),
+        ]:
+            now = self.early + timedelta(days=weekday_offset)
+            with patch("classroom_access.weekly_routines.timezone.now", return_value=now):
+                self.assertEqual(ensure_weekly_day(institution=self.org, now=now), 1)
+            shift = ClassShift.objects.get(
+                weekly_routine_id=made.data["id"],
+                local_date=self.local_day + timedelta(days=weekday_offset),
+            )
+            self.assertEqual(
+                list(shift.periods.values_list("subject", flat=True)), [expected],
+            )
+
+    def test_date_override_changes_only_one_occurrence(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        next_week = self.local_day + timedelta(days=7)
+        path = self.url + made.data["id"] + "/date-change/"
+        payload = {
+            "local_date": next_week.isoformat(),
+            "label": "Special Sunday",
+            "start_time": "08:00", "end_time": "09:00",
+            "reason": "Substitute teacher",
+            "periods": [{
+                "teacher_id": str(self.outsider.pk),
+                "subject": "Special science",
+                "start_time": "08:10", "end_time": "08:50",
+            }],
+        }
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            saved = self.manager.post(path, payload, format="json")
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data["revision"], 0)
+        self.assertEqual(WeeklyRoutineDayOverride.objects.count(), 1)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            listed = self.manager.get(self.url)
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual(len(listed.data["routines"][0]["date_overrides"]), 1)
+        changed_time = self.early + timedelta(days=7)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=changed_time):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=changed_time), 1)
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=changed_time), 0)
+        adjusted = ClassShift.objects.get(
+            weekly_routine_id=made.data["id"], local_date=next_week,
+        )
+        self.assertEqual(adjusted.label, "Special Sunday")
+        self.assertEqual(adjusted.opens_at, self.start + timedelta(days=7, hours=1))
+        self.assertEqual(
+            list(adjusted.periods.values_list("teacher_id", "subject")),
+            [(self.outsider.pk, "Special science")],
+        )
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early + timedelta(days=14)):
+            self.assertEqual(ensure_weekly_day(
+                institution=self.org, now=self.early + timedelta(days=14),
+            ), 1)
+        regular = ClassShift.objects.get(
+            weekly_routine_id=made.data["id"],
+            local_date=self.local_day + timedelta(days=14),
+        )
+        self.assertEqual(regular.label, self.payload["label"])
+        self.assertEqual(
+            list(regular.periods.values_list("teacher_id", "subject")),
+            [(self.teacher.pk, "Mathematics")],
+        )
+
+    def test_override_updates_pending_shift_and_restore_resets_its_periods(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        target_day = self.local_day + timedelta(days=7)
+        next_early = self.early + timedelta(days=7)
+        path = self.url + made.data["id"] + "/date-change/"
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=next_early):
+            self.assertEqual(ensure_weekly_day(
+                institution=self.org, now=next_early,
+            ), 1)
+            adjusted = self.manager.post(path, {
+                "local_date": target_day.isoformat(), "label": "Special Sunday",
+                "start_time": "08:00", "end_time": "09:00",
+                "periods": [{
+                    "teacher_id": str(self.teacher.pk), "subject": "Science",
+                    "start_time": "08:00", "end_time": "08:50",
+                }],
+            }, format="json")
+        self.assertEqual(adjusted.status_code, 200, adjusted.data)
+        shift = ClassShift.objects.get(
+            weekly_routine_id=made.data["id"], local_date=target_day,
+        )
+        self.assertEqual(shift.label, "Special Sunday")
+        self.assertEqual(list(shift.periods.values_list(
+            "subject", flat=True,
+        )), ["Science"])
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=next_early):
+            restored = self.manager.delete(path, {
+                "local_date": target_day.isoformat(), "revision": adjusted.data["revision"],
+            }, format="json")
+        self.assertEqual(restored.status_code, 200, restored.data)
+        shift.refresh_from_db()
+        self.assertEqual(shift.label, self.payload["label"])
+        self.assertEqual(shift.opens_at, self.start + timedelta(days=7))
+        self.assertEqual(
+            list(shift.periods.values_list("subject", flat=True)), ["Mathematics"],
+        )
+        self.assertFalse(WeeklyRoutineDayOverride.objects.exists())
+
+    def test_one_day_exception_rejects_started_shift_and_teacher_cannot_write(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        path = self.url + made.data["id"] + "/date-change/"
+        payload = {
+            "local_date": self.local_day.isoformat(),
+            "label": "One-time change",
+            "start_time": "07:00", "end_time": "07:50",
+            "periods": [{
+                "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                "start_time": "07:00", "end_time": "07:50",
+            }],
+        }
+        person = APIClient()
+        person.force_login(self.teacher)
+        self.assertEqual(person.post(path, payload, format="json").status_code, 403)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.start):
+            rejected = self.manager.post(path, payload, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        self.assertFalse(WeeklyRoutineDayOverride.objects.exists())
