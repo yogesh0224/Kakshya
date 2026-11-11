@@ -12,7 +12,9 @@ from rest_framework.test import APIClient
 
 from classrooms.models import ClassMembership
 
-from .models import ClassShift, RoomDeviceSession, TeachingPeriod, WeeklyRoutine
+from .models import (
+    ClassShift, RoomDeviceSession, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod,
+)
 from .room_launch import paired_room_launch_ready, room_day_approved
 from .room_services import room_from_cookie
 from .test_room_pairing import RoomBoardPairingTests
@@ -323,3 +325,120 @@ class WeeklyRoutineTests(TestCase):
         with patch("classroom_access.weekly_routines.timezone.now", return_value=self.five_minutes):
             ensure_weekly_day(institution=self.org, now=self.five_minutes)
         self.assertEqual(ClassShift.objects.filter(weekly_routine_id=made.data["id"]).count(), 1)
+
+
+    def test_multi_period_shift_creates_one_shift_and_two_teacher_periods(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        entries = [
+            {
+                "teacher_id": str(self.teacher.pk), "subject": "Mathematics",
+                "weekdays": [6], "start_time": "07:10", "end_time": "07:30",
+            },
+            {
+                "teacher_id": str(self.outsider.pk), "subject": "Science",
+                "weekdays": [6], "start_time": "07:30", "end_time": "07:50",
+            },
+        ]
+        result = self.make(
+            teacher_id=None, label="Morning shift", periods=entries,
+        )
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(len(result.data["periods"]), 2)
+        rule = WeeklyRoutine.objects.get(pk=result.data["id"])
+        self.assertEqual(WeeklyRoutinePeriod.objects.filter(routine=rule).count(), 2)
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.start):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.start), 1)
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.start), 0)
+        shift = ClassShift.objects.get(weekly_routine=rule)
+        periods = list(TeachingPeriod.objects.filter(shift=shift).order_by("position"))
+        self.assertEqual(len(periods), 2)
+        self.assertEqual(
+            [(p.teacher_id, p.subject) for p in periods],
+            [(self.teacher.pk, "Mathematics"), (self.outsider.pk, "Science")],
+        )
+        self.assertEqual(periods[0].scheduled_start_at, self.start + timedelta(minutes=10))
+        self.assertEqual(periods[1].scheduled_start_at, self.start + timedelta(minutes=30))
+        self.assertEqual(shift.opens_at, self.start)
+        # Admin shift begins at 07:00; first teaching period begins at 07:10.
+        # The board must wait for 07:05 rather than showing the QR at 06:55.
+        with patch("classroom_access.room_services.timezone.now",
+                   return_value=self.start + timedelta(minutes=4)):
+            before = self.board.get("/api/classroom-access/rooms/lobby/")
+        before_row = next(x for x in before.data["shifts"] if x["id"] == str(shift.pk))
+        self.assertFalse(before_row["coordinator_launch_ready"])
+        with patch("classroom_access.room_services.timezone.now",
+                   return_value=self.start + timedelta(minutes=5)):
+            at_ready = self.board.get("/api/classroom-access/rooms/lobby/")
+        ready_row = next(x for x in at_ready.data["shifts"] if x["id"] == str(shift.pk))
+        self.assertTrue(ready_row["coordinator_launch_ready"])
+        self.assertEqual(
+            ready_row["auto_ready_at"], periods[0].scheduled_start_at - timedelta(minutes=5),
+        )
+
+    def test_reject_overlap_out_of_shift_and_repeated_teacher_reentry(self):
+        self.assertEqual(self.make(
+            teacher_id=None, periods=[{
+                "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                "weekdays": [6], "start_time": "06:59", "end_time": "07:20",
+            }],
+        ).status_code, 400)
+        self.assertEqual(self.make(
+            teacher_id=None, periods=[
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                    "weekdays": [6], "start_time": "07:00", "end_time": "07:30",
+                },
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "English",
+                    "weekdays": [6], "start_time": "07:25", "end_time": "07:50",
+                },
+            ],
+        ).status_code, 400)
+        self.assertEqual(self.make(
+            teacher_id=None, periods=[
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                    "weekdays": [6], "start_time": "07:00", "end_time": "07:25",
+                },
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "English",
+                    "weekdays": [6], "start_time": "07:25", "end_time": "07:50",
+                },
+            ],
+        ).status_code, 400)
+        self.assertEqual(self.make(
+            teacher_id=None, weekdays=[6, 0], periods=[{
+                "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                "weekdays": [6], "start_time": "07:00", "end_time": "07:50",
+            }],
+        ).status_code, 400)
+
+    def test_period_edit_does_not_rewrite_materialized_lessons(self):
+        initial = self.make(
+            teacher_id=None, label="Morning shift", periods=[{
+                "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                "weekdays": [6], "start_time": "07:00", "end_time": "07:50",
+            }],
+        )
+        self.assertEqual(initial.status_code, 201, initial.data)
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 1)
+            changed = self.manager.patch(
+                self.url + initial.data["id"] + "/",
+                {**self.payload, "label": "Changed shift", "revision": 0,
+                 "teacher_id": None, "periods": [{
+                     "teacher_id": str(self.teacher.pk), "subject": "English",
+                     "weekdays": [6], "start_time": "07:00", "end_time": "07:50",
+                 }]},
+                format="json",
+            )
+        self.assertEqual(changed.status_code, 400, changed.data)
+        shift = ClassShift.objects.get(weekly_routine_id=initial.data["id"])
+        self.assertEqual(shift.label, "Morning shift")
+        self.assertEqual(
+            list(shift.periods.values_list("subject", flat=True)), ["Maths"],
+        )

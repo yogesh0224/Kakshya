@@ -20,8 +20,9 @@ const input = 'focus-ring min-h-11 w-full rounded-xl border border-line bg-white
 
 const blank = (classroom) => ({
   class_id: classroom?.id || '', room_id: '', teacher_id: '',
-  subject: classroom?.subject || '', label: 'Teaching period',
-  weekdays: [0, 1, 2, 3, 4, 6], start_time: '08:00', end_time: '09:00',
+  subject: classroom?.subject || '', label: 'Morning shift',
+  weekdays: [0, 1, 2, 3, 4, 6], start_time: '08:00', end_time: '12:00',
+  periods: [],
   effective_from: nepalDate(), effective_until: '',
   auto_prepare: true, enabled: true,
 })
@@ -77,7 +78,31 @@ export default function WeeklyRoutinePanel({
     setError(''); setNotice('')
     setEditor(rule.id)
     setDraft({ ...rule, effective_until: rule.effective_until || '',
-      teacher_id: rule.teacher_id || '' })
+      teacher_id: rule.teacher_id || '', periods: (rule.periods || []).map((item) => ({
+        teacher_id: item.teacher_id, subject: item.subject,
+        weekdays: [...item.weekdays], start_time: item.start_time, end_time: item.end_time,
+      })) })
+  }
+
+  function updatePeriod(index, changes) {
+    setDraft((current) => ({
+      ...current,
+      periods: current.periods.map((item, i) => i === index ? { ...item, ...changes } : item),
+    }))
+  }
+
+  function addPeriod() {
+    setDraft((current) => ({
+      ...current,
+      teacher_id: '',
+      periods: [...current.periods, {
+        teacher_id: current.periods.length ? '' : (current.teacher_id || ''),
+        subject: current.subject || classroom?.subject || '',
+        weekdays: [...current.weekdays],
+        start_time: current.start_time,
+        end_time: current.end_time,
+      }],
+    }))
   }
 
   async function save(event) {
@@ -93,6 +118,10 @@ export default function WeeklyRoutinePanel({
       weekdays: draft.weekdays, start_time: draft.start_time, end_time: draft.end_time,
       effective_from: draft.effective_from, effective_until: draft.effective_until || null,
       auto_prepare: draft.auto_prepare, enabled: draft.enabled,
+      periods: (draft.periods || []).map((item) => ({
+        teacher_id: item.teacher_id, subject: item.subject,
+        weekdays: item.weekdays, start_time: item.start_time, end_time: item.end_time,
+      })),
     }
     const result = editor === 'new'
       ? await createWeeklyRoutine(orgId, values)
@@ -132,7 +161,7 @@ export default function WeeklyRoutinePanel({
         </div>
       </div>
       <button type="button" className={primary} disabled={loading || saving}
-        onClick={startNew}><Plus size={16}/> Add weekly period</button>
+        onClick={startNew}><Plus size={16}/> Add weekly shift</button>
     </div>
 
     {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger-strong">{error}</p>}
@@ -141,12 +170,12 @@ export default function WeeklyRoutinePanel({
 
     {!loading && !classRoutines.length && editor !== 'new' &&
       <p className="mt-4 rounded-lg bg-subtle px-4 py-3 text-[13px] text-muted">
-        No weekly periods for {classroom.name}. Add one to stop scheduling each day.
+        No weekly shifts for {classroom.name}. Add one to stop scheduling each day.
       </p>}
 
     {!loading && routines.length > 0 && <details className="mt-4 rounded-xl border border-line p-3">
       <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-brand">
-        All institution classes · {routines.filter((rule) => rule.enabled).length} active weekly periods
+        All institution classes · {routines.filter((rule) => rule.enabled).length} active weekly shifts
       </summary>
       <div className="mt-3 max-h-80 overflow-auto" role="region" aria-label="Institution weekly timetable">
         <table className="w-full min-w-[580px] border-collapse text-left text-[12px]">
@@ -166,7 +195,9 @@ export default function WeeklyRoutinePanel({
                 <td className="py-2 pr-3">{previewDays(rule.weekdays)}</td>
                 <td className="whitespace-nowrap py-2 pr-3">{rule.start_time}–{rule.end_time}</td>
                 <td className="py-2 pr-3">{rule.room_name}</td>
-                <td className="py-2">{rule.teacher_name || 'Any eligible class teacher'}</td>
+                <td className="py-2">{rule.periods?.length
+                  ? rule.periods.length + ' scheduled teaching periods'
+                  : rule.teacher_name || 'Any eligible class teacher'}</td>
               </tr>)}
           </tbody>
         </table>
@@ -181,9 +212,16 @@ export default function WeeklyRoutinePanel({
               <p className="text-[14px] font-semibold text-ink">{rule.label} · {rule.room_name}</p>
               <p className="mt-1 text-[12px] text-muted">
                 {previewDays(rule.weekdays)} · {rule.start_time}–{rule.end_time}
-                {rule.teacher_name ? ' · ' + rule.teacher_name : ''}
-                {rule.subject ? ' · ' + rule.subject : ''}
+                {!rule.periods?.length && rule.teacher_name ? ' · ' + rule.teacher_name : ''}
+                {!rule.periods?.length && rule.subject ? ' · ' + rule.subject : ''}
               </p>
+              {rule.periods?.length > 0 && <ol className="mt-2 space-y-1 text-[12px] text-muted"
+                aria-label={'Teaching periods in ' + rule.label}>
+                {rule.periods.map((period, index) => <li key={index}>
+                  {period.start_time}–{period.end_time} · {period.subject}
+                  {' · ' + period.teacher_name} · {previewDays(period.weekdays)}
+                </li>)}
+              </ol>}
               <p className="mt-1 text-[12px] font-medium text-brand">
                 {rule.enabled
                   ? rule.auto_prepare ? 'Automatic · QR 5 min before class' : 'Manual coordinator launch'
@@ -215,12 +253,12 @@ export default function WeeklyRoutinePanel({
 
     {editor && draft && <form onSubmit={save} className="mt-4 rounded-xl border border-line bg-subtle p-4">
       <div className="flex items-center justify-between gap-3">
-        <h4 className="text-[14px] font-bold text-ink">{editor === 'new' ? 'New weekly period' : 'Edit weekly period'}</h4>
+        <h4 className="text-[14px] font-bold text-ink">{editor === 'new' ? 'New weekly shift' : 'Edit weekly shift'}</h4>
         <button type="button" className={secondary} onClick={() => { setEditor(''); setError('') }}
           aria-label="Close timetable editor"><X size={16}/></button>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="text-[12px] font-semibold text-muted">Period name
+        <label className="text-[12px] font-semibold text-muted">Shift name
           <input required maxLength={80} value={draft.label} className={input + ' mt-1'}
             onChange={(e) => setDraft({ ...draft, label: e.target.value })}/>
         </label>
@@ -231,24 +269,26 @@ export default function WeeklyRoutinePanel({
             {availableRooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
           </select>
         </label>
-        <label className="text-[12px] font-semibold text-muted">Teacher (optional for all-day shifts)
-          <select className={input + ' mt-1'} value={draft.teacher_id || ''}
-            onChange={(e) => setDraft({ ...draft, teacher_id: e.target.value })}>
-            <option value="">Any eligible teacher in this class</option>
-            {eligibleTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
-              {teacher.name || teacher.display_name || teacher.username}
-            </option>)}
-          </select>
-        </label>
-        <label className="text-[12px] font-semibold text-muted">Subject
-          <input maxLength={180} value={draft.subject} className={input + ' mt-1'}
-            onChange={(e) => setDraft({ ...draft, subject: e.target.value })}/>
-        </label>
-        <label className="text-[12px] font-semibold text-muted">Start
+        {!draft.periods.length && <>
+          <label className="text-[12px] font-semibold text-muted">Teacher (optional for all-day shifts)
+            <select className={input + ' mt-1'} value={draft.teacher_id || ''}
+              onChange={(e) => setDraft({ ...draft, teacher_id: e.target.value })}>
+              <option value="">Any eligible teacher in this class</option>
+              {eligibleTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
+                {teacher.name || teacher.display_name || teacher.username}
+              </option>)}
+            </select>
+          </label>
+          <label className="text-[12px] font-semibold text-muted">Subject
+            <input maxLength={180} value={draft.subject} className={input + ' mt-1'}
+              onChange={(e) => setDraft({ ...draft, subject: e.target.value })}/>
+          </label>
+        </>}
+        <label className="text-[12px] font-semibold text-muted">Shift starts
           <input required type="time" value={draft.start_time} className={input + ' mt-1'}
             onChange={(e) => setDraft({ ...draft, start_time: e.target.value })}/>
         </label>
-        <label className="text-[12px] font-semibold text-muted">End
+        <label className="text-[12px] font-semibold text-muted">Shift ends
           <input required type="time" value={draft.end_time} className={input + ' mt-1'}
             onChange={(e) => setDraft({ ...draft, end_time: e.target.value })}/>
         </label>
@@ -284,10 +324,80 @@ export default function WeeklyRoutinePanel({
           </label>)}
         </div>
       </fieldset>
+      <section className="mt-4 rounded-xl border border-line bg-white p-3 sm:p-4"
+        aria-labelledby="weekly-shift-periods-heading">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h5 id="weekly-shift-periods-heading" className="text-[13px] font-bold text-ink">
+              Teaching periods inside this shift
+            </h5>
+            <p className="mt-1 text-[12px] text-muted">
+              Assign a subject, teacher and time for each period. Gaps are breaks.
+              One shift opens once; teachers use PIN handoff.
+            </p>
+          </div>
+          <button type="button" className={secondary} onClick={addPeriod}>
+            <Plus size={15}/> Add teaching period
+          </button>
+        </div>
+        {!draft.periods.length && <p className="mt-3 text-[12px] text-muted">
+          No timed periods yet. Legacy whole-shift teacher access still applies.
+        </p>}
+        <div className="mt-3 space-y-3">
+          {draft.periods.map((period, index) => <fieldset key={index}
+            className="rounded-lg border border-line bg-subtle p-3">
+            <legend className="px-1 text-[12px] font-semibold text-ink">Period {index + 1}</legend>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-[12px] font-semibold text-muted">Subject
+                <input required maxLength={180} className={input + ' mt-1'} value={period.subject}
+                  onChange={(event) => updatePeriod(index, { subject: event.target.value })}/>
+              </label>
+              <label className="text-[12px] font-semibold text-muted">Teacher
+                <select required className={input + ' mt-1'} value={period.teacher_id}
+                  onChange={(event) => updatePeriod(index, { teacher_id: event.target.value })}>
+                  <option value="">Select assigned teacher</option>
+                  {eligibleTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
+                    {teacher.name || teacher.display_name || teacher.username}
+                  </option>)}
+                </select>
+              </label>
+              <label className="text-[12px] font-semibold text-muted">Starts
+                <input required type="time" className={input + ' mt-1'} value={period.start_time}
+                  onChange={(event) => updatePeriod(index, { start_time: event.target.value })}/>
+              </label>
+              <label className="text-[12px] font-semibold text-muted">Ends
+                <input required type="time" className={input + ' mt-1'} value={period.end_time}
+                  onChange={(event) => updatePeriod(index, { end_time: event.target.value })}/>
+              </label>
+            </div>
+            <div className="mt-3">
+              <p className="text-[12px] font-semibold text-muted">Runs on</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {draft.weekdays.map((weekday) => <label key={weekday}
+                  className="flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-2 text-[12px]">
+                  <input type="checkbox" checked={period.weekdays.includes(weekday)}
+                    onChange={(event) => updatePeriod(index, { weekdays: event.target.checked
+                      ? [...period.weekdays, weekday].sort()
+                      : period.weekdays.filter((day) => day !== weekday) })}/>
+                  {days[weekday]}
+                </label>)}
+              </div>
+            </div>
+            <button type="button" className={secondary + ' mt-3'}
+              onClick={() => setDraft((current) => ({
+                ...current, periods: current.periods.filter((_, i) => i !== index),
+              }))}>Remove period</button>
+          </fieldset>)}
+        </div>
+        {draft.periods.length > 0 && <p className="mt-3 text-[12px] text-muted">
+          Every selected shift day needs at least one period. Periods must fit within the
+          shift and cannot overlap. A teacher cannot re-enter this same shift after a handoff yet.
+        </p>}
+      </section>
       <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-white p-3 text-[13px] font-semibold text-ink">
         <input type="checkbox" checked={draft.auto_prepare} onChange={(event) =>
           setDraft({ ...draft, auto_prepare: event.target.checked })}/>
-        Open board QR automatically 5 minutes early
+        Open board QR automatically 5 minutes before the first teaching period
       </label>
       <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-white p-3 text-[13px] font-semibold text-ink">
         <input type="checkbox" checked={draft.enabled} onChange={(event) =>
@@ -310,8 +420,9 @@ export default function WeeklyRoutinePanel({
         How scheduling works <ChevronDown size={13} className="inline"/>
       </summary>
       <p className="mt-2 text-[12px] text-muted">
-        The room board shows its QR five minutes early. An assigned teacher approves it on a personal device, then enters their daily PIN.
-        Cancel or skip a date without removing the weekly routine.
+        The room board shows its QR five minutes before the first teaching period.
+        That first teacher approves it on a personal device; subsequent teachers use their daily PIN.
+        Skip a date without removing the weekly shift. Existing saved lessons stay intact.
       </p>
     </details>
   </section>

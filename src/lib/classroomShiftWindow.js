@@ -6,8 +6,11 @@ export function shiftQrAvailability(shift, nowMs = Date.now()) {
   const start = Date.parse(shift.opens_at)
   const end = Date.parse(shift.closes_at)
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 'unavailable'
-  const earlyMinutes = shift.auto_prepare === true ? 5 : 15
-  if (nowMs < start - earlyMinutes * 60 * 1000) return 'early'
+  const readyAt = shift.auto_prepare === true && shift.auto_ready_at
+    ? Date.parse(shift.auto_ready_at)
+    : start - (shift.auto_prepare === true ? 5 : 15) * 60 * 1000
+  if (!Number.isFinite(readyAt)) return 'unavailable'
+  if (nowMs < readyAt) return 'early'
   if (nowMs >= end) return 'ended'
   return 'ready'
 }
