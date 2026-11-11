@@ -179,6 +179,27 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(board.status_code, 200, board.data)
         self.assertFalse(ClassShift.objects.filter(weekly_routine_id=made.data["id"]).exists())
 
+    def test_coordinator_sees_blocked_recurring_slot_after_teacher_loses_access(self):
+        created = self.make()
+        self.assertEqual(created.status_code, 201, created.data)
+        self.teacher.is_active = False
+        self.teacher.save(update_fields=["is_active"])
+        with patch("classroom_access.room_launch.timezone.now",
+                   return_value=self.five_minutes):
+            preview = self.manager.get(
+                f"/api/institutions/{self.org.pk}/classroom-day/launch/",
+            )
+        self.assertEqual(preview.status_code, 200, preview.data)
+        missing = next(
+            entry for entry in preview.data["skipped"]
+            if entry.get("routine_id") == created.data["id"]
+        )
+        self.assertEqual(missing["class_id"], str(self.management.pk))
+        self.assertIn("no longer eligible", missing["reason"])
+        self.assertFalse(ClassShift.objects.filter(
+            weekly_routine_id=created.data["id"],
+        ).exists())
+
     def test_room_conflict_and_ineligible_teacher_rejected(self):
         self.assertEqual(self.make().status_code, 201)
         clash = self.make(label="Second class", start_time="07:30", end_time="08:15")
