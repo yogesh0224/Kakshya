@@ -41,6 +41,8 @@ test('shared smartboard matches the private classroom focus layout without leaki
   assert.match(resource, /focusMode=\{focusMode\}/)
   assert.match(resource, /focusSurfaceControls=\{focusSurfaceControls\}/)
   assert.match(board, /<TeachingSurfaceSwitcher compact/)
+  assert.match(board, /No materials shared with this class/)
+  assert.match(read('src/components/TeachingSurfaceSwitcher.jsx'), /emptyResourceMessage/)
   assert.match(board, /<TeachingSaveIndicator state=\{visibleSaveState\} compact/)
   assert.match(board, /aria-label="Exit presentation focus"/)
   assert.match(board, /ownedFullscreenRef\.current/)
