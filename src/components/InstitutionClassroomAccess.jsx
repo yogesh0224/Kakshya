@@ -113,6 +113,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], ineligible: [], loading: true, error: '' })
   const [coordinatorMode, setCoordinatorMode] = useState('today')
   const [setupSection, setSetupSection] = useState('rooms')
+  const [classToolsOpen, setClassToolsOpen] = useState(false)
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
@@ -458,9 +459,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }
 
   return <section className="mt-5 max-w-[1040px] space-y-4 font-sans" aria-label="Classroom setup">
-    <div className="flex flex-wrap items-end justify-between gap-4">
+    {coordinatorMode !== 'today' && <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <p className="text-[12px] font-semibold text-muted">Class for schedule and room details</p>
+        <p className="text-[12px] font-semibold text-muted">Select class</p>
         {classes.length > 1
           ? <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px] text-[16px] font-bold'} value={selected?.id || ''} onChange={(event) => {
             setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
@@ -470,7 +471,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {selected && <p className="mt-2 text-[13px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
       </div>
       <button type="button" onClick={onOpenClasses} className={outline}><UsersRound size={16}/> Manage teachers <ArrowRight size={15}/></button>
-    </div>
+    </div>}
 
     <nav aria-label="Classroom workspace navigation"
       className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1.5">
@@ -520,8 +521,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-[19px] font-bold text-ink">Run today’s classes</h3>
-            <p className="mt-1 text-[13px] text-muted">Choose the class and date, check the room, and launch. Teachers handle their own PINs.</p>
+            <h3 className="text-[19px] font-bold text-ink">Today</h3>
+            <p className="mt-1 text-[13px] text-muted">Launch ready classrooms.</p>
           </div>
           <label className="text-[12px] font-semibold text-muted">Teaching date
             <input type="date" aria-label="Daily classroom date" className={input + ' mt-1'}
@@ -533,11 +534,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {date === nepalDate() && <section className="mt-5 rounded-xl border border-brand/25 bg-brand-soft/30 p-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <h4 className="text-[16px] font-bold text-ink">Launch all today's classes</h4>
-              <p className="mt-1 text-[12px] text-muted">
-                Prepares every eligible scheduled class across this institution once.
-                The first teacher scans the QR on each room board. After that, scheduled teachers use their daily PIN.
-              </p>
+              <h4 className="text-[16px] font-bold text-ink">All classrooms</h4>
               {dayPlan.loading ? <p role="status" className="mt-2 text-[12px] text-muted">Checking all classrooms…</p>
                 : dayPlan.error ? <p role="alert" className="mt-2 text-[12px] text-danger-strong">{dayPlan.error}</p>
                 : <p className="mt-2 text-[13px] font-semibold text-ink">
@@ -564,13 +561,29 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>
           </details>}
           {dayLaunchReceipt && <p role="status" className="mt-3 text-[12px] text-muted">
-            Last launch: {(dayLaunchReceipt.launched || []).length} prepared,
-            {' '}{(dayLaunchReceipt.already_launched || []).length} previously prepared,
-            {' '}{(dayLaunchReceipt.skipped || []).length} skipped.
+            {(dayLaunchReceipt.launched || []).length} launched ·
+            {' '}{(dayLaunchReceipt.skipped || []).length} skipped
           </p>}
           <button type="button" className="focus-ring mt-3 text-[12px] font-semibold text-brand underline"
-            disabled={Boolean(busy)} onClick={() => void refreshDayPlan()}>Refresh day's launch plan</button>
+            disabled={Boolean(busy)} onClick={() => void refreshDayPlan()}>Refresh status</button>
         </section>}
+        <div className="mt-4 border-t border-line pt-4">
+          <button type="button" className={outline} aria-expanded={classToolsOpen}
+            onClick={() => setClassToolsOpen((open) => !open)}>
+            {classToolsOpen ? 'Hide class setup' : 'Set up or open one class'}
+            <ArrowRight size={15}/>
+          </button>
+        </div>
+        {classToolsOpen && <section aria-label="Single class actions" className="mt-4">
+          <label className="block text-[12px] font-semibold text-muted">Class
+            <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px]'}
+              value={selected?.id || ''} onChange={(event) => {
+                setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
+                setNotice(''); setSecret(null); setEditor('')
+              }}>
+              {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
         {(roomsLoading || !teacherReadinessKnown || !pairedClassRooms.length ||
           !eligiblePinTeachers.length || !runnableDayShifts.length) && <section
           aria-label="Classroom setup checklist"
@@ -678,10 +691,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>}
           </div>)}
         </div>
-        <p className="mt-4 border-t border-line pt-3 text-[12px] text-muted">
-          Once launched, the room board shows its opening QR or manual code.
-          An assigned teacher approves it from their own device; later teachers use their daily PIN.
-        </p>
+        </section>}
       </section>}
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
