@@ -708,12 +708,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-white p-4">
         <div>
           <h3 className="text-[17px] font-bold text-ink">
-            {setupSection === 'rooms' ? 'Rooms & smartboards'
+            {setupSection === 'rooms' ? 'Rooms'
               : setupSection === 'schedule' ? 'Class schedule' : 'Teacher access'}
           </h3>
           <p className="mt-1 text-[13px] text-muted">
             {setupSection === 'rooms'
-              ? 'Create rooms, assign classes, and pair each physical board once.'
+              ? 'Assign classes and pair smartboards.'
               : setupSection === 'schedule'
                 ? 'Edit teaching hours without changing an active lesson.'
                 : 'See who can teach and what needs attention. Teachers control their own PINs.'}
@@ -728,8 +728,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
             <div>
-              <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Room boards</h3>
-              <p className="text-[12px] text-muted">Assign classes, then pair each board.</p>
+              <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Smartboards</h3>
+              <p className="text-[12px] text-muted">Edit rooms or pair a board.</p>
             </div>
           </div>
           <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline} title="Use a separate browser profile or the classroom device">Board screen <ArrowRight size={15}/></Link>
@@ -751,20 +751,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {roomDevices.filter((room) => room.enabled && (
             room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
             room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
-          )).map((room) => <article key={room.id} className="rounded-xl border border-line bg-white p-4">
+          )).map((room) => <article key={room.id} className="rounded-xl border border-line bg-white p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <h4 className="text-[15px] font-bold text-ink">{roomLabel(room.name)}</h4>
                 <p className="mt-1 text-[12px] text-muted">
                   {room.classes?.length ? room.classes.map((klass) => klass.name).join(' · ') : 'No assigned classes'}
                 </p>
-                <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-success-strong' : 'text-muted')}>
-                  {room.paired ? 'Board paired · online status unknown' : 'Board needs pairing'}
+                <p className="mt-1 text-[11px] font-medium text-muted">
+                  {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className={outline} disabled={Boolean(busy)}
-                  aria-label={'Manage room: ' + roomLabel(room.name)}
+                  aria-label={'Edit room: ' + roomLabel(room.name)}
                   onClick={() => {
                     const opening = editingRoomId !== room.id
                     setEditingRoomId(opening ? room.id : '')
@@ -772,22 +772,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     setEditingClassIds(opening ? (room.classes || []).map((klass) => klass.id) : [])
                     setRoomError('')
                   }}>
-                  {editingRoomId === room.id ? 'Close editor' : 'Edit room'}
+                  {editingRoomId === room.id ? 'Close' : 'Edit'}
                 </button>
-                {selected && !room.classes?.some((klass) => klass.id === selected.id) &&
-                  <button type="button" className={outline} disabled={Boolean(busy)}
-                    onClick={() => {
-                      setEditingRoomId(room.id)
-                      setEditingRoomName(room.name)
-                      setEditingClassIds([...(room.classes || []).map((klass) => klass.id), selected.id])
-                      setRoomError('')
-                    }}>
-                    Assign {selected.name}
-                  </button>}
                 {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
-                  onClick={() => newPairCode(room)}><MonitorUp size={16}/> Get setup code</button>}
+                  onClick={() => newPairCode(room)}><MonitorUp size={16}/> Pair board</button>}
                 <details className="relative group">
-                  <summary className={outline + ' cursor-pointer list-none'}>More actions</summary>
+                  <summary className={outline + ' cursor-pointer list-none'}>More</summary>
                   <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-line bg-subtle p-2">
                     {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
                       onClick={() => newPairCode(room)}>Replace setup code</button>}
