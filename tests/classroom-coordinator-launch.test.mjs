@@ -40,8 +40,10 @@ test('only coordinator can launch a class on a specific already paired room', ()
   assert.match(service, /cache\.set\(_key\(shift\.pk, session\.pk\)/)
   assert.match(routes, /CoordinatorRoomShiftLaunchView\.as_view\(\)/)
   assert.match(ui, /Launch class on/)
-  assert.match(ui, /Pair it under Room boards first/)
-  assert.match(ui, /add this class before launching/i)
+  assert.match(ui, /name: 'Assign a physical room'/)
+  assert.match(ui, /name: 'Pair its smartboard'/)
+  assert.match(ui, /action: \(\) => openSetup\('board-section-title'\)/)
+  assert.match(ui, /onClick=\{\(\) => launchClass\(item\)\}/)
 })
 
 test('paired board auto-shows QR but never before the coordinator launch', () => {
