@@ -610,7 +610,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <div className="mt-4 space-y-2" aria-label="Today's classroom launch status">
               {[...dayPlan.ready.map((item) => ({ ...item, canLaunch: true })),
                 ...dayPlan.skipped.map((item) => ({ ...item, canLaunch: false }))].map((item) =>
-                <div key={item.shift_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
+                <div key={item.shift_id || item.routine_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
                   <div className="min-w-0">
                     <p className="text-[13px] font-semibold text-ink">
                       {item.class_name} · {item.room_name || 'Room not ready'}
@@ -630,7 +630,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     : <button type="button" className={outline}
                         onClick={() => {
                           setClassId(item.class_id)
-                          setClassToolsOpen(true)
+                          if (item.routine_id) selectWorkspaceSection('schedule')
+                          else setClassToolsOpen(true)
                         }}>
                         Fix setup <ArrowRight size={14}/>
                       </button>}
