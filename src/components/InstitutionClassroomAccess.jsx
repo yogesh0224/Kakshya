@@ -942,39 +942,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   </button>}
               </div>
             </div>
-            {item.status === 'planned' && <div className="rounded-xl border border-line bg-subtle p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <p className="text-[13px] font-semibold text-ink">Start this class on a room board</p>
-                  <p className="mt-1 text-[12px] text-muted">One coordinator action. The room automatically shows the QR/code for an assigned teacher to approve.</p>
-                </div>
-                {pairedClassRooms.length > 0 && <div className="flex flex-wrap items-center gap-2">
-                  {pairedClassRooms.length > 1 && <select aria-label={'Launch room for ' + item.label}
-                    className={input} value={launchRooms[item.id] || pairedClassRooms[0].id}
-                    onChange={(event) => setLaunchRooms((previous) => ({ ...previous, [item.id]: event.target.value }))}>
-                    {pairedClassRooms.map((room) => <option key={room.id} value={room.id}>{roomLabel(room.name)}</option>)}
-                  </select>}
-                  <button type="button" className={button} disabled={Boolean(busy)}
-                    onClick={() => launchClass(item)}>
-                    <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' :
-                      'Launch class on ' + roomLabel(
-                        pairedClassRooms.find((room) => room.id === (launchRooms[item.id] || pairedClassRooms[0].id))?.name,
-                      )}
-                  </button>
-                </div>}
-              </div>
-              {!classRooms.length
-                ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
-                    No room is assigned to this class. Under Room boards, edit a room and add this class before launching.
-                  </p>
-                : !pairedClassRooms.length
-                  ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
-                      This class has an assigned room, but its smartboard has not been paired. Pair it under Rooms & boards first.
-                    </p>
-                  : <p className="mt-2 text-[12px] text-muted">
-                      Launch is available shortly before the shift starts and remains available during the shift. PIN entry opens only after QR approval.
-                    </p>}
-            </div>}
             {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
               <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
               <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled teaching periods must still fit inside the updated window.</p>
