@@ -710,32 +710,24 @@ export default function WeeklyRoutinePanel({
           </label>)}
         </div>
       </fieldset>
-      <section className="mt-4 rounded-2xl border border-[#D6E2F3] bg-white p-4 sm:p-5"
+      <section className="mt-3 rounded-xl border border-[#D6E2F3] bg-white p-3"
         aria-labelledby="weekly-shift-periods-heading">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h5 id="weekly-shift-periods-heading" className="text-[15px] font-bold text-ink">
-              Teaching periods inside this shift
-            </h5>
-            <p className="mt-1 text-[12px] leading-5 text-muted">
-              {repeatMode === 'daily'
-                ? 'These lessons repeat unchanged on every selected day.'
-                : 'Choose a weekday below to give each day its own lessons.'}
-              {' '}Gaps become breaks; teachers hand over with a PIN.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h5 id="weekly-shift-periods-heading" className="text-[13px] font-bold text-ink">
+            Teaching periods inside this shift
+          </h5>
           <button type="button" className={secondary} onClick={addPeriod}>
-            <Plus size={15}/> Add teaching period
+            <Plus size={14}/> Add teaching period
           </button>
         </div>
         {repeatMode === 'weekly' && <>
-          <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-7" role="group"
+          <div className="mt-3 flex flex-wrap gap-1.5" role="group"
             aria-label="Edit weekday timetable">
             {draft.weekdays.map((weekday) => {
               const count = draft.periods.filter((p) => p.weekdays.includes(weekday)).length
               return <button key={weekday} type="button"
                 aria-pressed={selectedWeekday === weekday}
-                className={'rounded-xl border p-2.5 text-center transition-colors ' +
+                className={'focus-ring min-w-[58px] rounded-lg border px-2.5 py-2 text-center transition-colors ' +
                   (selectedWeekday === weekday
                     ? 'border-[#5B91E1] bg-[#EAF2FF] text-[#2056A0]'
                     : 'border-line bg-[#F9FAFC] text-muted')}
@@ -747,9 +739,9 @@ export default function WeeklyRoutinePanel({
               </button>
             })}
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F9FD] p-3">
-            <p className="text-[12px] font-bold text-ink">
-              {dayFullNames[selectedWeekday]} schedule
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F7F9FD] px-3 py-2">
+            <p className="text-[12px] font-semibold text-ink">
+              {dayFullNames[selectedWeekday]}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label className="text-[11px] font-semibold text-muted">
@@ -769,76 +761,76 @@ export default function WeeklyRoutinePanel({
             </div>
           </div>
         </>}
-        {!visiblePeriods.length && <div className="mt-4 rounded-xl border border-dashed border-[#CAD8EC] bg-[#F8FAFD] p-4">
+        {!visiblePeriods.length && <div className="mt-3 rounded-lg border border-dashed border-[#CAD8EC] bg-[#F8FAFD] p-3">
           <p className="text-[12px] font-semibold text-ink">
             {repeatMode === 'weekly'
               ? 'No periods set for ' + dayFullNames[selectedWeekday]
               : 'No timed periods yet'}
           </p>
-          <p className="mt-1 text-[11px] leading-5 text-muted">
-            Add a teacher and subject to build this part of the timetable.
-            Existing whole-shift routines remain compatible.
-          </p>
+          <p className="mt-1 text-[11px] text-muted">Use Add teaching period to begin.</p>
         </div>}
-        <div className="mt-4 space-y-3">
-          {visiblePeriods.map((period, position) => <fieldset key={period.index}
-            className="rounded-xl border border-[#DEE7F4] bg-[#F8FAFD] p-3 sm:p-4">
-            <legend className="px-1 text-[12px] font-bold text-[#284E8E]">
-              Period {position + 1} · {period.start_time}–{period.end_time}
-            </legend>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <label className="text-[12px] font-semibold text-muted">Subject
-                <input required maxLength={180} className={input + ' mt-1'}
-                  value={period.subject}
+        <div className="mt-3 space-y-2">
+          {visiblePeriods.map((period, position) => <div key={period.index}
+            className="rounded-lg border border-[#E0E7F1] bg-[#FBFCFE] p-2.5">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[35px_minmax(0,1.3fr)_minmax(0,1.35fr)_minmax(100px,.65fr)_minmax(100px,.65fr)_36px] lg:items-end">
+              <span className="hidden self-center text-center text-[12px] font-bold text-[#476497] lg:block"
+                aria-label={'Period ' + (position + 1)}>{position + 1}</span>
+              <label className="min-w-0 text-[11px] font-medium text-muted">Subject
+                <input required maxLength={180} className={input + ' mt-1'} value={period.subject}
                   onChange={(event) => updatePeriod(period.index, { subject: event.target.value })}/>
               </label>
-              <label className="text-[12px] font-semibold text-muted">Teacher
+              <label className="min-w-0 text-[11px] font-medium text-muted">Teacher
                 <select required className={input + ' mt-1'} value={period.teacher_id}
                   onChange={(event) => updatePeriod(period.index, { teacher_id: event.target.value })}>
-                  <option value="">Select assigned teacher</option>
+                  <option value="">Select teacher</option>
                   {eligibleTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
                     {teacher.name || teacher.display_name || teacher.username}
                   </option>)}
                 </select>
               </label>
-              <label className="text-[12px] font-semibold text-muted">Starts
+              <label className="min-w-0 text-[11px] font-medium text-muted">Starts
                 <input required type="time" className={input + ' mt-1'} value={period.start_time}
                   onChange={(event) => updatePeriod(period.index, { start_time: event.target.value })}/>
               </label>
-              <label className="text-[12px] font-semibold text-muted">Ends
+              <label className="min-w-0 text-[11px] font-medium text-muted">Ends
                 <input required type="time" className={input + ' mt-1'} value={period.end_time}
                   onChange={(event) => updatePeriod(period.index, { end_time: event.target.value })}/>
               </label>
+              <button type="button" className={secondary + ' !min-h-10 !px-2 sm:col-span-2 lg:col-span-1'}
+                aria-label={'Remove period ' + (position + 1)}
+                title={'Remove period ' + (position + 1)}
+                onClick={() => setDraft((current) => ({
+                  ...current, periods: current.periods.filter((_, i) => i !== period.index),
+                }))}><X size={15}/></button>
             </div>
-            <button type="button" className={secondary + ' mt-3 !min-h-9'}
-              onClick={() => setDraft((current) => ({
-                ...current, periods: current.periods.filter((_, i) => i !== period.index),
-              }))}>Remove period</button>
-          </fieldset>)}
+          </div>)}
         </div>
-        {draft.periods.length > 0 && <p className="mt-3 text-[11px] leading-5 text-muted">
-          Every selected day needs at least one period. Lessons must fit inside shift hours,
-          must not overlap, and cannot repeat the same teacher twice in one shift yet.
-        </p>}
+        {draft.periods.length > 0 && <details className="mt-2 text-[11px] text-muted">
+          <summary className="cursor-pointer">Period rules</summary>
+          <p className="mt-1">No overlaps or repeat teacher entries within one shift.
+            Each selected weekday needs at least one teaching period.</p>
+        </details>}
       </section>
-      <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-white p-3 text-[13px] font-semibold text-ink">
+      <label className="mt-3 flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[12px] font-medium text-ink"
+        title="Open board QR automatically 5 minutes before the first teaching period">
         <input type="checkbox" checked={draft.auto_prepare} onChange={(event) =>
           setDraft({ ...draft, auto_prepare: event.target.checked })}/>
-        Open board QR automatically 5 minutes before the first teaching period
-      </label>
-      <label className="mt-3 flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-white p-3 text-[13px] font-semibold text-ink">
-        <input type="checkbox" checked={draft.enabled} onChange={(event) =>
-          setDraft({ ...draft, enabled: event.target.checked })}/>
-        Routine enabled
+        Auto-prepare board QR · 5 minutes before first lesson
       </label>
       {!availableRooms.length && <button type="button" className={secondary + ' mt-3'} onClick={onOpenRooms}>
         Assign a room first
       </button>}
-      <div className="mt-4 flex flex-wrap justify-end gap-2">
-        <button type="button" className={secondary} onClick={() => setEditor('')}>Cancel</button>
-        <button type="submit" className={primary} disabled={saving || !availableRooms.length || !draft.weekdays.length}>
-          {saving ? 'Saving…' : 'Save weekly timetable'} <Check size={15}/>
-        </button>
+      <div className="sticky bottom-0 z-10 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D6E2F3] bg-white/95 p-2.5 shadow-sm backdrop-blur">
+        <p className="text-[11px] font-medium text-muted">
+          {draft.weekdays.length} days · {draft.periods.length} periods
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondary} onClick={() => setEditor('')}>Cancel</button>
+          <button type="submit" className={primary}
+            disabled={saving || !availableRooms.length || !draft.weekdays.length}>
+            {saving ? 'Saving…' : 'Save timetable'} <Check size={14}/>
+          </button>
+        </div>
       </div>
     </form>}
 
