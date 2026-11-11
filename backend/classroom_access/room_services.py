@@ -20,6 +20,9 @@ from .services import audit, require_coordinator
 
 PAIR_CODE_AGE = timedelta(minutes=10)
 ROOM_SESSION_AGE = timedelta(days=30)
+# Require a physical coordinator re-pair at least once per academic year.
+# Sliding renewals never extend a stolen board cookie forever.
+ROOM_SESSION_ABSOLUTE_AGE = timedelta(days=180)
 
 
 def _digest(token):
@@ -312,6 +315,42 @@ def room_from_cookie(*, token, now=None):
     ).filter(token_digest=_digest(token)).first()
     if not session or not valid_room_session(session, now=now):
         raise PermissionDenied("Room board is not paired.")
+    return session
+
+
+@transaction.atomic
+def renew_room_session(*, token, now=None):
+    """Extend only an already-valid, room-scoped bearer cookie.
+
+    Keep the same token and RoomDeviceSession ID so active QR approvals, live
+    teaching turns and Class Memory are never rebound to a different board.
+    A renewal is NOT a new pairing or an extension of the 180-day trust limit.
+    """
+    now = now or timezone.now()
+    if not isinstance(token, str) or not 32 <= len(token) <= 256:
+        raise PermissionDenied("Room board is not paired.")
+    # Obtain the room lock before the session lock, matching coordinator
+    # revocation/re-pairing; recheck every permission condition under the lock.
+    candidate = RoomDeviceSession.objects.filter(
+        token_digest=_digest(token),
+    ).values_list("room_id", flat=True).first()
+    if candidate is None:
+        raise PermissionDenied("Room board is not paired.")
+    room = RoomDevice.objects.select_for_update().select_related(
+        "institution",
+    ).get(pk=candidate)
+    session = RoomDeviceSession.objects.select_for_update().filter(
+        room=room, token_digest=_digest(token),
+    ).first()
+    if not session or not valid_room_session(session, now=now):
+        raise PermissionDenied("Room board is no longer paired.")
+    absolute_deadline = session.created_at + ROOM_SESSION_ABSOLUTE_AGE
+    if now >= absolute_deadline:
+        raise PermissionDenied("Board pairing must be renewed by a coordinator.")
+    next_expiry = min(now + ROOM_SESSION_AGE, absolute_deadline)
+    if next_expiry > session.expires_at:
+        session.expires_at = next_expiry
+        session.save(update_fields=["expires_at"])
     return session
 
 
