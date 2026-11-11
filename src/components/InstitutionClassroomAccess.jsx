@@ -730,7 +730,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
             <div>
               <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Room boards</h3>
-              <p className="text-[12px] text-muted">Set up once on the room device or in a separate browser profile.</p>
+              <p className="text-[12px] text-muted">Assign classes, then pair each board.</p>
             </div>
           </div>
           <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline} title="Use a separate browser profile or the classroom device">Board screen <ArrowRight size={15}/></Link>
@@ -775,6 +775,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   }}>
                   {editingRoomId === room.id ? 'Close editor' : 'Edit room'}
                 </button>
+                {selected && !room.classes?.some((klass) => klass.id === selected.id) &&
+                  <button type="button" className={outline} disabled={Boolean(busy)}
+                    onClick={() => {
+                      setEditingRoomId(room.id)
+                      setEditingRoomName(room.name)
+                      setEditingClassIds([...room.classes.map((klass) => klass.id), selected.id])
+                      setRoomError('')
+                    }}>
+                    Assign {selected.name}
+                  </button>}
                 {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
                   onClick={() => newPairCode(room)}><MonitorUp size={16}/> Get setup code</button>}
                 <details className="relative group">
@@ -792,7 +802,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>
             {editingRoomId === room.id && <form className="mt-4 rounded-xl border border-line bg-subtle p-4" onSubmit={(event) => saveRoomClasses(event, room)}>
               <h5 className="text-[14px] font-bold text-ink">Edit {roomLabel(room.name)}</h5>
-              <p className="mt-1 text-[12px] text-muted">Change the room number/name and which classes can use its board. Renaming does not disconnect the board.</p>
+              <p className="mt-1 text-[12px] text-muted">Update room name and classes.</p>
               <div className="mt-3 max-w-[360px]">
                 <Field label="Room number or name">
                   <input className={input} required maxLength={80} value={editingRoomName}
