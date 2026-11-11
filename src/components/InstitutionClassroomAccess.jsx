@@ -225,7 +225,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   async function launchAllToday() {
     if (!orgId || busy || date !== nepalDate() || dayPlan.loading) return
-    const pending = dayPlan.ready.filter((item) => !item.already_launched)
+    const pending = dayPlan.ready.filter((item) => !item.already_launched && !item.auto_prepare)
     if (!pending.length) return
     if (!window.confirm(
       'Prepare ' + pending.length + ' scheduled class shift' + (pending.length === 1 ? '' : 's') +
@@ -572,7 +572,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-[19px] font-bold text-ink">Today</h3>
-            <p className="mt-1 text-[13px] text-muted">Launch ready classrooms.</p>
+            <p className="mt-1 text-[13px] text-muted">Weekly classes open automatically. Launch one-off shifts here.</p>
           </div>
           <span aria-label="Daily classroom date" className="text-[12px] font-semibold text-muted">
             {nepalDate()}
@@ -593,14 +593,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                       </button>
                     </div>
                   : <p className="mt-2 text-[13px] font-semibold text-ink">
-                      {dayPlan.ready.filter((item) => !item.already_launched).length} ready
-                      {' · '}{dayPlan.ready.filter((item) => item.already_launched).length} prepared
+                      {dayPlan.ready.filter((item) => item.auto_prepare).length} automatic
+                      {' · '}{dayPlan.ready.filter((item) => !item.auto_prepare && !item.already_launched).length} manual
                       {' · '}{dayPlan.skipped.length} need attention
                     </p>}
             </div>
             <button type="button" className={button}
               disabled={Boolean(busy) || dayPlan.loading || Boolean(dayPlan.error) ||
-                !dayPlan.ready.some((item) => !item.already_launched)}
+                !dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare)}
               onClick={launchAllToday}>
               <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
             </button>
@@ -623,7 +623,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   {item.canLaunch
                     ? <span className={'text-[12px] font-semibold ' +
                         (item.already_launched ? 'text-success-strong' : 'text-brand')}>
-                        {item.already_launched ? 'Board prepared' : 'Ready to launch'}
+                        {item.auto_prepare
+                          ? item.already_launched ? 'Auto-ready' : 'Automatic · 5 min early'
+                          : item.already_launched ? 'Board prepared' : 'Ready to launch'}
                       </span>
                     : <button type="button" className={outline}
                         onClick={() => {
@@ -634,7 +636,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                       </button>}
                 </div>)}
               <p className="text-[12px] text-muted">
-                Once prepared, the room board automatically shows the opening QR or teacher PIN screen.
+                Automatic slots display their opening QR 5 minutes before class. Teachers still approve access.
               </p>
             </div>}
           {dayLaunchReceipt && <p role="status" className="mt-3 text-[12px] text-muted">
