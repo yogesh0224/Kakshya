@@ -23,7 +23,7 @@ test('one coordinator navigation separates Today, Schedule, Rooms, and Teacher a
   assert.match(ui, /title: 'Teacher access'/)
   assert.match(ui, /coordinatorMode === 'today' && <section/)
   assert.match(ui, /setupSection === 'rooms' && <section/)
-  assert.match(ui, /setupSection === 'schedule' && <section/)
+  assert.match(ui, /setupSection === 'schedule' && <>/)
   assert.match(ui, /setupSection === 'teachers' && <section/)
   assert.doesNotMatch(ui, /aria-label="Classroom setup sections"/)
   assert.doesNotMatch(ui, /Back to today/)

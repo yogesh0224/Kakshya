@@ -12,7 +12,7 @@ test('coordinator can navigate directly to rooms, schedules, teacher PINs', () =
   assert.match(ui, /section === 'board-section-title' \? 'rooms'/)
   assert.match(ui, /section === 'shift-section-title' \? 'schedule'/)
   assert.match(ui, /setupSection === 'rooms' && <section/)
-  assert.match(ui, /setupSection === 'schedule' && <section/)
+  assert.match(ui, /setupSection === 'schedule' && <>/)
   assert.match(ui, /setupSection === 'teachers' && <section/)
   assert.match(ui, /id="teacher-pins-section"/)
   assert.match(ui, /Find room or class/)
