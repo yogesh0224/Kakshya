@@ -634,41 +634,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </section>}
         {teacherReadinessKnown && eligiblePinTeachers.length > 0 &&
           pairedClassRooms.length > 0 && runnableDayShifts.length > 0 &&
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          <div className="rounded-xl bg-subtle p-3">
-            <p className="text-[11px] font-semibold text-muted">Teachers assigned</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">
-              {!teacherReadinessKnown
-                ? teacherPinReadiness.error ? 'Status unavailable' : 'Checking access'
-                : eligiblePinTeachers.length + ' of ' + teachers.length + ' eligible'}
-            </p>
-            <p className="mt-1 text-[12px] text-muted">Teachers use their own daily PINs.</p>
-            <button type="button" onClick={onOpenClasses} className="mt-2 text-[12px] font-semibold text-brand underline">Manage teachers</button>
-          </div>
-          <div className="rounded-xl bg-subtle p-3">
-            <p className="text-[11px] font-semibold text-muted">Room setup</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">
-              {pairedClassRooms.length ? pairedClassRooms.length + ' paired' : 'Needs pairing'}
-            </p>
-            <p className="mt-1 text-[12px] text-muted">Paired does not confirm a board is online.</p>
-            <button type="button" onClick={() => openSetup('board-section-title')}
-              className="mt-2 text-[12px] font-semibold text-brand underline">Manage room boards</button>
-          </div>
-          <div className="rounded-xl bg-subtle p-3">
-            <p className="text-[11px] font-semibold text-muted">Teaching hours</p>
-            <p className="mt-1 text-[18px] font-bold text-ink">{runnableDayShifts.length} scheduled</p>
-            <p className="mt-1 text-[12px] text-muted">For the selected classroom and date.</p>
-            <button type="button" onClick={() => openSetup('shift-section-title')}
-              className="mt-2 text-[12px] font-semibold text-brand underline">Edit teaching hours</button>
-          </div>
-        </div>}        <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
+          <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
+            <Check size={16}/>
+            {selected.name} is set up: {eligiblePinTeachers.length} eligible teacher{eligiblePinTeachers.length === 1 ? '' : 's'},
+            {' '}{pairedClassRooms.length} paired board{pairedClassRooms.length === 1 ? '' : 's'},
+            {' '}{runnableDayShifts.length} scheduled shift{runnableDayShifts.length === 1 ? '' : 's'}.
+          </p>}
+        <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
 
-          {!runnableDayShifts.length && <div className="rounded-xl border border-dashed border-line p-4">
-            <p className="text-[14px] font-semibold text-ink">No teaching hours for this date</p>
-            <p className="mt-1 text-[12px] text-muted">Schedule today's first class, then launch it here.</p>
-            <button type="button" onClick={() => openSetup('shift-section-title', { newShift: true })}
-              className={button + ' mt-3'}>Set teaching hours</button>
-          </div>}
+          {!runnableDayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">
+            No scheduled shifts for this class and date. Use the setup checklist to add teaching hours.
+          </p>}
           {runnableDayShifts.map((item) => <div key={item.id}
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
             <div className="min-w-0 flex-1">
