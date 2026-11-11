@@ -336,9 +336,7 @@ def renew_room_session(*, token, now=None):
     ).values_list("room_id", flat=True).first()
     if candidate is None:
         raise PermissionDenied("Room board is not paired.")
-    room = RoomDevice.objects.select_for_update().select_related(
-        "institution",
-    ).get(pk=candidate)
+    room = RoomDevice.objects.select_for_update().get(pk=candidate)
     session = RoomDeviceSession.objects.select_for_update().filter(
         room=room, token_digest=_digest(token),
     ).first()
