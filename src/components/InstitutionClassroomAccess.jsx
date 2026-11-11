@@ -704,7 +704,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           pairedClassRooms.length > 0 && runnableDayShifts.length > 0 &&
           <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
             <Check size={16}/>
-            {selected.name} is ready to teach.
+            {selected.name}: basic setup complete. Confirm launch status above.
           </p>}
         <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
 
