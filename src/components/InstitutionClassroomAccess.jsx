@@ -598,12 +598,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                       {' · '}{dayPlan.skipped.length} need attention
                     </p>}
             </div>
-            <button type="button" className={button}
-              disabled={Boolean(busy) || dayPlan.loading || Boolean(dayPlan.error) ||
-                !dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare)}
-              onClick={launchAllToday}>
-              <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
-            </button>
+            {!dayPlan.loading && !dayPlan.error &&
+              dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&
+              <button type="button" className={button} disabled={Boolean(busy)}
+                onClick={launchAllToday}>
+                <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
+              </button>}
           </div>
           {!dayPlan.loading && !dayPlan.error &&
             dayPlan.ready.length + dayPlan.skipped.length > 0 &&
@@ -624,7 +624,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     ? <span className={'text-[12px] font-semibold ' +
                         (item.already_launched ? 'text-success-strong' : 'text-brand')}>
                         {item.auto_prepare
-                          ? item.already_launched ? 'Auto-ready' : 'Automatic · 5 min early'
+                          ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
                           : item.already_launched ? 'Board prepared' : 'Ready to launch'}
                       </span>
                     : <button type="button" className={outline}
