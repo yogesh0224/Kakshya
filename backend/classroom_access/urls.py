@@ -20,6 +20,7 @@ from .room_views import (
 
 from .weekly_views import (
     WeeklyRoutineListCreateView, WeeklyRoutineDetailView, WeeklyRoutineSkipView,
+    WeeklyRoutineDateOverrideView,
 )
 
 from .board_memory_views import BoardMemoryView, BoardMemoryFinishView
@@ -50,6 +51,10 @@ urlpatterns = [
     path(
         "institutions/<uuid:org_id>/weekly-routines/<uuid:routine_id>/skip/",
         WeeklyRoutineSkipView.as_view(), name="weekly-routine-skip",
+    ),
+    path(
+        "institutions/<uuid:org_id>/weekly-routines/<uuid:routine_id>/date-change/",
+        WeeklyRoutineDateOverrideView.as_view(), name="weekly-routine-date-change",
     ),
     path(
         "institutions/<uuid:org_id>/classes/<uuid:class_id>/teacher-pin-status/",

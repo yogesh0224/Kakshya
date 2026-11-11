@@ -16,7 +16,8 @@ from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
 
 from .models import (
-    ClassShift, RoomDevice, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod, WeeklyRoutineSkip,
+    ClassShift, RoomDevice, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod,
+    WeeklyRoutineSkip, WeeklyRoutineDayOverride, ShiftActivationChallenge,
 )
 from .services import audit, eligible_teacher, require_coordinator
 
@@ -67,11 +68,32 @@ def _on_date(rule, local_day):
     )
 
 
+def _day_override(rule, local_day):
+    return rule.day_overrides.filter(local_date=local_day).first()
+
+
 def _times(rule, local_day):
+    special = _day_override(rule, local_day)
     return (
-        datetime.combine(local_day, rule.start_time, LOCAL_ZONE),
-        datetime.combine(local_day, rule.end_time, LOCAL_ZONE),
+        datetime.combine(
+            local_day, special.start_time if special else rule.start_time, LOCAL_ZONE,
+        ),
+        datetime.combine(
+            local_day, special.end_time if special else rule.end_time, LOCAL_ZONE,
+        ),
     )
+
+
+def _override_summary(item):
+    return {
+        "local_date": item.local_date.isoformat(),
+        "label": item.label,
+        "start_time": item.start_time.strftime("%H:%M"),
+        "end_time": item.end_time.strftime("%H:%M"),
+        "periods": item.periods,
+        "reason": item.reason,
+        "revision": item.revision,
+    }
 
 
 def _serialize_period(item):
@@ -114,6 +136,11 @@ def _serialized(rule):
         "enabled": rule.enabled,
         "revision": rule.revision,
         "periods": [_serialize_period(item) for item in rule.period_templates.all()],
+        "date_overrides": [_override_summary(item) for item in rule.day_overrides.all()],
+        "skipped_dates": [
+            {"local_date": item.local_date.isoformat(), "reason": item.reason}
+            for item in rule.skipped_dates.all()
+        ],
     }
 
 
@@ -122,7 +149,7 @@ def list_weekly_routines(institution):
         _serialized(rule) for rule in WeeklyRoutine.objects.filter(
             classroom__organization=institution,
         ).select_related("classroom", "room", "teacher").prefetch_related(
-            "period_templates__teacher",
+            "period_templates__teacher", "day_overrides", "skipped_dates",
         ).order_by(
             "room__name", "start_time", "classroom__name",
         )
@@ -370,6 +397,202 @@ def update_weekly_routine(*, coordinator, institution, rule, values, expected_re
     return _serialized(rule)
 
 
+def _periods_for_day(rule, local_day, override=None):
+    """Normalized dated rows. Future templates never mutate dated history."""
+    if override is not None:
+        return [
+            {
+                "teacher_id": item["teacher_id"], "subject": item["subject"],
+                "start_time": _time(item["start_time"]),
+                "end_time": _time(item["end_time"]),
+            }
+            for item in override.periods
+        ]
+    templates = sorted(
+        (p for p in rule.period_templates.all() if local_day.weekday() in p.weekdays),
+        key=lambda p: (p.start_time, p.position),
+    )
+    if templates:
+        return [
+            {"teacher_id": p.teacher_id, "subject": p.subject,
+             "start_time": p.start_time, "end_time": p.end_time}
+            for p in templates
+        ]
+    if rule.teacher_id:
+        return [{
+            "teacher_id": rule.teacher_id,
+            "subject": rule.subject or rule.classroom.subject or rule.label,
+            "start_time": rule.start_time, "end_time": rule.end_time,
+        }]
+    return []
+
+
+def _write_dated_periods(shift, local_day, periods):
+    TeachingPeriod.objects.bulk_create([
+        TeachingPeriod(
+            shift=shift, teacher_id=item["teacher_id"], position=index,
+            subject=item["subject"],
+            scheduled_start_at=datetime.combine(local_day, item["start_time"], LOCAL_ZONE),
+            scheduled_end_at=datetime.combine(local_day, item["end_time"], LOCAL_ZONE),
+            effective_start_at=datetime.combine(local_day, item["start_time"], LOCAL_ZONE),
+            effective_end_at=datetime.combine(local_day, item["end_time"], LOCAL_ZONE),
+        )
+        for index, item in enumerate(periods, start=1)
+    ])
+
+
+@transaction.atomic
+def save_weekly_day_override(*, coordinator, institution, rule, values):
+    """Create/update a date-only change; never alter historical teaching."""
+    require_coordinator(coordinator, institution)
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    rule = WeeklyRoutine.objects.select_for_update().select_related(
+        "classroom", "room", "teacher",
+    ).get(pk=rule.pk, classroom__organization=institution)
+    day = _day(values.get("local_date"))
+    now = timezone.now()
+    if day < now.astimezone(LOCAL_ZONE).date() or not _on_date(rule, day):
+        raise ValidationError("Choose a future occurrence of this enabled weekly shift.")
+    if WeeklyRoutineSkip.objects.filter(routine=rule, local_date=day).exists():
+        raise ValidationError("This date is skipped. Remove the skip before changing it.")
+    start, end = _time(values.get("start_time")), _time(values.get("end_time"))
+    if start >= end:
+        raise ValidationError("A one-day shift must end after it starts.")
+    label = str(values.get("label") or rule.label).strip()
+    if not label or len(label) > 80:
+        raise ValidationError("Enter a one-day shift name (1–80 characters).")
+    reason = str(values.get("reason") or "").strip()
+    if len(reason) > 180:
+        raise ValidationError("Keep the one-day change reason under 180 characters.")
+    if not rule.room.enabled or not rule.room.classrooms.filter(pk=rule.classroom_id).exists():
+        raise ValidationError("The scheduled room is not assigned to this class.")
+    source = values.get("periods")
+    if not isinstance(source, list) or not source:
+        raise ValidationError("Enter at least one teaching period for this date.")
+    entries = _validate_periods(data={
+        "classroom": rule.classroom, "teacher": None,
+        "weekdays": [day.weekday()], "start_time": start, "end_time": end,
+    }, raw=[{**item, "weekdays": [day.weekday()]} if isinstance(item, dict)
+            else item for item in source])
+    # Reject teacher collisions with other weekly classes on that weekday.
+    _period_teacher_conflicts({
+        "classroom": rule.classroom,
+        "effective_from": day, "effective_until": day,
+    }, entries, exclude_id=rule.pk)
+    starts = datetime.combine(day, start, LOCAL_ZONE)
+    ends = datetime.combine(day, end, LOCAL_ZONE)
+    if now >= starts:
+        raise ValidationError("One-day changes must be saved before the new shift starts.")
+    canonical = [
+        {"teacher_id": str(item["teacher"].pk), "subject": item["subject"],
+         "start_time": item["start_time"].strftime("%H:%M"),
+         "end_time": item["end_time"].strftime("%H:%M")}
+        for item in entries
+    ]
+    from classrooms.models import Classroom
+    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+    current = WeeklyRoutineDayOverride.objects.select_for_update().filter(
+        routine=rule, local_date=day,
+    ).first()
+    if current and (type(values.get("revision")) is not int
+                    or values["revision"] != current.revision):
+        raise ValidationError("This one-day schedule changed elsewhere. Refresh it.")
+    existing = ClassShift.objects.select_for_update().filter(
+        weekly_routine=rule, local_date=day,
+    ).first()
+    if existing:
+        if existing.status != ClassShift.Status.PLANNED or now >= existing.opens_at:
+            raise ValidationError("An already-started or closed shift cannot be changed.")
+        if existing.periods.exclude(
+            status=TeachingPeriod.Status.SCHEDULED,
+        ).exists() or existing.periods.filter(teaching_session__isnull=False).exists():
+            raise ValidationError("This shift contains teaching history and cannot change.")
+    collision = ClassShift.objects.filter(
+        classroom=rule.classroom, local_date=day,
+    ).exclude(status=ClassShift.Status.CANCELLED)
+    if existing:
+        collision = collision.exclude(pk=existing.pk)
+    if collision.filter(opens_at__lt=ends, closes_at__gt=starts).exists():
+        raise ValidationError("A one-day shift overlaps another scheduled class shift.")
+    if ClassShift.objects.filter(
+        classroom=rule.classroom, local_date=day, label=label,
+    ).exclude(pk=existing.pk if existing else None).exists():
+        raise ValidationError("Another shift on this date already uses that name.")
+    if current is None:
+        current = WeeklyRoutineDayOverride(
+            routine=rule, local_date=day, created_by=coordinator,
+        )
+    else:
+        current.revision += 1
+    current.label = label
+    current.start_time, current.end_time = start, end
+    current.periods, current.reason = canonical, reason
+    current.save()
+    if existing:
+        ShiftActivationChallenge.objects.filter(
+            shift=existing, consumed_at__isnull=True,
+        ).update(consumed_at=now)
+        existing.label, existing.opens_at, existing.closes_at = label, starts, ends
+        existing.revision += 1
+        existing.save(update_fields=["label", "opens_at", "closes_at", "revision"])
+        existing.periods.all().delete()
+        _write_dated_periods(existing, day, _periods_for_day(rule, day, current))
+    audit(institution=institution, classroom=rule.classroom, actor=coordinator,
+          action="weekly_day_override_saved", target_id=current.pk)
+    return _override_summary(current)
+
+
+@transaction.atomic
+def remove_weekly_day_override(*, coordinator, institution, rule, on_date,
+                               expected_revision):
+    """Restore the standard timetable for one not-yet-started occurrence."""
+    require_coordinator(coordinator, institution)
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    rule = WeeklyRoutine.objects.select_for_update().select_related(
+        "classroom", "teacher",
+    ).get(pk=rule.pk, classroom__organization=institution)
+    day = _day(on_date)
+    special = WeeklyRoutineDayOverride.objects.select_for_update().filter(
+        routine=rule, local_date=day,
+    ).first()
+    if special is None:
+        raise ValidationError("This date has no one-day change to remove.")
+    if type(expected_revision) is not int or expected_revision != special.revision:
+        raise ValidationError("This change was updated elsewhere. Refresh it.")
+    from classrooms.models import Classroom
+    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+    now = timezone.now()
+    start = datetime.combine(day, rule.start_time, LOCAL_ZONE)
+    end = datetime.combine(day, rule.end_time, LOCAL_ZONE)
+    shift = ClassShift.objects.select_for_update().filter(
+        weekly_routine=rule, local_date=day,
+    ).first()
+    if (day < now.astimezone(LOCAL_ZONE).date() or now >= start
+            or (shift is not None
+                and (shift.status != ClassShift.Status.PLANNED
+                     or now >= shift.opens_at
+                     or shift.periods.exclude(
+                         status=TeachingPeriod.Status.SCHEDULED,
+                     ).exists()
+                     or shift.periods.filter(teaching_session__isnull=False).exists()))):
+        raise ValidationError("A started or historical date cannot be restored.")
+    if shift:
+        ShiftActivationChallenge.objects.filter(
+            shift=shift, consumed_at__isnull=True,
+        ).update(consumed_at=now)
+        shift.label, shift.opens_at, shift.closes_at = rule.label, start, end
+        shift.revision += 1
+        shift.save(update_fields=["label", "opens_at", "closes_at", "revision"])
+        shift.periods.all().delete()
+        _write_dated_periods(shift, day, _periods_for_day(rule, day))
+    special.delete()
+    audit(institution=institution, classroom=rule.classroom, actor=coordinator,
+          action="weekly_day_override_removed", target_id=special.pk)
+    return {"local_date": day.isoformat(), "restored": True}
+
+
 @transaction.atomic
 def skip_weekly_date(*, coordinator, institution, rule, on_date, reason="No class"):
     require_coordinator(coordinator, institution)
@@ -379,6 +602,8 @@ def skip_weekly_date(*, coordinator, institution, rule, on_date, reason="No clas
         pk=rule.pk, classroom__organization=institution,
     )
     local_day = _day(on_date)
+    if WeeklyRoutineDayOverride.objects.filter(routine=rule, local_date=local_day).exists():
+        raise ValidationError("Remove the one-day timetable change before skipping this date.")
     if local_day < timezone.now().astimezone(LOCAL_ZONE).date() or not _on_date(rule, local_day):
         raise ValidationError("Choose an upcoming scheduled date for this routine.")
     shift = ClassShift.objects.select_for_update().filter(
@@ -439,17 +664,23 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                     continue
                 if rule.teacher_id and not eligible_teacher(rule.teacher, klass):
                     continue
-                templates = sorted(
-                    (p for p in rule.period_templates.all()
-                     if local_day.weekday() in p.weekdays),
-                    key=lambda p: (p.start_time, p.position),
-                )
-                if rule.period_templates.all() and (
-                    not templates or any(
-                        not eligible_teacher(p.teacher, klass) for p in templates
-                    )
-                ):
+                override = _day_override(rule, local_day)
+                dated_periods = _periods_for_day(rule, local_day, override)
+                if (rule.period_templates.all() or override) and not dated_periods:
                     continue
+                if dated_periods:
+                    from authenticate.models import User
+                    teachers = {
+                        str(user.pk): user for user in User.objects.filter(
+                            pk__in=[item["teacher_id"] for item in dated_periods],
+                        )
+                    }
+                    if any(
+                        str(item["teacher_id"]) not in teachers or not eligible_teacher(
+                            teachers[str(item["teacher_id"])], klass,
+                        ) for item in dated_periods
+                    ):
+                        continue
                 start, end = _times(rule, local_day)
                 # A name or time conflict is an exception for the coordinator.
                 # Never replace a one-off cancellation or an active lesson.
@@ -476,32 +707,7 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                     local_date=local_day, timezone_name="Asia/Kathmandu",
                     opens_at=start, closes_at=end,
                 )
-                if templates:
-                    TeachingPeriod.objects.bulk_create([
-                        TeachingPeriod(
-                            shift=shift, teacher=p.teacher, position=index,
-                            subject=p.subject,
-                            scheduled_start_at=datetime.combine(
-                                local_day, p.start_time, LOCAL_ZONE,
-                            ),
-                            scheduled_end_at=datetime.combine(
-                                local_day, p.end_time, LOCAL_ZONE,
-                            ),
-                            effective_start_at=datetime.combine(
-                                local_day, p.start_time, LOCAL_ZONE,
-                            ),
-                            effective_end_at=datetime.combine(
-                                local_day, p.end_time, LOCAL_ZONE,
-                            ),
-                        ) for index, p in enumerate(templates, start=1)
-                    ])
-                elif rule.teacher_id:
-                    TeachingPeriod.objects.create(
-                        shift=shift, teacher=rule.teacher, position=1,
-                        subject=rule.subject or klass.subject or rule.label,
-                        scheduled_start_at=start, scheduled_end_at=end,
-                        effective_start_at=start, effective_end_at=end,
-                    )
+                _write_dated_periods(shift, local_day, dated_periods)
                 created += 1
         except IntegrityError:
             # Another board poll may have created this same dated occurrence
@@ -545,13 +751,14 @@ def missing_weekly_occurrences(*, institution, now=None):
             pk=rule.classroom_id,
         ).exists():
             reason = "Assign the class to an active room."
-        elif rule.teacher_id and not eligible_teacher(rule.teacher, rule.classroom):
+        elif (rule.teacher_id and not _day_override(rule, local_day)
+              and not eligible_teacher(rule.teacher, rule.classroom)):
             reason = "The scheduled teacher is no longer eligible for this class."
         elif any(
             not eligible_teacher(p.teacher, rule.classroom)
             for p in rule.period_templates.all()
             if local_day.weekday() in p.weekdays
-        ):
+        ) and not _day_override(rule, local_day):
             reason = "A scheduled period teacher is no longer eligible for this class."
         else:
             reason = "Timetable conflict. Review the room, class, and one-off shifts."
@@ -584,9 +791,11 @@ def routine_auto_ready(*, shift, room_session, now):
         return False
     if not classroom_accepts_changes(shift.classroom):
         return False
-    if rule.teacher_id and not eligible_teacher(rule.teacher, shift.classroom):
+    if rule.teacher_id and not _day_override(rule, shift.local_date) and not eligible_teacher(
+        rule.teacher, shift.classroom,
+    ):
         return False
-    if rule.period_templates.exists() and any(
+    if (rule.period_templates.exists() or _day_override(rule, shift.local_date)) and any(
         not eligible_teacher(period.teacher, shift.classroom)
         for period in shift.periods.select_related("teacher")
     ):

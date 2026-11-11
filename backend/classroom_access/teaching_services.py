@@ -122,7 +122,9 @@ def roster_for_shift(shift):
     # Unassigned/all-day routines retain the usual eligible class roster.
     if shift.weekly_routine_id:
         scheduled = shift.weekly_routine
-        if scheduled.period_templates.exists():
+        from .weekly_routines import _day_override
+        special = _day_override(scheduled, shift.local_date)
+        if scheduled.period_templates.exists() or special is not None:
             members = members.filter(
                 user_id__in=TeachingPeriod.objects.filter(
                     shift=shift,
@@ -343,10 +345,16 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         teacher = None
     if teacher is None or not eligible_teacher(teacher, shift.classroom):
         raise PermissionDenied("Only assigned class teachers can teach.")
+    if shift.weekly_routine_id:
+        from .weekly_routines import _day_override
+        special = _day_override(shift.weekly_routine, shift.local_date)
+    else:
+        special = None
     if (shift.weekly_routine_id and shift.weekly_routine.teacher_id
-            and teacher.pk != shift.weekly_routine.teacher_id):
+            and special is None and teacher.pk != shift.weekly_routine.teacher_id):
         raise PermissionDenied("This teaching slot is assigned to another teacher.")
-    if (shift.weekly_routine_id and shift.weekly_routine.period_templates.exists()
+    if (shift.weekly_routine_id and
+            (shift.weekly_routine.period_templates.exists() or special is not None)
             and not TeachingPeriod.objects.filter(
                 shift=shift, teacher=teacher,
                 scheduled_start_at__lte=now, scheduled_end_at__gt=now,

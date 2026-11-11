@@ -92,6 +92,35 @@ class WeeklyRoutinePeriod(models.Model):
         ]
 
 
+class WeeklyRoutineDayOverride(models.Model):
+    """Date-only timetable replacement, without changing future weeks."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    routine = models.ForeignKey(
+        WeeklyRoutine, on_delete=models.PROTECT, related_name="day_overrides",
+    )
+    local_date = models.DateField()
+    label = models.CharField(max_length=80)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    periods = models.JSONField(default=list)
+    reason = models.CharField(max_length=180, blank=True)
+    revision = models.PositiveBigIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="created_weekly_day_overrides",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["routine", "local_date"], name="unique_weekly_day_override",
+            ),
+        ]
+        ordering = ["local_date"]
+
+
 class WeeklyRoutineSkip(models.Model):
     """Explicit, auditable calendar exception. A skipped day never regenerates."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
