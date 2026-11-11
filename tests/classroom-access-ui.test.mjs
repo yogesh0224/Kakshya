@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 
 test('institution workspace exposes a focused classroom-setup tab', () => {
   const institution = read('src/pages/InstitutionPage.jsx')
-  assert.match(institution, /id: 'classroom', text: 'Classroom setup'/)
+  assert.match(institution, /id: 'classroom', text: 'Classrooms'/)
   assert.match(institution, /InstitutionClassroomAccess/)
   assert.match(institution, /\['owner', 'coordinator'\]\.includes\(overview\.role\)/)
 })
@@ -186,7 +186,8 @@ test('classroom setup keeps daily actions visible while hiding advanced room set
   assert.match(coordinator, /Edit room/)
   assert.match(coordinator, /More actions/)
   assert.match(coordinator, /Get setup code/)
-  assert.match(coordinator, /Board not connected/)
+  assert.match(coordinator, /Board needs pairing/)
+  assert.match(coordinator, /Board paired · online status unknown/)
   assert.match(coordinator, /Save room changes/)
   assert.match(coordinator, /writeText\(secret\.value\)/)
   assert.doesNotMatch(coordinator, /writeText\(text\)/)
