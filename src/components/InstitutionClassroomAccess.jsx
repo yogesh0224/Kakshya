@@ -1034,11 +1034,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
           <label className="text-[12px] font-medium text-muted">
             Choose date
-            <input type="date" aria-label="Shift date" value={date}
+            <input type="date" aria-label="Shift date" required value={date}
               className={input + ' mt-1 !min-h-10 max-w-[190px] !text-[13px]'}
               onChange={(event) => {
                 setDate(event.target.value); setShiftId(''); setEditor('')
-                setEditShiftId(''); setDateAction(null)
+                setEditShiftId('')
               }}/>
           </label>
         </div>
@@ -1078,7 +1078,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   {row.status === 'planned' ? 'Scheduled'
                     : row.status === 'active' ? 'In progress'
                       : row.status === 'closed' ? 'Finished'
-                        : row.status === 'cancelled' ? 'Cancelled'
+                        : row.status === 'cancelled' ? row.skipped ? 'Skipped' : 'Cancelled'
                           : row.status === 'recovery' ? 'Needs attention'
                             : row.status}
                 </span>
@@ -1155,7 +1155,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </div>
         {editor !== 'shift' && <button type="button"
           className={outline + ' mt-3 !min-h-10 !px-3 !text-[12px]'}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || !date}
           onClick={() => {
             setShift({ label: 'Special class', start: '08:00', end: '09:00' })
             setEditShiftId('')

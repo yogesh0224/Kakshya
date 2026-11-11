@@ -45,6 +45,7 @@ export function scheduleForDate({ date, classroomId, routines = [], shifts = [] 
         periodCount: periods.length || (!rule.periods?.length && rule.teacher_id ? 1 : 0),
         status: skipped || actual?.status === 'cancelled' ? 'cancelled' : actual?.status || 'planned',
         changed: Boolean(change),
+        skipped,
         dateChangesAvailable: Boolean(rule.date_changes_available),
       }
     })

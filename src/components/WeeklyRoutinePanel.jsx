@@ -510,27 +510,9 @@ export default function WeeklyRoutinePanel({
                   : 'Paused'}
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div>
               <button type="button" className={secondary} disabled={saving}
                 onClick={() => startEdit(rule)}>Edit recurring</button>
-              <button type="button" className={secondary}
-                disabled={saving || !rule.date_changes_available}
-                title={rule.date_changes_available
-                  ? 'Change exactly one occurrence'
-                  : 'Enable one-date changes only after the reviewed migration is applied locally'}
-                onClick={() => oneDateRuleId === rule.id
-                  ? (setOneDateRuleId(''), setOneDateDraft(null))
-                  : startDateChange(rule)}>
-                <CalendarClock size={15}/> Change one date
-              </button>
-              <button type="button" className={secondary} disabled={saving}
-                onClick={() => {
-                  setOneDateRuleId(''); setOneDateDraft(null)
-                  setSkipId(skipId === rule.id ? '' : rule.id)
-                  setSkipDate(futureOccurrence(rule))
-                }}>
-                Skip date
-              </button>
             </div>
           </div>
           {(rule.date_overrides || []).some((change) => change.local_date >= nepalDate()) &&
@@ -653,11 +635,7 @@ export default function WeeklyRoutinePanel({
               </button>
             </div>
           </form>}
-          {!rule.date_changes_available && <details className="mt-2 text-[11px] text-muted">
-            <summary className="cursor-pointer font-medium text-[#3565A4]">Why is Change one date disabled?</summary>
-            <p className="mt-1">The local backend needs the reviewed date-change migration and its feature switch.</p>
-          </details>}
-          {skipId === rule.id && <form onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
+                  {skipId === rule.id && <form onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
             <label className="text-[12px] font-medium text-muted">Date
               <input required type="date" min={nepalDate()} value={skipDate}
                 onChange={(e) => setSkipDate(e.target.value)} className={input + ' mt-1'}/>
