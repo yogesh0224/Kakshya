@@ -302,6 +302,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     return result.data
   }
   function selectWorkspaceSection(section) {
+    // A launch success is relevant on Today, not while editing a room or schedule.
+    setNotice('')
     if (section === 'today') {
       setDate(nepalDate())
       setShiftId('')
@@ -506,7 +508,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
   return <section className="mt-5 max-w-[1040px] space-y-4 font-sans" aria-label="Classroom setup">
-    {coordinatorMode !== 'today' && <div className="flex flex-wrap items-end justify-between gap-4">
+    {coordinatorMode === 'manage' && setupSection !== 'rooms' && <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
         <p className="text-[12px] font-semibold text-muted">Select class</p>
         {classes.length > 1
@@ -602,16 +604,38 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
             </button>
           </div>
-          {dayPlan.skipped.length > 0 && <details className="mt-3 rounded-lg border border-line bg-white p-3">
-            <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">
-              Review {dayPlan.skipped.length} shift{dayPlan.skipped.length === 1 ? '' : 's'} needing setup
-            </summary>
-            <div className="mt-3 space-y-2">
-              {dayPlan.skipped.map((item) => <p key={item.shift_id} className="text-[12px] text-muted">
-                <strong className="text-ink">{item.class_name} · {item.label}:</strong> {item.reason}
-              </p>)}
-            </div>
-          </details>}
+          {!dayPlan.loading && !dayPlan.error &&
+            dayPlan.ready.length + dayPlan.skipped.length > 0 &&
+            <div className="mt-4 space-y-2" aria-label="Today's classroom launch status">
+              {[...dayPlan.ready.map((item) => ({ ...item, canLaunch: true })),
+                ...dayPlan.skipped.map((item) => ({ ...item, canLaunch: false }))].map((item) =>
+                <div key={item.shift_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold text-ink">
+                      {item.class_name} · {item.room_name || 'Room not ready'}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-muted">
+                      {item.label} · {nepalTime(item.opens_at)}–{nepalTime(item.closes_at)}
+                    </p>
+                    {!item.canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
+                  </div>
+                  {item.canLaunch
+                    ? <span className={'text-[12px] font-semibold ' +
+                        (item.already_launched ? 'text-success-strong' : 'text-brand')}>
+                        {item.already_launched ? 'Board prepared' : 'Ready to launch'}
+                      </span>
+                    : <button type="button" className={outline}
+                        onClick={() => {
+                          setClassId(item.class_id)
+                          setClassToolsOpen(true)
+                        }}>
+                        Fix setup <ArrowRight size={14}/>
+                      </button>}
+                </div>)}
+              <p className="text-[12px] text-muted">
+                Once prepared, the room board automatically shows the opening QR or teacher PIN screen.
+              </p>
+            </div>}
           {dayLaunchReceipt && <p role="status" className="mt-3 text-[12px] text-muted">
             {(dayLaunchReceipt.launched || []).length} launched ·
             {' '}{(dayLaunchReceipt.skipped || []).length} skipped
