@@ -47,15 +47,21 @@ def _assert_available_room_name(*, institution, name, exclude_pk=None):
 
 
 def serialize_room(room):
+    current_session = room.device_sessions.filter(
+        device_generation=room.generation, revoked_at__isnull=True,
+        expires_at__gt=timezone.now(),
+    ).order_by("-created_at").first()
     return {
         "id": str(room.pk),
         "name": room.name,
         "enabled": room.enabled,
         "paired_at": room.paired_at,
-        "paired": room.device_sessions.filter(
-            device_generation=room.generation, revoked_at__isnull=True,
-            expires_at__gt=timezone.now(),
-        ).exists(),
+        "paired": current_session is not None,
+        # Coordinator-only warning before the hard 180-day re-pair deadline.
+        "re_pair_by": (
+            current_session.created_at + ROOM_SESSION_ABSOLUTE_AGE
+            if current_session else None
+        ),
         "classes": [
             {"id": str(klass.pk), "name": klass.name}
             for klass in room.classrooms.all()
