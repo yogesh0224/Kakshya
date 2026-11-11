@@ -124,6 +124,21 @@ class RoomSessionRenewalTests(TestCase):
         session.refresh_from_db()
         self.assertIsNone(session.revoked_at)
 
+    def test_coordinator_can_plan_repair_before_hard_deadline(self):
+        entry, session = self.paired()
+        response = self.manager.get(
+            f"/api/institutions/{self.org.pk}/room-devices/"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        room = next(item for item in response.data["rooms"]
+                    if item["id"] == entry["room"]["id"])
+        self.assertTrue(room["paired"])
+        self.assertEqual(
+            room["re_pair_by"],
+            session.created_at + ROOM_SESSION_ABSOLUTE_AGE,
+        )
+        self.assertNotIn("token_digest", str(room))
+
     def test_repeat_renewal_does_not_shorten_existing_expiration(self):
         _, session = self.paired()
         previous = session.expires_at
