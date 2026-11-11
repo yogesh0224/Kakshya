@@ -16,7 +16,7 @@ from classrooms.access import classroom_accepts_changes
 from classrooms.models import Classroom
 
 from .models import (
-    ClassShift, RoomDevice, TeachingPeriod, WeeklyRoutine, WeeklyRoutineSkip,
+    ClassShift, RoomDevice, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod, WeeklyRoutineSkip,
 )
 from .services import audit, eligible_teacher, require_coordinator
 
@@ -74,6 +74,23 @@ def _times(rule, local_day):
     )
 
 
+def _serialize_period(item):
+    return {
+        "teacher_id": str(item.teacher_id),
+        "teacher_name": item.teacher.display_name or item.teacher.username,
+        "subject": item.subject,
+        "weekdays": item.weekdays,
+        "start_time": item.start_time.strftime("%H:%M"),
+        "end_time": item.end_time.strftime("%H:%M"),
+    }
+
+
+def first_teaching_start(shift):
+    """First actual teaching period, not an earlier administrative shift start."""
+    first = shift.periods.order_by("scheduled_start_at", "position").first()
+    return first.scheduled_start_at if first is not None else shift.opens_at
+
+
 def _serialized(rule):
     return {
         "id": str(rule.pk),
@@ -96,6 +113,7 @@ def _serialized(rule):
         "auto_prepare": rule.auto_prepare,
         "enabled": rule.enabled,
         "revision": rule.revision,
+        "periods": [_serialize_period(item) for item in rule.period_templates.all()],
     }
 
 
@@ -103,7 +121,9 @@ def list_weekly_routines(institution):
     return [
         _serialized(rule) for rule in WeeklyRoutine.objects.filter(
             classroom__organization=institution,
-        ).select_related("classroom", "room", "teacher").order_by(
+        ).select_related("classroom", "room", "teacher").prefetch_related(
+            "period_templates__teacher",
+        ).order_by(
             "room__name", "start_time", "classroom__name",
         )
     ]
@@ -143,6 +163,91 @@ def _conflicts(candidate, *, exclude_id=None):
         raise ValidationError(
             "This time overlaps another routine for the room, class, or teacher."
         )
+
+
+def _validate_periods(*, data, raw):
+    """Validate repeating periods as one shift-level atomic schedule update."""
+    if not isinstance(raw, list) or len(raw) > 80:
+        raise ValidationError("Provide a list of up to 80 teaching periods.")
+    if raw and data["teacher"] is not None:
+        raise ValidationError(
+            "Assign teachers to individual periods, not to the whole multi-period shift."
+        )
+    from authenticate.models import User
+    prepared = []
+    for index, entry in enumerate(raw):
+        if not isinstance(entry, dict):
+            raise ValidationError("Each teaching period must be an object.")
+        weekdays = _weekdays(entry.get("weekdays", data["weekdays"]))
+        if not set(weekdays).issubset(data["weekdays"]):
+            raise ValidationError("Period days must be within the shift's repeating days.")
+        start, end = _time(entry.get("start_time")), _time(entry.get("end_time"))
+        if not (data["start_time"] <= start < end <= data["end_time"]):
+            raise ValidationError("Teaching periods must fit entirely inside shift hours.")
+        subject = str(entry.get("subject") or "").strip()
+        if not subject or len(subject) > 180:
+            raise ValidationError("Each teaching period needs a subject (up to 180 characters).")
+        teacher = User.objects.filter(pk=entry.get("teacher_id")).first()
+        if teacher is None or not eligible_teacher(teacher, data["classroom"]):
+            raise ValidationError("Choose an eligible assigned teacher for every teaching period.")
+        prepared.append({
+            "teacher": teacher, "subject": subject, "weekdays": weekdays,
+            "start_time": start, "end_time": end, "position": index + 1,
+        })
+    if prepared:
+        for weekday in data["weekdays"]:
+            entries = sorted(
+                (item for item in prepared if weekday in item["weekdays"]),
+                key=lambda item: (item["start_time"], item["end_time"]),
+            )
+            if not entries:
+                raise ValidationError("Every enabled shift day needs a teaching period.")
+            for previous, current in zip(entries, entries[1:]):
+                if previous["end_time"] > current["start_time"]:
+                    raise ValidationError("Teaching periods cannot overlap on the same day.")
+            # Current PINs can be redeemed only once per teacher/shift/board.
+            ids = [item["teacher"].pk for item in entries]
+            if len(ids) != len(set(ids)):
+                raise ValidationError(
+                    "One teacher cannot return twice in the same shift under the current PIN handoff rules."
+                )
+    return prepared
+
+
+def _period_teacher_conflicts(data, periods, *, exclude_id=None):
+    """Prevent the same teacher being booked in another class at the same time."""
+    if not periods:
+        return
+    candidates = WeeklyRoutine.objects.filter(
+        enabled=True, classroom__organization=data["classroom"].organization,
+    ).filter(
+        Q(teacher__in=[p["teacher"] for p in periods]) |
+        Q(period_templates__teacher__in=[p["teacher"] for p in periods]),
+    ).distinct().prefetch_related("period_templates")
+    if exclude_id:
+        candidates = candidates.exclude(pk=exclude_id)
+    for other in candidates:
+        if (other.effective_until is not None and
+                other.effective_until < data["effective_from"]):
+            continue
+        if (data["effective_until"] is not None and
+                data["effective_until"] < other.effective_from):
+            continue
+        prior = list(other.period_templates.all())
+        existing = [
+            (p.teacher_id, p.weekdays, p.start_time, p.end_time) for p in prior
+        ] if prior else (
+            [(other.teacher_id, other.weekdays, other.start_time, other.end_time)]
+            if other.teacher_id else []
+        )
+        for new in periods:
+            for teacher_id, weekdays, start, end in existing:
+                if (teacher_id == new["teacher"].pk
+                        and set(weekdays).intersection(new["weekdays"])
+                        and new["start_time"] < end and start < new["end_time"]):
+                    raise ValidationError(
+                        "The assigned teacher already has another weekly period at this time."
+                    )
 
 
 def _validate_rule(*, institution, values, existing_start=None):
@@ -200,8 +305,13 @@ def create_weekly_routine(*, coordinator, institution, values):
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
     data = _validate_rule(institution=institution, values=values)
+    periods = _validate_periods(data=data, raw=values.get("periods", []))
     _conflicts(data)
+    _period_teacher_conflicts(data, periods)
     rule = WeeklyRoutine.objects.create(**data, created_by=coordinator)
+    WeeklyRoutinePeriod.objects.bulk_create([
+        WeeklyRoutinePeriod(routine=rule, **item) for item in periods
+    ])
     audit(institution=institution, classroom=rule.classroom, actor=coordinator,
           action="weekly_routine_created", target_id=rule.pk)
     return _serialized(rule)
@@ -227,11 +337,23 @@ def update_weekly_routine(*, coordinator, institution, rule, values, expected_re
     data = _validate_rule(
         institution=institution, values=values, existing_start=rule.effective_from,
     )
+    existing_periods = [
+        _serialize_period(item) for item in rule.period_templates.select_related("teacher")
+    ]
+    periods = _validate_periods(
+        data=data, raw=values.get("periods", existing_periods),
+    )
     _conflicts(data, exclude_id=rule.pk)
+    _period_teacher_conflicts(data, periods, exclude_id=rule.pk)
     for key, value in data.items():
         setattr(rule, key, value)
     rule.revision += 1
     rule.save()
+    # Dated TeachingPeriod records have no FK to templates: never rewrite history.
+    rule.period_templates.all().delete()
+    WeeklyRoutinePeriod.objects.bulk_create([
+        WeeklyRoutinePeriod(routine=rule, **item) for item in periods
+    ])
     audit(institution=institution, classroom=rule.classroom, actor=coordinator,
           action="weekly_routine_updated", target_id=rule.pk)
     return _serialized(rule)
@@ -286,7 +408,9 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
     if classroom is not None:
         query = query.filter(classroom=classroom)
     created = 0
-    for rule in query.select_related("classroom__organization", "room", "teacher"):
+    for rule in query.select_related(
+        "classroom__organization", "room", "teacher",
+    ).prefetch_related("period_templates__teacher"):
         if not _on_date(rule, local_day):
             continue
         if WeeklyRoutineSkip.objects.filter(routine=rule, local_date=local_day).exists():
@@ -303,6 +427,17 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                 if not rule.room.classrooms.filter(pk=klass.pk).exists():
                     continue
                 if rule.teacher_id and not eligible_teacher(rule.teacher, klass):
+                    continue
+                templates = sorted(
+                    (p for p in rule.period_templates.all()
+                     if local_day.weekday() in p.weekdays),
+                    key=lambda p: (p.start_time, p.position),
+                )
+                if rule.period_templates.all() and (
+                    not templates or any(
+                        not eligible_teacher(p.teacher, klass) for p in templates
+                    )
+                ):
                     continue
                 start, end = _times(rule, local_day)
                 # A name or time conflict is an exception for the coordinator.
@@ -330,7 +465,26 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
                     local_date=local_day, timezone_name="Asia/Kathmandu",
                     opens_at=start, closes_at=end,
                 )
-                if rule.teacher_id:
+                if templates:
+                    TeachingPeriod.objects.bulk_create([
+                        TeachingPeriod(
+                            shift=shift, teacher=p.teacher, position=index,
+                            subject=p.subject,
+                            scheduled_start_at=datetime.combine(
+                                local_day, p.start_time, LOCAL_ZONE,
+                            ),
+                            scheduled_end_at=datetime.combine(
+                                local_day, p.end_time, LOCAL_ZONE,
+                            ),
+                            effective_start_at=datetime.combine(
+                                local_day, p.start_time, LOCAL_ZONE,
+                            ),
+                            effective_end_at=datetime.combine(
+                                local_day, p.end_time, LOCAL_ZONE,
+                            ),
+                        ) for index, p in enumerate(templates, start=1)
+                    ])
+                elif rule.teacher_id:
                     TeachingPeriod.objects.create(
                         shift=shift, teacher=rule.teacher, position=1,
                         subject=rule.subject or klass.subject or rule.label,
@@ -382,6 +536,12 @@ def missing_weekly_occurrences(*, institution, now=None):
             reason = "Assign the class to an active room."
         elif rule.teacher_id and not eligible_teacher(rule.teacher, rule.classroom):
             reason = "The scheduled teacher is no longer eligible for this class."
+        elif any(
+            not eligible_teacher(p.teacher, rule.classroom)
+            for p in rule.period_templates.all()
+            if local_day.weekday() in p.weekdays
+        ):
+            reason = "A scheduled period teacher is no longer eligible for this class."
         else:
             reason = "Timetable conflict. Review the room, class, and one-off shifts."
         opens_at, closes_at = _times(rule, local_day)
@@ -423,7 +583,7 @@ def routine_auto_ready(*, shift, room_session, now):
         return False
     if now.astimezone(LOCAL_ZONE).date() != shift.local_date:
         return False
-    if not (shift.opens_at - AUTO_EARLY <= now < shift.closes_at):
+    if not (first_teaching_start(shift) - AUTO_EARLY <= now < shift.closes_at):
         return False
     expected_start, expected_end = _times(rule, shift.local_date)
     if shift.opens_at != expected_start or shift.closes_at != expected_end:

@@ -26,7 +26,7 @@ class ClassAccount(models.Model):
 
 
 class WeeklyRoutine(models.Model):
-    """Coordinator-owned recurring teaching slot. Never grants board access by itself.
+    """Coordinator-owned recurring class shift. Never grants board access by itself.
 
     A row creates at most one dated ClassShift per local day. The room is explicit:
     sharing a room allocation does not let another board claim this routine.
@@ -60,6 +60,36 @@ class WeeklyRoutine(models.Model):
 
     class Meta:
         ordering = ["start_time", "label", "id"]
+
+
+class WeeklyRoutinePeriod(models.Model):
+    """A repeating teacher period within one continuous weekly shift.
+
+    Breaks are gaps between periods. A period may run on a subset of the
+    shift's weekdays; dated TeachingPeriod rows keep history immutable.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    routine = models.ForeignKey(
+        WeeklyRoutine, on_delete=models.PROTECT, related_name="period_templates",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="weekly_shift_periods",
+    )
+    subject = models.CharField(max_length=180)
+    weekdays = models.JSONField(default=list)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["start_time", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["routine", "position"],
+                name="unique_weekly_shift_period_position",
+            ),
+        ]
 
 
 class WeeklyRoutineSkip(models.Model):

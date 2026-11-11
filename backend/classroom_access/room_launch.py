@@ -166,6 +166,11 @@ def day_launch_preview(*, coordinator, institution, now=None):
         name = shift.classroom.name
         automatic = bool(shift.weekly_routine_id and shift.weekly_routine.enabled
                          and shift.weekly_routine.auto_prepare)
+        if automatic:
+            from .weekly_routines import first_teaching_start
+            auto_ready_at = first_teaching_start(shift) - timedelta(minutes=5)
+        else:
+            auto_ready_at = None
         entry = {
             "shift_id": str(shift.pk),
             "class_id": str(shift.classroom_id),
@@ -174,7 +179,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
             "auto_prepare": automatic,
-            "auto_ready_at": shift.opens_at - timedelta(minutes=5) if automatic else None,
+            "auto_ready_at": auto_ready_at,
         }
         assigned = [room for room in rooms
                     if any(klass.pk == shift.classroom_id for klass in room.classrooms.all())

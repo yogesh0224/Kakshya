@@ -122,7 +122,13 @@ def roster_for_shift(shift):
     # Unassigned/all-day routines retain the usual eligible class roster.
     if shift.weekly_routine_id:
         scheduled = shift.weekly_routine
-        if scheduled.teacher_id:
+        if scheduled.period_templates.exists():
+            members = members.filter(
+                user_id__in=TeachingPeriod.objects.filter(
+                    shift=shift,
+                ).values_list("teacher_id", flat=True),
+            )
+        elif scheduled.teacher_id:
             members = members.filter(user_id=scheduled.teacher_id)
     return [member.user for member in members
             if eligible_teacher(member.user, shift.classroom)]
@@ -340,6 +346,12 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     if (shift.weekly_routine_id and shift.weekly_routine.teacher_id
             and teacher.pk != shift.weekly_routine.teacher_id):
         raise PermissionDenied("This teaching slot is assigned to another teacher.")
+    if (shift.weekly_routine_id and shift.weekly_routine.period_templates.exists()
+            and not TeachingPeriod.objects.filter(
+                shift=shift, teacher=teacher,
+                scheduled_start_at__lte=now, scheduled_end_at__gt=now,
+            ).exists()):
+        raise PermissionDenied("This teacher is not scheduled for the current period.")
     room = room_session.room if room_session else None
     if room is not None:
         from .models import RoomDevice

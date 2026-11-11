@@ -456,6 +456,9 @@ def room_shifts_today(*, session, now=None):
                 and shift.weekly_routine.auto_prepare
             ),
         }
+        if record["auto_prepare"]:
+            from .weekly_routines import first_teaching_start
+            record["auto_ready_at"] = first_teaching_start(shift) - timedelta(minutes=5)
         if shift.status == ClassShift.Status.PLANNED and now < shift.closes_at:
             from .room_launch import paired_room_launch_ready
             record["coordinator_launch_ready"] = paired_room_launch_ready(

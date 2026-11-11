@@ -284,6 +284,10 @@ def _check_challenge(*, challenge_token, user, now):
     if (shift.weekly_routine_id and shift.weekly_routine.teacher_id
             and user.pk != shift.weekly_routine.teacher_id):
         raise PermissionDenied("This opening is assigned to another teacher.")
+    if shift.weekly_routine_id and shift.weekly_routine.period_templates.exists():
+        first = shift.periods.order_by("scheduled_start_at", "position").first()
+        if first is None or first.teacher_id != user.pk:
+            raise PermissionDenied("The first scheduled teacher must approve the opening.")
     return challenge
 
 
