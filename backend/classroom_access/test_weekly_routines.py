@@ -80,6 +80,66 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(period.teacher_id, self.teacher.pk)
         self.assertEqual(period.subject, "Mathematics")
 
+    def test_weekly_rule_repeats_next_week_but_not_other_weekdays(self):
+        created = self.make()
+        self.assertEqual(created.status_code, 201, created.data)
+        next_sunday = self.early + timedelta(days=7)
+        next_monday = next_sunday + timedelta(days=1)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 1)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=next_sunday):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=next_sunday), 1)
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=next_sunday), 0)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=next_monday):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=next_monday), 0)
+        self.assertEqual(list(ClassShift.objects.filter(
+            weekly_routine_id=created.data["id"],
+        ).order_by("local_date").values_list("local_date", flat=True)), [
+            self.local_day, self.local_day + timedelta(days=7),
+        ])
+
+    def test_future_holiday_skips_only_that_week_and_later_weeks_still_repeat(self):
+        created = self.make()
+        self.assertEqual(created.status_code, 201)
+        holiday = self.local_day + timedelta(days=7)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            response = self.manager.post(
+                self.url + created.data["id"] + "/skip/",
+                {"local_date": holiday.isoformat(), "reason": "School holiday"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.data)
+        week_two = self.early + timedelta(days=7)
+        week_three = self.early + timedelta(days=14)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=week_two):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=week_two), 0)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=week_three):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=week_three), 1)
+        self.assertFalse(ClassShift.objects.filter(
+            weekly_routine_id=created.data["id"], local_date=holiday,
+        ).exists())
+        self.assertTrue(ClassShift.objects.filter(
+            weekly_routine_id=created.data["id"], local_date=holiday + timedelta(days=7),
+        ).exists())
+
+    def test_non_overlapping_periods_share_the_room_without_duplicate_shifts(self):
+        first = self.make()
+        second = self.make(
+            label="Second period", subject="English", start_time="08:00", end_time="09:00",
+        )
+        self.assertEqual(first.status_code, 201, first.data)
+        self.assertEqual(second.status_code, 201, second.data)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 2)
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 0)
+        self.assertEqual(ClassShift.objects.filter(
+            weekly_routine__in=[first.data["id"], second.data["id"]],
+            local_date=self.local_day,
+        ).count(), 2)
+        self.assertEqual(TeachingPeriod.objects.filter(
+            shift__weekly_routine__in=[first.data["id"], second.data["id"]],
+        ).count(), 2)
+
     def test_board_automatically_prepares_at_five_minutes_not_six(self):
         self.assertEqual(self.make().status_code, 201)
         with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
