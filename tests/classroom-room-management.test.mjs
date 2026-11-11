@@ -6,11 +6,11 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 
 test('coordinator can navigate directly to rooms, schedules, teacher PINs', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /aria-label="Classroom setup sections"/)
-  assert.match(ui, /onClick=\{\(\) => openSetup\(item\.target\)\}/)
-  assert.match(ui, /target: 'board-section-title'/)
-  assert.match(ui, /target: 'shift-section-title'/)
-  assert.match(ui, /target: 'teacher-pins-section'/)
+  assert.match(ui, /aria-label="Classroom workspace navigation"/)
+  assert.match(ui, /onClick=\{\(\) => selectWorkspaceSection\(id\)\}/)
+  assert.match(ui, /function openSetup\(section/)
+  assert.match(ui, /section === 'board-section-title' \? 'rooms'/)
+  assert.match(ui, /section === 'shift-section-title' \? 'schedule'/)
   assert.match(ui, /setupSection === 'rooms' && <section/)
   assert.match(ui, /setupSection === 'schedule' && <section/)
   assert.match(ui, /setupSection === 'teachers' && <section/)
