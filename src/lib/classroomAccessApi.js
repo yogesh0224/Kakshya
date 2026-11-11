@@ -246,6 +246,7 @@ export async function loginClassBoard(values) {
 }
 export const loadBoardLobby = () => board('/api/classroom-access/lobby/')
 export const loadRoomBoardLobby = () => board('/api/classroom-access/rooms/lobby/')
+export const renewRoomBoardSession = () => board('/api/classroom-access/rooms/renew/', { method: 'POST', body: {} })
 export async function pairRoomBoard(pairingCode) {
   const result = await board('/api/classroom-access/rooms/pair/', {
     method: 'POST', body: { pairing_code: pairingCode },
