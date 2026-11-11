@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, Check, ChevronDown, Plus, RefreshCw, X, Copy, CalendarClock, Repeat2 } from 'lucide-react'
 import {
   createWeeklyRoutine, loadWeeklyRoutines, nepalDate,
@@ -78,6 +78,7 @@ const previewDays = (value) => days.filter((_, i) => value.includes(i)).join(', 
 
 export default function WeeklyRoutinePanel({
   orgId, classroom, rooms = [], eligibleTeachers = [], onChanged, onOpenRooms,
+  onRoutinesLoaded, dateAction,
 }) {
   const [routines, setRoutines] = useState([])
   const [loading, setLoading] = useState(true)
@@ -94,6 +95,7 @@ export default function WeeklyRoutinePanel({
   const [copySourceDay, setCopySourceDay] = useState(0)
   const [oneDateRuleId, setOneDateRuleId] = useState('')
   const [oneDateDraft, setOneDateDraft] = useState(null)
+  const lastDateActionRef = useRef(0)
 
   const availableRooms = rooms.filter((room) =>
     room.enabled && room.classes?.some((klass) => klass.id === classroom?.id))
@@ -107,16 +109,28 @@ export default function WeeklyRoutinePanel({
     loadWeeklyRoutines(orgId).then((res) => {
       if (!active) return
       setLoading(false)
-      if (res.ok) setRoutines(res.data?.routines || [])
-      else setError(res.error || 'Cannot load weekly timetable.')
+      if (res.ok) {
+        const next = res.data?.routines || []
+        setRoutines(next)
+        onRoutinesLoaded?.(next)
+      } else {
+        onRoutinesLoaded?.(null)
+        setError(res.error || 'Cannot load weekly timetable.')
+      }
     })
     return () => { active = false }
   }, [orgId])
 
   async function reload() {
     const res = await loadWeeklyRoutines(orgId)
-    if (res.ok) setRoutines(res.data?.routines || [])
-    else setError(res.error || 'Cannot load weekly timetable.')
+    if (res.ok) {
+      const next = res.data?.routines || []
+      setRoutines(next)
+      onRoutinesLoaded?.(next)
+    } else {
+      onRoutinesLoaded?.(null)
+      setError(res.error || 'Cannot load weekly timetable.')
+    }
   }
 
   function startNew() {
@@ -219,11 +233,36 @@ export default function WeeklyRoutinePanel({
     }))
   }
 
-  function startDateChange(rule) {
+  function startDateChange(rule, onDate = futureOccurrence(rule)) {
     setError(''); setNotice(''); setSkipId(''); setEditor('')
     setOneDateRuleId(rule.id)
-    setOneDateDraft(defaultDateDraft(rule, futureOccurrence(rule)))
+    setOneDateDraft(defaultDateDraft(rule, onDate))
   }
+
+  // Date actions in the daily view navigate to the same coordinator-managed
+  // exception forms. They never bypass existing backend authorization.
+  useEffect(() => {
+    if (!dateAction || dateAction.token === lastDateActionRef.current) return
+    const rule = classRoutines.find((item) => item.id === dateAction.ruleId)
+    if (!rule) return
+    lastDateActionRef.current = dateAction.token
+    setError(''); setNotice(''); setEditor('')
+    if (dateAction.action === 'change') {
+      if (!rule.date_changes_available) {
+        setError('One-date changes are not enabled on this local backend.')
+        return
+      }
+      startDateChange(rule, dateAction.date)
+    } else if (dateAction.action === 'skip') {
+      setOneDateRuleId(''); setOneDateDraft(null)
+      setSkipId(rule.id)
+      setSkipDate(dateAction.date)
+      setSkipReason('No class')
+    }
+    document.getElementById('weekly-routines-heading')?.scrollIntoView({
+      behavior: 'smooth', block: 'start',
+    })
+  }, [dateAction, routines, classroom?.id])
 
   async function saveOneDate(event) {
     event.preventDefault()
@@ -347,7 +386,10 @@ export default function WeeklyRoutinePanel({
   async function skip(event) {
     event.preventDefault()
     if (!skipId || saving) return
-    if (!window.confirm('Skip this scheduled occurrence? Existing lessons will not be erased.')) return
+    if (!window.confirm(
+      'Skip this class on ' + skipDate + '? The weekly timetable will remain unchanged. ' +
+      'This skip cannot currently be undone in the coordinator screen.',
+    )) return
     setSaving(true); setError(''); setNotice('')
     const result = await skipWeeklyRoutineDate(orgId, skipId, skipDate, skipReason)
     setSaving(false)
