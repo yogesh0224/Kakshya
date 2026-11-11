@@ -291,52 +291,62 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
             continue
         if WeeklyRoutineSkip.objects.filter(routine=rule, local_date=local_day).exists():
             continue
-        with transaction.atomic():
-            klass = Classroom.objects.select_for_update().get(pk=rule.classroom_id)
-            if ClassShift.objects.filter(weekly_routine=rule, local_date=local_day).exists():
-                continue
-            if not classroom_accepts_changes(klass):
-                continue
-            if not rule.room.enabled or rule.room.institution_id != klass.organization_id:
-                continue
-            if not rule.room.classrooms.filter(pk=klass.pk).exists():
-                continue
-            if rule.teacher_id and not eligible_teacher(rule.teacher, klass):
-                continue
-            start, end = _times(rule, local_day)
-            # A name or time conflict is an exception for the coordinator.
-            # Never replace a one-off cancellation or an active lesson.
-            if ClassShift.objects.filter(classroom=klass, local_date=local_day, label=rule.label).exists():
-                continue
-            if ClassShift.objects.filter(
-                classroom=klass, local_date=local_day,
-            ).exclude(status=ClassShift.Status.CANCELLED).filter(
-                opens_at__lt=end, closes_at__gt=start,
-            ).exists():
-                continue
-            if ClassShift.objects.filter(
-                classroom__room_devices=rule.room,
-                local_date=local_day,
-                status__in=[
-                    ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE,
-                    ClassShift.Status.CLOSING, ClassShift.Status.RECOVERY,
-                ],
-                opens_at__lt=end, closes_at__gt=start,
-            ).exists():
-                continue
-            shift = ClassShift.objects.create(
-                classroom=klass, weekly_routine=rule, label=rule.label,
-                local_date=local_day, timezone_name="Asia/Kathmandu",
-                opens_at=start, closes_at=end,
-            )
-            if rule.teacher_id:
-                TeachingPeriod.objects.create(
-                    shift=shift, teacher=rule.teacher, position=1,
-                    subject=rule.subject or klass.subject or rule.label,
-                    scheduled_start_at=start, scheduled_end_at=end,
-                    effective_start_at=start, effective_end_at=end,
+        try:
+            with transaction.atomic():
+                klass = Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+                if ClassShift.objects.filter(weekly_routine=rule, local_date=local_day).exists():
+                    continue
+                if not classroom_accepts_changes(klass):
+                    continue
+                if not rule.room.enabled or rule.room.institution_id != klass.organization_id:
+                    continue
+                if not rule.room.classrooms.filter(pk=klass.pk).exists():
+                    continue
+                if rule.teacher_id and not eligible_teacher(rule.teacher, klass):
+                    continue
+                start, end = _times(rule, local_day)
+                # A name or time conflict is an exception for the coordinator.
+                # Never replace a one-off cancellation or an active lesson.
+                if ClassShift.objects.filter(classroom=klass, local_date=local_day, label=rule.label).exists():
+                    continue
+                if ClassShift.objects.filter(
+                    classroom=klass, local_date=local_day,
+                ).exclude(status=ClassShift.Status.CANCELLED).filter(
+                    opens_at__lt=end, closes_at__gt=start,
+                ).exists():
+                    continue
+                if ClassShift.objects.filter(
+                    classroom__room_devices=rule.room,
+                    local_date=local_day,
+                    status__in=[
+                        ClassShift.Status.PLANNED, ClassShift.Status.ACTIVE,
+                        ClassShift.Status.CLOSING, ClassShift.Status.RECOVERY,
+                    ],
+                    opens_at__lt=end, closes_at__gt=start,
+                ).exists():
+                    continue
+                shift = ClassShift.objects.create(
+                    classroom=klass, weekly_routine=rule, label=rule.label,
+                    local_date=local_day, timezone_name="Asia/Kathmandu",
+                    opens_at=start, closes_at=end,
                 )
-            created += 1
+                if rule.teacher_id:
+                    TeachingPeriod.objects.create(
+                        shift=shift, teacher=rule.teacher, position=1,
+                        subject=rule.subject or klass.subject or rule.label,
+                        scheduled_start_at=start, scheduled_end_at=end,
+                        effective_start_at=start, effective_end_at=end,
+                    )
+                created += 1
+        except IntegrityError:
+            # Another board poll may have created this same dated occurrence
+            # while this transaction was waiting for its class lock. A
+            # different integrity failure must still surface as a real error.
+            if ClassShift.objects.filter(
+                weekly_routine=rule, local_date=local_day,
+            ).exists():
+                continue
+            raise
     return created
 
 
