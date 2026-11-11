@@ -85,7 +85,7 @@ function SecretDialog({ secret, onClose }) {
   </div>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', onOpenClasses }) {
+export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses }) {
   const [classId, setClassId] = useState(initialClassId)
   const selected = classes.find((item) => item.id === classId) || classes[0] || null
   const [shifts, setShifts] = useState([])
@@ -113,7 +113,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], ineligible: [], loading: true, error: '' })
   const [coordinatorMode, setCoordinatorMode] = useState('today')
   const [setupSection, setSetupSection] = useState('rooms')
-  const [classToolsOpen, setClassToolsOpen] = useState(false)
+  const [classToolsOpen, setClassToolsOpen] = useState(Boolean(initialOpenSetup))
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
