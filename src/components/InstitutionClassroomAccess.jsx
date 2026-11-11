@@ -75,7 +75,7 @@ function SecretDialog({ secret, onClose }) {
         <p className={'mt-2 select-all break-all font-mono font-bold text-ink ' + (sharedPin ? 'text-[28px] tracking-[0.25em]' : 'text-[15px] tracking-[0.05em] sm:text-[17px]')}>{secret.value}</p>
       </div>
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
-        {pairing ? 'Expires in 10 minutes. The board remains connected after pairing.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
+        {pairing ? 'Expires in 10 minutes. Pairing remains valid after setup, but does not guarantee the board is currently online.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
       </p>
       <div className="mt-6 flex gap-2">
         <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : pairing ? 'Copy setup code' : sharedPin ? 'Copy PIN' : 'Copy password'}</button>
@@ -678,13 +678,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>}
           </div>)}
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
-          <p className="text-[12px] text-muted">Once launched, the board shows a QR or manual code. Any assigned teacher may approve it.</p>
-          <button type="button" className={outline}
-            onClick={() => selectWorkspaceSection('rooms')}>
-            Setup & manage
-          </button>
-        </div>
+        <p className="mt-4 border-t border-line pt-3 text-[12px] text-muted">
+          Once launched, the room board shows its opening QR or manual code.
+          An assigned teacher approves it from their own device; later teachers use their daily PIN.
+        </p>
       </section>}
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
