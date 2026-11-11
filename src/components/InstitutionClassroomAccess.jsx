@@ -412,11 +412,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   async function addShift(event) {
     event.preventDefault()
     if (!selected) return
+    const startsAt = Date.parse(nepalIso(date, shift.start))
+    const endsAt = Date.parse(nepalIso(date, shift.end))
+    if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt)
+        || startsAt <= Date.now() || startsAt >= endsAt) {
+      setError('Choose a future start time and an end time after it.')
+      return
+    }
     const made = await act('shift', () => createClassShift(orgId, selected.id, {
       label: shift.label, local_date: date,
       opens_at: nepalIso(date, shift.start), closes_at: nepalIso(date, shift.end),
       timezone_name: 'Asia/Kathmandu',
-    }), 'Shift scheduled. Choose its paired room and press Launch class when the opening window begins.', (value) => value?.id)
+    }), 'One-time class added for ' + date + '. Open it from Today when its time arrives.', (value) => value?.id)
     if (made) setEditor('')
   }
   async function saveShift(event) {
@@ -1075,7 +1082,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   (row.status === 'active' ? 'bg-success-soft text-success-strong'
                     : row.status === 'cancelled' ? 'bg-[#F3F4F6] text-muted'
                       : 'bg-subtle text-muted')}>
-                  {row.status === 'planned' ? 'Scheduled'
+                  {row.status === 'planned'
+                    ? Date.parse(nepalIso(date, row.end)) <= Date.now() ? 'Time passed' : 'Scheduled'
                     : row.status === 'active' ? 'In progress'
                       : row.status === 'closed' ? 'Finished'
                         : row.status === 'cancelled' ? row.skipped ? 'Skipped' : 'Cancelled'
@@ -1155,8 +1163,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </div>
         {editor !== 'shift' && <button type="button"
           className={outline + ' mt-3 !min-h-10 !px-3 !text-[12px]'}
-          disabled={Boolean(busy) || !date}
+          disabled={Boolean(busy) || !date || date < nepalDate()}
+          title={date < nepalDate() ? 'Choose today or a future date to add a class' : undefined}
           onClick={() => {
+            setError('')
             setShift({ label: 'Special class', start: '08:00', end: '09:00' })
             setEditShiftId('')
             setEditor('shift')
@@ -1169,7 +1179,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <div>
               <h4 className="text-[14px] font-bold text-ink">Add a class for {date}</h4>
               <p className="mt-0.5 text-[12px] text-muted">
-                Adds teaching hours on this date only; does not change the weekly timetable.
+                This class runs once; it won't change the weekly timetable.
               </p>
             </div>
             <button type="button" onClick={() => setEditor('')}
@@ -1188,6 +1198,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               value={shift.end} onChange={(event) =>
                 setShift({ ...shift, end: event.target.value })}/></Field>
           </div>
+          {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[12px] text-danger-strong">{error}</p>}
+          <p className="mt-2 text-[11px] text-muted">One-time classes require manual board opening.</p>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <button className={outline + ' !min-h-10'} type="button"
               onClick={() => setEditor('')}>Back</button>
