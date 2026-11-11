@@ -281,6 +281,9 @@ def _check_challenge(*, challenge_token, user, now):
             raise PermissionDenied("This shift is already open on this board.")
     if not getattr(user, "is_authenticated", False) or not eligible_teacher(user, shift.classroom):
         raise PermissionDenied("Only an authorized class teacher may activate this shift.")
+    if (shift.weekly_routine_id and shift.weekly_routine.teacher_id
+            and user.pk != shift.weekly_routine.teacher_id):
+        raise PermissionDenied("This opening is assigned to another teacher.")
     return challenge
 
 
