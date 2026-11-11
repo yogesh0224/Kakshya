@@ -967,6 +967,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.loading}
             className={outline}><RefreshCw size={15}/> Refresh</button>
         </div>
+        {teacherReadinessKnown && <p role="status"
+          className="mt-4 rounded-xl border border-line bg-white p-3 text-[13px] font-semibold text-ink">
+          {eligiblePinTeachers.length} of {teachers.length} assigned teachers eligible for classroom teaching.
+          <span className="ml-2 font-normal text-muted">Daily PIN readiness is shown separately below.</span>
+        </p>}
         {teacherPinReadiness.key === requestedKey && !teacherPinReadiness.loading && <>
           {teacherPinReadiness.error
             ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
