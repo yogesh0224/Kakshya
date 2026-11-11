@@ -511,8 +511,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const nextSetupStep = setupSteps.find((step) => !step.ready)
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
-  return <section className="mt-5 max-w-[1040px] space-y-4 font-sans" aria-label="Classroom setup">
-    {coordinatorMode === 'manage' && setupSection !== 'rooms' && <div className="flex flex-wrap items-end justify-between gap-4">
+  return <section className="mt-4 w-full max-w-[1120px] space-y-3 font-sans" aria-label="Classroom setup">
+    {coordinatorMode === 'manage' && setupSection !== 'rooms' && <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <p className="text-[12px] font-semibold text-muted">Select class</p>
         {classes.length > 1
@@ -520,14 +520,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
             setNotice(''); setSecret(null); setEditor('')
           }}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-          : <h2 className="mt-1 text-[26px] font-bold tracking-tight text-ink">{selected?.name || 'Classroom setup'}</h2>}
-        {selected && <p className="mt-2 text-[13px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
+          : <h2 className="mt-1 text-[18px] font-bold tracking-tight text-ink">{selected?.name || 'Classroom setup'}</h2>}
+        {selected && <p className="mt-1 text-[12px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
       </div>
-      <button type="button" onClick={onOpenClasses} className={outline}><UsersRound size={16}/> Manage teachers <ArrowRight size={15}/></button>
+      <button type="button" onClick={onOpenClasses} className={outline + ' !min-h-10 !px-3 !text-[12px]'}><UsersRound size={15}/> Manage teachers <ArrowRight size={14}/></button>
     </div>}
 
     <nav ref={workspaceNavRef} aria-label="Classroom workspace navigation"
-      className="scroll-mt-28 flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1.5">
+      className="scroll-mt-28 flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1">
       {[
         { id: 'today', title: 'Today', Icon: CalendarDays },
         { id: 'schedule', title: 'Schedule', Icon: CalendarDays },
@@ -539,7 +539,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         return <button key={id} type="button"
           aria-current={active ? 'page' : undefined}
           onClick={() => selectWorkspaceSection(id)}
-          className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3.5 text-[13px] font-semibold transition-colors ' +
+          className={'focus-ring flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold transition-colors ' +
             (active ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle hover:text-ink')}>
           <Icon size={16}/>{title}
         </button>
@@ -753,98 +753,81 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       </section>}
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-white p-4">
-        <div>
-          <h3 className="text-[17px] font-bold text-ink">
-            {setupSection === 'rooms' ? 'Rooms'
-              : setupSection === 'schedule' ? 'Class schedule' : 'Teacher access'}
-          </h3>
-          <p className="mt-1 text-[13px] text-muted">
-            {setupSection === 'rooms'
-              ? 'Assign classes and pair smartboards.'
-              : setupSection === 'schedule'
-                ? 'Choose a daily or weekday timetable and manage one-date changes safely.'
-                : 'Check teaching access.'}
-          </p>
-        </div>
-
-      </div>
+      {setupSection === 'teachers' && <p className="text-[12px] font-medium text-muted">
+        Teacher access · Check PIN readiness and assignments below.
+      </p>}
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title"
-        className="space-y-5">
-        <div className="overflow-hidden rounded-[24px] border border-[#D8E4F7] bg-gradient-to-br from-[#F3F7FF] via-white to-[#F4FAFF] p-5 sm:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="max-w-[560px]">
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#D1E0FA] bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-[.12em] text-[#3565A4]">
-                <MonitorUp size={14}/> Physical classroom setup
-              </span>
-              <h3 id="board-section-title" className="mt-3 text-[24px] font-bold tracking-tight text-ink">
-                Rooms & smartboards
+        className="space-y-3">
+        <div className="rounded-2xl border border-[#DBE5F3] bg-white px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 id="board-section-title" className="text-[19px] font-bold tracking-tight text-ink">
+                Rooms & boards
               </h3>
-              <p className="mt-2 max-w-[540px] text-[13px] leading-6 text-muted">
-                Assign classes to their teaching rooms, then pair the physical board once.
-                The weekly timetable handles daily opening after a teacher approves it.
+              <p className="mt-0.5 text-[12px] text-muted">
+                Manage teaching rooms, assignments and board pairing.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className={button} disabled={Boolean(busy)}
-                onClick={() => {
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={button + ' !min-h-10 !px-3 !text-[12px]'}
+                disabled={Boolean(busy)} onClick={() => {
                   setRoomFormOpen((open) => !open)
                   setRoomClassIds(selected ? [selected.id] : [])
                   setRoomError('')
-                }}><Plus size={16}/>{roomFormOpen ? 'Close setup' : 'Add a room'}</button>
-              <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}
-                title="Open this on the classroom device or in a separate browser profile">
-                Board screen <ArrowRight size={15}/>
+                }}><Plus size={15}/>{roomFormOpen ? 'Close form' : 'Add room'}</button>
+              <Link to="/classroom" target="_blank" rel="noopener noreferrer"
+                className={outline + ' !min-h-10 !px-3 !text-[12px]'}
+                title="Open on the board device or in another browser profile">
+                Board screen <ArrowRight size={14}/>
               </Link>
             </div>
           </div>
-          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Room setup overview">
+          <div className="mt-3 flex flex-wrap gap-2" aria-label="Room setup overview">
             {[
-              { value: activeRooms.length, label: 'Teaching rooms', hint: 'Active rooms' },
-              { value: connectedRooms.length, label: 'Boards paired', hint: 'Online status unverified' },
-              { value: roomsToPair.length, label: 'Need pairing', hint: 'Setup needed' },
-            ].map((metric) => <div key={metric.label}
-              className="rounded-2xl border border-[#E1E8F3] bg-white/90 p-4 shadow-sm">
-              <p className="text-[27px] font-bold tabular-nums text-[#12366B]">{metric.value}</p>
-              <p className="mt-1 text-[12px] font-bold text-ink">{metric.label}</p>
-              <p className="mt-0.5 text-[11px] text-muted">{metric.hint}</p>
-            </div>)}
+              { value: activeRooms.length, label: 'Rooms' },
+              { value: connectedRooms.length, label: 'Paired' },
+              { value: roomsToPair.length, label: 'Need pairing' },
+            ].map((metric) => <span key={metric.label}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#E1E9F4] bg-[#F7F9FD] px-3 py-1.5">
+              <strong className="text-[14px] tabular-nums text-ink">{metric.value}</strong>
+              <span className="text-[12px] text-muted">{metric.label}</span>
+            </span>)}
           </div>
         </div>
-        <section aria-label="Board setup steps" className="rounded-2xl border border-line bg-white p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="text-[15px] font-bold text-ink">Set up a classroom in three steps</h4>
-            <span className="text-[11px] font-semibold text-muted">One-time preparation</span>
-          </div>
-          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+        <details className="rounded-xl border border-line bg-white px-4 py-2.5">
+          <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-[#3565A4]">
+            Set up a classroom in three steps
+          </summary>
+          <ol className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-3">
             {[
-              { index: 1, label: 'Create a room', help: 'Name the room and select the classes that use it.',
+              { label: 'Create a room', help: 'Name it and assign its classes.',
                 complete: activeRooms.length > 0 },
-              { index: 2, label: 'Pair its board', help: 'Enter the setup code on the physical classroom screen.',
+              { label: 'Pair its board', help: 'Enter the setup code on the board.',
                 complete: connectedRooms.length > 0 && roomsToPair.length === 0 },
-              { index: 3, label: 'Set the timetable', help: 'Choose daily or weekly routines; QR approval stays with the teacher.',
+              { label: 'Set timetable', help: 'Set daily or weekday lessons in Schedule.',
                 complete: false },
-            ].map((step) => <li key={step.index} className="flex gap-3 rounded-xl bg-[#F7F9FC] p-3">
-              <span className={'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-bold ' +
-                (step.complete ? 'bg-[#E7F7EE] text-[#167449]' : 'bg-[#E7EDFA] text-[#385B99]')}>
-                {step.complete ? <Check size={16}/> : step.index}
+            ].map((step, index) => <li key={step.label}
+              className="flex items-start gap-2 rounded-lg bg-[#F8FAFD] p-3">
+              <span className={'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' +
+                (step.complete ? 'bg-[#E6F4EC] text-[#23754A]' : 'bg-[#E7EEFA] text-[#365C99]')}>
+                {step.complete ? <Check size={13}/> : index + 1}
               </span>
               <div>
-                <p className="text-[12px] font-bold text-ink">{step.label}</p>
-                <p className="mt-1 text-[11px] leading-5 text-muted">{step.help}</p>
+                <p className="text-[12px] font-semibold text-ink">{step.label}</p>
+                <p className="mt-1 text-[11px] text-muted">{step.help}</p>
               </div>
             </li>)}
           </ol>
-          <p className="mt-3 text-[11px] text-muted">
-            Paired means the device was registered. It does not verify that the board is online.
+          <p className="mt-2 text-[11px] text-muted">
+            Paired does not mean currently online. Board approval still requires a teacher.
           </p>
-        </section>
+        </details>
         {roomFormOpen && <form onSubmit={addRoom}
-          className="rounded-2xl border border-[#C8D9F6] bg-[#F7FAFF] p-5" aria-label="Add teaching room">
+          className="rounded-xl border border-[#C8D9F6] bg-[#F7FAFF] p-4" aria-label="Add teaching room">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h4 className="text-[16px] font-bold text-ink">Add teaching room</h4>
-              <p className="mt-1 text-[12px] text-muted">A setup code will be displayed after you create the room.</p>
+              <p className="mt-1 text-[12px] text-muted">The setup code appears after saving.</p>
             </div>
             <button type="button" className={outline + ' !min-h-9'} aria-label="Close room form"
               onClick={() => setRoomFormOpen(false)}><X size={16}/></button>
@@ -875,13 +858,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </button>
           </div>
         </form>}
-        <section aria-label="Manage rooms" className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+        <section aria-label="Manage rooms" className="rounded-xl border border-line bg-white p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h4 className="text-[16px] font-bold text-ink">Your rooms</h4>
-              <p className="mt-1 text-[12px] text-muted">
-                {activeRooms.length} active room{activeRooms.length === 1 ? '' : 's'} · Manage assignment and pairing
-              </p>
+              <h4 className="text-[15px] font-bold text-ink">Your rooms</h4>
             </div>
             {activeRooms.length > 3 && <label className="w-full sm:max-w-[280px]">
               <span className="sr-only">Find a room</span>
@@ -891,29 +871,29 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
           {roomsLoading && <p role="status" className="mt-4 text-[13px] text-muted">Loading rooms…</p>}
           {roomError && <p role="alert" className="mt-4 rounded-xl bg-danger-soft p-3 text-[12px] text-danger-strong">{roomError}</p>}
-          {!roomsLoading && <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          {!roomsLoading && <div className="mt-3 grid gap-3 lg:grid-cols-2">
             {activeRooms.filter((room) => (
               room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
               room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
             )).map((room) => <article key={room.id}
-              className="min-w-0 rounded-2xl border border-[#DEE6F2] bg-white p-4 shadow-[0_2px_12px_rgba(33,66,111,.035)] sm:p-5">
+              className="min-w-0 rounded-xl border border-[#DEE6F2] bg-white p-3.5 shadow-[0_1px_5px_rgba(33,66,111,.025)]">
               <div className="flex items-start gap-3">
-                <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-xl ' +
+                <span className={'grid h-9 w-9 shrink-0 place-items-center rounded-lg ' +
                   (room.paired ? 'bg-[#ECF8F2] text-[#278259]' : 'bg-[#EEF4FF] text-[#3168BA]')}>
-                  <MonitorUp size={21}/>
+                  <MonitorUp size={18}/>
                 </span>
                 <div className="min-w-0 flex-1">
-                  <h5 className="truncate text-[16px] font-bold text-ink">{roomLabel(room.name)}</h5>
-                  <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-[#2B7453]' : 'text-[#9A641E]')}>
+                  <h5 className="truncate text-[14px] font-bold text-ink">{roomLabel(room.name)}</h5>
+                  <p className={'mt-0.5 text-[11px] font-medium ' + (room.paired ? 'text-[#2B7453]' : 'text-[#9A641E]')}>
                     {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
                   </p>
                 </div>
               </div>
-              <div className="mt-4 min-h-[62px]">
-                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">Assigned classes</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+              <div className="mt-3">
+                <p className="text-[11px] font-medium text-muted">Assigned classes</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
                   {room.classes?.length ? room.classes.map((klass) => <span key={klass.id}
-                    className="rounded-lg border border-[#E5EAF3] bg-[#F7F9FD] px-2.5 py-1.5 text-[11px] font-medium text-[#34466B]">
+                    className="rounded-md border border-[#E5EAF3] bg-[#F7F9FD] px-2 py-1 text-[11px] font-medium text-[#34466B]">
                     {klass.name}
                   </span>) : <span className="text-[12px] text-attention-strong">No assigned classes</span>}
                 </div>
@@ -923,12 +903,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 <p className="mt-2 text-[11px] font-semibold text-attention-strong">
                   Re-pair soon · schedule after classes
                 </p>}
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
-                {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
+              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2 border-t border-line pt-3">
+                {!room.paired && <button type="button" className={button + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
                   onClick={() => newPairCode(room)}>
                   <MonitorUp size={16}/> Pair board
                 </button>}
-                <button type="button" className={outline} disabled={Boolean(busy)}
+                <button type="button" className={outline + ' !min-h-10 !px-3 !text-[12px]'} disabled={Boolean(busy)}
                   aria-label={'Edit room: ' + roomLabel(room.name)}
                   onClick={() => {
                     const opening = editingRoomId !== room.id
@@ -939,14 +919,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   }}>
                   {editingRoomId === room.id ? 'Close editor' : room.paired ? 'Edit room' : 'Edit assignment'}
                 </button>
-                <details className="group relative">
-                  <summary className={outline + ' cursor-pointer list-none'}>More</summary>
-                  <div className="mt-2 flex flex-col gap-2 rounded-xl border border-line bg-[#F7F9FC] p-2">
-                    {room.paired && <button type="button" className={outline}
+                <details className="group relative shrink-0">
+                  <summary className={outline + ' !min-h-10 !px-3 !text-[12px] cursor-pointer list-none'}
+                    aria-label={'More actions for ' + roomLabel(room.name)}>More</summary>
+                  <div className="absolute right-0 top-full z-30 mt-1.5 flex w-[195px] flex-col gap-1 rounded-xl border border-[#DCE4F1] bg-white p-1.5 shadow-lg">
+                    {room.paired && <button type="button"
+                      className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-ink hover:bg-subtle"
                       disabled={Boolean(busy)} onClick={() => newPairCode(room)}>Replace setup code</button>}
-                    {room.paired && <button type="button" className={outline}
+                    {room.paired && <button type="button"
+                      className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-ink hover:bg-subtle"
                       disabled={Boolean(busy)} onClick={() => revokeBoard(room)}>Unpair board</button>}
-                    <button type="button" className={outline + ' text-danger-strong'}
+                    <button type="button"
+                      className="focus-ring min-h-9 rounded-lg px-3 text-left text-[12px] font-medium text-danger-strong hover:bg-danger-soft"
                       disabled={Boolean(busy)} onClick={() => removeRoom(room)}>Remove room</button>
                   </div>
                 </details>
@@ -981,16 +965,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </div>
               </form>}
             </article>)}
-            {!activeRooms.length && <div className="rounded-xl border border-dashed border-[#C8D7ED] bg-[#F8FAFF] p-6 lg:col-span-2">
-              <h5 className="text-[14px] font-bold text-ink">No rooms have been added</h5>
-              <p className="mt-2 text-[12px] leading-5 text-muted">
-                Create your first room, assign the classes and use the generated setup code on the physical board.
-              </p>
-              <button type="button" className={button + ' mt-4'}
-                onClick={() => { setRoomFormOpen(true); setRoomClassIds(selected ? [selected.id] : []) }}>
-                <Plus size={16}/> Add first room
-              </button>
-            </div>}
+            {!activeRooms.length && <p className="rounded-lg border border-dashed border-[#C8D7ED] bg-[#F8FAFF] p-4 text-[12px] text-muted lg:col-span-2">
+              No rooms yet. Use Add room to get started.
+            </p>}
             {activeRooms.length > 0 && !activeRooms.some((room) => (
               room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
               room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
@@ -1033,11 +1010,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
             <div>
-              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Single-day changes · extra shifts</h3>
-              <p className="mt-1 max-w-[600px] text-[12px] leading-5 text-muted">
-                For a substitute teacher or changed subject in your recurring timetable, choose
-                “Change one date” on the weekly shift above. Use this area only for additional
-                independent shifts, manual launch, or cancellations.
+              <h3 id="shift-section-title" className="text-[15px] font-bold text-ink">Extra shifts & cancellations</h3>
+              <p className="mt-0.5 text-[12px] text-muted">
+                For changes to a recurring lesson, use Change one date above.
               </p>
             </div>
           </div>
