@@ -112,6 +112,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [roomClassIds, setRoomClassIds] = useState([])
   const [teacherPinReadiness, setTeacherPinReadiness] = useState({ key: '', rows: [], ineligible: [], loading: true, error: '' })
   const [coordinatorMode, setCoordinatorMode] = useState('today')
+  const [setupSection, setSetupSection] = useState('rooms')
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
@@ -297,8 +298,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (key === 'shift') await refresh(preferShift?.(result.data))
     return result.data
   }
-  function openSetup(section, { newShift = false } = {}) {
+  function selectWorkspaceSection(section) {
+    if (section === 'today') {
+      setCoordinatorMode('today')
+      setSetupFocus('')
+      return
+    }
     setCoordinatorMode('manage')
+    setSetupSection(section)
+  }
+
+  function openSetup(section, { newShift = false } = {}) {
+    const selectedSection = section === 'board-section-title' ? 'rooms'
+      : section === 'shift-section-title' ? 'schedule' : 'teachers'
+    selectWorkspaceSection(selectedSection)
     setSetupFocus(section)
     if (newShift) setEditor('shift')
   }
@@ -311,7 +324,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       behavior: 'smooth', block: 'start',
     })
     setSetupFocus('')
-  }, [coordinatorMode, setupFocus])
+  }, [coordinatorMode, setupSection, setupFocus])
+
+  // Old class/room links with #shift-section-title remain useful after
+  // moving setup forms into separate task-oriented sections.
+  useEffect(() => {
+    const fragment = window.location.hash.slice(1)
+    if (['board-section-title', 'shift-section-title', 'teacher-pins-section'].includes(fragment)) {
+      openSetup(fragment)
+    }
+  }, [])
 
   async function launchClass(shiftItem) {
     if (!selected || busy) return
@@ -450,6 +472,26 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       <button type="button" onClick={onOpenClasses} className={outline}><UsersRound size={16}/> Manage teachers <ArrowRight size={15}/></button>
     </div>
 
+    <nav aria-label="Classroom workspace navigation"
+      className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1.5">
+      {[
+        { id: 'today', title: 'Today', Icon: CalendarDays },
+        { id: 'schedule', title: 'Schedule', Icon: CalendarDays },
+        { id: 'rooms', title: 'Rooms & boards', Icon: MonitorUp },
+        { id: 'teachers', title: 'Teacher access', Icon: UsersRound },
+      ].map(({ id, title, Icon }) => {
+        const active = id === 'today' ? coordinatorMode === 'today'
+          : coordinatorMode === 'manage' && setupSection === id
+        return <button key={id} type="button"
+          aria-current={active ? 'page' : undefined}
+          onClick={() => selectWorkspaceSection(id)}
+          className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-3.5 text-[13px] font-semibold transition-colors ' +
+            (active ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle hover:text-ink')}>
+          <Icon size={16}/>{title}
+        </button>
+      })}
+    </nav>
+
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
     {(loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
       <Loader2 size={18} className="animate-spin"/> Loading classroom…
@@ -474,7 +516,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </section>}
 
     {!loading && selected && ready && <>
-      <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+      {coordinatorMode === 'today' && <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-[19px] font-bold text-ink">Run today’s classes</h3>
@@ -605,20 +647,45 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
           <p className="text-[12px] text-muted">Once launched, the board shows a QR or manual code. Any assigned teacher may approve it.</p>
           <button type="button" className={outline}
-            onClick={() => setCoordinatorMode((mode) => mode === 'today' ? 'manage' : 'today')}>
-            {coordinatorMode === 'today' ? 'Setup & manage' : 'Hide setup controls'}
+            onClick={() => selectWorkspaceSection('rooms')}>
+            Setup & manage
           </button>
         </div>
-      </section>
+      </section>}
       {error && <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong"><AlertCircle size={17}/>{error}</p>}
       {coordinatorMode === 'manage' && <>
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-line bg-white p-4">
+        <div>
+          <h3 className="text-[17px] font-bold text-ink">
+            {setupSection === 'rooms' ? 'Rooms & smartboards'
+              : setupSection === 'schedule' ? 'Class schedule' : 'Teacher access'}
+          </h3>
+          <p className="mt-1 text-[13px] text-muted">
+            {setupSection === 'rooms'
+              ? 'Create rooms, assign classes, and pair each physical board once.'
+              : setupSection === 'schedule'
+                ? 'Edit teaching hours without changing an active lesson.'
+                : 'See who can teach and what needs attention. Teachers control their own PINs.'}
+          </p>
+        </div>
+        <button type="button" className={outline} onClick={() => selectWorkspaceSection('today')}>
+          Back to today <ArrowRight size={15}/>
+        </button>
+      </div>
       <nav aria-label="Classroom setup sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-white p-2">
-        <a className={outline} href="#board-section-title">Rooms</a>
-        <a className={outline} href="#shift-section-title">Teaching hours</a>
-        <a className={outline} href="#teacher-pins-section">Teacher PINs</a>
+        {[
+          { key: 'rooms', label: '1 · Rooms', target: 'board-section-title' },
+          { key: 'schedule', label: '2 · Schedule', target: 'shift-section-title' },
+          { key: 'teachers', label: '3 · Teacher access', target: 'teacher-pins-section' },
+        ].map((item) => <button key={item.key} type="button"
+          onClick={() => openSetup(item.target)}
+          aria-current={setupSection === item.key ? 'page' : undefined}
+          className={setupSection === item.key ? button : outline}>
+          {item.label}
+        </button>)}
       </nav>
 
-      <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+      {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
@@ -774,9 +841,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </button>
           </div>
         </details>
-      </section>
+      </section>}
 
-      <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+      {setupSection === 'schedule' && <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
@@ -895,9 +962,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <button className={button} type="submit" disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Create shift'}</button>
           </div>
         </form>}
-      </section>
+      </section>}
 
-      <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
+      {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
@@ -953,7 +1020,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>}
         </>}
         <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
-      </section>
+      </section>}
 
       </>}
     </>}
