@@ -27,6 +27,22 @@ test('coordinator Today shows classroom readiness and launches without entering 
   assert.match(ui, /coordinatorMode === 'manage' && <>/)
 })
 
+test('Today shows each room launch stage and links missing setup to the selected class', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /aria-label="Today's classroom launch status"/)
+  assert.match(ui, /dayPlan\.ready\.map/)
+  assert.match(ui, /dayPlan\.skipped\.map/)
+  assert.match(ui, /item\.room_name \|\| 'Room not ready'/)
+  assert.match(ui, /Board prepared/)
+  assert.match(ui, /Ready to launch/)
+  assert.match(ui, /Fix setup/)
+  assert.match(ui, /setClassId\(item\.class_id\)/)
+  assert.match(ui, /setClassToolsOpen\(true\)/)
+  assert.match(ui, /The room board automatically shows|room board automatically shows/)
+  assert.match(ui, /setNotice\(''\)/)
+  assert.match(ui, /setupSection !== 'rooms'/)
+})
+
 test('coordinator shortcuts navigate to the actual edit forms', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /function openSetup\(section/)
