@@ -15,7 +15,7 @@ from .room_views import (
     RoomDeviceListView, RoomDevicePairCodeView, RoomDeviceRevokeView,
     RoomDeviceDetailView, RoomDeviceRestoreView, CoordinatorRoomShiftLaunchView, CoordinatorDayLaunchView,
     RoomDeviceAssignmentsView,
-    RoomPairView, RoomLobbyView, RoomBoardLogoutView, RoomShiftChallengeView,
+    RoomPairView, RoomLobbyView, RoomSessionRenewView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
 
 from .board_memory_views import BoardMemoryView, BoardMemoryFinishView
@@ -100,6 +100,7 @@ urlpatterns = [
     ),
     path("classroom-access/rooms/pair/", RoomPairView.as_view(), name="room-pair"),
     path("classroom-access/rooms/lobby/", RoomLobbyView.as_view(), name="room-lobby"),
+    path("classroom-access/rooms/renew/", RoomSessionRenewView.as_view(), name="room-session-renew"),
     path("classroom-access/rooms/logout/", RoomBoardLogoutView.as_view(), name="room-logout"),
     path(
         "classroom-access/rooms/shifts/<uuid:shift_id>/activation-challenge/",
