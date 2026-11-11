@@ -45,6 +45,8 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /setupSteps\.map/)
   assert.match(ui, /Set teaching hours/)
   assert.match(ui, /dayPlan\.ready\.length === 0 && dayPlan\.skipped\.length === 0/)
+  assert.match(ui, /Set hours for \{selected\.name\}/)
+  assert.match(ui, /setDate\(nepalDate\(\)\)/)
   assert.match(ui, /Retry status/)
   assert.match(ui, /of 4 ready/)
   assert.ok(ui.indexOf('Launch all institution classes today') <
@@ -66,7 +68,7 @@ test('schedule manages shift changes and cannot duplicate daily launch controls'
 test('assigning an existing room to the selected class opens a reviewable editor', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /!room\.classes\?\.some\(\(klass\) => klass\.id === selected\.id\)/)
-  assert.match(ui, /setEditingClassIds\(\[\.\.\.room\.classes\.map\(\(klass\) => klass\.id\), selected\.id\]\)/)
+  assert.ok(ui.includes('setEditingClassIds([...(room.classes || []).map((klass) => klass.id), selected.id])'))
   assert.match(ui, /Assign \{selected\.name\}/)
   assert.match(ui, /onSubmit=\{\(event\) => saveRoomClasses\(event, room\)\}/)
   assert.match(ui, /Save room changes/)
