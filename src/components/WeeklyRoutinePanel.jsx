@@ -591,11 +591,46 @@ export default function WeeklyRoutinePanel({
       </div>}
 
     {editor && draft && <form onSubmit={save} className="mt-4 rounded-xl border border-line bg-subtle p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h4 className="text-[14px] font-bold text-ink">{editor === 'new' ? 'New weekly shift' : 'Edit weekly shift'}</h4>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[.12em] text-[#4B6FA7]">Timetable editor</p>
+          <h4 className="mt-1 text-[17px] font-bold text-ink">
+            {editor === 'new' ? 'Create a recurring shift' : 'Edit recurring shift'}
+          </h4>
+          <p className="mt-1 text-[12px] text-muted">
+            Set the repeating pattern once. Date-specific changes use “Change one date.”
+          </p>
+        </div>
         <button type="button" className={secondary} onClick={() => { setEditor(''); setError('') }}
           aria-label="Close timetable editor"><X size={16}/></button>
       </div>
+      <fieldset className="mt-4">
+        <legend className="mb-2 text-[12px] font-bold text-ink">How should this timetable repeat?</legend>
+        <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Schedule repetition mode">
+          <button type="button" aria-pressed={repeatMode === 'daily'}
+            className={'rounded-xl border p-4 text-left transition-colors ' +
+              (repeatMode === 'daily' ? 'border-[#6499E9] bg-[#E9F2FF]' : 'border-line bg-white')}
+            onClick={() => changeRepeatMode('daily')}>
+            <p className="flex items-center gap-2 text-[13px] font-bold text-ink">
+              <Repeat2 size={16}/> Daily · same schedule
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-muted">
+              Every selected day follows the same subjects, teachers and times.
+            </p>
+          </button>
+          <button type="button" aria-pressed={repeatMode === 'weekly'}
+            className={'rounded-xl border p-4 text-left transition-colors ' +
+              (repeatMode === 'weekly' ? 'border-[#6499E9] bg-[#E9F2FF]' : 'border-line bg-white')}
+            onClick={() => changeRepeatMode('weekly')}>
+            <p className="flex items-center gap-2 text-[13px] font-bold text-ink">
+              <CalendarDays size={16}/> Weekly · different by weekday
+            </p>
+            <p className="mt-1 text-[11px] leading-5 text-muted">
+              Monday can differ from Tuesday; each weekday repeats next week.
+            </p>
+          </button>
+        </div>
+      </fieldset>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-[12px] font-semibold text-muted">Shift name
           <input required maxLength={80} value={draft.label} className={input + ' mt-1'}
@@ -645,7 +680,7 @@ export default function WeeklyRoutinePanel({
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Repeat presets">
           {repeatPresets.map((preset) => <button key={preset.label} type="button"
             aria-pressed={matchesDays(draft.weekdays, preset.days)}
-            onClick={() => setDraft({ ...draft, weekdays: [...preset.days] })}
+            onClick={() => setRoutineDays(preset.days)}
             className={secondary + (matchesDays(draft.weekdays, preset.days)
               ? ' border-brand bg-brand-soft text-brand' : '')}>
             {preset.label}
@@ -656,44 +691,98 @@ export default function WeeklyRoutinePanel({
             className={'flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-[12px] font-semibold ' +
               (draft.weekdays.includes(index) ? 'border-brand bg-brand-soft text-brand' : 'border-line bg-white text-muted')}>
             <input type="checkbox" checked={draft.weekdays.includes(index)}
-              onChange={(event) => setDraft({ ...draft, weekdays: event.target.checked
-                ? [...draft.weekdays, index].sort()
-                : draft.weekdays.filter((day) => day !== index) })}/>
+              onChange={(event) => setRoutineDays(event.target.checked
+                ? [...draft.weekdays, index]
+                : draft.weekdays.filter((day) => day !== index))}/>
             {name}
           </label>)}
         </div>
       </fieldset>
-      <section className="mt-4 rounded-xl border border-line bg-white p-3 sm:p-4"
+      <section className="mt-4 rounded-2xl border border-[#D6E2F3] bg-white p-4 sm:p-5"
         aria-labelledby="weekly-shift-periods-heading">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h5 id="weekly-shift-periods-heading" className="text-[13px] font-bold text-ink">
+            <h5 id="weekly-shift-periods-heading" className="text-[15px] font-bold text-ink">
               Teaching periods inside this shift
             </h5>
-            <p className="mt-1 text-[12px] text-muted">
-              Assign a subject, teacher and time for each period. Gaps are breaks.
-              One shift opens once; teachers use PIN handoff.
+            <p className="mt-1 text-[12px] leading-5 text-muted">
+              {repeatMode === 'daily'
+                ? 'These lessons repeat unchanged on every selected day.'
+                : 'Choose a weekday below to give each day its own lessons.'}
+              {' '}Gaps become breaks; teachers hand over with a PIN.
             </p>
           </div>
           <button type="button" className={secondary} onClick={addPeriod}>
             <Plus size={15}/> Add teaching period
           </button>
         </div>
-        {!draft.periods.length && <p className="mt-3 text-[12px] text-muted">
-          No timed periods yet. Legacy whole-shift teacher access still applies.
-        </p>}
-        <div className="mt-3 space-y-3">
-          {draft.periods.map((period, index) => <fieldset key={index}
-            className="rounded-lg border border-line bg-subtle p-3">
-            <legend className="px-1 text-[12px] font-semibold text-ink">Period {index + 1}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+        {repeatMode === 'weekly' && <>
+          <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-7" role="group"
+            aria-label="Edit weekday timetable">
+            {draft.weekdays.map((weekday) => {
+              const count = draft.periods.filter((p) => p.weekdays.includes(weekday)).length
+              return <button key={weekday} type="button"
+                aria-pressed={selectedWeekday === weekday}
+                className={'rounded-xl border p-2.5 text-center transition-colors ' +
+                  (selectedWeekday === weekday
+                    ? 'border-[#5B91E1] bg-[#EAF2FF] text-[#2056A0]'
+                    : 'border-line bg-[#F9FAFC] text-muted')}
+                onClick={() => setSelectedWeekday(weekday)}>
+                <span className="block text-[12px] font-bold">{days[weekday]}</span>
+                <span className="mt-1 block text-[10px]">
+                  {count} period{count === 1 ? '' : 's'}
+                </span>
+              </button>
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F9FD] p-3">
+            <p className="text-[12px] font-bold text-ink">
+              {dayFullNames[selectedWeekday]} schedule
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-[11px] font-semibold text-muted">
+                Copy from
+                <select className={input + ' ml-2 !min-h-9 !w-auto'}
+                  value={copySourceDay}
+                  onChange={(event) => setCopySourceDay(Number(event.target.value))}>
+                  {draft.weekdays.map((weekday) =>
+                    <option key={weekday} value={weekday}>{days[weekday]}</option>)}
+                </select>
+              </label>
+              <button type="button" className={secondary + ' !min-h-9'}
+                disabled={copySourceDay === selectedWeekday}
+                onClick={copyWeekday}>
+                <Copy size={14}/> Copy to this day
+              </button>
+            </div>
+          </div>
+        </>}
+        {!visiblePeriods.length && <div className="mt-4 rounded-xl border border-dashed border-[#CAD8EC] bg-[#F8FAFD] p-4">
+          <p className="text-[12px] font-semibold text-ink">
+            {repeatMode === 'weekly'
+              ? 'No periods set for ' + dayFullNames[selectedWeekday]
+              : 'No timed periods yet'}
+          </p>
+          <p className="mt-1 text-[11px] leading-5 text-muted">
+            Add a teacher and subject to build this part of the timetable.
+            Existing whole-shift routines remain compatible.
+          </p>
+        </div>}
+        <div className="mt-4 space-y-3">
+          {visiblePeriods.map((period, position) => <fieldset key={period.index}
+            className="rounded-xl border border-[#DEE7F4] bg-[#F8FAFD] p-3 sm:p-4">
+            <legend className="px-1 text-[12px] font-bold text-[#284E8E]">
+              Period {position + 1} · {period.start_time}–{period.end_time}
+            </legend>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="text-[12px] font-semibold text-muted">Subject
-                <input required maxLength={180} className={input + ' mt-1'} value={period.subject}
-                  onChange={(event) => updatePeriod(index, { subject: event.target.value })}/>
+                <input required maxLength={180} className={input + ' mt-1'}
+                  value={period.subject}
+                  onChange={(event) => updatePeriod(period.index, { subject: event.target.value })}/>
               </label>
               <label className="text-[12px] font-semibold text-muted">Teacher
                 <select required className={input + ' mt-1'} value={period.teacher_id}
-                  onChange={(event) => updatePeriod(index, { teacher_id: event.target.value })}>
+                  onChange={(event) => updatePeriod(period.index, { teacher_id: event.target.value })}>
                   <option value="">Select assigned teacher</option>
                   {eligibleTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
                     {teacher.name || teacher.display_name || teacher.username}
@@ -702,35 +791,22 @@ export default function WeeklyRoutinePanel({
               </label>
               <label className="text-[12px] font-semibold text-muted">Starts
                 <input required type="time" className={input + ' mt-1'} value={period.start_time}
-                  onChange={(event) => updatePeriod(index, { start_time: event.target.value })}/>
+                  onChange={(event) => updatePeriod(period.index, { start_time: event.target.value })}/>
               </label>
               <label className="text-[12px] font-semibold text-muted">Ends
                 <input required type="time" className={input + ' mt-1'} value={period.end_time}
-                  onChange={(event) => updatePeriod(index, { end_time: event.target.value })}/>
+                  onChange={(event) => updatePeriod(period.index, { end_time: event.target.value })}/>
               </label>
             </div>
-            <div className="mt-3">
-              <p className="text-[12px] font-semibold text-muted">Runs on</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {draft.weekdays.map((weekday) => <label key={weekday}
-                  className="flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-2 text-[12px]">
-                  <input type="checkbox" checked={period.weekdays.includes(weekday)}
-                    onChange={(event) => updatePeriod(index, { weekdays: event.target.checked
-                      ? [...period.weekdays, weekday].sort()
-                      : period.weekdays.filter((day) => day !== weekday) })}/>
-                  {days[weekday]}
-                </label>)}
-              </div>
-            </div>
-            <button type="button" className={secondary + ' mt-3'}
+            <button type="button" className={secondary + ' mt-3 !min-h-9'}
               onClick={() => setDraft((current) => ({
-                ...current, periods: current.periods.filter((_, i) => i !== index),
+                ...current, periods: current.periods.filter((_, i) => i !== period.index),
               }))}>Remove period</button>
           </fieldset>)}
         </div>
-        {draft.periods.length > 0 && <p className="mt-3 text-[12px] text-muted">
-          Every selected shift day needs at least one period. Periods must fit within the
-          shift and cannot overlap. A teacher cannot re-enter this same shift after a handoff yet.
+        {draft.periods.length > 0 && <p className="mt-3 text-[11px] leading-5 text-muted">
+          Every selected day needs at least one period. Lessons must fit inside shift hours,
+          must not overlap, and cannot repeat the same teacher twice in one shift yet.
         </p>}
       </section>
       <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-lg border border-line bg-white p-3 text-[13px] font-semibold text-ink">
