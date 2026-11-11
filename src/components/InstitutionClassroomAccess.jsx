@@ -301,6 +301,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   }
   function selectWorkspaceSection(section) {
     if (section === 'today') {
+      setDate(nepalDate())
+      setShiftId('')
       setCoordinatorMode('today')
       setSetupFocus('')
       return
@@ -552,12 +554,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <h3 className="text-[19px] font-bold text-ink">Today</h3>
             <p className="mt-1 text-[13px] text-muted">Launch ready classrooms.</p>
           </div>
-          <label className="text-[12px] font-semibold text-muted">Teaching date
-            <input type="date" aria-label="Daily classroom date" className={input + ' mt-1'}
-              value={date} onChange={(event) => {
-                setDate(event.target.value); setShiftId(''); setEditor(''); setEditShiftId('')
-              }}/>
-          </label>
+          <span aria-label="Daily classroom date" className="text-[12px] font-semibold text-muted">
+            {nepalDate()}
+          </span>
         </div>
         {date === nepalDate() && <section className="mt-5 rounded-xl border border-brand/25 bg-brand-soft/30 p-4" aria-label="Launch all institution classes today">
           <div className="flex flex-wrap items-start justify-between gap-3">
