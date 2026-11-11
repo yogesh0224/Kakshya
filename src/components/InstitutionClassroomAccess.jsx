@@ -460,7 +460,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   return <section className="mt-5 max-w-[1040px] space-y-4 font-sans" aria-label="Classroom setup">
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <p className="text-[12px] font-semibold text-muted">Classroom</p>
+        <p className="text-[12px] font-semibold text-muted">Class for schedule and room details</p>
         {classes.length > 1
           ? <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px] text-[16px] font-bold'} value={selected?.id || ''} onChange={(event) => {
             setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
@@ -517,6 +517,61 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
     {!loading && selected && ready && <>
       {coordinatorMode === 'today' && <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+        {(roomsLoading || !teacherReadinessKnown || !pairedClassRooms.length ||
+          !eligiblePinTeachers.length || !runnableDayShifts.length) && <section
+          aria-label="Classroom setup checklist"
+          className="mb-5 rounded-xl border border-line bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h4 className="text-[15px] font-bold text-ink">Prepare {selected.name} for teaching</h4>
+              <p className="mt-1 text-[12px] text-muted">Complete these steps once. Teachers generate their own daily PINs.</p>
+            </div>
+            <p className="text-[12px] font-semibold text-muted">
+              {[
+                teacherReadinessKnown && eligiblePinTeachers.length > 0,
+                classRooms.length > 0,
+                pairedClassRooms.length > 0,
+                runnableDayShifts.length > 0,
+              ].filter(Boolean).length} of 4 ready
+            </p>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {[
+              {
+                name: 'Assign eligible teachers', ready: teacherReadinessKnown && eligiblePinTeachers.length > 0,
+                checking: !teacherReadinessKnown, action: onOpenClasses, actionText: 'Manage teachers',
+              },
+              {
+                name: 'Assign a physical room', ready: classRooms.length > 0,
+                checking: roomsLoading || Boolean(roomError),
+                action: () => openSetup('board-section-title'), actionText: 'Choose room',
+              },
+              {
+                name: 'Pair its smartboard', ready: pairedClassRooms.length > 0,
+                checking: roomsLoading || Boolean(roomError),
+                action: () => openSetup('board-section-title'), actionText: 'Set up board',
+              },
+              {
+                name: 'Set teaching hours', ready: runnableDayShifts.length > 0,
+                checking: false,
+                action: () => openSetup('shift-section-title', { newShift: true }),
+                actionText: 'Set hours',
+              },
+            ].map((step) => <div key={step.name}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle p-3">
+              <span className="text-[12px] font-semibold text-ink">
+                <Check size={15} className={step.ready ? 'mr-1 inline text-success-strong' : 'mr-1 inline text-muted'}/>
+                {step.name}
+              </span>
+              {step.ready ? <span className="text-[11px] font-semibold text-success-strong">Ready</span>
+                : step.checking ? <span className="text-[11px] text-muted">Checking…</span>
+                : <button type="button" onClick={step.action}
+                    className="focus-ring text-[12px] font-semibold text-brand underline">
+                    {step.actionText}
+                  </button>}
+            </div>)}
+          </div>
+        </section>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-[19px] font-bold text-ink">Run today’s classes</h3>
@@ -603,7 +658,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             No eligible teacher is assigned to this class. Manage teachers before opening it.
           </p>}
           {!pairedClassRooms.length && <p role="status" className="rounded-xl bg-attention-soft p-3 text-[13px] text-attention-strong">
-            No board is paired for this classroom. Set up its room board once before launching.
+            No smartboard has been paired for this class yet. Open Rooms & boards to finish one-time setup.
           </p>}
           {!runnableDayShifts.length && <div className="rounded-xl border border-dashed border-line p-4">
             <p className="text-[14px] font-semibold text-ink">No teaching hours for this date</p>
@@ -721,7 +776,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   {room.classes?.length ? room.classes.map((klass) => klass.name).join(' · ') : 'No assigned classes'}
                 </p>
                 <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-success-strong' : 'text-muted')}>
-                  {room.paired ? 'Board connected' : 'Board not connected'}
+                  {room.paired ? 'Board paired · online status unknown' : 'Board needs pairing'}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -914,7 +969,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   </p>
                 : !pairedClassRooms.length
                   ? <p role="status" className="mt-3 text-[12px] font-medium text-attention-strong">
-                      This class has a room, but its board is not connected. Pair it under Room boards first.
+                      This class has an assigned room, but its smartboard has not been paired. Pair it under Rooms & boards first.
                     </p>
                   : <p className="mt-2 text-[12px] text-muted">
                       Launch is available shortly before the shift starts and remains available during the shift. PIN entry opens only after QR approval.
