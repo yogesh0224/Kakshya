@@ -52,18 +52,28 @@ test('backend renewal remains CSRF protected, room restricted and capped', () =>
   assert.doesNotMatch(views, /request\.data\.get\('token'\)/)
 })
 
-test('Windows startup uses a persistent isolated browser profile, never InPrivate', () => {
+test('Windows startup persists a separate room profile and waits for the web app', () => {
   const script = read('scripts/install-smartboard-startup.ps1')
+  const launcher = read('scripts/start-smartboard.ps1')
   assert.match(script, /GetFolderPath\("Startup"\)/)
   assert.match(script, /ClassroomBoardProfile/)
-  assert.match(script, /--user-data-dir/)
-  assert.match(script, /--app=/)
-  assert.match(script, /--start-fullscreen/)
+  assert.match(script, /ClassroomBoard.config.json/)
+  assert.match(script, /Copy-Item -LiteralPath \$launcherSource/)
   assert.match(script, /CreateShortcut\(\$shortcutPath\)/)
+  assert.match(script, /ExecutionPolicy RemoteSigned/)
   assert.match(script, /\$url\.Scheme -ne "https"/)
   assert.match(script, /\$Remove/)
-  assert.doesNotMatch(script, /--inprivate|--incognito|--kiosk/)
-  assert.doesNotMatch(script, /Invoke-Expression|schtasks\.exe|Set-ExecutionPolicy/)
+  assert.match(launcher, /Invoke-WebRequest -Uri \$uri\.AbsoluteUri -Method Get/)
+  assert.match(launcher, /Start-Sleep -Seconds 10/)
+  assert.match(launcher, /Start-Process -FilePath \$browserPath/)
+  assert.match(launcher, /--user-data-dir/)
+  assert.match(launcher, /--app=/)
+  assert.match(launcher, /--start-fullscreen/)
+  for (const source of [script, launcher]) {
+    assert.doesNotMatch(source, /--inprivate|--incognito|--kiosk/)
+    assert.doesNotMatch(source, /Invoke-Expression|schtasks\.exe|Set-ExecutionPolicy/)
+    assert.doesNotMatch(source, /room_cookie|TeacherDailyPin|password=/i)
+  }
 })
 
 test('coordinator receives advance re-pair notice without exposing board secrets', () => {
