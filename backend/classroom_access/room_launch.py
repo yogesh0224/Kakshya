@@ -139,6 +139,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
     from classrooms.access import classroom_accepts_changes
     from .models import RoomDevice
     from .teaching_services import roster_for_shift
+    from .services import eligible_teacher
 
     now = now or timezone.now()
     require_coordinator(coordinator, institution)
@@ -189,6 +190,12 @@ def day_launch_preview(*, coordinator, institution, now=None):
         reason = None
         if not classroom_accepts_changes(shift.classroom):
             reason = "Class is unavailable."
+        elif (automatic and shift.weekly_routine.period_templates.exists()
+              and any(
+                  not eligible_teacher(period.teacher, shift.classroom)
+                  for period in shift.periods.select_related("teacher")
+              )):
+            reason = "One or more scheduled period teachers lost class access."
         elif not roster_for_shift(shift):
             reason = "No eligible assigned teacher for this class."
         elif not assigned:

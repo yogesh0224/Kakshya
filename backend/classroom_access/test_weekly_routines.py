@@ -442,3 +442,41 @@ class WeeklyRoutineTests(TestCase):
         self.assertEqual(
             list(shift.periods.values_list("subject", flat=True)), ["Maths"],
         )
+
+
+    def test_auto_qr_blocks_after_a_grouped_period_teacher_loses_access(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make(teacher_id=None, label="Morning shift", periods=[
+            {
+                "teacher_id": str(self.teacher.pk), "subject": "Maths",
+                "weekdays": [6], "start_time": "07:00", "end_time": "07:25",
+            },
+            {
+                "teacher_id": str(self.outsider.pk), "subject": "Science",
+                "weekdays": [6], "start_time": "07:25", "end_time": "07:50",
+            },
+        ])
+        self.assertEqual(made.status_code, 201, made.data)
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            ensure_weekly_day(institution=self.org, now=self.early)
+        shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
+        session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
+        self.outsider.is_active = False
+        self.outsider.save(update_fields=["is_active"])
+        self.assertFalse(paired_room_launch_ready(
+            shift=shift, room_session=session, now=self.five_minutes,
+        ))
+        with patch("classroom_access.room_launch.timezone.now",
+                   return_value=self.five_minutes):
+            preview = self.manager.get(
+                f"/api/institutions/{self.org.pk}/classroom-day/launch/",
+            )
+        self.assertEqual(preview.status_code, 200, preview.data)
+        skipped = next(
+            item for item in preview.data["skipped"]
+            if item.get("shift_id") == str(shift.pk)
+        )
+        self.assertIn("lost class access", skipped["reason"])

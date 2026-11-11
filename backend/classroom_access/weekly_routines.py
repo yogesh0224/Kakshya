@@ -586,6 +586,13 @@ def routine_auto_ready(*, shift, room_session, now):
         return False
     if rule.teacher_id and not eligible_teacher(rule.teacher, shift.classroom):
         return False
+    if rule.period_templates.exists() and any(
+        not eligible_teacher(period.teacher, shift.classroom)
+        for period in shift.periods.select_related("teacher")
+    ):
+        # A teacher removed after today's occurrence was materialized must
+        # block automatic opening, not leave a QR for a different period.
+        return False
     # Teachers can lose institutional entitlement after a coordinator saved
     # the routine. Never expose an opening QR with no authorized class teacher,
     # including an all-day/unnamed-teacher rule.
