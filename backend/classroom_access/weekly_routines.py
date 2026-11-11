@@ -340,6 +340,56 @@ def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
     return created
 
 
+
+def missing_weekly_occurrences(*, institution, now=None):
+    """Coordinator-only explanation of routine slots not generated today.
+
+    The room board never receives these diagnostics. A skipped holiday is
+    intentional and is omitted; conflicts, missing teachers and removed room
+    allocations need an explicit human correction instead of disappearing.
+    """
+    now = now or timezone.now()
+    local_day = now.astimezone(LOCAL_ZONE).date()
+    rules = WeeklyRoutine.objects.filter(
+        enabled=True, classroom__organization=institution,
+        effective_from__lte=local_day,
+    ).filter(
+        Q(effective_until__isnull=True) | Q(effective_until__gte=local_day),
+    ).select_related("classroom", "room", "teacher")
+    missing = []
+    for rule in rules:
+        if not _on_date(rule, local_day):
+            continue
+        if WeeklyRoutineSkip.objects.filter(routine=rule, local_date=local_day).exists():
+            continue
+        if ClassShift.objects.filter(weekly_routine=rule, local_date=local_day).exists():
+            continue
+        if not classroom_accepts_changes(rule.classroom):
+            reason = "This class is inactive or unavailable."
+        elif not rule.room.enabled or not rule.room.classrooms.filter(
+            pk=rule.classroom_id,
+        ).exists():
+            reason = "Assign the class to an active room."
+        elif rule.teacher_id and not eligible_teacher(rule.teacher, rule.classroom):
+            reason = "The scheduled teacher is no longer eligible for this class."
+        else:
+            reason = "Timetable conflict. Review the room, class, and one-off shifts."
+        opens_at, closes_at = _times(rule, local_day)
+        missing.append({
+            "routine_id": str(rule.pk),
+            "class_id": str(rule.classroom_id),
+            "class_name": rule.classroom.name,
+            "room_id": str(rule.room_id),
+            "room_name": rule.room.name,
+            "label": rule.label,
+            "opens_at": opens_at,
+            "closes_at": closes_at,
+            "auto_prepare": rule.auto_prepare,
+            "reason": reason,
+        })
+    return missing
+
+
 def routine_auto_ready(*, shift, room_session, now):
     """Automatic launch intent, not teacher authentication or QR approval."""
     if not shift.weekly_routine_id or not room_session:
