@@ -55,7 +55,9 @@ test('future-shift cancellation is audited, revision-controlled and never a hard
 
 test('coordinator cannot confuse a paired room with an actually online board', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired does not confirm a board is online/)
+  assert.match(ui, /Board paired · online status unknown/)
+  assert.match(ui, /Board needs pairing/)
+  assert.match(ui, /Pairing remains valid after setup, but does not guarantee the board is currently online/)
 })
 
 test('daily PIN can be viewed unchanged without a forced rotation', () => {
