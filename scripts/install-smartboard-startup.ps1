@@ -72,21 +72,43 @@ if (-not $browserPath) {
 $profilePath = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Kakshya\ClassroomBoardProfile"
 New-Item -ItemType Directory -Force -Path $profilePath | Out-Null
 
-$arguments = '--app="{0}" --start-fullscreen --user-data-dir="{1}" --no-first-run' -f $url.AbsoluteUri, $profilePath
+# Store only public startup settings. Never store the board pairing cookie,
+# teacher PIN, teacher sign-in, or another account credential here.
+$installDir = Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "Kakshya"
+$launcherPath = Join-Path $installDir "start-smartboard.ps1"
+$launcherSource = Join-Path $PSScriptRoot "start-smartboard.ps1"
+if (-not (Test-Path -LiteralPath $launcherSource -PathType Leaf)) {
+    throw "Missing start-smartboard.ps1 next to the installer."
+}
+Copy-Item -LiteralPath $launcherSource -Destination $launcherPath -Force
+@{
+    BoardUrl = $url.AbsoluteUri
+    BrowserPath = $browserPath
+    ProfilePath = $profilePath
+} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installDir "ClassroomBoard.config.json") -Encoding UTF8
+
+# Use a per-user startup shortcut; the launcher waits for the classroom
+# frontend to become reachable before opening the persistent Chromium profile.
+$powershellPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+if (-not (Test-Path -LiteralPath $powershellPath -PathType Leaf)) {
+    throw "Windows PowerShell could not be found."
+}
+$arguments = '-NoProfile -NonInteractive -File "{0}"' -f $launcherPath
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($shortcutPath)
-$shortcut.TargetPath = $browserPath
+$shortcut.TargetPath = $powershellPath
 $shortcut.Arguments = $arguments
-$shortcut.WorkingDirectory = Split-Path -Parent $browserPath
+$shortcut.WorkingDirectory = $installDir
 $shortcut.IconLocation = "$browserPath,0"
-$shortcut.Description = "Open the Kakshya classroom board after Windows sign-in."
+$shortcut.Description = "Open the Kakshya classroom after the web app is reachable."
 $shortcut.Save()
 
 Write-Host "Kakshya board startup installed for the current Windows user."
 Write-Host "Browser: $browserPath"
 Write-Host "Board URL: $($url.AbsoluteUri)"
 Write-Host "Startup shortcut: $shortcutPath"
-Write-Host "The device must sign in to Windows and have network access. Pair it once on the opened board."
+Write-Host "After Windows sign-in, the launcher waits for Kakshya to be reachable."
+Write-Host "Pair this device once on the classroom board. A startup shortcut cannot sign into Windows."
 if ($LaunchNow) {
-    Start-Process -FilePath $browserPath -ArgumentList $arguments
+    Start-Process -FilePath $powershellPath -ArgumentList $arguments -WorkingDirectory $installDir
 }
