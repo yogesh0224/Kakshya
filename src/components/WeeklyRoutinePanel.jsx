@@ -55,9 +55,15 @@ const repeatPresets = [
 ]
 const matchesDays = (left, right) =>
   left.length === right.length && left.every((day) => right.includes(day))
-const primary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#155EEF] px-4 text-[13px] font-semibold text-white disabled:opacity-50'
-const secondary = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[13px] font-semibold text-ink disabled:opacity-50'
-const input = 'focus-ring min-h-11 w-full rounded-xl border border-line bg-white px-3 text-[14px] text-ink'
+const primary = 'focus-ring inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#155EEF] px-3.5 text-[12px] font-semibold text-white hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
+const secondary = 'focus-ring inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-line bg-white px-3 text-[12px] font-semibold text-ink hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
+const input = 'focus-ring min-h-10 w-full min-w-0 rounded-lg border border-line bg-white px-3 text-[13px] text-ink'
+const asMinutes = (clock) => {
+  const [hours, minutes] = String(clock || '00:00').split(':').map(Number)
+  return hours * 60 + minutes
+}
+const asClock = (minutes) => [Math.floor(minutes / 60), minutes % 60]
+  .map((item) => String(item).padStart(2, '0')).join(':')
 
 const blank = (classroom) => ({
   class_id: classroom?.id || '', room_id: '', teacher_id: '',
@@ -290,45 +296,16 @@ export default function WeeklyRoutinePanel({
 
   if (!classroom) return null
   return <section aria-labelledby="weekly-routines-heading"
-    className="rounded-panel border border-line bg-surface p-4 sm:p-5">
-    <div className="flex flex-wrap items-start justify-between gap-4">
-      <div className="flex items-start gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#EAF2FF] text-[#2165B6]">
-          <CalendarDays size={21}/>
-        </span>
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#4168A6]">Recurring classroom hours</p>
-          <h3 id="weekly-routines-heading" className="mt-1 text-[20px] font-bold tracking-tight text-ink">
-            Daily & weekly timetable
-          </h3>
-          <p className="mt-1 text-[12px] leading-5 text-muted">
-            Same schedule every day, or a different plan for each weekday.
-            Repeat automatically every week.
-          </p>
-        </div>
+    className="rounded-xl border border-line bg-surface p-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 id="weekly-routines-heading" className="text-[18px] font-bold tracking-tight text-ink">
+          Daily & weekly timetable
+        </h3>
+        <p className="mt-0.5 text-[12px] text-muted">Set once. Repeats every week.</p>
       </div>
       <button type="button" className={primary} disabled={loading || saving}
-        onClick={startNew}><Plus size={16}/> Add weekly shift</button>
-    </div>
-    <div className="mt-5 grid gap-3 sm:grid-cols-3" aria-label="Timetable setup overview">
-      <div className="rounded-xl border border-[#DDE7F5] bg-[#F7FAFF] p-4">
-        <p className="flex items-center gap-2 text-[12px] font-bold text-[#1F559A]">
-          <Repeat2 size={16}/> Same every day
-        </p>
-        <p className="mt-1 text-[11px] leading-5 text-muted">One set of lessons repeats on all selected days.</p>
-      </div>
-      <div className="rounded-xl border border-[#DDE7F5] bg-[#F7FAFF] p-4">
-        <p className="flex items-center gap-2 text-[12px] font-bold text-[#1F559A]">
-          <CalendarDays size={16}/> By weekday
-        </p>
-        <p className="mt-1 text-[11px] leading-5 text-muted">Monday can differ from Tuesday; both repeat next week.</p>
-      </div>
-      <div className="rounded-xl border border-[#DDE7F5] bg-[#F7FAFF] p-4">
-        <p className="flex items-center gap-2 text-[12px] font-bold text-[#1F559A]">
-          <CalendarClock size={16}/> One-date change
-        </p>
-        <p className="mt-1 text-[11px] leading-5 text-muted">Replace just one date without altering future weeks.</p>
-      </div>
+        onClick={startNew}><Plus size={15}/> Add weekly shift</button>
     </div>
 
     {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger-strong">{error}</p>}
@@ -336,44 +313,34 @@ export default function WeeklyRoutinePanel({
     {loading && <p className="mt-4 text-[13px] text-muted"><RefreshCw className="mr-2 inline" size={14}/> Loading timetable…</p>}
 
     {!loading && !classRoutines.length && editor !== 'new' &&
-      <div className="mt-5 rounded-xl border border-dashed border-[#CAD9EF] bg-[#F8FAFF] px-5 py-6">
-        <h4 className="text-[14px] font-bold text-ink">No recurring timetable for {classroom.name}</h4>
-        <p className="mt-2 text-[12px] leading-5 text-muted">
-          Start with the same schedule on selected days, or build a different timetable for each weekday.
-          Single-date changes are available once the weekly plan is saved.
-        </p>
-        <button type="button" className={primary + ' mt-4'} onClick={startNew}>
-          <Plus size={15}/> Create first recurring shift
-        </button>
-      </div>}
+      <p className="mt-3 rounded-lg border border-dashed border-[#CCD9EC] bg-[#F8FAFD] px-4 py-3 text-[12px] text-muted">
+        No recurring shifts for {classroom.name}. Add a shift to start scheduling.
+      </p>}
 
     {!loading && classRoutines.length > 0 && <section
       aria-label="Weekly timetable at a glance"
-      className="mt-5 rounded-2xl border border-line bg-white p-4 sm:p-5">
+      className="mt-3 rounded-xl border border-line bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-[14px] font-bold text-ink">Your week at a glance</h4>
-        <span className="text-[11px] font-medium text-muted">Repeats every week</span>
+        <h4 className="text-[13px] font-bold text-ink">Weekly overview</h4>
+        <span className="text-[11px] font-medium text-muted">Period count per day</span>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="mt-2 grid grid-cols-4 gap-1.5 sm:grid-cols-7">
         {days.map((day, weekday) => {
           const scheduled = classRoutines.filter((rule) =>
             rule.enabled && rule.weekdays.includes(weekday))
           const periodCount = scheduled.reduce((count, rule) => count +
             (rule.periods?.length ? rule.periods.filter(
               (period) => period.weekdays.includes(weekday)).length : 1), 0)
-          return <div key={day} className={'rounded-xl border p-3 ' +
+          return <div key={day} className={'rounded-lg border px-2 py-2 ' +
             (scheduled.length ? 'border-[#D8E5F7] bg-[#F2F7FF]' : 'border-line bg-[#FAFBFD]')}>
-            <p className="text-[12px] font-bold text-ink">{day}</p>
-            <p className="mt-2 text-[18px] font-bold tabular-nums text-[#234E8A]">{periodCount}</p>
-            <p className="text-[10px] text-muted">
-              {periodCount === 1 ? 'period' : 'periods'} · {scheduled.length} shift{scheduled.length === 1 ? '' : 's'}
-            </p>
+            <p className="text-[11px] font-bold text-ink">{day}</p>
+            <p className="mt-0.5 text-[16px] font-bold tabular-nums text-[#234E8A]">{periodCount}</p>
           </div>
         })}
       </div>
     </section>}
 
-    {!loading && routines.length > 0 && <details className="mt-4 rounded-xl border border-line p-3">
+    {!loading && routines.length > 0 && <details className="mt-3 rounded-lg border border-line px-3 py-2.5">
       <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-brand">
         All institution classes · {routines.filter((rule) => rule.enabled).length} active weekly shifts
       </summary>
@@ -406,7 +373,7 @@ export default function WeeklyRoutinePanel({
 
     {!loading && classRoutines.length > 0 &&
       <div className="mt-4 divide-y divide-line rounded-xl border border-line">
-        {classRoutines.map((rule) => <div key={rule.id} className="p-3 sm:p-4">
+        {classRoutines.map((rule) => <div key={rule.id} className="p-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[14px] font-semibold text-ink">{rule.label} · {rule.room_name}</p>
@@ -415,13 +382,18 @@ export default function WeeklyRoutinePanel({
                 {!rule.periods?.length && rule.teacher_name ? ' · ' + rule.teacher_name : ''}
                 {!rule.periods?.length && rule.subject ? ' · ' + rule.subject : ''}
               </p>
-              {rule.periods?.length > 0 && <ol className="mt-2 space-y-1 text-[12px] text-muted"
-                aria-label={'Teaching periods in ' + rule.label}>
-                {rule.periods.map((period, index) => <li key={index}>
-                  {period.start_time}–{period.end_time} · {period.subject}
-                  {' · ' + period.teacher_name} · {previewDays(period.weekdays)}
-                </li>)}
-              </ol>}
+              {rule.periods?.length > 0 && <details className="mt-2 text-[12px] text-muted">
+                <summary className="focus-ring cursor-pointer text-[12px] font-medium text-[#3565A4]">
+                  {rule.periods.length} teaching periods
+                </summary>
+                <ol className="mt-2 space-y-1 pl-3"
+                  aria-label={'Teaching periods in ' + rule.label}>
+                  {rule.periods.map((period, index) => <li key={index}>
+                    {period.start_time}–{period.end_time} · {period.subject}
+                    {' · ' + period.teacher_name} · {previewDays(period.weekdays)}
+                  </li>)}
+                </ol>
+              </details>}
               <p className="mt-1 text-[12px] font-medium text-brand">
                 {rule.enabled
                   ? rule.auto_prepare ? 'Automatic · QR 5 min before class' : 'Manual coordinator launch'
@@ -431,7 +403,7 @@ export default function WeeklyRoutinePanel({
             <div className="flex flex-wrap gap-2">
               <button type="button" className={secondary} disabled={saving}
                 onClick={() => startEdit(rule)}>Edit recurring</button>
-              <button type="button" className={primary}
+              <button type="button" className={secondary}
                 disabled={saving || !rule.date_changes_available}
                 title={rule.date_changes_available
                   ? 'Change exactly one occurrence'
@@ -580,10 +552,10 @@ export default function WeeklyRoutinePanel({
               </button>
             </div>
           </form>}
-          {!rule.date_changes_available && <p className="mt-2 text-[11px] text-muted">
-            One-date replacements require the separately reviewed 0008 migration and
-            local feature switch. Your existing database is not changed automatically.
-          </p>}
+          {!rule.date_changes_available && <details className="mt-2 text-[11px] text-muted">
+            <summary className="cursor-pointer font-medium text-[#3565A4]">Why is Change one date disabled?</summary>
+            <p className="mt-1">The local backend needs the reviewed date-change migration and its feature switch.</p>
+          </details>}
           {skipId === rule.id && <form onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
             <label className="text-[12px] font-medium text-muted">Date
               <input required type="date" min={nepalDate()} value={skipDate}
