@@ -447,6 +447,9 @@ export default function InstitutionPage() {
                       </div>
                       <div className="ml-12 flex items-center gap-3 sm:ml-0">
                         <span className="rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium capitalize text-[#475467]">{person.role}</span>
+                        {person.is_active === false && <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-muted">
+                          Inactive
+                        </span>}
                         {person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') ? (
                           <button type="button" disabled={working} onClick={() => removeMember(person)}
                             className="focus-ring rounded-md px-2 py-1.5 text-[11px] font-medium text-muted hover:bg-danger-soft hover:text-danger">
