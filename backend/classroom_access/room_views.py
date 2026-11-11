@@ -10,6 +10,7 @@ from django.contrib.auth import SESSION_KEY, logout as logout_personal_account
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 
 from .lobby_services import create_shift_activation_challenge, issue_manual_activation_code
@@ -19,7 +20,7 @@ from .lobby_views import (
 )
 from .models import ClassShift, RoomDevice
 from .room_services import (
-    ROOM_SESSION_AGE, create_room, issue_pair_code, pair_room,
+    ROOM_SESSION_AGE, create_room, issue_pair_code, pair_room, renew_room_session,
     revoke_room, room_from_cookie, room_shifts_today,
     serialize_room, unpair_room_session, update_room_classes,
     rename_room, archive_room, restore_room,
@@ -31,10 +32,10 @@ ROOM_COOKIE = "kakshya_room_board"
 ROOM_COOKIE_PATH = "/api/classroom-access/"
 
 
-def _set_room_cookie(response, token):
+def _set_room_cookie(response, token, *, max_age=None):
     response.set_cookie(
         ROOM_COOKIE, token, path=ROOM_COOKIE_PATH,
-        max_age=int(ROOM_SESSION_AGE.total_seconds()),
+        max_age=max_age if max_age is not None else int(ROOM_SESSION_AGE.total_seconds()),
         httponly=True, samesite="Lax",
         secure=bool(settings.SESSION_COOKIE_SECURE or not settings.DEBUG),
     )
@@ -236,6 +237,32 @@ class RoomLobbyView(RoomBoardMixin):
             "shifts": room_shifts_today(session=session),
             "expires_at": session.expires_at,
         })
+
+
+class RoomSessionRenewView(RoomBoardMixin):
+    """Renew a trusted board, never a teacher session or first-day QR approval."""
+
+    def post(self, request):
+        token = request.COOKIES.get(ROOM_COOKIE, "")
+        try:
+            session = renew_room_session(token=token)
+        except PermissionDenied:
+            response = no_store_response(
+                {"detail": "Board pairing expired or was revoked. Ask your coordinator to pair it again."},
+                status.HTTP_401_UNAUTHORIZED,
+            )
+            _clear_room_cookie(response)
+            return response
+        # The same room-only token and session ID remain bound to active lessons.
+        # Match cookie expiry to the database's hard 180-day expiry cap.
+        age = max(1, int((session.expires_at - timezone.now()).total_seconds()))
+        response = no_store_response({
+            "room_id": str(session.room_id),
+            "expires_at": session.expires_at,
+            "renewed": True,
+        })
+        _set_room_cookie(response, token, max_age=age)
+        return response
 
 
 class RoomBoardLogoutView(RoomBoardMixin):
