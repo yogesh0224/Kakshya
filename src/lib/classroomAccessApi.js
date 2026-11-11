@@ -51,6 +51,19 @@ export async function loadClassShifts(orgId, classId) {
   if (!capability.ok && capability.status !== 404) return capability
   return personal(classRoot(orgId, classId) + 'class-shifts/')
 }
+const routineRoot = (orgId) => orgRoot(orgId) + 'weekly-routines/'
+export const loadWeeklyRoutines = (orgId) => personal(routineRoot(orgId))
+export const createWeeklyRoutine = (orgId, values) => personal(routineRoot(orgId), {
+  method: 'POST', csrf: true, body: values,
+})
+export const updateWeeklyRoutine = (orgId, routineId, values) => personal(
+  routineRoot(orgId) + encodeURIComponent(routineId) + '/',
+  { method: 'PATCH', csrf: true, body: values },
+)
+export const skipWeeklyRoutineDate = (orgId, routineId, localDate, reason = 'No class') => personal(
+  routineRoot(orgId) + encodeURIComponent(routineId) + '/skip/',
+  { method: 'POST', csrf: true, body: { local_date: localDate, reason } },
+)
 const roomRoot = (orgId) => orgRoot(orgId) + 'room-devices/'
 export const loadRoomDevices = (orgId) => personal(roomRoot(orgId))
 export const createRoomDevice = (orgId, name, classIds) => personal(roomRoot(orgId), {
