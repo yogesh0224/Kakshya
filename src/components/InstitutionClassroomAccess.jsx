@@ -130,6 +130,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const classRooms = roomDevices.filter((room) =>
     room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
   const pairedClassRooms = classRooms.filter((room) => room.paired)
+  const activeRooms = roomDevices.filter((room) => room.enabled)
+  const connectedRooms = activeRooms.filter((room) => room.paired)
+  const roomsToPair = activeRooms.filter((room) => !room.paired)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
   const eligiblePinIds = new Set(teacherPinReadiness.rows.map((row) => row.teacher_id))
@@ -766,51 +769,165 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </div>
 
       </div>
-      {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand"><MonitorUp size={19}/></span>
-            <div>
-              <h3 id="board-section-title" className="text-[16px] font-bold text-ink">Smartboards</h3>
-              <p className="text-[12px] text-muted">Edit rooms or pair a board.</p>
+      {setupSection === 'rooms' && <section aria-labelledby="board-section-title"
+        className="space-y-5">
+        <div className="overflow-hidden rounded-[24px] border border-[#D8E4F7] bg-gradient-to-br from-[#F3F7FF] via-white to-[#F4FAFF] p-5 sm:p-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="max-w-[560px]">
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#D1E0FA] bg-white px-3 py-1 text-[11px] font-bold uppercase tracking-[.12em] text-[#3565A4]">
+                <MonitorUp size={14}/> Physical classroom setup
+              </span>
+              <h3 id="board-section-title" className="mt-3 text-[24px] font-bold tracking-tight text-ink">
+                Rooms & smartboards
+              </h3>
+              <p className="mt-2 max-w-[540px] text-[13px] leading-6 text-muted">
+                Assign classes to their teaching rooms, then pair the physical board once.
+                The weekly timetable handles daily opening after a teacher approves it.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} disabled={Boolean(busy)}
+                onClick={() => {
+                  setRoomFormOpen((open) => !open)
+                  setRoomClassIds(selected ? [selected.id] : [])
+                  setRoomError('')
+                }}><Plus size={16}/>{roomFormOpen ? 'Close setup' : 'Add a room'}</button>
+              <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline}
+                title="Open this on the classroom device or in a separate browser profile">
+                Board screen <ArrowRight size={15}/>
+              </Link>
             </div>
           </div>
-          <Link to="/classroom" target="_blank" rel="noopener noreferrer" className={outline} title="Use a separate browser profile or the classroom device">Board screen <ArrowRight size={15}/></Link>
-        </div>
-        {roomsLoading && <p role="status" className="mt-4 text-[12px] text-muted">Loading rooms…</p>}
-        {roomError && <p role="alert" className="mt-4 rounded-lg bg-danger-soft p-3 text-[12px] text-danger-strong">{roomError}</p>}
-        {!roomsLoading && <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[12px] font-medium text-muted">
-              {roomDevices.filter((room) => room.enabled).length} active room{roomDevices.filter((room) => room.enabled).length === 1 ? '' : 's'}
-            </p>
-            {roomDevices.filter((room) => room.enabled).length > 3 &&
-              <label className="min-w-[180px] flex-1 sm:max-w-[280px]">
-                <span className="sr-only">Find a room</span>
-                <input className={input} type="search" placeholder="Find room or class"
-                  value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)}/>
-              </label>}
+          <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3" aria-label="Room setup overview">
+            {[
+              { value: activeRooms.length, label: 'Teaching rooms', hint: 'Active rooms' },
+              { value: connectedRooms.length, label: 'Boards paired', hint: 'Online status unverified' },
+              { value: roomsToPair.length, label: 'Need pairing', hint: 'Setup needed' },
+            ].map((metric) => <div key={metric.label}
+              className="rounded-2xl border border-[#E1E8F3] bg-white/90 p-4 shadow-sm">
+              <p className="text-[27px] font-bold tabular-nums text-[#12366B]">{metric.value}</p>
+              <p className="mt-1 text-[12px] font-bold text-ink">{metric.label}</p>
+              <p className="mt-0.5 text-[11px] text-muted">{metric.hint}</p>
+            </div>)}
           </div>
-          {roomDevices.filter((room) => room.enabled && (
-            room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
-            room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
-          )).map((room) => <article key={room.id} className="rounded-xl border border-line bg-white p-3 sm:p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <h4 className="text-[15px] font-bold text-ink">{roomLabel(room.name)}</h4>
-                <p className="mt-1 text-[12px] text-muted">
-                  {room.classes?.length ? room.classes.map((klass) => klass.name).join(' · ') : 'No assigned classes'}
-                </p>
-                <p className="mt-1 text-[11px] font-medium text-muted">
-                  {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
-                </p>
-                {room.paired && room.re_pair_by &&
-                  Date.parse(room.re_pair_by) - Date.now() <= 14 * 24 * 60 * 60 * 1000 &&
-                  <p className="mt-1 text-[11px] font-semibold text-attention-strong">
-                    Re-pair soon · schedule after classes
-                  </p>}
+        </div>
+        <section aria-label="Board setup steps" className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[15px] font-bold text-ink">Set up a classroom in three steps</h4>
+            <span className="text-[11px] font-semibold text-muted">One-time preparation</span>
+          </div>
+          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+            {[
+              { index: 1, label: 'Create a room', help: 'Name the room and select the classes that use it.',
+                complete: activeRooms.length > 0 },
+              { index: 2, label: 'Pair its board', help: 'Enter the setup code on the physical classroom screen.',
+                complete: connectedRooms.length > 0 && roomsToPair.length === 0 },
+              { index: 3, label: 'Set the timetable', help: 'Choose daily or weekly routines; QR approval stays with the teacher.',
+                complete: false },
+            ].map((step) => <li key={step.index} className="flex gap-3 rounded-xl bg-[#F7F9FC] p-3">
+              <span className={'grid h-8 w-8 shrink-0 place-items-center rounded-full text-[12px] font-bold ' +
+                (step.complete ? 'bg-[#E7F7EE] text-[#167449]' : 'bg-[#E7EDFA] text-[#385B99]')}>
+                {step.complete ? <Check size={16}/> : step.index}
+              </span>
+              <div>
+                <p className="text-[12px] font-bold text-ink">{step.label}</p>
+                <p className="mt-1 text-[11px] leading-5 text-muted">{step.help}</p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+            </li>)}
+          </ol>
+          <p className="mt-3 text-[11px] text-muted">
+            Paired means the device was registered. It does not verify that the board is online.
+          </p>
+        </section>
+        {roomFormOpen && <form onSubmit={addRoom}
+          className="rounded-2xl border border-[#C8D9F6] bg-[#F7FAFF] p-5" aria-label="Add teaching room">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="text-[16px] font-bold text-ink">Add teaching room</h4>
+              <p className="mt-1 text-[12px] text-muted">A setup code will be displayed after you create the room.</p>
+            </div>
+            <button type="button" className={outline + ' !min-h-9'} aria-label="Close room form"
+              onClick={() => setRoomFormOpen(false)}><X size={16}/></button>
+          </div>
+          <div className="mt-4 max-w-[400px]">
+            <Field label="Room number or name"><input className={input} required maxLength={80}
+              placeholder="e.g. 204 or Science Lab" value={roomName}
+              onChange={(event) => setRoomName(event.target.value)}/></Field>
+          </div>
+          <fieldset className="mt-4">
+            <legend className="text-[12px] font-bold text-ink">Which classes use this room?</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {classes.map((klass) => <label key={klass.id}
+                className={'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border px-3 text-[12px] font-semibold ' +
+                  (roomClassIds.includes(klass.id) ? 'border-[#8DB7FA] bg-[#E9F1FF] text-[#2256A4]' : 'border-line bg-white text-muted')}>
+                <input type="checkbox" checked={roomClassIds.includes(klass.id)}
+                  onChange={(event) => setRoomClassIds((previous) => event.target.checked
+                    ? [...previous, klass.id] : previous.filter((id) => id !== klass.id))}/>
+                {klass.name}
+              </label>)}
+            </div>
+          </fieldset>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" className={outline} onClick={() => setRoomFormOpen(false)}>Cancel</button>
+            <button type="submit" className={button}
+              disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>
+              {busy === 'room' ? 'Creating…' : 'Create room & get setup code'}
+            </button>
+          </div>
+        </form>}
+        <section aria-label="Manage rooms" className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-[16px] font-bold text-ink">Your rooms</h4>
+              <p className="mt-1 text-[12px] text-muted">
+                {activeRooms.length} active room{activeRooms.length === 1 ? '' : 's'} · Manage assignment and pairing
+              </p>
+            </div>
+            {activeRooms.length > 3 && <label className="w-full sm:max-w-[280px]">
+              <span className="sr-only">Find a room</span>
+              <input className={input} type="search" placeholder="Find room or class"
+                value={roomSearch} onChange={(event) => setRoomSearch(event.target.value)}/>
+            </label>}
+          </div>
+          {roomsLoading && <p role="status" className="mt-4 text-[13px] text-muted">Loading rooms…</p>}
+          {roomError && <p role="alert" className="mt-4 rounded-xl bg-danger-soft p-3 text-[12px] text-danger-strong">{roomError}</p>}
+          {!roomsLoading && <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            {activeRooms.filter((room) => (
+              room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
+              room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
+            )).map((room) => <article key={room.id}
+              className="min-w-0 rounded-2xl border border-[#DEE6F2] bg-white p-4 shadow-[0_2px_12px_rgba(33,66,111,.035)] sm:p-5">
+              <div className="flex items-start gap-3">
+                <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-xl ' +
+                  (room.paired ? 'bg-[#ECF8F2] text-[#278259]' : 'bg-[#EEF4FF] text-[#3168BA]')}>
+                  <MonitorUp size={21}/>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h5 className="truncate text-[16px] font-bold text-ink">{roomLabel(room.name)}</h5>
+                  <p className={'mt-1 text-[11px] font-semibold ' + (room.paired ? 'text-[#2B7453]' : 'text-[#9A641E]')}>
+                    {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 min-h-[62px]">
+                <p className="text-[10px] font-bold uppercase tracking-[.12em] text-muted">Assigned classes</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {room.classes?.length ? room.classes.map((klass) => <span key={klass.id}
+                    className="rounded-lg border border-[#E5EAF3] bg-[#F7F9FD] px-2.5 py-1.5 text-[11px] font-medium text-[#34466B]">
+                    {klass.name}
+                  </span>) : <span className="text-[12px] text-attention-strong">No assigned classes</span>}
+                </div>
+              </div>
+              {room.paired && room.re_pair_by &&
+                Date.parse(room.re_pair_by) - Date.now() <= 14 * 24 * 60 * 60 * 1000 &&
+                <p className="mt-2 text-[11px] font-semibold text-attention-strong">
+                  Re-pair soon · schedule after classes
+                </p>}
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+                {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
+                  onClick={() => newPairCode(room)}>
+                  <MonitorUp size={16}/> Pair board
+                </button>}
                 <button type="button" className={outline} disabled={Boolean(busy)}
                   aria-label={'Edit room: ' + roomLabel(room.name)}
                   onClick={() => {
@@ -820,109 +937,86 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     setEditingClassIds(opening ? (room.classes || []).map((klass) => klass.id) : [])
                     setRoomError('')
                   }}>
-                  {editingRoomId === room.id ? 'Close' : 'Edit'}
+                  {editingRoomId === room.id ? 'Close editor' : room.paired ? 'Edit room' : 'Edit assignment'}
                 </button>
-                {!room.paired && <button type="button" className={button} disabled={Boolean(busy)}
-                  onClick={() => newPairCode(room)}><MonitorUp size={16}/> Pair board</button>}
-                <details className="relative group">
+                <details className="group relative">
                   <summary className={outline + ' cursor-pointer list-none'}>More</summary>
-                  <div className="mt-2 flex flex-wrap gap-2 rounded-xl border border-line bg-subtle p-2">
-                    {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
-                      onClick={() => newPairCode(room)}>Replace setup code</button>}
-                    {room.paired && <button type="button" className={outline} disabled={Boolean(busy)}
-                      onClick={() => revokeBoard(room)}>Unpair board</button>}
-                    <button type="button" className={outline + ' text-danger-strong'} disabled={Boolean(busy)}
-                      onClick={() => removeRoom(room)}>Remove room</button>
+                  <div className="mt-2 flex flex-col gap-2 rounded-xl border border-line bg-[#F7F9FC] p-2">
+                    {room.paired && <button type="button" className={outline}
+                      disabled={Boolean(busy)} onClick={() => newPairCode(room)}>Replace setup code</button>}
+                    {room.paired && <button type="button" className={outline}
+                      disabled={Boolean(busy)} onClick={() => revokeBoard(room)}>Unpair board</button>}
+                    <button type="button" className={outline + ' text-danger-strong'}
+                      disabled={Boolean(busy)} onClick={() => removeRoom(room)}>Remove room</button>
                   </div>
                 </details>
               </div>
-            </div>
-            {editingRoomId === room.id && <form className="mt-4 rounded-xl border border-line bg-subtle p-4" onSubmit={(event) => saveRoomClasses(event, room)}>
-              <h5 className="text-[14px] font-bold text-ink">Edit {roomLabel(room.name)}</h5>
-              <p className="mt-1 text-[12px] text-muted">Update room name and classes.</p>
-              <div className="mt-3 max-w-[360px]">
-                <Field label="Room number or name">
-                  <input className={input} required maxLength={80} value={editingRoomName}
-                    placeholder="e.g. 101 or Science Lab" onChange={(event) => setEditingRoomName(event.target.value)}/>
-                </Field>
-              </div>
-              <fieldset className="mt-4">
-                <legend className="mb-2 text-[12px] font-semibold text-ink">Classes allowed in this room</legend>
-                <div className="flex flex-wrap gap-2">
-                  {classes.map((klass) => <label key={klass.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[12px]">
-                    <input type="checkbox" checked={editingClassIds.includes(klass.id)}
-                      onChange={(event) => setEditingClassIds((old) => event.target.checked
-                        ? [...old, klass.id] : old.filter((id) => id !== klass.id))}/>
-                    {klass.name}
-                  </label>)}
+              {editingRoomId === room.id && <form onSubmit={(event) => saveRoomClasses(event, room)}
+                className="mt-4 rounded-xl border border-[#CDDBF1] bg-[#F7FAFF] p-4">
+                <h6 className="text-[13px] font-bold text-ink">Edit {roomLabel(room.name)}</h6>
+                <div className="mt-3">
+                  <Field label="Room number or name"><input className={input} required maxLength={80}
+                    value={editingRoomName} placeholder="e.g. 101 or Science Lab"
+                    onChange={(event) => setEditingRoomName(event.target.value)}/></Field>
                 </div>
-              </fieldset>
-              <div className="mt-3 flex flex-wrap justify-end gap-2">
-                <button type="button" className={outline}
-                  onClick={() => { setEditingRoomId(''); setEditingRoomName(''); setEditingClassIds([]) }}>Cancel</button>
-                <button type="submit" className={button} disabled={Boolean(busy) || !editingRoomName.trim() || !editingClassIds.length}>
-                  {busy === 'room-edit' ? 'Saving…' : 'Save room changes'}
-                </button>
-              </div>
-            </form>}
-          </article>)}
-          {!roomDevices.some((room) => room.enabled) &&
-            <p className="rounded-xl border border-dashed border-line p-5 text-[13px] text-muted">
-              No rooms added yet. Create a room and assign its classes, then connect the board with its setup code.
-            </p>}
-          {roomDevices.some((room) => room.enabled) &&
-            !roomDevices.some((room) => room.enabled && (
+                <fieldset className="mt-3">
+                  <legend className="mb-2 text-[12px] font-bold text-ink">Classes allowed in this room</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {classes.map((klass) => <label key={klass.id}
+                      className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 text-[12px]">
+                      <input type="checkbox" checked={editingClassIds.includes(klass.id)}
+                        onChange={(event) => setEditingClassIds((old) => event.target.checked
+                          ? [...old, klass.id] : old.filter((id) => id !== klass.id))}/>
+                      {klass.name}
+                    </label>)}
+                  </div>
+                </fieldset>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button type="button" className={outline}
+                    onClick={() => { setEditingRoomId(''); setEditingRoomName(''); setEditingClassIds([]) }}>Cancel</button>
+                  <button type="submit" className={button}
+                    disabled={Boolean(busy) || !editingRoomName.trim() || !editingClassIds.length}>
+                    {busy === 'room-edit' ? 'Saving…' : 'Save room changes'}
+                  </button>
+                </div>
+              </form>}
+            </article>)}
+            {!activeRooms.length && <div className="rounded-xl border border-dashed border-[#C8D7ED] bg-[#F8FAFF] p-6 lg:col-span-2">
+              <h5 className="text-[14px] font-bold text-ink">No rooms have been added</h5>
+              <p className="mt-2 text-[12px] leading-5 text-muted">
+                Create your first room, assign the classes and use the generated setup code on the physical board.
+              </p>
+              <button type="button" className={button + ' mt-4'}
+                onClick={() => { setRoomFormOpen(true); setRoomClassIds(selected ? [selected.id] : []) }}>
+                <Plus size={16}/> Add first room
+              </button>
+            </div>}
+            {activeRooms.length > 0 && !activeRooms.some((room) => (
               room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) ||
               room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))
             )) && <p className="text-[13px] text-muted">No room matches your search.</p>}
-          {roomDevices.some((room) => !room.enabled) && <details className="rounded-xl border border-line bg-subtle px-4 py-3">
-            <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-ink">
+          </div>}
+          {roomDevices.some((room) => !room.enabled) && <details className="mt-5 rounded-xl border border-line bg-[#F8FAFC] p-3">
+            <summary className="cursor-pointer text-[12px] font-bold text-muted">
               Removed rooms ({roomDevices.filter((room) => !room.enabled).length})
             </summary>
             <p className="mt-2 text-[12px] text-muted">History is kept. Restoring requires a new board setup code.</p>
-            {roomDevices.filter((room) => !room.enabled).map((room) =>
-              <div key={room.id} className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
-                <span className="text-[13px] font-medium text-ink">{roomLabel(room.name)}</span>
-                <button className={outline} type="button" disabled={Boolean(busy)}
-                  onClick={() => restoreRoom(room)}>{busy === 'room-restore' ? 'Restoring…' : 'Restore room'}</button>
-              </div>)}
+            {roomDevices.filter((room) => !room.enabled).map((room) => <div key={room.id}
+              className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white p-3">
+              <p className="text-[13px] font-semibold text-ink">{roomLabel(room.name)}</p>
+              <button type="button" className={outline} disabled={Boolean(busy)}
+                onClick={() => restoreRoom(room)}>{busy === 'room-restore' ? 'Restoring…' : 'Restore room'}</button>
+            </div>)}
           </details>}
-        </div>}
-        {!roomFormOpen
-          ? <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
-            setRoomClassIds(selected ? [selected.id] : [])
-            setRoomFormOpen(true)
-            setRoomError('')
-          }}><Plus size={16}/> Add room</button>
-          : <form onSubmit={addRoom} className="mt-4 rounded-xl border border-line bg-subtle p-4">
-            <div className="flex items-center justify-between">
-              <h4 className="text-[14px] font-bold text-ink">Add a room</h4>
-              <button type="button" onClick={() => setRoomFormOpen(false)} aria-label="Close room form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
-            </div>
-            <div className="mt-3 max-w-[350px]">
-              <Field label="Room number or name"><input className={input} required maxLength={80} placeholder="e.g. 101 or Science Lab" value={roomName} onChange={(e) => setRoomName(e.target.value)}/></Field>
-            </div>
-            <fieldset className="mt-4">
-              <legend className="mb-2 text-[12px] font-semibold text-ink">Classes using this room</legend>
-              <div className="flex flex-wrap gap-2">
-                {classes.map((klass) => <label key={klass.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[13px] text-ink">
-                  <input type="checkbox" checked={roomClassIds.includes(klass.id)} onChange={(event) => {
-                    setRoomClassIds((previous) => event.target.checked
-                      ? [...previous, klass.id] : previous.filter((id) => id !== klass.id))
-                  }}/>{klass.name}
-                </label>)}
-              </div>
-            </fieldset>
-            <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <button type="button" className={outline} onClick={() => setRoomFormOpen(false)}>Cancel</button>
-              <button type="submit" className={button} disabled={Boolean(busy) || !roomName.trim() || !roomClassIds.length}>Create room & get setup code</button>
-            </div>
-          </form>}
-        <details className="mt-4 border-t border-line pt-3">
-          <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-muted">Legacy class login</summary>
+        </section>
+        <details className="rounded-xl border border-line bg-white px-4 py-3">
+          <summary className="cursor-pointer text-[12px] font-semibold text-muted">Legacy class login</summary>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-subtle p-3">
-            <p className="max-w-[530px] text-[12px] text-muted">Existing class-account boards can continue to sign in using their old credentials.</p>
-            <button type="button" className={outline} onClick={credential} disabled={Boolean(busy) || disabled}>
+            <p className="max-w-[530px] text-[12px] text-muted">
+              Existing class-account boards can continue using their old credentials.
+            </p>
+            <button type="button" className={outline} onClick={credential}
+              disabled={Boolean(busy) || disabled}>
               <LockKeyhole size={15}/>{busy === 'credential' ? 'Generating…' : 'Issue / rotate class password'}
             </button>
           </div>
