@@ -301,7 +301,7 @@ export default function SharedBoardTeachingDesk({
   }, [active.strokes.length, recordStrokes])
   const addSheet = useCallback(() => {
     if (sheets.length >= 20) {
-      setMessage('Board-only mode supports up to 20 temporary whiteboard sheets.')
+      setMessage('This lesson supports up to 20 whiteboard sheets.')
       return
     }
     const next = temporaryBoardSheet(sheets.length + 1)
