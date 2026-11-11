@@ -389,6 +389,7 @@ export default function SharedBoardTeachingDesk({
 
   const focusSurfaceControls = presentationFocus ? <>
     <TeachingSurfaceSwitcher compact
+      emptyResourceMessage="No materials shared with this class."
       resources={materials} boards={sheets} mode={mode}
       activeId={resourceId} activeBoardId={activeId}
       onSelectResource={(id) => onMaterialEvent('select', id)}
