@@ -72,7 +72,12 @@ def paired_room_launch_ready(*, shift, room_session, now=None):
     if not (shift.classroom.organization_id == room_session.room.institution_id
             and room_session.room.classrooms.filter(pk=shift.classroom_id).exists()):
         return False
-    return cache.get(_key(shift.pk, room_session.pk)) == shift.revision
+    if cache.get(_key(shift.pk, room_session.pk)) == shift.revision:
+        return True
+    # An institution coordinator explicitly opted into automatic preparation
+    # in the recurring rule. This is NOT a teacher login or QR approval.
+    from .weekly_routines import routine_auto_ready
+    return routine_auto_ready(shift=shift, room_session=room_session, now=now)
 
 
 def launch_room_shift(*, coordinator, shift, room, now=None):
@@ -137,6 +142,8 @@ def day_launch_preview(*, coordinator, institution, now=None):
 
     now = now or timezone.now()
     require_coordinator(coordinator, institution)
+    from .weekly_routines import ensure_weekly_day
+    ensure_weekly_day(institution=institution, now=now)
     day = now.astimezone(DAY_ZONE).date()
     rooms = list(RoomDevice.objects.filter(
         institution=institution, enabled=True,
@@ -153,7 +160,7 @@ def day_launch_preview(*, coordinator, institution, now=None):
         classroom__organization=institution,
         local_date=day, status=ClassShift.Status.PLANNED,
         closes_at__gt=now,
-    ).select_related("classroom").order_by("opens_at", "classroom__name", "pk")
+    ).select_related("classroom", "weekly_routine").order_by("opens_at", "classroom__name", "pk")
     ready, skipped = [], []
     for shift in shifts:
         name = shift.classroom.name
