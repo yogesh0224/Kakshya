@@ -85,3 +85,14 @@ This revision deliberately changes **only feature-branch React UI and source-bas
 ### Review at normal zoom
 
 Inspect the interface at 100% browser zoom, then 125% and narrow/mobile viewport. Validate that More opens without shifting buttons, the weekly editor's Save stays discoverable when scrolling, and timetable inputs remain keyboard-operable.
+
+
+## Date-focused scheduling clarification
+
+The old **Extra shifts & cancellations** card has been replaced with **Schedule for a date**. One date picker displays a combined read-only schedule for the selected class: recurring weekly lessons (including future occurrences not yet materialized), date-only overrides/skips where enabled, and independently added one-time class shifts. Weekly dates are not silently double-counted when dated shift rows already exist.
+
+The date view's contextual actions are: **Change lessons** (only when the date-only override backend is enabled), **Skip this date** for a future recurring occurrence, and **Edit hours / Cancel class** for a future standalone one-time class. Existing saved lessons are never edited from this panel. Recurring timetable cards now expose only **Edit recurring**; one-date actions use the selected-date panel and open the corresponding coordinator form. This is a React/helper/test change, not a backend API or database change.
+
+The one-date override flag remains disabled by default unless reviewed migration 0008 is explicitly applied. The user requested no new database and no changes to their existing database in this implementation. Current skip action is not reversible through the coordinator UI; the confirmation explicitly warns about that restriction. Server permissions, teacher approval, QR, PIN, Class Memory, and `main` are unchanged.
+
+Check that selecting a future Monday displays its weekly template even before Django has materialized a ClassShift row, that adding a one-time class does not rewrite that Monday's template, and that no recurring entry can be edited via the standalone shift editor.

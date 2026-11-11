@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CalendarDays, Check, ChevronDown, Plus, RefreshCw, X, Copy, CalendarClock, Repeat2 } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Plus, RefreshCw, X, Copy, Repeat2 } from 'lucide-react'
 import {
   createWeeklyRoutine, loadWeeklyRoutines, nepalDate,
   skipWeeklyRoutineDate, updateWeeklyRoutine,
