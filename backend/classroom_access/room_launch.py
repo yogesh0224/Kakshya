@@ -164,6 +164,8 @@ def day_launch_preview(*, coordinator, institution, now=None):
     ready, skipped = [], []
     for shift in shifts:
         name = shift.classroom.name
+        automatic = bool(shift.weekly_routine_id and shift.weekly_routine.enabled
+                         and shift.weekly_routine.auto_prepare)
         entry = {
             "shift_id": str(shift.pk),
             "class_id": str(shift.classroom_id),
@@ -171,9 +173,13 @@ def day_launch_preview(*, coordinator, institution, now=None):
             "label": shift.label,
             "opens_at": shift.opens_at,
             "closes_at": shift.closes_at,
+            "auto_prepare": automatic,
+            "auto_ready_at": shift.opens_at - timedelta(minutes=5) if automatic else None,
         }
         assigned = [room for room in rooms
-                    if any(klass.pk == shift.classroom_id for klass in room.classrooms.all())]
+                    if any(klass.pk == shift.classroom_id for klass in room.classrooms.all())
+                    and (not shift.weekly_routine_id
+                         or room.pk == shift.weekly_routine.room_id)]
         paired = [room for room in assigned if room.pk in sessions]
         reason = None
         if not classroom_accepts_changes(shift.classroom):
@@ -207,9 +213,12 @@ def launch_institution_day(*, coordinator, institution, now=None):
     """
     now = now or timezone.now()
     plan = day_launch_preview(coordinator=coordinator, institution=institution, now=now)
-    launched, skipped = [], list(plan["skipped"])
+    launched, skipped, automatic = [], list(plan["skipped"]), []
     from .models import RoomDevice
     for item in plan["ready"]:
+        if item.get("auto_prepare"):
+            automatic.append(item)
+            continue
         if item["already_launched"]:
             continue
         shift = ClassShift.objects.select_related("classroom__organization").get(
@@ -228,6 +237,8 @@ def launch_institution_day(*, coordinator, institution, now=None):
             launched.append(item)
     return {
         "local_date": plan["local_date"], "launched": launched,
-        "already_launched": [item for item in plan["ready"] if item["already_launched"]],
+        "already_launched": [item for item in plan["ready"] if
+                             item["already_launched"] and not item.get("auto_prepare")],
+        "automatic": automatic,
         "skipped": skipped,
     }
