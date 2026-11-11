@@ -776,6 +776,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 <p className="mt-1 text-[11px] font-medium text-muted">
                   {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
                 </p>
+                {room.paired && room.re_pair_by &&
+                  Date.parse(room.re_pair_by) - Date.now() <= 14 * 24 * 60 * 60 * 1000 &&
+                  <p className="mt-1 text-[11px] font-semibold text-attention-strong">
+                    Re-pair soon · schedule after classes
+                  </p>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className={outline} disabled={Boolean(busy)}
