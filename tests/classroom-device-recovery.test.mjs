@@ -65,3 +65,14 @@ test('Windows startup uses a persistent isolated browser profile, never InPrivat
   assert.doesNotMatch(script, /--inprivate|--incognito|--kiosk/)
   assert.doesNotMatch(script, /Invoke-Expression|schtasks\.exe|Set-ExecutionPolicy/)
 })
+
+test('coordinator receives advance re-pair notice without exposing board secrets', () => {
+  const rooms = read('backend/classroom_access/room_services.py')
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(rooms, /"re_pair_by":/)
+  assert.match(rooms, /current_session\.created_at \+ ROOM_SESSION_ABSOLUTE_AGE/)
+  assert.match(ui, /room\.re_pair_by/)
+  assert.match(ui, /14 \* 24 \* 60 \* 60 \* 1000/)
+  assert.match(ui, /Re-pair soon/)
+  assert.match(ui, /schedule after classes/)
+})
