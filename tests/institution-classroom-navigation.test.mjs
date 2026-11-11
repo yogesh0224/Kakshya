@@ -32,7 +32,11 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /onClick=\{launchAllToday\}/)
   assert.match(ui, /aria-label="Launch all institution classes today"/)
   assert.match(ui, /aria-label="Classroom setup checklist"/)
-  assert.match(ui, /Prepare \{selected\.name\} for teaching/)
+  assert.match(ui, /Prepare \{selected\.name\}/)
+  assert.match(ui, /aria-expanded=\{classToolsOpen\}/)
+  assert.match(ui, /nextSetupStep\.name/)
+  assert.match(ui, /All setup steps/)
+  assert.match(ui, /No classes scheduled today/)
   assert.match(ui, /Retry status/)
   assert.match(ui, /of 4 ready/)
   assert.ok(ui.indexOf('Launch all institution classes today') <
