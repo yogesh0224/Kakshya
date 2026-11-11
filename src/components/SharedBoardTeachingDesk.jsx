@@ -478,9 +478,9 @@ export default function SharedBoardTeachingDesk({
             focusMode={presentationFocus && mode === 'whiteboard'}
             focusSurfaceControls={mode === 'whiteboard' ? focusSurfaceControls : null}
             focusPinnedControls={mode === 'whiteboard' ? focusPinnedControls : null}
-            resource={null} resources={[]} boards={sheets}
-            activeId="" activeBoardId={activeId}
-            onSelectResource={() => {}} onSelectBoard={setActiveId}
+            resource={null} resources={materials} boards={sheets}
+            activeId={resourceId} activeBoardId={activeId}
+            onSelectResource={(id) => onMaterialEvent('select', id)} onSelectBoard={setActiveId}
             page={1}
             boardName={active.name} boardIndex={index} boardCount={sheets.length}
             onPreviousBoard={() => switchSheet(-1)}
