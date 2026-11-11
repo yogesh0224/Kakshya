@@ -51,6 +51,7 @@ def readable_member(member):
     return {
         **readable_user(member.user), "membership_id": str(member.id),
         "role": member.role, "active": member.active,
+        "is_active": member.user.is_active,
     }
 
 
