@@ -763,7 +763,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             {setupSection === 'rooms'
               ? 'Assign classes and pair smartboards.'
               : setupSection === 'schedule'
-                ? 'Edit teaching hours without changing an active lesson.'
+                ? 'Choose a daily or weekday timetable and manage one-date changes safely.'
                 : 'Check teaching access.'}
           </p>
         </div>
@@ -1033,8 +1033,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
             <div>
-              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Single-day changes</h3>
-              <p className="text-[12px] text-muted">One-off shifts and cancellations.</p>
+              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Single-day changes · extra shifts</h3>
+              <p className="mt-1 max-w-[600px] text-[12px] leading-5 text-muted">
+                For a substitute teacher or changed subject in your recurring timetable, choose
+                “Change one date” on the weekly shift above. Use this area only for additional
+                independent shifts, manual launch, or cancellations.
+              </p>
             </div>
           </div>
           <label className="text-[12px] font-semibold text-muted">Date
@@ -1074,7 +1078,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>
             {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
               <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
-              <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled teaching periods must still fit inside the updated window.</p>
+              <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled periods must stay inside their hours. For recurring date exceptions, use “Change one date” above.</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Field label="Name"><input required maxLength={80} className={input} value={shiftDraft.label} onChange={(e) => setShiftDraft({ ...shiftDraft, label: e.target.value })}/></Field>
                 <Field label="Date"><input required type="date" className={input} value={shiftDraft.date} onChange={(e) => setShiftDraft({ ...shiftDraft, date: e.target.value })}/></Field>
@@ -1087,17 +1091,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               </div>
             </form>}
           </div>)}
-          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No one-off shifts for this date. Weekly routines run automatically.</p>}
+          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No extra shifts for this date. Weekly routines run automatically.</p>}
         </div>
         {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
           if (!dayShifts.length) setShift({ label: 'Teaching day', start: '08:00', end: '17:00' })
           setEditor('shift')
         }}>
-          <Plus size={16}/>{dayShifts.length ? 'Add another shift' : 'Set teaching hours'}
+          <Plus size={16}/>{dayShifts.length ? 'Add another shift' : 'Add one-off shift'}
         </button>}
         {editor === 'shift' && <form onSubmit={addShift} className="mt-4 rounded-xl border border-line bg-subtle p-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-[14px] font-bold text-ink">{dayShifts.length ? 'Add teaching shift' : 'Teaching day'}</h4>
+            <h4 className="text-[14px] font-bold text-ink">{dayShifts.length ? 'Add teaching shift' : 'New one-off teaching shift'}</h4>
             <button type="button" onClick={() => setEditor('')} aria-label="Close shift form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
