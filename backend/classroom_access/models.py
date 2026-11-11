@@ -25,6 +25,65 @@ class ClassAccount(models.Model):
         return f"class account for {self.classroom_id}"
 
 
+class WeeklyRoutine(models.Model):
+    """Coordinator-owned recurring teaching slot. Never grants board access by itself.
+
+    A row creates at most one dated ClassShift per local day. The room is explicit:
+    sharing a room allocation does not let another board claim this routine.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        "classrooms.Classroom", on_delete=models.PROTECT, related_name="weekly_routines",
+    )
+    room = models.ForeignKey(
+        "classroom_access.RoomDevice", on_delete=models.PROTECT, related_name="weekly_routines",
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="weekly_classroom_routines",
+    )
+    subject = models.CharField(max_length=180, blank=True)
+    label = models.CharField(max_length=80)
+    weekdays = models.JSONField(default=list)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    effective_from = models.DateField()
+    effective_until = models.DateField(null=True, blank=True)
+    auto_prepare = models.BooleanField(default=True)
+    enabled = models.BooleanField(default=True)
+    revision = models.PositiveBigIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="created_weekly_classroom_routines",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["start_time", "label", "id"]
+
+
+class WeeklyRoutineSkip(models.Model):
+    """Explicit, auditable calendar exception. A skipped day never regenerates."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    routine = models.ForeignKey(
+        WeeklyRoutine, on_delete=models.PROTECT, related_name="skipped_dates",
+    )
+    local_date = models.DateField()
+    reason = models.CharField(max_length=180, default="No class")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="weekly_classroom_skips",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["routine", "local_date"], name="unique_routine_skip_date",
+            ),
+        ]
+
+
 class ClassShift(models.Model):
     class Status(models.TextChoices):
         PLANNED = "planned", "Planned"
@@ -39,6 +98,10 @@ class ClassShift(models.Model):
         "classrooms.Classroom", on_delete=models.PROTECT, related_name="class_access_shifts",
     )
     local_date = models.DateField()
+    weekly_routine = models.ForeignKey(
+        WeeklyRoutine, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="dated_shifts",
+    )
     timezone_name = models.CharField(max_length=64, default="Asia/Kathmandu")
     label = models.CharField(max_length=80)
     opens_at = models.DateTimeField()
@@ -57,6 +120,11 @@ class ClassShift(models.Model):
             models.UniqueConstraint(
                 fields=["classroom", "local_date", "label"],
                 name="unique_class_shift_date_label",
+            ),
+            models.UniqueConstraint(
+                fields=["weekly_routine", "local_date"],
+                condition=models.Q(weekly_routine__isnull=False),
+                name="unique_weekly_routine_shift_day",
             ),
         ]
         ordering = ["opens_at", "label"]
