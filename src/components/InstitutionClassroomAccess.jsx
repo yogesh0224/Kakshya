@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import WeeklyRoutinePanel from './WeeklyRoutinePanel'
+import { scheduleForDate } from '../lib/classroomDaySchedule'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
@@ -125,7 +126,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
   const [editShiftId, setEditShiftId] = useState('')
   const [shiftDraft, setShiftDraft] = useState(null)
+  const [weeklyOverview, setWeeklyOverview] = useState({ status: 'loading', routines: [] })
+  const [dateAction, setDateAction] = useState(null)
   const dayShifts = shifts.filter((item) => item.local_date === date)
+  const scheduleRows = scheduleForDate({
+    date, classroomId: selected?.id, routines: weeklyOverview.routines, shifts,
+  })
+  const canEditRow = (row) => row.status === 'planned' && (
+    Date.parse(nepalIso(date, row.start)) > Date.now()
+  )
+  const requestDateAction = (ruleId, action) => setDateAction((previous) => ({
+    token: (previous?.token || 0) + 1, ruleId, action, date,
+  }))
   const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
   const classRooms = roomDevices.filter((room) =>
     room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
@@ -1004,93 +1016,184 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       <WeeklyRoutinePanel orgId={orgId} classroom={selected}
         rooms={roomDevices} eligibleTeachers={eligiblePinTeachers}
         onChanged={() => { void refresh(); void refreshDayPlan() }}
+        onRoutinesLoaded={(next) => setWeeklyOverview({
+          status: next === null ? 'error' : 'ready', routines: next || [],
+        })}
+        dateAction={dateAction}
         onOpenRooms={() => selectWorkspaceSection('rooms')}/>
-      <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+      <section aria-labelledby="shift-section-title"
+        className="rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
-            <div>
-              <h3 id="shift-section-title" className="text-[15px] font-bold text-ink">Extra shifts & cancellations</h3>
-              <p className="mt-0.5 text-[12px] text-muted">
-                For changes to a recurring lesson, use Change one date above.
-              </p>
-            </div>
+          <div>
+            <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">
+              Schedule for a date
+            </h3>
+            <p className="mt-0.5 text-[12px] text-muted">
+              View the classes planned for one day and make changes when needed.
+            </p>
           </div>
-          <label className="text-[12px] font-semibold text-muted">Date
-            <input type="date" aria-label="Shift date" value={date} className={input + ' mt-1 max-w-[200px]'} onChange={(event) => {
-              setDate(event.target.value); setShiftId(''); setEditor(''); setEditShiftId('')
-            }}/>
+          <label className="text-[12px] font-medium text-muted">
+            Choose date
+            <input type="date" aria-label="Shift date" value={date}
+              className={input + ' mt-1 !min-h-10 max-w-[190px] !text-[13px]'}
+              onChange={(event) => {
+                setDate(event.target.value); setShiftId(''); setEditor('')
+                setEditShiftId(''); setDateAction(null)
+              }}/>
           </label>
         </div>
-        <div className="mt-4 space-y-2">
-          {dayShifts.map((item) => <div key={item.id} className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
+        <div className="mt-3 space-y-2" aria-label="Classes scheduled for selected date">
+          {weeklyOverview.status === 'loading' &&
+            <p role="status" className="rounded-lg bg-subtle px-3 py-2.5 text-[12px] text-muted">
+              Loading date schedule…
+            </p>}
+          {weeklyOverview.status === 'error' &&
+            <p role="status" className="rounded-lg bg-attention-soft px-3 py-2.5 text-[12px] text-attention-strong">
+              Weekly timetable unavailable. The one-time classes shown may not be the full schedule.
+            </p>}
+          {scheduleRows.map((row) => <div key={row.id} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-3 py-3 sm:px-4">
               <div className="min-w-0">
-                <p className="text-[14px] font-semibold text-ink">{item.label}</p>
-                <p className="mt-0.5 text-[12px] text-muted">{nepalTime(item.opens_at)} – {nepalTime(item.closes_at)}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[13px] font-bold text-ink">{row.label}</p>
+                  <span className={'rounded-md px-2 py-0.5 text-[10px] font-semibold ' +
+                    (row.kind === 'recurring' ? 'bg-[#EDF3FF] text-[#315FAD]' : 'bg-[#F3F4F6] text-[#556173]')}>
+                    {row.kind === 'recurring' ? 'Repeats weekly' : 'This date only'}
+                  </span>
+                  {row.changed && <span className="rounded-md bg-[#EAF7F0] px-2 py-0.5 text-[10px] font-semibold text-[#286B49]">
+                    Adjusted today
+                  </span>}
+                </div>
+                <p className="mt-1 text-[12px] text-muted">
+                  {row.start}–{row.end}{row.room ? ' · ' + row.room : ''}
+                  {row.periodCount ? ' · ' + row.periodCount +
+                    (row.periodCount === 1 ? ' lesson' : ' lessons') : ''}
+                </p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className={'rounded-lg px-3 py-1.5 text-[12px] font-semibold ' + (item.status === 'active' ? 'bg-success-soft text-success-strong' : 'bg-subtle text-muted')}>
-                  {item.status === 'planned' ? 'Scheduled' : item.status === 'active' ? 'Open' : item.status}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={'rounded-md px-2 py-1 text-[11px] font-semibold ' +
+                  (row.status === 'active' ? 'bg-success-soft text-success-strong'
+                    : row.status === 'cancelled' ? 'bg-[#F3F4F6] text-muted'
+                      : 'bg-subtle text-muted')}>
+                  {row.status === 'planned' ? 'Scheduled'
+                    : row.status === 'active' ? 'In progress'
+                      : row.status === 'closed' ? 'Finished'
+                        : row.status === 'cancelled' ? 'Cancelled'
+                          : row.status === 'recovery' ? 'Needs attention'
+                            : row.status}
                 </span>
-                {item.status === 'planned' && Date.parse(item.opens_at) > Date.now() && <button
-                  type="button" className={outline} disabled={Boolean(busy)}
-                  onClick={() => {
-                    setEditor('')
-                    setEditShiftId(item.id)
-                    setShiftDraft({
-                      label: item.label, date: item.local_date,
-                      start: nepalClock24(item.opens_at), end: nepalClock24(item.closes_at),
-                      revision: item.revision,
-                    })
-                  }}>Edit</button>}
-                {item.status === 'planned' && Date.parse(item.opens_at) > Date.now() &&
-                  <button type="button" className={outline + ' text-danger-strong'}
-                    disabled={Boolean(busy)} onClick={() => cancelScheduledShift(item)}>
-                    Cancel shift
+                {row.kind === 'recurring' && canEditRow(row) && <>
+                  {row.dateChangesAvailable && <button type="button"
+                    className={outline + ' !min-h-9 !px-3 !text-[12px]'}
+                    disabled={Boolean(busy)}
+                    onClick={() => requestDateAction(row.ruleId, 'change')}>
+                    Change lessons
                   </button>}
+                  <button type="button" className={outline + ' !min-h-9 !px-3 !text-[12px]'}
+                    disabled={Boolean(busy)}
+                    onClick={() => requestDateAction(row.ruleId, 'skip')}>
+                    Skip this date
+                  </button>
+                </>}
+                {row.kind === 'one-time' && canEditRow(row) && <>
+                  <button type="button" className={outline + ' !min-h-9 !px-3 !text-[12px]'}
+                    disabled={Boolean(busy)}
+                    onClick={() => {
+                      setEditor('')
+                      setEditShiftId(row.shift.id)
+                      setShiftDraft({
+                        label: row.shift.label, date: row.shift.local_date,
+                        start: nepalClock24(row.shift.opens_at),
+                        end: nepalClock24(row.shift.closes_at),
+                        revision: row.shift.revision,
+                      })
+                    }}>Edit hours</button>
+                  <button type="button"
+                    className={outline + ' !min-h-9 !px-3 !text-[12px] !text-danger-strong'}
+                    disabled={Boolean(busy)}
+                    onClick={() => cancelScheduledShift(row.shift)}>Cancel class</button>
+                </>}
               </div>
             </div>
-            {editShiftId === item.id && shiftDraft && <form onSubmit={saveShift} className="rounded-xl border border-line bg-subtle p-4">
-              <h4 className="text-[14px] font-semibold text-ink">Edit planned teaching hours</h4>
-              <p className="mt-1 text-[12px] text-muted">Started shifts cannot be edited. Scheduled periods must stay inside their hours. For recurring date exceptions, use “Change one date” above.</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <Field label="Name"><input required maxLength={80} className={input} value={shiftDraft.label} onChange={(e) => setShiftDraft({ ...shiftDraft, label: e.target.value })}/></Field>
-                <Field label="Date"><input required type="date" className={input} value={shiftDraft.date} onChange={(e) => setShiftDraft({ ...shiftDraft, date: e.target.value })}/></Field>
-                <Field label="Start"><input required type="time" className={input} value={shiftDraft.start} onChange={(e) => setShiftDraft({ ...shiftDraft, start: e.target.value })}/></Field>
-                <Field label="End"><input required type="time" className={input} value={shiftDraft.end} onChange={(e) => setShiftDraft({ ...shiftDraft, end: e.target.value })}/></Field>
-              </div>
-              <div className="mt-4 flex justify-end gap-2">
-                <button type="button" className={outline} onClick={() => { setEditShiftId(''); setShiftDraft(null) }}>Cancel</button>
-                <button type="submit" className={button} disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Save changes'}</button>
-              </div>
-            </form>}
+            {row.kind === 'one-time' && editShiftId === row.shift.id && shiftDraft &&
+              <form onSubmit={saveShift} className="rounded-lg border border-[#CDDBEE] bg-[#F8FAFD] p-3">
+                <h4 className="text-[13px] font-bold text-ink">Change teaching hours for this date</h4>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Field label="Name"><input required maxLength={80} className={input}
+                    value={shiftDraft.label} onChange={(event) =>
+                      setShiftDraft({ ...shiftDraft, label: event.target.value })}/></Field>
+                  <Field label="Date"><input required type="date" className={input}
+                    value={shiftDraft.date} onChange={(event) =>
+                      setShiftDraft({ ...shiftDraft, date: event.target.value })}/></Field>
+                  <Field label="Starts"><input required type="time" className={input}
+                    value={shiftDraft.start} onChange={(event) =>
+                      setShiftDraft({ ...shiftDraft, start: event.target.value })}/></Field>
+                  <Field label="Ends"><input required type="time" className={input}
+                    value={shiftDraft.end} onChange={(event) =>
+                      setShiftDraft({ ...shiftDraft, end: event.target.value })}/></Field>
+                </div>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button type="button" className={outline + ' !min-h-10'}
+                    onClick={() => { setEditShiftId(''); setShiftDraft(null) }}>Back</button>
+                  <button type="submit" className={button + ' !min-h-10'}
+                    disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Save changes'}</button>
+                </div>
+              </form>}
           </div>)}
-          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No extra shifts for this date. Weekly routines run automatically.</p>}
+          {weeklyOverview.status === 'ready' && !scheduleRows.length &&
+            <p className="rounded-lg border border-dashed border-line bg-subtle px-4 py-3 text-[12px] text-muted">
+              No classes planned for this date.
+            </p>}
+          {scheduleRows.some((row) => row.kind === 'recurring' && !row.dateChangesAvailable
+            && canEditRow(row)) && <details className="px-1 text-[11px] text-muted">
+            <summary className="cursor-pointer font-medium text-[#3565A4]">
+              Why can't I change a recurring lesson for this date?
+            </summary>
+            <p className="mt-1">One-date changes are not enabled in this local test setup.
+              You can still skip a scheduled date.</p>
+          </details>}
         </div>
-        {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
-          if (!dayShifts.length) setShift({ label: 'Teaching day', start: '08:00', end: '17:00' })
-          setEditor('shift')
-        }}>
-          <Plus size={16}/>{dayShifts.length ? 'Add another shift' : 'Add one-off shift'}
+        {editor !== 'shift' && <button type="button"
+          className={outline + ' mt-3 !min-h-10 !px-3 !text-[12px]'}
+          disabled={Boolean(busy)}
+          onClick={() => {
+            setShift({ label: 'Special class', start: '08:00', end: '09:00' })
+            setEditShiftId('')
+            setEditor('shift')
+          }}>
+          <Plus size={15}/> Add a one-time class
         </button>}
-        {editor === 'shift' && <form onSubmit={addShift} className="mt-4 rounded-xl border border-line bg-subtle p-4">
-          <div className="flex items-center justify-between">
-            <h4 className="text-[14px] font-bold text-ink">{dayShifts.length ? 'Add teaching shift' : 'New one-off teaching shift'}</h4>
-            <button type="button" onClick={() => setEditor('')} aria-label="Close shift form" className="focus-ring rounded-lg p-2 text-muted"><X size={17}/></button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {[{ label: 'Morning', name: 'Morning shift', start: '06:30', end: '11:10' }, { label: 'Afternoon', name: 'Day shift', start: '11:45', end: '17:15' }].map((preset) =>
-              <button key={preset.label} type="button" className={outline + ' !min-h-9'} onClick={() => setShift({ label: preset.name, start: preset.start, end: preset.end })}>{preset.label}</button>)}
+        {editor === 'shift' && <form onSubmit={addShift}
+          className="mt-3 rounded-lg border border-[#CFDCEE] bg-[#F8FAFD] p-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h4 className="text-[14px] font-bold text-ink">Add a class for {date}</h4>
+              <p className="mt-0.5 text-[12px] text-muted">
+                Adds teaching hours on this date only; does not change the weekly timetable.
+              </p>
+            </div>
+            <button type="button" onClick={() => setEditor('')}
+              aria-label="Close shift form" className="focus-ring rounded-lg p-2 text-muted">
+              <X size={17}/>
+            </button>
           </div>
           <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,2fr)_1fr_1fr]">
-            <Field label="Name"><input required maxLength={80} className={input} value={shift.label} onChange={(e) => setShift({ ...shift, label: e.target.value })}/></Field>
-            <Field label="Start"><input required type="time" className={input} value={shift.start} onChange={(e) => setShift({ ...shift, start: e.target.value })}/></Field>
-            <Field label="End"><input required type="time" className={input} value={shift.end} onChange={(e) => setShift({ ...shift, end: e.target.value })}/></Field>
+            <Field label="Class name"><input required maxLength={80}
+              className={input} value={shift.label}
+              onChange={(event) => setShift({ ...shift, label: event.target.value })}/></Field>
+            <Field label="Starts"><input required type="time" className={input}
+              value={shift.start} onChange={(event) =>
+                setShift({ ...shift, start: event.target.value })}/></Field>
+            <Field label="Ends"><input required type="time" className={input}
+              value={shift.end} onChange={(event) =>
+                setShift({ ...shift, end: event.target.value })}/></Field>
           </div>
-          <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <button className={outline} type="button" onClick={() => setEditor('')}>Cancel</button>
-            <button className={button} type="submit" disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Create shift'}</button>
+          <div className="mt-3 flex flex-wrap justify-end gap-2">
+            <button className={outline + ' !min-h-10'} type="button"
+              onClick={() => setEditor('')}>Back</button>
+            <button className={button + ' !min-h-10'} type="submit" disabled={Boolean(busy)}>
+              {busy === 'shift' ? 'Saving…' : 'Add class for this date'}
+            </button>
           </div>
         </form>}
       </section></>}
