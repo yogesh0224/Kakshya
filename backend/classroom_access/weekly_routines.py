@@ -118,8 +118,6 @@ def _conflicts(candidate, *, exclude_id=None):
     query = WeeklyRoutine.objects.filter(
         enabled=True,
         classroom__organization=candidate["classroom"].organization,
-        start_time__lt=candidate["end_time"],
-        end_time__gt=candidate["start_time"],
     ).filter(
         Q(room=candidate["room"]) |
         Q(classroom=candidate["classroom"]) |
@@ -136,12 +134,18 @@ def _conflicts(candidate, *, exclude_id=None):
         if (candidate["effective_until"] is not None and
                 candidate["effective_until"] < other.effective_from):
             continue
+        if (other.classroom_id == candidate["classroom"].pk
+                and other.label == candidate["label"]):
+            raise ValidationError("Use a different name for another slot on this day.")
+        if (other.start_time >= candidate["end_time"]
+                or other.end_time <= candidate["start_time"]):
+            continue
         raise ValidationError(
             "This time overlaps another routine for the room, class, or teacher."
         )
 
 
-def _validate_rule(*, institution, values):
+def _validate_rule(*, institution, values, existing_start=None):
     classroom = Classroom.objects.select_related("organization").filter(
         pk=values.get("class_id"), organization=institution,
     ).first()
@@ -172,16 +176,20 @@ def _validate_rule(*, institution, values):
     until = _day(values["effective_until"]) if values.get("effective_until") else None
     if until is not None and until < begins:
         raise ValidationError("End date must be on or after the first date.")
-    if begins < timezone.now().astimezone(LOCAL_ZONE).date():
+    if (begins < timezone.now().astimezone(LOCAL_ZONE).date()
+            and begins != existing_start):
         raise ValidationError("A new timetable must start today or later.")
+    for flag in ("auto_prepare", "enabled"):
+        if flag in values and type(values[flag]) is not bool:
+            raise ValidationError("Timetable switches must be true or false.")
     return {
         "classroom": classroom, "room": room, "teacher": teacher,
         "label": label, "subject": subject,
         "weekdays": _weekdays(values.get("weekdays")),
         "start_time": starts, "end_time": ends,
         "effective_from": begins, "effective_until": until,
-        "auto_prepare": values.get("auto_prepare") is True,
-        "enabled": values.get("enabled") is not False,
+        "auto_prepare": values.get("auto_prepare", True),
+        "enabled": values.get("enabled", True),
     }
 
 
@@ -216,7 +224,9 @@ def update_weekly_routine(*, coordinator, institution, rule, values, expected_re
         raise ValidationError(
             "Today's shift already exists. Change tomorrow's timetable instead."
         )
-    data = _validate_rule(institution=institution, values=values)
+    data = _validate_rule(
+        institution=institution, values=values, existing_start=rule.effective_from,
+    )
     _conflicts(data, exclude_id=rule.pk)
     for key, value in data.items():
         setattr(rule, key, value)
