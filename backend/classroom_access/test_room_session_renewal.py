@@ -82,7 +82,6 @@ class RoomSessionRenewalTests(TestCase):
         self.assertLess(session.expires_at, timezone.now())
 
         # Fresh pairing, then an administrator revokes the room device.
-        fresh = self.create_room([self.science]) if False else None
         # Reuse the same room, but reset its session via a new pairing code.
         from .room_services import issue_pair_code
         from .models import RoomDevice
