@@ -137,6 +137,8 @@ class DailyTeacherPinView(CoordinatorAccessView):
 class ClassShiftListCreateView(CoordinatorAccessView):
     def get(self, request, org_id, class_id):
         classroom = self.classroom(request, org_id, class_id)
+        from .weekly_routines import ensure_weekly_day
+        ensure_weekly_day(classroom=classroom)
         shifts = ClassShift.objects.filter(classroom=classroom).prefetch_related(
             "periods__teacher",
         ).order_by("opens_at")
@@ -149,6 +151,7 @@ class ClassShiftListCreateView(CoordinatorAccessView):
             "closes_at": shift.closes_at,
             "status": shift.status,
             "revision": shift.revision,
+            "weekly_routine_id": str(shift.weekly_routine_id) if shift.weekly_routine_id else None,
             "periods": [serialize_period(period) for period in shift.periods.all()],
         } for shift in shifts]})
 
