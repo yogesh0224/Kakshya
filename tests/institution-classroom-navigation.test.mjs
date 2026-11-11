@@ -26,6 +26,9 @@ test('one coordinator navigation separates Today, Schedule, Rooms, and Teacher a
   assert.match(ui, /setupSection === 'schedule' && <section/)
   assert.match(ui, /setupSection === 'teachers' && <section/)
   assert.doesNotMatch(ui, /aria-label="Classroom setup sections"/)
+  assert.doesNotMatch(ui, /Back to today/)
+  assert.match(ui, /workspaceNavRef\.current\?\.scrollIntoView/)
+  assert.match(ui, /scroll-mt-28/)
 })
 
 test('Today prioritizes institution-wide bulk launch and contextual readiness', () => {
