@@ -15,7 +15,7 @@ test('coordinator Today shows classroom readiness and launches without entering 
   assert.match(ui, /Daily PINs ·/)
   assert.match(ui, /Manage teachers/)
   assert.match(ui, /Rooms & boards/)
-  assert.match(ui, /Class schedule/)
+  assert.match(ui, /Schedule/)
   assert.match(ui, /aria-label="Classroom workspace navigation"/)
   assert.match(ui, /aria-label="Classroom setup checklist"/)
   assert.match(ui, /Launch all today/)

@@ -78,7 +78,7 @@ test('weekly editor supports teacher, room, weekdays, opt-in, skip, and one-off 
   assert.match(api, /export const updateWeeklyRoutine/)
   assert.match(api, /export const skipWeeklyRoutineDate/)
   assert.match(coordinator, /<WeeklyRoutinePanel/)
-  assert.match(coordinator, /Single-day changes/)
+  assert.match(coordinator, /Extra shifts & cancellations/)
   assert.match(coordinator, /item\.auto_prepare/)
   assert.match(coordinator, /Automatic at ' \+ nepalTime\(item\.auto_ready_at\)/)
   assert.match(coordinator, /!item\.auto_prepare/)
@@ -151,4 +151,18 @@ test('coordinator can choose daily vs weekday patterns and change a single date'
   assert.match(backend, /def save_weekly_day_override/)
   assert.match(backend, /def remove_weekly_day_override/)
   assert.match(backend, /One-day changes must be saved before the new shift starts/)
+})
+
+
+test('timetable polish reduces redundant calls to action and keeps essential controls visible', () => {
+  const ui = read('src/components/WeeklyRoutinePanel.jsx')
+  assert.match(ui, /Dates & optional settings/)
+  assert.match(ui, /inline-flex max-w-full flex-wrap gap-1/)
+  assert.match(ui, /sticky bottom-0 z-10/)
+  assert.match(ui, /Save timetable/)
+  assert.match(ui, /asClock\(asMinutes\(start\) \+ Math\.min\(45, remaining\)\)/)
+  assert.match(ui, /Add a teaching period for /)
+  assert.match(ui, /role="alert"/)
+  assert.doesNotMatch(ui, /Create first recurring shift/)
+  assert.doesNotMatch(ui, /aria-label="Timetable setup overview"/)
 })

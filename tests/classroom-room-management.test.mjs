@@ -66,7 +66,7 @@ test('protected PDF sources stay valid JS and preserve URL isolation', async () 
 
 test('room setup prioritizes paired status, guidance, and hides dangerous maintenance actions', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Rooms & smartboards/)
+  assert.match(ui, /Rooms & boards/)
   assert.match(ui, /Room setup overview/)
   assert.match(ui, /Set up a classroom in three steps/)
   assert.match(ui, /Assigned classes/)
@@ -78,5 +78,17 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
   assert.match(ui, /Remove room/)
   assert.match(ui, /The current board will be unpaired/)
   assert.match(ui, /This is not a permanent deletion/)
-  assert.match(ui, /online status unverified|Online status unverified/)
+  assert.match(ui, /Paired does not mean currently online/)
+})
+
+
+test('room actions stay compact and More is a non-stretching overlay', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /absolute right-0 top-full z-30/)
+  assert.match(ui, /relative shrink-0/)
+  assert.match(ui, /aria-label=\{'More actions for '/)
+  assert.match(ui, /className="space-y-3"/)
+  assert.match(ui, /<details className="rounded-xl border border-line bg-white px-4 py-2\.5">/)
+  assert.doesNotMatch(ui, /overflow-hidden rounded-\[24px\]/)
+  assert.doesNotMatch(ui, /Set up a classroom in three steps<\/h4>/)
 })
