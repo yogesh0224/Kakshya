@@ -333,7 +333,7 @@ export default function InstitutionPage() {
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
                 { id: 'classes', text: 'Classes', icon: BookOpen },
-                { id: 'classroom', text: 'Classroom setup', icon: MonitorUp },
+                { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => showTab(id)} aria-current={activeTab === id ? 'page' : undefined}
                   className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-[13px] font-semibold transition-colors ' +
@@ -462,7 +462,7 @@ export default function InstitutionPage() {
               ['owner', 'coordinator'].includes(overview.role) ?
                 <InstitutionClassroomAccess orgId={selectedId} classes={classes}
                   initialClassId={selectedClassId} onOpenClasses={() => showTab('classes')}/> :
-                <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only an institution owner or academic coordinator can prepare classroom credentials, shifts and daily PINs.</section>
+                <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 
             {activeTab === 'classes' ? (
@@ -495,10 +495,16 @@ export default function InstitutionPage() {
                         <h3 className="text-[18px] font-semibold text-ink">{selectedClass.name}</h3>
                         <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status}</p>
                       </div>
-                      <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
-                        disabled={working || !peopleToAssign.length || selectedClass.status !== 'active'}>
-                        <UserPlus size={15}/> Assign person
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {['owner', 'coordinator'].includes(overview.role) &&
+                          <button type="button" className={secondary} onClick={() => showTab('classroom')}>
+                            <MonitorUp size={15}/> Prepare classroom
+                          </button>}
+                        <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
+                          disabled={working || !peopleToAssign.length || selectedClass.status !== 'active'}>
+                          <UserPlus size={15}/> Assign person
+                        </button>
+                      </div>
                     </div>
                     {!peopleToAssign.length ? <p className="mt-2 text-[12px] text-muted">
                       {members.length < 2 ? 'Add a teacher or student in People before assigning them.' :
