@@ -117,6 +117,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [dayPlan, setDayPlan] = useState({ ready: [], skipped: [], loading: true, error: '' })
   const [dayLaunchReceipt, setDayLaunchReceipt] = useState(null)
   const [setupFocus, setSetupFocus] = useState('')
+  const workspaceNavRef = useRef(null)
+  const previousWorkspaceRef = useRef('')
   const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
   const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
@@ -329,6 +331,21 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     setSetupFocus('')
   }, [coordinatorMode, setupSection, setupFocus])
 
+  // Keep the task navigation visible when moving between workspace sections,
+  // without overriding the direct scroll to a requested setup form.
+  useEffect(() => {
+    const destination = coordinatorMode === 'today' ? 'today' : setupSection
+    if (!previousWorkspaceRef.current) {
+      previousWorkspaceRef.current = destination
+      return
+    }
+    if (previousWorkspaceRef.current === destination) return
+    previousWorkspaceRef.current = destination
+    if (!setupFocus) workspaceNavRef.current?.scrollIntoView({
+      behavior: 'smooth', block: 'start',
+    })
+  }, [coordinatorMode, setupSection, setupFocus])
+
   // Old class/room links with #shift-section-title remain useful after
   // moving setup forms into separate task-oriented sections.
   useEffect(() => {
@@ -503,8 +520,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       <button type="button" onClick={onOpenClasses} className={outline}><UsersRound size={16}/> Manage teachers <ArrowRight size={15}/></button>
     </div>}
 
-    <nav aria-label="Classroom workspace navigation"
-      className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1.5">
+    <nav ref={workspaceNavRef} aria-label="Classroom workspace navigation"
+      className="scroll-mt-28 flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1.5">
       {[
         { id: 'today', title: 'Today', Icon: CalendarDays },
         { id: 'schedule', title: 'Schedule', Icon: CalendarDays },
