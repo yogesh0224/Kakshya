@@ -8,7 +8,9 @@ test('institution has a user-facing Classrooms destination and contextual setup 
   const institution = read('src/pages/InstitutionPage.jsx')
   assert.match(institution, /id: 'classroom', text: 'Classrooms'/)
   assert.match(institution, /Prepare classroom/)
-  assert.match(institution, /onClick=\{\(\) => showTab\('classroom'\)\}/)
+  assert.match(institution, /showTab\('classroom'\); setOpenClassroomSetup\(true\)/)
+  assert.match(institution, /initialOpenSetup=\{openClassroomSetup\}/)
+  assert.match(read('src/components/InstitutionClassroomAccess.jsx'), /useState\(Boolean\(initialOpenSetup\)\)/)
   assert.match(institution, /initialClassId=\{selectedClassId\}/)
 })
 
@@ -37,6 +39,12 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /nextSetupStep\.name/)
   assert.match(ui, /All setup steps/)
   assert.match(ui, /No classes scheduled today/)
+  assert.match(ui, /Set up or open one class/)
+  assert.match(ui, /classToolsOpen && <section/)
+  assert.match(ui, /nextSetupStep\.action/)
+  assert.match(ui, /setupSteps\.map/)
+  assert.match(ui, /Set teaching hours/)
+  assert.match(ui, /dayPlan\.ready\.length === 0 && dayPlan\.skipped\.length === 0/)
   assert.match(ui, /Retry status/)
   assert.match(ui, /of 4 ready/)
   assert.ok(ui.indexOf('Launch all institution classes today') <
@@ -53,6 +61,15 @@ test('schedule manages shift changes and cannot duplicate daily launch controls'
   assert.match(schedule, /onSubmit=\{saveShift\}/)
   assert.match(schedule, /onSubmit=\{addShift\}/)
   assert.doesNotMatch(schedule, /onClick=\{\(\) => launchClass\(item\)\}/)
+})
+
+test('assigning an existing room to the selected class opens a reviewable editor', () => {
+  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(ui, /!room\.classes\?\.some\(\(klass\) => klass\.id === selected\.id\)/)
+  assert.match(ui, /setEditingClassIds\(\[\.\.\.room\.classes\.map\(\(klass\) => klass\.id\), selected\.id\]\)/)
+  assert.match(ui, /Assign \{selected\.name\}/)
+  assert.match(ui, /onSubmit=\{\(event\) => saveRoomClasses\(event, room\)\}/)
+  assert.match(ui, /Save room changes/)
 })
 
 test('room pairing is not misrepresented as online connectivity', () => {
