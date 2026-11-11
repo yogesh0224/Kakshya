@@ -396,6 +396,9 @@ def room_shifts_today(*, session, now=None):
     now = now or timezone.now()
     if not valid_room_session(session, now=now):
         raise PermissionDenied("Room board is not paired.")
+    # Paired devices poll their lobby: create only today's eligible occurrences.
+    from .weekly_routines import ensure_weekly_day
+    ensure_weekly_day(room=session.room, now=now)
     classes = {
         klass.pk: klass for klass in session.room.classrooms.all()
         if classroom_accepts_changes(klass)
@@ -407,7 +410,7 @@ def room_shifts_today(*, session, now=None):
         classroom_id__in=classes,
         opens_at__lt=now + timedelta(days=1),
         closes_at__gt=now - timedelta(days=1),
-    ).order_by("opens_at", "classroom__name", "pk")
+    ).select_related("weekly_routine").order_by("opens_at", "classroom__name", "pk")
     # Multiple classes can start at the same time on a shared room board.
     # Always present them in a stable order across polls and devices.
     result = []
@@ -448,6 +451,10 @@ def room_shifts_today(*, session, now=None):
             "closes_at": shift.closes_at,
             "status": "expired" if now >= shift.closes_at and not unfinished_turn else shift.status,
             "revision": shift.revision,
+            "auto_prepare": bool(
+                shift.weekly_routine_id and shift.weekly_routine.enabled
+                and shift.weekly_routine.auto_prepare
+            ),
         }
         if shift.status == ClassShift.Status.PLANNED and now < shift.closes_at:
             from .room_launch import paired_room_launch_ready
