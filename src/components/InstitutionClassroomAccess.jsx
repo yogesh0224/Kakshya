@@ -736,9 +736,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 : 'Check teaching access.'}
           </p>
         </div>
-        <button type="button" className={outline} onClick={() => selectWorkspaceSection('today')}>
-          Back to today <ArrowRight size={15}/>
-        </button>
+
       </div>
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
