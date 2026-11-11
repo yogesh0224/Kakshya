@@ -119,6 +119,30 @@ class WeeklyRoutineTests(TestCase):
         shift.refresh_from_db()
         self.assertEqual(shift.status, ClassShift.Status.PLANNED)
 
+    def test_auto_prepare_blocks_qr_after_all_eligible_teachers_become_inactive(self):
+        """Saving an unnamed recurring shift never bypasses roster changes."""
+        created = self.make(teacher_id=None)
+        self.assertEqual(created.status_code, 201, created.data)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            self.board.get("/api/classroom-access/rooms/lobby/")
+        shift = ClassShift.objects.get(weekly_routine_id=created.data["id"])
+        session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
+        self.teacher.is_active = False
+        self.teacher.save(update_fields=["is_active"])
+        self.assertFalse(paired_room_launch_ready(
+            shift=shift, room_session=session, now=self.five_minutes,
+        ))
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.five_minutes):
+            lobby = self.board.get("/api/classroom-access/rooms/lobby/")
+            challenge = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+        row = next(item for item in lobby.data["shifts"] if item["id"] == str(shift.pk))
+        self.assertFalse(row["coordinator_launch_ready"])
+        self.assertEqual(challenge.status_code, 403)
+
     def test_named_teacher_cannot_be_impersonated_by_another_assigned_teacher(self):
         self.assertEqual(self.make().status_code, 201)
         ClassMembership.objects.create(
