@@ -458,6 +458,34 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (result) await refreshRooms()
   }
 
+
+  const setupSteps = [
+    {
+      name: 'Assign eligible teachers', ready: teacherReadinessKnown && eligiblePinTeachers.length > 0,
+      checking: teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading,
+      error: Boolean(teacherPinReadiness.error), retry: refreshTeacherPins,
+      action: onOpenClasses, actionText: 'Manage teachers',
+    },
+    {
+      name: 'Assign a room', ready: classRooms.length > 0,
+      checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
+      action: () => openSetup('board-section-title'), actionText: 'Choose room',
+    },
+    {
+      name: 'Pair its board', ready: pairedClassRooms.length > 0,
+      checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
+      action: () => openSetup('board-section-title'), actionText: 'Set up board',
+    },
+    {
+      name: 'Set teaching hours', ready: runnableDayShifts.length > 0,
+      checking: false,
+      action: () => openSetup('shift-section-title', { newShift: true }),
+      actionText: 'Set hours',
+    },
+  ]
+  const nextSetupStep = setupSteps.find((step) => !step.ready)
+  const setupReadyCount = setupSteps.filter((step) => step.ready).length
+
   return <section className="mt-5 max-w-[1040px] space-y-4 font-sans" aria-label="Classroom setup">
     {coordinatorMode !== 'today' && <div className="flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
@@ -584,80 +612,55 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
-        {(roomsLoading || !teacherReadinessKnown || !pairedClassRooms.length ||
-          !eligiblePinTeachers.length || !runnableDayShifts.length) && <section
-          aria-label="Classroom setup checklist"
-          className="mb-5 rounded-xl border border-line bg-white p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h4 className="text-[15px] font-bold text-ink">Prepare {selected.name} for teaching</h4>
-              <p className="mt-1 text-[12px] text-muted">Complete these steps once. Teachers generate their own daily PINs.</p>
-            </div>
-            <p className="text-[12px] font-semibold text-muted">
-              {[
-                teacherReadinessKnown && eligiblePinTeachers.length > 0,
-                classRooms.length > 0,
-                pairedClassRooms.length > 0,
-                runnableDayShifts.length > 0,
-              ].filter(Boolean).length} of 4 ready
-            </p>
+        {nextSetupStep && <section aria-label="Classroom setup checklist"
+          className="mt-4 rounded-xl border border-line bg-white p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-[14px] font-bold text-ink">Prepare {selected.name}</h4>
+            <span className="text-[12px] font-semibold text-muted">
+              {setupReadyCount} of 4 ready
+            </span>
           </div>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {[
-              {
-                name: 'Assign eligible teachers', ready: teacherReadinessKnown && eligiblePinTeachers.length > 0,
-                checking: teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading,
-                error: Boolean(teacherPinReadiness.error), retry: refreshTeacherPins,
-                action: onOpenClasses, actionText: 'Manage teachers',
-              },
-              {
-                name: 'Assign a physical room', ready: classRooms.length > 0,
-                checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
-                action: () => openSetup('board-section-title'), actionText: 'Choose room',
-              },
-              {
-                name: 'Pair its smartboard', ready: pairedClassRooms.length > 0,
-                checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
-                action: () => openSetup('board-section-title'), actionText: 'Set up board',
-              },
-              {
-                name: 'Set teaching hours', ready: runnableDayShifts.length > 0,
-                checking: false,
-                action: () => openSetup('shift-section-title', { newShift: true }),
-                actionText: 'Set hours',
-              },
-            ].map((step) => <div key={step.name}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-subtle p-3">
-              <span className="text-[12px] font-semibold text-ink">
-                <Check size={15} className={step.ready ? 'mr-1 inline text-success-strong' : 'mr-1 inline text-muted'}/>
-                {step.name}
-              </span>
-              {step.ready ? <span className="text-[11px] font-semibold text-success-strong">Ready</span>
-                : step.checking ? <span className="text-[11px] text-muted">Checking…</span>
-                : step.error ? <button type="button" onClick={() => void step.retry()}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-subtle p-3">
+            <span className="text-[13px] font-semibold text-ink">{nextSetupStep.name}</span>
+            {nextSetupStep.checking
+              ? <span className="text-[12px] text-muted">Checking…</span>
+              : nextSetupStep.error
+                ? <button type="button" onClick={() => void nextSetupStep.retry()}
+                    className="focus-ring text-[12px] font-semibold text-brand underline">Retry status</button>
+                : <button type="button" onClick={nextSetupStep.action}
                     className="focus-ring text-[12px] font-semibold text-brand underline">
-                    Retry status
-                  </button>
-                : <button type="button" onClick={step.action}
-                    className="focus-ring text-[12px] font-semibold text-brand underline">
-                    {step.actionText}
+                    {nextSetupStep.actionText} <ArrowRight size={14} className="inline"/>
                   </button>}
-            </div>)}
           </div>
+          <details className="mt-3 text-[12px]">
+            <summary className="focus-ring cursor-pointer font-semibold text-brand">All setup steps</summary>
+            <div className="mt-2 divide-y divide-line">
+              {setupSteps.map((step) => <div key={step.name}
+                className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="flex items-center gap-2 text-ink">
+                  {step.ready ? <Check size={15} className="text-success-strong"/> :
+                    <span aria-hidden="true" className="text-muted">○</span>}
+                  {step.name}
+                </span>
+                {step.ready ? <span className="text-success-strong">Ready</span>
+                  : step.checking ? <span className="text-muted">Checking…</span>
+                  : step.error ? <button type="button" onClick={() => void step.retry()}
+                      className="focus-ring font-semibold text-brand underline">Retry status</button>
+                  : <button type="button" onClick={step.action}
+                      className="focus-ring font-semibold text-brand underline">{step.actionText}</button>}
+              </div>)}
+            </div>
+          </details>
         </section>}
         {teacherReadinessKnown && eligiblePinTeachers.length > 0 &&
           pairedClassRooms.length > 0 && runnableDayShifts.length > 0 &&
           <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
             <Check size={16}/>
-            {selected.name} is set up: {eligiblePinTeachers.length} eligible teacher{eligiblePinTeachers.length === 1 ? '' : 's'},
-            {' '}{pairedClassRooms.length} paired board{pairedClassRooms.length === 1 ? '' : 's'},
-            {' '}{runnableDayShifts.length} scheduled shift{runnableDayShifts.length === 1 ? '' : 's'}.
+            {selected.name} is ready to teach.
           </p>}
         <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
 
-          {!runnableDayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">
-            No scheduled shifts for this class and date. Use the setup checklist to add teaching hours.
-          </p>}
+
           {runnableDayShifts.map((item) => <div key={item.id}
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
             <div className="min-w-0 flex-1">
