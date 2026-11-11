@@ -93,7 +93,7 @@ $powershellPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\pow
 if (-not (Test-Path -LiteralPath $powershellPath -PathType Leaf)) {
     throw "Windows PowerShell could not be found."
 }
-$arguments = '-NoProfile -NonInteractive -File "{0}"' -f $launcherPath
+$arguments = '-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File "{0}"' -f $launcherPath
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut($shortcutPath)
 $shortcut.TargetPath = $powershellPath
