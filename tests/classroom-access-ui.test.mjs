@@ -196,10 +196,17 @@ test('classroom setup keeps daily actions visible while hiding advanced room set
 
 test('room pairing rejects a daily PIN before contacting the API', () => {
   const board = read('src/pages/ClassBoardPage.jsx')
-  assert.match(board, /roomSetupCodeError\(pairingCode\)/)
+  const validator = read('src/lib/classroomPairingCode.js')
+  const localCheck = board.indexOf('const issue = roomSetupCodeError(pairingCode)')
+  const apiCall = board.indexOf('result = await pairRoomBoard(pairingCode.trim())')
+  assert.ok(localCheck >= 0 && apiCall > localCheck, 'validate before pairing API')
+  assert.match(board, /if \(issue\) \{ setError\(issue\); return \}/)
   assert.match(board, /Room setup code/)
-  assert.match(board, /Not the 4-digit teaching PIN/)
-  assert.match(board, /invalid, expired, or already used/)
+  assert.match(board, /Not your daily teaching PIN/)
+  assert.match(board, /Room setup code invalid or expired/)
+  assert.match(validator, /if \(\/\^\[0-9\]\{4\}\$\/\.test\(code\)\)/)
+  assert.match(validator, /That is a teaching PIN/)
+  assert.match(validator, /Institutions → Classrooms → Rooms & boards/)
   assert.doesNotMatch(board, /to="\/auth\/login"/)
 })
 
