@@ -85,7 +85,7 @@ function SecretDialog({ secret, onClose }) {
   </div>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses }) {
+export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople }) {
   const [classId, setClassId] = useState(initialClassId)
   const selected = classes.find((item) => item.id === classId) || classes[0] || null
   const [shifts, setShifts] = useState([])
@@ -716,7 +716,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               ? 'Assign classes and pair smartboards.'
               : setupSection === 'schedule'
                 ? 'Edit teaching hours without changing an active lesson.'
-                : 'See who can teach and what needs attention. Teachers control their own PINs.'}
+                : 'Check teaching access.'}
           </p>
         </div>
         <button type="button" className={outline} onClick={() => selectWorkspaceSection('today')}>
@@ -974,30 +974,24 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><KeyRound size={19}/></span>
             <div>
-              <h3 className="text-[16px] font-bold text-ink">Today's teacher PINs</h3>
+              <h3 className="text-[16px] font-bold text-ink">Teachers · {selected.name}</h3>
               <p className="mt-1 text-[13px] text-muted">
                 {teacherPinReadiness.key !== requestedKey || teacherPinReadiness.loading
                   ? 'Checking teacher readiness…'
                   : teacherPinReadiness.error ? 'Status unavailable'
-                  : teacherPinReadiness.rows.filter((entry) => entry.issued).length +
-                    ' of ' + teacherPinReadiness.rows.length + ' eligible teachers ready'}
+                  : eligiblePinTeachers.length + ' of ' + teachers.length + ' can teach'}
               </p>
             </div>
           </div>
           <button type="button" onClick={() => void refreshTeacherPins()} disabled={teacherPinReadiness.loading}
             className={outline}><RefreshCw size={15}/> Refresh</button>
         </div>
-        {teacherReadinessKnown && <p role="status"
-          className="mt-4 rounded-xl border border-line bg-white p-3 text-[13px] font-semibold text-ink">
-          {eligiblePinTeachers.length} of {teachers.length} assigned teachers eligible for classroom teaching.
-          <span className="ml-2 font-normal text-muted">Daily PIN readiness is shown separately below.</span>
-        </p>}
         {teacherPinReadiness.key === requestedKey && !teacherPinReadiness.loading && <>
           {teacherPinReadiness.error
             ? <p role="alert" className="mt-3 text-[13px] text-danger-strong">{teacherPinReadiness.error}</p>
             : <details className="mt-4 rounded-xl border border-line p-3">
               <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">
-                View PIN readiness for {eligiblePinTeachers.length} eligible teacher{eligiblePinTeachers.length === 1 ? '' : 's'}
+                Daily PINs · {teacherPinReadiness.rows.filter((entry) => entry.issued).length} of {eligiblePinTeachers.length} generated
               </summary>
               <div className="mt-3 divide-y divide-line border-t border-line">
               {eligiblePinTeachers.map((teacher) => {
@@ -1005,7 +999,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 return <div key={teacher.id} className="flex items-center justify-between gap-3 py-3 text-[14px]">
                   <span className="font-medium text-ink">{teacher.name}</span>
                   <span className={'text-[12px] font-semibold ' + (status?.issued ? 'text-success-strong' : 'text-muted')}>
-                    {status?.issued ? 'Ready' : 'PIN needed'}
+                    {status?.issued ? 'PIN generated' : 'Not generated'}
                   </span>
                 </div>
               })}
@@ -1014,9 +1008,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {!teacherPinReadiness.error && otherAssignedCount > 0 &&
             <div role="status" className="mt-3 rounded-xl border border-line bg-subtle p-4">
               <p className="text-[13px] font-semibold text-ink">
-                {otherAssignedCount} assigned teacher{otherAssignedCount === 1 ? ' is' : 's are'} not eligible to use the smartboard
+                {otherAssignedCount} teacher{otherAssignedCount === 1 ? ' needs' : 's need'} attention
               </p>
-              <p className="mt-1 text-[12px] text-muted">Class assignment alone does not grant teaching access. Fix the account or institution role before they can appear on Room boards.</p>
+              <p className="mt-1 text-[12px] text-muted">These accounts cannot access classroom boards yet.</p>
               <ul className="mt-3 space-y-2">
                 {(teacherPinReadiness.ineligible || []).map((teacher) =>
                   <li key={teacher.teacher_id} className="flex flex-wrap items-baseline justify-between gap-2 text-[12px]">
@@ -1024,12 +1018,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     <span className="text-muted">{teacher.reason}</span>
                   </li>)}
               </ul>
-              <button type="button" className={outline + ' mt-3'} onClick={onOpenClasses}>
-                Review teacher assignments and access
+              {(teacherPinReadiness.ineligible || []).some((teacher) =>
+                teacher.reason === 'Account is inactive.') &&
+                <p className="mt-3 text-[12px] text-muted">
+                  Inactive accounts require an account administrator to reactivate them.
+                </p>}
+              <button type="button" className={outline + ' mt-3'} onClick={onOpenPeople}>
+                View people
               </button>
             </div>}
         </>}
-        <p className="mt-3 text-[12px] text-muted">Teachers generate their own PIN from their institution Home page.</p>
+        <p className="mt-3 text-[12px] text-muted">Teachers manage their PIN from their own account.</p>
       </section>}
 
       </>}
