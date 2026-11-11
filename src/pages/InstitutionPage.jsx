@@ -44,6 +44,7 @@ export default function InstitutionPage() {
   const [modal, setModal] = useState(null)
   const [personQuery, setPersonQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
+  const [openClassroomSetup, setOpenClassroomSetup] = useState(false)
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
   const [listRetryAttempt, setListRetryAttempt] = useState(0)
@@ -210,6 +211,7 @@ export default function InstitutionPage() {
   const canCreate = Boolean(list?.can_create)
 
   function showTab(next) {
+    setOpenClassroomSetup(false)
     setModal(null)
     setError('')
     setSearchParams((previous) => {
@@ -461,7 +463,8 @@ export default function InstitutionPage() {
             {activeTab === 'classroom' ? (
               ['owner', 'coordinator'].includes(overview.role) ?
                 <InstitutionClassroomAccess orgId={selectedId} classes={classes}
-                  initialClassId={selectedClassId} onOpenClasses={() => showTab('classes')}/> :
+                  initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
+                  onOpenClasses={() => showTab('classes')}/> :
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 
@@ -497,7 +500,7 @@ export default function InstitutionPage() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {['owner', 'coordinator'].includes(overview.role) &&
-                          <button type="button" className={secondary} onClick={() => showTab('classroom')}>
+                          <button type="button" className={secondary} onClick={() => { showTab('classroom'); setOpenClassroomSetup(true) }}>
                             <MonitorUp size={15}/> Prepare classroom
                           </button>}
                         <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
