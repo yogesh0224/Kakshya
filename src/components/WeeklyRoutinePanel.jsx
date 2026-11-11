@@ -259,10 +259,21 @@ export default function WeeklyRoutinePanel({
       setSkipDate(dateAction.date)
       setSkipReason('No class')
     }
-    document.getElementById('weekly-routines-heading')?.scrollIntoView({
-      behavior: 'smooth', block: 'start',
-    })
   }, [dateAction, routines, classroom?.id])
+
+  // Scroll to the selected edit form after React has rendered it.
+  useEffect(() => {
+    if (!dateAction) return
+    const opening = dateAction.action === 'change'
+      ? oneDateRuleId === dateAction.ruleId
+      : skipId === dateAction.ruleId
+    if (!opening) return
+    const id = (dateAction.action === 'change' ? 'weekly-date-edit-' : 'weekly-date-skip-')
+      + dateAction.ruleId
+    document.getElementById(id)?.scrollIntoView({
+      behavior: 'smooth', block: 'center',
+    })
+  }, [dateAction, oneDateRuleId, skipId])
 
   async function saveOneDate(event) {
     event.preventDefault()
@@ -539,6 +550,7 @@ export default function WeeklyRoutinePanel({
               </div>
             </div>}
           {oneDateRuleId === rule.id && oneDateDraft && <form
+            id={'weekly-date-edit-' + rule.id}
             onSubmit={saveOneDate}
             className="mt-3 rounded-lg border border-[#AFCBF3] bg-[#F6F9FF] p-3"
             aria-label={'Change just one date of ' + rule.label}>
@@ -635,7 +647,8 @@ export default function WeeklyRoutinePanel({
               </button>
             </div>
           </form>}
-                  {skipId === rule.id && <form onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
+                  {skipId === rule.id && <form id={'weekly-date-skip-' + rule.id}
+            onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
             <label className="text-[12px] font-medium text-muted">Date
               <input required type="date" min={nepalDate()} value={skipDate}
                 onChange={(e) => setSkipDate(e.target.value)} className={input + ' mt-1'}/>
