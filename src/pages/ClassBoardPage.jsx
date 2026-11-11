@@ -217,7 +217,7 @@ export default function ClassBoardPage() {
     setBusy('')
     if (!result.ok) {
       setError(result.status === 401
-        ? 'Room setup code invalid, expired, or already used. Get a fresh code from Room boards.'
+        ? 'Room setup code invalid or expired. Ask the coordinator for a fresh code under Rooms & boards.'
         : result.error)
       return
     }
@@ -398,7 +398,7 @@ export default function ClassBoardPage() {
             value={pairingCode} onChange={(event) => {
               setPairingCode(event.target.value); if (error) setError('')
             }}/>
-          <span className="mt-2 block text-[12px] text-muted">From Institutions → Classroom setup → Room boards. Not the 4-digit teaching PIN.</span>
+          <span className="mt-2 block text-[12px] text-muted">From Institutions → Classrooms → Rooms & boards. Not your daily teaching PIN.</span>
         </label>
         {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
