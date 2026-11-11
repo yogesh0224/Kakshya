@@ -565,11 +565,19 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               <h4 className="text-[16px] font-bold text-ink">All classrooms</h4>
               {dayPlan.loading ? <p role="status" className="mt-2 text-[12px] text-muted">Checking all classrooms…</p>
                 : dayPlan.error ? <p role="alert" className="mt-2 text-[12px] text-danger-strong">{dayPlan.error}</p>
-                : <p className="mt-2 text-[13px] font-semibold text-ink">
-                  {dayPlan.ready.filter((item) => !item.already_launched).length} ready to launch
-                  {' · '}{dayPlan.ready.filter((item) => item.already_launched).length} already prepared
-                  {' · '}{dayPlan.skipped.length} need attention
-                </p>}
+                : dayPlan.ready.length === 0 && dayPlan.skipped.length === 0
+                  ? <div className="mt-2 flex flex-wrap items-center gap-3">
+                      <p className="text-[13px] text-muted">No classes scheduled today.</p>
+                      <button type="button" className="focus-ring text-[13px] font-semibold text-brand underline"
+                        onClick={() => openSetup('shift-section-title', { newShift: true })}>
+                        Set teaching hours
+                      </button>
+                    </div>
+                  : <p className="mt-2 text-[13px] font-semibold text-ink">
+                      {dayPlan.ready.filter((item) => !item.already_launched).length} ready
+                      {' · '}{dayPlan.ready.filter((item) => item.already_launched).length} prepared
+                      {' · '}{dayPlan.skipped.length} need attention
+                    </p>}
             </div>
             <button type="button" className={button}
               disabled={Boolean(busy) || dayPlan.loading || Boolean(dayPlan.error) ||
