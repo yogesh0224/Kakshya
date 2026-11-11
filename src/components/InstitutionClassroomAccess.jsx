@@ -569,7 +569,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                       <p className="text-[13px] text-muted">No classes scheduled today.</p>
                       <button type="button" className="focus-ring text-[13px] font-semibold text-brand underline"
                         onClick={() => openSetup('shift-section-title', { newShift: true })}>
-                        Set teaching hours
+                        Set hours for {selected.name}
                       </button>
                     </div>
                   : <p className="mt-2 text-[13px] font-semibold text-ink">
@@ -769,7 +769,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     const opening = editingRoomId !== room.id
                     setEditingRoomId(opening ? room.id : '')
                     setEditingRoomName(opening ? room.name : '')
-                    setEditingClassIds(opening ? room.classes.map((klass) => klass.id) : [])
+                    setEditingClassIds(opening ? (room.classes || []).map((klass) => klass.id) : [])
                     setRoomError('')
                   }}>
                   {editingRoomId === room.id ? 'Close editor' : 'Edit room'}
@@ -779,7 +779,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     onClick={() => {
                       setEditingRoomId(room.id)
                       setEditingRoomName(room.name)
-                      setEditingClassIds([...room.classes.map((klass) => klass.id), selected.id])
+                      setEditingClassIds([...(room.classes || []).map((klass) => klass.id), selected.id])
                       setRoomError('')
                     }}>
                     Assign {selected.name}
