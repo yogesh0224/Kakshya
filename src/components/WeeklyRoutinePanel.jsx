@@ -1,11 +1,52 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, Check, ChevronDown, Plus, RefreshCw, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Plus, RefreshCw, X, Copy, CalendarClock, Repeat2 } from 'lucide-react'
 import {
   createWeeklyRoutine, loadWeeklyRoutines, nepalDate,
   skipWeeklyRoutineDate, updateWeeklyRoutine,
+  saveWeeklyDateChange, removeWeeklyDateChange,
 } from '../lib/classroomAccessApi'
 
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const dayFullNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const everyDay = [0, 1, 2, 3, 4, 5, 6]
+const weekdayOf = (iso) => {
+  const parsed = new Date(iso + 'T00:00:00Z')
+  return Number.isFinite(parsed.getTime()) ? (parsed.getUTCDay() + 6) % 7 : 0
+}
+const futureOccurrence = (rule) => {
+  const base = new Date(nepalDate() + 'T00:00:00Z')
+  for (let step = 1; step <= 30; step++) {
+    const date = new Date(base.getTime() + step * 86400000).toISOString().slice(0, 10)
+    if (rule.weekdays.includes(weekdayOf(date))
+        && date >= rule.effective_from
+        && (!rule.effective_until || date <= rule.effective_until)) return date
+  }
+  return nepalDate()
+}
+const repetitionMode = (rule) =>
+  rule.periods?.length && rule.periods.some(
+    (period) => !matchesDays(period.weekdays, rule.weekdays),
+  ) ? 'weekly' : 'daily'
+const defaultDateDraft = (rule, date) => {
+  const existing = (rule.date_overrides || []).find((item) => item.local_date === date)
+  const weekday = weekdayOf(date)
+  const periods = existing?.periods || (rule.periods || [])
+    .filter((period) => period.weekdays.includes(weekday))
+  return {
+    local_date: date, label: existing?.label || rule.label,
+    start_time: existing?.start_time || rule.start_time,
+    end_time: existing?.end_time || rule.end_time,
+    reason: existing?.reason || '',
+    revision: existing?.revision,
+    periods: periods.length ? periods.map((p) => ({
+      teacher_id: p.teacher_id, subject: p.subject,
+      start_time: p.start_time, end_time: p.end_time,
+    })) : rule.teacher_id ? [{
+      teacher_id: rule.teacher_id, subject: rule.subject || rule.class_name,
+      start_time: rule.start_time, end_time: rule.end_time,
+    }] : [],
+  }
+}
 const repeatPresets = [
   { label: 'Sun–Fri school week', days: [0, 1, 2, 3, 4, 6] },
   { label: 'Mon–Fri', days: [0, 1, 2, 3, 4] },
@@ -21,7 +62,7 @@ const input = 'focus-ring min-h-11 w-full rounded-xl border border-line bg-white
 const blank = (classroom) => ({
   class_id: classroom?.id || '', room_id: '', teacher_id: '',
   subject: classroom?.subject || '', label: 'Morning shift',
-  weekdays: [0, 1, 2, 3, 4, 6], start_time: '08:00', end_time: '12:00',
+  weekdays: [...everyDay], start_time: '08:00', end_time: '12:00',
   periods: [],
   effective_from: nepalDate(), effective_until: '',
   auto_prepare: true, enabled: true,
@@ -42,6 +83,11 @@ export default function WeeklyRoutinePanel({
   const [skipId, setSkipId] = useState('')
   const [skipDate, setSkipDate] = useState(nepalDate)
   const [skipReason, setSkipReason] = useState('No class')
+  const [repeatMode, setRepeatMode] = useState('daily')
+  const [selectedWeekday, setSelectedWeekday] = useState(0)
+  const [copySourceDay, setCopySourceDay] = useState(0)
+  const [oneDateRuleId, setOneDateRuleId] = useState('')
+  const [oneDateDraft, setOneDateDraft] = useState(null)
 
   const availableRooms = rooms.filter((room) =>
     room.enabled && room.classes?.some((klass) => klass.id === classroom?.id))
@@ -70,6 +116,9 @@ export default function WeeklyRoutinePanel({
   function startNew() {
     setError(''); setNotice('')
     setEditor('new')
+    setRepeatMode('daily')
+    setSelectedWeekday(0)
+    setOneDateRuleId('')
     const initial = blank(classroom)
     setDraft({ ...initial, room_id: availableRooms[0]?.id || '' })
   }
@@ -77,6 +126,9 @@ export default function WeeklyRoutinePanel({
   function startEdit(rule) {
     setError(''); setNotice('')
     setEditor(rule.id)
+    setRepeatMode(repetitionMode(rule))
+    setSelectedWeekday(rule.weekdays[0] ?? 0)
+    setOneDateRuleId('')
     setDraft({ ...rule, effective_until: rule.effective_until || '',
       teacher_id: rule.teacher_id || '', periods: (rule.periods || []).map((item) => ({
         teacher_id: item.teacher_id, subject: item.subject,
@@ -92,17 +144,101 @@ export default function WeeklyRoutinePanel({
   }
 
   function addPeriod() {
+    setDraft((current) => {
+      const assigned = repeatMode === 'daily' ? current.weekdays : [selectedWeekday]
+      const existing = current.periods.filter((item) => item.weekdays.includes(assigned[0]))
+      const lastEnd = [...existing].sort((a, b) => a.end_time.localeCompare(b.end_time)).at(-1)?.end_time
+      return {
+        ...current, teacher_id: '',
+        periods: [...current.periods, {
+          teacher_id: current.periods.length ? '' : (current.teacher_id || ''),
+          subject: current.subject || classroom?.subject || '',
+          weekdays: [...assigned],
+          start_time: lastEnd && lastEnd < current.end_time ? lastEnd : current.start_time,
+          end_time: current.end_time,
+        }],
+      }
+    })
+  }
+
+  function changeRepeatMode(next) {
+    if (!draft || next === repeatMode) return
+    if (next === 'daily') {
+      const first = draft.weekdays.includes(selectedWeekday)
+        ? selectedWeekday : draft.weekdays[0]
+      const chosen = draft.periods.filter((item) => item.weekdays.includes(first))
+      if (draft.periods.some((p) => !matchesDays(p.weekdays, draft.weekdays))
+        && !window.confirm(
+          'Use one daily timetable for all selected days? Different weekday lessons will be replaced with the selected day.',
+        )) return
+      setDraft({ ...draft, periods: chosen.map((p) => ({ ...p, weekdays: [...draft.weekdays] })) })
+    } else {
+      setDraft({ ...draft, periods: draft.periods.flatMap((p) =>
+        p.weekdays.map((weekday) => ({ ...p, weekdays: [weekday] }))) })
+    }
+    setRepeatMode(next)
+  }
+
+  function setRoutineDays(next) {
+    if (!draft || !next.length) return
+    const included = [...next].sort()
+    setDraft((current) => ({
+      ...current, weekdays: included,
+      periods: repeatMode === 'daily'
+        ? current.periods.map((p) => ({ ...p, weekdays: [...included] }))
+        : current.periods.filter((p) => p.weekdays.some((day) => included.includes(day))).map(
+          (p) => ({ ...p, weekdays: p.weekdays.filter((day) => included.includes(day)) }),
+        ),
+    }))
+    if (!included.includes(selectedWeekday)) setSelectedWeekday(included[0])
+  }
+
+  function copyWeekday() {
+    if (copySourceDay === selectedWeekday || !draft) return
+    if (!window.confirm('Replace ' + dayFullNames[selectedWeekday] +
+      ' periods with ' + dayFullNames[copySourceDay] + ' periods?')) return
     setDraft((current) => ({
       ...current,
-      teacher_id: '',
-      periods: [...current.periods, {
-        teacher_id: current.periods.length ? '' : (current.teacher_id || ''),
-        subject: current.subject || classroom?.subject || '',
-        weekdays: [...current.weekdays],
-        start_time: current.start_time,
-        end_time: current.end_time,
-      }],
+      periods: [
+        ...current.periods.filter((p) => !p.weekdays.includes(selectedWeekday)),
+        ...current.periods.filter((p) => p.weekdays.includes(copySourceDay))
+          .map((p) => ({ ...p, weekdays: [selectedWeekday] })),
+      ],
     }))
+  }
+
+  function startDateChange(rule) {
+    setError(''); setNotice(''); setSkipId(''); setEditor('')
+    setOneDateRuleId(rule.id)
+    setOneDateDraft(defaultDateDraft(rule, futureOccurrence(rule)))
+  }
+
+  async function saveOneDate(event) {
+    event.preventDefault()
+    if (!oneDateDraft || !oneDateRuleId || saving) return
+    if (!oneDateDraft.periods.length) {
+      setError('Add at least one period for the chosen date. Use Skip date for a holiday.')
+      return
+    }
+    setSaving(true); setError('')
+    const result = await saveWeeklyDateChange(orgId, oneDateRuleId, oneDateDraft)
+    setSaving(false)
+    if (!result.ok) { setError(result.error || 'Cannot save this one-date change.'); return }
+    setOneDateRuleId(''); setOneDateDraft(null)
+    setNotice('Changed ' + result.data.local_date + ' only. The weekly template is unchanged.')
+    await reload()
+    onChanged?.()
+  }
+
+  async function restoreOneDate(rule, change) {
+    if (!window.confirm('Restore the normal weekly timetable for ' + change.local_date + '?')) return
+    setSaving(true); setError('')
+    const result = await removeWeeklyDateChange(orgId, rule.id, change.local_date, change.revision)
+    setSaving(false)
+    if (!result.ok) { setError(result.error || 'Unable to restore this date.'); return }
+    setNotice('Normal timetable restored for ' + change.local_date + '.')
+    await reload()
+    onChanged?.()
   }
 
   async function save(event) {
@@ -144,8 +280,13 @@ export default function WeeklyRoutinePanel({
     if (!result.ok) { setError(result.error || 'Could not skip that date.'); return }
     setSkipId('')
     setNotice('Class skipped on ' + skipDate + '.')
+    await reload()
     onChanged?.()
   }
+
+  const visiblePeriods = draft ? draft.periods.map((period, index) => ({ ...period, index }))
+    .filter((period) => repeatMode === 'daily'
+      || period.weekdays.includes(selectedWeekday)) : []
 
   if (!classroom) return null
   return <section aria-labelledby="weekly-routines-heading"
