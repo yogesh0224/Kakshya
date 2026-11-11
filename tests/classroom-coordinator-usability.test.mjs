@@ -19,7 +19,8 @@ test('coordinator Today shows classroom readiness and launches without entering 
   assert.match(ui, /Launch all today/)
   assert.match(ui, /coordinatorMode === 'today' && <section/)
   assert.match(ui, /launchClass\(item\)/)
-  assert.match(ui, /Setup & manage/)
+  assert.doesNotMatch(ui, /Setup & manage/)
+  assert.match(ui, /Later teachers use their daily PIN|later teachers use their daily PIN/)
   assert.match(ui, /coordinatorMode === 'manage' && <>/)
 })
 
