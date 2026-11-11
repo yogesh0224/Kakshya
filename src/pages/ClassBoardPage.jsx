@@ -10,7 +10,7 @@ import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
-  loadRoomBoardLobby, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
+  loadRoomBoardLobby, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
   nepalTime, requestShiftChallenge, startBoardTeacher,
 } from '../lib/classroomAccessApi'
 
@@ -49,6 +49,8 @@ export default function ClassBoardPage() {
   const [teacherEntry, setTeacherEntry] = useState({ shiftId: '', teacherId: '', pin: '' })
   const [selectedShiftId, setSelectedShiftId] = useState('')
   const autoQrShiftRef = useRef('')
+  const nextRenewalAtRef = useRef(0)
+  const renewingRef = useRef(false)
   const [checking, setChecking] = useState(true)
   const qrDialogRef = useRef(null)
   const qrCloseRef = useRef(null)
@@ -138,6 +140,40 @@ export default function ClassBoardPage() {
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(ticker)
   }, [])
+  useEffect(() => {
+    if (lobby?.board_mode !== 'room') return undefined
+    let mounted = true
+    async function renewIfDue() {
+      const now = Date.now()
+      if (renewingRef.current || now < nextRenewalAtRef.current) return
+      renewingRef.current = true
+      // If the device is offline, retry later rather than hammering the API.
+      nextRenewalAtRef.current = now + 5 * 60 * 1000
+      let result
+      try {
+        result = await renewRoomBoardSession()
+      } catch {
+        result = { ok: false }
+      } finally {
+        renewingRef.current = false
+      }
+      if (!mounted) return
+      if (result.ok) {
+        nextRenewalAtRef.current = Date.now() + 12 * 60 * 60 * 1000
+        // Renewal does not change the RoomDeviceSession ID, teaching turn,
+        // board PIN use, QR approval, or the room's selected class.
+        setLobby((previous) => previous?.board_mode === 'room'
+          ? { ...previous, expires_at: result.data.expires_at } : previous)
+      } else if (result.status === 401 || result.status === 403) {
+        // The normal lobby poll will detect a revoked/expired board.
+        // Never auto-pair or grant teacher access from this error.
+        void refresh({ silent: true })
+      }
+    }
+    void renewIfDue()
+    const timer = setInterval(() => { void renewIfDue() }, 5 * 60 * 1000)
+    return () => { mounted = false; clearInterval(timer) }
+  }, [lobby?.board_mode, refresh])
 
   async function logIn(event) {
     event.preventDefault()
@@ -184,6 +220,7 @@ export default function ClassBoardPage() {
       return
     }
     setPairingCode('')
+    nextRenewalAtRef.current = 0
     await refresh()
   }
 
