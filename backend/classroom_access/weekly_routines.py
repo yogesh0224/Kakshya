@@ -355,6 +355,12 @@ def routine_auto_ready(*, shift, room_session, now):
         return False
     if rule.teacher_id and not eligible_teacher(rule.teacher, shift.classroom):
         return False
+    # Teachers can lose institutional entitlement after a coordinator saved
+    # the routine. Never expose an opening QR with no authorized class teacher,
+    # including an all-day/unnamed-teacher rule.
+    from .teaching_services import roster_for_shift
+    if not roster_for_shift(shift):
+        return False
     if now.astimezone(LOCAL_ZONE).date() != shift.local_date:
         return False
     if not (shift.opens_at - AUTO_EARLY <= now < shift.closes_at):
