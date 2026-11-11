@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import WeeklyRoutinePanel from './WeeklyRoutinePanel'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
@@ -925,13 +926,18 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         </details>
       </section>}
 
-      {setupSection === 'schedule' && <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
+      {setupSection === 'schedule' && <>
+      <WeeklyRoutinePanel orgId={orgId} classroom={selected}
+        rooms={roomDevices} eligibleTeachers={eligiblePinTeachers}
+        onChanged={() => { void refresh(); void refreshDayPlan() }}
+        onOpenRooms={() => selectWorkspaceSection('rooms')}/>
+      <section aria-labelledby="shift-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><CalendarDays size={19}/></span>
             <div>
-              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Teaching hours</h3>
-              <p className="text-[12px] text-muted">One teaching day or separate shifts.</p>
+              <h3 id="shift-section-title" className="text-[16px] font-bold text-ink">Single-day changes</h3>
+              <p className="text-[12px] text-muted">One-off shifts and cancellations.</p>
             </div>
           </div>
           <label className="text-[12px] font-semibold text-muted">Date
@@ -984,7 +990,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               </div>
             </form>}
           </div>)}
-          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No teaching hours set for this date.</p>}
+          {!dayShifts.length && <p className="rounded-xl bg-subtle p-4 text-[13px] text-muted">No one-off shifts for this date. Weekly routines run automatically.</p>}
         </div>
         {editor !== 'shift' && <button type="button" className={button + ' mt-4'} disabled={Boolean(busy)} onClick={() => {
           if (!dayShifts.length) setShift({ label: 'Teaching day', start: '08:00', end: '17:00' })
@@ -1011,7 +1017,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <button className={button} type="submit" disabled={Boolean(busy)}>{busy === 'shift' ? 'Saving…' : 'Create shift'}</button>
           </div>
         </form>}
-      </section>}
+      </section></>}
 
       {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">
         <div className="flex flex-wrap items-center justify-between gap-3">
