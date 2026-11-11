@@ -201,6 +201,11 @@ def day_launch_preview(*, coordinator, institution, now=None):
             shift=shift, room_session=sessions[room.pk], now=now,
         )
         ready.append(entry)
+    # A room/teacher conflict may prevent a recurring occurrence from being
+    # materialized at all. Surface it to coordinators rather than reporting an
+    # empty day, which would hide a missing scheduled lesson.
+    from .weekly_routines import missing_weekly_occurrences
+    skipped.extend(missing_weekly_occurrences(institution=institution, now=now))
     return {"local_date": day.isoformat(), "ready": ready, "skipped": skipped}
 
 
