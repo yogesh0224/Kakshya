@@ -291,18 +291,44 @@ export default function WeeklyRoutinePanel({
   if (!classroom) return null
   return <section aria-labelledby="weekly-routines-heading"
     className="rounded-panel border border-line bg-surface p-4 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand">
-          <CalendarDays size={19}/>
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex items-start gap-3">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#EAF2FF] text-[#2165B6]">
+          <CalendarDays size={21}/>
         </span>
         <div>
-          <h3 id="weekly-routines-heading" className="text-[17px] font-bold text-ink">Weekly timetable</h3>
-          <p className="text-[12px] text-muted">Set once. Repeats on selected days.</p>
+          <p className="text-[10px] font-bold uppercase tracking-[.14em] text-[#4168A6]">Recurring classroom hours</p>
+          <h3 id="weekly-routines-heading" className="mt-1 text-[20px] font-bold tracking-tight text-ink">
+            Daily & weekly timetable
+          </h3>
+          <p className="mt-1 text-[12px] leading-5 text-muted">
+            Same schedule every day, or a different plan for each weekday.
+            Repeat automatically every week.
+          </p>
         </div>
       </div>
       <button type="button" className={primary} disabled={loading || saving}
         onClick={startNew}><Plus size={16}/> Add weekly shift</button>
+    </div>
+    <div className="mt-5 grid gap-3 sm:grid-cols-3" aria-label="Timetable setup overview">
+      <div className="rounded-xl border border-[#DDE7F5] bg-[#F7FAFF] p-4">
+        <p className="flex items-center gap-2 text-[12px] font-bold text-[#1F559A]">
+          <Repeat2 size={16}/> Same every day
+        </p>
+        <p className="mt-1 text-[11px] leading-5 text-muted">One set of lessons repeats on all selected days.</p>
+      </div>
+      <div className="rounded-xl border border-[#DDE7F5] bg-[#F7FAFF] p-4">
+        <p className="flex items-center gap-2 text-[12px] font-bold text-[#1F559A]">
+          <CalendarDays size={16}/> By weekday
+        </p>
+        <p className="mt-1 text-[11px] leading-5 text-muted">Monday can differ from Tuesday; both repeat next week.</p>
+      </div>
+      <div className="rounded-xl border border-[#DDE7F5] bg-[#F7FAFF] p-4">
+        <p className="flex items-center gap-2 text-[12px] font-bold text-[#1F559A]">
+          <CalendarClock size={16}/> One-date change
+        </p>
+        <p className="mt-1 text-[11px] leading-5 text-muted">Replace just one date without altering future weeks.</p>
+      </div>
     </div>
 
     {error && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[13px] text-danger-strong">{error}</p>}
@@ -310,9 +336,42 @@ export default function WeeklyRoutinePanel({
     {loading && <p className="mt-4 text-[13px] text-muted"><RefreshCw className="mr-2 inline" size={14}/> Loading timetable…</p>}
 
     {!loading && !classRoutines.length && editor !== 'new' &&
-      <p className="mt-4 rounded-lg bg-subtle px-4 py-3 text-[13px] text-muted">
-        No weekly shifts for {classroom.name}. Add one to stop scheduling each day.
-      </p>}
+      <div className="mt-5 rounded-xl border border-dashed border-[#CAD9EF] bg-[#F8FAFF] px-5 py-6">
+        <h4 className="text-[14px] font-bold text-ink">No recurring timetable for {classroom.name}</h4>
+        <p className="mt-2 text-[12px] leading-5 text-muted">
+          Start with the same schedule on selected days, or build a different timetable for each weekday.
+          Single-date changes are available once the weekly plan is saved.
+        </p>
+        <button type="button" className={primary + ' mt-4'} onClick={startNew}>
+          <Plus size={15}/> Create first recurring shift
+        </button>
+      </div>}
+
+    {!loading && classRoutines.length > 0 && <section
+      aria-label="Weekly timetable at a glance"
+      className="mt-5 rounded-2xl border border-line bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-[14px] font-bold text-ink">Your week at a glance</h4>
+        <span className="text-[11px] font-medium text-muted">Repeats every week</span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        {days.map((day, weekday) => {
+          const scheduled = classRoutines.filter((rule) =>
+            rule.enabled && rule.weekdays.includes(weekday))
+          const periodCount = scheduled.reduce((count, rule) => count +
+            (rule.periods?.length ? rule.periods.filter(
+              (period) => period.weekdays.includes(weekday)).length : 1), 0)
+          return <div key={day} className={'rounded-xl border p-3 ' +
+            (scheduled.length ? 'border-[#D8E5F7] bg-[#F2F7FF]' : 'border-line bg-[#FAFBFD]')}>
+            <p className="text-[12px] font-bold text-ink">{day}</p>
+            <p className="mt-2 text-[18px] font-bold tabular-nums text-[#234E8A]">{periodCount}</p>
+            <p className="text-[10px] text-muted">
+              {periodCount === 1 ? 'period' : 'periods'} · {scheduled.length} shift{scheduled.length === 1 ? '' : 's'}
+            </p>
+          </div>
+        })}
+      </div>
+    </section>}
 
     {!loading && routines.length > 0 && <details className="mt-4 rounded-xl border border-line p-3">
       <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-brand">
@@ -371,13 +430,152 @@ export default function WeeklyRoutinePanel({
             </div>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={secondary} disabled={saving}
-                onClick={() => startEdit(rule)}>Edit</button>
+                onClick={() => startEdit(rule)}>Edit recurring</button>
+              <button type="button" className={primary} disabled={saving}
+                onClick={() => oneDateRuleId === rule.id
+                  ? (setOneDateRuleId(''), setOneDateDraft(null))
+                  : startDateChange(rule)}>
+                <CalendarClock size={15}/> Change one date
+              </button>
               <button type="button" className={secondary} disabled={saving}
-                onClick={() => { setSkipId(skipId === rule.id ? '' : rule.id); setSkipDate(nepalDate()) }}>
+                onClick={() => {
+                  setOneDateRuleId(''); setOneDateDraft(null)
+                  setSkipId(skipId === rule.id ? '' : rule.id)
+                  setSkipDate(futureOccurrence(rule))
+                }}>
                 Skip date
               </button>
             </div>
           </div>
+          {(rule.date_overrides || []).some((change) => change.local_date >= nepalDate()) &&
+            <div className="mt-3 rounded-xl border border-[#D4E1F3] bg-[#F7FAFF] p-3">
+              <p className="text-[11px] font-bold text-[#315E9B]">One-date changes</p>
+              <div className="mt-2 space-y-2">
+                {rule.date_overrides.filter((change) => change.local_date >= nepalDate())
+                  .map((change) => <div key={change.local_date}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white p-2.5">
+                    <p className="text-[12px] text-ink">
+                      <strong>{change.local_date}</strong> · {change.label}
+                      {' · '}{change.start_time}–{change.end_time}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className={secondary + ' !min-h-9'}
+                        onClick={() => { setEditor(''); setOneDateRuleId(rule.id)
+                          setOneDateDraft(defaultDateDraft(rule, change.local_date)) }}>Edit date</button>
+                      <button type="button" className={secondary + ' !min-h-9'}
+                        disabled={saving} onClick={() => restoreOneDate(rule, change)}>
+                        Restore weekly
+                      </button>
+                    </div>
+                  </div>)}
+              </div>
+            </div>}
+          {oneDateRuleId === rule.id && oneDateDraft && <form
+            onSubmit={saveOneDate}
+            className="mt-4 rounded-xl border border-[#AFCBF3] bg-[#F6F9FF] p-4"
+            aria-label={'Change just one date of ' + rule.label}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h5 className="text-[14px] font-bold text-ink">Change this date only</h5>
+                <p className="mt-1 text-[12px] leading-5 text-muted">
+                  The normal weekly timetable stays the same. Change the teachers,
+                  subjects or times for this date only. Saved lessons cannot be rewritten.
+                </p>
+              </div>
+              <button type="button" className={secondary + ' !min-h-9'} aria-label="Close one-date editor"
+                onClick={() => { setOneDateRuleId(''); setOneDateDraft(null) }}>
+                <X size={15}/>
+              </button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-[12px] font-bold text-muted">Only on date
+                <input type="date" min={nepalDate()} required className={input + ' mt-1'}
+                  value={oneDateDraft.local_date}
+                  onChange={(event) => setOneDateDraft(defaultDateDraft(rule, event.target.value))}/>
+              </label>
+              <label className="text-[12px] font-bold text-muted">Change reason (optional)
+                <input className={input + ' mt-1'} maxLength={180}
+                  value={oneDateDraft.reason} placeholder="e.g. substitute teacher"
+                  onChange={(event) => setOneDateDraft({ ...oneDateDraft, reason: event.target.value })}/>
+              </label>
+              <label className="text-[12px] font-bold text-muted">Shift label
+                <input className={input + ' mt-1'} maxLength={80} required
+                  value={oneDateDraft.label}
+                  onChange={(event) => setOneDateDraft({ ...oneDateDraft, label: event.target.value })}/>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-[12px] font-bold text-muted">Shift starts
+                  <input type="time" required className={input + ' mt-1'}
+                    value={oneDateDraft.start_time}
+                    onChange={(event) => setOneDateDraft({ ...oneDateDraft, start_time: event.target.value })}/>
+                </label>
+                <label className="text-[12px] font-bold text-muted">Shift ends
+                  <input type="time" required className={input + ' mt-1'}
+                    value={oneDateDraft.end_time}
+                    onChange={(event) => setOneDateDraft({ ...oneDateDraft, end_time: event.target.value })}/>
+                </label>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] font-bold text-ink">
+                {dayFullNames[weekdayOf(oneDateDraft.local_date)]} teaching periods
+              </p>
+              <button type="button" className={secondary + ' !min-h-9'}
+                onClick={() => setOneDateDraft((current) => ({
+                  ...current, periods: [...current.periods, {
+                    teacher_id: '', subject: classroom?.subject || '',
+                    start_time: current.start_time, end_time: current.end_time,
+                  }],
+                }))}><Plus size={14}/> Add period</button>
+            </div>
+            <div className="mt-2 space-y-2">
+              {oneDateDraft.periods.map((period, index) => <div key={index}
+                className="grid gap-2 rounded-lg border border-line bg-white p-3 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_1fr_1fr_auto]">
+                <label className="text-[11px] font-bold text-muted">Subject
+                  <input className={input + ' mt-1'} required maxLength={180}
+                    value={period.subject} onChange={(event) => setOneDateDraft((current) => ({
+                      ...current, periods: current.periods.map((p, i) =>
+                        i === index ? { ...p, subject: event.target.value } : p),
+                    }))}/>
+                </label>
+                <label className="text-[11px] font-bold text-muted">Teacher
+                  <select className={input + ' mt-1'} required value={period.teacher_id}
+                    onChange={(event) => setOneDateDraft((current) => ({
+                      ...current, periods: current.periods.map((p, i) =>
+                        i === index ? { ...p, teacher_id: event.target.value } : p),
+                    }))}>
+                    <option value="">Choose teacher</option>
+                    {eligibleTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
+                      {teacher.name || teacher.display_name || teacher.username}
+                    </option>)}
+                  </select>
+                </label>
+                {['start_time', 'end_time'].map((field) => <label key={field}
+                  className="text-[11px] font-bold text-muted">
+                  {field === 'start_time' ? 'Starts' : 'Ends'}
+                  <input type="time" required className={input + ' mt-1'} value={period[field]}
+                    onChange={(event) => setOneDateDraft((current) => ({
+                      ...current, periods: current.periods.map((p, i) =>
+                        i === index ? { ...p, [field]: event.target.value } : p),
+                    }))}/>
+                </label>)}
+                <button type="button" className={secondary + ' self-end !min-h-11'}
+                  aria-label={'Remove period ' + (index + 1)}
+                  onClick={() => setOneDateDraft((current) => ({
+                    ...current, periods: current.periods.filter((_, i) => i !== index),
+                  }))}><X size={16}/></button>
+              </div>)}
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[11px] leading-5 text-muted">
+                Only this occurrence changes. The original shift and period
+                schedule automatically resumes next week.
+              </p>
+              <button type="submit" className={primary} disabled={saving || !oneDateDraft.periods.length}>
+                <Check size={15}/>{saving ? 'Saving…' : 'Save one-day change'}
+              </button>
+            </div>
+          </form>}
           {skipId === rule.id && <form onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
             <label className="text-[12px] font-medium text-muted">Date
               <input required type="date" min={nepalDate()} value={skipDate}
