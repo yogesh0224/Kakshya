@@ -24,6 +24,6 @@ test('only the coordinator can inspect account-level reasons', () => {
   assert.match(roster, /"unavailable_teacher_count":/)
   assert.doesNotMatch(roster, /"ineligible": unavailable/)
   assert.match(coordinator, /teacherPinReadiness\.ineligible/)
-  assert.match(coordinator, /Review teacher assignments and access/)
-  assert.match(coordinator, /\{eligiblePinTeachers\.length\} of \{teachers\.length\} assigned teachers eligible/)
+  assert.match(coordinator, /View people/)
+  assert.match(coordinator, /eligiblePinTeachers\.length \+ ' of ' \+ teachers\.length \+ ' can teach'/)
 })
