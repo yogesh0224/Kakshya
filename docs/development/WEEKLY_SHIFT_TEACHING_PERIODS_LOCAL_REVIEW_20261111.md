@@ -28,7 +28,7 @@ Run these commands in a **separate checkout/worktree** for the feature branch; p
 
 ```bat
 git fetch origin
-git worktree add ..\Kakshya-shift-periods origin/feat/classroom-shift-periods-20261111
+git worktree add -b review-shift-periods ..\Kakshya-shift-periods origin/feat/classroom-shift-periods-20261111
 cd ..\Kakshya-shift-periods
 npm ci
 npm run check

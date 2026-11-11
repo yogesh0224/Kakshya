@@ -307,7 +307,12 @@ def create_weekly_routine(*, coordinator, institution, values):
     data = _validate_rule(institution=institution, values=values)
     periods = _validate_periods(data=data, raw=values.get("periods", []))
     _conflicts(data)
-    _period_teacher_conflicts(data, periods)
+    _period_teacher_conflicts(
+        data, periods or ([{
+            "teacher": data["teacher"], "weekdays": data["weekdays"],
+            "start_time": data["start_time"], "end_time": data["end_time"],
+        }] if data["teacher"] else []),
+    )
     rule = WeeklyRoutine.objects.create(**data, created_by=coordinator)
     WeeklyRoutinePeriod.objects.bulk_create([
         WeeklyRoutinePeriod(routine=rule, **item) for item in periods
@@ -344,7 +349,13 @@ def update_weekly_routine(*, coordinator, institution, rule, values, expected_re
         data=data, raw=values.get("periods", existing_periods),
     )
     _conflicts(data, exclude_id=rule.pk)
-    _period_teacher_conflicts(data, periods, exclude_id=rule.pk)
+    _period_teacher_conflicts(
+        data, periods or ([{
+            "teacher": data["teacher"], "weekdays": data["weekdays"],
+            "start_time": data["start_time"], "end_time": data["end_time"],
+        }] if data["teacher"] else []),
+        exclude_id=rule.pk,
+    )
     for key, value in data.items():
         setattr(rule, key, value)
     rule.revision += 1
