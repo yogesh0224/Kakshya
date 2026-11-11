@@ -18,6 +18,7 @@ export default function BoardTeacherResourceStage({
   shift, resource, active, onWhiteboard,
   onSelectResource, materials, onInkChanged,
   resourceInk, onResourceInkChange, resourcePages, onResourcePagesChange,
+  focusMode = false, focusSurfaceControls = null, focusPinnedControls = null,
 }) {
   const pages = resourcePages
   const setPages = onResourcePagesChange
@@ -89,7 +90,7 @@ export default function BoardTeacherResourceStage({
   const redo = useCallback(() => modifyInk(redoTemporaryStrokes), [modifyInk])
   const clear = useCallback(() => {
     if (!strokes.strokes.length || !window.confirm(
-      'Clear annotations on this page? Board-only ink has not been saved.',
+      'Clear annotations on this page? The change will be saved to Class Memory.',
     )) return
     modifyInk((state) => commitTemporaryStrokes(state, []))
   }, [strokes.strokes.length, modifyInk])
@@ -121,6 +122,8 @@ export default function BoardTeacherResourceStage({
   }>
     <PresenterToolbar
       mode="resource" classroom resource={resource}
+      focusMode={focusMode} focusSurfaceControls={focusSurfaceControls}
+      focusPinnedControls={focusPinnedControls}
       resources={materials} boards={[]}
       activeId={id} activeBoardId=""
       onSelectResource={(selectedId) => onSelectResource('select', selectedId)}
@@ -143,7 +146,8 @@ export default function BoardTeacherResourceStage({
       onFitView={() => setViewport({ zoom: 1, panX: 0, panY: 0 })}
       onFitWidthView={() => setViewport(fitPresentationViewportToWidth(contentWidth))}
     />
-    <main className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#F5F7FA] p-2 sm:p-3">
+    <main className={'relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#F5F7FA] ' +
+      (focusMode ? 'p-0' : 'p-2 sm:p-3')}>
       <PresentationWorkspace
         viewport={currentViewport}
         panEnabled={tool === 'pan'}
