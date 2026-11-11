@@ -144,7 +144,7 @@ test('coordinator can choose daily vs weekday patterns and change a single date'
   assert.match(panel, /Change one date/)
   assert.match(panel, /Save one-day change/)
   assert.match(panel, /Restore weekly/)
-  assert.match(panel, /week at a glance/i)
+  assert.match(panel, /Weekly overview/)
   assert.match(api, /export const saveWeeklyDateChange/)
   assert.match(api, /export const removeWeeklyDateChange/)
   assert.match(urls, /WeeklyRoutineDateOverrideView/)

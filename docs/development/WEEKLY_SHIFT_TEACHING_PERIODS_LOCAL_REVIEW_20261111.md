@@ -66,3 +66,22 @@ These commands do not apply migrations or create another database. The final two
 10. Existing institution, accounts, rooms and one-off shifts remain available on the original connected database.
 
 Backend tests are included for these contracts, but **have not yet been executed by ChatGPT**. Verify the local database target before running database-backed tests or migrations.
+
+
+## Coordinator UX polish: compact follow-up (November 11)
+
+- The stacked classroom setup heading is removed; one compact Rooms & boards header summarizes the workspace.
+- Room status metrics are short inline counts, the three-step guide is collapsed, and room cards occupy less height.
+- The room's More menu uses a right-aligned absolute popover: opening it does **not** stretch Pair board, Edit, or the card itself. Confirmations remain intact.
+- The timetable introductory explainer cards and duplicate empty-state button are removed.
+- Daily/weekly selection is a compact segmented control; the core fields show first. Effective date, optional end date, and legacy teacher/subject settings are available in a collapsed **Dates & optional settings** section.
+- Week overview is a compact weekday strip. Long period lists are collapsible until an editor is opened.
+- Teaching periods are responsive single-row entries; new periods fill the next 45-minute slot when available.
+- Period validation displays actionable weekday-specific errors, with Save timetable in a sticky footer.
+- The one-date editor has denser rows and gives missing/overlapping period feedback inline.
+
+This revision deliberately changes **only feature-branch React UI and source-based tests/docs**. No migration files, Django behavior, room pairing contracts, production configuration, live data or `main` are changed by this polish. The Cloudflare GitHub integration automatically builds and publishes **branch previews** when this feature branch is pushed; this is a preview artifact and not a requested production deployment. To avoid even preview publication in future pushes, the repository's Cloudflare build settings would need to be reviewed separately with the owner.
+
+### Review at normal zoom
+
+Inspect the interface at 100% browser zoom, then 125% and narrow/mobile viewport. Validate that More opens without shifting buttons, the weekly editor's Save stays discoverable when scrolling, and timetable inputs remain keyboard-operable.

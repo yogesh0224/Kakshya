@@ -716,8 +716,9 @@ export default function WeeklyRoutinePanel({
         </div>
       </details>
       <fieldset className="mt-3">
+        <legend className="sr-only">Repeat on</legend>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[12px] font-semibold text-ink">Repeat on</p>
+          <p aria-hidden="true" className="text-[12px] font-semibold text-ink">Repeat on</p>
           <div className="flex flex-wrap gap-1" role="group" aria-label="Repeat presets">
             {repeatPresets.map((preset) => <button key={preset.label} type="button"
               aria-pressed={matchesDays(draft.weekdays, preset.days)}

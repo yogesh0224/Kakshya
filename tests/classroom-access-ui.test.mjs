@@ -66,7 +66,7 @@ test('coordinator setup is compact, theme-aligned and navigable', () => {
   assert.doesNotMatch(coordinator, /role="tablist"/)
   assert.match(coordinator, /aria-labelledby="shift-section-title"/)
   assert.match(coordinator, /aria-labelledby="board-section-title"/)
-  assert.match(coordinator, /<details className="mt-4 border-t border-line pt-3">/)
+  assert.match(coordinator, /Legacy class login/)
   assert.match(coordinator, /aria-label="Select classroom"/)
   assert.match(coordinator, /const ready = availability === 'ready' && loadedKey === requestedKey/)
   assert.match(coordinator, /loadedKey === requestedKey/)
