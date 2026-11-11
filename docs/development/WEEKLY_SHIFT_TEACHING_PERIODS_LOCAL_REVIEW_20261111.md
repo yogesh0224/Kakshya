@@ -32,7 +32,9 @@ The branch adds **migration 0008** (`classroom_access/migrations/0008_weekly_day
 
 The owner wants to keep their **existing PostgreSQL database**, not create another database. Before any schema migration, determine whether local PostgreSQL is shared with the live deployed application. If shared, **do not migrate it for unapproved feature-branch code**. Merge/deployment and persistent schema changes remain separately gated by the owner's explicit approval.
 
-Django will raise missing-table errors for the new date-override feature if migration 0008 has not been applied to a testable schema. That is an expected setup limitation, not an instruction to migrate a live database.
+A safeguard makes one-date overrides **disabled by default** using `KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=0`. In this mode, Django does **not** query the missing date-override table, so basic room/board and recurring timetable UI remains functional on an existing database with only migrations through 0007. The date-specific editor is visibly disabled.
+
+Only after the owner confirms a safe, non-deployed PostgreSQL database and reviews migration 0008 may they apply it and set `KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=1` on the local backend. **Do not enable the flag before migration 0008 is applied.** Never change production environment flags.
 
 ## Local code checks (Windows Command Prompt, existing branch checkout)
 

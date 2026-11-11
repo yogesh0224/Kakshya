@@ -165,6 +165,11 @@ TIME_ZONE = "UTC"
 KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
     "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
 ) == "1"
+# Default OFF until an isolated / owner-approved schema has migration 0008.
+# Leaving this off keeps existing PostgreSQL users/rooms usable when 0008 is absent.
+KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED = os.environ.get(
+    "KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED", "0"
+) == "1"
 # Class login / QR approval use a second explicit rollout gate. They do not
 # enable teaching PIN redemption or access to existing teaching APIs.
 KAKSHYA_CLASSROOM_LOBBY_ENABLED = os.environ.get(

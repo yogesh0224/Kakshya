@@ -25,6 +25,7 @@ from .weekly_routines import ensure_weekly_day
 @override_settings(
     KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
     KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
+    KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=True,
 )
 class WeeklyRoutineTests(TestCase):
     setUp_base = RoomBoardPairingTests.setUp

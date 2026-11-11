@@ -431,7 +431,11 @@ export default function WeeklyRoutinePanel({
             <div className="flex flex-wrap gap-2">
               <button type="button" className={secondary} disabled={saving}
                 onClick={() => startEdit(rule)}>Edit recurring</button>
-              <button type="button" className={primary} disabled={saving}
+              <button type="button" className={primary}
+                disabled={saving || !rule.date_changes_available}
+                title={rule.date_changes_available
+                  ? 'Change exactly one occurrence'
+                  : 'Enable one-date changes only after the reviewed migration is applied locally'}
                 onClick={() => oneDateRuleId === rule.id
                   ? (setOneDateRuleId(''), setOneDateDraft(null))
                   : startDateChange(rule)}>
@@ -576,6 +580,10 @@ export default function WeeklyRoutinePanel({
               </button>
             </div>
           </form>}
+          {!rule.date_changes_available && <p className="mt-2 text-[11px] text-muted">
+            One-date replacements require the separately reviewed 0008 migration and
+            local feature switch. Your existing database is not changed automatically.
+          </p>}
           {skipId === rule.id && <form onSubmit={skip} className="mt-3 flex flex-wrap items-end gap-2 rounded-lg bg-subtle p-3">
             <label className="text-[12px] font-medium text-muted">Date
               <input required type="date" min={nepalDate()} value={skipDate}

@@ -7,6 +7,7 @@ lobby poll or the coordinator's Today view. No scheduler/cron is required.
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
@@ -68,7 +69,13 @@ def _on_date(rule, local_day):
     )
 
 
+def _date_overrides_enabled():
+    return getattr(settings, "KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED", False)
+
+
 def _day_override(rule, local_day):
+    if not _date_overrides_enabled():
+        return None
     return rule.day_overrides.filter(local_date=local_day).first()
 
 
@@ -136,7 +143,11 @@ def _serialized(rule):
         "enabled": rule.enabled,
         "revision": rule.revision,
         "periods": [_serialize_period(item) for item in rule.period_templates.all()],
-        "date_overrides": [_override_summary(item) for item in rule.day_overrides.all()],
+        "date_overrides": (
+            [_override_summary(item) for item in rule.day_overrides.all()]
+            if _date_overrides_enabled() else []
+        ),
+        "date_changes_available": _date_overrides_enabled(),
         "skipped_dates": [
             {"local_date": item.local_date.isoformat(), "reason": item.reason}
             for item in rule.skipped_dates.all()
@@ -145,12 +156,15 @@ def _serialized(rule):
 
 
 def list_weekly_routines(institution):
+    query = WeeklyRoutine.objects.filter(
+        classroom__organization=institution,
+    ).select_related("classroom", "room", "teacher").prefetch_related(
+        "period_templates__teacher", "skipped_dates",
+    )
+    if _date_overrides_enabled():
+        query = query.prefetch_related("day_overrides")
     return [
-        _serialized(rule) for rule in WeeklyRoutine.objects.filter(
-            classroom__organization=institution,
-        ).select_related("classroom", "room", "teacher").prefetch_related(
-            "period_templates__teacher", "day_overrides", "skipped_dates",
-        ).order_by(
+        _serialized(rule) for rule in query.order_by(
             "room__name", "start_time", "classroom__name",
         )
     ]
@@ -476,6 +490,8 @@ def _write_dated_periods(shift, local_day, periods):
 def save_weekly_day_override(*, coordinator, institution, rule, values):
     """Create/update a date-only change; never alter historical teaching."""
     require_coordinator(coordinator, institution)
+    if not _date_overrides_enabled():
+        raise ValidationError("One-date changes are not enabled on this development server.")
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
     rule = WeeklyRoutine.objects.select_for_update().select_related(
@@ -583,6 +599,8 @@ def remove_weekly_day_override(*, coordinator, institution, rule, on_date,
                                expected_revision):
     """Restore the standard timetable for one not-yet-started occurrence."""
     require_coordinator(coordinator, institution)
+    if not _date_overrides_enabled():
+        raise ValidationError("One-date changes are not enabled on this development server.")
     from operations.models import Institution
     Institution.objects.select_for_update().get(pk=institution.pk)
     rule = WeeklyRoutine.objects.select_for_update().select_related(
@@ -648,7 +666,9 @@ def skip_weekly_date(*, coordinator, institution, rule, on_date, reason="No clas
         pk=rule.pk, classroom__organization=institution,
     )
     local_day = _day(on_date)
-    if WeeklyRoutineDayOverride.objects.filter(routine=rule, local_date=local_day).exists():
+    if (_date_overrides_enabled() and WeeklyRoutineDayOverride.objects.filter(
+        routine=rule, local_date=local_day,
+    ).exists()):
         raise ValidationError("Remove the one-day timetable change before skipping this date.")
     if local_day < timezone.now().astimezone(LOCAL_ZONE).date() or not _on_date(rule, local_day):
         raise ValidationError("Choose an upcoming scheduled date for this routine.")
