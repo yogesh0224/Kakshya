@@ -65,19 +65,20 @@ test('schedule manages shift changes and cannot duplicate daily launch controls'
   assert.doesNotMatch(schedule, /onClick=\{\(\) => launchClass\(item\)\}/)
 })
 
-test('assigning an existing room to the selected class opens a reviewable editor', () => {
+test('class-to-room changes require explicit edit and save', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /!room\.classes\?\.some\(\(klass\) => klass\.id === selected\.id\)/)
-  assert.ok(ui.includes('setEditingClassIds([...(room.classes || []).map((klass) => klass.id), selected.id])'))
-  assert.match(ui, /Assign \{selected\.name\}/)
+  assert.match(ui, /aria-label=\{'Edit room: ' \+ roomLabel\(room\.name\)\}/)
+  assert.match(ui, /Classes allowed in this room/)
+  assert.match(ui, /setEditingClassIds\(opening \? \(room\.classes \|\| \[\]\)\.map/)
+  assert.doesNotMatch(ui, /Assign \{selected\.name\}/)
   assert.match(ui, /onSubmit=\{\(event\) => saveRoomClasses\(event, room\)\}/)
   assert.match(ui, /Save room changes/)
 })
 
 test('room pairing is not misrepresented as online connectivity', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Board paired · online status unknown/)
-  assert.match(ui, /Board needs pairing/)
+  assert.match(ui, /Paired · online unverified/)
+  assert.match(ui, /Needs pairing/)
   assert.doesNotMatch(ui, /\? 'Board connected' : 'Board not connected'/)
   assert.match(ui, /Legacy class login/)
   assert.match(ui, /Edit room/)
