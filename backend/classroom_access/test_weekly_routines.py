@@ -632,3 +632,57 @@ class WeeklyRoutineTests(TestCase):
             rejected = self.manager.post(path, payload, format="json")
         self.assertEqual(rejected.status_code, 400, rejected.data)
         self.assertFalse(WeeklyRoutineDayOverride.objects.exists())
+
+
+    def test_default_off_date_changes_do_not_query_the_new_table(self):
+        created = self.make()
+        self.assertEqual(created.status_code, 201, created.data)
+        path = self.url + created.data["id"] + "/date-change/"
+        with override_settings(KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=False), patch(
+            "classroom_access.weekly_routines.WeeklyRoutineDayOverride.objects.filter",
+            side_effect=AssertionError("Disabled date overrides must not query the new table"),
+        ):
+            listed = self.manager.get(self.url)
+            self.assertEqual(listed.status_code, 200, listed.data)
+            self.assertFalse(listed.data["routines"][0]["date_changes_available"])
+            denied = self.manager.post(path, {}, format="json")
+            self.assertEqual(denied.status_code, 400, denied.data)
+            with patch("classroom_access.weekly_routines.timezone.now",
+                       return_value=self.early):
+                self.assertEqual(ensure_weekly_day(
+                    institution=self.org, now=self.early,
+                ), 1)
+
+    def test_one_day_substitute_can_open_when_original_teacher_loses_eligibility(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        target = self.local_day + timedelta(days=7)
+        path = self.url + made.data["id"] + "/date-change/"
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            saved = self.manager.post(path, {
+                "local_date": target.isoformat(), "label": "Substitute Sunday",
+                "start_time": "07:00", "end_time": "07:50",
+                "periods": [{
+                    "teacher_id": str(self.outsider.pk), "subject": "Guest maths",
+                    "start_time": "07:00", "end_time": "07:50",
+                }],
+            }, format="json")
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.teacher.is_active = False
+        self.teacher.save(update_fields=["is_active"])
+        next_early = self.early + timedelta(days=7)
+        next_five = self.five_minutes + timedelta(days=7)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=next_early):
+            self.assertEqual(ensure_weekly_day(
+                institution=self.org, now=next_early,
+            ), 1)
+        shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
+        room_session = RoomDeviceSession.objects.get(
+            room_id=self.room["room"]["id"],
+        )
+        self.assertTrue(paired_room_launch_ready(
+            shift=shift, room_session=room_session, now=next_five,
+        ))
