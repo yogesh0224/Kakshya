@@ -706,19 +706,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           Back to today <ArrowRight size={15}/>
         </button>
       </div>
-      <nav aria-label="Classroom setup sections" className="flex flex-wrap gap-2 rounded-xl border border-line bg-white p-2">
-        {[
-          { key: 'rooms', label: '1 · Rooms', target: 'board-section-title' },
-          { key: 'schedule', label: '2 · Schedule', target: 'shift-section-title' },
-          { key: 'teachers', label: '3 · Teacher access', target: 'teacher-pins-section' },
-        ].map((item) => <button key={item.key} type="button"
-          onClick={() => openSetup(item.target)}
-          aria-current={setupSection === item.key ? 'page' : undefined}
-          className={setupSection === item.key ? button : outline}>
-          {item.label}
-        </button>)}
-      </nav>
-
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
