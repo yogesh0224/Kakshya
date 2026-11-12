@@ -14,7 +14,7 @@ from classrooms.models import ClassMembership
 
 from .models import (
     ClassShift, RoomDeviceSession, TeachingPeriod, WeeklyRoutine, WeeklyRoutinePeriod,
-    WeeklyRoutineDayOverride,
+    WeeklyRoutineDayOverride, WeeklyRoutineSkip,
 )
 from .room_launch import paired_room_launch_ready, room_day_approved
 from .room_services import room_from_cookie
@@ -686,3 +686,143 @@ class WeeklyRoutineTests(TestCase):
         self.assertTrue(paired_room_launch_ready(
             shift=shift, room_session=room_session, now=next_five,
         ))
+
+
+    def test_coordinator_can_restore_a_future_skip_without_date_override_table(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        day = self.local_day + timedelta(days=7)
+        endpoint = self.url + made.data["id"] + "/skip/"
+        with override_settings(KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=False), patch(
+            "classroom_access.weekly_routines.WeeklyRoutineDayOverride.objects.filter",
+            side_effect=AssertionError("Skip restore must not require migration 0008"),
+        ):
+            with patch("classroom_access.weekly_routines.timezone.now",
+                       return_value=self.early):
+                skipped = self.manager.post(endpoint, {
+                    "local_date": day.isoformat(), "reason": "School holiday",
+                }, format="json")
+                restored = self.manager.delete(endpoint, {
+                    "local_date": day.isoformat(),
+                }, format="json")
+            self.assertEqual(skipped.status_code, 201, skipped.data)
+            self.assertEqual(restored.status_code, 200, restored.data)
+            self.assertTrue(restored.data["restored"])
+            self.assertFalse(WeeklyRoutineSkip.objects.exists())
+            following = self.early + timedelta(days=7)
+            with patch("classroom_access.weekly_routines.timezone.now",
+                       return_value=following):
+                self.assertEqual(ensure_weekly_day(
+                    institution=self.org, now=following,
+                ), 1)
+            self.assertTrue(ClassShift.objects.filter(
+                weekly_routine_id=made.data["id"], local_date=day,
+                status=ClassShift.Status.PLANNED,
+            ).exists())
+
+    def test_restoring_a_prepared_skip_replans_it_using_current_weekly_hours(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        day = self.local_day + timedelta(days=7)
+        future_early = self.early + timedelta(days=7)
+        endpoint = self.url + made.data["id"] + "/skip/"
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=future_early):
+            self.assertEqual(ensure_weekly_day(
+                institution=self.org, now=future_early,
+            ), 1)
+        shift = ClassShift.objects.get(
+            weekly_routine_id=made.data["id"], local_date=day,
+        )
+        previous_period = shift.periods.get()
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            skipped = self.manager.post(endpoint, {
+                "local_date": day.isoformat(), "reason": "School holiday",
+            }, format="json")
+        self.assertEqual(skipped.status_code, 201, skipped.data)
+        shift.refresh_from_db()
+        self.assertEqual(shift.status, ClassShift.Status.CANCELLED)
+        # The routine may be edited before the coordinator restores its date.
+        WeeklyRoutine.objects.filter(pk=made.data["id"]).update(
+            label="Updated Sunday", start_time=time(8, 0), end_time=time(9, 0),
+        )
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            restored = self.manager.delete(endpoint, {
+                "local_date": day.isoformat(),
+            }, format="json")
+        self.assertEqual(restored.status_code, 200, restored.data)
+        shift.refresh_from_db()
+        self.assertEqual(shift.status, ClassShift.Status.PLANNED)
+        self.assertEqual(shift.label, "Updated Sunday")
+        self.assertEqual(shift.opens_at, self.start + timedelta(days=7, hours=1))
+        self.assertEqual(shift.periods.count(), 1)
+        self.assertNotEqual(shift.periods.get().pk, previous_period.pk)
+        self.assertEqual(shift.periods.get().scheduled_start_at, shift.opens_at)
+        self.assertFalse(WeeklyRoutineSkip.objects.exists())
+
+    def test_skip_restore_rejects_a_new_conflicting_class_without_losing_the_skip(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        day = self.local_day + timedelta(days=7)
+        endpoint = self.url + made.data["id"] + "/skip/"
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            self.assertEqual(self.manager.post(endpoint, {
+                "local_date": day.isoformat(), "reason": "Changed schedule",
+            }, format="json").status_code, 201)
+        ClassShift.objects.create(
+            classroom=self.management, local_date=day, label="Replacement class",
+            opens_at=self.start + timedelta(days=7),
+            closes_at=self.start + timedelta(days=7, minutes=50),
+        )
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            response = self.manager.delete(endpoint, {
+                "local_date": day.isoformat(),
+            }, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertTrue(WeeklyRoutineSkip.objects.filter(
+            routine_id=made.data["id"], local_date=day,
+        ).exists())
+
+    def test_skipped_class_cannot_restore_after_start_or_by_teacher(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        day = self.local_day + timedelta(days=7)
+        endpoint = self.url + made.data["id"] + "/skip/"
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            self.assertEqual(self.manager.post(endpoint, {
+                "local_date": day.isoformat(),
+            }, format="json").status_code, 201)
+        teacher = APIClient()
+        teacher.force_login(self.teacher)
+        self.assertEqual(teacher.delete(endpoint, {
+            "local_date": day.isoformat(),
+        }, format="json").status_code, 403)
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.start + timedelta(days=7)):
+            response = self.manager.delete(endpoint, {
+                "local_date": day.isoformat(),
+            }, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertTrue(WeeklyRoutineSkip.objects.filter(
+            routine_id=made.data["id"], local_date=day,
+        ).exists())
+
+    def test_skip_restore_requires_existing_skip_and_valid_iso_date(self):
+        made = self.make()
+        self.assertEqual(made.status_code, 201, made.data)
+        endpoint = self.url + made.data["id"] + "/skip/"
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=self.early):
+            missing = self.manager.delete(endpoint, {
+                "local_date": (self.local_day + timedelta(days=7)).isoformat(),
+            }, format="json")
+            invalid = self.manager.delete(endpoint, {
+                "local_date": "not a real day",
+            }, format="json")
+        self.assertEqual(missing.status_code, 400, missing.data)
+        self.assertEqual(invalid.status_code, 400, invalid.data)

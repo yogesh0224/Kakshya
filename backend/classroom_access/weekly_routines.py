@@ -678,6 +678,9 @@ def skip_weekly_date(*, coordinator, institution, rule, on_date, reason="No clas
     if shift is not None:
         if shift.status != ClassShift.Status.PLANNED or timezone.now() >= shift.opens_at:
             raise ValidationError("Started or historical lessons cannot be skipped.")
+        ShiftActivationChallenge.objects.filter(
+            shift=shift, consumed_at__isnull=True,
+        ).update(consumed_at=timezone.now())
         shift.status = ClassShift.Status.CANCELLED
         shift.revision += 1
         shift.save(update_fields=["status", "revision"])
