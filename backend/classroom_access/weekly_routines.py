@@ -741,6 +741,10 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
         other_shifts = other_shifts.exclude(pk=existing.pk)
     if other_shifts.exists():
         raise ValidationError("Another scheduled class now occupies these teaching hours.")
+    if ClassShift.objects.filter(
+        classroom=rule.classroom, local_date=day, label=rule.label,
+    ).exclude(pk=existing.pk if existing else None).exists():
+        raise ValidationError("Another shift already uses this name on this date.")
     _other_room_conflicts(
         rule, day, start, end,
         exclude_shift_id=existing.pk if existing is not None else None,
@@ -769,9 +773,18 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
         ShiftActivationChallenge.objects.filter(
             shift=existing, consumed_at__isnull=True,
         ).update(consumed_at=now)
+        # The weekly rule may have changed since this future occurrence was
+        # skipped. Synchronize only untouched scheduled rows; never leave the
+        # old dates/teachers behind in an apparently restored class.
+        existing.label = rule.label
+        existing.opens_at, existing.closes_at = start, end
         existing.status = ClassShift.Status.PLANNED
         existing.revision += 1
-        existing.save(update_fields=["status", "revision"])
+        existing.save(update_fields=[
+            "label", "opens_at", "closes_at", "status", "revision",
+        ])
+        existing.periods.all().delete()
+        _write_dated_periods(existing, day, periods)
     skipped_id = skipped.pk
     skipped.delete()
     audit(
