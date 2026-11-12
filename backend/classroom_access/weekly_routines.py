@@ -725,6 +725,9 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
     start, end = _times(rule, day)
     if now >= start:
         raise ValidationError("A class cannot be restored after its scheduled start.")
+    # Use class -> shift lock ordering, matching normal shift edits.
+    from classrooms.models import Classroom
+    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
     # An amended schedule could have occupied this cancelled slot. Restoration
     # must not create a silently overlapping class or room booking.
     existing = ClassShift.objects.select_for_update().filter(
@@ -769,8 +772,6 @@ def restore_weekly_date(*, coordinator, institution, rule, on_date):
         for period in periods
     ):
         raise ValidationError("A scheduled teacher is no longer eligible for this class.")
-    from classrooms.models import Classroom
-    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
     if existing is not None:
         # Never resurrect an old opening QR or typed challenge.
         ShiftActivationChallenge.objects.filter(
