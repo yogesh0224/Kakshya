@@ -82,3 +82,23 @@ test('only the selected class and effective date are included', () => {
     date: '', classroomId: 'c1', routines,
   }), [])
 })
+
+
+test('skipped weekday shows its reason and can return to the normal weekly schedule', () => {
+  const skipped = [{ ...routines[0], skipped_dates: [{
+    local_date: '2026-11-16', reason: 'Public holiday',
+  }] }]
+  const row = scheduleForDate({
+    date: '2026-11-16', classroomId: 'c1', routines: skipped,
+  })[0]
+  assert.equal(row.status, 'cancelled')
+  assert.equal(row.skipped, true)
+  assert.equal(row.skipReason, 'Public holiday')
+  const restored = [{ ...skipped[0], skipped_dates: [] }]
+  const normal = scheduleForDate({
+    date: '2026-11-16', classroomId: 'c1', routines: restored,
+  })[0]
+  assert.equal(normal.status, 'planned')
+  assert.equal(normal.skipped, false)
+  assert.equal(normal.label, 'Morning shift')
+})

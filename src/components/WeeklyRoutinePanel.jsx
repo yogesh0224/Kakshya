@@ -78,7 +78,7 @@ const previewDays = (value) => days.filter((_, i) => value.includes(i)).join(', 
 
 export default function WeeklyRoutinePanel({
   orgId, classroom, rooms = [], eligibleTeachers = [], onChanged, onOpenRooms,
-  onRoutinesLoaded, dateAction,
+  onRoutinesLoaded, dateAction, refreshToken,
 }) {
   const [routines, setRoutines] = useState([])
   const [loading, setLoading] = useState(true)
@@ -119,7 +119,7 @@ export default function WeeklyRoutinePanel({
       }
     })
     return () => { active = false }
-  }, [orgId])
+  }, [orgId, refreshToken])
 
   async function reload() {
     const res = await loadWeeklyRoutines(orgId)

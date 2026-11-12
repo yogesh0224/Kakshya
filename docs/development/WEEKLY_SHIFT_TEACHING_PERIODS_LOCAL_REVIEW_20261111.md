@@ -96,3 +96,12 @@ The date view's contextual actions are: **Change lessons** (only when the date-o
 The one-date override flag remains disabled by default unless reviewed migration 0008 is explicitly applied. The user requested no new database and no changes to their existing database in this implementation. Current skip action is not reversible through the coordinator UI; the confirmation explicitly warns about that restriction. Server permissions, teacher approval, QR, PIN, Class Memory, and `main` are unchanged.
 
 Check that selecting a future Monday displays its weekly template even before Django has materialized a ClassShift row, that adding a one-time class does not rewrite that Monday's template, and that no recurring entry can be edited via the standalone shift editor.
+
+
+## Next branch improvement: restore a skipped date (November 12)
+
+A coordinator can now **skip a scheduled day and later restore that same occurrence**, without creating a substitute shift or modifying the weekly timetable. In **Schedule for a date**, a skipped future recurring entry is marked **Skipped** and provides **Restore class**. The reason remains visible until the restore completes. The editor and the date view refresh together.
+
+This uses the existing `WeeklyRoutineSkip` and `ClassShift` tables introduced in migrations already on the development branch. **No new migration or database was created.** A new coordinator-only `DELETE .../weekly-routines/<id>/skip/` API removes the skip record only after validating the date, current teacher eligibility, room assignment, and conflicting bookings. It re-plans a previously materialized but cancelled shift, safely re-creating any untouched scheduled periods if the weekly template changed. Historical/started teaching cannot be reopened and outstanding QR challenges remain revoked.
+
+Tests cover restoration before and after same-day materialization, stale weekly hours, conflicting new bookings, invalid dates, unauthorized teachers, and post-start rejection. They are authored but must be executed in the owner's approved local test environment, not against production data. The optional migration 0008 date-substitution feature remains separately gated and **is not** enabled by this change.

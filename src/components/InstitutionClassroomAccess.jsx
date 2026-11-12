@@ -128,6 +128,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [editShiftId, setEditShiftId] = useState('')
   const [shiftDraft, setShiftDraft] = useState(null)
   const [weeklyOverview, setWeeklyOverview] = useState({ status: 'loading', routines: [] })
+  const [weeklyRefreshToken, setWeeklyRefreshToken] = useState(0)
   const [dateAction, setDateAction] = useState(null)
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const scheduleRows = scheduleForDate({
@@ -419,6 +420,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           ) }
           : rule),
     }))
+    setWeeklyRefreshToken((value) => value + 1)
     void refreshDayPlan()
   }
 
@@ -1054,6 +1056,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           status: next === null ? 'error' : 'ready', routines: next || [],
         })}
         dateAction={dateAction}
+        refreshToken={weeklyRefreshToken}
         onOpenRooms={() => selectWorkspaceSection('rooms')}/>
       <section aria-labelledby="shift-section-title"
         className="rounded-xl border border-line bg-surface p-4">
