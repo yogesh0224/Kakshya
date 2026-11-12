@@ -11,6 +11,7 @@ from .models import WeeklyRoutine
 from .views import CoordinatorAccessView, validation_response
 from .weekly_routines import (
     create_weekly_routine, list_weekly_routines, skip_weekly_date,
+    restore_weekly_date,
     update_weekly_routine, save_weekly_day_override, remove_weekly_day_override,
 )
 
@@ -68,6 +69,22 @@ class WeeklyRoutineSkipView(CoordinatorAccessView):
                 exc = ValidationError("Choose an upcoming scheduled date.")
             return validation_response(exc)
         return Response(outcome, status=status.HTTP_201_CREATED)
+
+    def delete(self, request, org_id, routine_id):
+        institution = self.org(request, org_id)
+        rule = get_object_or_404(
+            WeeklyRoutine, pk=routine_id, classroom__organization=institution,
+        )
+        try:
+            outcome = restore_weekly_date(
+                coordinator=request.user, institution=institution,
+                rule=rule, on_date=request.data.get("local_date"),
+            )
+        except (ValidationError, ValueError, TypeError) as exc:
+            if not isinstance(exc, ValidationError):
+                exc = ValidationError("Choose a valid skipped date.")
+            return validation_response(exc)
+        return Response(outcome)
 
 
 class WeeklyRoutineDateOverrideView(CoordinatorAccessView):

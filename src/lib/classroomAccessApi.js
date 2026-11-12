@@ -64,6 +64,10 @@ export const skipWeeklyRoutineDate = (orgId, routineId, localDate, reason = 'No 
   routineRoot(orgId) + encodeURIComponent(routineId) + '/skip/',
   { method: 'POST', csrf: true, body: { local_date: localDate, reason } },
 )
+export const restoreWeeklyRoutineDate = (orgId, routineId, localDate) => personal(
+  routineRoot(orgId) + encodeURIComponent(routineId) + '/skip/',
+  { method: 'DELETE', csrf: true, body: { local_date: localDate } },
+)
 export const saveWeeklyDateChange = (orgId, routineId, values) => personal(
   routineRoot(orgId) + encodeURIComponent(routineId) + '/date-change/',
   { method: 'POST', csrf: true, body: values },

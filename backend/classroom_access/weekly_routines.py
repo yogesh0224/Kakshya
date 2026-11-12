@@ -692,6 +692,95 @@ def skip_weekly_date(*, coordinator, institution, rule, on_date, reason="No clas
     return {"local_date": local_day.isoformat(), "skipped": True}
 
 
+
+@transaction.atomic
+def restore_weekly_date(*, coordinator, institution, rule, on_date):
+    """Undo an intentional future skip, retaining the dated shift and audit trail.
+
+    Restore only a still-unopened occurrence. A cancelled dated shift is
+    re-planned; an unmaterialized one is generated on its normal local day.
+    """
+    require_coordinator(coordinator, institution)
+    from operations.models import Institution
+    Institution.objects.select_for_update().get(pk=institution.pk)
+    rule = WeeklyRoutine.objects.select_for_update().select_related(
+        "classroom", "room", "teacher",
+    ).get(pk=rule.pk, classroom__organization=institution)
+    day = _day(on_date)
+    now = timezone.now()
+    if day < now.astimezone(LOCAL_ZONE).date() or not _on_date(rule, day):
+        raise ValidationError("Only upcoming dates in an enabled timetable can be restored.")
+    skipped = WeeklyRoutineSkip.objects.select_for_update().filter(
+        routine=rule, local_date=day,
+    ).first()
+    if skipped is None:
+        raise ValidationError("This class date is not skipped.")
+    if not classroom_accepts_changes(rule.classroom):
+        raise ValidationError("This class is not active.")
+    if not rule.room.enabled or not rule.room.classrooms.filter(pk=rule.classroom_id).exists():
+        raise ValidationError("Assign an active teaching room before restoring this date.")
+    start, end = _times(rule, day)
+    if now >= start:
+        raise ValidationError("A class cannot be restored after its scheduled start.")
+    # An amended schedule could have occupied this cancelled slot. Restoration
+    # must not create a silently overlapping class or room booking.
+    existing = ClassShift.objects.select_for_update().filter(
+        weekly_routine=rule, local_date=day,
+    ).first()
+    if existing is not None:
+        if existing.status != ClassShift.Status.CANCELLED:
+            raise ValidationError("The dated shift is no longer cancelled.")
+        if (existing.periods.exclude(status=TeachingPeriod.Status.SCHEDULED).exists()
+                or existing.periods.filter(teaching_session__isnull=False).exists()):
+            raise ValidationError("A lesson already has teaching history and cannot be restored.")
+    other_shifts = ClassShift.objects.filter(
+        classroom=rule.classroom, local_date=day,
+        opens_at__lt=end, closes_at__gt=start,
+    ).exclude(status=ClassShift.Status.CANCELLED)
+    if existing is not None:
+        other_shifts = other_shifts.exclude(pk=existing.pk)
+    if other_shifts.exists():
+        raise ValidationError("Another scheduled class now occupies these teaching hours.")
+    _other_room_conflicts(
+        rule, day, start, end,
+        exclude_shift_id=existing.pk if existing is not None else None,
+    )
+    if rule.teacher_id and not eligible_teacher(rule.teacher, rule.classroom):
+        raise ValidationError("The original teacher no longer has access to this class.")
+    from authenticate.models import User
+    periods = _periods_for_day(rule, day)
+    if not periods and rule.period_templates.exists():
+        raise ValidationError("This weekday has no teaching periods.")
+    assigned = {
+        str(user.pk): user for user in User.objects.filter(
+            pk__in=[period["teacher_id"] for period in periods],
+        )
+    }
+    if any(
+        str(period["teacher_id"]) not in assigned
+        or not eligible_teacher(assigned[str(period["teacher_id"])], rule.classroom)
+        for period in periods
+    ):
+        raise ValidationError("A scheduled teacher is no longer eligible for this class.")
+    from classrooms.models import Classroom
+    Classroom.objects.select_for_update().get(pk=rule.classroom_id)
+    if existing is not None:
+        # Never resurrect an old opening QR or typed challenge.
+        ShiftActivationChallenge.objects.filter(
+            shift=existing, consumed_at__isnull=True,
+        ).update(consumed_at=now)
+        existing.status = ClassShift.Status.PLANNED
+        existing.revision += 1
+        existing.save(update_fields=["status", "revision"])
+    skipped_id = skipped.pk
+    skipped.delete()
+    audit(
+        institution=institution, classroom=rule.classroom, actor=coordinator,
+        action="weekly_routine_date_restored", target_id=skipped_id,
+    )
+    return {"local_date": day.isoformat(), "skipped": False, "restored": True}
+
+
 def ensure_weekly_day(*, institution=None, room=None, classroom=None, now=None):
     """Idempotently materialize today's occurrences, never retroactive history.
 
