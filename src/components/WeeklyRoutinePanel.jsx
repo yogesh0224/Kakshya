@@ -399,7 +399,7 @@ export default function WeeklyRoutinePanel({
     if (!skipId || saving) return
     if (!window.confirm(
       'Skip this class on ' + skipDate + '? The weekly timetable will remain unchanged. ' +
-      'This skip cannot currently be undone in the coordinator screen.',
+      'You can restore the class before its scheduled start.',
     )) return
     setSaving(true); setError(''); setNotice('')
     const result = await skipWeeklyRoutineDate(orgId, skipId, skipDate, skipReason)

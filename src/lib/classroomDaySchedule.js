@@ -30,7 +30,10 @@ export function scheduleForDate({ date, classroomId, routines = [], shifts = [] 
     .map((rule) => {
       const actual = occurrences.find((item) => item.weekly_routine_id === rule.id)
       const change = (rule.date_overrides || []).find((item) => item.local_date === date)
-      const skipped = (rule.skipped_dates || []).some((item) => item.local_date === date)
+      const skippedEntry = (rule.skipped_dates || []).find(
+        (item) => item.local_date === date,
+      )
+      const skipped = Boolean(skippedEntry)
       const periods = change?.periods || (rule.periods || []).filter(
         (item) => (item.weekdays || []).includes(weekday),
       )
@@ -46,6 +49,7 @@ export function scheduleForDate({ date, classroomId, routines = [], shifts = [] 
         status: skipped || actual?.status === 'cancelled' ? 'cancelled' : actual?.status || 'planned',
         changed: Boolean(change),
         skipped,
+        skipReason: skippedEntry?.reason || '',
         dateChangesAvailable: Boolean(rule.date_changes_available),
       }
     })

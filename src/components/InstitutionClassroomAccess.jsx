@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import {
   createClassShift, updateClassShift, cancelClassShift, issueClassCredential, loadClassShifts,
+  restoreWeeklyRoutineDate,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   previewInstitutionDay, launchInstitutionDay,
@@ -135,6 +136,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const canEditRow = (row) => row.status === 'planned' && (
     Date.parse(nepalIso(date, row.start)) > Date.now()
   )
+  const canRestoreSkippedRow = (row) => row.kind === 'recurring' && row.skipped
+    && Date.parse(nepalIso(date, row.start)) > Date.now()
   const requestDateAction = (ruleId, action) => setDateAction((previous) => ({
     token: (previous?.token || 0) + 1, ruleId, action, date,
   }))
@@ -395,6 +398,30 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     const issued = await act('credential', () => issueClassCredential(orgId, selected.id))
     if (issued) setSecret({ type: 'credential', name: issued.login_name, value: issued.password })
   }
+  async function restoreSkippedDate(row) {
+    if (!selected || busy || !canRestoreSkippedRow(row)) return
+    if (!window.confirm(
+      'Restore ' + row.label + ' on ' + date +
+      '? The normal timetable for this date will run again.',
+    )) return
+    const restored = await act(
+      'shift',
+      () => restoreWeeklyRoutineDate(orgId, row.ruleId, date),
+      'Class restored for ' + date + '. The weekly timetable is unchanged.',
+    )
+    if (!restored) return
+    setWeeklyOverview((current) => ({
+      ...current,
+      routines: current.routines.map((rule) =>
+        rule.id === row.ruleId
+          ? { ...rule, skipped_dates: (rule.skipped_dates || []).filter(
+            (entry) => entry.local_date !== date,
+          ) }
+          : rule),
+    }))
+    void refreshDayPlan()
+  }
+
   async function cancelScheduledShift(item) {
     if (!selected || busy || item.status !== 'planned' ||
         Date.parse(item.opens_at) <= Date.now()) return
@@ -1075,6 +1102,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   {row.start}–{row.end}{row.room ? ' · ' + row.room : ''}
                   {row.periodCount ? ' · ' + row.periodCount +
                     (row.periodCount === 1 ? ' lesson' : ' lessons') : ''}
+                  {row.skipped && row.skipReason ? ' · ' + row.skipReason : ''}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1090,6 +1118,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                           : row.status === 'recovery' ? 'Needs attention'
                             : row.status}
                 </span>
+                {canRestoreSkippedRow(row) && <button type="button"
+                  className={outline + ' !min-h-9 !px-3 !text-[12px]'}
+                  disabled={Boolean(busy)}
+                  onClick={() => restoreSkippedDate(row)}>
+                  Restore class
+                </button>}
                 {row.kind === 'recurring' && canEditRow(row) && <>
                   {row.dateChangesAvailable && <button type="button"
                     className={outline + ' !min-h-9 !px-3 !text-[12px]'}
@@ -1157,8 +1191,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <summary className="cursor-pointer font-medium text-[#3565A4]">
               Why can't I change a recurring lesson for this date?
             </summary>
-            <p className="mt-1">One-date changes are not enabled in this local test setup.
-              You can still skip a scheduled date.</p>
+            <p className="mt-1">One-date lesson changes are not enabled in this local setup.
+              You can still skip or restore an upcoming class date.</p>
           </details>}
         </div>
         {editor !== 'shift' && <button type="button"
