@@ -133,6 +133,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const scheduleRows = scheduleForDate({
     date, classroomId: selected?.id, routines: weeklyOverview.routines, shifts,
+    teachers: selected?.teachers || [],
   })
   const canEditRow = (row) => row.status === 'planned' && (
     Date.parse(nepalIso(date, row.start)) > Date.now()
@@ -1160,6 +1161,24 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </>}
               </div>
             </div>
+            {row.lessonPeriods?.length > 0 && <details
+              className="rounded-lg border border-[#E1E8F2] bg-[#FAFBFD] px-3 py-2.5">
+              <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-[#315E9B]">
+                View lessons ({row.lessonPeriods.length})
+              </summary>
+              <ol className="mt-2 divide-y divide-line border-t border-line pt-1"
+                aria-label={'Lesson plan for ' + row.label}>
+                {row.lessonPeriods.map((period, index) => <li
+                  key={period.teacherId + '-' + period.start + '-' + index}
+                  className="grid gap-1 py-2 text-[12px] sm:grid-cols-[90px_minmax(0,1fr)_minmax(0,1fr)] sm:items-center sm:gap-3">
+                  <span className="font-semibold tabular-nums text-[#42597C]">
+                    {period.start}–{period.end}
+                  </span>
+                  <span className="font-semibold text-ink">{period.subject}</span>
+                  <span className="text-muted">{period.teacher || 'Teacher not specified'}</span>
+                </li>)}
+              </ol>
+            </details>}
             {row.kind === 'one-time' && editShiftId === row.shift.id && shiftDraft &&
               <form onSubmit={saveShift} className="rounded-lg border border-[#CDDBEE] bg-[#F8FAFD] p-3">
                 <h4 className="text-[13px] font-bold text-ink">Change teaching hours for this date</h4>
