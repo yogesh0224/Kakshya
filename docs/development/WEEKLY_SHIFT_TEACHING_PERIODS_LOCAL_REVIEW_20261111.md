@@ -105,3 +105,16 @@ A coordinator can now **skip a scheduled day and later restore that same occurre
 This uses the existing `WeeklyRoutineSkip` and `ClassShift` tables introduced in migrations already on the development branch. **No new migration or database was created.** A new coordinator-only `DELETE .../weekly-routines/<id>/skip/` API removes the skip record only after validating the date, current teacher eligibility, room assignment, and conflicting bookings. It re-plans a previously materialized but cancelled shift, safely re-creating any untouched scheduled periods if the weekly template changed. Historical/started teaching cannot be reopened and outstanding QR challenges remain revoked.
 
 Tests cover restoration before and after same-day materialization, stale weekly hours, conflicting new bookings, invalid dates, unauthorized teachers, and post-start rejection. They are authored but must be executed in the owner's approved local test environment, not against production data. The optional migration 0008 date-substitution feature remains separately gated and **is not** enabled by this change.
+
+
+## Read-only lesson details in the selected-date view (November 14)
+
+**Schedule for a date** now has a compact `View lessons (N)` expander on shifts with scheduled teaching periods. Opening it shows each period's **start and end time, subject, and assigned teacher**; the main schedule stays uncluttered. The display is read-only and never grants board access or edits the lesson.
+
+- On a future unmaterialized date, derive the lesson list from the matching weekly routine's weekday-specific period templates.
+- For an enabled date-specific replacement, use that occurrence's period list; resolve substitute names from the institution class's assigned teacher roster without claiming an unknown teacher is unassigned.
+- For an already materialized `ClassShift`, prefer the saved dated `TeachingPeriod` snapshot and shift hours over a newer weekly template. Never rewrite the original teaching history merely to display the plan.
+- One-time shifts use their own saved period list. When none exists, no lesson details expander is shown; the shift itself remains visible.
+- Lists are sorted by period start time and render the existing Nepal-local clock time, not raw UTC timestamps.
+
+**No backend models, API endpoints, database schema, production configuration, or `main` were changed.** The existing Cloudflare integration may automatically publish a branch preview when this commit is pushed. Added source and data-projection regression cases for multiple weekdays, one-date substitutes, materialized snapshots and one-off lessons. Run locally: `node --test tests/classroom-day-schedule.test.mjs`, `npm run build`, then review the date view at normal browser zoom. Do not apply migrations to the owner's existing PostgreSQL as part of this update.
