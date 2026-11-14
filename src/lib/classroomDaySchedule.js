@@ -89,9 +89,11 @@ export function scheduleForDate({
         id: actual?.id || 'routine-' + rule.id + '-' + date,
         kind: 'recurring',
         ruleId: rule.id,
-        label: change?.label || actual?.label || rule.label,
-        start: change?.start_time || rule.start_time,
-        end: change?.end_time || rule.end_time,
+        label: actual?.label || change?.label || rule.label,
+        start: actual?.opens_at ? localTime(actual.opens_at)
+          : change?.start_time || rule.start_time,
+        end: actual?.closes_at ? localTime(actual.closes_at)
+          : change?.end_time || rule.end_time,
         room: rule.room_name,
         periodCount: lessonPeriods.length,
         lessonPeriods,

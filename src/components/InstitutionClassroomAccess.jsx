@@ -1175,7 +1175,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     {period.start}–{period.end}
                   </span>
                   <span className="font-semibold text-ink">{period.subject}</span>
-                  <span className="text-muted">{period.teacher || 'Teacher not specified'}</span>
+                  <span className="text-muted">
+                    {period.teacher || (period.teacherId ? 'Assigned teacher' : 'Teacher not specified')}
+                  </span>
                 </li>)}
               </ol>
             </details>}

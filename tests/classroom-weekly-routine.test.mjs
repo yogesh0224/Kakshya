@@ -212,3 +212,19 @@ test('future skipped lessons can be restored using the existing skip endpoint an
   assert.match(schedule, /weekly_routine_date_restored/)
   assert.match(schedule, /A lesson already has teaching history and cannot be restored/)
 })
+
+
+test('date schedule offers a concise expandable lesson list with names and times', () => {
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  const helper = read('src/lib/classroomDaySchedule.js')
+  assert.match(coordinator, /View lessons \(\{row\.lessonPeriods\.length\}\)/)
+  assert.match(coordinator, /aria-label=\{'Lesson plan for '/)
+  assert.match(coordinator, /period\.subject/)
+  assert.match(coordinator, /period\.teacher/)
+  assert.match(coordinator, /period\.start/)
+  assert.match(coordinator, /period\.end/)
+  assert.match(helper, /actual\?\.periods/)
+  assert.match(helper, /const lessonPeriods = committedPeriods \|\| recurringPeriods/)
+  assert.match(helper, /teachers = \[\]/)
+  assert.match(helper, /teacher_name/)
+})

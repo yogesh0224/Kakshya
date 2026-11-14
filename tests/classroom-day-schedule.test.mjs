@@ -102,3 +102,105 @@ test('skipped weekday shows its reason and can return to the normal weekly sched
   assert.equal(normal.skipped, false)
   assert.equal(normal.label, 'Morning shift')
 })
+
+
+test('future weekdays show each day’s actual subject teacher and time', () => {
+  const planned = [{ ...routines[0], periods: [
+    { weekdays: [0], teacher_id: 't1', teacher_name: 'Original teacher',
+      subject: 'Mathematics', start_time: '08:00', end_time: '08:45' },
+    { weekdays: [0], teacher_id: 't2', teacher_name: 'Second teacher',
+      subject: 'English', start_time: '09:00', end_time: '09:45' },
+    { weekdays: [1], teacher_id: 't2', teacher_name: 'Second teacher',
+      subject: 'Science', start_time: '10:00', end_time: '10:45' },
+  ] }]
+  const monday = scheduleForDate({
+    date: '2026-11-16', classroomId: 'c1', routines: planned,
+    teachers: [{ id: 't1', name: 'Ms. Sharma' }],
+  })[0]
+  assert.equal(monday.periodCount, 2)
+  assert.deepEqual(monday.lessonPeriods.map((item) => [
+    item.start, item.end, item.subject, item.teacher,
+  ]), [
+    ['08:00', '08:45', 'Mathematics', 'Ms. Sharma'],
+    ['09:00', '09:45', 'English', 'Second teacher'],
+  ])
+  const tuesday = scheduleForDate({
+    date: '2026-11-17', classroomId: 'c1', routines: planned,
+  })[0]
+  assert.deepEqual(tuesday.lessonPeriods.map((item) => item.subject), ['Science'])
+})
+
+test('single-date replacements can resolve substitute teachers from the current roster', () => {
+  const exception = [{
+    ...routines[0],
+    date_overrides: [{
+      local_date: '2026-11-16', label: 'Special Monday',
+      start_time: '10:00', end_time: '11:00',
+      periods: [
+        { teacher_id: 'substitute', subject: 'Science',
+          start_time: '10:00', end_time: '11:00' },
+      ],
+    }],
+  }]
+  const changed = scheduleForDate({
+    date: '2026-11-16', classroomId: 'c1', routines: exception,
+    teachers: [{ id: 'substitute', name: 'Ms. Rai' }],
+  })[0]
+  assert.deepEqual(changed.lessonPeriods.map((item) => [
+    item.start, item.end, item.subject, item.teacher,
+  ]), [['10:00', '11:00', 'Science', 'Ms. Rai']])
+  assert.equal(changed.changed, true)
+  const nextWeek = scheduleForDate({
+    date: '2026-11-23', classroomId: 'c1', routines: exception,
+  })[0]
+  assert.equal(nextWeek.lessonPeriods[0].subject, 'Maths')
+})
+
+test('materialized teaching periods and shift hours take precedence over revised templates', () => {
+  const actual = {
+    id: 'dated', weekly_routine_id: 'r1', local_date: '2026-11-16',
+    label: 'Original lesson', status: 'active',
+    opens_at: '2026-11-16T07:00:00+05:45',
+    closes_at: '2026-11-16T09:00:00+05:45',
+    periods: [{
+      teacher_id: 'old', teacher_name: 'Mr. Thapa', subject: 'Original subject',
+      scheduled_start_at: '2026-11-16T07:10:00+05:45',
+      scheduled_end_at: '2026-11-16T07:55:00+05:45',
+      position: 1, status: 'closed',
+    }],
+  }
+  const row = scheduleForDate({
+    date: '2026-11-16', classroomId: 'c1', routines,
+    shifts: [actual],
+  })[0]
+  assert.equal(row.label, 'Original lesson')
+  assert.equal(row.start, '07:00')
+  assert.equal(row.end, '09:00')
+  assert.equal(row.lessonPeriods[0].subject, 'Original subject')
+  assert.equal(row.lessonPeriods[0].teacher, 'Mr. Thapa')
+  assert.equal(row.lessonPeriods[0].start, '07:10')
+  assert.equal(row.lessonPeriods[0].end, '07:55')
+})
+
+test('one-time class periods are sorted by start and left unnamed if not identified', () => {
+  const row = scheduleForDate({
+    date: '2026-11-16', classroomId: 'c1',
+    shifts: [{
+      id: 'extra', local_date: '2026-11-16', label: 'Workshop',
+      opens_at: '2026-11-16T14:00:00+05:45',
+      closes_at: '2026-11-16T16:00:00+05:45',
+      status: 'planned', periods: [
+        { subject: 'Second', teacher_id: 't2',
+          scheduled_start_at: '2026-11-16T15:00:00+05:45',
+          scheduled_end_at: '2026-11-16T15:45:00+05:45' },
+        { subject: 'First', teacher_id: 't1',
+          scheduled_start_at: '2026-11-16T14:00:00+05:45',
+          scheduled_end_at: '2026-11-16T14:45:00+05:45' },
+      ],
+    }],
+  })[0]
+  assert.equal(row.kind, 'one-time')
+  assert.deepEqual(row.lessonPeriods.map((item) => item.subject), ['First', 'Second'])
+  assert.equal(row.periodCount, 2)
+  assert.equal(row.lessonPeriods[0].teacher, '')
+})
