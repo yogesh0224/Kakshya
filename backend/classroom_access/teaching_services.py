@@ -189,6 +189,40 @@ def shift_can_transfer_board(shift, state, *, now=None):
     )
 
 
+def _day_override_for_roster(shift):
+    from .weekly_routines import _day_override
+    return _day_override(shift.weekly_routine, shift.local_date) is not None
+
+
+def _period_for_teacher_now(*, shift, teacher, now):
+    """Only a dated, scheduled period may be claimed by its assigned teacher."""
+    if not shift.weekly_routine_id:
+        return None
+    return TeachingPeriod.objects.filter(
+        shift=shift, teacher=teacher,
+        scheduled_start_at__lte=now, scheduled_end_at__gt=now,
+    ).order_by("scheduled_start_at", "position").first()
+
+
+def _returning_teacher_allowed(*, shift, teacher, room, period):
+    """Paired-room return is possible only in a later, distinct saved period.
+
+    Recheck the teacher's current daily PIN separately for every board turn.
+    Never grant re-entry from a prior PIN-use row alone.
+    """
+    if (room is None or not shift.weekly_routine_id or period is None
+            or period.status != TeachingPeriod.Status.SCHEDULED
+            or period.teaching_session_id is not None):
+        return False
+    return TeachingPeriod.objects.filter(
+        shift=shift, teacher=teacher,
+        status=TeachingPeriod.Status.COMPLETED,
+        teaching_session__status="ended",
+        teaching_session__class_memory__isnull=False,
+        scheduled_end_at__lte=period.scheduled_start_at,
+    ).exists()
+
+
 def _board_roster_payload(shift, *, room=None, now=None):
     """The minimal, class-scoped teacher chooser for a paired device.
 
@@ -220,6 +254,18 @@ def _board_roster_payload(shift, *, room=None, now=None):
         if value and value not in subjects:
             subjects.append(value)
     valid_day = nepal_day(now) == shift.local_date
+    has_period_plan = bool(
+        shift.weekly_routine_id
+        and (shift.weekly_routine.period_templates.exists()
+             or _day_override_for_roster(shift))
+    )
+    current_periods = {}
+    if has_period_plan:
+        for period in TeachingPeriod.objects.filter(
+            shift=shift, scheduled_start_at__lte=now,
+            scheduled_end_at__gt=now,
+        ).order_by("scheduled_start_at", "position"):
+            current_periods.setdefault(period.teacher_id, period)
     return {
         "pin_issued": bool(issued_ids) and valid_day,
         # Counts only: board must not expose inactive teachers' identities or
@@ -229,7 +275,16 @@ def _board_roster_payload(shift, *, room=None, now=None):
         "teachers": [{
             "id": str(teacher.pk),
             "name": teacher.display_name or teacher.username,
-            "used_today": teacher.pk in claimed,
+            "used_today": teacher.pk in claimed and not _returning_teacher_allowed(
+                shift=shift, teacher=teacher, room=room,
+                period=current_periods.get(teacher.pk),
+            ),
+            "available_now": (
+                not has_period_plan
+                or bool(current_periods.get(teacher.pk)
+                        and current_periods[teacher.pk].status == TeachingPeriod.Status.SCHEDULED
+                        and current_periods[teacher.pk].teaching_session_id is None)
+            ),
             "pin_issued": valid_day and teacher.pk in issued_ids,
             "subjects": subjects_by_teacher.get(teacher.pk, []),
         } for teacher in roster],
@@ -353,13 +408,18 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
     if (shift.weekly_routine_id and shift.weekly_routine.teacher_id
             and special is None and teacher.pk != shift.weekly_routine.teacher_id):
         raise PermissionDenied("This teaching slot is assigned to another teacher.")
-    if (shift.weekly_routine_id and
-            (shift.weekly_routine.period_templates.exists() or special is not None)
-            and not TeachingPeriod.objects.filter(
-                shift=shift, teacher=teacher,
-                scheduled_start_at__lte=now, scheduled_end_at__gt=now,
-            ).exists()):
+    has_period_plan = bool(shift.weekly_routine_id and
+                           (shift.weekly_routine.period_templates.exists()
+                            or special is not None))
+    current_period = (_period_for_teacher_now(
+        shift=shift, teacher=teacher, now=now,
+    ) if has_period_plan else None)
+    if has_period_plan and current_period is None:
         raise PermissionDenied("This teacher is not scheduled for the current period.")
+    if (current_period is not None
+            and (current_period.status != TeachingPeriod.Status.SCHEDULED
+                 or current_period.teaching_session_id is not None)):
+        raise PermissionDenied("This scheduled lesson has already been started.")
     room = room_session.room if room_session else None
     if room is not None:
         from .models import RoomDevice
@@ -417,7 +477,10 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         shift=shift, classroom=shift.classroom,
         local_date=shift.local_date, teacher=teacher, room=room,
     ).exists()
-    if used:
+    returning = used and _returning_teacher_allowed(
+        shift=shift, teacher=teacher, room=room, period=current_period,
+    )
+    if used and not returning:
         raise ValidationError("This teacher has already used their PIN for this shift on this board.")
     if state is not None and state.locked_until and now < state.locked_until:
         return {"ok": False, "locked": True}
@@ -474,11 +537,12 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
             actor=teacher, action="class_shift_opened_after_room_day_approval",
             target_id=shift.pk,
         )
-    ShiftTeacherPinUse.objects.create(
-        shift=shift, classroom=shift.classroom, room=room,
-        local_date=shift.local_date, teacher=teacher,
-        pin_generation=daily.generation,
-    )
+    if not used:
+        ShiftTeacherPinUse.objects.create(
+            shift=shift, classroom=shift.classroom, room=room,
+            local_date=shift.local_date, teacher=teacher,
+            pin_generation=daily.generation,
+        )
     state.current_teacher = teacher
     state.started_at = now
     state.failed_attempts = 0
@@ -509,6 +573,20 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         },
     }
     lesson.save(update_fields=["current_stage"])
+    if current_period is not None:
+        current_period.teaching_session = lesson
+        current_period.status = TeachingPeriod.Status.ACTIVE
+        current_period.revision += 1
+        current_period.save(update_fields=[
+            "teaching_session", "status", "revision",
+        ])
+    if returning:
+        from .services import audit
+        audit(
+            institution=shift.classroom.organization, classroom=shift.classroom,
+            actor=teacher, action="class_teacher_returned_for_later_period",
+            target_id=current_period.pk,
+        )
     return {"ok": True, "session_id": str(lesson.pk),
             "shift_opened_by_pin": followup_open,
             "teacher_id": str(teacher.pk),

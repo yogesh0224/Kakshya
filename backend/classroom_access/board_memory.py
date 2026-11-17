@@ -22,7 +22,7 @@ from teaching.services import (
 from .board_materials import (
     _resource_or_denied, board_owned_resources, current_board_material_owner,
 )
-from .models import ClassShift, ShiftTeachingState
+from .models import ClassShift, ShiftTeachingState, TeachingPeriod
 from .teaching_services import end_shift_teacher
 
 MAX_PAYLOAD_BYTES = 1_500_000
@@ -341,8 +341,17 @@ def finish_board_memory(*, shift_id, board, payload, expected_revision):
     )
     state = ShiftTeachingState.objects.select_for_update().get(shift=shift)
     session = board_lesson(shift=shift, teacher=teacher, state=state, for_update=True)
-    memory = end_teaching_session(session=session, user=teacher,
-                                  title=f"{shift.classroom.name} · {shift.label}")
+    period = TeachingPeriod.objects.filter(
+        shift=shift, teaching_session=session,
+    ).first()
+    memory = end_teaching_session(
+        session=session, user=teacher,
+        title=f"{shift.classroom.name} · {period.subject if period else shift.label}",
+    )
+    if period is not None:
+        period.status = TeachingPeriod.Status.COMPLETED
+        period.revision += 1
+        period.save(update_fields=["status", "revision"])
     result = end_shift_teacher(shift=shift, **board)
     return {"ended": result["ended"], "saved": True,
             "memory_id": str(memory.pk),
