@@ -102,3 +102,20 @@ test('the next lesson starts when the previous one ends', () => {
   assert.equal(next[0][1].end_time, '08:30')
   assert.equal(map[0].length, 1)
 })
+
+test('a full eight-lesson morning accepts the same teacher returning several times', () => {
+  const draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
+  const starts = ['06:30', '07:10', '07:50', '08:30', '09:10', '09:50', '10:30', '11:10']
+  const ends = ['07:10', '07:50', '08:30', '09:10', '09:50', '10:30', '11:10', '11:50']
+  const subjects = ['Maths', 'English', 'Maths', 'Science', 'Maths', 'History', 'Maths', 'Computer']
+  draft.byDay[1] = starts.map((start_time, i) =>
+    lesson(subjects[i], i % 2 ? 'teacher-b' : 'teacher-a', start_time, ends[i]))
+  assert.equal(validateTimetable(draft), null)
+  const payload = timetablePayload(draft)
+  assert.equal(payload.periods.length, 8)
+  assert.equal(payload.start_time, '06:30')
+  assert.equal(payload.end_time, '11:50')
+  assert.equal(payload.periods.filter((p) => p.teacher_id === 'teacher-a').length, 4)
+  draft.byDay[1][2].start_time = '07:05'
+  assert.match(validateTimetable(draft).error, /overlap/)
+})

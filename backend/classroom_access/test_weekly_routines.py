@@ -570,6 +570,17 @@ class WeeklyRoutineTests(TestCase):
                     if item["id"] == str(self.teacher.pk))
         self.assertFalse(name["used_today"])
         self.assertTrue(name["available_now"])
+        # PIN rotation does not create another PinUse row or bypass revocation.
+        old_pin = pins[self.teacher.pk]
+        rotated = self.manager.post(
+            f"/api/institutions/{self.org.pk}/classroom-pins/{self.teacher.pk}/",
+            {"local_date": self.local_day.isoformat()}, format="json",
+        )
+        self.assertEqual(rotated.status_code, 201, rotated.data)
+        pins[self.teacher.pk] = rotated.data["pin"]
+        self.assertNotEqual(pins[self.teacher.pk], old_pin)
+        denied_old_pin = claim(self.teacher, third_at, pin=old_pin)
+        self.assertEqual(denied_old_pin.status_code, 403)
         third = claim(self.teacher, third_at)
         self.assertEqual(third.status_code, 200, third.data)
         self.assertEqual(
