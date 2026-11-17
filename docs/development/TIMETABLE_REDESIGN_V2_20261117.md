@@ -2,7 +2,7 @@
 **2026-11-17 · isolated UX branch · design proposal, not a live migration**
 
 ## Problem confirmed in existing branch
-The coordinator currently encounters two large scheduling components: \`WeeklyRoutinePanel.jsx\` (~917 lines) and the scheduling portion of \`InstitutionClassroomAccess.jsx\` (~1,338-line parent). This exposes recurrence modes, shift configuration, period templates, one-off class shifts, weekday presets, one-date replacements, skips and restores across **two separate screens**. Changes to a particular date open an editing form in the weekly routine area, with scroll-to-form behavior. Multiple labels describe the same user goal.
+The coordinator currently encounters two large scheduling components: `WeeklyRoutinePanel.jsx` (~917 lines) and the scheduling portion of `InstitutionClassroomAccess.jsx` (~1,338-line parent). This exposes recurrence modes, shift configuration, period templates, one-off class shifts, weekday presets, one-date replacements, skips and restores across **two separate screens**. Changes to a particular date open an editing form in the weekly routine area, with scroll-to-form behavior. Multiple labels describe the same user goal.
 
 This is a product architecture problem, not a visual-density problem. Further cosmetic patching will not resolve it.
 
@@ -16,11 +16,11 @@ This is a product architecture problem, not a visual-density problem. Further co
 - A **Change just this date** action changes/cancels an occurrence **without altering the repeating pattern**.
 - A school may have more than one continuous room block (morning/evening) for the same class. The default first block is automatic; **Add another teaching block** is an advanced action only when needed.
 
-Do not show coordinators model names \`WeeklyRoutine\`, \`ClassShift\`, \`TeachingPeriod\`, \`DayOverride\`, \`materialization\`, \`date-only\`, \`revision\`, etc.
+Do not show coordinators model names `WeeklyRoutine`, `ClassShift`, `TeachingPeriod`, `DayOverride`, `materialization`, `date-only`, `revision`, etc.
 
 ## Single screen, no competing sections
 
-\`\`\`
+```
 Classrooms  /  Timetable                         [Class: Grade 9A ▼]
                                                      [Edit normal timetable]
     ‹   Week of Nov 15–21, 2026   ›                  [Today]
@@ -35,7 +35,7 @@ Room 204 · Morning classes
 10:00–10:45  Computer            Ms. Sharma
 
 [Add one-time class]
-\`\`\`
+```
 
 Normal view: lessons visible, no form, no duplicated explanations, no large KPI cards.
 Selected date: one place for "change lessons", "skip/restore", "add extra session".
@@ -60,12 +60,12 @@ A coordinator selects the date on the calendar. From the same date view:
 Show a one-sentence confirmation: "Changes apply only to Tue, Nov 17." Never open a form inside an unrelated "weekly routines" card.
 
 ## Backend compatibility and hard safety boundary
-- Preserve \`WeeklyRoutine\` + \`WeeklyRoutinePeriod\` and dated \`ClassShift\` + \`TeachingPeriod\` behind a view-model/service adapter.
+- Preserve `WeeklyRoutine` + `WeeklyRoutinePeriod` and dated `ClassShift` + `TeachingPeriod` behind a view-model/service adapter.
 - Preserve permissions, paired-room QR approval, PIN handoffs and Class Memory history; UI cannot mutate a started/historical teaching period.
 - Preserve existing room assignment and teacher entitlements; avoid introducing phantom room availability or claiming paired = online.
 - **No migration to production or existing PostgreSQL in this UX phase.**
-- Single-date teacher/subject replacements currently depend on branch migration \`0008_weekly_day_overrides.py\` and \`KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=1\`. Until deliberately enabled on a reviewed safe schema, do not falsely present those edits as functional; skip/restore can work on existing schema.
-- Do not change \`main\` or deployment settings. New branch pushes may automatically create **Cloudflare preview builds**, not production releases.
+- Single-date teacher/subject replacements currently depend on branch migration `0008_weekly_day_overrides.py` and `KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=1`. Until deliberately enabled on a reviewed safe schema, do not falsely present those edits as functional; skip/restore can work on existing schema.
+- Do not change `main` or deployment settings. New branch pushes may automatically create **Cloudflare preview builds**, not production releases.
 
 ## Acceptance criteria, not aesthetics
 1. From a classroom, a first-time coordinator can create a standard week's timetable without needing to know what a shift, routine or period template is.
@@ -79,7 +79,13 @@ Show a one-sentence confirmation: "Changes apply only to Tue, Nov 17." Never ope
 9. Test data and prototype are labeled as mock; real classroom data never copied to a public prototype.
 
 ## Delivery plan
-A. Validate a **standalone, interactive, mock-data prototype** under \`docs/prototypes/timetable-v2.html\`; no actual backend integration.
+A. Validate a **standalone, interactive, mock-data prototype** under `docs/prototypes/timetable-v2.html`; no actual backend integration.
 B. Build a new isolated coordinator timetable component + adapter on this UX branch, initially behind a default-off preview gate.
 C. Replace the two old scheduling areas only after critical contract tests and local owner acceptance; remove unused UI without deleting old data or migrations.
 D. Treat enabling one-date replacement and schema changes as a separate reviewed decision.
+
+## Prototype review
+
+Open `docs/prototypes/timetable-v2.html` in a browser after pulling this UX branch. It is a standalone HTML/CSS/JavaScript mock using invented subjects, dates and teachers. No network calls, live authentication, migrations, API writes or classroom data access. It is **not wired into the actual Kakshya scheduler**.
+
+Review whether a coordinator can identify lessons in one glance, edit the normal weekly pattern, copy a weekday's lessons, and change or skip one date without understanding how shifts or routine records are stored. This prototype demonstrates the intended journey; production permissions, actual scheduling conflict checks, historical protection, room-day approval and feature-gated one-date persistence remain the responsibility of the future integrated implementation.
