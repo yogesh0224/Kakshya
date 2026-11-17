@@ -28,7 +28,7 @@ from teaching.access import institution_memory_snapshot
 from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
-from .access import institution_role_allows_class_role
+from .access import institution_role_allows_class_role, valid_resource_asset_provenance
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
 
@@ -622,6 +622,10 @@ def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
         Resource.objects.select_related("asset"),
         id=resource_id, classroom=memory.classroom,
     )
+    if not valid_resource_asset_provenance(resource):
+        # Historical snapshot references are not proof that a mismatched
+        # library asset can be replayed or downloaded by institution staff.
+        return None, Response(status=status.HTTP_404_NOT_FOUND)
     return resource, None
 
 
