@@ -116,16 +116,16 @@ export default function TimetableEditor({
     setCopyOpen(false); setLocalError('')
     setCopyNotice('Copied to ' + copyDays.length + (copyDays.length === 1 ? ' day' : ' days') + '.')
   }
-  return <section aria-label="Weekly timetable editor" className="w-full space-y-5 pb-5">
-    <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E5EBF3] pb-4">
+  return <section aria-label="Weekly timetable editor" className="w-full space-y-4 pb-5">
+    <header className="relative z-20 flex flex-wrap items-start justify-between gap-3 border-b border-[#E5EBF3] bg-[#F8FAFD] pb-3 lg:sticky lg:top-[60px] lg:rounded-xl lg:border lg:px-4 lg:py-3 lg:shadow-[0_4px_16px_rgba(16,24,40,0.07)]">
       <div className="space-y-1">
         <button type="button" onClick={onClose} className="focus-ring mb-1 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#527093] hover:text-brand">
           <ArrowLeft size={15}/> Timetable
         </button>
-        <h2 className="text-[23px] font-bold tracking-tight text-ink">
+        <h2 className="text-[21px] font-bold tracking-tight text-ink lg:text-[19px]">
           {draft.id ? 'Edit weekly timetable' : 'Set up weekly timetable'}
         </h2>
-        <p className="text-[12px] text-muted">{classroom.name} · Repeats every week</p>
+        <p className="text-[12px] text-muted">{classroom.name} · {day.name} · Repeats every week</p>
       </div>
       <label className="block w-full text-[12px] font-semibold text-[#52637D] sm:w-[230px]">
         Teaching room
@@ -178,8 +178,8 @@ export default function TimetableEditor({
         </div> : <>
           <div className="space-y-3">
             <div className="space-y-2">
-              {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white p-3 sm:p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
+              {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white p-3">
+                <div className="mb-2 flex items-center justify-between gap-3">
                   <span className="text-[12px] font-bold text-[#527093]">
                     Lesson {String(i + 1).padStart(2, '0')}
                   </span>
@@ -190,7 +190,8 @@ export default function TimetableEditor({
                     <Ellipsis size={18}/>
                   </button>
                 </div>
-                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-[minmax(155px,1fr)_minmax(155px,1fr)_minmax(170px,1.2fr)_minmax(190px,1.2fr)]">
+                <div className="grid min-w-0 gap-3"
+                  style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
                   <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
                     From
                     <input aria-label={'Lesson ' + (i + 1) + ' start'} type="time" required
@@ -281,7 +282,9 @@ export default function TimetableEditor({
         </details>
 
         <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4EBF4] bg-white px-4 py-3 shadow-[0_-5px_20px_rgba(23,50,95,0.05)]">
-          <p className="text-[11px] font-medium text-muted">{draft.activeDays.length} days · {total} lessons</p>
+          <p className="text-[11px] font-medium text-muted">
+            {draft.activeDays.length} {draft.activeDays.length === 1 ? 'day' : 'days'} · {total} {total === 1 ? 'lesson' : 'lessons'}
+          </p>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onClose} className={outline} disabled={saving}>Cancel</button>
             <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
