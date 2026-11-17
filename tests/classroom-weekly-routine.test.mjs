@@ -63,6 +63,8 @@ test('single timetable editor preserves weekly room teacher and board settings',
   assert.match(workspace, /<TimetableEditor/)
   assert.match(workspace, /<TimetableLessonDrawer/)
   assert.match(editor, /aria-label="Weekdays"/)
+  assert.match(editor, /noValidate onSubmit=\{submit\}/)
+  assert.match(editor, /role="tabpanel"/)
   assert.match(editor, /Classes on this day/)
   assert.match(editor, /Copy to other days/)
   assert.match(editor, /Add lesson/)
