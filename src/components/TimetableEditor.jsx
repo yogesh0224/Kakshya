@@ -178,57 +178,55 @@ export default function TimetableEditor({
         </div> : <>
           <div className="space-y-3">
             <div className="space-y-2">
-            {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white p-3 sm:p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <span className="text-[12px] font-bold text-[#527093]">
-                  Lesson {String(i + 1).padStart(2, '0')}
-                </span>
-                <button type="button" aria-label={'Lesson ' + (i + 1) + ' actions'}
-                  aria-expanded={rowMenu === i}
-                  onClick={() => setRowMenu(rowMenu === i ? -1 : i)}
-                  className="focus-ring rounded-lg p-2 text-[#7286A0] hover:bg-[#F2F6FC]">
-                  <Ellipsis size={18}/>
-                </button>
-              </div>
-              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-[minmax(155px,1fr)_minmax(155px,1fr)_minmax(170px,1.2fr)_minmax(190px,1.2fr)]">
-
-                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
-                  From
-                  <input aria-label={'Lesson ' + (i + 1) + ' start'} type="time" required
-                    value={row.start_time} className={field + ' mt-1 !px-2.5'}
-                    onChange={(e) => edit(i, 'start_time', e.target.value)}/>
-                </label>
-                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
-                  To
-                  <input aria-label={'Lesson ' + (i + 1) + ' end'} type="time" required
-                    value={row.end_time} className={field + ' mt-1 !px-2.5'}
-                    onChange={(e) => edit(i, 'end_time', e.target.value)}/>
-                </label>
-                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
-                  Subject
-                  <input aria-label={'Lesson ' + (i + 1) + ' subject'} maxLength={180} required
-                    placeholder="Subject" value={row.subject} className={field + ' mt-1'}
-                    onChange={(e) => edit(i, 'subject', e.target.value)}/>
-                </label>
-                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
-                  Teacher
-                  <select aria-label={'Lesson ' + (i + 1) + ' teacher'} required value={row.teacher_id}
-                    className={field + ' mt-1'} onChange={(e) => edit(i, 'teacher_id', e.target.value)}>
-                    <option value="">Choose teacher</option>
-                    {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
-                      {teacher.name || teacher.display_name || teacher.username}
-                    </option>)}
-                  </select>
-                </label>
-
-              </div>
-              {rowMenu === i && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EDF1F6] pt-3">
-                <button type="button" className={outline} onClick={() => append(row)}><Copy size={13}/> Duplicate</button>
-                <button type="button" className={outline} onClick={() => insertBelow(i)}><Plus size={13}/> Insert below</button>
-                <button type="button" className={outline + ' text-[#A04D55]'} onClick={() =>
-                  editAll((items) => items.filter((_, n) => n !== i))}><Trash2 size={13}/> Remove</button>
-              </div>}
-            </div>)}
+              {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white p-3 sm:p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <span className="text-[12px] font-bold text-[#527093]">
+                    Lesson {String(i + 1).padStart(2, '0')}
+                  </span>
+                  <button type="button" aria-label={'Lesson ' + (i + 1) + ' actions'}
+                    aria-expanded={rowMenu === i}
+                    onClick={() => setRowMenu(rowMenu === i ? -1 : i)}
+                    className="focus-ring rounded-lg p-2 text-[#7286A0] hover:bg-[#F2F6FC]">
+                    <Ellipsis size={18}/>
+                  </button>
+                </div>
+                <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-[minmax(155px,1fr)_minmax(155px,1fr)_minmax(170px,1.2fr)_minmax(190px,1.2fr)]">
+                  <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                    From
+                    <input aria-label={'Lesson ' + (i + 1) + ' start'} type="time" required
+                      value={row.start_time} className={field + ' mt-1 !px-2.5'}
+                      onChange={(e) => edit(i, 'start_time', e.target.value)}/>
+                  </label>
+                  <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                    To
+                    <input aria-label={'Lesson ' + (i + 1) + ' end'} type="time" required
+                      value={row.end_time} className={field + ' mt-1 !px-2.5'}
+                      onChange={(e) => edit(i, 'end_time', e.target.value)}/>
+                  </label>
+                  <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                    Subject
+                    <input aria-label={'Lesson ' + (i + 1) + ' subject'} maxLength={180} required
+                      placeholder="Subject" value={row.subject} className={field + ' mt-1'}
+                      onChange={(e) => edit(i, 'subject', e.target.value)}/>
+                  </label>
+                  <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                    Teacher
+                    <select aria-label={'Lesson ' + (i + 1) + ' teacher'} required value={row.teacher_id}
+                      className={field + ' mt-1'} onChange={(e) => edit(i, 'teacher_id', e.target.value)}>
+                      <option value="">Choose teacher</option>
+                      {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
+                        {teacher.name || teacher.display_name || teacher.username}
+                      </option>)}
+                    </select>
+                  </label>
+                </div>
+                {rowMenu === i && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EDF1F6] pt-3">
+                  <button type="button" className={outline} onClick={() => append(row)}><Copy size={13}/> Duplicate</button>
+                  <button type="button" className={outline} onClick={() => insertBelow(i)}><Plus size={13}/> Insert below</button>
+                  <button type="button" className={outline + ' text-[#A04D55]'} onClick={() =>
+                    editAll((items) => items.filter((_, n) => n !== i))}><Trash2 size={13}/> Remove</button>
+                </div>}
+              </div>)}
             </div>
             {!rows.length && <p className="rounded-lg bg-[#FAFBFD] px-3 py-5 text-[12px] text-muted">No lessons yet.</p>}
             <div className="flex flex-wrap items-center gap-2 pt-2">
