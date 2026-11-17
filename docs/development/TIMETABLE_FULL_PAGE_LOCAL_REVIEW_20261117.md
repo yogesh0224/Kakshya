@@ -6,7 +6,7 @@
 ## What changed
 
 The coordinator's **Institutions → Classrooms → Schedule** now has one weekly overview and two separate editing views:
-- **Weekly timetable**: Edit normal repeating lessons on a full page with a Sunday-first weekday rail, single selected day, native time fields, subject and teacher assignment, copy to selected days with overwrite confirmation, contextual duplicate/insert/remove actions, and a sticky Save footer.
+- **Weekly timetable**: Edit normal repeating lessons on a full page with a Sunday-first weekday rail, single selected day, native time fields, subject and teacher assignment, copy to selected days with overwrite confirmation, contextual duplicate/insert/remove actions, and a non-overlapping Save row after the lesson controls. A desktop-sticky timetable context header keeps the selected weekday and teaching room identifiable while scrolling.
 - **One-date changes**: Open from the selected date. Inspect actual lesson times/teachers; skip and restore an eligible future class date; add or edit an extra manual class inline; and, only when the backend explicitly supports it, replace lessons for that date or restore the usual timetable.
 - **Overview**: Quickly switch class, teaching block and calendar date, then see lessons without opening an editor.
 
@@ -30,8 +30,8 @@ Ensure your current local working directory has no changes that would be overwri
 ```bat
 git status --short
 git fetch origin
-git switch ux/timetable-simplification-20261117
-git pull --ff-only origin ux/timetable-simplification-20261117
+git switch fix/timetable-editor-layout-20261117
+git pull --ff-only origin fix/timetable-editor-layout-20261117
 npm test
 npm run build
 npm run dev
@@ -39,10 +39,20 @@ npm run dev
 
 If the branch does not exist locally, first run:
 ```bat
-git switch --track origin/ux/timetable-simplification-20261117
+git switch --track origin/fix/timetable-editor-layout-20261117
 ```
 
-Open **Institutions → Classrooms → Schedule** at 100% browser zoom. The frontend test script includes `tests/classroom-timetable-full-pages.test.mjs` and the existing scheduling-model tests. These tests are not a substitute for clicking through the app.
+Open **Institutions → Classrooms → Schedule** at 100% browser zoom. The frontend test script includes `tests/classroom-timetable-full-pages.test.mjs` and scheduling-model tests. CSS card-width layout also has a standalone real-browser fixture in `tests/browser_timetable_layout.py`. It measures 1/2/4-column grid behavior in Chromium and Firefox; it is **not** an authenticated application test. These checks cannot replace clicking through the actual timetable.
+
+To run the isolated browser geometry test locally after installing Python Playwright and browser engines:
+
+```bat
+python -m pip install playwright==1.56.0
+python -m playwright install chromium firefox
+python -m unittest discover -s tests -p browser_timetable_layout.py -v
+```
+
+The GitHub browser workflow currently targets PRs into `main` (plus direct main pushes and manual dispatch), so this draft PR against a development branch has no automatic browser CI result. A manual isolated workflow run can be requested on the feature branch without merging.
 
 **Do not run Django's database-creating or migration commands against the existing persistent PostgreSQL without reviewing the target settings and obtaining a backup.** The owner requested continued use of the existing database, not a new one. Manual timetable test saves will write to the selected institution; use disposable demo *records* within that database and avoid real class history.
 
@@ -56,7 +66,7 @@ Open **Institutions → Classrooms → Schedule** at 100% browser zoom. The fron
 6. **Date editing:** Open **Change this date**. The normal lessons should be present, not hidden behind a popup. Check skip/restore for eligible dates. One-date substitution must remain disabled if the backend feature flag is off.
 7. **Extra class:** Add an independent extra manual class on a future date and edit/cancel it. Verify it displays as manual, with no claim of teacher-period automation. Try invalid/past times.
 8. **Safety:** Try invalid room or teacher, repeated teacher in separate periods, genuine teacher/room overlaps, and editing already-started teaching. The backend should reject forbidden changes without rewriting historical teaching data.
-9. **Responsive & keyboard:** At 100% zoom and narrow width, lesson fields wrap into readable labeled controls. The full-page editor has no horizontal input grid overflow and the Save footer remains discoverable. Test tab order and keyboard focus.
+9. **Responsive & keyboard:** At 100% zoom and narrow width, lesson fields wrap into readable labeled controls. The full-page editor has no horizontal input grid overflow and the Save row follows all editor fields without obscuring Teacher. Confirm the desktop sticky header does not cover navigation and that 4 columns at wide content widths, 2 at medium widths, and 1 at narrow widths remain readable. Test tab order and keyboard focus.
 
 ## What still requires verification
 
