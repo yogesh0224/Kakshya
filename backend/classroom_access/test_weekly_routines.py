@@ -380,7 +380,7 @@ class WeeklyRoutineTests(TestCase):
             ready_row["auto_ready_at"], periods[0].scheduled_start_at - timedelta(minutes=5),
         )
 
-    def test_reject_overlap_out_of_shift_and_repeated_teacher_reentry(self):
+    def test_reject_overlap_and_out_of_shift_but_allow_repeated_teachers(self):
         self.assertEqual(self.make(
             teacher_id=None, periods=[{
                 "teacher_id": str(self.teacher.pk), "subject": "Maths",
@@ -399,7 +399,7 @@ class WeeklyRoutineTests(TestCase):
                 },
             ],
         ).status_code, 400)
-        self.assertEqual(self.make(
+        repeated = self.make(
             teacher_id=None, periods=[
                 {
                     "teacher_id": str(self.teacher.pk), "subject": "Maths",
@@ -410,13 +410,192 @@ class WeeklyRoutineTests(TestCase):
                     "weekdays": [6], "start_time": "07:25", "end_time": "07:50",
                 },
             ],
-        ).status_code, 400)
+        )
+        self.assertEqual(repeated.status_code, 201, repeated.data)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            ensure_weekly_day(institution=self.org, now=self.early)
+        shift = ClassShift.objects.get(weekly_routine_id=repeated.data["id"])
+        self.assertEqual(
+            list(shift.periods.order_by("position").values_list("teacher_id", flat=True)),
+            [self.teacher.pk, self.teacher.pk],
+        )
         self.assertEqual(self.make(
             teacher_id=None, weekdays=[6, 0], periods=[{
                 "teacher_id": str(self.teacher.pk), "subject": "Maths",
                 "weekdays": [6], "start_time": "07:00", "end_time": "07:50",
             }],
         ).status_code, 400)
+
+
+    def test_eight_periods_can_repeat_one_teacher_across_a_full_morning(self):
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        next_sunday = self.local_day + timedelta(days=7)
+        starts = ["06:30", "07:10", "07:50", "08:30", "09:10", "09:50", "10:30", "11:10"]
+        ends = ["07:10", "07:50", "08:30", "09:10", "09:50", "10:30", "11:10", "11:50"]
+        subjects = ["Maths", "English", "Maths", "Science", "Maths", "History", "Maths", "Computer"]
+        periods = [
+            {
+                "teacher_id": str(self.teacher.pk if i % 2 == 0 else self.outsider.pk),
+                "subject": subjects[i], "start_time": starts[i], "end_time": ends[i],
+                "weekdays": [6],
+            }
+            for i in range(8)
+        ]
+        made = self.make(
+            teacher_id=None, label="Morning classes",
+            start_time="06:30", end_time="11:50",
+            effective_from=next_sunday.isoformat(), periods=periods,
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        first = self.start + timedelta(days=7, minutes=-30)
+        with patch("classroom_access.weekly_routines.timezone.now",
+                   return_value=first - timedelta(minutes=10)):
+            self.assertEqual(ensure_weekly_day(
+                institution=self.org, now=first - timedelta(minutes=10)), 1)
+        shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
+        dated = list(shift.periods.order_by("position"))
+        self.assertEqual(len(dated), 8)
+        self.assertEqual(dated[0].scheduled_start_at, first)
+        self.assertEqual(dated[1].scheduled_start_at, first + timedelta(minutes=40))
+        self.assertEqual(dated[0].teacher_id, dated[2].teacher_id)
+        self.assertEqual(dated[0].teacher_id, dated[4].teacher_id)
+        self.assertEqual(dated[0].teacher_id, dated[6].teacher_id)
+        self.assertEqual(dated[-1].subject, "Computer")
+
+    def test_teacher_returns_for_later_period_using_a_new_saved_board_turn(self):
+        from teaching.models import TeachingSession, ClassMemory
+        from .models import ShiftTeacherPinUse, ShiftTeachingState
+        from .board_materials import current_board_material_owner
+
+        ClassMembership.objects.create(
+            classroom=self.management, user=self.outsider, role="teacher",
+        )
+        made = self.make(
+            teacher_id=None, label="Morning lessons",
+            start_time="07:00", end_time="08:30",
+            periods=[
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "Mathematics",
+                    "weekdays": [6], "start_time": "07:00", "end_time": "07:30",
+                },
+                {
+                    "teacher_id": str(self.outsider.pk), "subject": "English",
+                    "weekdays": [6], "start_time": "07:30", "end_time": "08:00",
+                },
+                {
+                    "teacher_id": str(self.teacher.pk), "subject": "Computer",
+                    "weekdays": [6], "start_time": "08:00", "end_time": "08:30",
+                },
+            ],
+        )
+        self.assertEqual(made.status_code, 201, made.data)
+        with patch("classroom_access.weekly_routines.timezone.now", return_value=self.early):
+            self.assertEqual(ensure_weekly_day(institution=self.org, now=self.early), 1)
+        shift = ClassShift.objects.get(weekly_routine_id=made.data["id"])
+        qr_at = self.start - timedelta(minutes=5)
+        with patch("classroom_access.room_services.timezone.now", return_value=qr_at), patch(
+            "classroom_access.lobby_services.timezone.now", return_value=qr_at,
+        ):
+            challenge = self.board.post(
+                f"/api/classroom-access/rooms/shifts/{shift.pk}/activation-challenge/",
+                {}, format="json",
+            )
+            self.assertEqual(challenge.status_code, 201, challenge.data)
+            approval = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": challenge.data["challenge"], "confirm": True},
+                format="json",
+            )
+        self.assertEqual(approval.status_code, 200, approval.data)
+
+        pins = {}
+        for teacher in (self.teacher, self.outsider):
+            response = self.manager.post(
+                f"/api/institutions/{self.org.pk}/classroom-pins/{teacher.pk}/",
+                {"local_date": self.local_day.isoformat()}, format="json",
+            )
+            self.assertEqual(response.status_code, 201, response.data)
+            pins[teacher.pk] = response.data["pin"]
+
+        def claim(teacher, when, pin=None):
+            with patch("classroom_access.teaching_services.timezone.now",
+                       return_value=when):
+                return self.board.post(
+                    f"/api/classroom-access/shifts/{shift.pk}/teaching/start/",
+                    {"teacher_id": str(teacher.pk),
+                     "pin": pin if pin is not None else pins[teacher.pk]},
+                    format="json",
+                )
+
+        def finish(when):
+            payload = {
+                "expected_revision": 0,
+                "snapshot": {
+                    "boards": [{"id": "board-1", "name": "Whiteboard 1",
+                                "backgroundStyle": "grid", "strokes": []}],
+                    "pages": [],
+                    "visits": [{"kind": "whiteboard", "id": "board-1"}],
+                    "stage": {"mode": "whiteboard", "id": "board-1", "page": 1},
+                },
+            }
+            with patch("classroom_access.board_materials.timezone.now",
+                       return_value=when):
+                response = self.board.post(
+                    f"/api/classroom-access/shifts/{shift.pk}/teaching/memory/finish/",
+                    payload, format="json",
+                )
+            self.assertEqual(response.status_code, 201, response.data)
+
+        first = claim(self.teacher, self.start + timedelta(minutes=5))
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(shift.periods.get(position=1).status, TeachingPeriod.Status.ACTIVE)
+        finish(self.start + timedelta(minutes=12))
+        self.assertEqual(shift.periods.get(position=1).status, TeachingPeriod.Status.COMPLETED)
+        # A finished period cannot be restarted, even with the valid PIN.
+        repeat_same_slot = claim(self.teacher, self.start + timedelta(minutes=15))
+        self.assertIn(repeat_same_slot.status_code, [400, 403])
+        second = claim(self.outsider, self.start + timedelta(minutes=35))
+        self.assertEqual(second.status_code, 200, second.data)
+        finish(self.start + timedelta(minutes=40))
+        # The first teacher returns at 08:05, to a different scheduled period.
+        third_at = self.start + timedelta(minutes=65)
+        session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
+        with patch("classroom_access.room_services.timezone.now", return_value=third_at):
+            lobby = self.board.get("/api/classroom-access/rooms/lobby/")
+        self.assertEqual(lobby.status_code, 200, lobby.data)
+        row = next(item for item in lobby.data["shifts"] if item["id"] == str(shift.pk))
+        name = next(item for item in row["teachers"]
+                    if item["id"] == str(self.teacher.pk))
+        self.assertFalse(name["used_today"])
+        self.assertTrue(name["available_now"])
+        third = claim(self.teacher, third_at)
+        self.assertEqual(third.status_code, 200, third.data)
+        self.assertEqual(
+            ShiftTeacherPinUse.objects.filter(shift=shift, teacher=self.teacher).count(), 1,
+        )
+        self.assertEqual(
+            TeachingSession.objects.filter(classroom=self.management).count(), 3,
+        )
+        self.assertEqual(shift.periods.get(position=3).status, TeachingPeriod.Status.ACTIVE)
+        with patch("classroom_access.board_materials.timezone.now",
+                   return_value=third_at + timedelta(minutes=1)):
+            owner_shift, owner_teacher = current_board_material_owner(
+                shift_id=shift.pk, board={"room_session": session},
+            )
+        self.assertEqual(owner_shift.pk, shift.pk)
+        self.assertEqual(owner_teacher.pk, self.teacher.pk)
+        finish(third_at + timedelta(minutes=5))
+        self.assertEqual(
+            list(shift.periods.order_by("position").values_list("status", flat=True)),
+            [TeachingPeriod.Status.COMPLETED] * 3,
+        )
+        self.assertEqual(ClassMemory.objects.filter(classroom=self.management).count(), 3)
+        last = shift.periods.get(position=3)
+        self.assertIn("Computer", last.teaching_session.class_memory.title)
+        denied_again = claim(self.teacher, third_at + timedelta(minutes=6))
+        self.assertIn(denied_again.status_code, [400, 403])
 
     def test_period_edit_does_not_rewrite_materialized_lessons(self):
         initial = self.make(
