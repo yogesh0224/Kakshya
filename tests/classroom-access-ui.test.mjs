@@ -64,10 +64,11 @@ test('coordinator setup is compact, theme-aligned and navigable', () => {
   const institution = read('src/pages/InstitutionPage.jsx')
   assert.match(coordinator, /Classroom setup/)
   assert.doesNotMatch(coordinator, /role="tablist"/)
-  assert.match(coordinator, /aria-labelledby="shift-section-title"/)
+  assert.match(coordinator, /<TimetableWorkspace/)
+  assert.match(read('src/components/TimetableWorkspace.jsx'), /id="shift-section-title"/)
   assert.match(coordinator, /aria-labelledby="board-section-title"/)
   assert.match(coordinator, /Legacy class login/)
-  assert.match(coordinator, /aria-label="Select classroom"/)
+  assert.match(read('src/components/TimetableWorkspace.jsx'), /aria-label="Choose class"/)
   assert.match(coordinator, /const ready = availability === 'ready' && loadedKey === requestedKey/)
   assert.match(coordinator, /loadedKey === requestedKey/)
   assert.match(coordinator, /availability !== 'ready'/)
@@ -102,7 +103,7 @@ test('shared board opens shifts without exposing a preassigned teacher queue', (
   assert.match(read('src/components/ClassBoardDayView.jsx'), /daily PIN grants this teaching turn access only to your own files attached to this class/)
   assert.doesNotMatch(board, /<aside|shift\.remaining_periods/)
   assert.doesNotMatch(approval, /preview\.first_subject/)
-  assert.match(coordinator, /Add a class for \{date\}/)
+  assert.match(read('src/components/TimetableWorkspace.jsx'), /Add extra class/)
   assert.match(coordinator, /Teachers · \{selected\.name\}/)
   assert.doesNotMatch(coordinator, /createClassPeriod/)
 })
@@ -120,9 +121,9 @@ test('classroom QR dialog supports keyboard close and focus management', () => {
 test('classroom workflow keeps advanced settings collapsed until requested', () => {
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(coordinator, /Legacy class login/)
-  assert.match(coordinator, /editor === 'shift' && <form onSubmit={addShift}/)
-  assert.match(coordinator, /aria-label="Shift date"/)
-  assert.match(coordinator, /No classes planned for this date/)
+  assert.match(read('src/components/TimetableEditor.jsx'), /More settings/)
+  assert.match(read('src/components/TimetableWorkspace.jsx'), /aria-label="Jump to date"/)
+  assert.match(read('src/components/TimetableWorkspace.jsx'), /No lessons scheduled/)
   assert.doesNotMatch(coordinator, /issueDailyTeacherPin|revokeDailyTeacherPin/)
   const board = read('src/pages/ClassBoardPage.jsx')
   assert.match(board, /role="dialog" aria-modal="true"/)
@@ -178,8 +179,8 @@ test('room QR opens roster handoff without granting personal teaching-resource a
 test('classroom setup keeps daily actions visible while hiding advanced room settings', () => {
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.ok(coordinator.indexOf('id="board-section-title"') <
-    coordinator.indexOf('id="shift-section-title"'))
-  assert.ok(coordinator.indexOf('id="shift-section-title"') <
+    coordinator.indexOf('<TimetableWorkspace'))
+  assert.ok(coordinator.indexOf('<TimetableWorkspace') <
     coordinator.indexOf('aria-label="Teacher PIN setup"'))
   assert.match(coordinator, /Daily PINs ·/)
   assert.match(coordinator, /Teachers manage their PIN from their own account/)

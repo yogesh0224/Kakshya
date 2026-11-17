@@ -23,7 +23,7 @@ test('one coordinator navigation separates Today, Schedule, Rooms, and Teacher a
   assert.match(ui, /title: 'Teacher access'/)
   assert.match(ui, /coordinatorMode === 'today' && <section/)
   assert.match(ui, /setupSection === 'rooms' && <section/)
-  assert.match(ui, /setupSection === 'schedule' && <>/)
+  assert.match(ui, /setupSection === 'schedule' && <TimetableWorkspace/)
   assert.match(ui, /setupSection === 'teachers' && <section/)
   assert.doesNotMatch(ui, /aria-label="Classroom setup sections"/)
   assert.doesNotMatch(ui, /Back to today/)
@@ -57,17 +57,20 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.equal((ui.match(/onClick=\{launchAllToday\}/g) || []).length, 1)
 })
 
-test('schedule manages shift changes and cannot duplicate daily launch controls', () => {
+test('one timetable owns recurring lessons and one-time classes without board launch controls', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  const schedule = ui.slice(ui.indexOf("setupSection === 'schedule' && <section"),
-    ui.indexOf("setupSection === 'teachers' && <section"))
-  assert.match(schedule, /Teaching hours/)
-  assert.match(schedule, /cancelScheduledShift\(item\)/)
-  assert.match(schedule, /onSubmit=\{saveShift\}/)
-  assert.match(schedule, /onSubmit=\{addShift\}/)
-  assert.doesNotMatch(schedule, /onClick=\{\(\) => launchClass\(item\)\}/)
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  const start = ui.indexOf("setupSection === 'schedule' && <TimetableWorkspace")
+  const end = ui.indexOf("setupSection === 'teachers' && <section")
+  assert.ok(start > -1 && end > start)
+  const schedule = ui.slice(start, end)
+  assert.match(schedule, /<TimetableWorkspace/)
+  assert.match(workspace, /createClassShift/)
+  assert.match(workspace, /updateClassShift/)
+  assert.match(workspace, /cancelClassShift/)
+  assert.doesNotMatch(schedule, /launchClass\(/)
+  assert.doesNotMatch(workspace, /startBoardTeacher|approveShiftChallenge/)
 })
-
 test('class-to-room changes require explicit edit and save', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /aria-label=\{'Edit room: ' \+ roomLabel\(room\.name\)\}/)
