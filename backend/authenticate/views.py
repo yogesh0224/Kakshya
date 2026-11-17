@@ -28,7 +28,7 @@ from .email_verification import (
     send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
 )
 from .access import can_create_personal_class
-from .login_security import check_login_pair_budget
+from .login_security import record_failed_login_attempt
 
 
 def serialize_user(user):
@@ -284,17 +284,16 @@ class LoginView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
         identifier = identifier.strip()
-        check_login_pair_budget(
-            identifier=identifier,
-            remote_addr=request.META.get("REMOTE_ADDR"),
-        )
-
         user_record = (
             User.objects.filter(email__iexact=identifier).first()
             or User.objects.filter(username__iexact=identifier).first()
         )
 
         if not user_record:
+            record_failed_login_attempt(
+                identifier=identifier,
+                remote_addr=request.META.get("REMOTE_ADDR"),
+            )
             return Response(
                 {"detail": "Invalid email, username, or password."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -319,6 +318,10 @@ class LoginView(APIView):
                      "code": "email_verification_required"},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+            record_failed_login_attempt(
+                identifier=identifier,
+                remote_addr=request.META.get("REMOTE_ADDR"),
+            )
             return Response(
                 {"detail": "Invalid email, username, or password."},
                 status=status.HTTP_400_BAD_REQUEST,
