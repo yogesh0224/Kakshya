@@ -52,7 +52,9 @@ export default function ClassBoardDayView({
       !teacher.used_today && teacher.available_now !== false)
     const finished = roster.filter((teacher) => teacher.used_today)
     const upcoming = roster.filter((teacher) =>
-      !teacher.used_today && teacher.available_now === false)
+      teacher.available_now === false &&
+      (teacher.upcoming_today === true ||
+        (teacher.upcoming_today === undefined && !teacher.used_today)))
     const unavailable = Math.max(0, Number(shift.unavailable_teacher_count) || 0)
     const selected = remaining.find((teacher) => teacher.id === teacherEntry.teacherId && teacherEntry.shiftId === shift.id)
     return <section className="mx-auto max-w-[820px] rounded-2xl border border-line bg-surface p-5 sm:p-8" aria-label="Next teacher">

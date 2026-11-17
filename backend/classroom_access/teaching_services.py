@@ -260,12 +260,17 @@ def _board_roster_payload(shift, *, room=None, now=None):
              or _day_override_for_roster(shift))
     )
     current_periods = {}
+    upcoming_teacher_ids = set()
     if has_period_plan:
         for period in TeachingPeriod.objects.filter(
             shift=shift, scheduled_start_at__lte=now,
             scheduled_end_at__gt=now,
         ).order_by("scheduled_start_at", "position"):
             current_periods.setdefault(period.teacher_id, period)
+        upcoming_teacher_ids = set(TeachingPeriod.objects.filter(
+            shift=shift, status=TeachingPeriod.Status.SCHEDULED,
+            scheduled_start_at__gt=now,
+        ).values_list("teacher_id", flat=True))
     return {
         "pin_issued": bool(issued_ids) and valid_day,
         # Counts only: board must not expose inactive teachers' identities or
@@ -279,6 +284,7 @@ def _board_roster_payload(shift, *, room=None, now=None):
                 shift=shift, teacher=teacher, room=room,
                 period=current_periods.get(teacher.pk),
             ),
+            "upcoming_today": teacher.pk in upcoming_teacher_ids,
             "available_now": (
                 not has_period_plan
                 or bool(current_periods.get(teacher.pk)
