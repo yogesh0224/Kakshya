@@ -87,8 +87,10 @@ function SecretDialog({ secret, onClose }) {
 }
 
 export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
-  const [classId, setClassId] = useState(initialClassId)
   const [scheduleParams, setScheduleParams] = useSearchParams()
+  // Restore the class encoded in a direct timetable link on the first render,
+  // instead of fetching an unrelated class and resetting the loading gate.
+  const [classId, setClassId] = useState(() => scheduleParams.get('ttClass') || initialClassId)
   const scheduleView = scheduleParams.get('ttView')
   const fullSchedulePage = ['weekly', 'date'].includes(scheduleView)
   const scheduleClass = scheduleParams.get('ttClass')
