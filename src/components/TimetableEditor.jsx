@@ -18,11 +18,13 @@ export default function TimetableEditor({
   const [copyError, setCopyError] = useState('')
   const panelRef = useRef(null)
   const closeRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     const previous = document.activeElement
     closeRef.current?.focus()
     function handleKey(event) {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+      if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return }
       if (event.key !== 'Tab') return
       const nodes = panelRef.current?.querySelectorAll(
         'button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [href]',
@@ -40,7 +42,7 @@ export default function TimetableEditor({
       document.removeEventListener('keydown', handleKey)
       if (previous?.isConnected) previous.focus()
     }
-  }, [onClose])
+  }, [])
 
   if (!draft) return null
   const active = WEEK_DAYS.filter((day) => draft.activeDays.includes(day.index))

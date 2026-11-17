@@ -129,11 +129,12 @@ export default function TimetableWorkspace({
     await Promise.all([refreshRoutines(), onRefreshShifts?.()])
   }
   useEffect(() => {
-    if (!openEditorToken || openEditorToken === editorTokenRef.current) return
+    if (!openEditorToken || loading || !classroom ||
+        openEditorToken === editorTokenRef.current) return
     editorTokenRef.current = openEditorToken
     setDraft(timetableDraft(selectedRule, { classroom, rooms, selectedDate: date }))
     setError(''); setNotice('')
-  }, [openEditorToken, classroom?.id])
+  }, [openEditorToken, loading, classroom?.id])
 
   const beginEdit = (newBlock = false, preferredDay) => {
     setMenuOpen(false); setError(''); setNotice('')

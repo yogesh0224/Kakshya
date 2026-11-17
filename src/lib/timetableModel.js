@@ -1,4 +1,4 @@
-import { nepalDate } from './classroomAccessApi'
+const nepalDate = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kathmandu' })
 
 export const WEEK_DAYS = [
   { name: 'Sunday', short: 'Sun', index: 6 },
@@ -98,7 +98,9 @@ export function timetableDraft(rule, { classroom, rooms = [], selectedDate = nep
 
 export function addLessonToDay(byDay, day) {
   const current = byDay[day] || []
-  const end = current.reduce((latest, item) => Math.max(latest, clockMinutes(item.end_time) || 0), 8 * 60)
+  const end = current.length
+    ? current.reduce((latest, item) => Math.max(latest, clockMinutes(item.end_time) || 0), 0)
+    : 8 * 60
   if (end + 1 > 23 * 60 + 59) return null
   return {
     ...byDay, [day]: [...current, {

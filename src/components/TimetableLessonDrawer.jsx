@@ -19,11 +19,13 @@ export default function TimetableLessonDrawer({
   const [localError, setLocalError] = useState('')
   const closeRef = useRef(null)
   const panelRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     const previous = document.activeElement
     closeRef.current?.focus()
     function keyDown(event) {
-      if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
+      if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return }
       if (event.key !== 'Tab') return
       const nodes = panelRef.current?.querySelectorAll('button:not(:disabled), input, select')
       if (!nodes?.length) return
@@ -38,7 +40,7 @@ export default function TimetableLessonDrawer({
       document.removeEventListener('keydown', keyDown)
       if (previous?.isConnected) previous.focus()
     }
-  }, [onClose])
+  }, [])
   const update = (index, key, value) => setPeriods((old) => old.map((item, i) =>
     i === index ? { ...item, [key]: value } : item))
   const submit = (event) => {
@@ -120,10 +122,16 @@ export default function TimetableLessonDrawer({
             </div>)}
           </div>
           {mode === 'day' && <button type="button" className={outline + ' mt-3'}
-            onClick={() => setPeriods((old) => [...old, {
-              subject: '', teacher_id: '', start_time: old.at(-1)?.end_time || '08:00',
-              end_time: '08:45',
-            }])}>Add lesson</button>}
+            onClick={() => setPeriods((old) => {
+              const start = old.at(-1)?.end_time || '08:00'
+              const [h, m] = start.split(':').map(Number)
+              const endMinutes = Math.min(h * 60 + m + 45, 23 * 60 + 59)
+              return [...old, {
+                subject: '', teacher_id: '', start_time: start,
+                end_time: String(Math.floor(endMinutes / 60)).padStart(2, '0') +
+                  ':' + String(endMinutes % 60).padStart(2, '0'),
+              }]
+            })}>Add lesson</button>}
           {(localError || error) && <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-[12px] text-danger-strong">
             {localError || error}
           </p>}
