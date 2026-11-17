@@ -188,8 +188,13 @@ class ShiftChallengeCreateView(ClassOnlyAPIView):
         }, status.HTTP_201_CREATED)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class TeacherActivationAPIView(APIView):
-    """Teacher approves QR through own personal session, not class cookie."""
+    """Teacher approves QR through own personal session, not class cookie.
+
+    Explicit CSRF protection is retained even if authentication backends
+    change; a valid session cookie alone must never authorize an approval.
+    """
 
     permission_classes = [IsAuthenticated]
 
@@ -208,6 +213,13 @@ class TeacherActivationAPIView(APIView):
 
 class TeacherActivationPreviewView(TeacherActivationAPIView):
     def post(self, request):
+        # Restrict repeated lookups of 90-second board challenges. The key
+        # belongs to the authenticated teacher, not an untrusted token or
+        # a shared school NAT IP address.
+        _count_attempt(
+            "teacher-activation-preview:" + str(request.user.pk),
+            30, seconds=300,
+        )
         result = preview_shift_activation(
             challenge_token=self.challenge(request),
             teacher=request.user,
@@ -231,6 +243,13 @@ class TeacherManualCodeResolveView(TeacherActivationAPIView):
 
 class TeacherActivationApproveView(TeacherActivationAPIView):
     def post(self, request):
+        # Even rejected/invalid confirmation attempts consume a budget.
+        # A successful teacher approval is still separately one-use and
+        # transactionally checked by approve_shift_activation().
+        _count_attempt(
+            "teacher-activation-approve:" + str(request.user.pk),
+            12, seconds=300,
+        )
         try:
             shift = approve_shift_activation(
                 challenge_token=self.challenge(request),
