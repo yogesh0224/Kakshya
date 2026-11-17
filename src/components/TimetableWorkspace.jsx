@@ -67,7 +67,11 @@ export default function TimetableWorkspace({
   const baselineRef = useRef('')
   const viewRef = useRef(view)
   const dateDirtyRef = useRef(false)
-  const registerDateDirty = useCallback((dirty) => { dateDirtyRef.current = dirty }, [])
+  const [dateDirty, setDateDirty] = useState(false)
+  const registerDateDirty = useCallback((dirty) => {
+    dateDirtyRef.current = dirty
+    setDateDirty(dirty)
+  }, [])
 
   const refreshRoutines = async () => {
     const v = ++versionRef.current
@@ -186,7 +190,7 @@ export default function TimetableWorkspace({
     const onBeforeUnload = (event) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [draft, extraDraft, view])
+  }, [draft, extraDraft, dateDirty, view])
   const beginEdit = (newBlock = false, skipExtraGuard = false) => {
     if (!classroom || saving) return
     if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
