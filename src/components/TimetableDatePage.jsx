@@ -20,7 +20,7 @@ export default function TimetableDatePage({
   date, classroom, rows, teachers, loading, saving, error,
   extraDraft, onSetExtraDraft, onOpenExtra, onCloseExtra, onSaveExtra,
   onBack, onSaveDate, onSkip, onRestore, onRestoreRegular, onCancelExtra,
-  canChange, canRestore, onEditWeekly, onDirtyChange,
+  canChange, canRestore, onEditWeekly, onDirtyChange, shiftsReady = true,
 }) {
   const [editingRule, setEditingRule] = useState('')
   const [lessonDraft, setLessonDraft] = useState([])
@@ -34,10 +34,10 @@ export default function TimetableDatePage({
   const extras = rows.filter((row) => row.kind === 'one-time')
   const changed = recurring.filter((row) => row.changed && !row.skipped)
   const skipped = recurring.filter((row) => row.skipped)
-  const canAddExtra = !isPast && !saving
+  const canAddExtra = shiftsReady && !isPast && !saving
   const activeEditing = recurring.find((row) => row.ruleId === editingRule)
   const beginDateEdit = (row) => {
-    if (!canChange(row) || !row.dateChangesAvailable) return
+    if (!shiftsReady || !canChange(row) || !row.dateChangesAvailable) return
     setEditingRule(row.ruleId)
     setLessonDraft((row.lessonPeriods || []).map(fromPeriod))
     setLocalError('')
@@ -52,7 +52,7 @@ export default function TimetableDatePage({
       subject: '', teacher_id: '' }]
   })
   const saveDate = async () => {
-    if (!activeEditing || saving) return
+    if (!shiftsReady || !activeEditing || saving) return
     if (!lessonDraft.length) { setLocalError('Add at least one lesson. Use Skip to cancel classes.'); return }
     const ordered = [...lessonDraft].sort((a, b) => a.start_time.localeCompare(b.start_time))
     if (ordered.some((item) => !item.teacher_id || !item.subject.trim()
@@ -87,7 +87,7 @@ export default function TimetableDatePage({
           </h2>
           <p className="mt-1 text-[12px] text-muted">{classroom.name} · Changes to this date only</p>
         </div>
-        {!isPast && <button type="button" className={outline} onClick={editWeekly}>
+        {!isPast && <button type="button" className={outline} onClick={editWeekly} disabled={!shiftsReady}>
           <CalendarClock size={15}/> Weekly timetable
         </button>}
       </div>

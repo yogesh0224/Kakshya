@@ -46,6 +46,7 @@ const validateDatePeriods = (periods) => {
 
 export default function TimetableWorkspace({
   orgId, classroom, classes = [], rooms = [], teachers = [], shifts = [],
+  shiftsReady = true, shiftsLoading = false, shiftsError = '', onRetryShifts,
   date, onDateChange, onSelectClass, onRefreshShifts, onOpenRooms, onManageTeachers,
   openEditorToken, onRegisterNavigationGuard,
 }) {
@@ -211,6 +212,7 @@ export default function TimetableWorkspace({
   const beginEdit = (newBlock = false, skipExtraGuard = false) => {
     if (!classroom || saving) return
     if (!routinesReady) { setError('Load the existing timetable before editing.'); return }
+    if (!shiftsReady) { setError('Wait for classroom records to load before editing.'); return }
     if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
     const initial = timetableDraft(newBlock ? null : selectedRule, {
       classroom, rooms, selectedDate: targetDate,
@@ -270,8 +272,8 @@ export default function TimetableWorkspace({
     onDateChange(localDate)
     setView('date', localDate)
   }
-  const dateEditable = (row) => isEditable(row, targetDate)
-  const dateRestorable = (row) => isRestorable(row, targetDate)
+  const dateEditable = (row) => shiftsReady && isEditable(row, targetDate)
+  const dateRestorable = (row) => shiftsReady && isRestorable(row, targetDate)
   const saveDate = async (row, periods) => {
     if (saving || !dateEditable(row) || !row.dateChangesAvailable) return false
     const problem = validateDatePeriods(periods)
@@ -336,7 +338,7 @@ export default function TimetableWorkspace({
     finally { setSaving(false) }
   }
   const openExtra = (row = null) => {
-    if (saving) return
+    if (saving || !shiftsReady) return
     setError('')
     const time = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -353,7 +355,7 @@ export default function TimetableWorkspace({
   }
   const saveExtra = async (event) => {
     event.preventDefault()
-    if (!extraDraft || saving) return
+    if (!shiftsReady || !extraDraft || saving) return
     const start = Date.parse(nepalIso(targetDate, extraDraft.start))
     const end = Date.parse(nepalIso(targetDate, extraDraft.end))
     if (!extraDraft.label?.trim() || !Number.isFinite(start) || !Number.isFinite(end)
@@ -391,6 +393,17 @@ export default function TimetableWorkspace({
     finally { setSaving(false) }
   }
 
+  const dailyDataStatus = !shiftsReady ? <div role="status"
+    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D8E3F1] bg-[#F7FAFF] px-3 py-3 text-[12px] text-[#4F6481]">
+    <span>{shiftsLoading
+      ? 'Loading daily classes. Weekly lessons can be viewed meanwhile.'
+      : 'Daily classes unavailable. Date changes and timetable editing are paused.'}</span>
+    {!shiftsLoading && <button type="button" className={outline} onClick={onRetryShifts}>
+      <RefreshCw size={14}/> Retry classroom data
+    </button>}
+    {shiftsError && !shiftsLoading && <p role="alert" className="w-full text-[11px] text-danger-strong">{shiftsError}</p>}
+  </div> : null
+
   if (!classroom) return null
   if (!routinesReady) return <section id="shift-section-title" role="status"
     className="scroll-mt-24 rounded-xl border border-[#E1E8F2] bg-white px-5 py-10">
@@ -408,7 +421,8 @@ export default function TimetableWorkspace({
     className="rounded-xl border border-[#E1E8F2] bg-white px-5 py-10 text-[13px] text-muted">
     Preparing the timetable editor…
   </section>
-  if (view === 'weekly' && draft) return <section id="shift-section-title" className="scroll-mt-24 w-full">
+  if (view === 'weekly' && draft) return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
+    {dailyDataStatus}
     <TimetableEditor draft={draft} setDraft={setDraft}
       classroom={classroom} rooms={rooms} teachers={teachers} saving={saving} error={error}
       onClose={closeEditor} onSave={saveTimetable}
@@ -416,6 +430,7 @@ export default function TimetableWorkspace({
       onOpenTeachers={() => onManageTeachers?.()}/>
   </section>
   if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
+    {dailyDataStatus}
     {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
     <TimetableDatePage date={targetDate} classroom={classroom} rows={selectedRows} teachers={teachers}
       loading={loading} saving={saving} error={error}
@@ -424,6 +439,7 @@ export default function TimetableWorkspace({
       onBack={() => { dateDirtyRef.current = false; setExtraDraft(null); setError(''); setView('overview') }}
       onSaveDate={saveDate} onSkip={skipDay} onRestore={restoreDay} onRestoreRegular={restoreRegular}
       onCancelExtra={cancelExtra} canChange={dateEditable} canRestore={dateRestorable}
+      shiftsReady={shiftsReady}
       onDirtyChange={registerDateDirty}
       onEditWeekly={() => { dateDirtyRef.current = false; setExtraDraft(null); beginEdit(false, true) }}/>
   </section>
@@ -437,12 +453,13 @@ export default function TimetableWorkspace({
   const weekLabel = shortDate(week) + ' – ' +
     shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
   return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-5" aria-label="Timetable workspace">
+    {dailyDataStatus}
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h2 className="text-[23px] font-bold tracking-tight text-ink">Timetable</h2>
         <p className="mt-1 text-[12px] text-muted">{classroom.name}</p>
       </div>
-      <button type="button" className={primary} disabled={loading || saving} onClick={() => beginEdit(false)}>
+      <button type="button" className={primary} disabled={loading || saving || !shiftsReady} onClick={() => beginEdit(false)}>
         <Pencil size={15}/> {selectedRule ? 'Edit weekly timetable' : 'Set up timetable'}
       </button>
     </div>
@@ -545,7 +562,7 @@ export default function TimetableWorkspace({
         </span>
       </footer>
     </section>
-    {classRoutines.length > 0 && <button type="button" onClick={() => beginEdit(true)}
+    {classRoutines.length > 0 && <button type="button" disabled={!shiftsReady} onClick={() => beginEdit(true)}
       className="focus-ring text-[12px] font-semibold text-[#456A98] hover:text-brand">
       <Plus size={13} className="mr-1 inline"/> Add another teaching block
     </button>}

@@ -138,9 +138,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     setSetupSection('schedule')
     if (scheduleClass && classes.some((item) => String(item.id) === scheduleClass)
         && String(classId) !== scheduleClass) {
+      // The class-shift loading effect owns availability; no secondary reset.
       setClassId(scheduleClass)
-      setLoadedKey('')
-      setAvailability('loading')
     }
   }, [fullSchedulePage, scheduleClass, classes, classId])
   const dayShifts = shifts.filter((item) => item.local_date === date)
@@ -161,6 +160,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const otherAssignedCount = teachers.length - eligiblePinTeachers.length
   const requestedKey = selected && orgId ? orgId + '/' + selected.id : ''
   const ready = availability === 'ready' && loadedKey === requestedKey
+  const scheduleReadAllowed = Boolean(selected) && coordinatorMode === 'manage'
+    && setupSection === 'schedule'
+    && !['disabled', 'forbidden', 'unauthorized'].includes(availability)
   useEffect(() => {
     const version = ++loadVersionRef.current
     if (!selected?.id || !orgId) {
@@ -535,7 +537,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     </nav>}
 
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
-    {(loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
+    {!scheduleReadAllowed && (loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
       <Loader2 size={18} className="animate-spin"/> Loading classroom…
     </p>}
     {!loading && !selected && <div className="rounded-panel border border-line bg-white p-6">
@@ -557,7 +559,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       </details>}
     </section>}
 
-    {!loading && selected && ready && <>
+    {selected && ((!loading && ready) || scheduleReadAllowed) && <>
       {coordinatorMode === 'today' && <section aria-label="Coordinator daily classroom dashboard" className="rounded-panel border border-line bg-surface p-4 sm:p-5">
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -991,9 +993,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       {setupSection === 'schedule' && <TimetableWorkspace
         orgId={orgId} classroom={selected} classes={classes} rooms={roomDevices}
         teachers={selected?.teachers || []} shifts={shifts} date={date}
+        shiftsReady={ready && !loading}
+        shiftsLoading={loading || availability === 'loading' || (availability === 'ready' && !ready)}
+        shiftsError={!ready && !loading ? error : ''}
+        onRetryShifts={() => void refresh()}
         onDateChange={setDate}
         onSelectClass={(nextId) => {
-          setClassId(nextId); setLoadedKey(''); setAvailability('loading')
+          if (String(nextId) === String(selected?.id)) return
+          setClassId(nextId)
           setNotice(''); setSecret(null)
         }}
         onRefreshShifts={async () => {
