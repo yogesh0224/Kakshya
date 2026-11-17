@@ -217,6 +217,10 @@ export default function InstitutionPage() {
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous)
       params.set('tab', next)
+      if (next !== 'classroom') {
+        params.delete('ttView'); params.delete('ttDate')
+        params.delete('ttClass')
+      }
       if (selectedId) params.set('org', selectedId)
       return params
     })

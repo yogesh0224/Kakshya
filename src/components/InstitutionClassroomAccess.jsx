@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
@@ -88,6 +88,12 @@ function SecretDialog({ secret, onClose }) {
 
 export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople }) {
   const [classId, setClassId] = useState(initialClassId)
+  const [scheduleParams, setScheduleParams] = useSearchParams()
+  const scheduleView = scheduleParams.get('ttView')
+  const fullSchedulePage = ['weekly', 'date'].includes(scheduleView)
+  const scheduleClass = scheduleParams.get('ttClass')
+  const scheduleExitGuardRef = useRef(null)
+  const registerScheduleExitGuard = useCallback((guard) => { scheduleExitGuardRef.current = guard }, [])
   const selected = classes.find((item) => item.id === classId) || classes[0] || null
   const [shifts, setShifts] = useState([])
   const [shiftId, setShiftId] = useState('')
@@ -122,6 +128,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const previousWorkspaceRef = useRef('')
   const [date, setDate] = useState(nepalDate)
   const [timetableOpenToken, setTimetableOpenToken] = useState(0)
+  useEffect(() => {
+    if (!fullSchedulePage) return
+    setCoordinatorMode('manage')
+    setSetupSection('schedule')
+    if (scheduleClass && classes.some((item) => String(item.id) === scheduleClass)
+        && String(classId) !== scheduleClass) {
+      setClassId(scheduleClass)
+      setLoadedKey('')
+      setAvailability('loading')
+    }
+  }, [fullSchedulePage, scheduleClass, classes, classId])
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
   const classRooms = roomDevices.filter((room) =>
@@ -303,6 +320,14 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     return result.data
   }
   function selectWorkspaceSection(section) {
+    if (section !== 'schedule' && fullSchedulePage) {
+      if (scheduleExitGuardRef.current?.() === false) return
+      setScheduleParams((previous) => {
+        const p = new URLSearchParams(previous)
+        p.delete('ttView'); p.delete('ttDate')
+        return p
+      })
+    }
     // A launch success is relevant on Today, not while editing a room or schedule.
     setNotice('')
     if (section === 'today') {
@@ -485,7 +510,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       <button type="button" onClick={onOpenClasses} className={outline + ' !min-h-10 !px-3 !text-[12px]'}><UsersRound size={15}/> Manage teachers <ArrowRight size={14}/></button>
     </div>}
 
-    <nav ref={workspaceNavRef} aria-label="Classroom workspace navigation"
+    {!fullSchedulePage && <nav ref={workspaceNavRef} aria-label="Classroom workspace navigation"
       className="scroll-mt-28 flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1">
       {[
         { id: 'today', title: 'Today', Icon: CalendarDays },
@@ -503,7 +528,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <Icon size={16}/>{title}
         </button>
       })}
-    </nav>
+    </nav>}
 
     {notice && <p role="status" className="flex items-center gap-2 text-[13px] font-medium text-success-strong"><Check size={16}/>{notice}</p>}
     {(loading || (selected && availability === 'loading') || (selected && availability === 'ready' && !ready)) && <p role="status" className="flex items-center gap-2 rounded-panel border border-line bg-white p-5 text-[13px] text-muted">
@@ -974,6 +999,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         onOpenRooms={() => selectWorkspaceSection('rooms')}
         onManageTeachers={onOpenClasses}
         openEditorToken={timetableOpenToken}
+        onRegisterNavigationGuard={registerScheduleExitGuard}
       />}
 
       {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">

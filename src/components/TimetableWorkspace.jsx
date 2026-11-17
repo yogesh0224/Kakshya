@@ -47,7 +47,7 @@ const validateDatePeriods = (periods) => {
 export default function TimetableWorkspace({
   orgId, classroom, classes = [], rooms = [], teachers = [], shifts = [],
   date, onDateChange, onSelectClass, onRefreshShifts, onOpenRooms, onManageTeachers,
-  openEditorToken,
+  openEditorToken, onRegisterNavigationGuard,
 }) {
   const [params, setParams] = useSearchParams()
   const view = params.get('ttView') === 'weekly' ? 'weekly'
@@ -137,7 +137,15 @@ export default function TimetableWorkspace({
     })
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-  const hasUnsaved = () => draft && payloadDirty(draft) !== baselineRef.current
+  const hasUnsaved = () => Boolean(draft && payloadDirty(draft) !== baselineRef.current)
+  useEffect(() => {
+    onRegisterNavigationGuard?.(() => {
+      if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
+      if (extraDraft && !window.confirm('Discard the extra class form?')) return false
+      return true
+    })
+    return () => onRegisterNavigationGuard?.(null)
+  }, [draft, extraDraft, onRegisterNavigationGuard])
   const closeEditor = () => {
     if (saving) return
     if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return
@@ -351,7 +359,7 @@ export default function TimetableWorkspace({
     <TimetableEditor draft={draft} setDraft={setDraft}
       classroom={classroom} rooms={rooms} teachers={teachers} saving={saving} error={error}
       onClose={closeEditor} onSave={saveTimetable}
-      onOpenRooms={() => { if (!hasUnsaved() || window.confirm('Discard unsaved timetable changes?')) { setDraft(null); onOpenRooms?.() } }}
+      onOpenRooms={() => onOpenRooms?.()}
       onOpenTeachers={() => { if (!hasUnsaved() || window.confirm('Discard unsaved timetable changes?')) { setDraft(null); onManageTeachers?.() } }}/>
   </section>
   if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
