@@ -53,7 +53,9 @@ const blankDayMap = () => Object.fromEntries([...Array(7).keys()].map((day) => [
 export const copyLesson = cloneLesson
 
 export function timetableDraft(rule, { classroom, rooms = [], selectedDate = nepalDate() } = {}) {
-  const activeDays = rule ? [...(rule.weekdays || [])] : [...SCHOOL_DAYS]
+  // Start with one day. Adding days via copy should never silently schedule empty classes.
+  const todayIndex = weekdayOf(selectedDate)
+  const activeDays = rule ? [...(rule.weekdays || [])] : [todayIndex < 0 ? 6 : todayIndex]
   const byDay = blankDayMap()
   if (rule?.periods?.length) {
     for (const period of rule.periods) {
@@ -114,12 +116,16 @@ export function addLessonToDay(byDay, day) {
 export function copyLessonsBetweenDays(draft, origin, targets) {
   if (!draft?.activeDays?.includes(origin)) return draft
   const updated = { ...draft.byDay }
+  const added = []
   for (const target of targets) {
-    if (target !== origin && draft.activeDays.includes(target)) {
+    if (target !== origin && Number.isInteger(target) && target >= 0 && target <= 6) {
       updated[target] = (draft.byDay[origin] || []).map(cloneLesson)
+      added.push(target)
     }
   }
-  return { ...draft, byDay: updated }
+  return { ...draft, byDay: updated,
+    activeDays: [...new Set([...draft.activeDays, ...added])],
+  }
 }
 
 export function validateTimetable(draft) {

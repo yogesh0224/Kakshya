@@ -133,3 +133,11 @@ Review at 100% zoom on desktop and phone width:
 - Check full controls on narrow screens, keyboard tab/Escape, and dropdown closing behavior.
 
 **Execution boundary:** The GitHub branch-preview frontend build is the only external build evidence available in this session. The owner must execute npm tests and real UI/physical device acceptance locally. No live data, deployment configuration, `main`, or persistent PostgreSQL were modified.
+
+### Editor refinement — November 17, 2026
+
+- The timetable modal has **one** weekday selector rather than separate teaching-day and lesson-day strips. Selecting an off day does not schedule it; the coordinator explicitly enables that day if desired.
+- New timetables start with **one active day**, not six empty days that silently block saving. The copy action explicitly includes other days in the saved recurrence and requests confirmation before overwriting their existing lessons.
+- Class appears once in the header; room selection remains in the main area. Lessons use compact fields, modest buttons and responsive small-screen layouts.
+- Weekday tabs show Off, Draft or the completed lesson count; errors appear beside the lesson controls. Uncommon effective-date and QR settings remain collapsed.
+- Existing Django rule validation, teacher permissions, PIN handoffs and the physical classroom backend were not changed.

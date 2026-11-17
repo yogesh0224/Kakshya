@@ -27,19 +27,21 @@ test('Nepali weekly view starts Sunday while backend weekdays start Monday', () 
 test('a new timetable starts with a room and an editable lesson, not a shift wizard', () => {
   const draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
   assert.equal(draft.room_id, 'r1')
-  assert.deepEqual(draft.activeDays, SCHOOL_DAYS)
+  assert.deepEqual(draft.activeDays, [1])
   assert.equal(draft.selectedDay, 1)
   assert.equal(draft.byDay[1].length, 1)
   assert.equal(draft.byDay[1][0].start_time, '08:00')
   assert.equal(draft.byDay[1][0].end_time, '08:45')
   assert.ok(draft.auto_prepare)
-  assert.equal(validateTimetable(draft).day, 6)
+  assert.equal(validateTimetable(draft).day, 1)
 })
 
 test('copying a populated day to other weekdays does not share row references', () => {
   let draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
   draft.byDay[1] = [lesson()]
+  assert.deepEqual(draft.activeDays, [1])
   draft = copyLessonsBetweenDays(draft, 1, [0, 2, 3, 4, 6])
+  assert.deepEqual([...draft.activeDays].sort((a, b) => a - b), [0, 1, 2, 3, 4, 6])
   assert.equal(validateTimetable(draft), null)
   assert.equal(draft.byDay[0][0].subject, 'Maths')
   assert.equal(draft.byDay[6][0].subject, 'Maths')
