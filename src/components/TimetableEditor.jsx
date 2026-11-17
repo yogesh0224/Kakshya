@@ -176,11 +176,12 @@ export default function TimetableEditor({
           <span className="text-[13px] text-muted">No classes on {day.name}.</span>
           <button type="button" className={outline} onClick={toggleDay}><Plus size={15}/> Add classes</button>
         </div> : <>
-          <div className="space-y-2">
-            <div className="hidden grid-cols-[28px_94px_94px_minmax(110px,1fr)_minmax(126px,1fr)_32px] items-center gap-2 border-b border-[#EBEFF5] pb-2 text-[11px] font-semibold text-muted xl:grid">
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-xl border border-[#E4EBF4] bg-white">
+            <div className="hidden grid-cols-[28px_94px_94px_minmax(110px,1fr)_minmax(126px,1fr)_32px] items-center gap-2 bg-[#F8FAFD] px-3 py-2.5 text-[11px] font-semibold text-muted xl:grid">
               <span/><span>From</span><span>To</span><span>Subject</span><span>Teacher</span><span/>
             </div>
-            {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white px-3 py-3">
+            {rows.map((row, i) => <div key={i} className="border-t border-[#EDF1F6] bg-white px-3 py-3">
               <div className="grid grid-cols-2 items-end gap-2 xl:grid-cols-[28px_94px_94px_minmax(110px,1fr)_minmax(126px,1fr)_32px] xl:items-center">
                 <span className="col-span-2 text-[11px] font-bold text-[#7B8CA4] xl:col-span-1">
                   <span className="xl:hidden">Lesson </span>{String(i + 1).padStart(2, '0')}
@@ -227,6 +228,7 @@ export default function TimetableEditor({
                   editAll((items) => items.filter((_, n) => n !== i))}><Trash2 size={13}/> Remove</button>
               </div>}
             </div>)}
+            </div>
             {!rows.length && <p className="rounded-lg bg-[#FAFBFD] px-3 py-5 text-[12px] text-muted">No lessons yet.</p>}
             <div className="flex flex-wrap items-center gap-2 pt-2">
               <button type="button" className={outline} onClick={() => append(null)} disabled={saving}><Plus size={15}/> Add lesson</button>
