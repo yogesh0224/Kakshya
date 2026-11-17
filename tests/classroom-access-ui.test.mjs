@@ -103,7 +103,7 @@ test('shared board opens shifts without exposing a preassigned teacher queue', (
   assert.match(read('src/components/ClassBoardDayView.jsx'), /daily PIN grants this teaching turn access only to your own files attached to this class/)
   assert.doesNotMatch(board, /<aside|shift\.remaining_periods/)
   assert.doesNotMatch(approval, /preview\.first_subject/)
-  assert.match(read('src/components/TimetableWorkspace.jsx'), /Add extra class/)
+  assert.match(read('src/components/TimetableDatePage.jsx'), /Add extra class/)
   assert.match(coordinator, /Teachers · \{selected\.name\}/)
   assert.doesNotMatch(coordinator, /createClassPeriod/)
 })
