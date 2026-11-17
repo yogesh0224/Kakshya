@@ -142,6 +142,12 @@ export default function TimetableWorkspace({
     const next = timetableDraft(current, {
       classroom, rooms, selectedDate: date,
     })
+    if (newBlock && classRoutines.length) {
+      next.label = 'Afternoon classes'
+      next.byDay[next.selectedDay] = [{
+        start_time: '12:00', end_time: '12:45', subject: '', teacher_id: '',
+      }]
+    }
     if (preferredDay !== undefined && next.activeDays.includes(preferredDay)) {
       next.selectedDay = preferredDay
     }
@@ -267,10 +273,23 @@ export default function TimetableWorkspace({
   }
   const openOneTime = (row = null) => {
     setMenuOpen(false); setError('')
+    const localClock = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(new Date())
+    const [hour, minute] = localClock.split(':').map(Number)
+    const nextStart = Math.ceil((hour * 60 + minute + 15) / 15) * 15
+    const startMinutes = date === nepalDate() && nextStart + 45 <= 23 * 60 + 59
+      ? nextStart : 11 * 60
+    const displayTime = (value) => String(Math.floor(value / 60)).padStart(2, '0') +
+      ':' + String(value % 60).padStart(2, '0')
     setOneTimeEdit(row ? {
       id: row.shift.id, revision: row.shift.revision, label: row.label,
       start: row.start, end: row.end,
-    } : { label: 'Extra class', start: '11:00', end: '11:45' })
+    } : {
+      label: 'Extra class',
+      start: displayTime(startMinutes),
+      end: displayTime(startMinutes + 45),
+    })
   }
   const saveOneTime = async (event) => {
     event.preventDefault()

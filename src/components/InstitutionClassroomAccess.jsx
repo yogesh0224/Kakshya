@@ -1039,7 +1039,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
       {setupSection === 'schedule' && <TimetableWorkspace
         orgId={orgId} classroom={selected} classes={classes} rooms={roomDevices}
-        teachers={eligiblePinTeachers} shifts={shifts} date={date}
+        teachers={selected?.teachers || []} shifts={shifts} date={date}
         onDateChange={setDate}
         onSelectClass={(nextId) => {
           setClassId(nextId); setLoadedKey(''); setAvailability('loading')
