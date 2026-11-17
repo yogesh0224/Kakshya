@@ -201,6 +201,49 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
                 self.client.get(base + f"resources/{shared.id}/preview/").status_code, 403
             )
 
+    def test_principal_cannot_replay_file_belonging_to_unrelated_library_owner(self):
+        # An institution member may inspect presented teaching, but a
+        # corrupted Resource/Asset owner mismatch is not a valid file grant.
+        from classrooms.models import ResourceAsset
+
+        org_id = self.create_org()
+        classroom = Classroom.objects.create(
+            name="Legacy resource access", organization_id=org_id,
+            created_by=self.owner,
+        )
+        foreign_asset = ResourceAsset.objects.create(
+            uploaded_by=self.outsider,
+            original_name="unrelated.pdf",
+            kind=ResourceAsset.Kind.PDF,
+            file="private/unrelated.pdf", size_bytes=42,
+        )
+        forged = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.owner, asset=foreign_asset,
+            name="Legacy mismatched material",
+            kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.PRESENT_ONLY,
+        )
+        session = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.owner,
+            status=TeachingSession.Status.ENDED, ended_at=timezone.now(),
+        )
+        memory = ClassMemory.objects.create(
+            classroom=classroom, session=session, committed_by=self.owner,
+            title="Legacy replay", snapshot={"trace": [{
+                "kind": "resource",
+                "resource": {"id": str(forged.pk), "name": forged.name,
+                             "kind": "pdf", "position": 1},
+            }]},
+        )
+        base = f"/api/institutions/{org_id}/memories/{memory.pk}/"
+        replay = self.client.get(base + "replay/")
+        self.assertEqual(replay.status_code, 200)
+        self.assertEqual(replay.data["snapshot"]["trace"], [])
+        for suffix in ("preview/", "file/", "rendered/", "pptx-media/"):
+            with self.subTest(suffix=suffix):
+                denied = self.client.get(base + f"resources/{forged.pk}/" + suffix)
+                self.assertEqual(denied.status_code, 404)
+
     def test_principal_can_open_lesson_with_only_presented_pdf_even_if_library_private(self):
         """Reproduces the real 'no student-visible teaching moments' bug."""
         from classrooms.models import Resource
