@@ -131,6 +131,7 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
             base = f"/api/institutions/{org_id}/memories/{memory.id}/"
             replay = self.client.get(base + "replay/")
             self.assertEqual(replay.status_code, status.HTTP_200_OK)
+            self.assertEqual(replay["Cache-Control"], "private, no-store")
             trace = replay.data["snapshot"]["trace"]
             self.assertEqual(len(trace), 3)
             self.assertEqual(trace[0]["resource"]["name"], "binarysub.pdf")
@@ -155,6 +156,7 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
 
             preview = self.client.get(base + f"resources/{shared.id}/preview/")
             self.assertEqual(preview.status_code, status.HTTP_200_OK, preview.data)
+            self.assertEqual(preview["Cache-Control"], "private, no-store")
             self.assertEqual(preview.data["kind"], "pdf")
             self.assertEqual(preview.data["page_count"], 1)
             self.assertEqual(preview.data["file_url"],
