@@ -85,6 +85,28 @@ export function listTeachingRecoveryCopies({ classId, sessionId, userId }) {
   }
 }
 
+export function clearTeachingRecoveryCopiesForUser(userId) {
+  // Explicit shared-device cleanup. Never run during automatic logout:
+  // these files may contain the only surviving unsaved lesson ink.
+  if (!userId || typeof window === 'undefined' || !window.localStorage) {
+    return { ok: false, removed: 0 }
+  }
+  try {
+    const keys = []
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i)
+      if (!key?.startsWith(STORAGE_PREFIX)) continue
+      let copy
+      try { copy = JSON.parse(window.localStorage.getItem(key)) } catch { continue }
+      if (String(copy?.userId || '') === String(userId)) keys.push(key)
+    }
+    for (const key of keys) window.localStorage.removeItem(key)
+    return { ok: true, removed: keys.length }
+  } catch {
+    return { ok: false, removed: 0 }
+  }
+}
+
 export function summarizeTeachingRecoveryCopy(copy) {
   const draft = copy?.draft || {}
   const resources = new Map((draft.resources || []).map((item) => [String(item.id), item.name]))
