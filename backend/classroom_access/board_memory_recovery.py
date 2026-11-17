@@ -115,10 +115,20 @@ class PersonalInterruptedBoardLessonFinishView(APIView):
             return no_store_response({
                 "detail": "This room is still teaching. Save and hand over on the smartboard first.",
             }, status.HTTP_409_CONFLICT)
+        from .models import TeachingPeriod
+        period = TeachingPeriod.objects.filter(
+            shift=shift, teaching_session=session,
+        ).first()
         memory = end_teaching_session(
             session=session, user=request.user,
-            title=f"{shift.classroom.name} · {shift.label}",
+            title=f"{shift.classroom.name} · {period.subject if period else shift.label}",
         )
+        if period is not None:
+            # Personal recovery commits the last acknowledged checkpoint.
+            # A returning teacher may claim only a *different* later slot.
+            period.status = TeachingPeriod.Status.COMPLETED
+            period.revision += 1
+            period.save(update_fields=["status", "revision"])
         if (state is not None
                 and str(state.current_teacher_id) == turn.get("teacher_id")
                 and state.started_at is not None
