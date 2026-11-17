@@ -504,7 +504,7 @@ export default function TimetableWorkspace({
                 && clockMinutes(lesson.start) - clockMinutes(previous.end) <= 60
               return <div key={lesson.owner.id + '-' + lesson.start + '-' + index}>
                 {breakTime && <div className="grid grid-cols-[100px_minmax(0,1fr)_24px] gap-2 bg-[#F7F9FC] px-2 py-2 text-[11px] text-muted sm:grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] sm:gap-3">
-                  <span>{previous.end}–{lesson.start}</span><span className="italic">Break</span><span/><span/>
+                  <span>{previous.end}–{lesson.start}</span><span className="italic">Break</span><span className="hidden sm:block"/><span/>
                 </div>}
                 <button type="button" disabled={!futureRow(lesson.owner) || lesson.owner.kind !== 'recurring'}
                   onClick={() => beginLesson(lesson, lesson.owner, lesson.index)}
