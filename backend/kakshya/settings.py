@@ -236,7 +236,19 @@ STORAGES = {
     },
 }
 
-if os.environ.get("KAKSHYA_STORAGE_BACKEND", "local").lower() == "s3":
+# Unsupported backend names must not silently fall back to local filesystem
+# uploads in production. This configuration does not make buckets private:
+# the bucket policy, ACLs, public access block and CDN must be audited.
+storage_backend = (os.environ.get("KAKSHYA_STORAGE_BACKEND") or "local").strip().lower()
+if storage_backend not in {"local", "s3"}:
+    raise ImproperlyConfigured(
+        "KAKSHYA_STORAGE_BACKEND must be either 'local' or 's3'."
+    )
+if storage_backend == "s3":
+    if not os.environ.get("AWS_STORAGE_BUCKET_NAME", "").strip():
+        raise ImproperlyConfigured(
+            "AWS_STORAGE_BUCKET_NAME is required for S3-compatible private storage."
+        )
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
