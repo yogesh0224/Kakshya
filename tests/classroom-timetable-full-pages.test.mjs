@@ -129,7 +129,14 @@ test('weekly save is blocked if classroom records become unavailable mid-edit', 
 test('weekly timetable lesson inputs remain readable in the narrow editing column', () => {
   const editor = read('src/components/TimetableEditor.jsx')
   assert.doesNotMatch(editor, /grid-cols-\[28px_94px_94px/)
-  assert.match(editor, /gridTemplateColumns: 'repeat\(auto-fit, minmax\(min\(100%, 190px\), 1fr\)\)'/)
+  const css = read('src/index.css')
+  assert.match(editor, /timetable-lesson-card/)
+  assert.match(editor, /timetable-lesson-fields grid min-w-0 gap-3/)
+  assert.match(css, /container: timetable-lesson \/ inline-size/)
+  assert.match(css, /@container timetable-lesson \(min-width: 880px\)/)
+  assert.match(css, /@container timetable-lesson \(max-width: 520px\)/)
+  assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/)
+  assert.doesNotMatch(editor, /gridTemplateColumns: 'repeat\(auto-fit/)
   assert.doesNotMatch(editor, /2xl:grid-cols-\[/)
   assert.match(editor, /From\s*<input aria-label=\{'Lesson '/)
   assert.match(editor, /To\s*<input aria-label=\{'Lesson '/)
@@ -137,10 +144,11 @@ test('weekly timetable lesson inputs remain readable in the narrow editing colum
   assert.match(editor, /Teacher\s*<select aria-label=\{'Lesson '/)
 })
 
-test('advanced settings and sticky Save stay beside the active day rather than below the weekday rail', () => {
+test('advanced settings and non-overlapping Save stay beside the active day', () => {
   const editor = read('src/components/TimetableEditor.jsx')
   assert.match(editor, /More settings <ChevronDown/)
-  assert.match(editor, /<\/details>\s*<footer className="sticky bottom-0/)
+  assert.match(editor, /<\/details>\s*<footer className="flex flex-wrap/)
+  assert.doesNotMatch(editor, /<footer className="sticky bottom-0/)
   assert.match(editor, /<\/footer>\s*<\/div>\s*<\/div>\s*<\/section>/)
 })
 
