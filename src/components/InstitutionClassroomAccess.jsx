@@ -181,6 +181,12 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       const next = result.data?.shifts || []
       setShifts(next)
       setShiftId(next.find((s) => s.local_date === date)?.id || next[0]?.id || '')
+    }).catch(() => {
+      if (version !== loadVersionRef.current) return
+      setLoading(false)
+      setAvailability('error')
+      setLoadedKey('')
+      setError('Could not load classroom records. Please retry.')
     })
     return () => { loadVersionRef.current += 1 }
   }, [orgId, selected?.id])

@@ -115,3 +115,13 @@ test('weekly schedule can render before dated shifts load, without enabling writ
   assert.match(timetable, /if \(!shiftsReady \|\| !extraDraft \|\| saving\) return/)
   assert.match(date, /const canAddExtra = shiftsReady &&/)
 })
+
+test('weekly save is blocked if classroom records become unavailable mid-edit', () => {
+  const editor = read('src/components/TimetableEditor.jsx')
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
+  assert.match(workspace, /if \(!shiftsReady\) \{/)
+  assert.match(workspace, /canSave=\{shiftsReady\}/)
+  assert.match(editor, /disabled=\{saving \|\| !canSave\}/)
+  assert.match(coordinator, /Could not load classroom records\. Please retry/)
+})

@@ -16,7 +16,7 @@ const duration = (from, to) => {
 }
 
 export default function TimetableEditor({
-  draft, setDraft, classroom, rooms, teachers, saving, error,
+  draft, setDraft, classroom, rooms, teachers, saving, error, canSave = true,
   onClose, onSave, onOpenRooms, onOpenTeachers,
 }) {
   const [copyOpen, setCopyOpen] = useState(false)
@@ -288,7 +288,7 @@ export default function TimetableEditor({
       <p className="text-[11px] font-medium text-muted">{draft.activeDays.length} days · {total} lessons</p>
       <div className="flex items-center gap-2">
         <button type="button" onClick={onClose} className={outline} disabled={saving}>Cancel</button>
-        <button type="button" onClick={onSave} className={primary} disabled={saving}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
+        <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
       </div>
     </footer>
   </section>

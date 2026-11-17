@@ -244,6 +244,10 @@ export default function TimetableWorkspace({
   }
   const saveTimetable = async () => {
     if (!draft || saving) return
+    if (!shiftsReady) {
+      setError('Classroom records are still loading. Save is temporarily unavailable.')
+      return
+    }
     const invalid = validateTimetable(draft)
     if (invalid) {
       if (invalid.day !== undefined) setDraft((old) => ({ ...old, selectedDay: invalid.day }))
@@ -424,7 +428,8 @@ export default function TimetableWorkspace({
   if (view === 'weekly' && draft) return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
     {dailyDataStatus}
     <TimetableEditor draft={draft} setDraft={setDraft}
-      classroom={classroom} rooms={rooms} teachers={teachers} saving={saving} error={error}
+      classroom={classroom} rooms={rooms} teachers={teachers} saving={saving}
+      canSave={shiftsReady} error={error}
       onClose={closeEditor} onSave={saveTimetable}
       onOpenRooms={() => onOpenRooms?.()}
       onOpenTeachers={() => onManageTeachers?.()}/>
