@@ -42,6 +42,7 @@ const validLessons = (periods) => {
 export default function TimetableWorkspace({
   orgId, classroom, classes = [], rooms = [], teachers = [], shifts = [],
   date, onDateChange, onSelectClass, onRefreshShifts, onOpenRooms, onManageTeachers,
+  onRoutinesLoaded, openEditorToken,
 }) {
   const [routines, setRoutines] = useState([])
   const [loading, setLoading] = useState(true)
@@ -54,6 +55,7 @@ export default function TimetableWorkspace({
   const [menuOpen, setMenuOpen] = useState(false)
   const [blockId, setBlockId] = useState('')
   const versionRef = useRef(0)
+  const editorTokenRef = useRef(0)
 
   const refreshRoutines = async () => {
     const version = ++versionRef.current
@@ -64,6 +66,7 @@ export default function TimetableWorkspace({
     if (!response.ok) { setError(response.error || 'Could not load timetable.'); return false }
     const next = safeArray(response.data?.routines)
     setRoutines(next)
+    onRoutinesLoaded?.(next)
     setError('')
     return true
   }
@@ -77,8 +80,14 @@ export default function TimetableWorkspace({
     loadWeeklyRoutines(orgId).then((response) => {
       if (!alive || version !== versionRef.current) return
       setLoading(false)
-      if (response.ok) setRoutines(safeArray(response.data?.routines))
-      else setError(response.error || 'Could not load timetable.')
+      if (response.ok) {
+        const next = safeArray(response.data?.routines)
+        setRoutines(next)
+        onRoutinesLoaded?.(next)
+      } else {
+        onRoutinesLoaded?.(null)
+        setError(response.error || 'Could not load timetable.')
+      }
     })
     return () => { alive = false; versionRef.current += 1 }
   }, [orgId])
@@ -119,6 +128,13 @@ export default function TimetableWorkspace({
   const reloadAll = async () => {
     await Promise.all([refreshRoutines(), onRefreshShifts?.()])
   }
+  useEffect(() => {
+    if (!openEditorToken || openEditorToken === editorTokenRef.current) return
+    editorTokenRef.current = openEditorToken
+    setDraft(timetableDraft(selectedRule, { classroom, rooms, selectedDate: date }))
+    setError(''); setNotice('')
+  }, [openEditorToken, classroom?.id])
+
   const beginEdit = (newBlock = false, preferredDay) => {
     setMenuOpen(false); setError(''); setNotice('')
     const current = newBlock ? null : selectedRule
@@ -297,7 +313,7 @@ export default function TimetableWorkspace({
   if (!classroom) return null
   const week = weekStart(date)
   const displayedWeek = shortDate(week) + ' – ' + shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
-  return <section className="space-y-4" aria-label="Timetable workspace">
+  return <section id="shift-section-title" className="scroll-mt-24 space-y-4" aria-label="Timetable workspace">
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h2 className="text-[22px] font-bold tracking-tight text-ink">Timetable</h2>
