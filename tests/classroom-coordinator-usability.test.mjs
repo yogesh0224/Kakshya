@@ -59,7 +59,7 @@ test('extra class cancellation remains revision-controlled and audit-safe', () =
   const workspace = read('src/components/TimetableWorkspace.jsx')
   const api = read('src/lib/classroomAccessApi.js')
   const service = read('backend/classroom_access/services.py')
-  assert.match(workspace, /cancelOneTime\(row\)/)
+  assert.match(workspace, /cancelExtra = async \(row\)/)
   assert.match(workspace, /cancelClassShift\(orgId, classroom\.id, row\.shift\.id, row\.shift\.revision\)/)
   assert.match(api, /export const cancelClassShift/)
   assert.match(api, /method: 'DELETE', csrf: true, body: \{ revision \}/)
