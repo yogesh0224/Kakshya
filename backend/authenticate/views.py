@@ -28,6 +28,7 @@ from .email_verification import (
     send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
 )
 from .access import can_create_personal_class
+from .login_security import check_login_pair_budget
 
 
 def serialize_user(user):
@@ -270,8 +271,23 @@ class LoginView(APIView):
     throttle_scope = "auth_login"
 
     def post(self, request):
-        identifier = str(request.data.get("identifier", "")).strip()
-        password = str(request.data.get("password", ""))
+        identifier = request.data.get("identifier", "")
+        password = request.data.get("password", "")
+        # Bound input size and reject nested JSON before a database lookup or
+        # expensive password hash. Use the same generic error for all invalid
+        # identifiers; login should not disclose account existence.
+        if (not isinstance(identifier, str) or not isinstance(password, str)
+                or not 1 <= len(identifier.strip()) <= 254
+                or not 1 <= len(password) <= 512):
+            return Response(
+                {"detail": "Invalid email, username, or password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        identifier = identifier.strip()
+        check_login_pair_budget(
+            identifier=identifier,
+            remote_addr=request.META.get("REMOTE_ADDR"),
+        )
 
         user_record = (
             User.objects.filter(email__iexact=identifier).first()
