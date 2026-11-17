@@ -1,8 +1,8 @@
 """Conservative login abuse budget for one identifier on one network address.
 
 The existing DRF auth_login throttle covers IP-wide traffic. This extra gate
-limits repeated password verification against one identifier from the same IP,
-without an attacker on another IP locking out that person's account globally.
+returns a throttle response after repeated failed passwords from that pair.
+A correct password must never be blocked by another caller's failures.
 Use Django's shared default cache in a multi-worker deployment.
 """
 import hashlib
@@ -17,7 +17,7 @@ LOGIN_PAIR_MAX_REQUESTS = 12
 LOGIN_PAIR_WINDOW_SECONDS = 300
 
 
-def check_login_pair_budget(*, identifier, remote_addr):
+def record_failed_login_attempt(*, identifier, remote_addr):
     # Do not store account names or addresses in the cache key. The HMAC key
     # is server-only; a low-entropy username cannot be guessed from its digest.
     normalized = identifier.strip().casefold()
@@ -35,4 +35,4 @@ def check_login_pair_budget(*, identifier, remote_addr):
         cache.add(key, 1, timeout=LOGIN_PAIR_WINDOW_SECONDS)
         return
     if attempts > LOGIN_PAIR_MAX_REQUESTS:
-        raise Throttled(detail="Too many sign-in attempts. Try again shortly.")
+        raise Throttled(detail="Too many failed sign-in attempts. Try again shortly.")
