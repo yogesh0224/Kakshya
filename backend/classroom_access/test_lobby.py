@@ -335,6 +335,58 @@ class ClassLobbyActivationTests(TestCase):
         self.assertEqual(with_token.status_code, 200, getattr(with_token, "data", ""))
 
     @override_settings(KAKSHYA_CLASSROOM_LOBBY_ENABLED=False)
+    def test_teacher_activation_preview_limits_repeated_challenge_lookups(self):
+        self.login()
+        challenge = self.challenge()
+        # A valid challenge remains unconsumed; the limit applies to requests
+        # from a single signed-in teacher regardless of payload contents.
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            for _ in range(30):
+                response = self.phone.post(
+                    "/api/classroom-access/activation/preview/",
+                    {"challenge": challenge}, format="json",
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+            denied = self.phone.post(
+                "/api/classroom-access/activation/preview/",
+                {"challenge": challenge}, format="json",
+            )
+        self.assertEqual(denied.status_code, 429)
+        self.assertEqual(
+            ShiftActivationChallenge.objects.filter(
+                shift=self.shift, consumed_at__isnull=True,
+            ).count(), 1,
+        )
+
+    def test_teacher_activation_approval_limits_rejected_confirmations(self):
+        self.login()
+        challenge = self.challenge()
+        with patch("classroom_access.lobby_services.timezone.now", return_value=self.now):
+            for _ in range(12):
+                response = self.phone.post(
+                    "/api/classroom-access/activation/approve/",
+                    {"challenge": challenge, "confirm": False}, format="json",
+                )
+                self.assertEqual(response.status_code, 400, response.data)
+            denied = self.phone.post(
+                "/api/classroom-access/activation/approve/",
+                {"challenge": challenge, "confirm": False}, format="json",
+            )
+        self.assertEqual(denied.status_code, 429)
+        self.shift.refresh_from_db()
+        self.assertEqual(self.shift.status, ClassShift.Status.PLANNED)
+
+    def test_teacher_activation_preview_requires_csrf_with_real_session(self):
+        self.login()
+        challenge = self.challenge()
+        protected = APIClient(enforce_csrf_checks=True)
+        protected.force_login(self.teacher)
+        response = protected.post(
+            "/api/classroom-access/activation/preview/",
+            {"challenge": challenge}, format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_lobby_is_off_by_default(self):
         denied = self.board.post(
             "/api/classroom-access/login/",
