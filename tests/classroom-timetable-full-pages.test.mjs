@@ -129,8 +129,8 @@ test('weekly save is blocked if classroom records become unavailable mid-edit', 
 test('weekly timetable lesson inputs remain readable in the narrow editing column', () => {
   const editor = read('src/components/TimetableEditor.jsx')
   assert.doesNotMatch(editor, /grid-cols-\[28px_94px_94px/)
-  assert.match(editor, /grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-/)
-  assert.match(editor, /minmax\(155px,1fr\)/)
+  assert.match(editor, /gridTemplateColumns: 'repeat\(auto-fit, minmax\(min\(100%, 190px\), 1fr\)\)'/)
+  assert.doesNotMatch(editor, /2xl:grid-cols-\[/)
   assert.match(editor, /From\s*<input aria-label=\{'Lesson '/)
   assert.match(editor, /To\s*<input aria-label=\{'Lesson '/)
   assert.match(editor, /Subject\s*<input aria-label=\{'Lesson '/)
@@ -142,4 +142,20 @@ test('advanced settings and sticky Save stay beside the active day rather than b
   assert.match(editor, /More settings <ChevronDown/)
   assert.match(editor, /<\/details>\s*<footer className="sticky bottom-0/)
   assert.match(editor, /<\/footer>\s*<\/div>\s*<\/div>\s*<\/section>/)
+})
+
+test('desktop timetable context remains visible below the app header while scrolling', () => {
+  const editor = read('src/components/TimetableEditor.jsx')
+  const workspace = read('src/components/WorkspaceShell.jsx')
+  assert.match(workspace, /<header className="sticky top-0 z-40 flex h-\[60px\]/)
+  assert.match(editor, /<header className="relative z-20[^"]*lg:sticky lg:top-\[60px\]/)
+  assert.match(editor, /\{classroom\.name\} · \{day\.name\} · Repeats every week/)
+  assert.match(editor, /Teaching room/)
+})
+
+test('timetable footer uses singular and plural labels for accurate lesson counts', () => {
+  const editor = read('src/components/TimetableEditor.jsx')
+  assert.match(editor, /\{draft\.activeDays\.length === 1 \? 'day' : 'days'\}/)
+  assert.match(editor, /\{total === 1 \? 'lesson' : 'lessons'\}/)
+  assert.doesNotMatch(editor, /\{draft\.activeDays\.length\} days · \{total\} lessons/)
 })
