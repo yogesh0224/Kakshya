@@ -44,13 +44,13 @@ git status --short
 git fetch origin
 git switch --track origin/security/private-media-boundary-20261117
 npm run check
-node --test tests/private-resource-metadata.test.mjs
+node --experimental-loader ./tests/extensionless-loader.mjs --test tests/private-resource-metadata.test.mjs
 python backend/manage.py test classrooms.test_private_media_boundary --noinput
 ```
 
 The last Django test module extends `SimpleTestCase` and does **not require creating a test database**; its settings subprocess imports no models or database connections. For the full resource/institution API tests, use **only a separately verified disposable Django test database**.
 
-**Verification state:** source-level static consistency reviewed. The above test commands and authenticated browser acceptance have **not** been executed by the assistant; the connected draft PR's GitHub Actions may not auto-run because its base is not `main`.
+**Verification state:** source-level static consistency reviewed. The standalone Node test must use the repository's extensionless-import loader (the earlier direct `node --test` command omitted it and could fail during module resolution before running assertions). `npm test` and `npm run check` now include this regression under the same loader. The corrected commands and authenticated browser acceptance have **not** been executed by the assistant; the connected draft PR's GitHub Actions may not auto-run because its base is not `main`.
 
 ## Release decision
 
