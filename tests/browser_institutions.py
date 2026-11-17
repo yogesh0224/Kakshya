@@ -155,6 +155,33 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
                                     "visibility": "teacher-private",
                                 })
 
+        # A principal can replay an institution-scoped PDF even when its
+        # ordinary class file URL is teacher-private. Exercise PDF.js against
+        # a real uploaded PDF, not just the preview's HTTP 200 JSON manifest.
+        document = PdfWriter()
+        document.add_blank_page(width=612, height=792)
+        file_bytes = BytesIO()
+        document.write(file_bytes)
+        csrf = self.require(teacher, "GET", "/api/auth/csrf/", 200)["csrfToken"]
+        uploaded = teacher.context.request.post(
+            BASE + "/api/library/assets/",
+            multipart={"file": {
+                "name": "institution-replay.pdf",
+                "mimeType": "application/pdf",
+                "buffer": file_bytes.getvalue(),
+            }},
+            headers={"X-CSRFToken": csrf, "Origin": BASE},
+        )
+        self.assertEqual(uploaded.status, 201, uploaded.text()[:500])
+        asset = uploaded.json()
+        material = self.require(teacher, "POST",
+                                f"/api/classes/{class_id}/resources/", 201, {
+                                    "name": "Institution replay PDF",
+                                    "asset_id": asset["id"],
+                                    "kind": "pdf",
+                                    "visibility": "teacher-private",
+                                })
+
         session = self.require(teacher, "POST",
                                f"/api/classes/{class_id}/teaching-sessions/", 201,
                                {"mode": "classroom"})

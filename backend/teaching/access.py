@@ -3,6 +3,7 @@
 Teacher history is authoritative. A class membership is not permission to
 retrieve private resources or unpublished teaching history.
 """
+from classrooms.access import valid_resource_asset_provenance_q
 from classrooms.models import Resource
 from .models import TeachingSession, WhiteboardSheet
 
@@ -23,7 +24,9 @@ def visible_resource_ids(session, ids, *, live=False):
         return set()
     presented = _presented_resource_id(session) if live else ""
     visible = set()
-    for resource in Resource.objects.filter(classroom=session.classroom, id__in=requested):
+    for resource in Resource.objects.filter(
+        classroom=session.classroom, id__in=requested,
+    ).filter(valid_resource_asset_provenance_q()):
         if resource.visibility == Resource.Visibility.CLASS_VISIBLE or (
             live and resource.visibility == Resource.Visibility.PRESENT_ONLY
             and str(resource.id) == presented
@@ -183,7 +186,7 @@ def batched_saved_memory_resource_ids(memories, membership):
     return {
         str(resource.id) for resource in resources.filter(
             visibility=Resource.Visibility.CLASS_VISIBLE,
-        )
+        ).filter(valid_resource_asset_provenance_q())
     }
 
 
@@ -235,6 +238,6 @@ def institution_memory_snapshot(memory):
         str(resource.id)
         for resource in Resource.objects.filter(
             classroom=memory.classroom, id__in=resource_ids,
-        )
+        ).filter(valid_resource_asset_provenance_q())
     }
     return _project_saved_memory(memory, authorized)

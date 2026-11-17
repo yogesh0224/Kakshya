@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timetable V2 · Kakshya UX prototype</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#18283c;background:#f6f8fc;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8fb8fa;outline-offset:2px}
+button:disabled{opacity:.42;cursor:not-allowed}
+a{color:inherit}.header{background:#fff;border-bottom:1px solid #e6eaf1}
+.inner{max-width:1180px;margin:auto;padding:0 30px}
+.header .inner{min-height:66px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{font-size:18px;font-weight:820;letter-spacing:-.6px;color:#1d57b4}
+.breadcrumb{font-size:12px;color:#72819a;margin-left:22px;font-weight:550}
+.headerleft{display:flex;align-items:center}.chip{background:#eef5ff;color:#375c90;font-size:11px;border-radius:99px;padding:6px 10px;font-weight:700}
+main{padding:29px 0 64px}.top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap}
+.kicker{font-size:12px;font-weight:650;color:#5c708c;margin-bottom:6px}
+h1{font-size:29px;letter-spacing:-1.1px;margin:0;font-weight:790}
+.subtitle{color:#728097;font-size:13px;margin:8px 0 0}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid #dbe2eb;background:#fff;border-radius:9px;color:#34465f;font-size:12.5px;min-height:38px;font-weight:670;padding:0 14px;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.btn:hover{background:#f4f7fc}.btn-primary{background:#225bc5;border-color:#225bc5;color:#fff}.btn-primary:hover{background:#194cae}
+.btn-light{border:0;background:#eef4ff;color:#225bb1}.btn-light:hover{background:#e4efff}
+.bar{margin-top:24px;display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.week-title{font-size:14px;font-weight:740;min-width:230px}.iconbtn{width:35px;height:35px;border:1px solid #dce3ec;background:#fff;border-radius:8px;font-size:18px;color:#465771}
+.week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin-top:15px}
+.day{border:1px solid #e2e8f2;border-radius:12px;background:#fff;min-height:103px;text-align:left;padding:13px 11px;display:flex;flex-direction:column;gap:6px}
+.day:hover{border-color:#a8beeb;background:#fbfdff}
+.day.active{border-color:#2b66cf;box-shadow:0 0 0 2px #dfeaff;background:#f5f9ff}
+.dayname{color:#71819a;text-transform:uppercase;font-size:10px;font-weight:770;letter-spacing:1px}
+.daynum{font-size:22px;font-weight:760;line-height:1.2}.daycount{font-size:11px;color:#6c7e97;font-weight:570}
+.day.active .daynum{color:#225bc5}.workspace{margin-top:20px;border:1px solid #e1e7ef;border-radius:15px;background:#fff;overflow:hidden;box-shadow:0 2px 12px rgba(27,50,80,.03)}
+.workspace-head{padding:20px 23px;border-bottom:1px solid #edf0f5;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.workspace-head h2{font-size:17px;letter-spacing:-.35px;margin:0}
+.meta{color:#7a889c;font-size:12px;margin:5px 0 0}
+.rows{padding:6px 22px 12px}.lesson{display:grid;grid-template-columns:116px minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center;border-bottom:1px solid #eef1f6;min-height:70px}
+.lesson:last-child{border:0}.time{font-weight:720;font-size:12.5px;font-variant-numeric:tabular-nums;color:#42536b}
+.subject{font-size:13.5px;font-weight:735}.teacher{font-size:12px;color:#60728a}
+.break{display:flex;align-items:center;gap:10px;font-size:11px;color:#9aa4b2;padding:9px 0}
+.break:before,.break:after{content:"";height:1px;background:#f0f2f5;flex:1}
+.empty{padding:43px 20px;text-align:center;color:#6d7d93;font-size:13px}
+.empty strong{display:block;color:#273c56;font-size:15px;margin-bottom:6px}
+.footer{padding:12px 21px;border-top:1px solid #eff1f5;background:#fcfdff;display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.footerhint{font-size:11.5px;color:#8998aa}.status{font-size:11px;padding:5px 9px;border-radius:20px;font-weight:720;background:#f1f5fa;color:#57708d}
+.status.changed{background:#eaf5ff;color:#2468aa}.status.cancelled{background:#fff0f0;color:#ac4c4c}
+.note{font-size:11px;line-height:1.5;color:#8b98aa;margin-top:18px}
+.overlay{position:fixed;inset:0;background:rgba(17,34,58,.37);display:flex;justify-content:flex-end;z-index:30}
+.drawer{width:min(560px,100%);background:#fff;height:100%;overflow:auto;box-shadow:-12px 0 32px rgba(12,29,55,.1);display:flex;flex-direction:column}
+.drawer-head{padding:21px 24px;border-bottom:1px solid #edf0f4;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.drawer-head h2{font-size:19px;letter-spacing:-.5px;margin:0}.drawer-body{padding:22px 24px;flex:1}
+.drawer-footer{padding:14px 24px;border-top:1px solid #e7ebf1;display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:#fff}
+.field label,.label{display:block;font-size:12px;font-weight:720;color:#465a77;margin-bottom:7px}
+.select,.input{border:1px solid #d6e0eb;background:#fff;border-radius:8px;width:100%;min-height:39px;padding:8px 11px;color:#24364e;font-size:12.5px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:13px}.blockhead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:25px 0 12px}
+.blockhead h3{font-size:14px;margin:0}.small{font-size:12px;color:#708099;line-height:1.5}
+.daychips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.daychip{border:1px solid #dce3ee;background:#fff;color:#61718a;padding:8px 11px;border-radius:8px;font-size:12px;font-weight:740}
+.daychip.selected{background:#eaf3ff;border-color:#83aae7;color:#245eaa}.daychip.editing{box-shadow:0 0 0 2px #d3e5ff}
+.lesson-edit{display:grid;grid-template-columns:80px 80px minmax(0,1fr) minmax(0,1fr) 31px;gap:6px;padding:10px 0;border-bottom:1px solid #f0f2f6}
+.lesson-edit .input{min-width:0;padding:7px;font-size:11.5px}.lesson-edit .remove{width:30px;height:38px;border:0;background:transparent;color:#a34e54;border-radius:7px;font-size:19px}
+.tip{background:#f4f8ff;border-radius:9px;padding:12px;color:#547092;font-size:12px;line-height:1.6;margin:20px 0}
+.error{color:#ac3447;background:#fff1f2;padding:10px;border-radius:8px;font-size:12px;margin-top:13px}
+.newmark{font-size:10.5px;font-weight:740;color:#3b6db6;background:#e8f2ff;padding:4px 8px;border-radius:6px}
+@media(max-width:820px){.inner{padding:0 16px}.week-grid{grid-template-columns:repeat(7,minmax(92px,1fr));overflow-x:auto;padding:2px 2px 7px;scroll-snap-type:x proximity}.day{scroll-snap-align:start;min-height:86px}.breadcrumb{display:none}.workspace-head{padding:17px}.rows{padding:4px 16px 10px}}
+@media(max-width:540px){h1{font-size:24px}.btn{min-height:38px}.lesson{grid-template-columns:110px 1fr;gap:3px}.teacher{grid-column:2}.workspace-head{align-items:flex-start}.lesson-edit{grid-template-columns:1fr 1fr;gap:8px}.lesson-edit .remove{align-self:end}.day{min-width:92px}.drawer-head,.drawer-body,.drawer-footer{padding-left:15px;padding-right:15px}.formrow{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="header"><div class="inner">
+  <div class="headerleft"><span class="brand">Kakshya</span><span class="breadcrumb">Institution / Classrooms / Timetable</span></div>
+  <span class="chip">INTERACTIVE UX PROTOTYPE · SAMPLE DATA</span>
+</div></div>
+<main class="inner" id="app"></main>
+<div id="modal"></div>
+<script>
+(function(){
+'use strict';
+var DOW=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+var SHORT=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var names=['Ms. Rai','Mr. Karki','Ms. Sharma','Mr. Gurung','Ms. Thapa'];
+var lessons={
+0:[['08:00','08:45','Mathematics','Ms. Rai'],['09:00','09:45','English','Mr. Karki'],['10:00','10:45','Science','Ms. Sharma']],
+1:[['08:00','08:45','English','Mr. Karki'],['09:00','09:45','Mathematics','Ms. Rai'],['10:00','10:45','Computer','Mr. Gurung']],
+2:[['08:00','08:45','Science','Ms. Sharma'],['09:00','09:45','English','Mr. Karki'],['10:00','10:45','Computer','Mr. Gurung']],
+3:[['08:00','08:45','Mathematics','Ms. Rai'],['09:00','09:45','Nepali','Ms. Thapa'],['10:00','10:45','Social Studies','Mr. Karki']],
+4:[['08:00','08:45','Science','Ms. Sharma'],['09:00','09:45','Mathematics','Ms. Rai']],
+5:[['08:00','08:45','English','Mr. Karki'],['09:00','09:45','Computer','Mr. Gurung'],['10:00','10:45','Sports','Ms. Thapa']],
+6:[]
+};
+var normal={room:'Room 204',days:[0,1,2,3,4,5],lessons:clone(lessons)};
+var changes={},skips={},extras={};
+var selected='2026-11-17',weekStart='2026-11-15';
+var editing=null, error='';
+function clone(x){return JSON.parse(JSON.stringify(x));}
+function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function asDay(x){return new Date(x+'T00:00:00Z');}
+function iso(x){return new Date(x).toISOString().slice(0,10);}
+function addDays(x,n){var d=asDay(x);d.setUTCDate(d.getUTCDate()+n);return iso(d);}
+function formatDate(x){return new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(asDay(x));}
+function formatLong(x){return new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(asDay(x));}
+function dayNum(x){return asDay(x).getUTCDay();}
+function minute(x){var p=x.split(':');return Number(p[0])*60+Number(p[1]);}
+function clock(m){return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');}
+function baseLesson(d){return normal.days.includes(d)?clone(normal.lessons[d]||[]):[];}
+function dateLessons(date){
+ if(skips[date])return [];
+ var base=changes[date]!==undefined?clone(changes[date]):baseLesson(dayNum(date));
+ return base.concat(clone(extras[date]||[])).sort(function(a,b){return a[0].localeCompare(b[0]);});
+}
+function rowTotal(date){return dateLessons(date).length;}
+function btn(text,action,kind){return '<button type="button" class="btn '+(kind||'')+'" data-action="'+action+'">'+text+'</button>';}
+function render(){
+ var start=weekStart, cards='';
+ for(var i=0;i<7;i++){
+  var date=addDays(start,i),count=rowTotal(date),on=date===selected,skip=!!skips[date];
+  cards+='<button type="button" class="day'+(on?' active':'')+'" data-action="day" data-date="'+date+'" aria-pressed="'+on+'">'+
+    '<span class="dayname">'+SHORT[i]+'</span><span class="daynum">'+asDay(date).getUTCDate()+'</span>'+
+    '<span class="daycount">'+(skip?'Skipped':count===0?'No class':count+' lesson'+(count===1?'':'s'))+'</span></button>';
+ }
+ var isSkip=!!skips[selected],changed=changes[selected]!==undefined,rows=dateLessons(selected);
+ var status=isSkip?'<span class="status cancelled">Skipped</span>':changed?'<span class="status changed">Changed this date</span>':'<span class="status">Weekly timetable</span>';
+ var html='<div class="top"><div><div class="kicker">Grade 9A · '+esc(normal.room)+'</div>'+
+   '<h1>Timetable</h1><p class="subtitle">The usual lessons repeat every week. Select a date to see or change that day.</p></div>'+
+   '<div class="actions">'+btn('Edit normal timetable','edit-normal','btn-primary')+'</div></div>';
+ html+='<div class="bar"><button class="iconbtn" data-action="previous" aria-label="Previous week">‹</button>'+
+  '<div class="week-title">'+formatDate(start)+' – '+formatDate(addDays(start,6))+', '+asDay(start).getUTCFullYear()+'</div>'+
+  '<button class="iconbtn" data-action="next" aria-label="Next week">›</button>'+btn('This week','this-week')+'</div>';
+ html+='<div class="week-grid" aria-label="Select a date">'+cards+'</div>';
+ html+='<section class="workspace" aria-label="Classes for selected date"><div class="workspace-head"><div><h2>'+
+  esc(formatLong(selected))+'</h2><p class="meta">'+esc(normal.room)+' · '+(rows.length?rows.length+' scheduled lessons':'No scheduled lessons')+'</p></div>'+
+  '<div class="actions">'+status+(isSkip?btn('Restore classes','restore','btn-light'):btn('Change just this date','edit-date'))+'</div></div>';
+ if(rows.length){
+  html+='<div class="rows">';
+  for(var j=0;j<rows.length;j++){
+   var r=rows[j],prev=rows[j-1];
+   if(prev&&minute(r[0])>minute(prev[1]))html+='<div class="break">'+esc(clock(minute(prev[1])))+'–'+esc(r[0])+' · Break</div>';
+   html+='<div class="lesson"><span class="time">'+esc(r[0])+'–'+esc(r[1])+'</span>'+
+      '<span class="subject">'+esc(r[2])+'</span><span class="teacher">'+esc(r[3])+'</span></div>';
+  }
+  html+='</div>';
+ }else html+='<div class="empty"><strong>'+(isSkip?'Classes skipped for this date':'No classes scheduled')+'</strong>'+
+   (isSkip?'You can restore the normal timetable.':'This day has no regular lessons.')+'</div>';
+ html+='<div class="footer"><span class="footerhint">'+(changed?'This change applies only to '+formatDate(selected)+'.':isSkip?'The usual weekly timetable is unchanged.':'Your regular weekly lessons are unchanged by single-date edits.')+'</span>'+
+ btn('+ Add one-time class','extra')+'</div></section>';
+ html+='<p class="note">Prototype only: sample school data. Edits here are temporary in this browser and are not saved to Kakshya, GitHub, or any database.</p>';
+ document.getElementById('app').innerHTML=html;
+ renderModal();
+}
+function periodFields(rows){
+ var output='';
+ rows.forEach(function(r,i){
+  output+='<div class="lesson-edit" data-index="'+i+'">'+
+   '<input aria-label="Lesson '+(i+1)+' start" class="input" type="time" data-row="'+i+'" data-field="0" value="'+esc(r[0])+'">'+
+   '<input aria-label="Lesson '+(i+1)+' end" class="input" type="time" data-row="'+i+'" data-field="1" value="'+esc(r[1])+'">'+
+   '<input aria-label="Lesson '+(i+1)+' subject" class="input" data-row="'+i+'" data-field="2" value="'+esc(r[2])+'" placeholder="Subject" maxlength="180">'+
+   '<select aria-label="Lesson '+(i+1)+' teacher" class="select" data-row="'+i+'" data-field="3"><option value="">Teacher</option>'+
+    names.map(function(n){return '<option value="'+esc(n)+'"'+(n===r[3]?' selected':'')+'>'+esc(n)+'</option>';}).join('')+
+   '</select><button class="remove" data-action="remove-lesson" data-index="'+i+'" aria-label="Remove lesson '+(i+1)+'">×</button></div>';
+ });
+ if(!rows.length)output='<p class="small">No lessons yet. Add the first lesson below.</p>';
+ return output;
+}
+function renderModal(){
+ var element=document.getElementById('modal');
+ if(!editing){element.innerHTML='';return;}
+ var e=editing,type=e.type;
+ var title=type==='normal'?'Edit normal timetable':type==='date'?'Change '+formatLong(selected):'Add a class for '+formatDate(selected);
+ var body='';
+ if(type==='normal'){
+  body+='<div class="formrow"><div class="field"><label for="room">Teaching room</label>'+
+  '<select class="select" data-prop="room" id="room"><option'+(e.room==='Room 204'?' selected':'')+'>Room 204</option>'+
+  '<option'+(e.room==='Science Lab'?' selected':'')+'>Science Lab</option></select></div>'+
+  '<div class="field"><label>Repeats</label><div class="small" style="padding-top:10px">Every week until you edit it</div></div></div>';
+  body+='<div class="blockhead"><h3>Which days have classes?</h3></div><div class="daychips">';
+  for(var i=0;i<7;i++)body+='<button type="button" data-action="toggle-day" data-day="'+i+'" '+
+   'class="daychip'+(e.days.includes(i)?' selected':'')+'">'+SHORT[i]+'</button>';
+  body+='</div><div class="blockhead"><h3>Lessons</h3><span class="small">Select a day to edit</span></div>'+
+   '<div class="daychips">'+e.days.map(function(d){return '<button type="button" data-action="edit-weekday" data-day="'+d+'" class="daychip'+
+    (e.selectedDay===d?' selected editing':'')+'">'+SHORT[d]+'</button>';}).join('')+'</div>'+
+   '<div style="margin-top:18px;display:flex;align-items:center;justify-content:space-between;gap:10px"><span class="label">'+
+   DOW[e.selectedDay]+' lessons</span>'+btn('Copy this day to all selected days','copy-all')+'</div>';
+ }else body+='<p class="small">'+(type==='date'?'Only '+formatDate(selected)+' changes; every other week stays as normal.':
+  'A one-time class will appear only on '+formatDate(selected)+'.')+'</p>';
+ var rows=type==='normal'?(e.byDay[e.selectedDay]||[]):e.rows;
+ body+='<div style="margin-top:15px">'+periodFields(rows)+'</div><div style="margin-top:12px">'+btn('+ Add lesson','add-lesson','btn-light')+'</div>';
+ if(type==='date'){
+  body+='<div class="tip">Need to cancel classes instead? '+btn('Skip classes on this date','skip','')+'</div>';
+  if(changes[selected]!==undefined)body+='<div>'+btn('Restore normal lessons','restore')+'</div>';
+ }
+ if(error)body+='<div class="error" role="alert">'+esc(error)+'</div>';
+ var foot=btn('Cancel','close')+btn(type==='normal'?'Save timetable':type==='date'?'Save this date':'Add class','save','btn-primary');
+ element.innerHTML='<div class="overlay" role="presentation"><section class="drawer" role="dialog" aria-modal="true" aria-label="'+esc(title)+'">'+
+ '<div class="drawer-head"><div><h2>'+esc(title)+'</h2></div><button class="iconbtn" data-action="close" aria-label="Close editor">×</button></div>'+
+ '<div class="drawer-body">'+body+'</div><div class="drawer-footer">'+foot+'</div></section></div>';
+}
+function openEditor(type){
+ error='';
+ if(type==='normal')editing={type:'normal',room:normal.room,days:normal.days.slice(),selectedDay:normal.days[0]||0,byDay:clone(normal.lessons)};
+ else if(type==='date')editing={type:'date',rows:clone(changes[selected]!==undefined?changes[selected]:baseLesson(dayNum(selected)))};
+ else editing={type:'extra',rows:[['11:00','11:45','','']]};
+ render();
+}
+function validateRows(rows,description){
+ if(!rows.length)return description+' has no lessons.';
+ var sorted=rows.slice().sort(function(a,b){return a[0].localeCompare(b[0]);});
+ for(var i=0;i<sorted.length;i++){
+  var r=sorted[i];
+  if(!r[0]||!r[1]||!r[2].trim()||!r[3])return 'Complete the time, subject and teacher for every lesson in '+description+'.';
+  if(minute(r[0])>=minute(r[1]))return 'A lesson in '+description+' has an invalid time range.';
+  if(i>0&&minute(sorted[i-1][1])>minute(r[0]))return 'Two lessons overlap in '+description+'.';
+ }
+ return '';
+}
+function save(){
+ if(!editing)return;
+ var e=editing,msg='';
+ if(e.type==='normal'){
+  if(!e.days.length)msg='Choose at least one teaching day.';
+  else{
+   for(var i=0;i<e.days.length;i++){msg=validateRows(e.byDay[e.days[i]]||[],DOW[e.days[i]]);if(msg)break;}
+  }
+  if(!msg){normal={room:e.room,days:e.days.slice(),lessons:clone(e.byDay)};editing=null;}
+ }else if(e.type==='date'){
+  msg=validateRows(e.rows,formatDate(selected));
+  if(!msg){changes[selected]=clone(e.rows);delete skips[selected];editing=null;}
+ }else{
+  msg=validateRows(e.rows,'this extra class');
+  if(!msg){extras[selected]=(extras[selected]||[]).concat(clone(e.rows));editing=null;}
+ }
+ error=msg;
+ render();
+}
+document.addEventListener('click',function(ev){
+ var b=ev.target.closest('[data-action]');if(!b)return;
+ var a=b.dataset.action;
+ if(a==='day'){selected=b.dataset.date;render();}
+ else if(a==='previous'||a==='next'){weekStart=addDays(weekStart,a==='next'?7:-7);selected=weekStart;render();}
+ else if(a==='this-week'){weekStart='2026-11-15';selected='2026-11-17';render();}
+ else if(a==='edit-normal')openEditor('normal');
+ else if(a==='edit-date')openEditor('date');
+ else if(a==='extra')openEditor('extra');
+ else if(a==='close'){editing=null;error='';render();}
+ else if(a==='edit-weekday'){editing.selectedDay=Number(b.dataset.day);error='';renderModal();}
+ else if(a==='toggle-day'){var d=Number(b.dataset.day),at=editing.days.indexOf(d);
+  if(at>=0&&editing.days.length===1){error='Keep at least one teaching day.';}
+  else{if(at>=0)editing.days.splice(at,1);else editing.days.push(d);editing.days.sort();if(!editing.days.includes(editing.selectedDay))editing.selectedDay=editing.days[0];error='';}
+  renderModal();}
+ else if(a==='copy-all'){
+  var source=clone(editing.byDay[editing.selectedDay]||[]);
+  if(window.confirm('Copy '+DOW[editing.selectedDay]+' lessons to all selected days? Existing lessons on other days will be replaced.')){
+   editing.days.forEach(function(d){editing.byDay[d]=clone(source);});error='';renderModal();
+  }
+ }else if(a==='add-lesson'){
+  var rows=editing.type==='normal'?editing.byDay[editing.selectedDay]:editing.rows;
+  var last=rows.length?rows.slice().sort(function(x,y){return x[1].localeCompare(y[1]);}).pop():null;
+  var from=last?minute(last[1])+15:8*60; if(from>23*60){error='No more time available today.';renderModal();return;}
+  rows.push([clock(from),clock(Math.min(from+45,23*60+59)),'','']);error='';renderModal();
+ }else if(a==='remove-lesson'){
+  var list=editing.type==='normal'?editing.byDay[editing.selectedDay]:editing.rows;
+  list.splice(Number(b.dataset.index),1);renderModal();
+ }else if(a==='save')save();
+ else if(a==='skip'){
+  if(window.confirm('Skip all regular lessons for '+formatDate(selected)+'? The weekly timetable stays unchanged.')){
+   skips[selected]=true;delete changes[selected];editing=null;render();
+  }
+ }else if(a==='restore'){
+  delete skips[selected];delete changes[selected];editing=null;render();
+ }
+});
+document.addEventListener('change',function(ev){
+ if(!editing)return;
+ var input=ev.target;
+ if(input.dataset.row!==undefined){
+  var rows=editing.type==='normal'?editing.byDay[editing.selectedDay]:editing.rows;
+  if(rows&&rows[Number(input.dataset.row)])rows[Number(input.dataset.row)][Number(input.dataset.field)]=input.value;
+ }else if(input.dataset.prop)editing[input.dataset.prop]=input.value;
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&editing){editing=null;render();}});
+render();
+})();
+</script>
+</body>
+</html>

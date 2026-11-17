@@ -103,6 +103,11 @@ def teacher_session_or_403(request, session_id):
             {"detail": f"This class is {session.classroom.operational_status}; live teaching changes are locked."},
             status=status.HTTP_409_CONFLICT,
         )
+    if session.current_stage.get("board_turn"):
+        return session, Response(
+            {"detail": "This teaching session is controlled by the paired class board. Save and hand over there."},
+            status=status.HTTP_409_CONFLICT,
+        )
     return session, None
 
 
@@ -163,6 +168,13 @@ class StartTeachingSessionView(APIView):
                 return Response(
                     {"detail": "Another teacher is currently conducting this class. "
                      "Wait until their lesson has ended."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            # A PIN-verified shared board is not this personal browser.
+            # Never route the teacher's private live editor into a board turn.
+            if existing.current_stage.get("board_turn"):
+                return Response(
+                    {"detail": "The shared classroom board is teaching this class. Finish and hand over on that board."},
                     status=status.HTTP_409_CONFLICT,
                 )
             # Do not silently resume an older remote room as an in-person

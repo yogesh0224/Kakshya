@@ -1,7 +1,34 @@
 """Single access boundary for personal and institution-owned classrooms."""
+from django.db.models import F, Q
+
 from operations.models import InstitutionMembership
 from authenticate.access import has_teaching_entitlement
-from .models import ClassMembership
+from .models import ClassMembership, Resource
+
+
+def valid_resource_asset_provenance(resource):
+    """Disallow foreign or link-attached assets in old/imported Resource rows.
+
+    New uploads already require owner matching, but historical rows can
+    contain mismatched Resource.uploaded_by and ResourceAsset.uploaded_by.
+    Missing assets remain readable as legacy *metadata*; file endpoints
+    separately refuse to serve bytes without a linked asset.
+    """
+    return (
+        resource.asset_id is None
+        or (
+            resource.kind != Resource.Kind.LINK
+            and resource.asset.uploaded_by_id == resource.uploaded_by_id
+        )
+    )
+
+
+def valid_resource_asset_provenance_q():
+    """DB equivalent for lists and Class Memory, avoiding per-row queries."""
+    return (
+        Q(asset__isnull=True)
+        | (~Q(kind=Resource.Kind.LINK) & Q(asset__uploaded_by_id=F("uploaded_by_id")))
+    )
 
 
 def institution_role_allows_class_role(institution_role, class_role):

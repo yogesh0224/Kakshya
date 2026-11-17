@@ -90,7 +90,7 @@ function AdminUserManagePage() {
       title={user ? 'Manage ' + (user.name || user.username) : 'Manage account'}
       description="Update account identity, teaching access, availability, and temporary credentials. Staff privilege changes stay in Django administration."
     >
-      <Link to="/admin/users" className="focus-ring mb-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand hover:underline">
+      <Link to="/staff-console-9f3c2a71/users" className="focus-ring mb-4 inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand hover:underline">
         <ArrowLeft size={13.5} /> Back to accounts
       </Link>
 

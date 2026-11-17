@@ -68,7 +68,7 @@ function AdminUsersPage() {
     >
       <div className="mb-4 flex justify-end">
         <Link
-          to="/admin/users/new"
+          to="/staff-console-9f3c2a71/users/new"
           className="focus-ring inline-flex h-9 items-center gap-1.5 rounded-control bg-brand px-3 text-[11px] font-semibold text-white hover:bg-brand-strong"
         >
           <UserPlus size={14.5} />
@@ -162,7 +162,7 @@ function AdminUsersPage() {
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
                         <Link
-                          to={'/admin/users/' + user.id}
+                          to={'/staff-console-9f3c2a71/users/' + user.id}
                           className="focus-ring inline-flex h-8 items-center rounded-control border border-line bg-white px-2.5 text-[11px] font-semibold text-brand hover:bg-brand-soft"
                         >
                           Manage

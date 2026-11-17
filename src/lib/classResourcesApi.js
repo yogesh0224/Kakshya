@@ -102,8 +102,10 @@ export function normalizeServerResource(payload) {
     ownerUserId,
     downloadUrl,
     detail: sourceUrl || '',
-    storageKey: payload.storage_key || '',
-    storage_key: payload.storage_key || '',
+    // Never persist underlying bucket keys or local file paths, including
+    // those leaked by older API deployments. Only scoped API URLs are usable.
+    storageKey: '',
+    storage_key: '',
     serverBacked: true,
     createdAt: payload.created_at || '',
   }

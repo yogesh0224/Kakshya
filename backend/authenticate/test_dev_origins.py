@@ -67,7 +67,7 @@ class RegisterCsrfOriginTests(TestCase):
     )
     def test_local_127_origin_can_register_with_valid_csrf_token(self):
         response = self.register("http://127.0.0.1:5173", "loopback@example.test")
-        self.assertEqual(response.status_code, 201, response.content[:300])
+        self.assertEqual(response.status_code, 202, response.content[:300])
         self.assertTrue(User.objects.filter(email="loopback@example.test").exists())
 
     @override_settings(CSRF_TRUSTED_ORIGINS=["https://app.example.edu"])

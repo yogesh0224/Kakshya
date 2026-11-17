@@ -18,13 +18,13 @@ import { logoutFromKakshya } from '../lib/authenticateApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 
 const navItems = [
-  { label: 'Overview', to: '/admin', end: true, icon: LayoutDashboard },
-  { label: 'Teaching requests', to: '/admin/teaching', icon: GraduationCap },
-  { label: 'Support cases', to: '/admin/support', icon: ClipboardList },
-  { label: 'Accounts', to: '/admin/users', icon: UsersRound },
-  { label: 'Plans & institutions', to: '/admin/subscriptions', icon: CreditCard },
-  { label: 'Classes', to: '/admin/classes', icon: School },
-  { label: 'Audit log', to: '/admin/audit', icon: History },
+  { label: 'Overview', to: '/staff-console-9f3c2a71', end: true, icon: LayoutDashboard },
+  { label: 'Teaching requests', to: '/staff-console-9f3c2a71/teaching', icon: GraduationCap },
+  { label: 'Support cases', to: '/staff-console-9f3c2a71/support', icon: ClipboardList },
+  { label: 'Accounts', to: '/staff-console-9f3c2a71/users', icon: UsersRound },
+  { label: 'Plans & institutions', to: '/staff-console-9f3c2a71/subscriptions', icon: CreditCard },
+  { label: 'Classes', to: '/staff-console-9f3c2a71/classes', icon: School },
+  { label: 'Audit log', to: '/staff-console-9f3c2a71/audit', icon: History },
 ]
 
 function initials(name) {
@@ -75,7 +75,7 @@ function AdminShell({ title, description, children }) {
     <div className="flex min-h-screen bg-[#F8FAFD]">
       <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
         <div className="flex h-[60px] items-center border-b border-white/10 px-5">
-          <Link to="/admin" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
+          <Link to="/staff-console-9f3c2a71" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
             <BrandMark />
           </Link>
         </div>
@@ -127,7 +127,7 @@ function AdminShell({ title, description, children }) {
         <main className="min-w-0 flex-1 bg-[#F8FAFD]">
           <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
             <div className="lg:hidden">
-              <Link to="/admin" className="focus-ring rounded-[8px]">
+              <Link to="/staff-console-9f3c2a71" className="focus-ring rounded-[8px]">
                 <BrandMark />
               </Link>
             </div>

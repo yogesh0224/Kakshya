@@ -1,5 +1,14 @@
 # Kakshya institution boundaries
 
+> **Planned extension (not implemented):** Portable institution class-account login,
+> a restricted daily teacher schedule lobby, and institution-scoped reusable
+> teacher daily PINs are specified in
+> [Institution Classroom Access v1](./INSTITUTION_CLASSROOM_ACCESS_SPEC_V1.md)
+> ([implementation tracker #310](https://github.com/yogesh0224/Kakshya/issues/310)).
+> That design adds **new scoped class-lobby and teaching-grant principals**;
+> it does **not** change this document's current personal-account
+> ownership, teacher-file, institution membership, or Class Memory boundaries.
+
 **Scope:** One React application, one Django backend, one database, one
 teaching desk and one immutable Class Memory implementation. Institutions
 are an optional management layer; they are not a second teaching product.

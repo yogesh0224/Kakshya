@@ -102,7 +102,39 @@ const studentClassOverview = await import('../src/lib/studentClassOverview.js')
 const offlineResourceCache = await import('../src/lib/offlineResourceCache.js')
 
 beforeEach(() => {
+  auth.clearAuthenticatedSession()
   localStorage.clear()
+})
+
+test('localStorage identity is only a hint, never a verified teacher or admin session', () => {
+  localStorage.setItem('kakshya:auth-session:v2', JSON.stringify({
+    userId: 'spoofed-admin', authSource: 'django',
+    isStaff: true, teachingEnabled: true, isSuperuser: true,
+  }))
+  assert.equal(auth.getAuthSession(), null)
+  assert.equal(auth.getSessionHint()?.userId, 'spoofed-admin')
+  assert.equal(auth.isAuthenticated(), false)
+  assert.equal(teachingAccess.hasTeachingAccess('spoofed-admin'), false)
+
+  const server = auth.acceptServerIdentity({
+    id: 'real-student', name: 'Real Student', is_staff: false,
+    is_superuser: false, teaching_enabled: false, is_active: true,
+  })
+  assert.equal(server.isStaff, false)
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:auth-session:v2')), {
+    userId: 'real-student', authSource: 'django',
+  })
+
+  // Mutating the browser hint after validation cannot change route authority.
+  localStorage.setItem('kakshya:auth-session:v2', JSON.stringify({
+    userId: 'spoofed-admin', authSource: 'django', isStaff: true,
+  }))
+  assert.equal(auth.getAuthSession()?.userId, 'real-student')
+  assert.equal(auth.getAuthSession()?.isStaff, false)
+
+  auth.clearAuthenticatedSession()
+  assert.equal(auth.getAuthSession(), null)
+  assert.equal(localStorage.getItem('kakshya:auth-session:v2'), null)
 })
 
 test('active Django teaching entitlement satisfies teaching route guards', () => {
@@ -417,21 +449,21 @@ test('admin storage metric formatting stays readable', () => {
   assert.equal(adminApi.formatAdminBytes(1073741824), '1.0 GB')
 })
 
-function setSession(userId, name = 'Test User') {
-  localStorage.setItem(
-    'kakshya:auth-session:v2',
-    JSON.stringify({
-      id: 'session-' + userId,
-      userId,
-      name,
-      email: userId + '@example.com',
-      createdAt: new Date().toISOString(),
-    }),
-  )
+function setSession(userId, name = 'Test User', serverProfile = {}) {
+  // A browser-stored string is no longer an authenticated identity.
+  // Tests use the same server-identity acceptance path as the real SPA.
+  auth.acceptServerIdentity({
+    id: userId, name, email: userId + '@example.com',
+    username: userId, teaching_enabled: true, is_active: true,
+    ...serverProfile,
+  })
 }
 
 test('server classroom roles hydrate into synchronous route access', () => {
-  setSession('server-user', 'Server User')
+  auth.acceptServerIdentity({
+    id: 'server-user', name: 'Server User', email: 'server-user@example.com',
+    teaching_enabled: true, is_active: true,
+  })
   memberships.replaceServerMembershipsForUser({
     userId: 'server-user',
     userName: 'Server User',
@@ -459,6 +491,84 @@ test('server classroom roles hydrate into synchronous route access', () => {
   assert.equal(memberships.canManageClass('server-user', 'server-class-2'), true)
 })
 
+test('Django ignores browser-written class roles and does not persist live rosters', () => {
+  auth.acceptServerIdentity({
+    id: 'privacy-teacher', name: 'Privacy Teacher', email: 'teacher@example.com',
+    teaching_enabled: true, is_active: true,
+  })
+
+  // These values are under the browser user's control and cannot authorize
+  // teacher access or substitute for the current Django membership list.
+  localStorage.setItem('kakshya:class-memberships:v2', JSON.stringify([{
+    id: 'fake-owner', classId: 'private-class', userId: 'privacy-teacher',
+    userName: 'Forged Teacher', role: 'owner', method: 'Browser edit',
+  }]))
+  localStorage.setItem('kakshya:class-join-requests:v2', JSON.stringify([{
+    id: 'fake-request', classId: 'private-class', userId: 'fake-student',
+    userName: 'Forged Student', method: 'Browser edit',
+  }]))
+  localStorage.setItem('kakshya:server-class-memberships:v1', JSON.stringify([{
+    id: 'old-roster', classId: 'private-class', userId: 'student-old', email: 'private@example.com',
+  }]))
+  localStorage.setItem('kakshya:server-class-join-requests:v1', JSON.stringify([{
+    id: 'old-request', classId: 'private-class', userId: 'student-old',
+  }]))
+
+  assert.equal(memberships.canManageClass('privacy-teacher', 'private-class'), false)
+  assert.deepEqual(memberships.getJoinRequestsForClass('private-class'), [])
+
+  memberships.replaceServerMembershipsForUser({
+    userId: 'privacy-teacher', userName: 'Privacy Teacher',
+    classrooms: [{ id: 'allowed-class', membership_role: 'teacher', is_creator: false }],
+  })
+  memberships.replaceServerClassMemberships('allowed-class', [{
+    id: 'current-student', user_id: 'student-one', name: 'Student One',
+    email: 'student@example.com', role: 'student', status: 'active',
+  }])
+  memberships.replaceServerJoinRequestsForClass('allowed-class', [{
+    id: 'new-request', user_id: 'student-two', name: 'Student Two',
+    email: 'student-two@example.com',
+  }])
+
+  assert.equal(memberships.canManageClass('privacy-teacher', 'allowed-class'), true)
+  assert.equal(memberships.getMembershipForUser('allowed-class', 'student-one')?.email, 'student@example.com')
+  // A student-only roster refresh must not drop the already verified teacher.
+  assert.equal(memberships.canManageClass('privacy-teacher', 'allowed-class'), true)
+  assert.equal(memberships.getJoinRequestsForClass('allowed-class')[0]?.userName, 'Student Two')
+  assert.equal(localStorage.getItem('kakshya:server-class-memberships:v1'), null)
+  assert.equal(localStorage.getItem('kakshya:server-class-join-requests:v1'), null)
+
+  // A second account on the same device must not inherit the first roster.
+  auth.acceptServerIdentity({
+    id: 'privacy-other', name: 'Other Teacher', email: 'other@example.com',
+    teaching_enabled: true, is_active: true,
+  })
+  assert.equal(memberships.getMembershipForUser('allowed-class', 'student-one'), null)
+  assert.deepEqual(memberships.getJoinRequestsForClass('allowed-class'), [])
+})
+
+test('old sample memberships are pruned without wiping custom local records', () => {
+  const personalRecord = {
+    id: 'my-local-member', classId: 'my-class', userId: 'my-user',
+    userName: 'My Local Learner', role: 'student', method: 'Added to class',
+  }
+  localStorage.setItem('kakshya:class-memberships:v2', JSON.stringify([
+    { id: 'membership-dbms-tuition-teacher-suresh', classId: 'dbms-tuition',
+      userId: 'teacher-suresh', userName: 'Suresh Adhikari', role: 'owner', method: 'Seed owner' },
+    personalRecord,
+  ]))
+  localStorage.setItem('kakshya:class-join-requests:v2', JSON.stringify([
+    { id: 'request-sagar-dbms', classId: 'dbms-tuition', requestedAt: '2026-10-03T17:48:00.000Z' },
+    { id: 'my-request', classId: 'my-class', requestedAt: '2026-11-07T08:00:00.000Z' },
+  ]))
+
+  assert.equal(memberships.getMembershipForUser('my-class', 'my-user')?.userName, 'My Local Learner')
+  assert.deepEqual(memberships.getMembershipsForClass('dbms-tuition'), [])
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:class-memberships:v2')), [personalRecord])
+  assert.deepEqual(memberships.getJoinRequestsForClass('dbms-tuition'), [])
+  assert.equal(JSON.parse(localStorage.getItem('kakshya:class-join-requests:v2')).length, 1)
+})
+
 test('signing out clears server classroom compatibility caches', () => {
   setSession('server-user', 'Server User')
   localStorage.setItem('kakshya:server-classes:v1', JSON.stringify([{ id: 'class-a' }]))
@@ -476,9 +586,8 @@ test('signing out clears server classroom compatibility caches', () => {
   assert.equal(localStorage.getItem('kakshya:server-class-memories:v1'), null)
 })
 
-test('account settings are isolated per signed-in user', () => {
-  setSession('alice', 'Alice')
-  settings.saveProfile('account', { phone: '111', institution: 'College A' })
+test('account preferences remain isolated and Django profile values stay authoritative', () => {
+  setSession('alice', 'Alice', { phone: '111', institution: 'College A' })
   settings.savePreferences('account', {
     live: { cameraOn: true },
   })
@@ -488,22 +597,50 @@ test('account settings are isolated per signed-in user', () => {
   assert.equal(settings.getPreferences('account').live.cameraOn, false)
   settings.saveProfile('account', { phone: '222' })
 
-  setSession('alice', 'Alice')
+  // On the next login the API supplies Alice's authoritative profile, while
+  // her previously saved device preference remains isolated from Bob.
+  setSession('alice', 'Alice', { phone: '111', institution: 'College A' })
   assert.equal(settings.getUserProfile('account').phone, '111')
   assert.equal(settings.getUserProfile('account').institution, 'College A')
   assert.equal(settings.getPreferences('account').live.cameraOn, true)
+  setSession('bob', 'Bob', { phone: '222' })
+  assert.equal(settings.getUserProfile('account').phone, '222')
+  assert.equal(settings.getPreferences('account').live.cameraOn, false)
 })
 
-test('new account email is not marked verified without verification', () => {
+test('a new browser never receives shared-password demo account fixtures', () => {
+  assert.equal(auth.getAccount('teacher-suresh'), null)
+  assert.equal(auth.getAccount('student-aarav'), null)
+  assert.equal(localStorage.getItem('kakshya:auth-accounts:v2'), null)
+
+  // Older versions may already have written fake accounts. Remove only
+  // unchanged built-in fixtures; do not destroy separately created records.
+  const personal = {
+    id: 'user-local-kept', name: 'Personal Local Record', username: 'local',
+    email: 'local@example.test', password: 'private-record',
+  }
+  localStorage.setItem('kakshya:auth-accounts:v2', JSON.stringify([
+    { id: 'teacher-suresh', name: 'Suresh Adhikari', username: 'suresh', password: 'Kakshya123' },
+    personal,
+  ]))
+  assert.equal(auth.getAccount('teacher-suresh'), null)
+  assert.equal(auth.getAccount(personal.id)?.name, personal.name)
+  assert.deepEqual(JSON.parse(localStorage.getItem('kakshya:auth-accounts:v2')), [{
+    id: personal.id, name: personal.name, username: personal.username, email: personal.email,
+  }])
+})
+
+test('old browser registration cannot create a local account or bypass email confirmation', () => {
   const result = auth.registerAccount({
     name: 'New User',
     email: 'new-user@example.com',
     password: 'password123',
   })
-
-  assert.equal(result.ok, true)
-  assert.equal(result.account.emailVerified, false)
-  assert.equal(auth.getAccount(result.account.id).emailVerified, false)
+  assert.equal(result.ok, false)
+  assert.match(result.error, /Browser-only accounts are no longer supported/)
+  assert.equal(localStorage.getItem('kakshya:auth-accounts:v2'), null)
+  assert.equal(auth.loginAccount({ identifier: 'new-user@example.com', password: 'password123' }).ok, false)
+  assert.equal(auth.resetPassword({ password: 'Another-Horse-81!' }).ok, false)
 })
 
 test('Library sharing creates a class-scoped resource association', () => {
@@ -835,7 +972,9 @@ test('class material cache never leaks between two teachers on the same device',
   assert.equal(classResources.getClassResources('shared-class')[0].id, 'second-material')
 
   setSession('first-teacher', 'First Teacher')
-  assert.equal(classResources.getClassResources('shared-class')[0].id, 'first-material')
+  // A shared device must not retain a previous teacher's server material
+  // metadata after another account uses it. Rehydrate from Django instead.
+  assert.deepEqual(classResources.getClassResources('shared-class', [], true), [])
 })
 
 test('teaching session mode is normalized and preserved on the active session', () => {
@@ -3040,7 +3179,7 @@ test('startup routes never await the slow class list before showing verified das
   assert.match(app, /void refreshClassroomDirectory\(/)
   assert.doesNotMatch(app, /result\.authenticated \? hydrateClassrooms\(/)
   assert.match(app, /setAuthReady\(true\)/)
-  assert.match(app, /useState\(\(\) => !getAuthSession\(\)\)/)
+  assert.match(app, /useState\(\(\) => !getSessionHint\(\)\)/)
   assert.match(app, /setAuthReady\(!cachedIdentity\)/)
   assert.match(app, /if \(cachedIdentity\) setAuthUnavailable\(true\)/)
   assert.match(app, /<Route path="\/" element={<PublicLandingPage \/>} \/>/)

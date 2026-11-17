@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     "classrooms.apps.ClassroomsConfig",
     "teaching.apps.TeachingConfig",
     "operations.apps.OperationsConfig",
+    "classroom_access.apps.ClassroomAccessConfig",
 ]
 
 MIDDLEWARE = [
@@ -64,6 +65,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "authenticate.middleware.AbsoluteAccountSessionMiddleware",
     "authenticate.middleware.RequirePasswordChangeMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -156,16 +158,59 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
+
+# Institution classroom-access backend is an opt-in staging feature. Class
+# accounts and four-digit PINs do not grant teaching access until the separately
+# reviewed shift activation/scoped grant flow exists.
+KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
+    "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
+) == "1"
+# Default OFF until an isolated / owner-approved schema has migration 0008.
+# Leaving this off keeps existing PostgreSQL users/rooms usable when 0008 is absent.
+KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED = os.environ.get(
+    "KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED", "0"
+) == "1"
+# Class login / QR approval use a second explicit rollout gate. They do not
+# enable teaching PIN redemption or access to existing teaching APIs.
+KAKSHYA_CLASSROOM_LOBBY_ENABLED = os.environ.get(
+    "KAKSHYA_CLASSROOM_LOBBY_ENABLED", "0"
+) == "1"
+if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not KAKSHYA_CLASSROOM_ACCESS_ENABLED:
+    raise ImproperlyConfigured(
+        "Classroom lobby requires KAKSHYA_CLASSROOM_ACCESS_ENABLED=1."
+    )
+# The cache URL is read above, but the lobby flag is only defined here.
+# Keep this safety guard after both declarations so default startup works.
+if KAKSHYA_CLASSROOM_LOBBY_ENABLED and not DEBUG and not redis_url:
+    raise ImproperlyConfigured(
+        "Classroom login requires a shared KAKSHYA_REDIS_URL for rate limits "
+        "when enabled outside DEBUG."
+    )
+# A separate high-entropy production pepper is recommended for tiny 4-digit
+# PIN verifiers. Never expose it in browser builds or source control.
+KAKSHYA_CLASS_PIN_PEPPER = os.environ.get("KAKSHYA_CLASS_PIN_PEPPER", "")
+if KAKSHYA_CLASSROOM_ACCESS_ENABLED and not DEBUG and len(KAKSHYA_CLASS_PIN_PEPPER) < 32:
+    raise ImproperlyConfigured(
+        "KAKSHYA_CLASS_PIN_PEPPER must be set to a separate random 32+ character "
+        "secret before enabling institution classroom access outside DEBUG."
+    )
+
 USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
-MEDIA_ROOT = BASE_DIR / "media"
+configured_media_root = (
+    os.environ.get("KAKSHYA_MEDIA_ROOT", "").strip()
+    or os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "").strip()
+)
+if configured_media_root:
+    MEDIA_ROOT = Path(configured_media_root).expanduser()
+    if not MEDIA_ROOT.is_absolute():
+        MEDIA_ROOT = BASE_DIR / MEDIA_ROOT
+else:
+    MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "/media/"
 KAKSHYA_MAX_UPLOAD_BYTES = int(os.environ.get("KAKSHYA_MAX_UPLOAD_BYTES", 25 * 1024 * 1024))
-# Pilot storage budget for original Library uploads per account (2 GiB default).
-# Derivative preview PDFs, DB snapshots, backups, and download bandwidth are
-# separate costs; this is an upload admission limit, not total billing usage.
 KAKSHYA_TEACHER_ASSET_QUOTA_BYTES = int(
     os.environ.get("KAKSHYA_TEACHER_ASSET_QUOTA_BYTES", 2 * 1024 * 1024 * 1024)
 )
@@ -191,7 +236,19 @@ STORAGES = {
     },
 }
 
-if os.environ.get("KAKSHYA_STORAGE_BACKEND", "local").lower() == "s3":
+# Unsupported backend names must not silently fall back to local filesystem
+# uploads in production. This configuration does not make buckets private:
+# the bucket policy, ACLs, public access block and CDN must be audited.
+storage_backend = (os.environ.get("KAKSHYA_STORAGE_BACKEND") or "local").strip().lower()
+if storage_backend not in {"local", "s3"}:
+    raise ImproperlyConfigured(
+        "KAKSHYA_STORAGE_BACKEND must be either 'local' or 's3'."
+    )
+if storage_backend == "s3":
+    if not os.environ.get("AWS_STORAGE_BUCKET_NAME", "").strip():
+        raise ImproperlyConfigured(
+            "AWS_STORAGE_BUCKET_NAME is required for S3-compatible private storage."
+        )
     STORAGES["default"] = {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {
@@ -210,20 +267,36 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 AUTH_USER_MODEL = "authenticate.User"
 
 CORS_ALLOWED_ORIGINS = with_local_dev_origins(
-    env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173"), DEBUG
+    env_list("CORS_ALLOWED_ORIGINS", "https://kakshyaa.com"), DEBUG
 )
 CORS_ALLOW_CREDENTIALS = True
+# Django accepts same-origin admin POSTs using the current Host.
+# Trust cross-origin frontends only when configured; do not implicitly trust
+# a separate Railway deployment on every environment.
 CSRF_TRUSTED_ORIGINS = with_local_dev_origins(
-    env_list("CSRF_TRUSTED_ORIGINS", "http://localhost:5173"), DEBUG
+    env_list("CSRF_TRUSTED_ORIGINS", "https://kakshyaa.com"), DEBUG
 )
 
+# Full account sessions are bounded even if a shared computer is abandoned.
+# A 12-hour absolute lifetime supports a teaching day without per-class
+# login. Classroom-device sessions need a separate, shorter policy later.
+SESSION_COOKIE_AGE = int(os.environ.get("KAKSHYA_SESSION_TTL_SECONDS", "43200"))
+if not 900 <= SESSION_COOKIE_AGE <= 604800:
+    raise ImproperlyConfigured(
+        "KAKSHYA_SESSION_TTL_SECONDS must be 900 to 604800 seconds."
+    )
+SESSION_SAVE_EVERY_REQUEST = False
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SAMESITE = "Lax"
-
 # Local HTTP development remains possible, but secure deployment is the default
 # whenever DEBUG is disabled. Explicit HTTP overrides are only for isolated CI.
 secure_cookies = os.environ.get("DJANGO_SECURE_COOKIES", "0" if DEBUG else "1") == "1"
+# The SPA and API are deployed on separate Render hostnames. Browsers treat
+# those requests as cross-site, so the session and CSRF cookies must be sent
+# on credentialed fetches. SameSite=None requires Secure, so honor explicit
+# insecure overrides by keeping those cookies on Lax.
+COOKIE_SAMESITE = "None" if secure_cookies and not DEBUG else "Lax"
+SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
+CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
 SESSION_COOKIE_SECURE = secure_cookies
 CSRF_COOKIE_SECURE = secure_cookies
 SECURE_SSL_REDIRECT = os.environ.get(
@@ -241,10 +314,33 @@ SECURE_HSTS_PRELOAD = os.environ.get("DJANGO_SECURE_HSTS_PRELOAD", "0") == "1"
 if os.environ.get("DJANGO_TRUST_PROXY_SSL_HEADER", "0") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
-FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:5173")
+FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "https://kakshyaa.com")
+KAKSHYA_EMAIL_VERIFICATION_TTL_SECONDS = int(os.environ.get("KAKSHYA_EMAIL_VERIFICATION_TTL_SECONDS", 1800))
+KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = int(os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS", 120))
 EMAIL_BACKEND = os.environ.get(
     "DJANGO_EMAIL_BACKEND",
     "django.core.mail.backends.console.EmailBackend",
+)
+# Console email stays the safe local default. To deliver to real inboxes,
+# opt in to Django SMTP using a verified sender and secret env credentials.
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_USE_SSL = os.environ.get("EMAIL_USE_SSL", "0") == "1"
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "15"))
+if EMAIL_USE_TLS and EMAIL_USE_SSL:
+    raise ImproperlyConfigured("Choose EMAIL_USE_TLS or EMAIL_USE_SSL, never both.")
+if EMAIL_BACKEND == "django.core.mail.backends.smtp.EmailBackend":
+    if not EMAIL_HOST or not EMAIL_HOST_USER or not EMAIL_HOST_PASSWORD:
+        raise ImproperlyConfigured(
+            "SMTP delivery requires EMAIL_HOST, EMAIL_HOST_USER and EMAIL_HOST_PASSWORD."
+        )
+# Administrator-maintained optional blocklist of known throwaway mailbox
+# domains. Keep false positives low; email verification is still required.
+KAKSHYA_EMAIL_BLOCKED_DOMAINS = frozenset(
+    domain.lower().rstrip(".") for domain in env_list("KAKSHYA_EMAIL_BLOCKED_DOMAINS")
 )
 DEFAULT_FROM_EMAIL = os.environ.get(
     "DEFAULT_FROM_EMAIL",
@@ -257,6 +353,8 @@ DEFAULT_FROM_EMAIL = os.environ.get(
 REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": os.environ.get("KAKSHYA_AUTH_LOGIN_RATE", "60/min"),
+        "auth_email_verification_resend": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_RESEND_RATE", "5/hour"),
+        "auth_email_verification_confirm": os.environ.get("KAKSHYA_EMAIL_VERIFICATION_CONFIRM_RATE", "20/hour"),
         "auth_registration": os.environ.get("KAKSHYA_AUTH_REGISTRATION_RATE", "30/hour"),
         "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
         "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),

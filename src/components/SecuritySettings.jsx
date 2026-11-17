@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { changeKakshyaPassword, requestKakshya } from '../lib/authenticateApi'
 import { clearAuthenticatedSession, getAuthSession } from '../lib/localAuth'
 import { validatePasswordPair } from '../lib/authFormValidation'
+import { clearAccountLocalTeachingCopies } from '../lib/localSessions'
+import { clearTeachingRecoveryCopiesForUser } from '../lib/teachingConflictRecovery'
 
 function PasswordField({ id, label, value, onChange, autoComplete, describedBy }) {
   const [visible, setVisible] = useState(false)
@@ -49,6 +51,7 @@ export default function SecuritySettings() {
   const [busy, setBusy] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
+  const [privacyNotice, setPrivacyNotice] = useState({ type: '', text: '' })
 
   function updatePassword(setValue, value) {
     setValue(value)
@@ -112,6 +115,20 @@ export default function SecuritySettings() {
     } finally {
       setSigningOut(false)
     }
+  }
+
+  function clearLocalTeachingData() {
+    if (!account?.userId || busy || signingOut) return
+    if (!window.confirm(
+      'Remove this account’s locally saved teaching drafts and emergency recovery copies from this browser? ' +
+      'This cannot be undone. Download any unsaved lessons you need before continuing.'
+    )) return
+    const drafts = clearAccountLocalTeachingCopies(account.userId)
+    const recovery = clearTeachingRecoveryCopiesForUser(account.userId)
+    setPrivacyNotice(drafts.ok && recovery.ok
+      ? { type: 'success', text: 'Removed ' + (drafts.removed + recovery.removed) +
+        ' local teaching copies for this account. Server-saved Class Memory was not changed.' }
+      : { type: 'error', text: 'Some browser copies could not be cleared. Check your browser storage permissions.' })
   }
 
   const hasEnoughCharacters = newPassword.length >= 8
@@ -222,7 +239,7 @@ export default function SecuritySettings() {
             <div>
               <h2 className="text-[15px] font-semibold text-ink">Sign out of this device</h2>
               <p className="mt-1 max-w-[360px] text-[13px] leading-5 text-muted">
-                Especially useful on a shared computer. Your account and classes won't be deleted.
+                Signing out clears account access and cached server materials, but intentionally preserves unsaved local teaching recovery copies.
               </p>
             </div>
           </div>
@@ -242,6 +259,22 @@ export default function SecuritySettings() {
           </p>
         ) : null}
       </section>
+
+      {serverAccount && <section className="rounded-panel border border-line bg-surface p-5 shadow-panel sm:p-7">
+        <h2 className="text-[15px] font-semibold text-ink">Shared-device privacy</h2>
+        <p className="mt-2 text-[13px] leading-5 text-muted">
+          Local teaching drafts and emergency recovery copies can contain unsaved handwriting or private lesson pages.
+          Signing out does not delete these copies. Download anything you need before clearing them on a shared computer.
+        </p>
+        <button type="button" onClick={clearLocalTeachingData} disabled={signingOut || busy}
+          className="focus-ring mt-4 min-h-10 rounded-lg border border-danger/30 bg-white px-4 text-[13px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-50">
+          Remove my local teaching copies
+        </button>
+        {privacyNotice.text && <p role={privacyNotice.type === 'error' ? 'alert' : 'status'}
+          className={'mt-3 text-[13px] ' + (privacyNotice.type === 'error' ? 'text-danger' : 'text-success-strong')}>
+          {privacyNotice.text}
+        </p>}
+      </section>}
     </div>
   )
 }

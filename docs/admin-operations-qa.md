@@ -16,7 +16,7 @@ This batch changes confirmation and request feedback, **not** Django permissions
 
 ## Two-account verification
 1. Sign in as staff, perform one test change per section, verify a newly recorded Django audit event (actor, target, action, time).
-2. Sign out; sign in as unrelated student and as teacher. Open **every** `/admin` route and call admin endpoints directly: must be rejected by the backend, not merely hidden in navigation.
+2. Sign out; sign in as unrelated student and as teacher. Open **every** `/staff-console-9f3c2a71` route and call admin endpoints directly: must be rejected by the backend, not merely hidden in navigation.
 3. Set network offline/slow and simulate 403/500. Confirm errors are visible and previous data isn't represented as authoritative.
 4. Check 390, 768, and 1440px viewport widths and 200% browser zoom; keyboard-only navigation, focus, labels, and horizontal-scrollable tables.
 5. Verify rerender after a confirmed subscription edit. Canceled/failed seat or date edits should revert to the server value.

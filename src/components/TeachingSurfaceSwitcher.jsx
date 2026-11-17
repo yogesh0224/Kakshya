@@ -7,6 +7,7 @@ export default function TeachingSurfaceSwitcher({
   resources = [], boards = [], mode, activeId, activeBoardId,
   onSelectResource, onSelectBoard, disabled = false, compact = false,
   triggerRef = null,
+  emptyResourceMessage = 'No materials selected. Open Materials to add one.',
 }) {
   const popover = useTeachingPopover({ width: 278, align: compact ? 'end' : 'start' })
   const menuId = useId()
@@ -65,7 +66,7 @@ export default function TeachingSurfaceSwitcher({
               <span className="min-w-0 flex-1 truncate font-semibold">{resource.name}</span>
               {active ? <Check size={16} className="shrink-0" aria-hidden="true" /> : null}
             </button>
-          }) : <p className="rounded-[8px] bg-[#F7F9FC] p-3 text-[12px] text-muted">No materials selected. Open Materials to add one.</p>}
+          }) : <p className="rounded-[8px] bg-[#F7F9FC] p-3 text-[12px] text-muted">{emptyResourceMessage}</p>}
         </div>
         {/* The Board button already opens the current board. Only show a
             separate sheet list when direct sheet selection actually helps. */}

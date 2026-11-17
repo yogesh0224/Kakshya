@@ -44,15 +44,20 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
-  const [managesInstitution, setManagesInstitution] = useState(false)
+  const [institutionNavigation, setInstitutionNavigation] = useState({ staff: false, teachers: [], invitations: false })
 
   useEffect(() => {
-    if (session?.authSource !== 'django') return undefined
     let active = true
+    setInstitutionNavigation({ staff: false, teachers: [], invitations: false })
+    if (session?.authSource !== 'django') return () => { active = false }
     void listInstitutions().then((result) => {
-      if (active) setManagesInstitution(Boolean(result.ok && (
-        result.data?.institutions?.length || result.data?.invitations?.length
-      )))
+      if (!active || !result.ok) return
+      const institutions = result.data?.institutions || []
+      setInstitutionNavigation({
+        staff: institutions.some((org) => ['owner', 'coordinator', 'manager'].includes(org.role)),
+        teachers: institutions.filter((org) => org.is_assigned_teacher),
+        invitations: Boolean(result.data?.invitations?.length),
+      })
     })
     return () => { active = false }
   }, [session?.userId, session?.authSource])
@@ -64,11 +69,18 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     ...(teachingEnabled
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
-    ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/admin' }] : []),
-    ...((session?.authSource === 'django' && (session?.isStaff || managesInstitution))
+    ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
+    ...((session?.authSource === 'django' && (session?.isStaff ||
+      institutionNavigation.staff || institutionNavigation.invitations))
       ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
       : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
+    ...institutionNavigation.teachers.map((org) => ({
+      label: org.name || 'My institution',
+      icon: Building2,
+      to: '/institution-workspace/' + encodeURIComponent(org.id),
+      institutionWorkspace: true,
+    })),
   ]
 
   return (
@@ -81,9 +93,12 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
         </div>
 
         <nav aria-label="Workspace navigation" className="space-y-1 px-3 pt-3">
-          {navItems.map(({ label, icon: Icon, to, end }) => (
+          {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
+            <div key={to}>
+              {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Your institutions</p>}
+
             <NavLink
-              key={label}
               to={to}
               end={end}
               className={({ isActive }) =>
@@ -97,8 +112,9 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
               }
             >
               <Icon size={18} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">{label}</span>
+              <span className="truncate" title={label}>{label}</span>
             </NavLink>
+            </div>
           ))}
         </nav>
 
@@ -164,9 +180,12 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
             </div>
 
             <nav aria-label="Mobile workspace navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
-              {navItems.map(({ label, icon: Icon, to, end }) => (
+              {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
+            <div key={to}>
+              {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Your institutions</p>}
+
                 <NavLink
-                  key={label}
                   to={to}
                   end={end}
                   onClick={onCloseMobile}
@@ -181,8 +200,9 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
                   }
                 >
                   <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <span className="truncate" title={label}>{label}</span>
                 </NavLink>
+                </div>
               ))}
             </nav>
 
@@ -230,8 +250,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
 
 
   useEffect(() => {
-    const refreshSession = (event) => {
-      setSession(event.detail?.session || getAuthSession())
+    const refreshSession = () => {
+      // Browser events are forgeable. Only use identity accepted from Django.
+      setSession(getAuthSession())
       setUnreadCount(getUnreadNotificationCount('account'))
     }
     return subscribeToAuthChanges(refreshSession)
@@ -449,7 +470,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                 </Link>
                 {session?.isStaff ? (
                   <Link
-                    to="/admin"
+                    to="/staff-console-9f3c2a71"
                     onClick={() => setAccountOpen(false)}
                     className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle"
                   >

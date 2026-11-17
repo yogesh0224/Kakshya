@@ -10,7 +10,7 @@ import SettingsShell from '../components/SettingsShell'
 import SecuritySettings from '../components/SecuritySettings'
 import { Link } from 'react-router-dom'
 import { getAuthSession, updateCurrentAccountProfile } from '../lib/localAuth'
-import { updateKakshyaProfile } from '../lib/authenticateApi'
+import { updateKakshyaProfile, resendKakshyaEmailVerification } from '../lib/authenticateApi'
 import { useLocale } from '../lib/localization'
 import {
   getPreferences,
@@ -95,6 +95,8 @@ function ProfileSettings({ role }) {
   const [busy, setBusy] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [confirmedEmail, setConfirmedEmail] = useState(() => getAuthSession()?.email || initial.email)
+  const [emailVerified, setEmailVerified] = useState(() => Boolean(getAuthSession()?.emailVerified))
+  const [pendingEmail, setPendingEmail] = useState(() => getAuthSession()?.pendingEmail || '')
   const isDjango = role === 'account' && getAuthSession()?.authSource === 'django'
   const emailChanged = isDjango && email.trim().toLowerCase() !== String(confirmedEmail || '').toLowerCase()
 
@@ -117,9 +119,14 @@ function ProfileSettings({ role }) {
           setError(result.error)
           return
         }
-        setConfirmedEmail(result.session.email)
+        setConfirmedEmail(result.session.email || '')
+        setEmail(result.session.email || '')
+        setPendingEmail(result.session.pendingEmail || '')
+        setEmailVerified(Boolean(result.session.emailVerified))
         setCurrentPassword('')
-        setMessage('Saved to your Kakshya account. Changes will appear on other devices.')
+        setMessage(result.session.pendingEmail
+          ? 'Profile saved. Check the new email inbox to confirm the address change. Your old sign-in email remains active.'
+          : 'Saved to your Kakshya account. Changes will appear on other devices.')
         return
       }
       if (role === 'account') {
@@ -131,6 +138,17 @@ function ProfileSettings({ role }) {
       }
       setMessage('Profile saved on this device.')
     } finally { setBusy(false) }
+  }
+
+  async function resendVerification() {
+    if (busy) return
+    setError('')
+    setMessage('')
+    setBusy(true)
+    const result = await resendKakshyaEmailVerification({ email: pendingEmail || confirmedEmail })
+    setBusy(false)
+    if (!result.ok) { setError(result.error); return }
+    setMessage('If verification is still required, check your inbox for a link (resend limits apply).')
   }
 
   return (
@@ -175,7 +193,17 @@ function ProfileSettings({ role }) {
               placeholder="Optional for managed learner accounts"
               className="ui-control ui-control-md focus-ring w-full placeholder:text-muted"
             />
-            <span className="ui-field-help">If present, this is also a sign-in identifier.</span>
+            <span className="ui-field-help">Your current sign-in email is unchanged until a new address is verified.</span>
+            {isDjango && confirmedEmail ? (
+              <span className="mt-2 block text-[12px] text-muted">
+                {emailVerified ? 'Email ownership verified.' : 'Email ownership is not yet verified for this account.'}
+              </span>
+            ) : null}
+            {isDjango && pendingEmail ? (
+              <span role="status" className="mt-2 block text-[12px] text-brand">
+                Verification pending for {pendingEmail}. Your existing sign-in address remains active.
+              </span>
+            ) : null}
           </label>
 
           <label className="block">
@@ -210,6 +238,16 @@ function ProfileSettings({ role }) {
               className="ui-control ui-control-md focus-ring w-full" required />
             <span className="ui-field-help">Changing the sign-in email requires your current password.</span>
           </label>
+        ) : null}
+        {isDjango && (pendingEmail || (confirmedEmail && !emailVerified)) ? (
+          <button
+            type="button"
+            onClick={resendVerification}
+            disabled={busy}
+            className="focus-ring mt-3 min-h-10 rounded-[9px] border border-brand/30 px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft disabled:opacity-50"
+          >
+            {busy ? 'Requesting…' : pendingEmail ? 'Resend new-email verification' : 'Verify my current email'}
+          </button>
         ) : null}
         {isDjango ? <p className="mt-3 text-[12px] text-muted">Name, email, phone and institution are synced to your Kakshya account. Notification, live-class, and accessibility preferences remain device-specific.</p> : null}
         <div className="mt-5 flex justify-end border-t border-line pt-4">

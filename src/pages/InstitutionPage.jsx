@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
+import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
@@ -32,16 +33,25 @@ function FormField({ label, children }) {
 export default function InstitutionPage() {
   const [list, setList] = useState(null)
   const [searchParams, setSearchParams] = useSearchParams()
-  const organizations = list?.institutions || []
+  // Institution administration never accepts ordinary teacher memberships.
+  // Assigned teachers use their own named workspace instead.
+  const organizations = (list?.institutions || []).filter((item) =>
+    ['owner', 'coordinator', 'manager'].includes(item.role))
   const requestedOrg = searchParams.get('org')
   const selectedId = organizations.find((item) => item.id === requestedOrg)?.id || organizations[0]?.id || ''
-  const activeTab = ['overview', 'people', 'classes'].includes(searchParams.get('tab'))
+  const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
     ? searchParams.get('tab') : 'overview'
   const [modal, setModal] = useState(null)
   const [personQuery, setPersonQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
+  const [openClassroomSetup, setOpenClassroomSetup] = useState(false)
+  const classroomExitGuardRef = useRef(null)
+  const registerClassroomExitGuard = useCallback((guard) => {
+    classroomExitGuardRef.current = guard
+  }, [])
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [listRetryAttempt, setListRetryAttempt] = useState(0)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -54,6 +64,8 @@ export default function InstitutionPage() {
 
   useEffect(() => {
     let active = true
+    setLoading(true)
+    setError('')
     listInstitutions().then((result) => {
       if (!active) return
       setLoading(false)
@@ -61,7 +73,7 @@ export default function InstitutionPage() {
       setList(result.data)
     })
     return () => { active = false }
-  }, [])
+  }, [listRetryAttempt])
 
   useEffect(() => {
     if (!selectedId) { setOverview(null); return undefined }
@@ -203,17 +215,25 @@ export default function InstitutionPage() {
   const canCreate = Boolean(list?.can_create)
 
   function showTab(next) {
+    if (activeTab === 'classroom' && next !== 'classroom'
+        && classroomExitGuardRef.current?.() === false) return
+    setOpenClassroomSetup(false)
     setModal(null)
     setError('')
     setSearchParams((previous) => {
       const params = new URLSearchParams(previous)
       params.set('tab', next)
+      if (next !== 'classroom') {
+        params.delete('ttView'); params.delete('ttDate')
+        params.delete('ttClass')
+      }
       if (selectedId) params.set('org', selectedId)
       return params
     })
   }
 
   function showOrganization(id) {
+    if (activeTab === 'classroom' && classroomExitGuardRef.current?.() === false) return
     setModal(null)
     setSearchParams({ org: id, tab: 'overview' })
   }
@@ -241,23 +261,29 @@ export default function InstitutionPage() {
       <main className="app-page-enter ui-container-standard ui-page pb-14">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand">
+            {activeTab !== 'classroom' && <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand">
               <Building2 size={16} /> Institutions
-            </p>
-            <h1 className="mt-1 text-[25px] font-semibold tracking-[-0.035em] text-ink sm:text-[29px]">
+            </p>}
+            <h1 className={'mt-1 font-semibold tracking-[-0.035em] text-ink ' + (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
               {overview?.name || 'Your institution'}
             </h1>
-            <p className="mt-1 text-[13px] text-muted">
+            {activeTab !== 'classroom' && <p className="mt-1 text-[13px] text-muted">
               {overview ? 'People, classes and teaching activity in one place.' :
                 'Set up an institute without changing your personal classes.'}
-            </p>
+            </p>}
           </div>
           {overview ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working}>
             <RefreshCw size={15}/> Refresh
           </button> : null}
         </header>
 
-        {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">{error}</div> : null}
+        {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
+          <p>{error}</p>
+          {!list && !loading && <button type="button" className={secondary + ' mt-3'}
+            onClick={() => setListRetryAttempt((attempt) => attempt + 1)}>
+            <RefreshCw size={15}/> Retry loading institutions
+          </button>}
+        </div> : null}
         {notice ? <p role="status" className="mt-3 flex items-center gap-2 text-[12px] font-medium text-success-strong"><CheckCircle2 size={16}/>{notice}</p> : null}
         {loading ? <p role="status" className="mt-6 text-[13px] text-muted"><Loader2 size={16} className="mr-2 inline animate-spin"/> Loading your institutions…</p> : null}
 
@@ -296,7 +322,7 @@ export default function InstitutionPage() {
                 <p className="mt-1 text-[13px] text-muted">You can invite teachers, organize classes and review their saved lessons.</p>
                 <form className="mt-5 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
                   <div className="min-w-[190px] flex-1">
-                    <FormField label="School or institute name">
+                    <FormField label="Institution display name">
                       <input className={field} autoFocus required minLength={2} maxLength={180} placeholder="e.g. Everest Academy"
                         value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
                     </FormField>
@@ -320,6 +346,7 @@ export default function InstitutionPage() {
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
                 { id: 'classes', text: 'Classes', icon: BookOpen },
+                { id: 'classroom', text: 'Classrooms', icon: MonitorUp },
               ].map(({ id, text, icon: Icon }) => (
                 <button key={id} type="button" onClick={() => showTab(id)} aria-current={activeTab === id ? 'page' : undefined}
                   className={'focus-ring flex min-h-11 shrink-0 items-center gap-2 border-b-2 px-4 text-[13px] font-semibold transition-colors ' +
@@ -431,6 +458,9 @@ export default function InstitutionPage() {
                       </div>
                       <div className="ml-12 flex items-center gap-3 sm:ml-0">
                         <span className="rounded-full bg-subtle px-2.5 py-1 text-[11px] font-medium capitalize text-[#475467]">{person.role}</span>
+                        {person.is_active === false && <span className="rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-muted">
+                          Inactive
+                        </span>}
                         {person.role !== 'owner' && (person.role !== 'coordinator' || overview.role === 'owner') ? (
                           <button type="button" disabled={working} onClick={() => removeMember(person)}
                             className="focus-ring rounded-md px-2 py-1.5 text-[11px] font-medium text-muted hover:bg-danger-soft hover:text-danger">
@@ -442,6 +472,16 @@ export default function InstitutionPage() {
                   ))}
                 </div> : <p className="p-5 text-[13px] text-muted">No people match your search.</p>}
               </section>
+            ) : null}
+
+            {activeTab === 'classroom' ? (
+              ['owner', 'coordinator'].includes(overview.role) ?
+                <InstitutionClassroomAccess orgId={selectedId} classes={classes}
+                  initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
+                  onRegisterExitGuard={registerClassroomExitGuard}
+                  onOpenClasses={() => showTab('classes')}
+                  onOpenPeople={() => showTab('people')}/> :
+                <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
 
             {activeTab === 'classes' ? (
@@ -474,10 +514,16 @@ export default function InstitutionPage() {
                         <h3 className="text-[18px] font-semibold text-ink">{selectedClass.name}</h3>
                         <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status}</p>
                       </div>
-                      <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
-                        disabled={working || !peopleToAssign.length || selectedClass.status !== 'active'}>
-                        <UserPlus size={15}/> Assign person
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {['owner', 'coordinator'].includes(overview.role) &&
+                          <button type="button" className={secondary} onClick={() => { showTab('classroom'); setOpenClassroomSetup(true) }}>
+                            <MonitorUp size={15}/> Prepare classroom
+                          </button>}
+                        <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
+                          disabled={working || !peopleToAssign.length || selectedClass.status !== 'active'}>
+                          <UserPlus size={15}/> Assign person
+                        </button>
+                      </div>
                     </div>
                     {!peopleToAssign.length ? <p className="mt-2 text-[12px] text-muted">
                       {members.length < 2 ? 'Add a teacher or student in People before assigning them.' :
@@ -507,7 +553,7 @@ export default function InstitutionPage() {
               </section>
             ) : null}
 
-            {canCreate ? <details className="mt-7 max-w-[450px] rounded-lg border border-line bg-white px-4 py-3">
+            {canCreate && activeTab === 'overview' ? <details className="mt-7 max-w-[450px] rounded-lg border border-line bg-white px-4 py-3">
               <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-muted">Manage additional institutions</summary>
               <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
                 <div className="min-w-[160px] flex-1">

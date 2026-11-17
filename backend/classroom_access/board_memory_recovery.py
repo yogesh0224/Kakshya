@@ -1,0 +1,142 @@
+"""Personal-teacher recovery of an interrupted shared-board TeachingSession.
+
+Only the original authenticated teacher can finalize an abandoned board turn.
+This commits its LAST ACKNOWLEDGED checkpoint; it cannot access fresh unsaved
+pixels from an offline/unpaired device, and it never impersonates a board.
+"""
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from classrooms.access import active_teacher_membership
+from teaching.models import TeachingSession
+from teaching.services import end_teaching_session
+
+from .lobby_views import no_store_response
+from .models import ClassShift, ShiftTeacherPinUse, ShiftTeachingState, TeacherDailyPin
+from .teaching_services import _is_own_board
+
+
+def can_recover_board_lesson(session, shift, state, now=None):
+    now = now or timezone.now()
+    turn = session.current_stage.get("board_turn") or {}
+    if (state is None or not state.current_teacher_id
+            or turn.get("teacher_id") != str(state.current_teacher_id)
+            or turn.get("started_at") != (state.started_at.isoformat() if state.started_at else "")):
+        return True
+    if shift.status != ClassShift.Status.ACTIVE or not (shift.opens_at <= now < shift.closes_at):
+        return True
+    room_session = state.room_session
+    lobby_session = state.lobby_session
+    if room_session is not None:
+        from .room_services import valid_room_session
+        if not valid_room_session(room_session, now=now):
+            return True
+    elif lobby_session is not None:
+        from .lobby_services import _valid_lobby
+        if not _valid_lobby(lobby_session, now=now):
+            return True
+    else:
+        return True
+    issued = TeacherDailyPin.objects.filter(
+        institution_id=shift.classroom.organization_id,
+        teacher_id=state.current_teacher_id,
+        local_date=shift.local_date, revoked_at__isnull=True,
+    ).first()
+    if issued is None:
+        return True
+    return not ShiftTeacherPinUse.objects.filter(
+        shift=shift, classroom_id=shift.classroom_id,
+        teacher_id=state.current_teacher_id, local_date=shift.local_date,
+        pin_generation=issued.generation,
+    ).exists()
+
+
+class PersonalInterruptedBoardLessonsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        sessions = TeachingSession.objects.select_related("classroom").filter(
+            started_by=request.user, status=TeachingSession.Status.ACTIVE,
+        ).order_by("-started_at")[:30]
+        items = []
+        for session in sessions:
+            turn = session.current_stage.get("board_turn") if isinstance(session.current_stage, dict) else None
+            if not isinstance(turn, dict) or not active_teacher_membership(request.user, session.classroom):
+                continue
+            shift = ClassShift.objects.filter(pk=turn.get("shift_id")).first()
+            if shift is None:
+                continue
+            state = ShiftTeachingState.objects.select_related(
+                "room_session__room", "lobby_session",
+            ).filter(shift=shift).first()
+            items.append({
+                "session_id": str(session.pk),
+                "shift_id": str(shift.pk),
+                "class_name": session.classroom.name,
+                "institution_id": str(session.classroom.organization_id),
+                "started_at": session.started_at,
+                "recoverable": can_recover_board_lesson(session, shift, state),
+            })
+        return no_store_response({"lessons": items})
+
+
+class PersonalInterruptedBoardLessonFinishView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, session_id):
+        candidate = get_object_or_404(
+            TeachingSession.objects.select_related("classroom"), pk=session_id,
+        )
+        if (candidate.started_by_id != request.user.pk
+                or not active_teacher_membership(request.user, candidate.classroom)):
+            raise PermissionDenied("Only the original assigned teacher can recover this lesson.")
+        turn = candidate.current_stage.get("board_turn") if isinstance(candidate.current_stage, dict) else None
+        if not isinstance(turn, dict) or not turn.get("shift_id"):
+            raise PermissionDenied("This is not a shared-board lesson.")
+        shift = get_object_or_404(
+            ClassShift.objects.select_for_update(), pk=turn["shift_id"],
+            classroom=candidate.classroom,
+        )
+        state = ShiftTeachingState.objects.select_for_update().select_related(
+            "room_session__room", "lobby_session",
+        ).filter(shift=shift).first()
+        session = TeachingSession.objects.select_for_update().get(pk=candidate.pk)
+        if session.status != TeachingSession.Status.ACTIVE:
+            return no_store_response({
+                "detail": "This lesson has already been finalized.",
+            }, status.HTTP_409_CONFLICT)
+        if not can_recover_board_lesson(session, shift, state):
+            return no_store_response({
+                "detail": "This room is still teaching. Save and hand over on the smartboard first.",
+            }, status.HTTP_409_CONFLICT)
+        from .models import TeachingPeriod
+        period = TeachingPeriod.objects.filter(
+            shift=shift, teaching_session=session,
+        ).first()
+        memory = end_teaching_session(
+            session=session, user=request.user,
+            title=f"{shift.classroom.name} · {period.subject if period else shift.label}",
+        )
+        if period is not None:
+            # Personal recovery commits the last acknowledged checkpoint.
+            # A returning teacher may claim only a *different* later slot.
+            period.status = TeachingPeriod.Status.COMPLETED
+            period.revision += 1
+            period.save(update_fields=["status", "revision"])
+        if (state is not None
+                and str(state.current_teacher_id) == turn.get("teacher_id")
+                and state.started_at is not None
+                and state.started_at.isoformat() == turn.get("started_at")):
+            state.current_teacher = None
+            state.started_at = None
+            state.save(update_fields=["current_teacher", "started_at"])
+        return no_store_response({
+            "saved": True, "memory_id": str(memory.pk),
+            "detail": "Last acknowledged checkpoint committed to Class Memory.",
+        }, status.HTTP_201_CREATED)

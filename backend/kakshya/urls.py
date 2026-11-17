@@ -3,10 +3,11 @@ from django.urls import include, path
 
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path("site-control-4d8b6e20/", admin.site.urls),
     path("api/auth/", include("authenticate.urls")),
     path("api/admin/", include("operations.urls")),
     path("api/support/", include("operations.support_urls")),
     path("api/", include("classrooms.urls")),
     path("api/", include("teaching.urls")),
+    path("api/", include("classroom_access.urls")),
 ]

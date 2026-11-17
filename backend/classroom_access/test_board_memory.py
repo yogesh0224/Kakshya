@@ -1,0 +1,397 @@
+"""Restricted board writing into the native TeachingSession / ClassMemory.
+
+Run with a verified disposable test database ONLY. No migrations against the
+owner's existing PostgreSQL data are required by this change.
+"""
+from unittest.mock import patch
+
+from django.core.exceptions import ValidationError
+from django.test import TestCase, override_settings
+
+from teaching.models import AnnotationDocument, ClassMemory, TeachingSession
+from .models import ShiftTeacherPinUse, ShiftTeachingState
+from .test_room_pairing import RoomBoardPairingTests
+from .test_teaching_handoff import TeacherPinHandoffTests
+
+
+@override_settings(
+    KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
+    KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
+)
+class BoardMemoryTests(TestCase):
+    create_room = TeacherPinHandoffTests.create_room
+    pair = TeacherPinHandoffTests.pair
+    # _open now requires the coordinator's explicit launch step.
+    launch = RoomBoardPairingTests.launch
+    _open = TeacherPinHandoffTests._open
+    _issue = TeacherPinHandoffTests._issue
+    _claim = TeacherPinHandoffTests._claim
+
+    def setUp(self):
+        TeacherPinHandoffTests.setUp(self)
+
+    def url(self):
+        return f"/api/classroom-access/shifts/{self.shift.pk}/teaching/memory/"
+
+    def snapshot(self, strokes=None):
+        return {
+            "boards": [{
+                "id": "board-1", "name": "Whiteboard 1",
+                "backgroundStyle": "grid",
+                "strokes": strokes if strokes is not None else [],
+            }],
+            "pages": [],
+            "visits": [{"kind": "whiteboard", "id": "board-1"}],
+            "stage": {"mode": "whiteboard", "id": "board-1", "page": 1},
+        }
+
+    def ink(self):
+        return [{
+            "id": "ink-1", "tool": "pen",
+            "points": [{"x": 0.1, "y": 0.2}, {"x": 0.4, "y": 0.5}],
+        }]
+
+    def post(self, snapshot, revision=0, finish=False):
+        path = self.url() + ("finish/" if finish else "")
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            return self.board.post(path, {
+                "snapshot": snapshot, "expected_revision": revision,
+            }, format="json")
+
+    def get(self):
+        with patch("classroom_access.board_materials.timezone.now", return_value=self.now):
+            return self.board.get(self.url())
+
+    def activate(self):
+        self._open()
+        code = self._issue()
+        accepted = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        return accepted
+
+    def test_claim_creates_native_session_and_restore_has_empty_checkpoint(self):
+        self.activate()
+        lesson = TeachingSession.objects.get(
+            classroom=self.management, status=TeachingSession.Status.ACTIVE,
+        )
+        self.assertEqual(lesson.started_by, self.teacher)
+        self.assertEqual(lesson.current_stage["board_turn"]["shift_id"], str(self.shift.pk))
+        restored = self.get()
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.assertEqual(restored.data["revision"], 0)
+        self.assertEqual(restored.data["boards"][0]["strokes"], [])
+        self.assertEqual(restored["Cache-Control"], "private, no-store")
+
+    def test_saves_ink_and_commits_native_class_memory_before_handoff(self):
+        self.activate()
+        ink = self.ink()
+        checkpoint = self.post(self.snapshot(ink))
+        self.assertEqual(checkpoint.status_code, 200, checkpoint.data)
+        self.assertTrue(checkpoint.data["saved"])
+        self.assertEqual(checkpoint.data["revision"], 1)
+        restored = self.get()
+        self.assertEqual(restored.status_code, 200, restored.data)
+        self.assertEqual(restored.data["boards"][0]["strokes"], ink)
+        self.assertEqual(restored.data["visits"][0]["kind"], "whiteboard")
+        stored = AnnotationDocument.objects.get(session_id=checkpoint.data["session_id"])
+        self.assertEqual(stored.strokes, ink)
+        done = self.post(self.snapshot(ink), revision=1, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertTrue(done.data["ended"])
+        memory = ClassMemory.objects.get(pk=done.data["memory_id"])
+        self.assertEqual(memory.committed_by, self.teacher)
+        self.assertEqual(memory.classroom, self.management)
+        self.assertEqual(memory.session.status, TeachingSession.Status.ENDED)
+        self.assertEqual(memory.snapshot["annotations"][0]["strokes"], ink)
+        self.assertEqual(memory.snapshot["trace"][0]["kind"], "whiteboard")
+        state = ShiftTeachingState.objects.get(shift=self.shift)
+        self.assertIsNone(state.current_teacher_id)
+        self.assertEqual(self.get().status_code, 403)
+
+    def test_departed_visit_updates_existing_checkpointed_moment_only(self):
+        """A visited stage initially saved before navigation must replay its
+        departure ink, while later visits to the same sheet stay independent."""
+        from teaching.models import TeachingMoment
+
+        self.activate()
+        blank = self.snapshot([])
+        initial = self.post(blank)
+        self.assertEqual(initial.status_code, 200, initial.data)
+        session_id = initial.data["session_id"]
+        first = TeachingMoment.objects.get(session_id=session_id, sequence=1)
+        self.assertEqual(first.strokes_snapshot, [])
+
+        ink = self.ink()
+        departed = self.snapshot(ink)
+        departed["boards"].append({
+            "id": "board-2", "name": "Whiteboard 2",
+            "backgroundStyle": "dots", "strokes": [],
+        })
+        departed["visits"] = [
+            {"kind": "whiteboard", "id": "board-1",
+             "strokes_snapshot": ink, "background_style_snapshot": "grid"},
+            {"kind": "whiteboard", "id": "board-2"},
+        ]
+        departed["stage"] = {
+            "mode": "whiteboard", "id": "board-2", "page": 1,
+        }
+        second = self.post(departed, revision=1)
+        self.assertEqual(second.status_code, 200, second.data)
+        first.refresh_from_db()
+        self.assertEqual(first.strokes_snapshot, ink)
+        self.assertEqual(
+            TeachingMoment.objects.get(
+                session_id=session_id, sequence=2,
+            ).strokes_snapshot, [],
+        )
+
+        # A later visit to board-1 must not rewrite board-1's first visit.
+        revisited = self.snapshot([])
+        revisited["boards"][0]["strokes"] = []
+        revisited["boards"].append(departed["boards"][1])
+        revisited["visits"] = [
+            departed["visits"][0],
+            {"kind": "whiteboard", "id": "board-2",
+             "strokes_snapshot": []},
+            {"kind": "whiteboard", "id": "board-1"},
+        ]
+        third = self.post(revisited, revision=2)
+        self.assertEqual(third.status_code, 200, third.data)
+        first.refresh_from_db()
+        self.assertEqual(first.strokes_snapshot, ink)
+        self.assertEqual(
+            TeachingMoment.objects.get(
+                session_id=session_id, sequence=3,
+            ).strokes_snapshot, [],
+        )
+
+        done = self.post(revisited, revision=3, finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        memory = ClassMemory.objects.get(pk=done.data["memory_id"])
+        self.assertEqual(
+            [moment["strokes_snapshot"] for moment in memory.snapshot["trace"]],
+            [ink, [], []],
+        )
+
+    def test_revision_conflict_keeps_acknowledged_ink(self):
+        self.activate()
+        first = self.post(self.snapshot(self.ink()))
+        self.assertEqual(first.status_code, 200, first.data)
+        stale = self.post(self.snapshot([]), revision=0)
+        self.assertEqual(stale.status_code, 409, stale.data)
+        self.assertEqual(stale.data["code"], "stale_board_memory_revision")
+        self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
+
+    def test_failing_class_memory_commit_preserves_active_turn_and_checkpoint(self):
+        self.activate()
+        self.assertEqual(self.post(self.snapshot(self.ink())).status_code, 200)
+        with patch("classroom_access.board_memory.end_teaching_session",
+                   side_effect=ValidationError("Storage unavailable")):
+            failed = self.post(self.snapshot(self.ink()), revision=1, finish=True)
+        self.assertEqual(failed.status_code, 400)
+        self.assertFalse(ClassMemory.objects.exists())
+        self.assertTrue(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+        self.assertEqual(self.get().data["revision"], 1)
+
+    def test_no_personal_account_access_and_no_legacy_unsaved_handoff(self):
+        self.activate()
+        denied = self.board.post(
+            f"/api/classroom-access/shifts/{self.shift.pk}/teaching/end/",
+            {}, format="json",
+        )
+        self.assertEqual(denied.status_code, 409)
+        self.assertEqual(self.post(self.snapshot(self.ink()), revision=4).status_code, 409)
+        self.assertFalse(ClassMemory.objects.exists())
+
+    def test_invalid_checkpoint_does_not_replace_existing_strokes(self):
+        self.activate()
+        checkpoint = self.post(self.snapshot(self.ink()))
+        self.assertEqual(checkpoint.status_code, 200)
+        invalid = self.snapshot([])
+        invalid["boards"][0]["id"] = "not-valid"
+        result = self.post(invalid, revision=1)
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(self.get().data["boards"][0]["strokes"], self.ink())
+
+    def test_document_annotation_uses_existing_resource_moments_and_student_projection(self):
+        from classrooms.models import Resource
+        from teaching.access import student_memory_snapshot
+        public = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.CLASS_VISIBLE,
+            name="Shared reading", source_url="https://example.org/reading",
+        )
+        private = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.PRESENT_ONLY,
+            name="Class presentation only", source_url="https://example.org/private",
+        )
+        self.activate()
+        ink = self.ink()
+        payload = self.snapshot([])
+        payload["pages"] = [
+            {"resourceId": str(public.pk), "page": 1, "strokes": ink},
+            {"resourceId": str(private.pk), "page": 1, "strokes": ink},
+        ]
+        payload["visits"] = [
+            {"kind": "whiteboard", "id": "board-1", "strokes_snapshot": []},
+            {"kind": "resource", "id": str(public.pk), "page": 1,
+             "strokes_snapshot": ink},
+            {"kind": "resource", "id": str(private.pk), "page": 1,
+             "strokes_snapshot": ink},
+        ]
+        payload["stage"] = {"mode": "resource", "id": str(private.pk), "page": 1}
+        checkpoint = self.post(payload)
+        self.assertEqual(checkpoint.status_code, 200, checkpoint.data)
+        session = TeachingSession.objects.get(pk=checkpoint.data["session_id"])
+        self.assertEqual(session.current_stage["resource_id"], str(private.pk))
+        self.assertEqual(AnnotationDocument.objects.filter(session=session).count(), 3)
+        result = self.post(payload, revision=1, finish=True)
+        self.assertEqual(result.status_code, 201, result.data)
+        memory = ClassMemory.objects.get(pk=result.data["memory_id"])
+        self.assertEqual(len(memory.snapshot["trace"]), 3)
+        self.assertEqual(memory.snapshot["trace"][1]["strokes_snapshot"], ink)
+        projected = student_memory_snapshot(memory)
+        shown = [item["resource"]["id"] for item in projected["trace"]
+                 if item["kind"] == "resource"]
+        self.assertEqual(shown, [str(public.pk)])
+        self.assertNotIn(str(private.pk), str(projected))
+        self.assertEqual(
+            len([item for item in projected["annotations"]
+                 if item["target_kind"] == "resource"]), 1,
+        )
+
+    def test_detached_material_restores_safe_whiteboard_and_can_finish(self):
+        """No removed private material should reappear on a shared device,
+        and a removed current slide must not trap an active lesson."""
+        from classrooms.models import Resource
+
+        item = Resource.objects.create(
+            classroom=self.management, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, visibility=Resource.Visibility.PRESENT_ONLY,
+            name="Temporary presentation",
+            source_url="https://example.org/teacher-notes",
+        )
+        self.activate()
+        snapshot = self.snapshot([])
+        snapshot["pages"] = [{
+            "resourceId": str(item.pk), "page": 3, "strokes": self.ink(),
+        }]
+        snapshot["visits"] = [{
+            "kind": "resource", "id": str(item.pk), "page": 3,
+            "strokes_snapshot": self.ink(),
+        }]
+        snapshot["stage"] = {
+            "mode": "resource", "id": str(item.pk), "page": 3,
+        }
+        saved = self.post(snapshot)
+        self.assertEqual(saved.status_code, 200, saved.data)
+
+        # Simulate a legacy resource no longer eligible to be presented:
+        # an assetless link changed into an assetless file attachment.
+        Resource.objects.filter(pk=item.pk).update(kind=Resource.Kind.PDF)
+        recovered = self.get()
+        self.assertEqual(recovered.status_code, 200, recovered.data)
+        self.assertEqual(recovered.data["stage"], {
+            "mode": "whiteboard", "id": "board-1", "page": 1,
+        })
+        self.assertEqual(recovered.data["pages"], [])
+        self.assertEqual(recovered.data["visits"], [])
+        self.assertNotIn(str(item.pk), str(recovered.data))
+
+        clean = self.snapshot([])
+        done = self.post(clean, revision=saved.data["revision"], finish=True)
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertTrue(done.data["saved"])
+
+    def test_unassigned_resource_page_cannot_be_saved_into_other_class_memory(self):
+        from classrooms.models import Resource
+        foreign = Resource.objects.create(
+            classroom=self.science, uploaded_by=self.teacher,
+            kind=Resource.Kind.LINK, name="Other class",
+            source_url="https://example.org/foreign",
+        )
+        self.activate()
+        payload = self.snapshot()
+        payload["pages"] = [{
+            "resourceId": str(foreign.pk), "page": 1, "strokes": self.ink(),
+        }]
+        self.assertEqual(self.post(payload).status_code, 403)
+        self.assertFalse(AnnotationDocument.objects.exists())
+
+    def test_revoked_pin_and_ended_shift_reject_new_writes(self):
+        self.activate()
+        from .models import TeacherDailyPin
+        TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        ).update(revoked_at=self.now)
+        self.assertEqual(self.post(self.snapshot()).status_code, 403)
+        self.assertFalse(ClassMemory.objects.exists())
+        self.assertEqual(TeachingSession.objects.filter(
+            classroom=self.management, status=TeachingSession.Status.ACTIVE,
+        ).count(), 1)
+
+    def test_personal_recovery_only_when_board_is_no_longer_usable(self):
+        from teaching.models import ClassMemory
+        self.activate()
+        committed = self.post(self.snapshot(self.ink()))
+        self.assertEqual(committed.status_code, 200)
+        recovery_url = "/api/classroom-access/teaching/recovery/"
+        finish_url = recovery_url + committed.data["session_id"] + "/finish/"
+        with patch("classroom_access.board_memory_recovery.timezone.now",
+                   return_value=self.now):
+            live_list = self.phone.get(recovery_url)
+            self.assertEqual(live_list.status_code, 200, live_list.data)
+            self.assertEqual(live_list.data["lessons"][0]["recoverable"], False)
+            rejected = self.phone.post(finish_url, {}, format="json")
+            self.assertEqual(rejected.status_code, 409, rejected.data)
+        self.assertFalse(ClassMemory.objects.exists())
+
+        # Simulate a room board that was unpaired before the teacher handed
+        # over. The original authenticated teacher can commit the LAST
+        # acknowledged snapshot, not unseen browser-only annotations.
+        unpair = self.board.post(
+            "/api/classroom-access/rooms/logout/", {}, format="json",
+        )
+        self.assertEqual(unpair.status_code, 200)
+        with patch("classroom_access.board_memory_recovery.timezone.now",
+                   return_value=self.now):
+            recoverable = self.phone.get(recovery_url)
+            self.assertTrue(recoverable.data["lessons"][0]["recoverable"])
+            finalized = self.phone.post(finish_url, {}, format="json")
+        self.assertEqual(finalized.status_code, 201, finalized.data)
+        memory = ClassMemory.objects.get(pk=finalized.data["memory_id"])
+        self.assertEqual(memory.committed_by, self.teacher)
+        self.assertEqual(memory.snapshot["annotations"][0]["strokes"], self.ink())
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+
+    def test_unrelated_user_cannot_finalize_teacher_board_memory(self):
+        from rest_framework.test import APIClient
+        self.activate()
+        checkpoint = self.post(self.snapshot(self.ink()))
+        self.assertEqual(checkpoint.status_code, 200)
+        self.board.post("/api/classroom-access/rooms/logout/", {}, format="json")
+        outsider = APIClient()
+        outsider.force_login(self.outsider)
+        target = ("/api/classroom-access/teaching/recovery/" +
+                  checkpoint.data["session_id"] + "/finish/")
+        denied = outsider.post(target, {}, format="json")
+        self.assertEqual(denied.status_code, 403)
+        self.assertFalse(ClassMemory.objects.exists())
+
+    def test_conflicting_personal_session_rolls_back_pin_claim(self):
+        self._open()
+        from teaching.services import start_teaching_session
+        from teaching.models import TeachingSession
+        session = start_teaching_session(
+            classroom=self.management, user=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+        )
+        code = self._issue()
+        attempted = self._claim(self.shift, self.teacher, code)
+        self.assertEqual(attempted.status_code, 400)
+        self.assertFalse(ShiftTeacherPinUse.objects.exists())
+        self.assertIsNone(ShiftTeachingState.objects.get(shift=self.shift).current_teacher_id)
+        self.assertEqual(TeachingSession.objects.get(pk=session.pk).status,
+                         TeachingSession.Status.ACTIVE)

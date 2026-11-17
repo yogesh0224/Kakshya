@@ -21,16 +21,17 @@ globalThis.CustomEvent = class {
 }
 
 const { logoutFromKakshya } = await import('../src/lib/authenticateApi.js')
-const { getAuthSession } = await import('../src/lib/localAuth.js')
+const { getAuthSession, getSessionHint, acceptServerIdentity, clearAuthenticatedSession } = await import('../src/lib/localAuth.js')
 const sessionKey = 'kakshya:auth-session:v2'
 const originalFetch = globalThis.fetch
 
 function seedSession() {
+  clearAuthenticatedSession()
   state.clear()
-  window.localStorage.setItem(
-    sessionKey,
-    JSON.stringify({ userId: 'verified-user', authSource: 'django' }),
-  )
+  acceptServerIdentity({
+    id: 'verified-user', name: 'Verified User', email: 'verified@example.test',
+    teaching_enabled: false, is_active: true,
+  })
 }
 
 function fakeFetch(logoutStatus) {
@@ -57,6 +58,7 @@ test('failed server logout retains verified browser session', async () => {
     assert.equal(result.ok, false)
     assert.match(result.error, /Django rejected logout/)
     assert.equal(getAuthSession()?.userId, 'verified-user')
+    assert.equal(getSessionHint()?.userId, 'verified-user')
   } finally {
     globalThis.fetch = originalFetch
   }
@@ -69,6 +71,8 @@ test('successful server logout clears browser identity', async () => {
     const result = await logoutFromKakshya()
     assert.deepEqual(result, { ok: true })
     assert.equal(getAuthSession(), null)
+    assert.equal(getSessionHint(), null)
+    assert.equal(state.get(sessionKey), undefined)
   } finally {
     globalThis.fetch = originalFetch
   }

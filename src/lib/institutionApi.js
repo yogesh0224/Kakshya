@@ -15,8 +15,14 @@ async function read(path, options = {}) {
     })
     return response.ok ? { ok: true, data: payload } :
       { ok: false, error: message(payload, 'The institution service could not complete this request.') }
-  } catch {
-    return { ok: false, error: 'Unable to connect to the institution service. Try again.' }
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+      return { ok: false, error: 'The institution request timed out. Please retry. If it keeps happening, check the backend logs.' }
+    }
+    if (error instanceof TypeError) {
+      return { ok: false, error: 'Could not reach the institution API. Check your connection and retry.' }
+    }
+    return { ok: false, error: 'The institution request could not be completed. Please retry.' }
   }
 }
 
@@ -28,6 +34,16 @@ export const createInstitution = (name) => read(root, {
   method: 'POST', csrf: true, body: { name },
 })
 export const getInstitutionOverview = (id) => read(route(id))
+export const getInstitutionTeacherWorkspace = (id) => read(route(id, 'teacher-workspace/'))
+export const getMyInstitutionPinStatus = (id) => read(route(id, 'my-classroom-pin/'))
+export const issueMyInstitutionPin = (id, rotate = false) => read(
+  route(id, 'my-classroom-pin/'),
+  { method: 'POST', csrf: true, body: { rotate } },
+)
+export const revealMyInstitutionPin = (id) => read(
+  route(id, 'my-classroom-pin/reveal/'),
+  { method: 'POST', csrf: true, body: {} },
+)
 export const inviteExistingInstitutionAccount = (id, values) => read(route(id, 'invite/'), {
   method: 'POST', csrf: true, body: values,
 })

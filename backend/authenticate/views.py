@@ -1,4 +1,5 @@
 import re
+import time
 import uuid
 
 from django.conf import settings
@@ -21,15 +22,23 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .models import TeachingAccessRequest, TeachingEntitlement, User
+from .models import EmailVerificationState, TeachingAccessRequest, TeachingEntitlement, User
+from .email_verification import (
+    GENERIC_MESSAGE, confirm_verified_email, read_verification_token,
+    send_verification_link, within_resend_cooldown, is_blocked_disposable_email,
+)
 from .access import can_create_personal_class
+from .login_security import record_failed_login_attempt
 
 
 def serialize_user(user):
     entitlement = TeachingEntitlement.objects.filter(user=user, enabled=True).first()
+    verification = EmailVerificationState.objects.filter(user=user).first()
     return {
         "id": str(user.id),
-        "email": user.email,
+        # Django may persist an email-less managed user as either NULL or an empty string.
+        # Expose a single API representation without changing stored account data.
+        "email": user.email or None,
         "username": user.username,
         "name": user.display_name,
         "phone": user.phone,
@@ -40,6 +49,8 @@ def serialize_user(user):
         "is_superuser": user.is_superuser,
         "is_active": user.is_active,
         "must_change_password": user.must_change_password,
+        "email_verified": bool(verification and verification.verified_at and verification.verified_email.lower() == (user.email or "").lower()),
+        "pending_email": verification.pending_email if verification else "",
     }
 
 
@@ -108,38 +119,148 @@ class RegisterView(APIView):
     throttle_scope = "auth_registration"
 
     def post(self, request):
-        name = str(request.data.get("name", "")).strip()
-        email = str(request.data.get("email", "")).strip().lower()
-        password = str(request.data.get("password", ""))
-
-        if not name or not email or not password:
+        if not isinstance(request.data, dict):
+            return Response({"detail": "Enter a name, email and password."}, status=400)
+        name = request.data.get("name", "")
+        email = request.data.get("email", "")
+        password = request.data.get("password", "")
+        if not all(isinstance(value, str) for value in (name, email, password)):
+            return Response({"detail": "Invalid signup details."}, status=400)
+        name, email = name.strip(), email.strip().lower()
+        if not name or len(name) > 150 or not password or len(email) > 254:
+            return Response({"detail": "Enter a valid name, email and password."}, status=400)
+        try:
+            validate_email(email)
+        except DjangoValidationError:
+            return Response({"detail": "Enter a valid email address."}, status=400)
+        if is_blocked_disposable_email(email):
             return Response(
-                {"detail": "Name, email, and password are required."},
+                {"detail": "Use a permanent email address to register."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        username = create_username(email)
+        try:
+            validate_password(password, user=User(username=username, email=email, display_name=name))
+        except DjangoValidationError as exc:
+            return Response({"detail": list(exc.messages)}, status=400)
+
+        # Never reveal whether an email belongs to an existing account.
         if User.objects.filter(email__iexact=email).exists():
-            return Response(
-                {"detail": "An account already exists for this email."},
-                status=status.HTTP_409_CONFLICT,
-            )
+            return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
 
         try:
-            validate_password(password)
-        except DjangoValidationError as exc:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=username, email=email, display_name=name,
+                    password=password, is_active=False,
+                )
+                proof = EmailVerificationState.objects.create(
+                    user=user, required_for_activation=True,
+                )
+                send_verification_link(user, proof, "signup")
+        except IntegrityError:
+            return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
+        except Exception:
             return Response(
-                {"detail": list(exc.messages)},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"detail": "Could not send a verification email. Please try again later."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        user = User.objects.create_user(
-            username=create_username(email),
-            email=email,
-            display_name=name,
-            password=password,
-        )
-        login(request, user)
-        return Response(serialize_user(user), status=status.HTTP_201_CREATED)
+        # No session is created. Django's inactive-user gate blocks login and API.
+        return Response({"detail": GENERIC_MESSAGE}, status=status.HTTP_202_ACCEPTED)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class EmailVerificationResendView(APIView):
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_email_verification_resend"
+
+    def post(self, request):
+        if not isinstance(request.data, dict):
+            return Response({"detail": GENERIC_MESSAGE})
+
+        email = request.data.get("email", "")
+        if not isinstance(email, str):
+            return Response({"detail": GENERIC_MESSAGE})
+        email = email.strip().lower()
+        if len(email) > 254:
+            return Response({"detail": GENERIC_MESSAGE})
+
+        current = request.user if request.user.is_authenticated else None
+        # Logged-in legacy users can prove their own current address.
+        # Anonymous callers can resend only to inactive self-signups.
+        current_state = EmailVerificationState.objects.filter(user=current).first() if current else None
+        if (
+            current and current.is_active and current_state
+            and current_state.pending_email and email == current_state.pending_email.lower()
+        ):
+            user_id, purpose = current.pk, "change"
+        elif current and current.is_active and current.email and (
+            not email or email == current.email.lower()
+        ):
+            user_id, purpose = current.pk, "existing"
+        else:
+            candidate = User.objects.filter(email__iexact=email, is_active=False).first() if email else None
+            state = EmailVerificationState.objects.filter(user=candidate).first() if candidate else None
+            if not state or not state.required_for_activation or state.verified_at:
+                return Response({"detail": GENERIC_MESSAGE})
+            user_id, purpose = candidate.pk, "signup"
+
+        try:
+            with transaction.atomic():
+                user = User.objects.select_for_update().get(pk=user_id)
+                proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
+                if within_resend_cooldown(proof):
+                    return Response({"detail": GENERIC_MESSAGE})
+                if purpose == "signup" and (user.is_active or not proof.required_for_activation or proof.verified_at):
+                    return Response({"detail": GENERIC_MESSAGE})
+                if purpose == "existing" and (not user.is_active or proof.required_for_activation or (proof.verified_at and proof.verified_email.lower() == (user.email or "").lower())):
+                    return Response({"detail": GENERIC_MESSAGE})
+                if purpose == "change" and (not user.is_active or proof.pending_email.lower() != email):
+                    return Response({"detail": GENERIC_MESSAGE})
+                send_verification_link(user, proof, purpose)
+        except Exception:
+            return Response(
+                {"detail": "Verification email is temporarily unavailable."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response({"detail": GENERIC_MESSAGE})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class EmailVerificationConfirmView(APIView):
+    permission_classes = [AllowAny]
+    # SessionAuthentication is intentional: existing-account and address-change
+    # confirmations must be bound to the currently signed-in account.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "auth_email_verification_confirm"
+
+    def post(self, request):
+        token = request.data.get("token", "") if isinstance(request.data, dict) else ""
+        proof = read_verification_token(token)
+        if proof and proof["purpose"] in {"existing", "change"}:
+            if not request.user.is_authenticated or str(request.user.pk) != proof["uid"]:
+                return Response(
+                    {"detail": "Sign in to the original Kakshya account and reopen this link."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        try:
+            confirmed = confirm_verified_email(proof)
+        except IntegrityError:
+            confirmed = False
+        if not confirmed:
+            return Response(
+                {"detail": "The verification link is invalid, expired or already used."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        # A valid, single-use proof can safely return its verified address
+        # so the next sign-in screen can prefill it. This creates no session.
+        return Response({
+            "detail": "Email verified. You can now sign in.",
+            "email": proof["email"],
+        })
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -150,15 +271,29 @@ class LoginView(APIView):
     throttle_scope = "auth_login"
 
     def post(self, request):
-        identifier = str(request.data.get("identifier", "")).strip()
-        password = str(request.data.get("password", ""))
-
+        identifier = request.data.get("identifier", "")
+        password = request.data.get("password", "")
+        # Bound input size and reject nested JSON before a database lookup or
+        # expensive password hash. Use the same generic error for all invalid
+        # identifiers; login should not disclose account existence.
+        if (not isinstance(identifier, str) or not isinstance(password, str)
+                or not 1 <= len(identifier.strip()) <= 254
+                or not 1 <= len(password) <= 512):
+            return Response(
+                {"detail": "Invalid email, username, or password."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        identifier = identifier.strip()
         user_record = (
             User.objects.filter(email__iexact=identifier).first()
             or User.objects.filter(username__iexact=identifier).first()
         )
 
         if not user_record:
+            record_failed_login_attempt(
+                identifier=identifier,
+                remote_addr=request.META.get("REMOTE_ADDR"),
+            )
             return Response(
                 {"detail": "Invalid email, username, or password."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -170,12 +305,30 @@ class LoginView(APIView):
             password=password,
         )
         if not user:
+            # Reveal pending status only with a correct password.
+            if (
+                user_record and not user_record.is_active
+                and user_record.check_password(password)
+                and EmailVerificationState.objects.filter(
+                    user=user_record, required_for_activation=True, verified_at__isnull=True,
+                ).exists()
+            ):
+                return Response(
+                    {"detail": "Verify your email before signing in. Check your inbox or resend the link.",
+                     "code": "email_verification_required"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            record_failed_login_attempt(
+                identifier=identifier,
+                remote_addr=request.META.get("REMOTE_ADDR"),
+            )
             return Response(
                 {"detail": "Invalid email, username, or password."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         login(request, user)
+        request.session["kakshya_session_started_at"] = int(time.time())
         return Response(serialize_user(user))
 
 
@@ -227,8 +380,12 @@ class PasswordResetRequestView(APIView):
     def post(self, request):
         email = str(request.data.get("email", "")).strip().lower()
         user = User.objects.filter(email__iexact=email, is_active=True).first()
-
-        if user and user.email:
+        # Reset links cannot be sent to an address ownership never proved.
+        # Grandfathered users can sign in and verify via account settings.
+        verified = bool(user and EmailVerificationState.objects.filter(
+            user=user, verified_at__isnull=False, verified_email__iexact=user.email,
+        ).exists())
+        if verified and user.email:
             uid = urlsafe_base64_encode(force_bytes(user.pk))
             token = default_token_generator.make_token(user)
             reset_url = (
@@ -275,7 +432,12 @@ class PasswordResetConfirmView(APIView):
         except (TypeError, ValueError, OverflowError, User.DoesNotExist):
             user = None
 
-        if not user or not default_token_generator.check_token(user, token):
+        # A previously issued reset token is not sufficient if the account's
+        # current email has never been verified, or was changed since proof.
+        verified = bool(user and EmailVerificationState.objects.filter(
+            user=user, verified_at__isnull=False, verified_email__iexact=user.email,
+        ).exists())
+        if not verified or not default_token_generator.check_token(user, token):
             return Response(
                 {"detail": "This password reset link is invalid or has expired."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -399,30 +561,63 @@ class MeView(APIView):
         if "current_password" in request.data and not isinstance(request.data["current_password"], str):
             return Response({"detail": "Current password is invalid.", "field": "current_password"}, status=400)
         changed_email = (user.email or "").lower() != email
+        if changed_email and is_blocked_disposable_email(email):
+            return Response(
+                {"detail": "Use a permanent email address for your account.", "field": "email"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if changed_email:
+            # Password confirmation is necessary but cannot prove ownership
+            # of a new address. Keep old login/recovery email until verified.
+            if not email:
+                return Response(
+                    {"detail": "Contact an administrator to remove the sign-in email.",
+                     "field": "email"},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             if not user.check_password(str(request.data.get("current_password", ""))):
                 return Response(
                     {"detail": "Enter your current password to change the sign-in email.",
                      "field": "current_password"},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            if email and User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+            if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
                 return Response(
                     {"detail": "That email is already used by another account.", "field": "email"},
                     status=status.HTTP_409_CONFLICT,
                 )
+
         user.display_name = name
-        user.email = email or None
         user.phone = phone
         user.institution = institution
         try:
-            # Nested atomic block keeps the outer transaction usable if a
-            # concurrent account claims the email after our uniqueness check.
+            # A sending failure rolls back both profile and pending email
+            # updates. Do not mutate the login email until link confirmation.
             with transaction.atomic():
-                user.save(update_fields=["display_name", "email", "phone", "institution"])
+                if changed_email:
+                    proof, _ = EmailVerificationState.objects.select_for_update().get_or_create(user=user)
+                    # Prevent an authenticated attacker from repeatedly changing
+                    # the destination to spam unrelated email addresses.
+                    if proof.pending_email != email and within_resend_cooldown(proof):
+                        return Response(
+                            {"detail": "Wait before requesting verification for another email.",
+                             "field": "email"},
+                            status=status.HTTP_429_TOO_MANY_REQUESTS,
+                        )
+                user.save(update_fields=["display_name", "phone", "institution"])
+                if changed_email and (proof.pending_email != email or not within_resend_cooldown(proof)):
+                    proof.pending_email = email
+                    proof.save(update_fields=["pending_email"])
+                    send_verification_link(user, proof, "change")
         except IntegrityError:
             return Response(
                 {"detail": "That email is already used by another account.", "field": "email"},
                 status=status.HTTP_409_CONFLICT,
+            )
+        except Exception:
+            return Response(
+                {"detail": "Could not send the verification link. Your changes were not saved.",
+                 "field": "email"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         return Response(serialize_user(user))

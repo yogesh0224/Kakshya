@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
 const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
+const InstitutionTeacherWorkspacePage = lazy(() => import('./pages/InstitutionTeacherWorkspacePage'))
+const ClassBoardPage = lazy(() => import('./pages/ClassBoardPage'))
+const ClassShiftApprovalPage = lazy(() => import('./pages/ClassShiftApprovalPage'))
 const InstitutionLessonReaderPage = lazy(() => import('./pages/InstitutionLessonReaderPage'))
 import WorkspaceHome from './pages/WorkspaceHome'
 const SharedMaterialsPage = lazy(() => import('./pages/SharedMaterialsPage'))
@@ -44,11 +47,13 @@ import { Loader2, WifiOff } from 'lucide-react'
 import {
   AccountLoginPage,
   AccountRegisterPage,
+  CheckEmailPage,
+  VerifyEmailPage,
   ForgotPasswordPage,
   ManagedPasswordChangePage,
   ResetPasswordPage,
 } from './pages/AuthPages'
-import { clearAuthenticatedSession, getAuthSession } from './lib/localAuth'
+import { getAuthSession, getSessionHint } from './lib/localAuth'
 import { hydrateAuthentication, requestKakshya } from './lib/authenticateApi'
 import { getServerClasses, replaceServerClasses, upsertServerClass } from './lib/localClasses'
 import { replaceServerMembershipsForUser } from './lib/localMemberships'
@@ -354,6 +359,8 @@ function AppRoutes() {
         <Route path="/auth" element={<PublicAuthRoute><Navigate to="/auth/login" replace /></PublicAuthRoute>} />
         <Route path="/auth/login" element={<PublicAuthRoute><AccountLoginPage /></PublicAuthRoute>} />
         <Route path="/auth/register" element={<PublicAuthRoute><AccountRegisterPage /></PublicAuthRoute>} />
+        <Route path="/auth/check-email" element={<PublicAuthRoute><CheckEmailPage /></PublicAuthRoute>} />
+        <Route path="/auth/verify-email" element={<VerifyEmailPage />} />
         <Route path="/auth/teacher/login" element={<Navigate to="/auth/login" replace />} />
         <Route path="/auth/teacher/register" element={<Navigate to="/auth/register" replace />} />
         <Route path="/auth/student/login" element={<Navigate to="/auth/login" replace />} />
@@ -361,22 +368,25 @@ function AppRoutes() {
         <Route path="/auth/reset-password" element={<PublicAuthRoute><ResetPasswordPage /></PublicAuthRoute>} />
         <Route path="/auth/change-password" element={<RequireAuth><ManagedPasswordChangePage /></RequireAuth>} />
 
+        <Route path="/classroom" element={<ClassBoardPage />} />
+        <Route path="/classroom/activate" element={<RequireAuth><ClassShiftApprovalPage /></RequireAuth>} />
         <Route path="/join" element={<JoinClassPage />} />
         <Route path="/join/:code" element={<JoinClassPage />} />
 
         <Route path="/" element={<PublicLandingPage />} />
-        <Route path="/admin" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
-        <Route path="/admin/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/classes" element={<RequireAuth><RequireAdmin><AdminClassesPage /></RequireAdmin></RequireAuth>} />
 
         <Route path="/app" element={<RequireAuth><WorkspaceHome /></RequireAuth>} />
         <Route path="/institutions" element={<RequireAuth><InstitutionPage /></RequireAuth>} />
+        <Route path="/institution-workspace/:orgId" element={<RequireAuth><InstitutionTeacherWorkspacePage /></RequireAuth>} />
         <Route path="/institutions/:orgId/memories/:memoryId/read" element={<RequireAuth><InstitutionLessonReaderPage /></RequireAuth>} />
         <Route path="/materials" element={<RequireAuth><SharedMaterialsPage /></RequireAuth>} />
         <Route path="/teach" element={<RequireAuth><TeachingAccessPage /></RequireAuth>} />
@@ -427,7 +437,7 @@ function AppRoutes() {
 }
 
 function App() {
-  const [authReady, setAuthReady] = useState(() => !getAuthSession())
+  const [authReady, setAuthReady] = useState(() => !getSessionHint())
   const [authUnavailable, setAuthUnavailable] = useState(false)
   const [authAttempt, setAuthAttempt] = useState(0)
   const [retrying, setRetrying] = useState(false)
@@ -453,7 +463,7 @@ function App() {
     setAuthUnavailable(false)
     // Start fetching the classes while verifying the cookie, but never
     // present private cached classes until /auth/me confirmed identity.
-    const cachedIdentity = getAuthSession()
+    const cachedIdentity = getSessionHint()
     // Guests render immediately; any cookie-based session check continues in the background.
     setAuthReady(!cachedIdentity)
     const classesRequest = cachedIdentity?.authSource === 'django'
@@ -501,12 +511,10 @@ function App() {
     setAuthAttempt((count) => count + 1)
   }
 
-  function handleSignOut() {
-    clearAuthenticatedSession()
-    window.location.href = '/auth/login'
-  }
-
-  if (authUnavailable) {
+  // The shared-board class login is deliberately NOT a personal Django
+  // account route. A stale teacher session hint must not block this screen.
+  const classBoardRoute = window.location.pathname === '/classroom'
+  if (authUnavailable && !classBoardRoute) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-4">
         <div role="alert" className="w-full max-w-[460px] rounded-2xl border border-line bg-white p-7 text-center shadow-[0_12px_40px_rgba(16,24,40,0.08)]">
@@ -516,6 +524,7 @@ function App() {
           <h1 className="text-[18px] font-semibold text-ink">Kakshya could not verify your session</h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted">
             Check that Django is running. Your local classroom data has not been cleared.
+            For security, keep this device attended until Kakshya reconnects and you can sign out.
           </p>
           <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] font-medium text-brand">
             <Loader2 size={12} className="animate-spin" aria-hidden="true" />
@@ -537,19 +546,13 @@ function App() {
                 'Retry connection'
               )}
             </button>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="focus-ring inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-4 text-[13px] font-medium text-ink hover:bg-subtle"
-            >
-              Sign in again
-            </button>
+
           </div>
         </div>
       </div>
     )
   }
-  if (!authReady) return <LoadingWorkspace />
+  if (!authReady && !classBoardRoute) return <LoadingWorkspace />
   return <AppRoutes />
 }
 

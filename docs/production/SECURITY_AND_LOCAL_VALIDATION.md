@@ -1,5 +1,45 @@
 # Production-hardening batch 1 (2026-10-30)
 
+## Phase 1 authentication/session hardening — staged 2026-11-07
+
+This batch is on `integration/manage-validation-20261105`, **not merged or
+deployed**. It does not modify production users, PostgreSQL or class memories.
+
+- All real sign-in, signup, password changes, password resets and managed
+  account actions must use Django. The old browser-local credential mutation
+  exports now fail closed. A legacy demo-only student enrollment dialog may
+  therefore show a server-account instruction; a Django class uses the
+  server-backed enrollment dialog.
+- The old browser-only `auth-accounts:v1/v2` password fields and
+  `auth-reset:v2` request are removed when the updated app loads. Nonpassword
+  account metadata, custom membership records, class drafts and lesson files
+  are left intact. **If any real users still rely on browser-only accounts,
+  migrate/provision them in Django before deploying this change.** Browser
+  plaintext passwords are not safe recovery credentials.
+- `auth-session:v2` stores only a nonsecret account ID hint; older cached
+  names, role flags and email fields are stripped at startup. The SPA does not
+  grant authenticated access until `/api/auth/me/` confirms the HttpOnly
+  Django cookie. Other tabs discard their verified UI state on logout/account
+  switch.
+- Django session TTL defaults to 12 hours (`KAKSHYA_SESSION_TTL_SECONDS=43200`).
+  Login records a server-side timestamp and middleware enforces its maximum
+  age, including when other activity changes session data. Existing sessions
+  without a timestamp begin a bounded grace period on first use. Full account
+  sessions must **not** be considered appropriate permanent access on shared
+  classroom boards.
+- If Django is unreachable, the SPA must not display a fake sign-out button:
+  clearing a browser hint cannot revoke an HttpOnly server session. The
+  restricted connection-error screen remains until the server can be reached.
+
+Validation before any release: `npm run check`, `python backend/manage.py check`,
+auth/session tests in an **isolated test database**, browser verification of
+login, logout, expiration and reload with forged localStorage, a shared-browser
+account-switch check, and a no-loss check on unsaved Class Memory drafts.
+Do not use `localStorage.clear()` to test this; it would erase unrelated
+offline data. Other personal-profile and classroom metadata caches still need
+their own privacy review.
+
+
 This batch intentionally does **not** declare the application production-ready.
 GitHub Actions runner provisioning may still be blocked (see issue #234);
 do not treat failed-to-start workflows as successful test results.

@@ -331,7 +331,7 @@ class KakshyaBrowserSmoke(unittest.TestCase):
         self.assertEqual(records[0]["action"], "user.access.updated")
         self.assertIn("teaching_enabled", str(records[0].get("metadata", {})))
         self.assertEqual(self.api(outsider, "GET", "/api/admin/audit/")["status"], 403)
-        operator.goto(BASE + "/admin/audit")
+        operator.goto(BASE + "/staff-console-9f3c2a71/audit")
         expect(operator.locator("main").first).to_be_visible(timeout=20000)
         operator.screenshot(path=str(ARTIFACTS / "staff-audit-1440.png"),
                             full_page=True, animations="disabled")

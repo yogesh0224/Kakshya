@@ -114,7 +114,9 @@ jobs:
         run: python backend/manage.py migrate --noinput
 
       - name: Run backend tests
-        run: python backend/manage.py test authenticate classrooms teaching operations
+        # Exercise the new institution classroom login, PIN, QR, shift, and
+        # resource authorization boundaries on an isolated CI database too.
+        run: python backend/manage.py test authenticate classrooms teaching operations classroom_access
 
       - name: Publish disposable PostgreSQL performance comparison
         if: always()

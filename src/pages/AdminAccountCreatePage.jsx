@@ -194,7 +194,7 @@ function AdminAccountCreatePage() {
               </div>
 
               <Link
-                to={'/admin/users/' + created.account.id}
+                to={'/staff-console-9f3c2a71/users/' + created.account.id}
                 className="focus-ring mt-4 inline-flex h-9 items-center rounded-control border border-line bg-white px-3 text-[11px] font-semibold text-brand hover:bg-brand-soft"
               >
                 Manage this account
