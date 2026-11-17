@@ -654,6 +654,67 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("asset_id", response.data)
 
+    def test_students_cannot_read_legacy_class_visible_foreign_library_asset(self):
+        # Simulate a broken import: the Resource says Teacher A shared
+        # a file, but its actual library bytes belong to a different user.
+        classroom = self.create_classroom()
+        ClassMembership.objects.create(
+            classroom=classroom, user=self.student, role=ClassMembership.Role.STUDENT,
+        )
+        foreign = User.objects.create_user(
+            username="legacy-foreign-file-owner",
+            email="legacy-foreign@example.test",
+            password="Correct-Horse-71!",
+        )
+        foreign_asset = ResourceAsset.objects.create(
+            uploaded_by=foreign, original_name="foreign.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=15,
+            file=SimpleUploadedFile("foreign.pdf", b"%PDF-1.4 secret"),
+        )
+        leaked = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=foreign_asset,
+            name="Forged shared document", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        # Links cannot smuggle an attached asset even if the owner matches.
+        own_asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="shared.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=14,
+            file=SimpleUploadedFile("shared.pdf", b"%PDF-1.4 owned"),
+        )
+        link_asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="badlink.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=15,
+            file=SimpleUploadedFile("badlink.pdf", b"%PDF-1.4 linked"),
+        )
+        attached_link = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=link_asset,
+            name="Forged link", kind=Resource.Kind.LINK,
+            source_url="https://example.test/legitimate",
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        own = Resource.objects.create(
+            classroom=classroom, uploaded_by=self.teacher, asset=own_asset,
+            name="Correctly shared file", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.CLASS_VISIBLE,
+        )
+        self.client.force_login(self.student)
+        visible = self.client.get(f"/api/classes/{classroom.pk}/resources/")
+        self.assertEqual(visible.status_code, 200)
+        self.assertEqual([str(item["id"]) for item in visible.data], [str(own.pk)])
+        for resource in (leaked, attached_link):
+            root = f"/api/resources/{resource.pk}/"
+            for suffix in ("", "file/", "preview/", "rendered/", "pptx-media/"):
+                with self.subTest(resource=resource.name, route=suffix):
+                    denied = self.client.get(root + suffix)
+                    self.assertEqual(denied.status_code, 403)
+        original = self.client.get(f"/api/resources/{own.pk}/file/")
+        try:
+            self.assertEqual(original.status_code, 200)
+            self.assertEqual(b"".join(original.streaming_content), b"%PDF-1.4 owned")
+        finally:
+            close_file_response(original)
+
     def test_two_teachers_have_separate_class_materials_and_management_permissions(self):
         classroom = self.create_classroom()
         second = User.objects.create_user(
