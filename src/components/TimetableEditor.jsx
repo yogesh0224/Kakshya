@@ -177,49 +177,50 @@ export default function TimetableEditor({
           <button type="button" className={outline} onClick={toggleDay}><Plus size={15}/> Add classes</button>
         </div> : <>
           <div className="space-y-3">
-            <div className="overflow-hidden rounded-xl border border-[#E4EBF4] bg-white">
-            <div className="hidden grid-cols-[28px_94px_94px_minmax(110px,1fr)_minmax(126px,1fr)_32px] items-center gap-2 bg-[#F8FAFD] px-3 py-2.5 text-[11px] font-semibold text-muted xl:grid">
-              <span/><span>From</span><span>To</span><span>Subject</span><span>Teacher</span><span/>
-            </div>
-            {rows.map((row, i) => <div key={i} className="border-t border-[#EDF1F6] bg-white px-3 py-3">
-              <div className="grid grid-cols-2 items-end gap-2 xl:grid-cols-[28px_94px_94px_minmax(110px,1fr)_minmax(126px,1fr)_32px] xl:items-center">
-                <span className="col-span-2 text-[11px] font-bold text-[#7B8CA4] xl:col-span-1">
-                  <span className="xl:hidden">Lesson </span>{String(i + 1).padStart(2, '0')}
+            <div className="space-y-2">
+            {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white p-3 sm:p-4">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <span className="text-[12px] font-bold text-[#527093]">
+                  Lesson {String(i + 1).padStart(2, '0')}
                 </span>
-                <label className="min-w-0 text-[11px] font-semibold text-[#697A92] xl:text-[0px]">
-                  <span className="xl:sr-only">From</span>
+                <button type="button" aria-label={'Lesson ' + (i + 1) + ' actions'}
+                  aria-expanded={rowMenu === i}
+                  onClick={() => setRowMenu(rowMenu === i ? -1 : i)}
+                  className="focus-ring rounded-lg p-2 text-[#7286A0] hover:bg-[#F2F6FC]">
+                  <Ellipsis size={18}/>
+                </button>
+              </div>
+              <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-[minmax(155px,1fr)_minmax(155px,1fr)_minmax(170px,1.2fr)_minmax(190px,1.2fr)]">
+
+                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                  From
                   <input aria-label={'Lesson ' + (i + 1) + ' start'} type="time" required
-                    value={row.start_time} className={field + ' mt-1 px-1.5 xl:mt-0 xl:px-1.5'}
+                    value={row.start_time} className={field + ' mt-1 !px-2.5'}
                     onChange={(e) => edit(i, 'start_time', e.target.value)}/>
                 </label>
-                <label className="min-w-0 text-[11px] font-semibold text-[#697A92] xl:text-[0px]">
-                  <span className="xl:sr-only">To</span>
+                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                  To
                   <input aria-label={'Lesson ' + (i + 1) + ' end'} type="time" required
-                    value={row.end_time} className={field + ' mt-1 px-1.5 xl:mt-0 xl:px-1.5'}
+                    value={row.end_time} className={field + ' mt-1 !px-2.5'}
                     onChange={(e) => edit(i, 'end_time', e.target.value)}/>
                 </label>
-                <label className="min-w-0 text-[11px] font-semibold text-[#697A92] xl:text-[0px]">
-                  <span className="xl:sr-only">Subject</span>
+                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                  Subject
                   <input aria-label={'Lesson ' + (i + 1) + ' subject'} maxLength={180} required
-                    placeholder="Subject" value={row.subject} className={field + ' mt-1 xl:mt-0'}
+                    placeholder="Subject" value={row.subject} className={field + ' mt-1'}
                     onChange={(e) => edit(i, 'subject', e.target.value)}/>
                 </label>
-                <label className="min-w-0 text-[11px] font-semibold text-[#697A92] xl:text-[0px]">
-                  <span className="xl:sr-only">Teacher</span>
+                <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
+                  Teacher
                   <select aria-label={'Lesson ' + (i + 1) + ' teacher'} required value={row.teacher_id}
-                    className={field + ' mt-1 xl:mt-0'} onChange={(e) => edit(i, 'teacher_id', e.target.value)}>
+                    className={field + ' mt-1'} onChange={(e) => edit(i, 'teacher_id', e.target.value)}>
                     <option value="">Choose teacher</option>
                     {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
                       {teacher.name || teacher.display_name || teacher.username}
                     </option>)}
                   </select>
                 </label>
-                <button type="button" aria-label={'Lesson ' + (i + 1) + ' actions'}
-                  aria-expanded={rowMenu === i}
-                  onClick={() => setRowMenu(rowMenu === i ? -1 : i)}
-                  className="focus-ring col-span-2 justify-self-end rounded-md p-2 text-[#7286A0] hover:bg-[#F2F6FC] xl:col-span-1">
-                  <Ellipsis size={18}/>
-                </button>
+
               </div>
               {rowMenu === i && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#EDF1F6] pt-3">
                 <button type="button" className={outline} onClick={() => append(row)}><Copy size={13}/> Duplicate</button>
@@ -259,37 +260,36 @@ export default function TimetableEditor({
 
         {(localError || error) && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] font-semibold text-danger-strong">{localError || error}</p>}
         {!teachers.length && <p className="text-[12px] text-muted">No teachers assigned. <button type="button" className="font-semibold text-brand underline" onClick={onOpenTeachers}>Manage teachers</button></p>}
+        <details className="group rounded-xl border border-[#E5EBF3] bg-white px-4 py-3">
+          <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 text-[12px] font-semibold text-[#526782] [&::-webkit-details-marker]:hidden">
+            More settings <ChevronDown size={14} className="transition-transform group-open:rotate-180"/>
+          </summary>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <label className="text-[12px] font-semibold text-[#62748D]">Timetable name
+              <input className={field + ' mt-1'} maxLength={80} value={draft.label} onChange={(e) => setDraft((p) => ({ ...p, label: e.target.value }))}/>
+            </label>
+            <label className="text-[12px] font-semibold text-[#62748D]">Starts on
+              <input className={field + ' mt-1'} type="date" value={draft.effective_from} onChange={(e) => setDraft((p) => ({ ...p, effective_from: e.target.value }))}/>
+            </label>
+            <label className="text-[12px] font-semibold text-[#62748D]">Ends on (optional)
+              <input className={field + ' mt-1'} type="date" min={draft.effective_from} value={draft.effective_until}
+                onChange={(e) => setDraft((p) => ({ ...p, effective_until: e.target.value }))}/>
+            </label>
+            <div className="flex flex-col justify-center gap-3 text-[12px] font-medium text-[#455773]">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={draft.auto_prepare} onChange={(e) => setDraft((p) => ({ ...p, auto_prepare: e.target.checked }))}/> Prepare board QR automatically</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft((p) => ({ ...p, enabled: e.target.checked }))}/> Timetable active</label>
+            </div>
+          </div>
+        </details>
+
+        <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4EBF4] bg-white px-4 py-3 shadow-[0_-5px_20px_rgba(23,50,95,0.05)]">
+          <p className="text-[11px] font-medium text-muted">{draft.activeDays.length} days · {total} lessons</p>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={onClose} className={outline} disabled={saving}>Cancel</button>
+            <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
+          </div>
+        </footer>
       </div>
     </div>
-
-    <details className="group rounded-xl border border-[#E5EBF3] bg-white px-4 py-3">
-      <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 text-[12px] font-semibold text-[#526782] [&::-webkit-details-marker]:hidden">
-        More settings <ChevronDown size={14} className="transition-transform group-open:rotate-180"/>
-      </summary>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <label className="text-[12px] font-semibold text-[#62748D]">Timetable name
-          <input className={field + ' mt-1'} maxLength={80} value={draft.label} onChange={(e) => setDraft((p) => ({ ...p, label: e.target.value }))}/>
-        </label>
-        <label className="text-[12px] font-semibold text-[#62748D]">Starts on
-          <input className={field + ' mt-1'} type="date" value={draft.effective_from} onChange={(e) => setDraft((p) => ({ ...p, effective_from: e.target.value }))}/>
-        </label>
-        <label className="text-[12px] font-semibold text-[#62748D]">Ends on (optional)
-          <input className={field + ' mt-1'} type="date" min={draft.effective_from} value={draft.effective_until}
-            onChange={(e) => setDraft((p) => ({ ...p, effective_until: e.target.value }))}/>
-        </label>
-        <div className="flex flex-col justify-center gap-3 text-[12px] font-medium text-[#455773]">
-          <label className="flex items-center gap-2"><input type="checkbox" checked={draft.auto_prepare} onChange={(e) => setDraft((p) => ({ ...p, auto_prepare: e.target.checked }))}/> Prepare board QR automatically</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={draft.enabled} onChange={(e) => setDraft((p) => ({ ...p, enabled: e.target.checked }))}/> Timetable active</label>
-        </div>
-      </div>
-    </details>
-
-    <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4EBF4] bg-white px-4 py-3 shadow-[0_-5px_20px_rgba(23,50,95,0.05)]">
-      <p className="text-[11px] font-medium text-muted">{draft.activeDays.length} days · {total} lessons</p>
-      <div className="flex items-center gap-2">
-        <button type="button" onClick={onClose} className={outline} disabled={saving}>Cancel</button>
-        <button type="button" onClick={onSave} className={primary} disabled={saving || !canSave}>{saving ? 'Saving…' : 'Save timetable'} <Check size={15}/></button>
-      </div>
-    </footer>
   </section>
 }
