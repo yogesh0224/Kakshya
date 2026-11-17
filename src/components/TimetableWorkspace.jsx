@@ -539,13 +539,10 @@ export default function TimetableWorkspace({
         <span className="font-semibold text-ink">{row.label}</span>
         <span className="text-muted">{row.start}–{row.end} · Extra class</span>
       </div>)}
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF1F6] px-4 py-3 sm:px-5">
+      <footer className="border-t border-[#EDF1F6] px-4 py-3 sm:px-5">
         <span className="text-[11px] text-muted">
           {current.rows.some((r) => r.changed) ? 'Changed for this date' : 'Regular weekly timetable'}
         </span>
-        <button type="button" className={outline} onClick={() => openDate(date)}>
-          <Plus size={14}/> Manage this date
-        </button>
       </footer>
     </section>
     {classRoutines.length > 0 && <button type="button" onClick={() => beginEdit(true)}
