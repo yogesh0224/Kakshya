@@ -6,13 +6,12 @@ import {
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
 } from 'lucide-react'
 import {
-  createClassShift, updateClassShift, cancelClassShift, issueClassCredential, loadClassShifts,
-  restoreWeeklyRoutineDate,
+  issueClassCredential, loadClassShifts,
   loadRoomDevices, createRoomDevice, issueRoomPairCode, revokeRoomDevice,
   editRoomDevice, removeRoomDevice, restoreRoomDevice, launchRoomShift,
   previewInstitutionDay, launchInstitutionDay,
   updateRoomClasses, loadTeacherPinReadiness,
-  nepalDate, nepalIso, nepalTime, nepalClock24,
+  nepalDate, nepalTime,
 } from '../lib/classroomAccessApi'
 
 const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
@@ -121,13 +120,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const [setupFocus, setSetupFocus] = useState('')
   const workspaceNavRef = useRef(null)
   const previousWorkspaceRef = useRef('')
-  const [editor, setEditor] = useState('')
   const [date, setDate] = useState(nepalDate)
-  const [shift, setShift] = useState({ label: 'Teaching day', start: '08:00', end: '17:00' })
-  const [editShiftId, setEditShiftId] = useState('')
-  const [shiftDraft, setShiftDraft] = useState(null)
-  const [weeklyOverview, setWeeklyOverview] = useState({ status: 'loading', routines: [] })
-  const [weeklyRefreshToken, setWeeklyRefreshToken] = useState(0)
   const [timetableOpenToken, setTimetableOpenToken] = useState(0)
   const dayShifts = shifts.filter((item) => item.local_date === date)
   const runnableDayShifts = dayShifts.filter((item) => item.status !== 'cancelled')
@@ -152,7 +145,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!selected?.id || !orgId) {
       setShifts([]); setShiftId(''); setLoadedKey(''); setAvailability('ready'); return undefined
     }
-    setLoading(true); setLoadedKey(''); setAvailability('loading'); setError(''); setShifts([]); setShiftId(''); setEditor(''); setEditShiftId('')
+    setLoading(true); setLoadedKey(''); setAvailability('loading'); setError(''); setShifts([]); setShiftId('')
     loadClassShifts(orgId, selected.id).then((result) => {
       if (version !== loadVersionRef.current) return
       setLoading(false)
@@ -387,77 +380,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     const issued = await act('credential', () => issueClassCredential(orgId, selected.id))
     if (issued) setSecret({ type: 'credential', name: issued.login_name, value: issued.password })
   }
-  async function restoreSkippedDate(row) {
-    if (!selected || busy || !canRestoreSkippedRow(row)) return
-    if (!window.confirm(
-      'Restore ' + row.label + ' on ' + date +
-      '? The normal timetable for this date will run again.',
-    )) return
-    const restored = await act(
-      'shift',
-      () => restoreWeeklyRoutineDate(orgId, row.ruleId, date),
-      'Class restored for ' + date + '. The weekly timetable is unchanged.',
-    )
-    if (!restored) return
-    setWeeklyOverview((current) => ({
-      ...current,
-      routines: current.routines.map((rule) =>
-        rule.id === row.ruleId
-          ? { ...rule, skipped_dates: (rule.skipped_dates || []).filter(
-            (entry) => entry.local_date !== date,
-          ) }
-          : rule),
-    }))
-    setWeeklyRefreshToken((value) => value + 1)
-    void refreshDayPlan()
-  }
-
-  async function cancelScheduledShift(item) {
-    if (!selected || busy || item.status !== 'planned' ||
-        Date.parse(item.opens_at) <= Date.now()) return
-    if (!window.confirm(
-      'Cancel ' + item.label + '? This prevents the class from opening at this time. ' +
-      'The cancelled record will remain for audit; it is not permanently deleted.',
-    )) return
-    const result = await act(
-      'shift', () => cancelClassShift(orgId, selected.id, item.id, item.revision),
-      'Scheduled shift cancelled. Its history was kept.',
-    )
-    if (result) { setEditShiftId(''); setShiftDraft(null) }
-  }
-
-  async function addShift(event) {
-    event.preventDefault()
-    if (!selected) return
-    const startsAt = Date.parse(nepalIso(date, shift.start))
-    const endsAt = Date.parse(nepalIso(date, shift.end))
-    if (!Number.isFinite(startsAt) || !Number.isFinite(endsAt)
-        || startsAt <= Date.now() || startsAt >= endsAt) {
-      setError('Choose a future start time and an end time after it.')
-      return
-    }
-    const made = await act('shift', () => createClassShift(orgId, selected.id, {
-      label: shift.label, local_date: date,
-      opens_at: nepalIso(date, shift.start), closes_at: nepalIso(date, shift.end),
-      timezone_name: 'Asia/Kathmandu',
-    }), 'One-time class added for ' + date + '. Open it from Today when its time arrives.', (value) => value?.id)
-    if (made) setEditor('')
-  }
-  async function saveShift(event) {
-    event.preventDefault()
-    if (!selected || !shiftDraft || !editShiftId) return
-    const updated = await act('shift', () => updateClassShift(orgId, selected.id, editShiftId, {
-      label: shiftDraft.label, local_date: shiftDraft.date,
-      opens_at: nepalIso(shiftDraft.date, shiftDraft.start),
-      closes_at: nepalIso(shiftDraft.date, shiftDraft.end),
-      revision: shiftDraft.revision,
-    }), 'Teaching hours updated. The board will see the new time on refresh.', () => editShiftId)
-    if (updated) {
-      setDate(shiftDraft.date)
-      setEditShiftId('')
-      setShiftDraft(null)
-    }
-  }
   async function addRoom(event) {
     event.preventDefault()
     if (!roomName.trim() || roomClassIds.length === 0) {
@@ -555,7 +477,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {classes.length > 1
           ? <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px] text-[16px] font-bold'} value={selected?.id || ''} onChange={(event) => {
             setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
-            setNotice(''); setSecret(null); setEditor('')
+            setNotice(''); setSecret(null)
           }}>{classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
           : <h2 className="mt-1 text-[18px] font-bold tracking-tight text-ink">{selected?.name || 'Classroom setup'}</h2>}
         {selected && <p className="mt-1 text-[12px] text-muted">{teachers.length} assigned teacher{teachers.length === 1 ? '' : 's'}</p>}
@@ -699,7 +621,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <select aria-label="Select classroom" className={input + ' mt-1 max-w-[320px]'}
               value={selected?.id || ''} onChange={(event) => {
                 setClassId(event.target.value); setLoadedKey(''); setAvailability('loading')
-                setNotice(''); setSecret(null); setEditor('')
+                setNotice(''); setSecret(null)
               }}>
               {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
@@ -1052,10 +974,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         onOpenRooms={() => selectWorkspaceSection('rooms')}
         onManageTeachers={onOpenClasses}
         openEditorToken={timetableOpenToken}
-        onRoutinesLoaded={(next) => setWeeklyOverview({
-          status: next === null ? 'error' : 'ready',
-          routines: next || [],
-        })}
       />}
 
       {setupSection === 'teachers' && <section id="teacher-pins-section" className="scroll-mt-6 rounded-panel border border-line bg-surface px-4 py-4 sm:px-5" aria-label="Teacher PIN setup">

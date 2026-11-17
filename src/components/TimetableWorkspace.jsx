@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Check, MoreHorizontal, Pencil, Plus, RefreshCw, X } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, Check, MoreHorizontal, Pencil, Plus, RefreshCw, X } from 'lucide-react'
 import {
   loadWeeklyRoutines, createWeeklyRoutine, updateWeeklyRoutine,
   saveWeeklyDateChange, skipWeeklyRoutineDate, restoreWeeklyRoutineDate,
@@ -19,7 +19,6 @@ const outline = 'focus-ring inline-flex min-h-10 items-center justify-center gap
 const input = 'focus-ring min-h-10 w-full min-w-0 rounded-lg border border-[#DBE3F0] bg-white px-3 text-[13px] text-ink'
 const safeArray = (items) => Array.isArray(items) ? items : []
 const kindName = (rule) => rule?.label || 'Regular classes'
-const periodTeacher = (teacher) => teacher.name || teacher.display_name || teacher.username || ''
 const selectableRow = (row, date) => row.status === 'planned'
   && Date.parse(nepalIso(date, row.start)) > Date.now()
 const validLessons = (periods) => {

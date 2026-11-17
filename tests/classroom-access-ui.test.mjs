@@ -46,7 +46,7 @@ test('class lobby API remains isolated from teacher and coordinator sessions', (
   assert.doesNotMatch(api, /localStorage\.setItem|sessionStorage\.setItem/)
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(coordinator, /issueClassCredential/)
-  assert.match(coordinator, /createClassShift/)
+  assert.match(read('src/components/TimetableWorkspace.jsx'), /createClassShift/)
   assert.doesNotMatch(coordinator, /issueDailyTeacherPin|createClassPeriod/)
   assert.match(coordinator, /Teachers · \{selected\.name\}/)
   assert.match(coordinator, /writeText\(secret\.value\)/)
