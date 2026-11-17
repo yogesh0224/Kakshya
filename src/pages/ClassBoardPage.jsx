@@ -288,7 +288,7 @@ export default function ClassBoardPage() {
         current_teacher_name: result.data.teacher_name,
         teachers: (item.teachers || []).map((teacher) =>
           teacher.id === result.data.teacher_id
-            ? { ...teacher, used_today: true, available_now: false } : teacher),
+            ? { ...teacher, used_today: true, available_now: false, can_start_now: false } : teacher),
       } : item),
     }) : old)
     setTeacherEntry({ shiftId: '', teacherId: '', pin: '' })

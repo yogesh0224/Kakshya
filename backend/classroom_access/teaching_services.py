@@ -280,9 +280,25 @@ def _board_roster_payload(shift, *, room=None, now=None):
         "teachers": [{
             "id": str(teacher.pk),
             "name": teacher.display_name or teacher.username,
-            "used_today": teacher.pk in claimed and not _returning_teacher_allowed(
-                shift=shift, teacher=teacher, room=room,
-                period=current_periods.get(teacher.pk),
+            # Keep the historical/audit meaning: this teacher has used a
+            # PIN at least once on this shift and physical room.
+            "used_today": teacher.pk in claimed,
+            # Separate permission-to-start from history; a teacher may
+            # return for a different scheduled, still-unused period.
+            "can_start_now": (
+                valid_day
+                and (
+                    not has_period_plan
+                    or bool(current_periods.get(teacher.pk)
+                            and current_periods[teacher.pk].status == TeachingPeriod.Status.SCHEDULED
+                            and current_periods[teacher.pk].teaching_session_id is None)
+                )
+                and (
+                    teacher.pk not in claimed or _returning_teacher_allowed(
+                        shift=shift, teacher=teacher, room=room,
+                        period=current_periods.get(teacher.pk),
+                    )
+                )
             ),
             "upcoming_today": teacher.pk in upcoming_teacher_ids,
             "available_now": (

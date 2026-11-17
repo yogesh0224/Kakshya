@@ -49,10 +49,12 @@ export default function ClassBoardDayView({
   if (view.mode === 'handoff') {
     const roster = shift.teachers || []
     const remaining = roster.filter((teacher) =>
-      !teacher.used_today && teacher.available_now !== false)
+      teacher.can_start_now === true ||
+      (teacher.can_start_now === undefined &&
+        !teacher.used_today && teacher.available_now !== false))
     const finished = roster.filter((teacher) => teacher.used_today)
     const upcoming = roster.filter((teacher) =>
-      teacher.available_now === false &&
+      teacher.available_now === false && teacher.can_start_now !== true &&
       (teacher.upcoming_today === true ||
         (teacher.upcoming_today === undefined && !teacher.used_today)))
     const unavailable = Math.max(0, Number(shift.unavailable_teacher_count) || 0)

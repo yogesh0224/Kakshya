@@ -570,8 +570,9 @@ class WeeklyRoutineTests(TestCase):
         row = next(item for item in lobby.data["shifts"] if item["id"] == str(shift.pk))
         name = next(item for item in row["teachers"]
                     if item["id"] == str(self.teacher.pk))
-        self.assertFalse(name["used_today"])
+        self.assertTrue(name["used_today"])
         self.assertTrue(name["available_now"])
+        self.assertTrue(name["can_start_now"])
         # PIN rotation does not create another PinUse row or bypass revocation.
         old_pin = pins[self.teacher.pk]
         rotated = self.manager.post(
