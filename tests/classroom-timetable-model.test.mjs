@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  WEEK_DAYS, SCHOOL_DAYS, weekDates, weekdayOf,
+  timetableDraft, timetablePayload, validateTimetable,
+  copyLessonsBetweenDays, addLessonToDay,
+} from '../src/lib/timetableModel.js'
+
+const classroom = { id: 'c1', name: 'Grade 11A', subject: '' }
+const rooms = [{ id: 'r1', enabled: true, name: '204',
+  classes: [{ id: 'c1' }] }]
+const lesson = (subject = 'Maths', teacher_id = 't1', start_time = '08:00', end_time = '08:45') =>
+  ({ subject, teacher_id, start_time, end_time })
+
+test('Nepali weekly view starts Sunday while backend weekdays start Monday', () => {
+  assert.deepEqual(WEEK_DAYS.map((day) => day.index), [6, 0, 1, 2, 3, 4, 5])
+  assert.deepEqual(SCHOOL_DAYS, [6, 0, 1, 2, 3, 4])
+  assert.deepEqual(weekDates('2026-11-17'), [
+    '2026-11-15', '2026-11-16', '2026-11-17', '2026-11-18',
+    '2026-11-19', '2026-11-20', '2026-11-21',
+  ])
+  assert.equal(weekdayOf('2026-11-15'), 6)
+  assert.equal(weekdayOf('2026-11-17'), 1)
+  assert.deepEqual(weekDates('invalid'), [])
+})
+
+test('a new timetable starts with a room and an editable lesson, not a shift wizard', () => {
+  const draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
+  assert.equal(draft.room_id, 'r1')
+  assert.deepEqual(draft.activeDays, SCHOOL_DAYS)
+  assert.equal(draft.selectedDay, 1)
+  assert.equal(draft.byDay[1].length, 1)
+  assert.equal(draft.byDay[1][0].start_time, '08:00')
+  assert.equal(draft.byDay[1][0].end_time, '08:45')
+  assert.ok(draft.auto_prepare)
+  assert.equal(validateTimetable(draft).day, 6)
+})
+
+test('copying a populated day to other weekdays does not share row references', () => {
+  let draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
+  draft.byDay[1] = [lesson()]
+  draft = copyLessonsBetweenDays(draft, 1, [0, 2, 3, 4, 6])
+  assert.equal(validateTimetable(draft), null)
+  assert.equal(draft.byDay[0][0].subject, 'Maths')
+  assert.equal(draft.byDay[6][0].subject, 'Maths')
+  draft.byDay[2][0].subject = 'Science'
+  assert.equal(draft.byDay[0][0].subject, 'Maths')
+  const payload = timetablePayload(draft)
+  assert.equal(payload.periods.length, 2)
+  assert.deepEqual(payload.weekdays, [0, 1, 2, 3, 4, 6])
+  assert.equal(payload.start_time, '08:00')
+  assert.equal(payload.end_time, '08:45')
+  const maths = payload.periods.find((item) => item.subject === 'Maths')
+  assert.deepEqual([...maths.weekdays].sort((a,b)=>a-b), [0, 1, 3, 4, 6])
+})
+
+test('editing a saved timetable expands grouped templates by weekday without mutating the source', () => {
+  const rule = {
+    id: 'routine', revision: 4, class_id: 'c1',
+    room_id: 'r1', label: 'Morning classes',
+    enabled: true, auto_prepare: false,
+    effective_from: '2026-11-01', effective_until: null,
+    weekdays: [0,1],
+    periods: [
+      { ...lesson(), weekdays: [0, 1] },
+      { ...lesson('English', 't2', '09:00', '09:45'), weekdays: [0,1] },
+    ],
+  }
+  const draft = timetableDraft(rule, { classroom, rooms, selectedDate: '2026-11-17' })
+  assert.equal(draft.id, 'routine')
+  assert.equal(draft.revision, 4)
+  assert.equal(draft.auto_prepare, false)
+  assert.equal(draft.effective_from, '2026-11-01')
+  assert.equal(draft.byDay[0].length, 2)
+  assert.equal(draft.byDay[1].length, 2)
+  draft.byDay[1][0].subject = 'Tuesday physics'
+  assert.equal(rule.periods[0].subject, 'Maths')
+  const payload = timetablePayload(draft)
+  assert.equal(payload.periods.length, 3)
+  assert.equal(payload.auto_prepare, false)
+  assert.equal(payload.effective_from, '2026-11-01')
+})
+
+test('schedule validation catches overlapping times and repeat teacher handoffs', () => {
+  const draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
+  draft.activeDays = [1]
+  draft.byDay[1] = [lesson(), lesson('English', 't2', '08:30', '09:15')]
+  assert.match(validateTimetable(draft).error, /overlap/)
+  draft.byDay[1][1].start_time = '08:45'
+  draft.byDay[1][1].teacher_id = 't1'
+  assert.match(validateTimetable(draft).error, /teacher twice/)
+  draft.byDay[1][1].teacher_id = 't2'
+  assert.equal(validateTimetable(draft), null)
+})
+
+test('the next lesson starts when the previous one ends', () => {
+  const map = { 0: [lesson('Science','t1','07:00','07:45')] }
+  const next = addLessonToDay(map, 0)
+  assert.equal(next[0][1].start_time, '07:45')
+  assert.equal(next[0][1].end_time, '08:30')
+  assert.equal(map[0].length, 1)
+})
