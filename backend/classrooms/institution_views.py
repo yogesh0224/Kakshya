@@ -28,6 +28,7 @@ from teaching.access import institution_memory_snapshot
 from teaching.serializers import ClassMemorySerializer
 from .models import Classroom, ClassMembership, Resource
 from .previews import resource_preview_manifest, pptx_media_bytes
+from .private_responses import PrivateClassroomResponseMixin
 from .access import institution_role_allows_class_role, valid_resource_asset_provenance
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 
@@ -575,7 +576,7 @@ class InstitutionClassUnassignmentView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class InstitutionLessonDetailView(APIView):
+class InstitutionLessonDetailView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id, memory_id):
         org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
@@ -629,7 +630,7 @@ def institution_lesson_resource_or_403(request, org_id, memory_id, resource_id):
     return resource, None
 
 
-class InstitutionMemoryReplayView(APIView):
+class InstitutionMemoryReplayView(PrivateClassroomResponseMixin, APIView):
     """Read-only institution teaching record with actually presented ink and boards."""
 
     def get(self, request, org_id, memory_id):
@@ -644,7 +645,7 @@ class InstitutionMemoryReplayView(APIView):
         return Response(payload)
 
 
-class InstitutionMemoryResourcePreviewView(APIView):
+class InstitutionMemoryResourcePreviewView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id, memory_id, resource_id):
         resource, denied = institution_lesson_resource_or_403(
             request, org_id, memory_id, resource_id,
@@ -686,7 +687,7 @@ class InstitutionMemoryResourcePreviewView(APIView):
         return Response(payload)
 
 
-class InstitutionMemoryResourceFileView(APIView):
+class InstitutionMemoryResourceFileView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id, memory_id, resource_id):
         resource, denied = institution_lesson_resource_or_403(
             request, org_id, memory_id, resource_id,
@@ -710,7 +711,7 @@ class InstitutionMemoryResourceFileView(APIView):
         return response
 
 
-class InstitutionMemoryRenderedPdfView(APIView):
+class InstitutionMemoryRenderedPdfView(PrivateClassroomResponseMixin, APIView):
     """Recheck oversight membership and the original recorded-resource scope."""
 
     def get(self, request, org_id, memory_id, resource_id):
@@ -735,7 +736,7 @@ class InstitutionMemoryRenderedPdfView(APIView):
         return response
 
 
-class InstitutionMemoryPptxMediaView(APIView):
+class InstitutionMemoryPptxMediaView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id, memory_id, resource_id):
         resource, denied = institution_lesson_resource_or_403(
             request, org_id, memory_id, resource_id,
