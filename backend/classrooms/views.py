@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import TeachingEntitlement, User
 from operations.models import InstitutionMembership
-from .access import active_membership, active_teacher_membership, classroom_accepts_changes, institution_member_allowed, institution_role_allows_class_role
+from .access import active_membership, active_teacher_membership, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .memory_references import resource_in_committed_snapshot
 from .previews import pptx_media_bytes, resource_preview_manifest
@@ -34,7 +34,9 @@ from .serializers import (
 
 
 def resource_read_allowed(membership, resource, *, allow_live_present_only=False):
-    if not membership:
+    if not membership or not valid_resource_asset_provenance(resource):
+        # Class-visible is not permission to read an asset uploaded by a
+        # different user than the one who shared this classroom Resource.
         return False
     # Teachers may read ONLY material they uploaded. A "class-visible" flag
     # grants STUDENTS access, not the other teachers assigned to this class.
@@ -626,7 +628,9 @@ class ResourceListCreateView(APIView):
                 | (~Q(kind=Resource.Kind.LINK) & Q(asset__uploaded_by=request.user))
             )
         else:
-            resources = resources.filter(visibility=Resource.Visibility.CLASS_VISIBLE)
+            resources = resources.filter(
+                visibility=Resource.Visibility.CLASS_VISIBLE,
+            ).filter(valid_resource_asset_provenance_q())
 
         return Response(ResourceSerializer(resources, many=True).data)
 
