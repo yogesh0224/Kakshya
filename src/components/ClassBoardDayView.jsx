@@ -48,8 +48,11 @@ export default function ClassBoardDayView({
 
   if (view.mode === 'handoff') {
     const roster = shift.teachers || []
-    const remaining = roster.filter((teacher) => !teacher.used_today)
+    const remaining = roster.filter((teacher) =>
+      !teacher.used_today && teacher.available_now !== false)
     const finished = roster.filter((teacher) => teacher.used_today)
+    const upcoming = roster.filter((teacher) =>
+      !teacher.used_today && teacher.available_now === false)
     const unavailable = Math.max(0, Number(shift.unavailable_teacher_count) || 0)
     const selected = remaining.find((teacher) => teacher.id === teacherEntry.teacherId && teacherEntry.shiftId === shift.id)
     return <section className="mx-auto max-w-[820px] rounded-2xl border border-line bg-surface p-5 sm:p-8" aria-label="Next teacher">
@@ -101,11 +104,15 @@ export default function ClassBoardDayView({
         </form>}
         {shift.pin_locked && !selected && <p role="alert" className="mt-4 text-[13px] text-danger-strong">PIN entry is temporarily locked.</p>}
       </> : <div role="status" className="mt-6 rounded-xl bg-subtle p-6 text-[14px] text-muted">
-        <p className="font-semibold text-ink">No teachers remaining for this shift</p>
+        <p className="font-semibold text-ink">
+          {upcoming.length ? 'No teacher is scheduled to start right now'
+            : 'No teachers remaining for this shift'}
+        </p>
         <p className="mt-2">
-          {finished.length > 0
-            ? 'All currently eligible teachers have already used their turn for this shift.'
-            : 'There are no currently eligible teachers assigned to this class.'}
+          {upcoming.length ? 'The next teacher can enter their PIN when their lesson begins.'
+            : finished.length > 0
+              ? 'All scheduled lessons for the available teachers have finished.'
+              : 'There are no currently eligible teachers assigned to this class.'}
         </p>
         {unavailable > 0 && <p className="mt-2">
           {unavailable} other assigned teacher{unavailable === 1 ? ' is' : 's are'} not
@@ -113,9 +120,9 @@ export default function ClassBoardDayView({
           their access in Institution → Classroom setup → Setup &amp; manage
           → Today's teacher PINs.
         </p>}
-        {unavailable === 0 && finished.length > 0 && <p className="mt-2">
-          A teacher who has finished cannot reuse this same board and shift.
-          The coordinator should schedule a separate shift if another lesson is required.
+        {unavailable === 0 && finished.length > 0 && !upcoming.length && <p className="mt-2">
+          A teacher can return later only when another lesson is scheduled for them.
+          Each new teaching turn requires a fresh PIN check and saved Class Memory.
         </p>}
       </div>}
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">

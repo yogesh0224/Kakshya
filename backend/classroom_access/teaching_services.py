@@ -543,6 +543,14 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
             local_date=shift.local_date, teacher=teacher,
             pin_generation=daily.generation,
         )
+    elif returning:
+        # A teacher may have rotated their daily PIN between periods.
+        # Keep the original unique PIN-use row, but bind the new board turn
+        # to the *current* verified generation (materials check this value).
+        ShiftTeacherPinUse.objects.filter(
+            shift=shift, classroom=shift.classroom, room=room,
+            local_date=shift.local_date, teacher=teacher,
+        ).update(pin_generation=daily.generation)
     state.current_teacher = teacher
     state.started_at = now
     state.failed_attempts = 0
