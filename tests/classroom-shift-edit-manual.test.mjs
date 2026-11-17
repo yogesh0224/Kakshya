@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
-test('coordinator can edit only future planned teaching windows', () => {
-  const ui = read('src/components/InstitutionClassroomAccess.jsx')
+test('coordinator can edit only future planned one-time teaching windows', () => {
+  const ui = read('src/components/TimetableWorkspace.jsx')
   const api = read('src/lib/classroomAccessApi.js')
-  assert.match(ui, /updateClassShift\(orgId, selected\.id, editShiftId/)
-  assert.match(ui, /item\.status === 'planned' && Date\.parse\(item\.opens_at\) > Date\.now\(\)/)
-  assert.match(ui, /revision: shiftDraft\.revision/)
-  assert.match(ui, /nepalClock24\(item\.opens_at\)/)
+  assert.match(ui, /updateClassShift\(orgId, classroom\.id, oneTimeEdit\.id/)
+  assert.match(ui, /const selectableRow = \(row, date\) => row\.status === 'planned'/)
+  assert.match(ui, /Date\.parse\(nepalIso\(date, row\.start\)\) > Date\.now\(\)/)
+  assert.match(ui, /revision: oneTimeEdit\.revision/)
   assert.match(api, /method: 'PATCH', csrf: true/)
   assert.match(api, /export function nepalClock24\(value\)/)
 })
