@@ -89,3 +89,47 @@ D. Treat enabling one-date replacement and schema changes as a separate reviewed
 Open `docs/prototypes/timetable-v2.html` in a browser after pulling this UX branch. It is a standalone HTML/CSS/JavaScript mock using invented subjects, dates and teachers. No network calls, live authentication, migrations, API writes or classroom data access. It is **not wired into the actual Kakshya scheduler**.
 
 Review whether a coordinator can identify lessons in one glance, edit the normal weekly pattern, copy a weekday's lessons, and change or skip one date without understanding how shifts or routine records are stored. This prototype demonstrates the intended journey; production permissions, actual scheduling conflict checks, historical protection, room-day approval and feature-gated one-date persistence remain the responsibility of the future integrated implementation.
+
+## Implemented React coordinator timetable (November 17, 2026)
+
+The visual concept is now mounted at **Institutions → Classrooms → Schedule** on the isolated `ux/timetable-simplification-20261117` feature branch. It replaces the old `WeeklyRoutinePanel` + standalone `Schedule for a date` presentation, without changing their established backend models, existing migrations, or smartboard authorization.
+
+Files:
+- `src/components/TimetableWorkspace.jsx` — one week/date view, class selector, compact visible lessons, date actions, one-time classes.
+- `src/components/TimetableEditor.jsx` — class/room, teaching days, weekday lesson editor, copy-with-overwrite confirmation, advanced settings; responsive modal.
+- `src/components/TimetableLessonDrawer.jsx` — change a lesson for its normal weekday or (where enabled) for one selected date.
+- `src/lib/timetableModel.js` — Sunday-first week model, weekday copy, draft validation, backend routine payload grouping.
+- `src/components/InstitutionClassroomAccess.jsx` — schedules routed to the new component; existing Today, Rooms & boards, Teacher access and legacy access flows retained.
+- `tests/classroom-timetable-model.test.mjs` — model tests; `npm test` now also includes the existing standalone `classroom-day-schedule.test.mjs`. Prior source-contract tests updated to the actual mounted UI.
+
+Known product limitations:
+1. **One-date lesson substitution** is gated behind `KAKSHYA_WEEKLY_DAY_OVERRIDES_ENABLED=1` and existing development migration 0008. This implementation does **not** apply that migration, create another database or enable the flag. The choice is disabled unless the server reports availability. Skipping/restoring an upcoming class date uses existing endpoints.
+2. **Skipping an individual lesson** is not provided by the backend; the user can skip the upcoming day/block, or use full date overrides after separately approved setup.
+3. **Add extra class** creates a manual one-off `ClassShift` with hours/name; it is not automatically assigned teaching periods. The manual launch is still handled in Today.
+4. Multi-block classes are supported by an optional block selector; editing a standard block affects the recurring timetable. Changes to already-materialized or started shifts are rejected server-side.
+5. The retired `WeeklyRoutinePanel.jsx` remains in the repository for a safe rollback but is not rendered in the coordinator schedule route.
+
+### Local acceptance on Windows (owner controls local files and credentials)
+
+```bat
+git status --short
+git fetch origin
+git switch ux/timetable-simplification-20261117
+git pull --ff-only origin ux/timetable-simplification-20261117
+npm test
+npm run build
+npm run dev
+```
+
+If the branch is not yet available locally, use `git switch --track origin/ux/timetable-simplification-20261117` instead. First ensure switching will not overwrite local uncommitted work.
+
+Review at 100% zoom on desktop and phone width:
+- View Tuesday lessons immediately, change selected date, navigate previous/next week, and switch classes.
+- Set up a normal timetable for one class, choose an assigned room, fill one day's lessons, copy to other selected weekdays, adjust Tuesday only and save.
+- Confirm invalid overlaps, missing teacher, and repeated teacher in one block are rejected without saving.
+- Edit a saved weekday; verify next week repeats correctly, and existing lesson history is untouched.
+- Skip/restore an upcoming date; try a conflict and a past date.
+- Check one-time class creation, manual opening in Today, and authorized board QR/PIN handoff/Memory behavior.
+- Check full controls on narrow screens, keyboard tab/Escape, and dropdown closing behavior.
+
+**Execution boundary:** The GitHub branch-preview frontend build is the only external build evidence available in this session. The owner must execute npm tests and real UI/physical device acceptance locally. No live data, deployment configuration, `main`, or persistent PostgreSQL were modified.
