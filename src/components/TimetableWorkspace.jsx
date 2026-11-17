@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw,
@@ -66,6 +66,8 @@ export default function TimetableWorkspace({
   const openRef = useRef(0)
   const baselineRef = useRef('')
   const viewRef = useRef(view)
+  const dateDirtyRef = useRef(false)
+  const registerDateDirty = useCallback((dirty) => { dateDirtyRef.current = dirty }, [])
 
   const refreshRoutines = async () => {
     const v = ++versionRef.current
@@ -141,9 +143,10 @@ export default function TimetableWorkspace({
   useEffect(() => {
     onRegisterNavigationGuard?.(() => {
       if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
-      if (extraDraft && !window.confirm('Discard the extra class form?')) return false
+      if (dateDirtyRef.current && !window.confirm('Discard unsaved changes for this date?')) return false
       // One confirmation applies to the whole navigation.
       baselineRef.current = ''
+      dateDirtyRef.current = false
       setDraft(null)
       setExtraDraft(null)
       return true
@@ -160,6 +163,14 @@ export default function TimetableWorkspace({
     if (viewRef.current === view) return
     const previous = viewRef.current
     viewRef.current = view
+    if (previous === 'date' && view !== 'date' && dateDirtyRef.current) {
+      if (!window.confirm('Discard unsaved changes for this date?')) {
+        viewRef.current = 'date'
+        setView('date', targetDate)
+        return
+      }
+      dateDirtyRef.current = false
+    }
     if (previous === 'weekly' && view !== 'weekly' && draft && hasUnsaved()) {
       if (!window.confirm('Discard unsaved timetable changes?')) {
         viewRef.current = 'weekly'
@@ -171,14 +182,14 @@ export default function TimetableWorkspace({
     if (view !== 'date') setExtraDraft(null)
   }, [view])
   useEffect(() => {
-    if (view !== 'weekly' || !draft || !hasUnsaved()) return undefined
+    if (!(view === 'weekly' && hasUnsaved()) && !(view === 'date' && dateDirtyRef.current)) return undefined
     const onBeforeUnload = (event) => { event.preventDefault(); event.returnValue = '' }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [draft, view])
-  const beginEdit = (newBlock = false) => {
+  }, [draft, extraDraft, view])
+  const beginEdit = (newBlock = false, skipExtraGuard = false) => {
     if (!classroom || saving) return
-    if (extraDraft && !window.confirm('Discard the extra class form?')) return
+    if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
     const initial = timetableDraft(newBlock ? null : selectedRule, {
       classroom, rooms, selectedDate: targetDate,
     })
@@ -372,10 +383,11 @@ export default function TimetableWorkspace({
       loading={loading} saving={saving} error={error}
       extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
       onCloseExtra={() => setExtraDraft(null)} onSaveExtra={saveExtra}
-      onBack={() => { setExtraDraft(null); setError(''); setView('overview') }}
+      onBack={() => { dateDirtyRef.current = false; setExtraDraft(null); setError(''); setView('overview') }}
       onSaveDate={saveDate} onSkip={skipDay} onRestore={restoreDay} onRestoreRegular={restoreRegular}
       onCancelExtra={cancelExtra} canChange={dateEditable} canRestore={dateRestorable}
-      onEditWeekly={() => beginEdit(false)}/>
+      onDirtyChange={registerDateDirty}
+      onEditWeekly={() => { dateDirtyRef.current = false; setExtraDraft(null); beginEdit(false, true) }}/>
   </section>
 
   const current = days.find((d) => d.date === date) || { date, rows: [] }

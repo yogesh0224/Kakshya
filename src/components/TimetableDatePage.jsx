@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, CalendarClock, Check, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { clockMinutes, clockString, shortDate } from '../lib/timetableModel'
 import { nepalDate } from '../lib/classroomAccessApi'
@@ -20,11 +20,15 @@ export default function TimetableDatePage({
   date, classroom, rows, teachers, loading, saving, error,
   extraDraft, onSetExtraDraft, onOpenExtra, onCloseExtra, onSaveExtra,
   onBack, onSaveDate, onSkip, onRestore, onRestoreRegular, onCancelExtra,
-  canChange, canRestore, onEditWeekly,
+  canChange, canRestore, onEditWeekly, onDirtyChange,
 }) {
   const [editingRule, setEditingRule] = useState('')
   const [lessonDraft, setLessonDraft] = useState([])
   const [localError, setLocalError] = useState('')
+  useEffect(() => {
+    onDirtyChange?.(Boolean(editingRule || extraDraft))
+    return () => onDirtyChange?.(false)
+  }, [editingRule, extraDraft, onDirtyChange])
   const isPast = date < nepalDate()
   const recurring = rows.filter((row) => row.kind === 'recurring')
   const extras = rows.filter((row) => row.kind === 'one-time')
@@ -62,11 +66,14 @@ export default function TimetableDatePage({
     const saved = await onSaveDate(activeEditing, ordered)
     if (saved) { setEditingRule(''); setLessonDraft([]); setLocalError('') }
   }
-  const back = () => {
-    if (editingRule && !window.confirm('Discard your changes for this date?')) return
-    if (extraDraft && !window.confirm('Discard the extra class form?')) return
-    onBack()
+  const confirmLeave = () => {
+    if (editingRule && !window.confirm('Discard your changes for this date?')) return false
+    if (extraDraft && !window.confirm('Discard the extra class form?')) return false
+    onDirtyChange?.(false)
+    return true
   }
+  const back = () => { if (confirmLeave()) onBack() }
+  const editWeekly = () => { if (confirmLeave()) onEditWeekly() }
   return <section className="w-full space-y-5 pb-8" aria-label="Change one date">
     <header className="border-b border-[#E6EBF3] pb-4">
       <button type="button" onClick={back}
@@ -80,7 +87,7 @@ export default function TimetableDatePage({
           </h2>
           <p className="mt-1 text-[12px] text-muted">{classroom.name} · Changes to this date only</p>
         </div>
-        {!isPast && <button type="button" className={outline} onClick={onEditWeekly}>
+        {!isPast && <button type="button" className={outline} onClick={editWeekly}>
           <CalendarClock size={15}/> Weekly timetable
         </button>}
       </div>
