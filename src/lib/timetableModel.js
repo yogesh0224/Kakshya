@@ -141,7 +141,6 @@ export function validateTimetable(draft) {
     const entries = [...(draft.byDay[day] || [])]
       .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
     if (!entries.length) return { day, error: 'Add lessons for ' + WEEK_DAYS.find((x) => x.index === day).name + '.' }
-    const teachers = new Set()
     let previousEnd = -1
     for (const item of entries) {
       const start = clockMinutes(item.start_time), end = clockMinutes(item.end_time)
@@ -150,10 +149,6 @@ export function validateTimetable(draft) {
         return { day, error: 'Check the lesson times.' }
       }
       if (start < previousEnd) return { day, error: 'Two lessons overlap.' }
-      if (teachers.has(String(item.teacher_id))) {
-        return { day, error: 'The current board handoff does not allow a teacher twice in one block.' }
-      }
-      teachers.add(String(item.teacher_id))
       previousEnd = end
     }
   }

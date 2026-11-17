@@ -246,12 +246,9 @@ def _validate_periods(*, data, raw):
             for previous, current in zip(entries, entries[1:]):
                 if previous["end_time"] > current["start_time"]:
                     raise ValidationError("Teaching periods cannot overlap on the same day.")
-            # Current PINs can be redeemed only once per teacher/shift/board.
-            ids = [item["teacher"].pk for item in entries]
-            if len(ids) != len(set(ids)):
-                raise ValidationError(
-                    "One teacher cannot return twice in the same shift under the current PIN handoff rules."
-                )
+            # One teacher may return later in the same shift: each dated
+            # TeachingPeriod is a distinct PIN-authorized, saved board turn.
+            # The same-slot replay guard lives in claim_shift_teacher.
     return prepared
 
 

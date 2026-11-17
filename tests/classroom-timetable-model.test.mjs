@@ -83,15 +83,15 @@ test('editing a saved timetable expands grouped templates by weekday without mut
   assert.equal(payload.effective_from, '2026-11-01')
 })
 
-test('schedule validation catches overlapping times and repeat teacher handoffs', () => {
+test('schedule validation catches overlaps but permits the same teacher in separate lessons', () => {
   const draft = timetableDraft(null, { classroom, rooms, selectedDate: '2026-11-17' })
   draft.activeDays = [1]
   draft.byDay[1] = [lesson(), lesson('English', 't2', '08:30', '09:15')]
   assert.match(validateTimetable(draft).error, /overlap/)
   draft.byDay[1][1].start_time = '08:45'
   draft.byDay[1][1].teacher_id = 't1'
-  assert.match(validateTimetable(draft).error, /teacher twice/)
-  draft.byDay[1][1].teacher_id = 't2'
+  assert.equal(validateTimetable(draft), null)
+  draft.byDay[1].push(lesson('Computer', 't1', '09:15', '09:55'))
   assert.equal(validateTimetable(draft), null)
 })
 

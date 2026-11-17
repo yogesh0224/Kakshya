@@ -24,7 +24,6 @@ const selectableRow = (row, date) => row.status === 'planned'
 const validLessons = (periods) => {
   if (!periods?.length) return 'Add a lesson.'
   const sorted = [...periods].sort((a, b) => a.start_time.localeCompare(b.start_time))
-  const usedTeachers = new Set()
   for (let i = 0; i < sorted.length; i++) {
     const lesson = sorted[i]
     if (!lesson.subject?.trim() || !lesson.teacher_id) return 'Enter each subject and teacher.'
@@ -32,8 +31,6 @@ const validLessons = (periods) => {
         || !Number.isFinite(clockMinutes(lesson.end_time))
         || lesson.start_time >= lesson.end_time) return 'Check the lesson times.'
     if (i && sorted[i - 1].end_time > lesson.start_time) return 'Two lessons overlap.'
-    if (usedTeachers.has(String(lesson.teacher_id))) return 'This teacher is already in the same block.'
-    usedTeachers.add(String(lesson.teacher_id))
   }
   return ''
 }
