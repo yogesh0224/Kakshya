@@ -4,6 +4,10 @@ Django cannot enforce external S3 bucket policy or a reverse proxy's static
 file aliases. Those must also be inspected in deployment configuration.
 """
 import io
+import os
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 from django.http import FileResponse
@@ -77,3 +81,28 @@ class PrivateMediaBoundaryUnitTests(SimpleTestCase):
         ):
             with self.subTest(path=path), self.assertRaises(Resolver404):
                 resolve(path)
+
+    def test_invalid_storage_configuration_fails_startup_without_db(self):
+        # Importing Django settings is side-effect-free; this subprocess
+        # checks startup validation without opening a DB or a storage bucket.
+        for backend, bucket, expected in (
+            ("public", "", "KAKSHYA_STORAGE_BACKEND must be"),
+            ("s3", "", "AWS_STORAGE_BUCKET_NAME is required"),
+        ):
+            with self.subTest(storage_backend=backend):
+                env = dict(os.environ)
+                env.update({
+                    "DJANGO_DEBUG": "1",
+                    "KAKSHYA_STORAGE_BACKEND": backend,
+                    "AWS_STORAGE_BUCKET_NAME": bucket,
+                    "KAKSHYA_CLASSROOM_LOBBY_ENABLED": "0",
+                    "KAKSHYA_CLASSROOM_ACCESS_ENABLED": "0",
+                })
+                result = subprocess.run(
+                    [sys.executable, "-c", "import kakshya.settings"],
+                    cwd=Path(__file__).resolve().parents[1],
+                    env=env, text=True, capture_output=True, timeout=15,
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected, result.stderr)
