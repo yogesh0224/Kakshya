@@ -117,7 +117,7 @@ export default function TimetableEditor({
     setCopyNotice('Copied to ' + copyDays.length + (copyDays.length === 1 ? ' day' : ' days') + '.')
   }
   return <section aria-label="Weekly timetable editor" className="w-full space-y-4 pb-5">
-    <header className="relative z-20 flex flex-wrap items-start justify-between gap-3 border-b border-[#E5EBF3] bg-[#F8FAFD] pb-3 lg:sticky lg:top-[60px] lg:rounded-xl lg:border lg:px-4 lg:py-3 lg:shadow-[0_4px_16px_rgba(16,24,40,0.07)]">
+    <header className="relative z-20 flex flex-wrap items-start justify-between gap-3 border-b border-[#E5EBF3] bg-[#F8FAFD] pb-3 lg:sticky lg:top-[60px] lg:rounded-xl lg:border lg:px-4 lg:py-2 lg:shadow-[0_4px_16px_rgba(16,24,40,0.07)]">
       <div className="space-y-1">
         <button type="button" onClick={onClose} className="focus-ring mb-1 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#527093] hover:text-brand">
           <ArrowLeft size={15}/> Timetable
@@ -178,7 +178,7 @@ export default function TimetableEditor({
         </div> : <>
           <div className="space-y-3">
             <div className="space-y-2">
-              {rows.map((row, i) => <div key={i} className="rounded-xl border border-[#E4EBF4] bg-white p-3">
+              {rows.map((row, i) => <div key={i} className="timetable-lesson-card rounded-xl border border-[#E4EBF4] bg-white p-3">
                 <div className="mb-2 flex items-center justify-between gap-3">
                   <span className="text-[12px] font-bold text-[#527093]">
                     Lesson {String(i + 1).padStart(2, '0')}
@@ -190,8 +190,7 @@ export default function TimetableEditor({
                     <Ellipsis size={18}/>
                   </button>
                 </div>
-                <div className="grid min-w-0 gap-3"
-                  style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))' }}>
+                <div className="timetable-lesson-fields grid min-w-0 gap-3">
                   <label className="block min-w-0 text-[11px] font-semibold text-[#697A92]">
                     From
                     <input aria-label={'Lesson ' + (i + 1) + ' start'} type="time" required
@@ -281,7 +280,7 @@ export default function TimetableEditor({
           </div>
         </details>
 
-        <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4EBF4] bg-white px-4 py-3 shadow-[0_-5px_20px_rgba(23,50,95,0.05)]">
+        <footer className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4EBF4] bg-white px-4 py-3 shadow-[0_3px_12px_rgba(23,50,95,0.04)]">
           <p className="text-[11px] font-medium text-muted">
             {draft.activeDays.length} {draft.activeDays.length === 1 ? 'day' : 'days'} · {total} {total === 1 ? 'lesson' : 'lessons'}
           </p>
