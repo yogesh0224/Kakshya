@@ -55,6 +55,45 @@ export default function TimetableWorkspace({
   const [blockId, setBlockId] = useState('')
   const versionRef = useRef(0)
   const editorTokenRef = useRef(0)
+  const menuRef = useRef(null)
+  const oneTimeDialogRef = useRef(null)
+  const oneTimeCloseRef = useRef(null)
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onPointer = (event) => {
+      if (!menuRef.current?.contains(event.target)) setMenuOpen(false)
+    }
+    const onKey = (event) => { if (event.key === 'Escape') setMenuOpen(false) }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [menuOpen])
+  useEffect(() => {
+    if (!oneTimeEdit) return undefined
+    const previous = document.activeElement
+    oneTimeCloseRef.current?.focus()
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !saving) {
+        event.preventDefault(); setOneTimeEdit(null); return
+      }
+      if (event.key !== 'Tab') return
+      const controls = oneTimeDialogRef.current?.querySelectorAll('input:not([disabled]), button:not([disabled])')
+      if (!controls?.length) return
+      if (event.shiftKey && document.activeElement === controls[0]) {
+        event.preventDefault(); controls[controls.length - 1].focus()
+      } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
+        event.preventDefault(); controls[0].focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (previous?.isConnected) previous.focus()
+    }
+  }, [Boolean(oneTimeEdit), saving])
 
   const refreshRoutines = async () => {
     const version = ++versionRef.current
@@ -413,7 +452,7 @@ export default function TimetableWorkspace({
           </h3>
           {skipped.length > 0 && <span className="rounded-md bg-[#FFF3F3] px-2 py-1 text-[10px] font-semibold text-[#A04B4B]">Skipped</span>}
         </div>
-        <div className="relative">
+        <div ref={menuRef} className="relative">
           <button type="button" className={outline + ' !min-h-9 !px-2.5'} aria-expanded={menuOpen}
             aria-label="Day actions" onClick={() => setMenuOpen((value) => !value)}>
             <MoreHorizontal size={17}/>
@@ -453,9 +492,9 @@ export default function TimetableWorkspace({
         {error} <button type="button" className="ml-2 font-semibold underline"
           onClick={() => void refreshRoutines()}>Retry</button>
       </div> : sortedLessons.length ? <>
-        <div className="overflow-x-auto px-3 py-2 sm:px-5">
-          <div className="min-w-[510px]">
-            <div className="grid grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-3 border-b border-[#EDF1F6] px-2 py-2 text-[10px] font-bold uppercase tracking-[.08em] text-muted">
+        <div className="px-3 py-2 sm:px-5">
+          <div>
+            <div className="hidden grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-3 border-b border-[#EDF1F6] px-2 py-2 text-[10px] font-bold uppercase tracking-[.08em] text-muted sm:grid">
               <span>Time</span><span>Subject</span><span>Teacher</span><span/>
             </div>
             {sortedLessons.map((lesson, index) => {
@@ -464,22 +503,25 @@ export default function TimetableWorkspace({
                 && clockMinutes(lesson.start) > clockMinutes(previous.end)
                 && clockMinutes(lesson.start) - clockMinutes(previous.end) <= 60
               return <div key={lesson.owner.id + '-' + lesson.start + '-' + index}>
-                {breakTime && <div className="grid grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-3 bg-[#F7F9FC] px-2 py-2 text-[11px] text-muted">
+                {breakTime && <div className="grid grid-cols-[100px_minmax(0,1fr)_24px] gap-2 bg-[#F7F9FC] px-2 py-2 text-[11px] text-muted sm:grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] sm:gap-3">
                   <span>{previous.end}–{lesson.start}</span><span className="italic">Break</span><span/><span/>
                 </div>}
                 <button type="button" disabled={!futureRow(lesson.owner) || lesson.owner.kind !== 'recurring'}
                   onClick={() => beginLesson(lesson, lesson.owner, lesson.index)}
-                  className={'focus-ring grid w-full grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] items-center gap-3 border-b border-[#EFF2F6] px-2 py-3 text-left last:border-b-0 ' +
+                  className={'focus-ring grid w-full grid-cols-[100px_minmax(0,1fr)_24px] items-center gap-2 border-b border-[#EFF2F6] px-2 py-3 text-left last:border-b-0 sm:grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] sm:gap-3 ' +
                     (futureRow(lesson.owner) && lesson.owner.kind === 'recurring'
                       ? 'hover:bg-[#F6F9FF]' : 'cursor-default')}>
                   <span className="text-[12px] font-semibold tabular-nums text-[#4B5D78]">{lesson.start}–{lesson.end}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-[13px] font-bold text-ink">{lesson.subject}</span>
+                    <span className="block truncate text-[11px] text-muted sm:hidden">
+                      {lesson.teacher || (lesson.teacherId ? 'Assigned teacher' : 'Teacher unassigned')}
+                    </span>
                     {multipleBlocks && <span className="block truncate text-[11px] text-muted">
                       {lesson.owner.room || lesson.owner.label}
                     </span>}
                   </span>
-                  <span className="truncate text-[12px] text-[#4D627D]">
+                  <span className="hidden truncate text-[12px] text-[#4D627D] sm:block">
                     {lesson.teacher || (lesson.teacherId ? 'Assigned teacher' : 'Teacher unassigned')}
                   </span>
                   {futureRow(lesson.owner) && lesson.owner.kind === 'recurring' && <Pencil size={14} className="text-[#7896C0]"/>}
@@ -540,13 +582,13 @@ export default function TimetableWorkspace({
       saving={saving} error={error}
       onSave={saveLesson} onClose={() => { setLessonEdit(null); setError('') }}/>}
     {oneTimeEdit && <div role="presentation" className="fixed inset-0 z-[76] flex items-center justify-center bg-[#0E2041]/45 p-4">
-      <form role="dialog" aria-modal="true" aria-labelledby="one-time-title"
+      <form ref={oneTimeDialogRef} role="dialog" aria-modal="true" aria-labelledby="one-time-title"
         onSubmit={saveOneTime} className="w-full max-w-[435px] rounded-xl bg-white p-5 shadow-2xl">
         <div className="flex items-center justify-between gap-3">
           <h2 id="one-time-title" className="text-[18px] font-bold text-ink">
             {oneTimeEdit.id ? 'Edit extra class' : 'Add extra class'}
           </h2>
-          <button type="button" className="focus-ring rounded-lg p-2" aria-label="Close"
+          <button ref={oneTimeCloseRef} type="button" className="focus-ring rounded-lg p-2" aria-label="Close"
             onClick={() => { setOneTimeEdit(null); setError('') }}><X size={17}/></button>
         </div>
         <p className="mt-1 text-[12px] text-muted">{shortDate(date, { day: 'numeric', month: 'long' })} only</p>
