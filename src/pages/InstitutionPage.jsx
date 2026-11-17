@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
