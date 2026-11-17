@@ -277,6 +277,26 @@ class AuthApiTests(APITestCase):
         )
         self.assertEqual(other_network.status_code, status.HTTP_400_BAD_REQUEST)
 
+    def test_correct_password_still_works_after_other_failures_on_shared_proxy(self):
+        identifier = "shared-network-teacher-20261117@example.test"
+        user = User.objects.create_user(
+            username="shared-network-teacher-20261117",
+            email=identifier, password="Correct-Horse-71!",
+        )
+        for _ in range(13):
+            self.client.post(
+                "/api/auth/login/",
+                {"identifier": identifier, "password": "incorrect"},
+                format="json", REMOTE_ADDR="203.0.113.77",
+            )
+        valid = self.client.post(
+            "/api/auth/login/",
+            {"identifier": identifier, "password": "Correct-Horse-71!"},
+            format="json", REMOTE_ADDR="203.0.113.77",
+        )
+        self.assertEqual(valid.status_code, status.HTTP_200_OK, valid.data)
+        self.assertEqual(valid.data["id"], str(user.pk))
+
     def test_login_identifier_budget_cannot_be_bypassed_with_casing(self):
         identity = "CaseFoldBudget20261117@example.test"
         for i in range(12):
