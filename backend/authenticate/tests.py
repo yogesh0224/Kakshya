@@ -237,6 +237,63 @@ class AuthApiTests(APITestCase):
         finally:
             cache.clear()
 
+    def test_login_rejects_oversized_and_non_string_credentials_before_db_lookup(self):
+        cases = [
+            {"identifier": "a" * 255, "password": "anything"},
+            {"identifier": ["teacher"], "password": "anything"},
+            {"identifier": "someone@example.com", "password": "p" * 513},
+            {"identifier": "someone@example.com", "password": {"nested": True}},
+        ]
+        for values in cases:
+            with self.subTest(values=type(values["identifier"]).__name__):
+                with patch("authenticate.views.User.objects.filter") as lookup:
+                    response = self.client.post("/api/auth/login/", values, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                lookup.assert_not_called()
+
+    def test_login_identifier_budget_is_network_scoped_and_does_not_lock_out_other_networks(self):
+        # Use a unique identifier: don't clear unrelated cache entries.
+        identifier = "no-such-user-budget-20261117@example.test"
+        for _ in range(12):
+            response = self.client.post(
+                "/api/auth/login/",
+                {"identifier": identifier, "password": "not-a-real-password"},
+                format="json",
+                REMOTE_ADDR="192.0.2.20",
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        limited = self.client.post(
+            "/api/auth/login/",
+            {"identifier": identifier, "password": "not-a-real-password"},
+            format="json",
+            REMOTE_ADDR="192.0.2.20",
+        )
+        self.assertEqual(limited.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        other_network = self.client.post(
+            "/api/auth/login/",
+            {"identifier": identifier, "password": "not-a-real-password"},
+            format="json",
+            REMOTE_ADDR="192.0.2.21",
+        )
+        self.assertEqual(other_network.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_login_identifier_budget_cannot_be_bypassed_with_casing(self):
+        identity = "CaseFoldBudget20261117@example.test"
+        for i in range(12):
+            response = self.client.post(
+                "/api/auth/login/",
+                {"identifier": identity.upper() if i % 2 else identity.lower(),
+                 "password": "incorrect"},
+                format="json", REMOTE_ADDR="198.51.100.21",
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        denied = self.client.post(
+            "/api/auth/login/",
+            {"identifier": identity, "password": "incorrect"},
+            format="json", REMOTE_ADDR="198.51.100.21",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
     def test_teaching_access_request_is_server_backed(self):
         user = User.objects.create_user(
             username="maya",
