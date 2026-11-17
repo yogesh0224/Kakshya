@@ -351,7 +351,13 @@ class ClassLobbyActivationTests(TestCase):
                 "/api/classroom-access/activation/preview/",
                 {"challenge": challenge}, format="json",
             )
+            # A different teacher sharing the school network is not blocked.
+            other = self.other_phone.post(
+                "/api/classroom-access/activation/preview/",
+                {"challenge": challenge}, format="json",
+            )
         self.assertEqual(denied.status_code, 429)
+        self.assertEqual(other.status_code, 200, other.data)
         self.assertEqual(
             ShiftActivationChallenge.objects.filter(
                 shift=self.shift, consumed_at__isnull=True,
@@ -381,11 +387,13 @@ class ClassLobbyActivationTests(TestCase):
         challenge = self.challenge()
         protected = APIClient(enforce_csrf_checks=True)
         protected.force_login(self.teacher)
-        response = protected.post(
-            "/api/classroom-access/activation/preview/",
-            {"challenge": challenge}, format="json",
-        )
-        self.assertEqual(response.status_code, 403)
+        for endpoint, payload in (
+            ("/api/classroom-access/activation/preview/", {"challenge": challenge}),
+            ("/api/classroom-access/activation/approve/",
+             {"challenge": challenge, "confirm": True}),
+        ):
+            response = protected.post(endpoint, payload, format="json")
+            self.assertEqual(response.status_code, 403)
 
     def test_lobby_is_off_by_default(self):
         denied = self.board.post(
