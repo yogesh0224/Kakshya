@@ -90,3 +90,12 @@ test('editor accommodates multiple lessons and returning teachers without overla
   assert.doesNotMatch(model, /teacher twice in one block/)
   assert.doesNotMatch(editor, /unique teacher per shift/i)
 })
+
+test('failed timetable loading blocks accidental duplicate schedule creation', () => {
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  assert.match(workspace, /routinesReady, setRoutinesReady/)
+  assert.match(workspace, /setRoutinesReady\(false\)/)
+  assert.match(workspace, /Load the existing timetable before editing/)
+  assert.match(workspace, /Could not load timetable/)
+  assert.match(workspace, /onClick=\{refreshRoutines\}/)
+})

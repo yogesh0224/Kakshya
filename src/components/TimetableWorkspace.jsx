@@ -56,6 +56,7 @@ export default function TimetableWorkspace({
     ? params.get('ttDate') : date
   const [routines, setRoutines] = useState([])
   const [loading, setLoading] = useState(true)
+  const [routinesReady, setRoutinesReady] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -79,12 +80,20 @@ export default function TimetableWorkspace({
     try {
       const response = await loadWeeklyRoutines(orgId)
       if (v !== versionRef.current) return false
-      if (!response.ok) { setError(response.error || 'Could not load the timetable.'); return false }
+      if (!response.ok) {
+        setRoutinesReady(false)
+        setError(response.error || 'Could not load the timetable.')
+        return false
+      }
       setRoutines(safe(response.data?.routines))
+      setRoutinesReady(true)
       setError('')
       return true
     } catch {
-      if (v === versionRef.current) setError('Could not connect to the timetable service.')
+      if (v === versionRef.current) {
+        setRoutinesReady(false)
+        setError('Could not connect to the timetable service.')
+      }
       return false
     } finally {
       if (v === versionRef.current) setLoading(false)
@@ -94,13 +103,21 @@ export default function TimetableWorkspace({
     if (!orgId) return undefined
     let active = true
     const version = ++versionRef.current
-    setRoutines([]); setLoading(true); setError('')
+    setRoutines([]); setRoutinesReady(false); setLoading(true); setError('')
     loadWeeklyRoutines(orgId).then((result) => {
       if (!active || version !== versionRef.current) return
-      if (result.ok) setRoutines(safe(result.data?.routines))
-      else setError(result.error || 'Could not load timetable.')
+      if (result.ok) {
+        setRoutines(safe(result.data?.routines))
+        setRoutinesReady(true)
+      } else {
+        setRoutinesReady(false)
+        setError(result.error || 'Could not load timetable.')
+      }
     }).catch(() => {
-      if (active && version === versionRef.current) setError('Timetable service is unavailable.')
+      if (active && version === versionRef.current) {
+        setRoutinesReady(false)
+        setError('Timetable service is unavailable.')
+      }
     }).finally(() => {
       if (active && version === versionRef.current) setLoading(false)
     })
@@ -193,6 +210,7 @@ export default function TimetableWorkspace({
   }, [draft, extraDraft, dateDirty, view])
   const beginEdit = (newBlock = false, skipExtraGuard = false) => {
     if (!classroom || saving) return
+    if (!routinesReady) { setError('Load the existing timetable before editing.'); return }
     if (!skipExtraGuard && extraDraft && !window.confirm('Discard the extra class form?')) return
     const initial = timetableDraft(newBlock ? null : selectedRule, {
       classroom, rooms, selectedDate: targetDate,
@@ -208,7 +226,7 @@ export default function TimetableWorkspace({
     setView('weekly')
   }
   useEffect(() => {
-    if (view !== 'weekly' || loading || !classroom || draft) return
+    if (view !== 'weekly' || loading || !routinesReady || !classroom || draft) return
     const initial = timetableDraft(selectedRule, { classroom, rooms, selectedDate: date })
     baselineRef.current = payloadDirty(initial)
     setDraft(initial)
@@ -374,6 +392,22 @@ export default function TimetableWorkspace({
   }
 
   if (!classroom) return null
+  if (!routinesReady) return <section id="shift-section-title" role="status"
+    className="scroll-mt-24 rounded-xl border border-[#E1E8F2] bg-white px-5 py-10">
+    <h2 className="text-[17px] font-bold text-ink">
+      {loading ? 'Loading timetable…' : 'Could not load timetable'}
+    </h2>
+    {!loading && <>
+      <p className="mt-2 text-[13px] text-muted">{error || 'The timetable service is unavailable.'}</p>
+      <button type="button" className={outline + ' mt-4'} onClick={refreshRoutines}>
+        <RefreshCw size={15}/> Retry
+      </button>
+    </>}
+  </section>
+  if (view === 'weekly' && !draft) return <section id="shift-section-title" role="status"
+    className="rounded-xl border border-[#E1E8F2] bg-white px-5 py-10 text-[13px] text-muted">
+    Preparing the timetable editor…
+  </section>
   if (view === 'weekly' && draft) return <section id="shift-section-title" className="scroll-mt-24 w-full">
     <TimetableEditor draft={draft} setDraft={setDraft}
       classroom={classroom} rooms={rooms} teachers={teachers} saving={saving} error={error}
