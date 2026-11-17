@@ -21,6 +21,7 @@ from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .memory_references import resource_in_committed_snapshot
+from .private_responses import PrivateClassroomResponseMixin
 from .previews import pptx_media_bytes, resource_preview_manifest
 from .storage_usage import create_asset_with_budget, original_upload_usage
 from .serializers import (
@@ -611,7 +612,7 @@ class DeclineClassJoinRequestView(APIView):
         return Response(JoinRequestSerializer(join_request).data)
 
 
-class ResourceListCreateView(APIView):
+class ResourceListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, class_id):
         classroom = get_object_or_404(Classroom, id=class_id)
         membership = active_membership(request.user, classroom)
@@ -679,7 +680,7 @@ class ResourceListCreateView(APIView):
         )
 
 
-class ResourceDetailView(APIView):
+class ResourceDetailView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, resource_id):
         resource = get_object_or_404(
             Resource.objects.select_related("classroom", "asset"),
@@ -774,7 +775,7 @@ def _delete_unreferenced_asset_files(file_entries):
             logger.exception("Orphaned private Library object after asset removal")
 
 
-class ResourceAssetDetailView(APIView):
+class ResourceAssetDetailView(PrivateClassroomResponseMixin, APIView):
     def delete(self, request, asset_id):
         # Lock in the same order as the upload quota admission path. This
         # prevents concurrent deletion/upload accounting races.
@@ -825,7 +826,7 @@ class ResourceAssetDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ResourceAssetListCreateView(APIView):
+class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request):
         assets = (
             ResourceAsset.objects.filter(uploaded_by=request.user)
@@ -877,7 +878,7 @@ class ResourceStorageUsageView(APIView):
         return response
 
 
-class ResourceFileView(APIView):
+class ResourceFileView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, resource_id):
         resource = get_object_or_404(
             Resource.objects.select_related("classroom", "asset"),
@@ -930,7 +931,7 @@ def resource_for_member_or_403(request, resource_id):
     return resource, None
 
 
-class ResourcePreviewView(APIView):
+class ResourcePreviewView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, resource_id):
         resource, denied = resource_for_member_or_403(request, resource_id)
         if denied:
@@ -969,7 +970,7 @@ class ResourcePreviewView(APIView):
         return Response(payload)
 
 
-class ResourceRenderedPdfView(APIView):
+class ResourceRenderedPdfView(PrivateClassroomResponseMixin, APIView):
     """PDF conversion is served only after the original resource ACL passes."""
 
     def get(self, request, resource_id):
@@ -992,7 +993,7 @@ class ResourceRenderedPdfView(APIView):
         return response
 
 
-class ResourcePptxMediaView(APIView):
+class ResourcePptxMediaView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, resource_id):
         resource, denied = resource_for_member_or_403(request, resource_id)
         if denied:
