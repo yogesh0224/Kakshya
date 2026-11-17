@@ -187,35 +187,48 @@ export default function TimetableEditor({
           </section>}
           {copyNotice && <p role="status" className="mt-2 text-[12px] font-medium text-[#23764E]">{copyNotice}</p>}
           {copyError && <p role="alert" className="mt-2 text-[12px] text-danger-strong">{copyError}</p>}
-          <div className="mt-3 overflow-x-auto">
-            <div className="min-w-[580px]">
-              <div className="grid grid-cols-[112px_112px_minmax(0,1.1fr)_minmax(0,1fr)_34px] gap-2 px-1 pb-1 text-[11px] font-semibold text-muted">
-                <span>From</span><span>To</span><span>Subject</span><span>Teacher</span><span/>
-              </div>
-              <div className="divide-y divide-[#EFF2F7]">
-                {rows.map((item, index) => <div key={index}
-                  className="grid grid-cols-[112px_112px_minmax(0,1.1fr)_minmax(0,1fr)_34px] items-center gap-2 py-2">
-                  <input required type="time" className={field + ' !px-2'} aria-label={'Lesson ' + (index + 1) + ' starts'}
+          <div className="mt-3">
+            <div className="hidden grid-cols-[105px_105px_minmax(0,1.1fr)_minmax(0,1fr)_32px] gap-2 px-1 pb-1 text-[11px] font-semibold text-muted sm:grid">
+              <span>From</span><span>To</span><span>Subject</span><span>Teacher</span><span/>
+            </div>
+            <div className="divide-y divide-[#EFF2F7]">
+              {rows.map((item, index) => <div key={index}
+                className="grid grid-cols-2 gap-2 py-2.5 sm:grid-cols-[105px_105px_minmax(0,1.1fr)_minmax(0,1fr)_32px] sm:items-center">
+                <label className="min-w-0 text-[11px] font-medium text-muted">
+                  <span className="sm:sr-only">From</span>
+                  <input required type="time" className={field + ' mt-1 !px-2 sm:mt-0'}
+                    aria-label={'Lesson ' + (index + 1) + ' starts'}
                     value={item.start_time} onChange={(event) => changeRow(index, 'start_time', event.target.value)}/>
-                  <input required type="time" className={field + ' !px-2'} aria-label={'Lesson ' + (index + 1) + ' ends'}
+                </label>
+                <label className="min-w-0 text-[11px] font-medium text-muted">
+                  <span className="sm:sr-only">To</span>
+                  <input required type="time" className={field + ' mt-1 !px-2 sm:mt-0'}
+                    aria-label={'Lesson ' + (index + 1) + ' ends'}
                     value={item.end_time} onChange={(event) => changeRow(index, 'end_time', event.target.value)}/>
-                  <input required className={field} maxLength={180} placeholder="Subject"
+                </label>
+                <label className="min-w-0 text-[11px] font-medium text-muted">
+                  <span className="sm:sr-only">Subject</span>
+                  <input required className={field + ' mt-1 sm:mt-0'} maxLength={180} placeholder="Subject"
                     aria-label={'Lesson ' + (index + 1) + ' subject'} value={item.subject}
                     onChange={(event) => changeRow(index, 'subject', event.target.value)}/>
-                  <select required className={field + ' !px-2'} aria-label={'Lesson ' + (index + 1) + ' teacher'}
+                </label>
+                <label className="min-w-0 text-[11px] font-medium text-muted">
+                  <span className="sm:sr-only">Teacher</span>
+                  <select required className={field + ' mt-1 !px-2 sm:mt-0'}
+                    aria-label={'Lesson ' + (index + 1) + ' teacher'}
                     value={item.teacher_id} onChange={(event) => changeRow(index, 'teacher_id', event.target.value)}>
                     <option value="">Choose teacher</option>
                     {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>
                       {teacher.name || teacher.display_name || teacher.username}
                     </option>)}
                   </select>
-                  <button type="button" aria-label={'Remove lesson ' + (index + 1)}
-                    className="focus-ring rounded-md p-2 text-muted hover:bg-[#FFF1F1] hover:text-danger-strong"
-                    onClick={() => removeRow(index)}><X size={15}/></button>
-                </div>)}
-              </div>
-              {!rows.length && <p className="py-3 text-[12px] text-muted">No lessons for {selected?.name}.</p>}
+                </label>
+                <button type="button" aria-label={'Remove lesson ' + (index + 1)}
+                  className="focus-ring justify-self-end rounded-md p-2 text-muted hover:bg-[#FFF1F1] hover:text-danger-strong"
+                  onClick={() => removeRow(index)}><X size={15}/></button>
+              </div>)}
             </div>
+            {!rows.length && <p className="py-3 text-[12px] text-muted">No lessons for {selected?.name}.</p>}
           </div>
           <button type="button" className={secondary + ' mt-2 !min-h-9'} onClick={addRow}>
             <Plus size={14}/> Add lesson
