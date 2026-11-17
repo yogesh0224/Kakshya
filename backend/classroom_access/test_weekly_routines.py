@@ -497,7 +497,7 @@ class WeeklyRoutineTests(TestCase):
         qr_at = self.start - timedelta(minutes=5)
         with patch("classroom_access.room_services.timezone.now", return_value=qr_at), patch(
             "classroom_access.lobby_services.timezone.now", return_value=qr_at,
-        ):
+        ), patch("classroom_access.weekly_routines.timezone.now", return_value=qr_at):
             challenge = self.board.post(
                 f"/api/classroom-access/rooms/shifts/{shift.pk}/activation-challenge/",
                 {}, format="json",
@@ -562,7 +562,9 @@ class WeeklyRoutineTests(TestCase):
         # The first teacher returns at 08:05, to a different scheduled period.
         third_at = self.start + timedelta(minutes=65)
         session = RoomDeviceSession.objects.get(room_id=self.room["room"]["id"])
-        with patch("classroom_access.room_services.timezone.now", return_value=third_at):
+        with patch("classroom_access.room_services.timezone.now", return_value=third_at), patch(
+            "classroom_access.weekly_routines.timezone.now", return_value=third_at,
+        ):
             lobby = self.board.get("/api/classroom-access/rooms/lobby/")
         self.assertEqual(lobby.status_code, 200, lobby.data)
         row = next(item for item in lobby.data["shifts"] if item["id"] == str(shift.pk))
