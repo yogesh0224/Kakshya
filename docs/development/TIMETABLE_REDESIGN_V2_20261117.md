@@ -141,3 +141,20 @@ Review at 100% zoom on desktop and phone width:
 - Class appears once in the header; room selection remains in the main area. Lessons use compact fields, modest buttons and responsive small-screen layouts.
 - Weekday tabs show Off, Draft or the completed lesson count; errors appear beside the lesson controls. Uncommon effective-date and QR settings remain collapsed.
 - Existing Django rule validation, teacher permissions, PIN handoffs and the physical classroom backend were not changed.
+
+
+### Multiple teachers and returning teachers — November 17
+
+A continuous shift supports **up to 80 serialized period templates** (enough for 6–8 ordinary lessons), with individually assigned teacher/subject and adjacent start/end times. The same eligible teacher may appear in multiple **non-overlapping** periods on one day; actual room and cross-class teacher collisions remain rejected by Django.
+
+The paired smartboard uses one opening QR for the shift/room. Each teacher starts their own specific dated `TeachingPeriod` with today's personal PIN; Class Memory is saved separately at each handoff. If teacher A teaches early and returns after teacher B, A must enter their PIN again. A return is allowed only when the prior period has a completed TeachingSession and acknowledged Class Memory, the new period is still `scheduled`, and its start time has arrived. Repeating the **same** period after saving is denied. No one gains personal account or private-library access through a board PIN.
+
+Changes:
+- `timetableModel.js`, `TimetableWorkspace.jsx` and `weekly_routines.py` no longer reject a teacher who appears twice on different non-overlapping periods
+- `teaching_services.py` records the native TeachingSession on the corresponding dated TeachingPeriod, allows a securely audited return only to a later period, revalidates the current PIN and updates the unique PIN-use row's generation after rotation
+- `board_memory.py` marks that period completed in the **same transaction** as Class Memory finalization
+- `ClassBoardDayView.jsx` shows teachers eligible **for the current time slot** rather than exposing unavailable future-slot choices
+
+Regression coverage includes a full eight-period **06:30–11:50** Sunday morning (repeated teacher A), overlap rejection, separate teaching turns A → B → A, saved Class Memory, denied same-slot replay and PIN rotation.
+
+**Operational boundary:** No migration/schema change, new database, branch merge, or manually triggered production deployment. This is branch-only code; the new Django handoff test is committed but **must be executed against an isolated disposable test DB**, not the owner's persistent database. Review PIN handoff and real smartboard behavior locally before considering merge.
