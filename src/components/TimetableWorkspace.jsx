@@ -1,36 +1,45 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Check, MoreHorizontal, Pencil, Plus, RefreshCw, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import {
+  CalendarDays, ChevronLeft, ChevronRight, Pencil, Plus, RefreshCw,
+} from 'lucide-react'
 import {
   loadWeeklyRoutines, createWeeklyRoutine, updateWeeklyRoutine,
-  saveWeeklyDateChange, skipWeeklyRoutineDate, restoreWeeklyRoutineDate,
-  createClassShift, updateClassShift, cancelClassShift,
+  saveWeeklyDateChange, removeWeeklyDateChange, skipWeeklyRoutineDate,
+  restoreWeeklyRoutineDate, createClassShift, updateClassShift, cancelClassShift,
   nepalDate, nepalIso,
 } from '../lib/classroomAccessApi'
 import { scheduleForDate } from '../lib/classroomDaySchedule'
 import {
-  WEEK_DAYS, weekDates, weekStart, addDays, shortDate, weekdayOf,
+  WEEK_DAYS, weekDates, weekStart, addDays, shortDate, validIsoDay,
   timetableDraft, timetablePayload, validateTimetable, clockMinutes,
 } from '../lib/timetableModel'
 import TimetableEditor from './TimetableEditor'
-import TimetableLessonDrawer from './TimetableLessonDrawer'
+import TimetableDatePage from './TimetableDatePage'
 
-const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#155EEF] px-3.5 text-[13px] font-semibold text-white hover:bg-[#0F50C6] disabled:cursor-not-allowed disabled:opacity-50'
-const outline = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#DBE3F0] bg-white px-3 text-[13px] font-semibold text-[#3B4B65] hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
-const input = 'focus-ring min-h-10 w-full min-w-0 rounded-lg border border-[#DBE3F0] bg-white px-3 text-[13px] text-ink'
-const safeArray = (items) => Array.isArray(items) ? items : []
-const kindName = (rule) => rule?.label || 'Regular classes'
-const selectableRow = (row, date) => row.status === 'planned'
-  && Date.parse(nepalIso(date, row.start)) > Date.now()
-const validLessons = (periods) => {
+const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#155EEF] px-4 text-[13px] font-semibold text-white hover:bg-[#0E4EC5] disabled:opacity-45'
+const outline = 'focus-ring inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-[#DAE3EF] bg-white px-3 text-[12px] font-semibold text-[#465A76] hover:bg-[#F5F8FD] disabled:opacity-45'
+const field = 'focus-ring min-h-10 min-w-0 rounded-lg border border-[#DAE3EF] bg-white px-3 text-[13px] text-ink'
+const isEditable = (row, localDate) => row.status === 'planned'
+  && Date.parse(nepalIso(localDate, row.start)) > Date.now()
+const isRestorable = (row, localDate) => row.skipped
+  && Date.parse(nepalIso(localDate, row.start)) > Date.now()
+const safe = (items) => Array.isArray(items) ? items : []
+const payloadDirty = (draft) => {
+  if (!draft) return ''
+  const { selectedDay, ...values } = draft
+  return JSON.stringify(values)
+}
+const validateDatePeriods = (periods) => {
   if (!periods?.length) return 'Add a lesson.'
-  const sorted = [...periods].sort((a, b) => a.start_time.localeCompare(b.start_time))
-  for (let i = 0; i < sorted.length; i++) {
-    const lesson = sorted[i]
-    if (!lesson.subject?.trim() || !lesson.teacher_id) return 'Enter each subject and teacher.'
-    if (!Number.isFinite(clockMinutes(lesson.start_time))
-        || !Number.isFinite(clockMinutes(lesson.end_time))
-        || lesson.start_time >= lesson.end_time) return 'Check the lesson times.'
-    if (i && sorted[i - 1].end_time > lesson.start_time) return 'Two lessons overlap.'
+  const entries = [...periods].sort((a, b) => a.start_time.localeCompare(b.start_time))
+  for (let i = 0; i < entries.length; i++) {
+    const p = entries[i]
+    if (!p.subject?.trim() || !p.teacher_id) return 'Complete every subject and teacher.'
+    if (!Number.isFinite(clockMinutes(p.start_time))
+        || !Number.isFinite(clockMinutes(p.end_time))
+        || p.start_time >= p.end_time) return 'Check the lesson times.'
+    if (i && entries[i - 1].end_time > p.start_time) return 'Two lessons overlap.'
   }
   return ''
 }
@@ -38,158 +47,156 @@ const validLessons = (periods) => {
 export default function TimetableWorkspace({
   orgId, classroom, classes = [], rooms = [], teachers = [], shifts = [],
   date, onDateChange, onSelectClass, onRefreshShifts, onOpenRooms, onManageTeachers,
-  onRoutinesLoaded, openEditorToken,
+  openEditorToken,
 }) {
+  const [params, setParams] = useSearchParams()
+  const view = params.get('ttView') === 'weekly' ? 'weekly'
+    : params.get('ttView') === 'date' ? 'date' : 'overview'
+  const targetDate = view === 'date' && validIsoDay(params.get('ttDate'))
+    ? params.get('ttDate') : date
   const [routines, setRoutines] = useState([])
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState(null)
-  const [lessonEdit, setLessonEdit] = useState(null)
-  const [oneTimeEdit, setOneTimeEdit] = useState(null)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [extraDraft, setExtraDraft] = useState(null)
   const [blockId, setBlockId] = useState('')
   const versionRef = useRef(0)
-  const editorTokenRef = useRef(0)
-  const menuRef = useRef(null)
-  const oneTimeDialogRef = useRef(null)
-  const oneTimeCloseRef = useRef(null)
-  useEffect(() => {
-    if (!menuOpen) return undefined
-    const onPointer = (event) => {
-      if (!menuRef.current?.contains(event.target)) setMenuOpen(false)
-    }
-    const onKey = (event) => { if (event.key === 'Escape') setMenuOpen(false) }
-    document.addEventListener('pointerdown', onPointer)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [menuOpen])
-  useEffect(() => {
-    if (!oneTimeEdit) return undefined
-    const previous = document.activeElement
-    oneTimeCloseRef.current?.focus()
-    const onKey = (event) => {
-      if (event.key === 'Escape' && !saving) {
-        event.preventDefault(); setOneTimeEdit(null); return
-      }
-      if (event.key !== 'Tab') return
-      const controls = oneTimeDialogRef.current?.querySelectorAll('input:not([disabled]), button:not([disabled])')
-      if (!controls?.length) return
-      if (event.shiftKey && document.activeElement === controls[0]) {
-        event.preventDefault(); controls[controls.length - 1].focus()
-      } else if (!event.shiftKey && document.activeElement === controls[controls.length - 1]) {
-        event.preventDefault(); controls[0].focus()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      if (previous?.isConnected) previous.focus()
-    }
-  }, [Boolean(oneTimeEdit), saving])
+  const openRef = useRef(0)
+  const baselineRef = useRef('')
+  const viewRef = useRef(view)
 
   const refreshRoutines = async () => {
-    const version = ++versionRef.current
+    const v = ++versionRef.current
     setLoading(true)
-    const response = await loadWeeklyRoutines(orgId)
-    if (version !== versionRef.current) return false
-    setLoading(false)
-    if (!response.ok) { setError(response.error || 'Could not load timetable.'); return false }
-    const next = safeArray(response.data?.routines)
-    setRoutines(next)
-    onRoutinesLoaded?.(next)
-    setError('')
-    return true
+    try {
+      const response = await loadWeeklyRoutines(orgId)
+      if (v !== versionRef.current) return false
+      if (!response.ok) { setError(response.error || 'Could not load the timetable.'); return false }
+      setRoutines(safe(response.data?.routines))
+      setError('')
+      return true
+    } catch {
+      if (v === versionRef.current) setError('Could not connect to the timetable service.')
+      return false
+    } finally {
+      if (v === versionRef.current) setLoading(false)
+    }
   }
   useEffect(() => {
     if (!orgId) return undefined
-    let alive = true
+    let active = true
     const version = ++versionRef.current
-    setLoading(true)
-    setRoutines([])
-    setError('')
-    loadWeeklyRoutines(orgId).then((response) => {
-      if (!alive || version !== versionRef.current) return
-      setLoading(false)
-      if (response.ok) {
-        const next = safeArray(response.data?.routines)
-        setRoutines(next)
-        onRoutinesLoaded?.(next)
-      } else {
-        onRoutinesLoaded?.(null)
-        setError(response.error || 'Could not load timetable.')
-      }
+    setRoutines([]); setLoading(true); setError('')
+    loadWeeklyRoutines(orgId).then((result) => {
+      if (!active || version !== versionRef.current) return
+      if (result.ok) setRoutines(safe(result.data?.routines))
+      else setError(result.error || 'Could not load timetable.')
+    }).catch(() => {
+      if (active && version === versionRef.current) setError('Timetable service is unavailable.')
+    }).finally(() => {
+      if (active && version === versionRef.current) setLoading(false)
     })
-    return () => { alive = false; versionRef.current += 1 }
+    return () => { active = false; versionRef.current += 1 }
   }, [orgId])
+
   useEffect(() => {
-    setDraft(null); setLessonEdit(null); setOneTimeEdit(null); setMenuOpen(false)
-    setBlockId('')
-    setNotice('')
-  }, [classroom?.id])
+    setDraft(null); setExtraDraft(null); setBlockId('')
+    setError(''); setNotice(''); baselineRef.current = ''
+  }, [classroom?.id, orgId])
 
   const classRoutines = useMemo(() => routines.filter((rule) =>
     String(rule.class_id) === String(classroom?.id)), [routines, classroom?.id])
-  const activeRules = classRoutines.filter((rule) => rule.enabled !== false)
+  const activeRoutines = classRoutines.filter((r) => r.enabled !== false)
   const selectedRule = classRoutines.find((rule) => rule.id === blockId)
-    || activeRules[0] || classRoutines[0] || null
-  const calendar = weekDates(date)
-  const dates = useMemo(() => calendar.map((day) => ({
-    date: day,
+    || activeRoutines[0] || classRoutines[0] || null
+  const days = useMemo(() => weekDates(date).map((localDate) => ({
+    date: localDate,
     rows: scheduleForDate({
-      date: day, classroomId: classroom?.id,
-      routines, shifts, teachers,
+      date: localDate, classroomId: classroom?.id, routines, shifts, teachers,
     }),
   })), [date, classroom?.id, routines, shifts, teachers])
-  const day = dates.find((item) => item.date === date) || { date, rows: [] }
-  const rows = day.rows
-  const currentWeekday = WEEK_DAYS.find((d) => d.index === weekdayOf(date))
-  const dayLabel = currentWeekday?.name || 'Selected day'
-  const sortedLessons = rows.flatMap((row) =>
-    row.status === 'cancelled' ? [] : (row.lessonPeriods || []).map((lesson, index) =>
-      ({ ...lesson, owner: row, index })))
-    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
-  const unfilled = rows.filter((row) => row.status !== 'cancelled' && !(row.lessonPeriods || []).length)
-  const skipped = rows.filter((row) => row.skipped)
-  const multipleBlocks = classRoutines.length > 1
-  const futureRow = (row) => selectableRow(row, date)
-  const canRestore = (row) => row.skipped
-    && Date.parse(nepalIso(date, row.start)) > Date.now()
+  const selectedRows = useMemo(() => scheduleForDate({
+    date: targetDate, classroomId: classroom?.id, routines, shifts, teachers,
+  }), [targetDate, classroom?.id, routines, shifts, teachers])
+
+  const setView = (next, localDate = date) => {
+    setParams((previous) => {
+      const nextParams = new URLSearchParams(previous)
+      nextParams.set('tab', 'classroom')
+      if (classroom?.id) nextParams.set('ttClass', String(classroom.id))
+      if (next === 'overview') {
+        nextParams.delete('ttView'); nextParams.delete('ttDate')
+      } else {
+        nextParams.set('ttView', next)
+        if (next === 'date') nextParams.set('ttDate', localDate)
+        else nextParams.delete('ttDate')
+      }
+      return nextParams
+    })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const hasUnsaved = () => draft && payloadDirty(draft) !== baselineRef.current
+  const closeEditor = () => {
+    if (saving) return
+    if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return
+    setDraft(null); baselineRef.current = ''; setError('')
+    setView('overview')
+  }
+  useEffect(() => {
+    if (viewRef.current === view) return
+    const previous = viewRef.current
+    viewRef.current = view
+    if (previous === 'weekly' && view !== 'weekly' && draft && hasUnsaved()) {
+      if (!window.confirm('Discard unsaved timetable changes?')) {
+        viewRef.current = 'weekly'
+        setView('weekly')
+        return
+      }
+    }
+    if (view !== 'weekly') { setDraft(null); baselineRef.current = '' }
+    if (view !== 'date') setExtraDraft(null)
+  }, [view])
+  useEffect(() => {
+    if (view !== 'weekly' || !draft || !hasUnsaved()) return undefined
+    const onBeforeUnload = (event) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [draft, view])
+  const beginEdit = (newBlock = false) => {
+    if (!classroom || saving) return
+    if (extraDraft && !window.confirm('Discard the extra class form?')) return
+    const initial = timetableDraft(newBlock ? null : selectedRule, {
+      classroom, rooms, selectedDate: targetDate,
+    })
+    if (newBlock && classRoutines.length) {
+      initial.label = 'Afternoon classes'
+      initial.byDay[initial.selectedDay] = [{
+        start_time: '12:00', end_time: '12:40', subject: '', teacher_id: '',
+      }]
+    }
+    baselineRef.current = payloadDirty(initial)
+    setDraft(initial); setExtraDraft(null); setError(''); setNotice('')
+    setView('weekly')
+  }
+  useEffect(() => {
+    if (view !== 'weekly' || loading || !classroom || draft) return
+    const initial = timetableDraft(selectedRule, { classroom, rooms, selectedDate: date })
+    baselineRef.current = payloadDirty(initial)
+    setDraft(initial)
+  }, [view, loading, classroom?.id, routines])
+  useEffect(() => {
+    if (!openEditorToken || loading || !classroom || openRef.current === openEditorToken) return
+    openRef.current = openEditorToken
+    beginEdit(false)
+  }, [openEditorToken, loading, classroom?.id])
 
   const reloadAll = async () => {
     await Promise.all([refreshRoutines(), onRefreshShifts?.()])
   }
-  useEffect(() => {
-    if (!openEditorToken || loading || !classroom ||
-        openEditorToken === editorTokenRef.current) return
-    editorTokenRef.current = openEditorToken
-    setDraft(timetableDraft(selectedRule, { classroom, rooms, selectedDate: date }))
-    setError(''); setNotice('')
-  }, [openEditorToken, loading, classroom?.id])
-
-  const beginEdit = (newBlock = false, preferredDay) => {
-    setMenuOpen(false); setError(''); setNotice('')
-    const current = newBlock ? null : selectedRule
-    const next = timetableDraft(current, {
-      classroom, rooms, selectedDate: date,
-    })
-    if (newBlock && classRoutines.length) {
-      next.label = 'Afternoon classes'
-      next.byDay[next.selectedDay] = [{
-        start_time: '12:00', end_time: '12:45', subject: '', teacher_id: '',
-      }]
-    }
-    if (preferredDay !== undefined && next.activeDays.includes(preferredDay)) {
-      next.selectedDay = preferredDay
-    }
-    setDraft(next)
-  }
   const saveTimetable = async () => {
-    if (saving || !draft) return
+    if (!draft || saving) return
     const invalid = validateTimetable(draft)
     if (invalid) {
       if (invalid.day !== undefined) setDraft((old) => ({ ...old, selectedDay: invalid.day }))
@@ -198,420 +205,294 @@ export default function TimetableWorkspace({
     const payload = timetablePayload(draft)
     if (payload.error) { setError(payload.error); return }
     setSaving(true); setError('')
-    const result = draft.id
-      ? await updateWeeklyRoutine(orgId, draft.id, { ...payload, revision: draft.revision })
-      : await createWeeklyRoutine(orgId, payload)
-    setSaving(false)
-    if (!result.ok) { setError(result.error || 'Could not save timetable.'); return }
-    setDraft(null)
-    setNotice('Timetable saved.')
-    await reloadAll()
+    try {
+      const result = draft.id
+        ? await updateWeeklyRoutine(orgId, draft.id, { ...payload, revision: draft.revision })
+        : await createWeeklyRoutine(orgId, payload)
+      if (!result.ok) { setError(result.error || 'Could not save timetable.'); return }
+      baselineRef.current = ''
+      setDraft(null)
+      setNotice('Timetable saved.')
+      setView('overview')
+      await reloadAll()
+    } catch {
+      setError('Could not save timetable. Check your connection and retry.')
+    } finally { setSaving(false) }
   }
-  const beginLesson = (lesson, row, index) => {
-    if (saving || !futureRow(row) || row.kind !== 'recurring') return
-    const rule = classRoutines.find((item) => item.id === row.ruleId)
-    if (!rule) return
-    setError('')
-    setLessonEdit({ mode: 'lesson', row, rule, index,
-      lesson: { ...lesson, teacher_id: lesson.teacherId },
-    })
-    setMenuOpen(false)
+
+  const openDate = (localDate = date) => {
+    setError(''); setNotice(''); setExtraDraft(null)
+    onDateChange(localDate)
+    setView('date', localDate)
   }
-  const beginDateChange = (row) => {
-    if (!futureRow(row)) return
-    if (!row.dateChangesAvailable) {
-      setError('Changes for one date are not enabled on this server.')
-      setMenuOpen(false)
-      return
-    }
-    const rule = classRoutines.find((item) => item.id === row.ruleId)
-    if (!rule) return
-    setError('')
-    setLessonEdit({ mode: 'day', rule, row })
-    setMenuOpen(false)
-  }
-  const saveLesson = async ({ scope, periods }) => {
-    if (saving || !lessonEdit) return
-    const { rule, row, mode, index } = lessonEdit
-    const isDate = scope === 'date' || mode === 'day'
-    if (isDate && !row.dateChangesAvailable) {
-      setError('Changes for one date are not enabled on this server.'); return
-    }
+  const dateEditable = (row) => isEditable(row, targetDate)
+  const dateRestorable = (row) => isRestorable(row, targetDate)
+  const saveDate = async (row, periods) => {
+    if (saving || !dateEditable(row) || !row.dateChangesAvailable) return false
+    const problem = validateDatePeriods(periods)
+    if (problem) { setError(problem); return false }
+    const sorted = [...periods].sort((a, b) => a.start_time.localeCompare(b.start_time))
+    const end = [...periods].sort((a, b) => a.end_time.localeCompare(b.end_time))
+    const rule = classRoutines.find((r) => r.id === row.ruleId)
+    if (!rule) { setError('Timetable no longer exists.'); return false }
+    const previous = (rule.date_overrides || []).find((v) => v.local_date === targetDate)
     setSaving(true); setError('')
-    let result
-    if (isDate) {
-      const original = (row.lessonPeriods || []).map((item) => ({
-        start_time: item.start, end_time: item.end, subject: item.subject, teacher_id: item.teacherId,
-      }))
-      const updated = mode === 'day' ? periods : original.map((item, i) =>
-        i === index ? periods[0] : item)
-      const issue = validLessons(updated)
-      if (issue) { setSaving(false); setError(issue); return }
-      const times = [...updated].sort((a, b) => a.start_time.localeCompare(b.start_time))
-      const ends = [...updated].sort((a, b) => a.end_time.localeCompare(b.end_time))
-      const existing = (rule.date_overrides || []).find((item) => item.local_date === date)
-      result = await saveWeeklyDateChange(orgId, rule.id, {
-        local_date: date, label: row.label,
-        start_time: times[0].start_time,
-        end_time: ends[ends.length - 1].end_time,
-        periods: updated, reason: existing?.reason || '',
-        revision: existing?.revision,
+    try {
+      const result = await saveWeeklyDateChange(orgId, rule.id, {
+        local_date: targetDate, label: row.label,
+        start_time: sorted[0].start_time, end_time: end[end.length - 1].end_time,
+        periods, reason: previous?.reason || '', revision: previous?.revision,
       })
-    } else {
-      const next = timetableDraft(rule, { classroom, rooms, selectedDate: date })
-      const weekday = weekdayOf(date)
-      const regular = next.byDay[weekday]
-      const target = lessonEdit.lesson
-      const matchingIndex = regular.findIndex((item) =>
-        item.start_time === target.start && item.end_time === target.end
-        && item.subject === target.subject && String(item.teacher_id) === String(target.teacherId))
-      if (matchingIndex === -1) {
-        setSaving(false)
-        setError('This lesson differs from the normal timetable. Open Edit timetable instead.')
-        return
-      }
-      next.byDay[weekday] = regular.map((item, i) => i === matchingIndex
-        ? { ...periods[0] } : item)
-      const invalid = validateTimetable(next)
-      if (invalid) { setSaving(false); setError(invalid.error); return }
-      result = await updateWeeklyRoutine(orgId, rule.id, {
-        ...timetablePayload(next), revision: rule.revision,
-      })
-    }
-    setSaving(false)
-    if (!result.ok) { setError(result.error || 'Could not save lesson.'); return }
-    setLessonEdit(null)
-    setNotice(isDate ? 'Changed this date.' : 'Normal timetable updated.')
-    await reloadAll()
+      if (!result.ok) { setError(result.error || 'Could not save this date.'); return false }
+      setNotice('Changes saved for ' + shortDate(targetDate) + ' only.')
+      await reloadAll()
+      return true
+    } catch {
+      setError('Could not save this date. Check your connection.')
+      return false
+    } finally { setSaving(false) }
   }
   const skipDay = async (row) => {
-    if (saving || !futureRow(row)) return
-    setMenuOpen(false)
-    if (!window.confirm('Skip ' + kindName(row) + ' on ' + shortDate(date) + '?')) return
+    if (saving || !dateEditable(row) || row.kind !== 'recurring') return
+    if (!window.confirm('Skip ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
     setSaving(true); setError('')
-    const result = await skipWeeklyRoutineDate(orgId, row.ruleId, date)
-    setSaving(false)
-    if (!result.ok) { setError(result.error || 'Could not skip this date.'); return }
-    setNotice('Classes skipped for ' + shortDate(date) + '.')
-    await reloadAll()
+    try {
+      const r = await skipWeeklyRoutineDate(orgId, row.ruleId, targetDate)
+      if (!r.ok) { setError(r.error || 'Could not skip this date.'); return }
+      setNotice('Classes skipped on ' + shortDate(targetDate) + '.')
+      await reloadAll()
+    } catch { setError('Could not skip classes. Try again.') }
+    finally { setSaving(false) }
   }
   const restoreDay = async (row) => {
-    if (saving || !canRestore(row)) return
-    setMenuOpen(false)
-    if (!window.confirm('Restore ' + row.label + ' on ' + shortDate(date) + '?')) return
+    if (saving || !dateRestorable(row)) return
+    if (!window.confirm('Restore ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
     setSaving(true); setError('')
-    const result = await restoreWeeklyRoutineDate(orgId, row.ruleId, date)
-    setSaving(false)
-    if (!result.ok) { setError(result.error || 'Could not restore this date.'); return }
-    setNotice('Classes restored.')
-    await reloadAll()
+    try {
+      const r = await restoreWeeklyRoutineDate(orgId, row.ruleId, targetDate)
+      if (!r.ok) { setError(r.error || 'Could not restore classes.'); return }
+      setNotice('Regular classes restored.')
+      await reloadAll()
+    } catch { setError('Could not restore classes. Try again.') }
+    finally { setSaving(false) }
   }
-  const openOneTime = (row = null) => {
-    setMenuOpen(false); setError('')
-    const localClock = new Intl.DateTimeFormat('en-GB', {
+  const restoreRegular = async (row) => {
+    if (saving || !dateEditable(row) || !row.dateChangesAvailable || !row.changed) return
+    const rule = classRoutines.find((r) => r.id === row.ruleId)
+    const previous = (rule?.date_overrides || []).find((v) => v.local_date === targetDate)
+    if (!previous || !window.confirm('Use the usual lessons for ' + shortDate(targetDate) + '?')) return
+    setSaving(true); setError('')
+    try {
+      const r = await removeWeeklyDateChange(orgId, row.ruleId, targetDate, previous.revision)
+      if (!r.ok) { setError(r.error || 'Could not restore normal lessons.'); return }
+      setNotice('Normal lessons restored for this date.')
+      await reloadAll()
+    } catch { setError('Could not restore normal lessons. Try again.') }
+    finally { setSaving(false) }
+  }
+  const openExtra = (row = null) => {
+    if (saving) return
+    setError('')
+    const time = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Asia/Kathmandu', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).format(new Date())
-    const [hour, minute] = localClock.split(':').map(Number)
-    const nextStart = Math.ceil((hour * 60 + minute + 15) / 15) * 15
-    const startMinutes = date === nepalDate() && nextStart + 45 <= 23 * 60 + 59
-      ? nextStart : 11 * 60
-    const displayTime = (value) => String(Math.floor(value / 60)).padStart(2, '0') +
-      ':' + String(value % 60).padStart(2, '0')
-    setOneTimeEdit(row ? {
-      id: row.shift.id, revision: row.shift.revision, label: row.label,
-      start: row.start, end: row.end,
-    } : {
-      label: 'Extra class',
-      start: displayTime(startMinutes),
-      end: displayTime(startMinutes + 45),
-    })
+    const [hour, minute] = time.split(':').map(Number)
+    const candidate = Math.ceil((hour * 60 + minute + 15) / 15) * 15
+    const start = targetDate === nepalDate() && candidate + 45 < 1440 ? candidate : 11 * 60
+    const clock = (v) => String(Math.floor(v / 60)).padStart(2, '0') +
+      ':' + String(v % 60).padStart(2, '0')
+    setExtraDraft(row ? {
+      id: row.shift.id, revision: row.shift.revision,
+      label: row.label, start: row.start, end: row.end,
+    } : { label: 'Extra class', start: clock(start), end: clock(start + 45) })
   }
-  const saveOneTime = async (event) => {
+  const saveExtra = async (event) => {
     event.preventDefault()
-    if (!oneTimeEdit || saving) return
-    const start = Date.parse(nepalIso(date, oneTimeEdit.start))
-    const end = Date.parse(nepalIso(date, oneTimeEdit.end))
-    if (!oneTimeEdit.label?.trim() || !Number.isFinite(start) || !Number.isFinite(end)
-      || start <= Date.now() || start >= end) {
-      setError('Choose a future time and a name.'); return
+    if (!extraDraft || saving) return
+    const start = Date.parse(nepalIso(targetDate, extraDraft.start))
+    const end = Date.parse(nepalIso(targetDate, extraDraft.end))
+    if (!extraDraft.label?.trim() || !Number.isFinite(start) || !Number.isFinite(end)
+        || start <= Date.now() || start >= end) {
+      setError('Choose a future time and a class name.'); return
     }
     setSaving(true); setError('')
     const values = {
-      label: oneTimeEdit.label, local_date: date,
-      opens_at: nepalIso(date, oneTimeEdit.start),
-      closes_at: nepalIso(date, oneTimeEdit.end),
+      label: extraDraft.label.trim(), local_date: targetDate,
+      opens_at: nepalIso(targetDate, extraDraft.start),
+      closes_at: nepalIso(targetDate, extraDraft.end),
       timezone_name: 'Asia/Kathmandu',
     }
-    const result = oneTimeEdit.id
-      ? await updateClassShift(orgId, classroom.id, oneTimeEdit.id, {
-        ...values, revision: oneTimeEdit.revision,
-      })
-      : await createClassShift(orgId, classroom.id, values)
-    setSaving(false)
-    if (!result.ok) { setError(result.error || 'Could not save extra class.'); return }
-    setOneTimeEdit(null)
-    setNotice('Class saved for ' + shortDate(date) + '.')
-    await onRefreshShifts?.()
+    try {
+      const result = extraDraft.id
+        ? await updateClassShift(orgId, classroom.id, extraDraft.id, { ...values, revision: extraDraft.revision })
+        : await createClassShift(orgId, classroom.id, values)
+      if (!result.ok) { setError(result.error || 'Could not save extra class.'); return }
+      setExtraDraft(null)
+      setNotice('Extra class saved for ' + shortDate(targetDate) + '.')
+      await onRefreshShifts?.()
+    } catch { setError('Could not save extra class. Check your connection.') }
+    finally { setSaving(false) }
   }
-  const cancelOneTime = async (row) => {
-    if (saving || !futureRow(row)) return
-    setMenuOpen(false)
-    if (!window.confirm('Cancel ' + row.label + ' on ' + shortDate(date) + '?')) return
+  const cancelExtra = async (row) => {
+    if (saving || !dateEditable(row) || !row.shift) return
+    if (!window.confirm('Cancel ' + row.label + ' on ' + shortDate(targetDate) + '?')) return
     setSaving(true); setError('')
-    const result = await cancelClassShift(orgId, classroom.id, row.shift.id, row.shift.revision)
-    setSaving(false)
-    if (!result.ok) { setError(result.error || 'Could not cancel class.'); return }
-    setNotice('Extra class cancelled.')
-    await onRefreshShifts?.()
+    try {
+      const r = await cancelClassShift(orgId, classroom.id, row.shift.id, row.shift.revision)
+      if (!r.ok) { setError(r.error || 'Could not cancel class.'); return }
+      setNotice('Extra class cancelled.')
+      await onRefreshShifts?.()
+    } catch { setError('Could not cancel class. Try again.') }
+    finally { setSaving(false) }
   }
 
   if (!classroom) return null
+  if (view === 'weekly' && draft) return <section id="shift-section-title" className="scroll-mt-24 w-full">
+    <TimetableEditor draft={draft} setDraft={setDraft}
+      classroom={classroom} rooms={rooms} teachers={teachers} saving={saving} error={error}
+      onClose={closeEditor} onSave={saveTimetable}
+      onOpenRooms={() => { if (!hasUnsaved() || window.confirm('Discard unsaved timetable changes?')) { setDraft(null); onOpenRooms?.() } }}
+      onOpenTeachers={() => { if (!hasUnsaved() || window.confirm('Discard unsaved timetable changes?')) { setDraft(null); onManageTeachers?.() } }}/>
+  </section>
+  if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
+    {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
+    <TimetableDatePage date={targetDate} classroom={classroom} rows={selectedRows} teachers={teachers}
+      loading={loading} saving={saving} error={error}
+      extraDraft={extraDraft} onSetExtraDraft={setExtraDraft} onOpenExtra={openExtra}
+      onCloseExtra={() => setExtraDraft(null)} onSaveExtra={saveExtra}
+      onBack={() => { setExtraDraft(null); setError(''); setView('overview') }}
+      onSaveDate={saveDate} onSkip={skipDay} onRestore={restoreDay} onRestoreRegular={restoreRegular}
+      onCancelExtra={cancelExtra} canChange={dateEditable} canRestore={dateRestorable}
+      onEditWeekly={() => { if (extraDraft && !window.confirm('Discard the extra class form?')) return; beginEdit(false) }}/>
+  </section>
+
+  const current = days.find((d) => d.date === date) || { date, rows: [] }
+  const lessons = current.rows.flatMap((row) => row.status === 'cancelled'
+    ? [] : (row.lessonPeriods || []).map((item) => ({ ...item, owner: row })))
+    .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
+  const extraRows = current.rows.filter((row) => row.kind === 'one-time' && row.status !== 'cancelled')
   const week = weekStart(date)
-  const displayedWeek = shortDate(week) + ' – ' + shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
-  return <section id="shift-section-title" className="scroll-mt-24 space-y-4" aria-label="Timetable workspace">
+  const weekLabel = shortDate(week) + ' – ' +
+    shortDate(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })
+  return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-5" aria-label="Timetable workspace">
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
-        <h2 className="text-[22px] font-bold tracking-tight text-ink">Timetable</h2>
-        <p className="mt-0.5 text-[12px] text-muted">{classroom.name}</p>
+      <div>
+        <h2 className="text-[23px] font-bold tracking-tight text-ink">Timetable</h2>
+        <p className="mt-1 text-[12px] text-muted">{classroom.name}</p>
       </div>
-      <button type="button" className={primary}
-        disabled={loading || saving} onClick={() => beginEdit(false)}>
-        <Pencil size={15}/> {selectedRule ? 'Edit timetable' : 'Set up timetable'}
+      <button type="button" className={primary} disabled={loading || saving} onClick={() => beginEdit(false)}>
+        <Pencil size={15}/> {selectedRule ? 'Edit weekly timetable' : 'Set up timetable'}
       </button>
     </div>
-
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        {classes.length > 1 && <select className={input + ' !w-auto max-w-[240px] font-semibold'}
-          aria-label="Choose class" value={classroom.id} onChange={(event) => {
+        {classes.length > 1 && <select aria-label="Choose class" className={field}
+          value={classroom.id} onChange={(event) => {
             onSelectClass?.(event.target.value)
-            setNotice(''); setError('')
+            setParams((p) => { const q = new URLSearchParams(p); q.set('ttClass', event.target.value); return q })
           }}>
           {classes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>}
-        {classRoutines.length > 1 && <select className={input + ' !w-auto max-w-[220px]'}
-          aria-label="Choose teaching block" value={selectedRule?.id || ''}
-          onChange={(e) => setBlockId(e.target.value)}>
-          {classRoutines.map((rule) => <option key={rule.id} value={rule.id}>
-            {rule.label}{rule.enabled === false ? ' (paused)' : ''}
+        {classRoutines.length > 1 && <select aria-label="Choose teaching block" className={field}
+          value={selectedRule?.id || ''} onChange={(event) => setBlockId(event.target.value)}>
+          {classRoutines.map((r) => <option key={r.id} value={r.id}>
+            {r.label}{r.enabled === false ? ' (paused)' : ''}
           </option>)}
         </select>}
-        {selectedRule?.room_name && <span className="text-[12px] text-muted">
-          {selectedRule.room_name}
-        </span>}
+        {selectedRule?.room_name && <span className="text-[12px] text-muted">{selectedRule.room_name}</span>}
       </div>
       <div className="flex items-center gap-2">
-        <button type="button" className={outline + ' !min-h-9 !px-2'}
-          aria-label="Previous week" onClick={() => onDateChange(addDays(date, -7))}>
-          <ChevronLeft size={17}/>
-        </button>
-        <span className="min-w-[148px] text-center text-[12px] font-semibold text-ink">{displayedWeek}</span>
-        <button type="button" className={outline + ' !min-h-9 !px-2'}
-          aria-label="Next week" onClick={() => onDateChange(addDays(date, 7))}>
-          <ChevronRight size={17}/>
-        </button>
-        <label className="relative grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-[#DBE3F0] text-muted hover:bg-subtle"
-          title="Choose date">
+        <button type="button" aria-label="Previous week" className={outline + ' !px-2'}
+          onClick={() => onDateChange(addDays(date, -7))}><ChevronLeft size={17}/></button>
+        <span className="min-w-[145px] text-center text-[12px] font-semibold text-ink">{weekLabel}</span>
+        <button type="button" aria-label="Next week" className={outline + ' !px-2'}
+          onClick={() => onDateChange(addDays(date, 7))}><ChevronRight size={17}/></button>
+        <button type="button" className={outline + ' hidden sm:inline-flex'}
+          onClick={() => onDateChange(nepalDate())}>Today</button>
+        <label className="relative grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-[#DAE3EF] text-muted">
           <CalendarDays size={16}/>
-          <input type="date" className="absolute inset-0 cursor-pointer opacity-0" aria-label="Jump to date"
-            value={date} onChange={(event) => { if (event.target.value) onDateChange(event.target.value) }}/>
+          <input type="date" aria-label="Jump to date" value={date}
+            className="absolute inset-0 cursor-pointer opacity-0"
+            onChange={(e) => { if (e.target.value) onDateChange(e.target.value) }}/>
         </label>
       </div>
     </div>
 
-    <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-[#DDE5F0] bg-white"
-      aria-label="Timetable dates">
-      {dates.map((item, index) => <button type="button" key={item.date}
-        aria-pressed={item.date === date}
-        onClick={() => { onDateChange(item.date); setMenuOpen(false); setError(''); setNotice('') }}
-        className={'focus-ring flex min-w-0 flex-col items-center justify-center gap-0.5 border-r border-[#E9EEF5] px-1 py-3 text-center transition-colors last:border-r-0 ' +
-          (item.date === date
-            ? 'bg-[#155EEF] text-white' : 'text-[#344866] hover:bg-[#F4F7FC]')}>
-        <span className={'text-[11px] font-semibold ' + (item.date === date ? 'text-white' : 'text-muted')}>
-          {WEEK_DAYS[index].short}
-        </span>
-        <span className="text-[13px] font-bold tabular-nums sm:text-[16px]">
-          {new Date(item.date + 'T00:00:00Z').getUTCDate()}
-        </span>
-        <span className={'hidden text-[10px] sm:block ' +
-          (item.date === date ? 'text-[#E4EEFF]' : 'text-[#93A0B4]')}>
-          {item.rows.some((row) => row.skipped) ? 'Skipped'
-            : item.rows.reduce((count, row) => count + (row.status === 'cancelled' ? 0 : row.periodCount), 0) || '–'}
-        </span>
-      </button>)}
-    </div>
-
-    <div className="relative overflow-visible rounded-xl border border-[#DFE7F1] bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EBEFF5] px-4 py-4 sm:px-5">
-        <div className="flex items-center gap-2">
-          <h3 className="text-[16px] font-bold text-ink">
-            {shortDate(date, { weekday: 'long', day: 'numeric', month: 'short' })}
-          </h3>
-          {skipped.length > 0 && <span className="rounded-md bg-[#FFF3F3] px-2 py-1 text-[10px] font-semibold text-[#A04B4B]">Skipped</span>}
-        </div>
-        <div ref={menuRef} className="relative">
-          <button type="button" className={outline + ' !min-h-9 !px-2.5'} aria-expanded={menuOpen}
-            aria-label="Day actions" onClick={() => setMenuOpen((value) => !value)}>
-            <MoreHorizontal size={17}/>
-          </button>
-          {menuOpen && <div className="absolute right-0 top-full z-20 mt-1 w-[224px] rounded-xl border border-[#DFE6F1] bg-white p-1.5 shadow-lg">
-            {rows.filter((row) => row.kind === 'recurring' && futureRow(row) && row.dateChangesAvailable).map((row) =>
-              <button key={'change-' + row.id} className="block w-full rounded-lg px-3 py-2 text-left text-[12px] font-medium hover:bg-subtle"
-                onClick={() => beginDateChange(row)}>
-                Change {multipleBlocks ? row.label : 'this day'}
-              </button>)}
-            {rows.filter((row) => row.kind === 'recurring' && futureRow(row)).map((row) =>
-              <button key={'skip-' + row.id} className="block w-full rounded-lg px-3 py-2 text-left text-[12px] font-medium hover:bg-subtle"
-                onClick={() => skipDay(row)}>
-                Skip {multipleBlocks ? row.label : 'day'}
-              </button>)}
-            {rows.filter((row) => row.kind === 'recurring' && canRestore(row)).map((row) =>
-              <button key={'restore-' + row.id} className="block w-full rounded-lg px-3 py-2 text-left text-[12px] font-medium hover:bg-subtle"
-                onClick={() => restoreDay(row)}>
-                Restore {multipleBlocks ? row.label : 'day'}
-              </button>)}
-            <button type="button" disabled={date < nepalDate()}
-              onClick={() => openOneTime()}
-              className="block w-full rounded-lg px-3 py-2 text-left text-[12px] font-medium hover:bg-subtle disabled:opacity-40">
-              Add extra class
-            </button>
-            {classRoutines.length > 0 && <button type="button" onClick={() => beginEdit(true)}
-              className="block w-full rounded-lg px-3 py-2 text-left text-[12px] font-medium hover:bg-subtle">
-              Add teaching block
-            </button>}
-          </div>}
-        </div>
-      </div>
-
-      {loading ? <p role="status" className="px-5 py-8 text-[13px] text-muted">
-        <RefreshCw size={15} className="mr-2 inline animate-spin"/> Loading timetable…
-      </p> : error && !routines.length ? <div role="alert" className="px-5 py-7 text-[13px] text-danger-strong">
-        {error} <button type="button" className="ml-2 font-semibold underline"
-          onClick={() => void refreshRoutines()}>Retry</button>
-      </div> : sortedLessons.length ? <>
-        <div className="px-3 py-2 sm:px-5">
-          <div>
-            <div className="hidden grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-3 border-b border-[#EDF1F6] px-2 py-2 text-[10px] font-bold uppercase tracking-[.08em] text-muted sm:grid">
-              <span>Time</span><span>Subject</span><span>Teacher</span><span/>
-            </div>
-            {sortedLessons.map((lesson, index) => {
-              const previous = sortedLessons[index - 1]
-              const breakTime = previous && previous.owner.id === lesson.owner.id
-                && clockMinutes(lesson.start) > clockMinutes(previous.end)
-                && clockMinutes(lesson.start) - clockMinutes(previous.end) <= 60
-              return <div key={lesson.owner.id + '-' + lesson.start + '-' + index}>
-                {breakTime && <div className="grid grid-cols-[100px_minmax(0,1fr)_24px] gap-2 bg-[#F7F9FC] px-2 py-2 text-[11px] text-muted sm:grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] sm:gap-3">
-                  <span>{previous.end}–{lesson.start}</span><span className="italic">Break</span><span className="hidden sm:block"/><span/>
-                </div>}
-                <button type="button" disabled={!futureRow(lesson.owner) || lesson.owner.kind !== 'recurring'}
-                  onClick={() => beginLesson(lesson, lesson.owner, lesson.index)}
-                  className={'focus-ring grid w-full grid-cols-[100px_minmax(0,1fr)_24px] items-center gap-2 border-b border-[#EFF2F6] px-2 py-3 text-left last:border-b-0 sm:grid-cols-[155px_minmax(0,1fr)_minmax(0,1fr)_32px] sm:gap-3 ' +
-                    (futureRow(lesson.owner) && lesson.owner.kind === 'recurring'
-                      ? 'hover:bg-[#F6F9FF]' : 'cursor-default')}>
-                  <span className="text-[12px] font-semibold tabular-nums text-[#4B5D78]">{lesson.start}–{lesson.end}</span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-[13px] font-bold text-ink">{lesson.subject}</span>
-                    <span className="block truncate text-[11px] text-muted sm:hidden">
-                      {lesson.teacher || (lesson.teacherId ? 'Assigned teacher' : 'Teacher unassigned')}
-                    </span>
-                    {multipleBlocks && <span className="block truncate text-[11px] text-muted">
-                      {lesson.owner.room || lesson.owner.label}
-                    </span>}
-                  </span>
-                  <span className="hidden truncate text-[12px] text-[#4D627D] sm:block">
-                    {lesson.teacher || (lesson.teacherId ? 'Assigned teacher' : 'Teacher unassigned')}
-                  </span>
-                  {futureRow(lesson.owner) && lesson.owner.kind === 'recurring' && <Pencil size={14} className="text-[#7896C0]"/>}
-                </button>
-              </div>
-            })}
-          </div>
-        </div>
-      </> : <div className="px-5 py-12 text-center">
-        <p className="text-[14px] font-semibold text-ink">{skipped.length ? 'Classes skipped' : 'No lessons scheduled'}</p>
-        {!classRoutines.length && <button type="button" className={outline + ' mt-3'}
-          onClick={() => beginEdit(false)}>Set up timetable</button>}
-      </div>}
-
-      {unfilled.map((row) => <div key={row.id}
-        className="mx-5 my-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F7F9FC] p-3">
-        <div className="text-[12px]">
-          <strong>{row.label}</strong>
-          <span className="ml-2 text-muted">{row.start}–{row.end}{row.kind === 'one-time' ? ' · Extra class' : ''}</span>
-        </div>
-        {row.kind === 'one-time' && futureRow(row) && <div className="flex gap-2">
-          <button type="button" className="text-[12px] font-semibold text-[#215DAF]"
-            onClick={() => openOneTime(row)}>Edit</button>
-          <button type="button" className="text-[12px] font-semibold text-danger-strong"
-            onClick={() => cancelOneTime(row)}>Cancel</button>
-        </div>}
-      </div>)}
-
-      {rows.some((row) => row.status === 'cancelled' && !row.skipped) &&
-        <p className="px-5 py-2 text-[11px] text-muted">Cancelled classes remain in the record.</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F6] px-4 py-3 sm:px-5">
-        <span className="text-[11px] text-muted">
-          {rows.some((row) => row.changed) ? 'Changed for this date' : 'Normal weekly timetable'}
-        </span>
-        <button type="button" className={outline + ' !min-h-9 !text-[12px]'}
-          disabled={date < nepalDate()} onClick={() => openOneTime()}>
-          <Plus size={14}/> Add extra class
+    <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-[#E0E8F3] bg-white" aria-label="Timetable dates">
+      {days.map((item, i) => {
+        const count = item.rows.reduce((n, r) => n + (r.status === 'cancelled' ? 0 : r.periodCount), 0)
+        const active = item.date === date
+        return <button key={item.date} type="button" aria-pressed={active}
+          onClick={() => { onDateChange(item.date); setError(''); setNotice('') }}
+          className={'focus-ring flex min-w-0 flex-col items-center gap-0.5 border-r border-[#E8EDF5] px-1 py-3 text-center last:border-0 ' +
+            (active ? 'bg-[#155EEF] text-white' : 'text-[#526781] hover:bg-[#F7FAFE]')}>
+          <span className={'text-[10px] font-semibold ' + (active ? 'text-[#E4EEFF]' : 'text-muted')}>{WEEK_DAYS[i].short}</span>
+          <span className="text-[16px] font-bold tabular-nums">
+            {new Date(item.date + 'T00:00:00Z').getUTCDate()}
+          </span>
+          <span className={'hidden text-[10px] sm:block ' + (active ? 'text-white/85' : 'text-[#91A0B4]')}>
+            {item.rows.some((row) => row.skipped) ? 'Skipped' : count || '–'}
+          </span>
         </button>
-      </div>
+      })}
     </div>
 
-    {notice && <p role="status" className="flex items-center gap-2 text-[12px] font-medium text-success-strong">
-      <Check size={15}/>{notice}</p>}
-    {error && routines.length > 0 && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] font-medium text-danger-strong">{error}</p>}
-
-    {draft && <TimetableEditor draft={draft} setDraft={setDraft} classroom={classroom}
-      rooms={rooms} teachers={teachers} saving={saving} error={error}
-      onClose={() => { setDraft(null); setError('') }} onSave={saveTimetable}
-      onOpenRooms={() => { setDraft(null); onOpenRooms?.() }}
-      onOpenTeachers={() => { setDraft(null); onManageTeachers?.() }}/>}
-    {lessonEdit && <TimetableLessonDrawer key={lessonEdit.rule.id + '-' + date}
-      mode={lessonEdit.mode} title={lessonEdit.mode === 'day' ? 'Change this day' : 'Change lesson'}
-      weekday={dayLabel} selectedDate={shortDate(date, { day: 'numeric', month: 'long', year: 'numeric' })}
-      current={lessonEdit.mode === 'day' ? lessonEdit.row.lessonPeriods.map((p) => ({
-        ...p, teacher_id: p.teacherId,
-      })) : { ...lessonEdit.lesson, teacher_id: lessonEdit.lesson.teacherId }}
-      teachers={teachers} dateEditingAvailable={lessonEdit.row.dateChangesAvailable}
-      saving={saving} error={error}
-      onSave={saveLesson} onClose={() => { setLessonEdit(null); setError('') }}/>}
-    {oneTimeEdit && <div role="presentation" className="fixed inset-0 z-[76] flex items-center justify-center bg-[#0E2041]/45 p-4">
-      <form ref={oneTimeDialogRef} role="dialog" aria-modal="true" aria-labelledby="one-time-title"
-        onSubmit={saveOneTime} className="w-full max-w-[435px] rounded-xl bg-white p-5 shadow-2xl">
-        <div className="flex items-center justify-between gap-3">
-          <h2 id="one-time-title" className="text-[18px] font-bold text-ink">
-            {oneTimeEdit.id ? 'Edit extra class' : 'Add extra class'}
-          </h2>
-          <button ref={oneTimeCloseRef} type="button" className="focus-ring rounded-lg p-2" aria-label="Close"
-            onClick={() => { setOneTimeEdit(null); setError('') }}><X size={17}/></button>
-        </div>
-        <p className="mt-1 text-[12px] text-muted">{shortDate(date, { day: 'numeric', month: 'long' })} only</p>
-        <label className="mt-4 block text-[12px] font-semibold text-muted">Class name
-          <input required maxLength={80} className={input + ' mt-1'} value={oneTimeEdit.label}
-            onChange={(e) => setOneTimeEdit((old) => ({ ...old, label: e.target.value }))}/>
-        </label>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <label className="text-[12px] font-semibold text-muted">Starts
-            <input required type="time" className={input + ' mt-1'} value={oneTimeEdit.start}
-              onChange={(e) => setOneTimeEdit((old) => ({ ...old, start: e.target.value }))}/>
-          </label>
-          <label className="text-[12px] font-semibold text-muted">Ends
-            <input required type="time" className={input + ' mt-1'} value={oneTimeEdit.end}
-              onChange={(e) => setOneTimeEdit((old) => ({ ...old, end: e.target.value }))}/>
-          </label>
-        </div>
-        {error && <p role="alert" className="mt-3 text-[12px] text-danger-strong">{error}</p>}
-        <p className="mt-3 text-[11px] text-muted">Extra classes open manually from Today.</p>
-        <div className="mt-5 flex justify-end gap-2">
-          <button type="button" className={outline} onClick={() => setOneTimeEdit(null)}>Cancel</button>
-          <button type="submit" className={primary} disabled={saving}>
-            {saving ? 'Saving…' : 'Save class'}
-          </button>
-        </div>
-      </form>
-    </div>}
+    <section className="overflow-hidden rounded-xl border border-[#DFE7F1] bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF1F6] px-4 py-4 sm:px-5">
+        <h3 className="text-[16px] font-bold text-ink">
+          {shortDate(date, { weekday: 'long', day: 'numeric', month: 'short' })}
+        </h3>
+        <button type="button" className={outline} onClick={() => openDate(date)}>
+          <Pencil size={14}/> Change this date
+        </button>
+      </header>
+      {loading ? <p role="status" className="px-5 py-10 text-[13px] text-muted"><RefreshCw size={16} className="mr-2 inline animate-spin"/> Loading timetable…</p>
+        : lessons.length ? <div className="divide-y divide-[#EDF1F6] px-4 sm:px-5">
+          {lessons.map((lesson, i) => {
+            const previous = lessons[i - 1]
+            const gap = previous && previous.owner.id === lesson.owner.id
+              && clockMinutes(lesson.start) > clockMinutes(previous.end)
+            return <div key={lesson.owner.id + '-' + lesson.start + '-' + i}>
+              {gap && <div className="grid grid-cols-[105px_minmax(0,1fr)] bg-[#F9FAFD] py-2 text-[11px] text-muted sm:grid-cols-[150px_1fr_1fr]">
+                <span>{previous.end}–{lesson.start}</span><span className="italic">Break</span><span className="hidden sm:block"/>
+              </div>}
+              <div className="grid grid-cols-[105px_minmax(0,1fr)] items-center gap-2 py-3.5 sm:grid-cols-[150px_minmax(0,1fr)_minmax(0,1fr)]">
+                <span className="text-[12px] font-semibold tabular-nums text-[#4F627E]">{lesson.start}–{lesson.end}</span>
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-ink">{lesson.subject}</p>
+                  <p className="truncate text-[11px] text-muted sm:hidden">{lesson.teacher || 'Teacher unassigned'}</p>
+                  {classRoutines.length > 1 && <p className="truncate text-[11px] text-muted">{lesson.owner.room || lesson.owner.label}</p>}
+                </div>
+                <span className="hidden truncate text-[12px] text-[#536985] sm:block">{lesson.teacher || 'Teacher unassigned'}</span>
+              </div>
+            </div>
+          })}
+        </div> : <div className="px-5 py-12 text-center">
+          <p className="text-[13px] font-semibold text-ink">
+            {current.rows.some((r) => r.skipped) ? 'Classes skipped for this date' : 'No lessons scheduled'}
+          </p>
+          {!selectedRule && <button type="button" className={outline + ' mt-3'} onClick={() => beginEdit(false)}>Set up timetable</button>}
+        </div>}
+      {extraRows.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#EDF1F6] bg-[#FCFDFF] px-4 py-3 text-[12px]">
+        <span className="font-semibold text-ink">{row.label}</span>
+        <span className="text-muted">{row.start}–{row.end} · Extra class</span>
+      </div>)}
+      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF1F6] px-4 py-3 sm:px-5">
+        <span className="text-[11px] text-muted">
+          {current.rows.some((r) => r.changed) ? 'Changed for this date' : 'Regular weekly timetable'}
+        </span>
+        <button type="button" className={outline} onClick={() => openDate(date)}>
+          <Plus size={14}/> Manage this date
+        </button>
+      </footer>
+    </section>
+    {classRoutines.length > 0 && <button type="button" onClick={() => beginEdit(true)}
+      className="focus-ring text-[12px] font-semibold text-[#456A98] hover:text-brand">
+      <Plus size={13} className="mr-1 inline"/> Add another teaching block
+    </button>}
+    {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
+    {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-[12px] font-semibold text-danger-strong">
+      {error} <button className="ml-1 underline" type="button" onClick={refreshRoutines}>Retry</button>
+    </p>}
   </section>
 }
