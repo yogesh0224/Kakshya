@@ -1306,3 +1306,26 @@ textarea.ui-control {
 @media (prefers-reduced-motion: reduce) {
   .kakshya-brand-breathe { animation: none; }
 }
+/* Timetable fields respond to the card, not the viewport or browser zoom.
+ * The institution sidebar and weekday rail reduce the available form width.
+ * Avoid a three-column row with the Teacher field stranded on the next line.
+ */
+.timetable-lesson-card {
+  container: timetable-lesson / inline-size;
+}
+
+.timetable-lesson-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@container timetable-lesson (max-width: 520px) {
+  .timetable-lesson-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container timetable-lesson (min-width: 880px) {
+  .timetable-lesson-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
+  }
+}
