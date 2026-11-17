@@ -1,4 +1,5 @@
 import { buildTeachingContextSnapshot, resolveTeachingContextSnapshot } from './classMemoryContext'
+import { getAuthSession } from './localAuth'
 
 const STORAGE_KEY = 'kakshya:class-sessions:v1'
 const DRAFT_STORAGE_KEY = 'kakshya:class-memory-drafts:v1'
@@ -246,17 +247,38 @@ export function getClassSessions(classId) {
   return Array.isArray(sessions) ? sessions : []
 }
 
+// Server-backed teaching drafts must not share a class-only key across
+// teachers on a shared computer. Keep the legacy key as a read-only recovery
+// fallback only when its recorded owner matches the verified Django session.
+// These are still plaintext browser files; use the explicit privacy cleanup
+// below before handing a public computer to another person.
+const accountDraftKey = (classId, userId) =>
+  'account:' + encodeURIComponent(userId) + ':' + encodeURIComponent(classId)
+
 export function getClassMemoryDraft(classId) {
   if (!classId) return null
   const store = readDraftStore()
-  return store[classId] || null
+  const userId = getAuthSession()?.userId
+  if (userId) {
+    const owned = store[accountDraftKey(classId, userId)]
+    if (owned) return String(owned.userId || '') === String(userId) ? owned : null
+    const legacy = store[classId]
+    return legacy?.userId && String(legacy.userId) === String(userId) ? legacy : null
+  }
+  // No verified identity: never surface a server account's saved handwriting.
+  const legacy = store[classId]
+  return legacy && !legacy.userId ? legacy : null
 }
 
 export function saveClassMemoryDraft(classId, draft) {
   if (!classId || !draft) return false
+  const userId = getAuthSession()?.userId || ''
+  if (draft.userId && String(draft.userId) !== String(userId)) return false
   const store = readDraftStore()
-  store[classId] = {
+  const key = userId ? accountDraftKey(classId, userId) : classId
+  store[key] = {
     ...draft,
+    ...(userId ? { userId } : {}),
     classId,
     savedAt: new Date().toISOString(),
   }
@@ -266,9 +288,36 @@ export function saveClassMemoryDraft(classId, draft) {
 export function clearClassMemoryDraft(classId) {
   if (!classId) return false
   const store = readDraftStore()
-  if (!(classId in store)) return true
-  delete store[classId]
+  const userId = getAuthSession()?.userId
+  if (userId) {
+    delete store[accountDraftKey(classId, userId)]
+    // Do not erase another teacher's old class-scoped checkpoint.
+    if (String(store[classId]?.userId || '') === String(userId)) delete store[classId]
+  } else if (!store[classId]?.userId) {
+    delete store[classId]
+  }
   return writeDraftStore(store)
+}
+
+export function clearAccountLocalTeachingCopies(userId) {
+  // Destructive cleanup is deliberately user-triggered from Security Settings.
+  // Never wipe another account's drafts or a lesson during ordinary logout.
+  if (!userId || String(getAuthSession()?.userId || '') !== String(userId) ||
+      typeof window === 'undefined') return { ok: false, removed: 0 }
+  try {
+    const store = readDraftStore()
+    const prefix = 'account:' + encodeURIComponent(userId) + ':'
+    let removed = 0
+    for (const [key, draft] of Object.entries(store)) {
+      if (key.startsWith(prefix) || String(draft?.userId || '') === String(userId)) {
+        delete store[key]
+        removed += 1
+      }
+    }
+    return { ok: writeDraftStore(store), removed }
+  } catch {
+    return { ok: false, removed: 0 }
+  }
 }
 
 export function getLatestClassSession(classId) {
