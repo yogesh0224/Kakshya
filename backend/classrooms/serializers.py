@@ -288,9 +288,10 @@ class ResourceSerializer(serializers.ModelSerializer):
         ]
 
     def get_storage_key(self, obj):
-        if obj.asset_id and obj.asset.file:
-            return obj.asset.file.name
-        return obj.storage_key
+        # Compatibility field only. Never serialize the underlying local
+        # path or S3 object key: classroom file access is exclusively through
+        # the permission-checked download_url/preview API endpoints.
+        return ""
 
     def get_download_url(self, obj):
         if not obj.asset_id:
