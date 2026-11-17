@@ -1,3 +1,5 @@
+import { getAuthSession } from './localAuth'
+
 // Teacher-only local emergency copy. Never POST this payload or silently
 // merge it into Django: it may contain private pages and unsaved handwriting.
 const STORAGE_PREFIX = 'kakshya:teaching-recovery-copy:v1:'
@@ -88,7 +90,8 @@ export function listTeachingRecoveryCopies({ classId, sessionId, userId }) {
 export function clearTeachingRecoveryCopiesForUser(userId) {
   // Explicit shared-device cleanup. Never run during automatic logout:
   // these files may contain the only surviving unsaved lesson ink.
-  if (!userId || typeof window === 'undefined' || !window.localStorage) {
+  if (!userId || String(getAuthSession()?.userId || '') !== String(userId) ||
+      typeof window === 'undefined' || !window.localStorage) {
     return { ok: false, removed: 0 }
   }
   try {
