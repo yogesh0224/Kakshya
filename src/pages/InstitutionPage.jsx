@@ -45,6 +45,10 @@ export default function InstitutionPage() {
   const [personQuery, setPersonQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
   const [openClassroomSetup, setOpenClassroomSetup] = useState(false)
+  const classroomExitGuardRef = useRef(null)
+  const registerClassroomExitGuard = useCallback((guard) => {
+    classroomExitGuardRef.current = guard
+  }, [])
   const [overview, setOverview] = useState(null)
   const [loading, setLoading] = useState(true)
   const [listRetryAttempt, setListRetryAttempt] = useState(0)
@@ -211,6 +215,8 @@ export default function InstitutionPage() {
   const canCreate = Boolean(list?.can_create)
 
   function showTab(next) {
+    if (activeTab === 'classroom' && next !== 'classroom'
+        && classroomExitGuardRef.current?.() === false) return
     setOpenClassroomSetup(false)
     setModal(null)
     setError('')
@@ -227,6 +233,7 @@ export default function InstitutionPage() {
   }
 
   function showOrganization(id) {
+    if (activeTab === 'classroom' && classroomExitGuardRef.current?.() === false) return
     setModal(null)
     setSearchParams({ org: id, tab: 'overview' })
   }
@@ -471,6 +478,7 @@ export default function InstitutionPage() {
               ['owner', 'coordinator'].includes(overview.role) ?
                 <InstitutionClassroomAccess orgId={selectedId} classes={classes}
                   initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
+                  onRegisterExitGuard={registerClassroomExitGuard}
                   onOpenClasses={() => showTab('classes')}
                   onOpenPeople={() => showTab('people')}/> :
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>

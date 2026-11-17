@@ -142,6 +142,10 @@ export default function TimetableWorkspace({
     onRegisterNavigationGuard?.(() => {
       if (hasUnsaved() && !window.confirm('Discard unsaved timetable changes?')) return false
       if (extraDraft && !window.confirm('Discard the extra class form?')) return false
+      // One confirmation applies to the whole navigation.
+      baselineRef.current = ''
+      setDraft(null)
+      setExtraDraft(null)
       return true
     })
     return () => onRegisterNavigationGuard?.(null)
@@ -360,7 +364,7 @@ export default function TimetableWorkspace({
       classroom={classroom} rooms={rooms} teachers={teachers} saving={saving} error={error}
       onClose={closeEditor} onSave={saveTimetable}
       onOpenRooms={() => onOpenRooms?.()}
-      onOpenTeachers={() => { if (!hasUnsaved() || window.confirm('Discard unsaved timetable changes?')) { setDraft(null); onManageTeachers?.() } }}/>
+      onOpenTeachers={() => onManageTeachers?.()}/>
   </section>
   if (view === 'date') return <section id="shift-section-title" className="scroll-mt-24 w-full space-y-3">
     {notice && <p role="status" className="text-[12px] font-semibold text-[#287650]">{notice}</p>}
@@ -371,7 +375,7 @@ export default function TimetableWorkspace({
       onBack={() => { setExtraDraft(null); setError(''); setView('overview') }}
       onSaveDate={saveDate} onSkip={skipDay} onRestore={restoreDay} onRestoreRegular={restoreRegular}
       onCancelExtra={cancelExtra} canChange={dateEditable} canRestore={dateRestorable}
-      onEditWeekly={() => { if (extraDraft && !window.confirm('Discard the extra class form?')) return; beginEdit(false) }}/>
+      onEditWeekly={() => beginEdit(false)}/>
   </section>
 
   const current = days.find((d) => d.date === date) || { date, rows: [] }

@@ -86,7 +86,7 @@ function SecretDialog({ secret, onClose }) {
   </div>
 }
 
-export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople }) {
+export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
   const [classId, setClassId] = useState(initialClassId)
   const [scheduleParams, setScheduleParams] = useSearchParams()
   const scheduleView = scheduleParams.get('ttView')
@@ -94,6 +94,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const scheduleClass = scheduleParams.get('ttClass')
   const scheduleExitGuardRef = useRef(null)
   const registerScheduleExitGuard = useCallback((guard) => { scheduleExitGuardRef.current = guard }, [])
+  useEffect(() => {
+    onRegisterExitGuard?.(() => scheduleExitGuardRef.current?.() !== false)
+    return () => onRegisterExitGuard?.(null)
+  }, [onRegisterExitGuard])
   const selected = classes.find((item) => item.id === classId) || classes[0] || null
   const [shifts, setShifts] = useState([])
   const [shiftId, setShiftId] = useState('')
