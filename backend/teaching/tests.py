@@ -563,6 +563,56 @@ class TeachingSessionApiTests(APITestCase):
         teacher = self.client.get(f"/api/memories/{ended.data['id']}/")
         self.assertEqual(len(teacher.data["snapshot"]["trace"]), 2)
 
+    def test_student_live_stage_and_saved_memory_redact_foreign_linked_asset(self):
+        # The resource was correctly visible when teaching began. Simulate a
+        # corrupt legacy import or asset reassignment after its presentation.
+        session_id = self.start_session()
+        root = f"/api/teaching-sessions/{session_id}/"
+        stage = self.client.patch(root + "state/", {
+            "expected_revision": 0,
+            "current_stage": {
+                "mode": "resource",
+                "resource": {"id": str(self.resource.pk), "name": self.resource.name},
+            },
+        }, format="json")
+        self.assertEqual(stage.status_code, 200)
+        moment = self.client.post(root + "moments/", {
+            "kind": "resource", "resource_id": str(self.resource.pk),
+            "resource_position": 1,
+        }, format="json")
+        self.assertEqual(moment.status_code, 201)
+        student = APIClient()
+        student.force_login(self.student)
+        before = student.get(root + "state/")
+        self.assertEqual(before.status_code, 200)
+        self.assertEqual(before.data["current_stage"]["mode"], "resource")
+
+        from classrooms.models import ResourceAsset
+        foreign = User.objects.create_user(
+            username="legacy-projection-foreign",
+            email="legacy-projection-foreign@example.test",
+            password="Correct-Horse-71!",
+        )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=foreign, original_name="foreign.pdf",
+            kind=ResourceAsset.Kind.PDF, size_bytes=4,
+            file="legacy/foreign.pdf",
+        )
+        Resource.objects.filter(pk=self.resource.pk).update(asset=asset)
+        after = student.get(root + "state/")
+        self.assertEqual(after.status_code, 200)
+        self.assertEqual(after.data["current_stage"], {"mode": "hidden"})
+        self.assertEqual(student.get(root + "moments/").data, [])
+        finished = self.client.post(root + "end/", {
+            "title": "Lesson with forged legacy file link",
+        }, format="json")
+        self.assertEqual(finished.status_code, 201, finished.data)
+        memory_id = finished.data["id"]
+        self.assertEqual(student.get(f"/api/memories/{memory_id}/").status_code, 404)
+        self.assertEqual(
+            student.get(f"/api/classes/{self.classroom.pk}/memories/").data, [],
+        )
+
     def test_annotation_revisions_reject_stale_strokes_and_keep_newer_ink(self):
         session_id = self.start_session()
         url = f"/api/teaching-sessions/{session_id}/annotations/"
