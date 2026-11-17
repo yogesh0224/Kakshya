@@ -1,0 +1,184 @@
+import { nepalDate } from './classroomAccessApi'
+
+export const WEEK_DAYS = [
+  { name: 'Sunday', short: 'Sun', index: 6 },
+  { name: 'Monday', short: 'Mon', index: 0 },
+  { name: 'Tuesday', short: 'Tue', index: 1 },
+  { name: 'Wednesday', short: 'Wed', index: 2 },
+  { name: 'Thursday', short: 'Thu', index: 3 },
+  { name: 'Friday', short: 'Fri', index: 4 },
+  { name: 'Saturday', short: 'Sat', index: 5 },
+]
+export const SCHOOL_DAYS = [6, 0, 1, 2, 3, 4]
+export const isoDate = (date) => new Date(date).toISOString().slice(0, 10)
+export const validIsoDay = (day) => /^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))
+  && !Number.isNaN(Date.parse(day + 'T00:00:00Z'))
+  && isoDate(day + 'T00:00:00Z') === day
+
+export const weekdayOf = (day) => validIsoDay(day)
+  ? (new Date(day + 'T00:00:00Z').getUTCDay() + 6) % 7 : -1
+
+export const addDays = (day, offset) => {
+  if (!validIsoDay(day)) return ''
+  const d = new Date(day + 'T00:00:00Z')
+  d.setUTCDate(d.getUTCDate() + offset)
+  return isoDate(d)
+}
+// The week starts on Sunday; backend weekday storage remains Monday=0 … Sunday=6.
+export const weekStart = (day) => addDays(day, -(new Date(day + 'T00:00:00Z').getUTCDay()))
+export const weekDates = (day) => {
+  if (!validIsoDay(day)) return []
+  const start = weekStart(day)
+  return WEEK_DAYS.map((_, i) => addDays(start, i))
+}
+export const shortDate = (day, options = { day: 'numeric', month: 'short' }) =>
+  new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' })
+    .format(new Date(day + 'T00:00:00Z'))
+
+export const clockMinutes = (value) => {
+  if (!/^\d{2}:\d{2}$/.test(String(value || ''))) return NaN
+  const [h, m] = value.split(':').map(Number)
+  return h >= 0 && h <= 23 && m >= 0 && m <= 59 ? h * 60 + m : NaN
+}
+export const clockString = (minutes) =>
+  [Math.floor(minutes / 60), minutes % 60].map((x) => String(x).padStart(2, '0')).join(':')
+
+const cloneLesson = (item) => ({
+  subject: String(item.subject || ''),
+  teacher_id: String(item.teacher_id || ''),
+  start_time: String(item.start_time || ''),
+  end_time: String(item.end_time || ''),
+})
+const blankDayMap = () => Object.fromEntries([...Array(7).keys()].map((day) => [day, []]))
+export const copyLesson = cloneLesson
+
+export function timetableDraft(rule, { classroom, rooms = [], selectedDate = nepalDate() } = {}) {
+  const activeDays = rule ? [...(rule.weekdays || [])] : [...SCHOOL_DAYS]
+  const byDay = blankDayMap()
+  if (rule?.periods?.length) {
+    for (const period of rule.periods) {
+      for (const day of period.weekdays || []) {
+        if (byDay[day]) byDay[day].push(cloneLesson(period))
+      }
+    }
+  } else if (rule?.teacher_id) {
+    for (const day of activeDays) byDay[day] = [cloneLesson({
+      start_time: rule.start_time, end_time: rule.end_time,
+      teacher_id: rule.teacher_id, subject: rule.subject || classroom?.subject || rule.label,
+    })]
+  }
+  for (const day of [...Array(7).keys()]) {
+    byDay[day].sort((a, b) => a.start_time.localeCompare(b.start_time))
+  }
+  const defaultDay = activeDays.includes(weekdayOf(selectedDate))
+    ? weekdayOf(selectedDate) : (activeDays.includes(6) ? 6 : activeDays[0] ?? 6)
+  // New timetables start with an immediately editable lesson, not an empty form.
+  if (!rule) byDay[defaultDay] = [{
+    start_time: '08:00', end_time: '08:45', teacher_id: '',
+    subject: classroom?.subject || '',
+  }]
+  const room = rooms.find((room) => room.enabled && room.classes?.some(
+    (item) => String(item.id) === String(classroom?.id),
+  ))
+  return {
+    id: rule?.id || '',
+    revision: rule?.revision,
+    class_id: classroom?.id || '',
+    room_id: rule?.room_id || room?.id || '',
+    label: rule?.label || 'Morning classes',
+    activeDays,
+    selectedDay: defaultDay,
+    byDay,
+    effective_from: rule?.effective_from || nepalDate(),
+    effective_until: rule?.effective_until || '',
+    auto_prepare: rule?.auto_prepare !== false,
+    enabled: rule?.enabled !== false,
+  }
+}
+
+export function addLessonToDay(byDay, day) {
+  const current = byDay[day] || []
+  const end = current.reduce((latest, item) => Math.max(latest, clockMinutes(item.end_time) || 0), 8 * 60)
+  if (end + 1 > 23 * 60 + 59) return null
+  return {
+    ...byDay, [day]: [...current, {
+      start_time: clockString(end),
+      end_time: clockString(Math.min(end + 45, 23 * 60 + 59)),
+      subject: '', teacher_id: '',
+    }],
+  }
+}
+
+export function copyLessonsBetweenDays(draft, origin, targets) {
+  if (!draft?.activeDays?.includes(origin)) return draft
+  const updated = { ...draft.byDay }
+  for (const target of targets) {
+    if (target !== origin && draft.activeDays.includes(target)) {
+      updated[target] = (draft.byDay[origin] || []).map(cloneLesson)
+    }
+  }
+  return { ...draft, byDay: updated }
+}
+
+export function validateTimetable(draft) {
+  if (!draft?.room_id) return { error: 'Choose a room.' }
+  if (!draft.activeDays?.length) return { error: 'Choose at least one day.' }
+  if (!draft.label?.trim()) return { error: 'Enter a timetable name.' }
+  if (!validIsoDay(draft.effective_from) ||
+      (draft.effective_until && (!validIsoDay(draft.effective_until)
+        || draft.effective_until < draft.effective_from))) {
+    return { error: 'Check the timetable dates.' }
+  }
+  for (const day of draft.activeDays) {
+    const entries = [...(draft.byDay[day] || [])]
+      .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
+    if (!entries.length) return { day, error: 'Add lessons for ' + WEEK_DAYS.find((x) => x.index === day).name + '.' }
+    const teachers = new Set()
+    let previousEnd = -1
+    for (const item of entries) {
+      const start = clockMinutes(item.start_time), end = clockMinutes(item.end_time)
+      if (!item.subject?.trim() || !item.teacher_id) return { day, error: 'Add a subject and teacher to every lesson.' }
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+        return { day, error: 'Check the lesson times.' }
+      }
+      if (start < previousEnd) return { day, error: 'Two lessons overlap.' }
+      if (teachers.has(String(item.teacher_id))) {
+        return { day, error: 'The current board handoff does not allow a teacher twice in one block.' }
+      }
+      teachers.add(String(item.teacher_id))
+      previousEnd = end
+    }
+  }
+  return null
+}
+
+export function timetablePayload(draft) {
+  const flat = []
+  for (const day of draft.activeDays) {
+    for (const item of draft.byDay[day] || []) {
+      flat.push({ ...cloneLesson(item), day })
+    }
+  }
+  // Share identical lessons across days to respect the backend's 80-template limit.
+  const grouped = new Map()
+  for (const item of flat) {
+    const key = JSON.stringify([item.start_time, item.end_time, item.subject, item.teacher_id])
+    if (!grouped.has(key)) grouped.set(key, { teacher_id: item.teacher_id,
+      subject: item.subject.trim(), start_time: item.start_time, end_time: item.end_time,
+      weekdays: [] })
+    grouped.get(key).weekdays.push(item.day)
+  }
+  const periods = [...grouped.values()]
+  if (!periods.length || periods.length > 80) return { error: 'Too many lessons in this timetable.' }
+  const starts = periods.map((x) => x.start_time).sort()
+  const ends = periods.map((x) => x.end_time).sort()
+  return {
+    class_id: draft.class_id, room_id: draft.room_id,
+    label: draft.label.trim(), teacher_id: null, subject: '',
+    weekdays: [...draft.activeDays].sort((a, b) => a - b),
+    start_time: starts[0], end_time: ends[ends.length - 1],
+    effective_from: draft.effective_from,
+    effective_until: draft.effective_until || null,
+    auto_prepare: draft.auto_prepare, enabled: draft.enabled, periods,
+  }
+}
