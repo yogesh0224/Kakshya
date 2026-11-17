@@ -559,6 +559,7 @@ class ClassroomApiTests(APITestCase):
         )
         self.assertEqual(shared.status_code, status.HTTP_201_CREATED)
         self.assertEqual(shared.data["asset_id"], upload.data["id"])
+        self.assertEqual(shared.data["storage_key"], "")
         self.assertEqual(
             shared.data["download_url"],
             f"/api/resources/{shared.data['id']}/file/",
@@ -946,6 +947,8 @@ class ClassroomApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["kind"], "pdf")
         self.assertEqual(response.data["page_count"], 2)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertEqual(response["Pragma"], "no-cache")
         self.assertEqual(len(response.data["pages"]), 2)
         self.assertEqual(
             response.data["file_url"],
