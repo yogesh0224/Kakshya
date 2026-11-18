@@ -4,6 +4,7 @@ All created data is isolated to the Django test database. These tests must
 never target the live PostgreSQL database.
 """
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import override_settings
 from django.utils import timezone
@@ -263,3 +264,18 @@ class InstitutionOnboardingApiTests(APITestCase):
         listing = self.client.get("/api/institutions/")
         self.assertEqual(listing.status_code, 200)
         self.assertTrue(listing.data["can_create"])
+
+    def test_approval_rolls_back_all_grants_if_audit_fails(self):
+        created = self.submit()
+        with patch(
+            "operations.institution_onboarding_views.record_admin_action",
+            side_effect=RuntimeError("simulated audit outage"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.approve(created.data["id"])
+        self.assertEqual(Institution.objects.count(), 0)
+        self.assertEqual(InstitutionMembership.objects.count(), 0)
+        self.assertEqual(Subscription.objects.count(), 0)
+        self.assertEqual(InstitutionAccessRequest.objects.get(
+            pk=created.data["id"],
+        ).status, InstitutionAccessRequest.Status.PENDING)
