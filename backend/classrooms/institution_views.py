@@ -8,6 +8,7 @@ import mimetypes
 import zipfile
 from datetime import timedelta
 
+from django.conf import settings
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -164,11 +165,20 @@ class InstitutionListCreateView(APIView):
                 "id": str(inv.id), "institution_name": inv.institution.name,
                 "role": inv.role, "expires_at": inv.expires_at,
             } for inv in pending],
-            "can_create": bool(request.user.is_staff or can_create_personal_class(request.user)),
+            "can_create": bool(
+                request.user.is_staff or (
+                    can_create_personal_class(request.user)
+                    and not settings.KAKSHYA_INSTITUTION_REVIEW_ONLY
+                )
+            ),
         })
 
     @transaction.atomic
     def post(self, request):
+        if settings.KAKSHYA_INSTITUTION_REVIEW_ONLY and not request.user.is_staff:
+            return Response({
+                "detail": "New institutions require platform review. Request access from Institutions.",
+            }, status=status.HTTP_403_FORBIDDEN)
         if not (request.user.is_staff or can_create_personal_class(request.user)):
             return Response({"detail": "Approved teaching access is required to create an institution."},
                             status=status.HTTP_403_FORBIDDEN)
