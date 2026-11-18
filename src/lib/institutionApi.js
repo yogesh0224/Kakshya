@@ -30,6 +30,11 @@ const root = '/api/institutions/'
 const route = (id, suffix = '') => root + encodeURIComponent(id) + '/' + suffix
 
 export const listInstitutions = () => read(root)
+
+export const listMyInstitutionAccessRequests = () => read('/api/institution-access/requests/')
+export const requestInstitutionAccess = (values) => read('/api/institution-access/requests/', {
+  method: 'POST', csrf: true, body: values,
+})
 export const createInstitution = (name) => read(root, {
   method: 'POST', csrf: true, body: { name },
 })
