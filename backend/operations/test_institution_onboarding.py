@@ -207,6 +207,11 @@ class InstitutionOnboardingApiTests(APITestCase):
         )
         self.assertEqual(declined.status_code, 200)
         self.assertEqual(declined.data["status"], "declined")
+        self.assertIn("review_note", declined.data)
+        self.client.force_authenticate(self.applicant)
+        my_status = self.client.get(self.own_url)
+        self.assertEqual(my_status.status_code, 200)
+        self.assertNotIn("review_note", my_status.data["results"][0])
         self.assertTrue(AdminAuditEvent.objects.filter(
             action="institution.application.declined",
         ).exists())
