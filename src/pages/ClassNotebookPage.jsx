@@ -351,9 +351,13 @@ function ClassNotebookPage({ audience = 'student' }) {
             <p className="mt-2.5 ui-meta font-medium text-[#526077]">
               {totalClassDays} class {totalClassDays === 1 ? 'day' : 'days'}
               <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-              {memories.length} {memories.length === 1 ? 'memory' : 'memories'}
-              <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-              {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
+              {memories.length} {memories.length === 1 ? 'memory' : 'memories'}{teacherServerHistory ? ' loaded' : ''}
+              {teacherServerHistory ? (teacherPages.hasMore ? ' · older lessons available' : '') : (
+                <>
+                  <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
+                  {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
+                </>
+              )}
             </p>
           ) : null}
         </header>
@@ -551,19 +555,25 @@ function ClassNotebookPage({ audience = 'student' }) {
                   <span className="break-words">{getReadableMemoryTitle(featuredMemory, classItem.subject)}</span>
                 </h2>
 
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock3 size={13} strokeWidth={1.8} />
-                    {durationLabel(featuredMemory.durationSeconds)}
-                  </span>
-                  <span>
-                    {getMemoryTraceItems(featuredMemory).length} teaching{' '}
-                    {getMemoryTraceItems(featuredMemory).length === 1 ? 'moment' : 'moments'}
-                  </span>
-                  {featuredMemory.teachingMode ? (
-                    <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
-                  ) : null}
-                </p>
+                {featuredMemory.summaryOnly ? (
+                  <p className="mt-1.5 ui-meta text-[#526077]">
+                    Open this saved lesson to see its materials, boards and handwriting.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock3 size={13} strokeWidth={1.8} />
+                      {durationLabel(featuredMemory.durationSeconds)}
+                    </span>
+                    <span>
+                      {getMemoryTraceItems(featuredMemory).length} teaching{' '}
+                      {getMemoryTraceItems(featuredMemory).length === 1 ? 'moment' : 'moments'}
+                    </span>
+                    {featuredMemory.teachingMode ? (
+                      <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
+                    ) : null}
+                  </p>
+                )}
 
                 {!teacherView && inProgressMemory ? (
                   <p className="mt-2 text-[12px] font-medium text-brand">
@@ -571,10 +581,12 @@ function ClassNotebookPage({ audience = 'student' }) {
                   </p>
                 ) : null}
 
-                <div className="mt-3">
-                  <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
-                </div>
-                {teacherView && lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory)) ? (
+                {!featuredMemory.summaryOnly ? (
+                  <div className="mt-3">
+                    <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
+                  </div>
+                ) : null}
+                {!featuredMemory.summaryOnly && teacherView && lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory)) ? (
                   <p className="mt-3 max-w-full break-words text-[12px] font-medium text-[#526077]">
                     Last taught: {lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory))}
                   </p>
@@ -619,7 +631,7 @@ function ClassNotebookPage({ audience = 'student' }) {
           <section id="class-notebook-history" className={normalizedQuery ? 'mt-4' : 'mt-5'}>
             <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="ui-section-title text-ink">{teacherView ? 'All saved lessons' : 'Class history'}</h2>
+                <h2 className="ui-section-title text-ink">Saved lessons{teacherServerHistory && teacherPages.hasMore ? ' (recent pages)' : ''}</h2>
                 <p className="mt-0.5 ui-meta text-muted">{selectedDay && !teacherView ? 'Lessons from the selected class date.' : 'Newest class memories appear first.'}</p>
               </div>
               <p className="ui-meta text-muted">Open any memory to retrace the lesson.</p>
@@ -663,19 +675,25 @@ function ClassNotebookPage({ audience = 'student' }) {
                                   <h4 className="break-words text-[15px] font-semibold text-ink group-hover:text-brand">
                                     {getReadableMemoryTitle(memory, classItem.subject)}
                                   </h4>
-                                  <p className="mt-0.5 ui-meta text-muted">
-                                    {timeLabel(memory.endedAt)}
-                                    <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                    {durationLabel(memory.durationSeconds)}
-                                    <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                    {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
-                                    {memory.teachingMode ? (
-                                      <>
-                                        <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                        {getTeachingMode(memory.teachingMode).shortLabel}
-                                      </>
-                                    ) : null}
-                                  </p>
+                                  {memory.summaryOnly ? (
+                                    <p className="mt-0.5 ui-meta text-muted">
+                                      {timeLabel(memory.endedAt)} · Open lesson to view its saved teaching content
+                                    </p>
+                                  ) : (
+                                    <p className="mt-0.5 ui-meta text-muted">
+                                      {timeLabel(memory.endedAt)}
+                                      <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                      {durationLabel(memory.durationSeconds)}
+                                      <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                      {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
+                                      {memory.teachingMode ? (
+                                        <>
+                                          <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                          {getTeachingMode(memory.teachingMode).shortLabel}
+                                        </>
+                                      ) : null}
+                                    </p>
+                                  )}
                                   {!teacherView && memory.id === savedPosition?.sessionId ? (
                                     <p className="mt-1 text-[11px] font-semibold text-brand">
                                       Moment {resumeMomentIndex(savedPosition, memory.id, trace.length) + 1} of {trace.length} · saved on this device
@@ -684,7 +702,11 @@ function ClassNotebookPage({ audience = 'student' }) {
                                 </div>
                               </div>
 
-                              {trace.length ? (
+                              {memory.summaryOnly ? (
+                                <p className="ml-12 mt-2 ui-meta text-muted">
+                                  Full replay and writing load only after opening this lesson.
+                                </p>
+                              ) : trace.length ? (
                                 <div className="ml-12 mt-3">
                                   <FlowPreview trace={trace} compact />
                                   {teacherView && lastTeachingPositionLabel(trace) ? (
