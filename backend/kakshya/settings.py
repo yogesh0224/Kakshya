@@ -162,6 +162,12 @@ TIME_ZONE = "UTC"
 # Institution classroom-access backend is an opt-in staging feature. Class
 # accounts and four-digit PINs do not grant teaching access until the separately
 # reviewed shift activation/scoped grant flow exists.
+# Do not switch existing self-created institutions without reviewing current
+# memberships. When enabled, new non-staff institutions require operator review.
+KAKSHYA_INSTITUTION_REVIEW_ONLY = os.environ.get(
+    "KAKSHYA_INSTITUTION_REVIEW_ONLY", "0"
+) == "1"
+
 KAKSHYA_CLASSROOM_ACCESS_ENABLED = os.environ.get(
     "KAKSHYA_CLASSROOM_ACCESS_ENABLED", "0"
 ) == "1"
