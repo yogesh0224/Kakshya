@@ -35,7 +35,11 @@ def _snapshot_mentions_resource(snapshot, resource_id):
         for annotation in annotations:
             if (
                 isinstance(annotation, dict)
-                and annotation.get("target_kind") == "resource"
+                # Imported/older annotations can have resource_id without
+                # target_kind. This is destructive-operation protection: a
+                # false positive is safer than deleting immutable lesson
+                # material still referenced by saved handwriting.
+                and annotation.get("resource_id") is not None
                 and str(annotation.get("resource_id")) == resource_id
             ):
                 return True
@@ -64,7 +68,9 @@ def resource_in_committed_snapshot(resource):
                 {"kind": "resource", "resource_id": resource_id}
             ])
             | Q(snapshot__annotations__contains=[
-                {"target_kind": "resource", "resource_id": resource_id}
+                # Match both modern and legacy annotations. JSONB containment
+                # ignores extra keys (such as target_kind in current data).
+                {"resource_id": resource_id}
             ])
         ).exists()
 
