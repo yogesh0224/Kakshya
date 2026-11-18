@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Building2, CreditCard, Plus, UserPlus, X } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
+import InstitutionAccessReviewPanel from '../components/InstitutionAccessReviewPanel'
 import { describeAdminImpact } from '../lib/adminImpactReview'
 import {
   addInstitutionTeacher,
@@ -197,7 +198,17 @@ function AdminSubscriptionsPage() {
       {error ? <div role="alert" className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
       {success && !error ? <p role="status" className="mb-4 rounded-[10px] bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
-      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+      <InstitutionAccessReviewPanel onProcessed={load} />
+
+      <details className="mt-5 rounded-[14px] border border-line bg-white p-4">
+        <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-ink">
+          Advanced: manually create institution or subscription records
+        </summary>
+        <p className="mt-2 text-[12px] leading-5 text-muted">
+          These legacy actions are separate and do not automatically assign an institutional owner.
+          For new institutions with a verified representative, use the review workflow above.
+        </p>
+        <div className="mt-4 grid gap-4 xl:grid-cols-2 xl:items-start">
         <section className="rounded-[14px] border border-line bg-white p-5 shadow-panel">
           <div className="flex items-center gap-2">
             <Building2 size={17} className="text-brand" />
@@ -308,7 +319,8 @@ function AdminSubscriptionsPage() {
             </button>
           </form>
         </section>
-      </div>
+        </div>
+      </details>
 
       <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
         <div className="border-b border-line px-4 py-3.5">
