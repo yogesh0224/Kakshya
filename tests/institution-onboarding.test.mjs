@@ -29,6 +29,16 @@ test('platform operator sees one reviewed activation workflow and explicit no-pa
   assert.match(panel, /requested_teacher_seats/)
 })
 
+test('request and review surfaces clear private data on account changes', () => {
+  const applicant = read('src/components/InstitutionAccessRequestPanel.jsx')
+  const operator = read('src/components/InstitutionAccessReviewPanel.jsx')
+  for (const source of [applicant, operator]) {
+    assert.match(source, /subscribeToAuthChanges/)
+    assert.match(source, /getAuthSession\(\)\?\.userId/)
+    assert.match(source, /setHistory\(\[\]\)|setRecords\(\[\]\)/)
+  }
+})
+
 test('institution requests are discoverable to authenticated accounts', () => {
   const institution = read('src/pages/InstitutionPage.jsx')
   const nav = read('src/components/WorkspaceShell.jsx')
