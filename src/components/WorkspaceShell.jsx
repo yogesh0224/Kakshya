@@ -70,8 +70,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
-    ...((session?.authSource === 'django' && (session?.isStaff ||
-      institutionNavigation.staff || institutionNavigation.invitations))
+    ...(session?.authSource === 'django'
       ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
       : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
