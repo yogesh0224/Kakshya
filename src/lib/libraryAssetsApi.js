@@ -47,6 +47,7 @@ export function normalizeLibraryAsset(payload) {
           classId: String(link.class_id),
           resourceId: String(link.resource_id),
           className: String(link.class_name || 'Teaching class'),
+          visibility: typeof link.visibility === 'string' ? link.visibility : '',
         }))
       : [],
     added: payload.created_at || '',
