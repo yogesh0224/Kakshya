@@ -7,7 +7,7 @@ export function normalizeTeacherMemoryPage(payload, classId, page = 1, limit = 2
       !payload || !Array.isArray(payload.results) ||
       payload.page !== page || typeof payload.has_more !== 'boolean' ||
       payload.results.length > limit ||
-      (payload.has_more && payload.next_page !== page + 1) ||
+      (payload.has_more && (payload.results.length === 0 || payload.next_page !== page + 1)) ||
       (!payload.has_more && payload.next_page != null)) return null
 
   const seen = new Set()
