@@ -5,6 +5,7 @@ never target the live PostgreSQL database.
 """
 from datetime import timedelta
 
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -232,3 +233,33 @@ class InstitutionOnboardingApiTests(APITestCase):
         self.assertEqual(InstitutionAccessRequest.objects.get(
             pk=created.data["id"],
         ).status, "pending")
+
+    @override_settings(KAKSHYA_INSTITUTION_REVIEW_ONLY=True)
+    def test_review_only_flag_blocks_legacy_self_creation_but_not_application(self):
+        TeachingEntitlement.objects.create(
+            user=self.applicant, enabled=True,
+            personal_class_creation_allowed=True,
+        )
+        self.client.force_authenticate(self.applicant)
+        listing = self.client.get("/api/institutions/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertFalse(listing.data["can_create"])
+        legacy = self.client.post(
+            "/api/institutions/", {"name": "Unreviewed School"}, format="json",
+        )
+        self.assertEqual(legacy.status_code, 403)
+        self.assertEqual(Institution.objects.count(), 0)
+        application = self.client.post(self.own_url, self.application, format="json")
+        self.assertEqual(application.status_code, 201)
+        self.assertEqual(InstitutionAccessRequest.objects.count(), 1)
+
+    @override_settings(KAKSHYA_INSTITUTION_REVIEW_ONLY=False)
+    def test_review_mode_defaults_to_legacy_compatibility_without_enabling_grants(self):
+        TeachingEntitlement.objects.create(
+            user=self.applicant, enabled=True,
+            personal_class_creation_allowed=True,
+        )
+        self.client.force_authenticate(self.applicant)
+        listing = self.client.get("/api/institutions/")
+        self.assertEqual(listing.status_code, 200)
+        self.assertTrue(listing.data["can_create"])
