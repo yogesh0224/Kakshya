@@ -229,6 +229,7 @@ class LibraryStorageBudgetTests(APITestCase):
             "class_id": str(classroom.pk),
             "resource_id": str(link.pk),
             "class_name": classroom.name,
+            "visibility": Resource.Visibility.CLASS_VISIBLE,
         }])
         # Two extra assets must not add one association lookup apiece.
         with CaptureQueriesContext(connection) as single:
