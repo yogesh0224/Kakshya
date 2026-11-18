@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -56,7 +56,8 @@ def public_application(record):
         "requested_teacher_seats": record.requested_teacher_seats,
         "message": record.message,
         "status": record.status,
-        "review_note": record.review_note,
+        # Reviewer verification details are internal; never disclose them
+        # through the applicant-facing status endpoint.
         "institution_id": str(record.institution_id) if record.institution_id else None,
         "created_at": record.created_at,
         "reviewed_at": record.reviewed_at,
@@ -65,6 +66,7 @@ def public_application(record):
 
 def operator_application(record):
     item = public_application(record)
+    item["review_note"] = record.review_note
     item["requester"] = {
         "id": str(record.requester_id),
         "name": record.requester.display_name or record.requester.username,
