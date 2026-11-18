@@ -164,6 +164,26 @@ export function resetManagedPassword(userId, temporaryPassword = '') {
   )
 }
 
+// Human-reviewed institution onboarding. Requests do not activate access;
+ // only the staff decision endpoint creates an institution + subscription.
+export function fetchAdminInstitutionAccessRequests(status = 'pending') {
+  return adminRequest(
+    '/api/admin/institution-requests/?status=' + encodeURIComponent(status),
+    undefined, 'Kakshya could not load institution applications.',
+  )
+}
+
+export function reviewAdminInstitutionAccessRequest(requestId, action, values) {
+  if (!['approve', 'decline'].includes(action)) {
+    return Promise.reject(new Error('Choose a valid application decision.'))
+  }
+  return adminRequest(
+    '/api/admin/institution-requests/' + encodeURIComponent(requestId) + '/' + action + '/',
+    { method: 'POST', csrf: true, body: values },
+    'Kakshya could not record the institution access decision.',
+  )
+}
+
 export function fetchAdminInstitutions({ query = '' } = {}) {
   const params = new URLSearchParams()
   if (query.trim()) params.set('q', query.trim())
