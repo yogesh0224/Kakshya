@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Building2, CheckCircle2, RefreshCw } from 'lucide-react'
 import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../lib/institutionApi'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 
 const fieldClass = 'focus-ring min-h-10 w-full rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 
@@ -12,6 +13,7 @@ function statusLabel(status) {
 }
 
 export default function InstitutionAccessRequestPanel({ onApproved }) {
+  const [accountId, setAccountId] = useState(() => getAuthSession()?.userId || '')
   const [history, setHistory] = useState([])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -22,9 +24,16 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
+  useEffect(() => subscribeToAuthChanges(() => {
+    setAccountId(getAuthSession()?.userId || '')
+  }), [])
+
   async function refresh() {
+    const userId = accountId
+    if (!userId) return
     setLoading(true)
     const result = await listMyInstitutionAccessRequests()
+    if (getAuthSession()?.userId !== userId) return
     setLoading(false)
     if (!result.ok) {
       setError(result.error || 'Institution access requests are unavailable.')
@@ -36,18 +45,31 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
   useEffect(() => {
     let active = true
-    listMyInstitutionAccessRequests().then((result) => {
-      if (!active) return
-      setLoading(false)
-      if (!result.ok) { setError(result.error || 'Could not load institution requests.'); return }
-      setHistory(Array.isArray(result.data?.results) ? result.data.results : [])
-    })
+    // Requests and status contain contact information. Never keep it in a
+    // component that survives a shared-device account change.
+    setHistory([])
+    setName('')
+    setEmail('')
+    setMessage('')
+    setNotice('')
+    setError('')
+    setBusy(false)
+    setLoading(Boolean(accountId))
+    if (accountId) {
+      listMyInstitutionAccessRequests().then((result) => {
+        if (!active || getAuthSession()?.userId !== accountId) return
+        setLoading(false)
+        if (!result.ok) { setError(result.error || 'Could not load institution requests.'); return }
+        setHistory(Array.isArray(result.data?.results) ? result.data.results : [])
+      })
+    }
     return () => { active = false }
-  }, [])
+  }, [accountId])
 
   async function submit(event) {
     event.preventDefault()
-    if (busy) return
+    const userId = accountId
+    if (busy || !userId || getAuthSession()?.userId !== userId) return
     setBusy(true)
     setError('')
     setNotice('')
@@ -57,6 +79,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       requested_teacher_seats: Number(seats),
       message: message.trim(),
     })
+    if (getAuthSession()?.userId !== userId) return
     setBusy(false)
     if (!result.ok) { setError(result.error || 'The request was not submitted.'); return }
     setHistory((current) => [result.data, ...current.filter((item) => item.id !== result.data.id)])
