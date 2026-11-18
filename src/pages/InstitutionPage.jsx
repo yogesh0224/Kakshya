@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, GraduationCap, Loader2, Plus, RefreshCw, UsersRound, X, ChevronRight, UserPlus, Mail, LayoutDashboard, Search, MonitorUp } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
+import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
@@ -315,11 +316,19 @@ export default function InstitutionPage() {
               </section>
             ) : null}
 
+            {!organizations.length ? (
+              <InstitutionAccessRequestPanel onApproved={() => setListRetryAttempt((attempt) => attempt + 1)} />
+            ) : null}
+
             {!organizations.length && canCreate ? (
               <section className="mt-6 max-w-[580px] rounded-xl border border-line bg-white p-5 sm:p-7">
                 <Building2 size={24} className="text-brand"/>
-                <h2 className="mt-3 text-[19px] font-semibold text-ink">Create your institution</h2>
-                <p className="mt-1 text-[13px] text-muted">You can invite teachers, organize classes and review their saved lessons.</p>
+                <h2 className="mt-3 text-[17px] font-semibold text-ink">Already approved to teach independently?</h2>
+                <p className="mt-1 text-[13px] text-muted">
+                  Create a personal teaching-management workspace here. This legacy option
+                  does not issue a subscription or establish a paid institutional contract.
+                  For a platform-authorized institutional plan, use the request above.
+                </p>
                 <form className="mt-5 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
                   <div className="min-w-[190px] flex-1">
                     <FormField label="Institution display name">
@@ -332,7 +341,8 @@ export default function InstitutionPage() {
               </section>
             ) : null}
             {!organizations.length && !canCreate ? <p className="mt-6 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">
-              You're not an institution administrator yet. An institution owner can invite you using your existing Kakshya account.
+              You're not an institution administrator yet. You can request access above,
+              or an existing institution owner can invite your Kakshya account.
             </p> : null}
           </>
         ) : null}
