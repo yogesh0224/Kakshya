@@ -45,7 +45,7 @@ The review endpoint rejects unverified/inactive users, staff as applicants, alre
 - `EmailVerificationState` must verify the **current** account email, not a historical address. This may initially block legacy accounts without verification rows; use the existing Settings email-verification flow first.
 - The review screen explicitly states manual grant is not payment or general expiry enforcement.
 - The app's institution navigation is available to signed-in Django users even when they have no institution membership, so an applicant can reach the request screen.
-- A formerly approved independent teacher retains the legacy self-created institution path (labelled separately) to avoid silently breaking existing usage. **This is not the same policy-gated operator onboarding flow**, and must be revisited before commercial-only organization creation is claimed.
+- Existing independent teachers retain the legacy self-created institution path by default for backwards compatibility. **It is not an operator-authorized subscription.** The opt-in `KAKSHYA_INSTITUTION_REVIEW_ONLY=1` flag hides the legacy Create button for non-staff and rejects its Django POST, requiring reviewed applications for new institutions. Start with `0`; enable only in staged testing after the new migration has been applied, then explicitly approve a production rollout. Existing institution memberships are not revoked when it is enabled.
 - Existing `AdminInstitutionListCreateView` / `AdminSubscriptionListCreateView` staff-only manual endpoints remain available under **Advanced**. They're an existing bypass of an exclusive 'approved request only' commercial workflow. Do not change them without a coordinated migration/permission plan.
 - The current `IsAdminUser` check means *all Django staff accounts* can issue grants; true delegated admin roles or superuser-only issuance are **not** yet enforced. A future policy must explicitly define which staff can approve/issue/revoke.
 - The owner may administer staff but is **not automatically entitled to teach**; institution teacher teaching rights remain separate.
@@ -54,7 +54,7 @@ The review endpoint rejects unverified/inactive users, staff as applicants, alre
 
 ### Phase 1 acceptance
 
-- Confirm existing Django backend and `operations.0005_institution_access_requests` migration can be safely applied against a staged backup, with no duplicate schema state.
+- Confirm existing Django backend and `operations.0005_institution_access_requests` migration can be safely applied against a staged backup, with no duplicate schema state. `KAKSHYA_INSTITUTION_REVIEW_ONLY` defaults to `0` and must **not** be silently enabled in production.
 - Run the new `operations.test_institution_onboarding` suite on a **verified disposable DB** and `npm run check`, plus browser smoke of request → admin approval → owner workspace.
 - Verify a spoofed contact email/institution name does not obtain access without human authority verification; applicant can't view other applications; a second approval can't create another subscription.
 - Test denied and offline requests, account-switch behavior, small mobile screens, keyboard/screen-reader focus and old frontend/backend version skew.
