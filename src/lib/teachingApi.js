@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { getAuthSession } from './localAuth'
+import { normalizeTeacherMemoryPage } from './teacherMemoryPage'
 import { buildTeachingContextSnapshot } from './classMemoryContext'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import { getLiveRoomState, publishLiveRoomState } from './localLiveRoom'
@@ -568,6 +569,35 @@ export async function fetchTeacherMemorySummaries(classId, limit = 3) {
       summaryOnly: true,
     }))
     return { ok: true, memories, hasMore: Boolean(payload.has_more) }
+  } catch {
+    return { ok: false, error: 'Could not reach the Class Memory service.' }
+  }
+}
+
+// The teacher Notebook uses a bounded history list. Do not replace its
+// account-scoped server memory cache with summary-only records, and reject
+// in-flight replies after sign-out or account changes.
+export async function fetchTeacherMemorySummaryPage(classId, page = 1, limit = 20) {
+  const accountId = getAuthSession()?.userId
+  if (!accountId || !classId || !Number.isInteger(page) || page < 1 ||
+      !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    return { ok: false, error: 'Sign in to verify your past lessons.' }
+  }
+  try {
+    const path = '/api/classes/' + encodeURIComponent(classId) +
+      '/memories/?view=summary&page=' + page + '&limit=' + limit
+    const { response, payload } = await requestKakshya(path)
+    if (getAuthSession()?.userId !== accountId) {
+      return { ok: false, error: 'Your account changed while checking past lessons.' }
+    }
+    if (!response.ok) {
+      return { ok: false, error: apiError(payload, 'Could not load past lessons.') }
+    }
+    const pageData = normalizeTeacherMemoryPage(payload, classId, page, limit)
+    if (!pageData) {
+      return { ok: false, error: 'The lesson history response did not match this class.' }
+    }
+    return { ok: true, ...pageData }
   } catch {
     return { ok: false, error: 'Could not reach the Class Memory service.' }
   }
