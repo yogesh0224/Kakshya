@@ -183,6 +183,54 @@ class InstitutionInvitation(models.Model):
         ordering = ["-created_at"]
 
 
+class InstitutionAccessRequest(models.Model):
+    """Unprivileged interest in institution access, pending human approval.
+
+    A request is never itself a subscription, institution membership or proof
+    of organizational ownership. Platform staff must review identity offline.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        DECLINED = "declined", "Declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    requester = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+        related_name="institution_access_requests",
+    )
+    institution_name = models.CharField(max_length=180)
+    contact_email = models.EmailField()
+    requested_teacher_seats = models.PositiveIntegerField(default=1)
+    message = models.TextField(blank=True)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.PENDING,
+    )
+    institution = models.ForeignKey(
+        Institution, on_delete=models.PROTECT, null=True, blank=True,
+        related_name="onboarding_requests",
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="reviewed_institution_access_requests",
+    )
+    review_note = models.CharField(max_length=500, blank=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["requester"],
+                condition=models.Q(status="pending"),
+                name="uniq_pending_institution_access_per_user",
+            ),
+        ]
+        ordering = ["-created_at"]
+
+
 class Subscription(models.Model):
     class Plan(models.TextChoices):
         PILOT = "pilot", "Pilot"
