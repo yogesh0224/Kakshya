@@ -151,7 +151,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       {!loading && !pending && latest?.status === 'declined' ? (
         <p className="mt-4 rounded-lg border border-line bg-subtle p-3 text-[12px] text-muted">
           Your previous application was {statusLabel(latest.status).toLowerCase()}.
-          {latest.review_note ? ' Reviewer note: ' + latest.review_note : ''}
+          Please contact Kakshya support for the review details.
           {' '}You can submit a corrected request.
         </p>
       ) : null}
