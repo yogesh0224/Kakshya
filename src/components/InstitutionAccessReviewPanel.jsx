@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Building2, Check, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
   fetchAdminInstitutionAccessRequests,
   reviewAdminInstitutionAccessRequest,
@@ -119,6 +120,7 @@ function ApplicationReviewCard({ item, busy, onReview }) {
 }
 
 export default function InstitutionAccessReviewPanel({ onProcessed }) {
+  const [operatorId, setOperatorId] = useState(() => getAuthSession()?.userId || '')
   const [records, setRecords] = useState([])
   const [filter, setFilter] = useState('pending')
   const [busy, setBusy] = useState(false)
@@ -126,50 +128,71 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
+  useEffect(() => subscribeToAuthChanges(() => {
+    setOperatorId(getAuthSession()?.userId || '')
+  }), [])
+
   async function reload(value = filter) {
+    const accountId = operatorId
+    if (!accountId) return
     setLoading(true)
     try {
       const payload = await fetchAdminInstitutionAccessRequests(value)
+      if (getAuthSession()?.userId !== accountId) return
       setRecords(Array.isArray(payload.results) ? payload.results : [])
       setError('')
     } catch (err) {
-      setError(err.message || 'Could not load institutional requests.')
+      if (getAuthSession()?.userId === accountId) {
+        setError(err.message || 'Could not load institutional requests.')
+      }
     } finally {
-      setLoading(false)
+      if (getAuthSession()?.userId === accountId) setLoading(false)
     }
   }
 
   useEffect(() => {
     let active = true
-    setLoading(true)
-    fetchAdminInstitutionAccessRequests(filter).then((payload) => {
-      if (!active) return
-      setRecords(Array.isArray(payload.results) ? payload.results : [])
-      setError('')
-    }).catch((err) => {
-      if (active) setError(err.message || 'Could not load institutional applications.')
-    }).finally(() => {
-      if (active) setLoading(false)
-    })
+    setRecords([])
+    setError('')
+    setNotice('')
+    setBusy(false)
+    setLoading(Boolean(operatorId))
+    if (operatorId) {
+      fetchAdminInstitutionAccessRequests(filter).then((payload) => {
+        if (!active || getAuthSession()?.userId !== operatorId) return
+        setRecords(Array.isArray(payload.results) ? payload.results : [])
+        setError('')
+      }).catch((err) => {
+        if (active && getAuthSession()?.userId === operatorId) {
+          setError(err.message || 'Could not load institutional applications.')
+        }
+      }).finally(() => {
+        if (active && getAuthSession()?.userId === operatorId) setLoading(false)
+      })
+    }
     return () => { active = false }
-  }, [filter])
+  }, [filter, operatorId])
 
   async function decide(id, action, values) {
-    if (busy) return
+    const accountId = operatorId
+    if (busy || !accountId || getAuthSession()?.userId !== accountId) return
     setBusy(true)
     setError('')
     setNotice('')
     try {
       await reviewAdminInstitutionAccessRequest(id, action, values)
+      if (getAuthSession()?.userId !== accountId) return
       setNotice(action === 'approve'
         ? 'Institution owner and manual access grant issued together. No payment was charged.'
         : 'Institution access request declined and recorded.')
       await reload(filter)
-      await onProcessed?.()
+      if (getAuthSession()?.userId === accountId) await onProcessed?.()
     } catch (err) {
-      setError(err.message || 'Review could not be saved.')
+      if (getAuthSession()?.userId === accountId) {
+        setError(err.message || 'Review could not be saved.')
+      }
     } finally {
-      setBusy(false)
+      if (getAuthSession()?.userId === accountId) setBusy(false)
     }
   }
 
