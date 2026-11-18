@@ -40,7 +40,7 @@ The review endpoint rejects unverified/inactive users, staff as applicants, alre
 
 ## Security boundaries and UX principles
 
-- Applicant GET is scoped to `request.user`; only `IsAdminUser` may inspect/decide on the platform queue. All request lists and decisions are no-store responses.
+- Applicant GET is scoped to `request.user`; only `IsAdminUser` may inspect/decide on the platform queue. All request lists and decisions are no-store responses. Staff-only review notes are **never sent to the applicant**; declined applicants see a generic support direction.
 - The applicant **cannot** directly set the subscription status or mark the request approved; server input ignores those fields. A user cannot authorize an institution simply by registering.
 - `EmailVerificationState` must verify the **current** account email, not a historical address. This may initially block legacy accounts without verification rows; use the existing Settings email-verification flow first.
 - The review screen explicitly states manual grant is not payment or general expiry enforcement.
