@@ -765,6 +765,32 @@ function ClassNotebookPage({ audience = 'student' }) {
           </section>
         ) : null}
 
+        {teacherServerHistory && memoriesVerified &&
+        (teacherPages.hasMore || teacherPages.pageError) ? (
+          <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-line bg-white p-4 shadow-panel">
+            <div>
+              <p className="text-[12px] font-semibold text-ink">
+                Showing {teacherPages.items.length} verified lessons
+              </p>
+              <p className="mt-1 text-[11px] text-muted">
+                Search and calendar summaries cover loaded history only. Older lessons load on request.
+              </p>
+              {teacherPages.pageError ? (
+                <p role="alert" className="mt-2 text-[12px] text-danger">{teacherPages.pageError}</p>
+              ) : null}
+            </div>
+            {teacherPages.hasMore ? (
+              <button type="button" onClick={loadMoreTeacherLessons}
+                disabled={teacherPages.loadingMore}
+                className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[8px] border border-brand/20 bg-brand-soft px-4 text-[12px] font-semibold text-brand hover:bg-brand-soft/70 disabled:opacity-60">
+                <RefreshCw size={14} aria-hidden="true" />
+                {teacherPages.loadingMore ? 'Loading older lessons…' :
+                  teacherPages.pageError ? 'Retry older lessons' : 'Load older lessons'}
+              </button>
+            ) : null}
+          </section>
+        ) : null}
+
         {!teacherView && incompleteMemoryCount ? (
           <p className="mt-5 border-t border-line pt-4 ui-meta leading-5 text-muted">
             {incompleteMemoryCount} older class {incompleteMemoryCount === 1 ? 'record has' : 'records have'} no replayable teaching moments. They remain in the chronology, but cannot replay handwriting.
