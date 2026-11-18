@@ -9,6 +9,10 @@ from .billing_views import (
     AdminSubscriptionDetailView,
     AdminSubscriptionListCreateView,
 )
+from .institution_onboarding_views import (
+    AdminInstitutionAccessRequestListView,
+    AdminInstitutionAccessDecisionView,
+)
 from .moderation_views import AdminClassModerationView
 from .views import (
     AdminAuditListView,
@@ -34,6 +38,8 @@ urlpatterns = [
     path("support-cases/", AdminSupportCaseListView.as_view(), name="admin-support-cases"),
     path("support-cases/<uuid:case_id>/", AdminSupportCaseDetailView.as_view(), name="admin-support-case-detail"),
     path("audit/", AdminAuditListView.as_view(), name="admin-audit"),
+    path("institution-requests/", AdminInstitutionAccessRequestListView.as_view(), name="admin-institution-requests"),
+    path("institution-requests/<uuid:request_id>/<str:action>/", AdminInstitutionAccessDecisionView.as_view(), name="admin-institution-request-decision"),
     path("institutions/", AdminInstitutionListCreateView.as_view(), name="admin-institutions"),
     path("institutions/<uuid:institution_id>/", AdminInstitutionDetailView.as_view(), name="admin-institution-detail"),
     path("institutions/<uuid:institution_id>/teachers/", AdminInstitutionTeacherView.as_view(), name="admin-institution-teachers"),
