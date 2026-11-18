@@ -25,7 +25,7 @@ import {
   getMemoryTraceItems,
   subscribeToClassMemories,
 } from '../lib/localSessions'
-import { hydrateClassMemories } from '../lib/teachingApi'
+import { fetchTeacherMemorySummaryPage, hydrateClassMemories } from '../lib/teachingApi'
 import { memoryFlowPreview, lastTeachingPositionLabel } from '../lib/classMemoryPresentation'
 import { getTeachingMode } from '../lib/teachingSessionMode'
 import { readStudyProgress, resumeMemoryPath, resumeMomentIndex } from '../lib/studentStudyProgress'
@@ -109,6 +109,7 @@ function ClassNotebookPage({ audience = 'student' }) {
   const { classId } = useParams()
   const teacherView = audience === 'teacher'
   const classItem = teacherView ? resolveClassWorkspace(classId) : getStudentClass(classId)
+  const teacherServerHistory = teacherView && Boolean(classItem?.serverBacked)
   const classTitle = classItem?.title || classItem?.name || 'Class'
   const classHome = teacherView ? '/classes/' + classId : '/student/classes/' + classId
   const memoryPath = (memoryId) => classHome + '/memory/' + memoryId
@@ -123,6 +124,11 @@ function ClassNotebookPage({ audience = 'student' }) {
   const [calendarOpen, setCalendarOpen] = useState(false)
   const pickerRef = useRef(null)
   const dateButtonRef = useRef(null)
+  const historyRequestRef = useRef(0)
+  const [teacherPages, setTeacherPages] = useState({
+    classId: '', items: [], page: 0, hasMore: false,
+    loadingMore: false, pageError: '',
+  })
   const [, setMemoryRevision] = useState(0)
 
   useEffect(() => {
@@ -152,6 +158,7 @@ function ClassNotebookPage({ audience = 'student' }) {
 
   useEffect(() => {
     let active = true
+    const requestId = ++historyRequestRef.current
     const unsubscribe = subscribeToClassMemories(() => {
       if (active) setMemoryRevision((value) => value + 1)
     })
@@ -159,8 +166,21 @@ function ClassNotebookPage({ audience = 'student' }) {
       setLoading(true)
       setLoadError('')
       setVerifiedClassId('')
-      hydrateClassMemories(classId).then((result) => {
-        if (!active) return
+      if (teacherServerHistory) {
+        setTeacherPages({ classId, items: [], page: 0, hasMore: false, loadingMore: false, pageError: '' })
+      }
+      const load = teacherServerHistory
+        ? fetchTeacherMemorySummaryPage(classId)
+        : hydrateClassMemories(classId)
+      load.then((result) => {
+        if (!active || historyRequestRef.current !== requestId) return
+        if (teacherServerHistory) {
+          setTeacherPages({
+            classId, items: result.ok ? result.memories : [],
+            page: result.ok ? result.page : 0, hasMore: result.ok ? result.hasMore : false,
+            loadingMore: false, pageError: '',
+          })
+        }
         setLoading(false)
         setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
         setVerifiedClassId(result.ok ? classId : '')
@@ -170,25 +190,65 @@ function ClassNotebookPage({ audience = 'student' }) {
     }
     return () => {
       active = false
+      ++historyRequestRef.current
       unsubscribe()
     }
-  }, [classId, classItem?.serverBacked])
+  }, [classId, classItem?.serverBacked, teacherServerHistory])
 
   async function retryLoading() {
+    const requestId = ++historyRequestRef.current
     setLoading(true)
     setLoadError('')
     setVerifiedClassId('')
-    const result = await hydrateClassMemories(classId)
+    const result = teacherServerHistory
+      ? await fetchTeacherMemorySummaryPage(classId)
+      : await hydrateClassMemories(classId)
+    if (historyRequestRef.current !== requestId) return
+    if (teacherServerHistory) {
+      setTeacherPages({
+        classId, items: result.ok ? result.memories : [],
+        page: result.ok ? result.page : 0, hasMore: result.ok ? result.hasMore : false,
+        loadingMore: false, pageError: '',
+      })
+    }
     setLoading(false)
     setLoadError(result.ok ? '' : result.error || 'Could not load past lessons.')
     setVerifiedClassId(result.ok ? classId : '')
+  }
+
+  async function loadMoreTeacherLessons() {
+    if (!teacherServerHistory || teacherPages.classId !== classId ||
+        !teacherPages.hasMore || teacherPages.loadingMore || loading || loadError) return
+    const requestId = historyRequestRef.current
+    const nextPage = teacherPages.page + 1
+    setTeacherPages((previous) => ({ ...previous, loadingMore: true, pageError: '' }))
+    const result = await fetchTeacherMemorySummaryPage(classId, nextPage)
+    if (historyRequestRef.current !== requestId) return
+    setTeacherPages((previous) => {
+      if (previous.classId !== classId || previous.page + 1 !== nextPage) return previous
+      const knownIds = new Set(previous.items.map((item) => item.id))
+      return {
+        ...previous,
+        items: result.ok
+          ? [...previous.items, ...result.memories.filter((item) => !knownIds.has(item.id))]
+          : previous.items,
+        page: result.ok ? result.page : previous.page,
+        hasMore: result.ok ? result.hasMore : previous.hasMore,
+        loadingMore: false,
+        pageError: result.ok ? '' : result.error || 'Could not load older lessons.',
+      }
+    })
   }
 
   const memoriesVerified = !classItem?.serverBacked ||
     (verifiedClassId === classId && !loading && !loadError)
   // A failed membership check is not proof of an empty notebook. Never show
   // browser-cached Django Class Memory as if it were verified.
-  const allMemories = memoriesVerified ? getClassMemories(classId) : []
+  const allMemories = memoriesVerified
+    ? teacherServerHistory
+      ? (teacherPages.classId === classId ? teacherPages.items : [])
+      : getClassMemories(classId)
+    : []
   // Older zero-moment records are part of lesson history, not invisible data.
   const memories = allMemories
   const playableMemories = memories.filter((memory) => getMemoryTraceItems(memory).length > 0)
@@ -291,9 +351,13 @@ function ClassNotebookPage({ audience = 'student' }) {
             <p className="mt-2.5 ui-meta font-medium text-[#526077]">
               {totalClassDays} class {totalClassDays === 1 ? 'day' : 'days'}
               <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-              {memories.length} {memories.length === 1 ? 'memory' : 'memories'}
-              <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
-              {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
+              {memories.length} {memories.length === 1 ? 'memory' : 'memories'}{teacherServerHistory ? ' loaded' : ''}
+              {teacherServerHistory ? (teacherPages.hasMore ? ' · older lessons available' : '') : (
+                <>
+                  <span className="mx-2 text-[#C2C8D0]" aria-hidden="true">·</span>
+                  {totalMoments} teaching {totalMoments === 1 ? 'moment' : 'moments'}
+                </>
+              )}
             </p>
           ) : null}
         </header>
@@ -491,19 +555,25 @@ function ClassNotebookPage({ audience = 'student' }) {
                   <span className="break-words">{getReadableMemoryTitle(featuredMemory, classItem.subject)}</span>
                 </h2>
 
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock3 size={13} strokeWidth={1.8} />
-                    {durationLabel(featuredMemory.durationSeconds)}
-                  </span>
-                  <span>
-                    {getMemoryTraceItems(featuredMemory).length} teaching{' '}
-                    {getMemoryTraceItems(featuredMemory).length === 1 ? 'moment' : 'moments'}
-                  </span>
-                  {featuredMemory.teachingMode ? (
-                    <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
-                  ) : null}
-                </p>
+                {featuredMemory.summaryOnly ? (
+                  <p className="mt-1.5 ui-meta text-[#526077]">
+                    Open this saved lesson to see its materials, boards and handwriting.
+                  </p>
+                ) : (
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 ui-meta text-[#526077]">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock3 size={13} strokeWidth={1.8} />
+                      {durationLabel(featuredMemory.durationSeconds)}
+                    </span>
+                    <span>
+                      {getMemoryTraceItems(featuredMemory).length} teaching{' '}
+                      {getMemoryTraceItems(featuredMemory).length === 1 ? 'moment' : 'moments'}
+                    </span>
+                    {featuredMemory.teachingMode ? (
+                      <span>{getTeachingMode(featuredMemory.teachingMode).shortLabel}</span>
+                    ) : null}
+                  </p>
+                )}
 
                 {!teacherView && inProgressMemory ? (
                   <p className="mt-2 text-[12px] font-medium text-brand">
@@ -511,10 +581,12 @@ function ClassNotebookPage({ audience = 'student' }) {
                   </p>
                 ) : null}
 
-                <div className="mt-3">
-                  <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
-                </div>
-                {teacherView && lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory)) ? (
+                {!featuredMemory.summaryOnly ? (
+                  <div className="mt-3">
+                    <FlowPreview trace={getMemoryTraceItems(featuredMemory)} />
+                  </div>
+                ) : null}
+                {!featuredMemory.summaryOnly && teacherView && lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory)) ? (
                   <p className="mt-3 max-w-full break-words text-[12px] font-medium text-[#526077]">
                     Last taught: {lastTeachingPositionLabel(getMemoryTraceItems(featuredMemory))}
                   </p>
@@ -559,7 +631,7 @@ function ClassNotebookPage({ audience = 'student' }) {
           <section id="class-notebook-history" className={normalizedQuery ? 'mt-4' : 'mt-5'}>
             <div className="flex flex-col gap-1 border-b border-line pb-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="ui-section-title text-ink">{teacherView ? 'All saved lessons' : 'Class history'}</h2>
+                <h2 className="ui-section-title text-ink">Saved lessons{teacherServerHistory && teacherPages.hasMore ? ' (recent pages)' : ''}</h2>
                 <p className="mt-0.5 ui-meta text-muted">{selectedDay && !teacherView ? 'Lessons from the selected class date.' : 'Newest class memories appear first.'}</p>
               </div>
               <p className="ui-meta text-muted">Open any memory to retrace the lesson.</p>
@@ -603,19 +675,25 @@ function ClassNotebookPage({ audience = 'student' }) {
                                   <h4 className="break-words text-[15px] font-semibold text-ink group-hover:text-brand">
                                     {getReadableMemoryTitle(memory, classItem.subject)}
                                   </h4>
-                                  <p className="mt-0.5 ui-meta text-muted">
-                                    {timeLabel(memory.endedAt)}
-                                    <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                    {durationLabel(memory.durationSeconds)}
-                                    <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                    {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
-                                    {memory.teachingMode ? (
-                                      <>
-                                        <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
-                                        {getTeachingMode(memory.teachingMode).shortLabel}
-                                      </>
-                                    ) : null}
-                                  </p>
+                                  {memory.summaryOnly ? (
+                                    <p className="mt-0.5 ui-meta text-muted">
+                                      {timeLabel(memory.endedAt)} · Open lesson to view its saved teaching content
+                                    </p>
+                                  ) : (
+                                    <p className="mt-0.5 ui-meta text-muted">
+                                      {timeLabel(memory.endedAt)}
+                                      <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                      {durationLabel(memory.durationSeconds)}
+                                      <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                      {trace.length} {trace.length === 1 ? 'moment' : 'moments'}
+                                      {memory.teachingMode ? (
+                                        <>
+                                          <span className="mx-1.5 text-[#C2C8D0]" aria-hidden="true">·</span>
+                                          {getTeachingMode(memory.teachingMode).shortLabel}
+                                        </>
+                                      ) : null}
+                                    </p>
+                                  )}
                                   {!teacherView && memory.id === savedPosition?.sessionId ? (
                                     <p className="mt-1 text-[11px] font-semibold text-brand">
                                       Moment {resumeMomentIndex(savedPosition, memory.id, trace.length) + 1} of {trace.length} · saved on this device
@@ -624,7 +702,11 @@ function ClassNotebookPage({ audience = 'student' }) {
                                 </div>
                               </div>
 
-                              {trace.length ? (
+                              {memory.summaryOnly ? (
+                                <p className="ml-12 mt-2 ui-meta text-muted">
+                                  Full replay and writing load only after opening this lesson.
+                                </p>
+                              ) : trace.length ? (
                                 <div className="ml-12 mt-3">
                                   <FlowPreview trace={trace} compact />
                                   {teacherView && lastTeachingPositionLabel(trace) ? (
@@ -679,6 +761,32 @@ function ClassNotebookPage({ audience = 'student' }) {
                 className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong">
                 <Play size={15} aria-hidden="true" /> Start teaching
               </Link>
+            ) : null}
+          </section>
+        ) : null}
+
+        {teacherServerHistory && memoriesVerified &&
+        (teacherPages.hasMore || teacherPages.pageError) ? (
+          <section className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-line bg-white p-4 shadow-panel">
+            <div>
+              <p className="text-[12px] font-semibold text-ink">
+                Showing {teacherPages.items.length} verified lessons
+              </p>
+              <p className="mt-1 text-[11px] text-muted">
+                Search and calendar summaries cover loaded history only. Older lessons load on request.
+              </p>
+              {teacherPages.pageError ? (
+                <p role="alert" className="mt-2 text-[12px] text-danger">{teacherPages.pageError}</p>
+              ) : null}
+            </div>
+            {teacherPages.hasMore ? (
+              <button type="button" onClick={loadMoreTeacherLessons}
+                disabled={teacherPages.loadingMore}
+                className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-[8px] border border-brand/20 bg-brand-soft px-4 text-[12px] font-semibold text-brand hover:bg-brand-soft/70 disabled:opacity-60">
+                <RefreshCw size={14} aria-hidden="true" />
+                {teacherPages.loadingMore ? 'Loading older lessons…' :
+                  teacherPages.pageError ? 'Retry older lessons' : 'Load older lessons'}
+              </button>
             ) : null}
           </section>
         ) : null}
