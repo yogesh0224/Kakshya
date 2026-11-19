@@ -173,8 +173,8 @@ export default function AdminSubscriptionsPage() {
       [institution.name, institution.code, institution.owner?.name, institution.contact_email]
         .some((value) => String(value || '').toLowerCase().includes(term)))
   })
-  // If there is only one school, show its useful detail immediately. No
-  // redundant "Select an institution" card or second click is necessary.
+  // When only one school matches, display its detail immediately,
+  // instead of requiring an extra selection click.
   const selected = visible.find(({ institution }) => institution.id === selectedId) || visible[0] || null
   const teacherPlans = subscriptions.filter((item) => item.target_type === 'user')
   const needsAttention = records.filter(({ health }) => health.needsAttention).length
