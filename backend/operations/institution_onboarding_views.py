@@ -281,3 +281,61 @@ class AdminInstitutionAccessDecisionView(APIView):
             "subscription": serialize_subscription(grant),
         }, status=status.HTTP_201_CREATED,
            headers={"Cache-Control": "private, no-store"})
+
+
+class AdminInstitutionOwnerProvisionView(APIView):
+    """Recover legacy, ownerless institutions without issuing a subscription.
+
+    The staff operator must independently verify institutional authority.
+    Once assigned, ownership cannot be casually transferred via this route.
+    """
+    permission_classes = [IsAdminUser]
+
+    @transaction.atomic
+    def post(self, request, institution_id):
+        org = Institution.objects.select_for_update().filter(pk=institution_id).first()
+        if not org:
+            return Response({"detail": "Institution not found."},
+                            status=status.HTTP_404_NOT_FOUND)
+        if org.memberships.filter(role=InstitutionMembership.Role.OWNER, active=True).exists():
+            return Response({"detail": "This institution already has an owner. Use the formal ownership recovery process."},
+                            status=status.HTTP_409_CONFLICT)
+        note = request.data.get("review_note", "")
+        if not isinstance(note, str) or not 10 <= len(note.strip()) <= MAX_REVIEW_NOTE:
+            return Response({"detail": "Enter a 10–500 character authority-verification note."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if request.data.get("authority_verified") is not True:
+            return Response({"detail": "Confirm that the person is authorized to represent the institution."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        identifier = request.data.get("owner_email")
+        if not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 254:
+            return Response({"detail": "Enter the existing owner's verified account email."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        user = User.objects.select_for_update().filter(email__iexact=identifier.strip()).first()
+        if not user or user.is_staff or not verified_contact(user):
+            return Response({"detail": "Owner must have a verified, active, non-staff Kakshya account."},
+                            status=status.HTTP_409_CONFLICT)
+
+        prior = org.memberships.filter(user=user).first()
+        previous_role = prior.role if prior else None
+        membership, created = InstitutionMembership.objects.update_or_create(
+            institution=org, user=user,
+            defaults={"role": InstitutionMembership.Role.OWNER, "active": True},
+        )
+        # Audited within the same transaction: no silent privilege escalation
+        # when an operator's audit write fails.
+        record_admin_action(
+            actor=request.user, action="institution.owner_assigned",
+            target_type="institution", target_id=org.id,
+            summary=f"Assigned verified institution owner for {org.name}.",
+            metadata={
+                "user_id": str(user.id),
+                "membership_id": str(membership.id),
+                "was_existing_member": not created,
+                "previous_role": previous_role,
+                "authority_verified": True,
+                "review_note": note.strip(),
+            },
+        )
+        return Response(serialize_institution(org),
+                        headers={"Cache-Control": "private, no-store"})
