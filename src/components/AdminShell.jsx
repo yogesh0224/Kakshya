@@ -22,7 +22,7 @@ const navItems = [
   { label: 'Teaching requests', to: '/staff-console-9f3c2a71/teaching', icon: GraduationCap },
   { label: 'Support cases', to: '/staff-console-9f3c2a71/support', icon: ClipboardList },
   { label: 'Accounts', to: '/staff-console-9f3c2a71/users', icon: UsersRound },
-  { label: 'Plans & institutions', to: '/staff-console-9f3c2a71/subscriptions', icon: CreditCard },
+  { label: 'Institutions', to: '/staff-console-9f3c2a71/subscriptions', icon: School },
   { label: 'Classes', to: '/staff-console-9f3c2a71/classes', icon: School },
   { label: 'Audit log', to: '/staff-console-9f3c2a71/audit', icon: History },
 ]
