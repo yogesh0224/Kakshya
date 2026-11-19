@@ -159,6 +159,7 @@ export default function AdminSubscriptionsPage() {
   const [pendingCount, setPendingCount] = useState(null)
   const [queueError, setQueueError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [recordsReady, setRecordsReady] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -178,8 +179,10 @@ export default function AdminSubscriptionsPage() {
     if (org.status === 'fulfilled' && sub.status === 'fulfilled') {
       setInstitutions(Array.isArray(org.value.results) ? org.value.results : [])
       setSubscriptions(Array.isArray(sub.value.results) ? sub.value.results : [])
+      setRecordsReady(true)
       setError('')
     } else {
+      setRecordsReady(false)
       setError(
         [org, sub].filter((result) => result.status === 'rejected')
           .map((result) => result.reason?.message || 'Could not load institution operations.').join(' ')
@@ -198,6 +201,7 @@ export default function AdminSubscriptionsPage() {
     let active = true
     setInstitutions([])
     setSubscriptions([])
+    setRecordsReady(false)
     setSelectedId('')
     setPendingCount(null)
     setError('')
@@ -213,7 +217,9 @@ export default function AdminSubscriptionsPage() {
         if (org.status === 'fulfilled' && sub.status === 'fulfilled') {
           setInstitutions(Array.isArray(org.value.results) ? org.value.results : [])
           setSubscriptions(Array.isArray(sub.value.results) ? sub.value.results : [])
+          setRecordsReady(true)
         } else {
+          setRecordsReady(false)
           setError('Could not load institution records. Check your session or backend and retry.')
         }
         if (requests.status === 'fulfilled') {
@@ -313,7 +319,7 @@ export default function AdminSubscriptionsPage() {
 
       {loading ? <div role="status" className={surface + ' p-8 text-[13px] text-muted'}>Loading institution records…</div> : null}
 
-      {!loading && section === 'overview' ? (
+      {!loading && recordsReady && section === 'overview' ? (
         <div className="space-y-5">
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Metric label="Awaiting review" value={pendingCount === null ? '—' : pendingCount}
@@ -407,7 +413,7 @@ export default function AdminSubscriptionsPage() {
         <InstitutionAccessReviewPanel onProcessed={refresh}/>
       ) : null}
 
-      {!loading && section === 'institutions' ? (
+      {!loading && recordsReady && section === 'institutions' ? (
         <div className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -481,7 +487,7 @@ export default function AdminSubscriptionsPage() {
         </div>
       ) : null}
 
-      {!loading && section === 'teachers' ? (
+      {!loading && recordsReady && section === 'teachers' ? (
         <section aria-labelledby="teacher-plans-title" className="space-y-4">
           <div>
             <h3 id="teacher-plans-title" className="text-[17px] font-semibold text-ink">Independent teacher plans</h3>
