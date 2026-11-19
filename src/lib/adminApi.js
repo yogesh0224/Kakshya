@@ -220,6 +220,14 @@ export function updateAdminInstitution(institutionId, patch) {
   )
 }
 
+export function assignVerifiedInstitutionOwner(institutionId, values) {
+  return adminRequest(
+    '/api/admin/institutions/' + encodeURIComponent(institutionId) + '/owner/',
+    { method: 'POST', csrf: true, body: values },
+    'Kakshya could not assign an institution owner.',
+  )
+}
+
 export function addInstitutionTeacher(institutionId, identifier) {
   return adminRequest(
     '/api/admin/institutions/' + encodeURIComponent(institutionId) + '/teachers/',
