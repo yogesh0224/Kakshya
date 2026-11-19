@@ -266,9 +266,11 @@ export default function AdminSubscriptionsPage() {
         </div>
       ) : null}
       {notice ? <p role="status" className="mb-4 rounded-lg bg-success-soft p-3 text-[12px] text-success-strong">{notice}</p> : null}
-      {loading ? <p role="status" className="rounded-lg border border-line bg-white p-5 text-[12px] text-muted">Loading…</p> : null}
+      {loading && view !== 'requests' ? (
+        <p role="status" className="rounded-lg border border-line bg-white p-5 text-[12px] text-muted">Loading…</p>
+      ) : null}
 
-      {!loading && view === 'requests' ? (
+      {view === 'requests' ? (
         <InstitutionAccessReviewPanel onProcessed={refresh}/>
       ) : null}
 
