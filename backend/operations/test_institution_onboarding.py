@@ -279,3 +279,76 @@ class InstitutionOnboardingApiTests(APITestCase):
         self.assertEqual(InstitutionAccessRequest.objects.get(
             pk=created.data["id"],
         ).status, InstitutionAccessRequest.Status.PENDING)
+
+    def test_legacy_owner_recovery_requires_staff_and_independent_verification(self):
+        orphan = Institution.objects.create(
+            name="Old College", code="OLD_COLLEGE", created_by=self.admin,
+        )
+        route = f"/api/admin/institutions/{orphan.id}/owner/"
+        request = {
+            "owner_email": self.applicant.email,
+            "authority_verified": True,
+            "review_note": "Validated the principal through the school office.",
+        }
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.post(route, request, format="json").status_code, 403)
+
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(
+            self.client.post(route, {**request, "authority_verified": False}, format="json").status_code,
+            400,
+        )
+        self.assertFalse(InstitutionMembership.objects.filter(institution=orphan).exists())
+
+        approved = self.client.post(route, request, format="json")
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertEqual(approved.data["owner"]["id"], str(self.applicant.id))
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution=orphan, user=self.applicant, role=InstitutionMembership.Role.OWNER,
+            active=True,
+        ).exists())
+        self.assertEqual(Subscription.objects.filter(institution=orphan).count(), 0)
+        self.assertEqual(self.client.post(route, request, format="json").status_code, 409)
+        self.assertEqual(AdminAuditEvent.objects.filter(
+            target_id=str(orphan.id), action="institution.owner_assigned",
+        ).count(), 1)
+
+    def test_legacy_owner_recovery_rejects_unverified_and_inactive_account(self):
+        orphan = Institution.objects.create(
+            name="Old School", code="OLD_SCHOOL", created_by=self.admin,
+        )
+        route = f"/api/admin/institutions/{orphan.id}/owner/"
+        request = {
+            "owner_email": self.outsider.email,
+            "authority_verified": True,
+            "review_note": "Validated the user through the school office.",
+        }
+        self.client.force_authenticate(self.admin)
+        no_proof = self.client.post(route, request, format="json")
+        self.assertEqual(no_proof.status_code, 409)
+        self.verify(self.outsider)
+        self.outsider.is_active = False
+        self.outsider.save(update_fields=["is_active"])
+        inactive = self.client.post(route, request, format="json")
+        self.assertEqual(inactive.status_code, 409)
+        self.assertEqual(InstitutionMembership.objects.filter(institution=orphan).count(), 0)
+
+    def test_owner_recovery_audit_failure_rolls_back_membership(self):
+        orphan = Institution.objects.create(
+            name="Archive School", code="ARCHIVE_SCHOOL", created_by=self.admin,
+        )
+        route = f"/api/admin/institutions/{orphan.id}/owner/"
+        self.client.force_authenticate(self.admin)
+        with patch(
+            "operations.institution_onboarding_views.record_admin_action",
+            side_effect=RuntimeError("simulated audit failure"),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.client.post(route, {
+                    "owner_email": self.applicant.email,
+                    "authority_verified": True,
+                    "review_note": "Validated the principal through the school office.",
+                }, format="json")
+        self.assertEqual(InstitutionMembership.objects.filter(
+            institution=orphan,
+        ).count(), 0)
