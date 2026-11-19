@@ -63,6 +63,9 @@ def serialize_institution(item):
         active=True,
     )
     subscription = current_institution_subscription(item)
+    owner = item.memberships.filter(
+        role=InstitutionMembership.Role.OWNER, active=True,
+    ).select_related("user").first()
     return {
         "id": str(item.id),
         "name": item.name,
@@ -71,6 +74,11 @@ def serialize_institution(item):
         "active": item.active,
         "created_at": item.created_at,
         "teacher_count": teacher_memberships.count(),
+        "owner": ({
+            "id": str(owner.user_id),
+            "name": owner.user.display_name or owner.user.username,
+            "email": owner.user.email,
+        } if owner else None),
         "current_subscription": serialize_subscription(subscription) if subscription else None,
         "teachers": [
             {
