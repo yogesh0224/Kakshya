@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Building2, CreditCard, Plus, UserPlus, X } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
-import InstitutionAccessReviewPanel from '../components/InstitutionAccessReviewPanel'
+import { Link } from 'react-router-dom'
 import { describeAdminImpact } from '../lib/adminImpactReview'
 import {
   addInstitutionTeacher,
@@ -198,7 +198,13 @@ function AdminSubscriptionsLegacyPage() {
       {error ? <div role="alert" className="mb-4 rounded-[10px] border border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
       {success && !error ? <p role="status" className="mb-4 rounded-[10px] bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
-      <InstitutionAccessReviewPanel onProcessed={load} />
+      <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-[12px] leading-5 text-amber-900">
+        These are legacy separate creation and plan tools. They do not perform the institution
+        representative review or atomically establish an owner. Prefer the{' '}
+        <Link to="/staff-console-9f3c2a71/subscriptions" className="font-semibold underline">
+          Institution operations workspace
+        </Link> for regular onboarding and administration.
+      </p>
 
       <details className="mt-5 rounded-[14px] border border-line bg-white p-4">
         <summary className="focus-ring cursor-pointer text-[13px] font-semibold text-ink">
