@@ -311,8 +311,15 @@ class AdminInstitutionOwnerProvisionView(APIView):
         if not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 254:
             return Response({"detail": "Enter the existing owner's verified account email."},
                             status=status.HTTP_400_BAD_REQUEST)
-        user = User.objects.select_for_update().filter(email__iexact=identifier.strip()).first()
-        if not user or user.is_staff or not verified_contact(user):
+        matches = list(User.objects.select_for_update().filter(
+            email__iexact=identifier.strip(),
+        ).order_by("id")[:2])
+        if len(matches) != 1:
+            return Response({
+                "detail": "Owner email must identify exactly one existing Kakshya account.",
+            }, status=status.HTTP_409_CONFLICT)
+        user = matches[0]
+        if user.is_staff or not verified_contact(user):
             return Response({"detail": "Owner must have a verified, active, non-staff Kakshya account."},
                             status=status.HTTP_409_CONFLICT)
 
