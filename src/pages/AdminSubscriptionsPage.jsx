@@ -179,8 +179,9 @@ export default function AdminSubscriptionsPage() {
 
   function switchView(next) {
     setView(next)
-    setError('')
     setNotice('')
+    // Backend failures must remain visible when switching screens. An
+    // empty screen is not proof that there are no institutions.
   }
 
   return (
