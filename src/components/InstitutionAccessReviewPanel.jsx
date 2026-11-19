@@ -286,99 +286,87 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
   }
 
   return (
-    <section aria-labelledby="request-review-heading">
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">
-            <ClipboardCheck size={16}/> Review queue
-          </p>
-          <h2 id="request-review-heading" className="mt-1 text-[18px] font-semibold text-ink">
-            Institution access requests
-          </h2>
-          <p className="mt-1 max-w-[700px] text-[12px] leading-5 text-muted">
-            Review one representative at a time. Verify their authority, then approve or decline
-            with a recorded reason. No payment is collected.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Filter request status" value={filter}
-            className={secondary + ' px-3'} onChange={(event) => setFilter(event.target.value)}>
-            <option value="pending">Pending review</option>
-            <option value="all">All applications</option>
+    <section aria-label="Review institution access requests">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[12px] text-muted">
+          {loading ? 'Loading requests…' : error ? 'Could not verify requests' :
+            records.length + ' ' + (records.length === 1 ? 'request' : 'requests')}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <label className="sr-only" htmlFor="application-status">Review status</label>
+          <select id="application-status" aria-label="Filter request status" value={filter}
+            onChange={(e) => setFilter(e.target.value)} className={secondary + ' px-3'}>
+            <option value="pending">Awaiting review</option>
+            <option value="all">All requests</option>
             <option value="approved">Approved</option>
             <option value="declined">Declined</option>
           </select>
-          <button type="button" className={secondary} disabled={busy || loading}
-            onClick={() => reload()} aria-label="Refresh institution access requests">
-            <RefreshCw size={16}/>
+          <button type="button" onClick={() => reload()} className={secondary}
+            disabled={busy || loading} aria-label="Refresh institution requests">
+            <RefreshCw size={15}/>
           </button>
         </div>
       </div>
       {error ? (
-        <p role="alert" className="mb-4 rounded-xl border border-danger/20 bg-danger-soft p-4 text-[12px] text-danger">
-          {error}
-          <button type="button" className="ml-2 font-semibold underline" onClick={() => reload()}>Retry</button>
+        <p role="alert" className="mb-4 rounded-lg border border-danger/20 bg-danger-soft p-4 text-[12px] text-danger">
+          {error} <button type="button" onClick={() => reload()} className="ml-2 underline">Retry</button>
         </p>
       ) : null}
-      {notice ? <p role="status" className="mb-4 rounded-xl border border-success/20 bg-success-soft p-4 text-[12px] text-success-strong">
-        {notice}
-      </p> : null}
-      {loading ? <div role="status" className="rounded-xl border border-line bg-white p-6 text-[12px] text-muted">Loading applications…</div> : null}
-      {!loading && !error ? (
-        <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(290px,0.85fr)_minmax(0,1.45fr)]">
-          <section className="min-w-0" aria-label="Applications">
-            <label className="relative block">
-              <Search size={16} className="pointer-events-none absolute left-3 top-3 text-muted"/>
-              <span className="sr-only">Search requests</span>
-              <input type="search" className="focus-ring min-h-10 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-[13px]"
-                value={query} onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search institution or applicant"/>
-            </label>
-            <p className="my-3 text-[11px] text-muted">
-              {visible.length} {visible.length === 1 ? 'application' : 'applications'} shown
-            </p>
-            <div className="space-y-2">
-              {visible.map((item) => (
-                <button key={item.id} type="button" onClick={() => setSelectedId(item.id)}
-                  aria-pressed={selected?.id === item.id}
-                  className={'focus-ring block w-full rounded-xl border p-4 text-left transition-colors ' +
-                    (selected?.id === item.id ? 'border-brand bg-brand-soft/40' :
-                      'border-line bg-white hover:border-brand/40 hover:bg-subtle')}>
-                  <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-[14px] font-semibold text-ink">{item.institution_name}</span>
-                    <ArrowRight size={16} className="shrink-0 text-brand"/>
-                  </span>
-                  <span className="mt-1 block truncate text-[12px] text-muted">
-                    {item.requester?.name || item.requester?.email || 'Applicant'}
-                  </span>
-                  <span className="mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-[11px] font-medium capitalize text-ink">
-                    {item.status === 'pending' ? 'Needs review' : item.status}
-                  </span>
-                </button>
-              ))}
-            </div>
-            {!visible.length ? (
-              <div className="rounded-xl border border-dashed border-line bg-white p-6 text-center">
-                <Building2 size={24} className="mx-auto text-brand"/>
-                <h3 className="mt-3 text-[14px] font-semibold text-ink">No matching applications</h3>
-                <p className="mt-1 text-[12px] leading-5 text-muted">
-                  Requests appear here when an institution representative submits the application.
-                </p>
+      {notice ? <p role="status" className="mb-4 rounded-lg bg-success-soft p-4 text-[12px] text-success-strong">{notice}</p> : null}
+      {loading ? <p role="status" className="rounded-lg border border-line bg-white p-5 text-[12px] text-muted">Loading requests…</p> : null}
+      {!loading && !error && records.length === 0 ? (
+        <div className="rounded-xl border border-line bg-white px-6 py-10 text-center">
+          <ShieldCheck size={26} className="mx-auto text-brand"/>
+          <h2 className="mt-3 text-[16px] font-semibold text-ink">
+            {filter === 'pending' ? 'No requests waiting' : 'No requests in this category'}
+          </h2>
+          <p className="mx-auto mt-2 max-w-[460px] text-[12px] leading-6 text-muted">
+            A school representative submits a request from their Institutions workspace.
+            Once submitted, it appears here for your verification and decision.
+          </p>
+        </div>
+      ) : null}
+      {!loading && !error && records.length > 0 ? (
+        <>
+          <label className="relative mb-4 block">
+            <Search size={16} className="pointer-events-none absolute left-3 top-3 text-muted"/>
+            <span className="sr-only">Find a request</span>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+              className="focus-ring min-h-10 w-full rounded-lg border border-line bg-white pl-9 pr-3 text-[13px]"
+              placeholder="Find a school or representative…"/>
+          </label>
+          {visible.length ? (
+            <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(250px,0.75fr)_minmax(0,1.4fr)]">
+              <div className="space-y-2" aria-label="Requests">
+                {visible.map((item) => (
+                  <button key={item.id} type="button" onClick={() => setSelectedId(item.id)}
+                    aria-pressed={selected?.id === item.id}
+                    className={'focus-ring flex w-full items-start justify-between rounded-xl border p-4 text-left ' +
+                      (selected?.id === item.id ? 'border-brand bg-brand-soft/40' :
+                        'border-line bg-white hover:border-brand/40')}>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] font-semibold text-ink">{item.institution_name}</span>
+                      <span className="mt-1 block truncate text-[12px] text-muted">
+                        {item.requester?.name || item.requester?.email || 'Representative'}
+                      </span>
+                      <span className="mt-2 block text-[12px] font-medium text-brand">
+                        {item.status === 'pending' ? 'Needs review' : item.status}
+                      </span>
+                    </span>
+                    <ArrowRight size={16} className="mt-1 shrink-0 text-brand"/>
+                  </button>
+                ))}
               </div>
-            ) : null}
-          </section>
-          {selected ? (
-            <ReviewDetail key={selected.id} item={selected} busy={busy} onReview={decide}/>
+              <ReviewDetail key={selected.id} item={selected} busy={busy} onReview={decide}/>
+            </div>
           ) : (
-            <div className="rounded-2xl border border-line bg-white p-7">
-              <ShieldCheck size={28} className="text-brand"/>
-              <h3 className="mt-3 text-[16px] font-semibold text-ink">You're up to date</h3>
-              <p className="mt-2 text-[12px] text-muted">
-                No application is waiting in this view. Change the filter to review past decisions.
-              </p>
+            <div className="rounded-xl border border-line bg-white p-6">
+              <p className="text-[13px] font-semibold text-ink">No matching requests</p>
+              <button className="focus-ring mt-2 text-[12px] font-semibold text-brand underline"
+                type="button" onClick={() => setQuery('')}>Clear search</button>
             </div>
           )}
-        </div>
+        </>
       ) : null}
     </section>
   )
