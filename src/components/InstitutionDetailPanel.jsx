@@ -1,8 +1,3 @@
-import { useEffect, useState } from 'react'
-import {
-  AlertCircle, BadgeCheck, CalendarDays, CirclePause, ShieldCheck,
-  UserPlus, Users, X,
-} from 'lucide-react'
 import {
   addInstitutionTeacher, assignVerifiedInstitutionOwner,
   createAdminSubscription, removeInstitutionTeacher,
@@ -18,10 +13,6 @@ function formattedDay(iso) {
   if (!iso) return 'Not specified'
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? 'Invalid date' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(date)
-}
-
-function PermissionNotice({ children }) {
-  return <p className="rounded-lg border border-line bg-[#F7F9FC] px-3 py-2.5 text-[12px] leading-5 text-[#526077]">{children}</p>
 }
 
 export default function InstitutionDetailPanel({ institution, subscriptions, busy, onAction }) {
@@ -154,224 +145,167 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
   }
 
   return (
-    <section aria-labelledby="institution-detail-heading" className="min-w-0 rounded-2xl border border-line bg-white shadow-panel">
-      <header className="border-b border-line px-5 py-5 sm:px-6">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">Institution workspace</p>
-        <h3 id="institution-detail-heading" className="mt-1 text-[21px] font-semibold tracking-tight text-ink">{institution.name}</h3>
-        <p className="mt-1 break-all text-[12px] text-muted">
-          {institution.code} · {institution.contact_email || 'No official contact email'}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <span className={'rounded-full px-3 py-1.5 text-[11px] font-semibold ' +
-            (institution.active ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger')}>
-            Organization {institution.active ? 'operating' : 'paused'}
-          </span>
-          <span className={'rounded-full px-3 py-1.5 text-[11px] font-semibold ' +
-            (health.accessKind === 'recorded' ? 'bg-brand-soft text-brand' : 'bg-amber-50 text-amber-800')}>
-            {health.accessLabel}
-          </span>
+    <section aria-labelledby="institution-detail-heading" className="min-w-0 overflow-hidden rounded-xl border border-line bg-white shadow-panel">
+      <header className="border-b border-line p-5">
+        <h2 id="institution-detail-heading" className="text-[20px] font-semibold text-ink">{institution.name}</h2>
+        <p className="mt-1 break-all text-[12px] text-muted">{institution.contact_email || 'No contact email'}</p>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div><p className="text-[11px] text-muted">Owner</p>
+            <p className="mt-1 truncate text-[13px] font-semibold text-ink">{institution.owner?.name || 'Not assigned'}</p></div>
+          <div><p className="text-[11px] text-muted">Teachers</p>
+            <p className="mt-1 text-[13px] font-semibold text-ink">{health.teacherCount}{health.seatCount ? ' / ' + health.seatCount : ''}</p></div>
+          <div><p className="text-[11px] text-muted">Institution</p>
+            <p className="mt-1 text-[13px] font-semibold text-ink">{institution.active ? 'Operating' : 'Paused'}</p></div>
         </div>
       </header>
 
-      <div className="space-y-6 px-5 py-5 sm:px-6">
-        <section aria-labelledby="owner-section">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={18} className="text-brand"/>
-            <h4 id="owner-section" className="text-[15px] font-semibold text-ink">1. Accountable owner</h4>
-          </div>
-          <p className="mt-1 text-[12px] leading-5 text-muted">The owner manages staff and institution classrooms. A plan record never assigns an owner by itself.</p>
-          {institution.owner ? (
-            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-subtle p-3 text-[13px]">
-              <BadgeCheck size={18} className="text-brand"/>
-              <span className="min-w-0 font-semibold text-ink">{institution.owner.name}</span>
-              <span className="min-w-0 break-all text-[12px] text-muted">{institution.owner.email || 'No email'}</span>
-            </div>
-          ) : (
-            <form className="mt-3 space-y-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4" onSubmit={assignOwner}>
-              <p className="flex items-center gap-2 text-[13px] font-semibold text-amber-900">
-                <AlertCircle size={17}/> No institutional owner assigned
-              </p>
-              <p className="text-[12px] leading-5 text-amber-900">
-                This legacy institution needs an accountable owner. Verify the representative
-                independently before granting administrative control.
-              </p>
-              <label className="block text-[12px] font-semibold text-ink">
-                Existing verified Kakshya account email
-                <input className={input} type="email" required value={ownerEmail}
-                  onChange={(event) => setOwnerEmail(event.target.value)}
-                  placeholder="principal@institution.edu.np"/>
-              </label>
-              <label className="block text-[12px] font-semibold text-ink">
-                Authority verification note
-                <textarea className={input + ' min-h-[84px] py-2'} minLength={10} maxLength={500} required
-                  value={ownerNote} onChange={(event) => setOwnerNote(event.target.value)}
-                  placeholder="How was this person confirmed as an authorized representative?"/>
-              </label>
-              <label className="flex items-start gap-2 text-[12px] text-ink">
-                <input className="mt-0.5" type="checkbox" checked={ownerConfirmed}
-                  onChange={(event) => setOwnerConfirmed(event.target.checked)}/>
-                I verified this person's authority through an independent channel.
-              </label>
-              <button type="submit" className={primaryButton} disabled={busy || !ownerConfirmed ||
-                !ownerEmail.trim() || ownerNote.trim().length < 10}>
-                Assign verified owner
-              </button>
-            </form>
-          )}
-        </section>
-
-        <section className="border-t border-line pt-5" aria-labelledby="access-section">
-          <div className="flex items-center gap-2">
-            <CalendarDays size={18} className="text-brand"/>
-            <h4 id="access-section" className="text-[15px] font-semibold text-ink">2. Access plan record</h4>
-          </div>
-          <p className="mt-1 text-[12px] leading-5 text-muted">
-            This records the operator's grant decision. It is not a payment receipt,
-            and subscription expiry is not yet enforced by every classroom endpoint.
+      <div className="space-y-4 p-5">
+        <div className={'rounded-lg border p-4 ' +
+          (health.needsAttention ? 'border-amber-200 bg-amber-50/60' : 'border-line bg-subtle')}>
+          <h3 className="text-[14px] font-semibold text-ink">
+            {!institution.owner ? 'Next: Assign an owner'
+              : health.accessKind !== 'recorded'
+                ? (grant ? 'Review this subscription' : 'Next: Set up a subscription')
+                : 'Subscription recorded'}
+          </h3>
+          <p className="mt-1 text-[12px] leading-5 text-[#526077]">
+            {!institution.owner
+              ? 'Confirm the authorized school representative before granting management access.'
+              : health.accessKind === 'recorded'
+                ? health.accessLabel + ' · Ends ' + formattedDay(grant?.ends_at)
+                : health.accessLabel + '. A subscription record is not proof of payment or enforced access.'}
           </p>
-          {grant ? (
-            <div className="mt-3 rounded-xl border border-line bg-subtle/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[14px] font-semibold text-ink">
-                  {grant.plan === 'pilot' ? 'Pilot' : grant.plan === 'institution' ? 'Institution' : grant.plan}
-                </p>
-                <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-ink">{grant.status}</span>
-              </div>
-              <dl className="mt-4 grid grid-cols-2 gap-4 text-[12px] sm:grid-cols-3">
-                <div><dt className="text-muted">Teacher seats</dt><dd className="mt-1 text-[16px] font-semibold text-ink">{health.teacherCount} / {grant.teacher_seats}</dd></div>
-                <div><dt className="text-muted">Starts</dt><dd className="mt-1 font-semibold text-ink">{formattedDay(grant.starts_at)}</dd></div>
-                <div><dt className="text-muted">Recorded end</dt><dd className="mt-1 font-semibold text-ink">{formattedDay(grant.ends_at)}</dd></div>
-              </dl>
-              <button type="button" onClick={() => setEditFormOpen((value) => !value)}
-                className={subtleButton + ' mt-4'} disabled={busy}>
-                {editFormOpen ? 'Cancel editing' : 'Edit recorded terms'}
-              </button>
-              {editFormOpen ? (
-                <form onSubmit={saveGrant} className="mt-4 grid gap-3 rounded-lg border border-line bg-white p-3 sm:grid-cols-3">
-                  <label className="text-[12px] font-semibold text-ink">Recorded status
-                    <select className={input} value={editStatus} onChange={(event) => setEditStatus(event.target.value)}>
-                      {['trialing', 'active', 'paused', 'canceled', 'expired'].map((value) =>
-                        <option key={value} value={value}>{value}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-[12px] font-semibold text-ink">Teacher seats
-                    <input className={input} type="number" min={Math.max(1, health.teacherCount)} max="500"
-                      required value={editSeats} onChange={(event) => setEditSeats(event.target.value)}/>
-                  </label>
-                  <label className="text-[12px] font-semibold text-ink">End date
-                    <input className={input} type="date" value={editEnd}
-                      onChange={(event) => setEditEnd(event.target.value)}/>
-                  </label>
-                  <div className="sm:col-span-3">
-                    <button className={primaryButton} type="submit" disabled={busy}>Review and save terms</button>
-                  </div>
-                </form>
+          {institution.owner ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {grant ? (
+                <button type="button" className={primaryButton} disabled={busy}
+                  onClick={() => { setEditFormOpen((v) => !v); setGrantFormOpen(false) }}>
+                  {editFormOpen ? 'Cancel' : 'Edit subscription'}
+                </button>
+              ) : null}
+              {!['recorded', 'scheduled'].includes(health.accessKind) ? (
+                <button type="button" className={grant ? subtleButton : primaryButton}
+                  disabled={busy} onClick={() => { setGrantFormOpen((v) => !v); setEditFormOpen(false) }}>
+                  {grantFormOpen ? 'Cancel' : grant ? 'Issue new plan' : 'Set up subscription'}
+                </button>
               ) : null}
             </div>
-          ) : (
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-              <p className="text-[13px] font-semibold text-amber-900">No institutional grant record</p>
-              <p className="mt-1 text-[12px] leading-5 text-amber-900">
-                This institution may still have active member accounts, because legacy
-                classroom permission is not completely subscription-gated.
-              </p>
-            </div>
-          )}
-          <button type="button" onClick={() => setGrantFormOpen((value) => !value)}
-            disabled={busy || !institution.owner || ['recorded', 'scheduled'].includes(health.accessKind)}
-            className={subtleButton + ' mt-3'}>
-            {grantFormOpen ? 'Cancel new grant' : grant ? 'Issue a new manual grant' : 'Issue manual grant'}
-          </button>
-          {!institution.owner ? <p className="mt-2 text-[11px] text-muted">Assign a verified owner first.</p> : null}
-          {['recorded', 'scheduled'].includes(health.accessKind) ? (
-            <p className="mt-2 text-[11px] text-muted">
-              Edit the existing recorded terms instead of issuing overlapping access.
-            </p>
           ) : null}
-          {grantFormOpen ? (
-            <form onSubmit={issueGrant} className="mt-3 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-3">
-              <label className="text-[12px] font-semibold text-ink">Plan
-                <select className={input} value={plan} onChange={(event) => setPlan(event.target.value)}>
-                  <option value="pilot">Pilot — trial</option>
-                  <option value="institution">Institution — manual grant</option>
+        </div>
+
+        {!institution.owner ? (
+          <form onSubmit={assignOwner} className="space-y-3 rounded-lg border border-line p-4">
+            <h3 className="text-[13px] font-semibold text-ink">Assign a verified owner</h3>
+            <label className="block text-[12px] font-semibold text-ink">Existing Kakshya account email
+              <input className={input} type="email" required placeholder="principal@school.edu.np"
+                value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)}/>
+            </label>
+            <label className="block text-[12px] font-semibold text-ink">How did you verify their authority?
+              <textarea className={input + ' min-h-[76px] py-2'} minLength={10} maxLength={500} required
+                value={ownerNote} onChange={(e) => setOwnerNote(e.target.value)}/>
+            </label>
+            <label className="flex items-start gap-2 text-[12px] text-ink">
+              <input type="checkbox" className="mt-0.5" checked={ownerConfirmed}
+                onChange={(e) => setOwnerConfirmed(e.target.checked)}/>
+              I verified the school's representative independently.
+            </label>
+            <button type="submit" className={primaryButton} disabled={busy || !ownerConfirmed ||
+              !ownerEmail.trim() || ownerNote.trim().length < 10}>Assign verified owner</button>
+          </form>
+        ) : null}
+
+        {editFormOpen && grant && institution.owner ? (
+          <form onSubmit={saveGrant} className="space-y-3 rounded-lg border border-line p-4">
+            <h3 className="text-[13px] font-semibold text-ink">Edit subscription record</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-[12px] font-semibold text-ink">Status
+                <select className={input} value={editStatus} onChange={(e) => setEditStatus(e.target.value)}>
+                  {['trialing', 'active', 'paused', 'canceled', 'expired'].map((v) => <option key={v} value={v}>{v}</option>)}
                 </select>
               </label>
               <label className="text-[12px] font-semibold text-ink">Teacher seats
-                <input className={input} type="number" min={Math.max(1, health.teacherCount)} max="500" step="1" required value={seats}
-                  onChange={(event) => setSeats(event.target.value)}/>
+                <input className={input} type="number" min={Math.max(1, health.teacherCount)} max="500" step="1"
+                  value={editSeats} onChange={(e) => setEditSeats(e.target.value)} required/>
               </label>
-              <label className="text-[12px] font-semibold text-ink">Duration in days
-                <input className={input} type="number" min="1" max="365" step="1" required value={days}
-                  onChange={(event) => setDays(event.target.value)}/>
+              <label className="text-[12px] font-semibold text-ink">End date
+                <input className={input} type="date" value={editEnd} onChange={(e) => setEditEnd(e.target.value)}/>
               </label>
-              <div className="sm:col-span-3">
-                <PermissionNotice>No invoice or payment will be created. Confirm the commercial agreement before issuing this manual record.</PermissionNotice>
-                <button type="submit" className={primaryButton + ' mt-3'} disabled={busy}>Review and issue grant</button>
-              </div>
-            </form>
-          ) : null}
-        </section>
-
-        <section className="border-t border-line pt-5" aria-labelledby="roster-section">
-          <div className="flex items-center gap-2">
-            <Users size={18} className="text-brand"/>
-            <h4 id="roster-section" className="text-[15px] font-semibold text-ink">3. Teacher roster</h4>
-          </div>
-          <p className="mt-1 text-[12px] leading-5 text-muted">
-            Manage institution membership here. Teaching assignments within specific
-            classrooms are managed in the institution workspace.
-          </p>
-          <div className="mt-3 divide-y divide-line rounded-xl border border-line">
-            {(institution.teachers || []).length ? institution.teachers.map((teacher) => (
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3" key={teacher.membership_id}>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-ink">{teacher.name || teacher.username}</p>
-                  <p className="break-all text-[11px] text-muted">{teacher.email || teacher.username}</p>
-                </div>
-                <button type="button" className={subtleButton} disabled={busy}
-                  onClick={() => removeTeacher(teacher)} aria-label={'Remove ' + (teacher.name || teacher.username)}>
-                  <X size={14} className="mr-1.5"/> Remove
-                </button>
-              </div>
-            )) : (
-              <p className="p-4 text-[12px] text-muted">No teachers assigned yet.</p>
-            )}
-          </div>
-          <form className="mt-3 flex flex-col gap-2 sm:flex-row" onSubmit={addTeacher}>
-            <label className="min-w-0 flex-1 text-[12px] font-semibold text-ink">
-              Add an existing teacher
-              <input className={input} value={teacherId} onChange={(event) => setTeacherId(event.target.value)}
-                placeholder="Email or username" required/>
-            </label>
-            <button type="submit" className={primaryButton + ' sm:self-end'}
-              disabled={busy || !teacherId.trim() || !institution.owner ||
-                health.accessKind !== 'recorded' ||
-                (health.seatCount !== null && health.teacherCount >= health.seatCount)}>
-              <UserPlus size={15} className="mr-1.5"/> Add teacher
-            </button>
+            </div>
+            <p className="text-[11px] text-muted">This changes a recorded grant, not payment or every classroom permission.</p>
+            <button type="submit" className={primaryButton} disabled={busy}>Review and save terms</button>
           </form>
-          {(!institution.owner || health.accessKind !== 'recorded' ||
-            (health.seatCount !== null && health.teacherCount >= health.seatCount)) ? (
-            <p className="mt-2 text-[11px] text-amber-800">
-              Assign an owner and confirm grant coverage with available seats before adding teachers.
-              Existing backend membership rules do not yet universally enforce these conditions.
-            </p>
-          ) : null}
-        </section>
+        ) : null}
 
-        <section className="border-t border-line pt-5" aria-labelledby="operating-section">
-          <div className="flex items-center gap-2">
-            <CirclePause size={18} className="text-muted"/>
-            <h4 id="operating-section" className="text-[15px] font-semibold text-ink">Organization operations</h4>
+        {grantFormOpen && institution.owner ? (
+          <form onSubmit={issueGrant} className="space-y-3 rounded-lg border border-line p-4">
+            <h3 className="text-[13px] font-semibold text-ink">New manual subscription</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="text-[12px] font-semibold text-ink">Type
+                <select className={input} value={plan} onChange={(e) => setPlan(e.target.value)}>
+                  <option value="pilot">Pilot</option><option value="institution">Institution</option>
+                </select>
+              </label>
+              <label className="text-[12px] font-semibold text-ink">Teacher seats
+                <input className={input} type="number" min={Math.max(1, health.teacherCount)} max="500" step="1" required
+                  value={seats} onChange={(e) => setSeats(e.target.value)}/>
+              </label>
+              <label className="text-[12px] font-semibold text-ink">Days
+                <input className={input} type="number" min="1" max="365" step="1" required
+                  value={days} onChange={(e) => setDays(e.target.value)}/>
+              </label>
+            </div>
+            <p className="text-[11px] text-muted">No invoice or payment is created by this action.</p>
+            <button type="submit" className={primaryButton} disabled={busy}>Review and issue plan</button>
+          </form>
+        ) : null}
+
+        <details className="rounded-lg border border-line">
+          <summary className="focus-ring cursor-pointer px-4 py-3 text-[13px] font-semibold text-ink">
+            Teachers ({health.teacherCount}) · Manage
+          </summary>
+          <div className="space-y-3 border-t border-line p-4">
+            {(institution.teachers || []).length ? (
+              <div className="divide-y divide-line rounded-lg border border-line">
+                {institution.teachers.map((teacher) => (
+                  <div key={teacher.membership_id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                    <div><p className="text-[12px] font-semibold text-ink">{teacher.name || teacher.username}</p>
+                      <p className="text-[11px] text-muted">{teacher.email || teacher.username}</p></div>
+                    <button type="button" className={subtleButton} disabled={busy}
+                      onClick={() => removeTeacher(teacher)}>Remove</button>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-[12px] text-muted">No teachers added.</p>}
+            <form onSubmit={addTeacher} className="flex flex-wrap items-end gap-2">
+              <label className="min-w-[170px] flex-1 text-[12px] font-semibold text-ink">
+                Add by email or username
+                <input className={input} required value={teacherId}
+                  onChange={(e) => setTeacherId(e.target.value)} placeholder="teacher@example.com"/>
+              </label>
+              <button type="submit" className={primaryButton}
+                disabled={busy || !teacherId.trim() || !institution.owner ||
+                  health.accessKind !== 'recorded' ||
+                  (health.seatCount !== null && health.teacherCount >= health.seatCount)}>
+                Add teacher
+              </button>
+            </form>
+            {health.accessKind !== 'recorded' ? (
+              <p className="text-[11px] text-amber-800">Confirm subscription coverage first. Existing backend permissions may differ.</p>
+            ) : null}
           </div>
-          <p className="mt-1 text-[12px] leading-5 text-muted">
-            Temporarily pause or reactivate this institution. This does not cancel or extend a subscription record.
-          </p>
-          <button type="button" className={subtleButton + ' mt-3'} disabled={busy}
-            onClick={toggleInstitution}>
-            {institution.active ? 'Pause institution' : 'Reactivate institution'}
-          </button>
-        </section>
+        </details>
+
+        <details className="rounded-lg border border-line">
+          <summary className="focus-ring cursor-pointer px-4 py-3 text-[13px] font-semibold text-ink">More options</summary>
+          <div className="space-y-2 border-t border-line p-4">
+            <p className="text-[12px] text-muted">
+              Pause or reactivate the institution. This does not change the subscription record.
+            </p>
+            <button type="button" className={subtleButton} disabled={busy} onClick={toggleInstitution}>
+              {institution.active ? 'Pause institution' : 'Reactivate institution'}
+            </button>
+          </div>
+        </details>
       </div>
     </section>
   )
