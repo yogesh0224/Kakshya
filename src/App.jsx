@@ -41,6 +41,7 @@ const AdminAuditPage = lazy(() => import('./pages/AdminAuditPage'))
 const AdminAccountCreatePage = lazy(() => import('./pages/AdminAccountCreatePage'))
 const AdminUserManagePage = lazy(() => import('./pages/AdminUserManagePage'))
 const AdminSubscriptionsPage = lazy(() => import('./pages/AdminSubscriptionsPage'))
+const AdminSubscriptionsLegacyPage = lazy(() => import('./pages/AdminSubscriptionsLegacyPage'))
 const SupportPage = lazy(() => import('./pages/SupportPage'))
 import { SkeletonWorkspacePage } from './components/SkeletonLoaders'
 import { Loader2, WifiOff } from 'lucide-react'
@@ -379,6 +380,7 @@ function AppRoutes() {
         <Route path="/staff-console-9f3c2a71/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/users/:userId" element={<RequireAuth><RequireAdmin><AdminUserManagePage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/subscriptions" element={<RequireAuth><RequireAdmin><AdminSubscriptionsPage /></RequireAdmin></RequireAuth>} />
+        <Route path="/staff-console-9f3c2a71/subscriptions/legacy" element={<RequireAuth><RequireAdmin><AdminSubscriptionsLegacyPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/teaching" element={<RequireAuth><RequireAdmin><AdminTeachingRequestsPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/support" element={<RequireAuth><RequireAdmin><AdminSupportCasesPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/audit" element={<RequireAuth><RequireAdmin><AdminAuditPage /></RequireAdmin></RequireAuth>} />
