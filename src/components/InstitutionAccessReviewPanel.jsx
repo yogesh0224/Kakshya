@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  AlertCircle, ArrowRight, BadgeCheck, Building2, Check,
-  ClipboardCheck, RefreshCw, Search, ShieldCheck, X,
+  AlertCircle, ArrowRight, BadgeCheck, Check,
+  RefreshCw, Search, ShieldCheck, X,
 } from 'lucide-react'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
