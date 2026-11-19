@@ -50,6 +50,16 @@ def serialize_subscription(item):
 
 
 def current_institution_subscription(institution):
+    # Respect the list endpoint's prefetched records: one query per school
+    # would otherwise turn the staff directory into an N+1 hotspot.
+    cached = getattr(institution, "_prefetched_objects_cache", {}).get("subscriptions")
+    if cached is not None:
+        eligible = [
+            item for item in cached
+            if item.status in ACTIVE_SUBSCRIPTION_STATUSES
+        ]
+        return max(eligible, key=lambda item: (item.updated_at, str(item.pk)),
+                   default=None)
     return (
         institution.subscriptions.filter(status__in=ACTIVE_SUBSCRIPTION_STATUSES)
         .order_by("-updated_at")
@@ -58,14 +68,24 @@ def current_institution_subscription(institution):
 
 
 def serialize_institution(item):
-    teacher_memberships = item.memberships.filter(
-        role=InstitutionMembership.Role.TEACHER,
-        active=True,
+    cached = getattr(item, "_prefetched_objects_cache", {}).get("memberships")
+    memberships = (
+        list(cached) if cached is not None
+        else list(item.memberships.select_related("user").all())
+    )
+    teacher_memberships = sorted(
+        [
+            item for item in memberships
+            if item.role == InstitutionMembership.Role.TEACHER and item.active
+        ],
+        key=lambda member: (member.user.display_name or "", str(member.pk)),
+    )
+    owner = next(
+        (member for member in memberships
+         if member.role == InstitutionMembership.Role.OWNER and member.active),
+        None,
     )
     subscription = current_institution_subscription(item)
-    owner = item.memberships.filter(
-        role=InstitutionMembership.Role.OWNER, active=True,
-    ).select_related("user").first()
     return {
         "id": str(item.id),
         "name": item.name,
@@ -73,7 +93,7 @@ def serialize_institution(item):
         "contact_email": item.contact_email,
         "active": item.active,
         "created_at": item.created_at,
-        "teacher_count": teacher_memberships.count(),
+        "teacher_count": len(teacher_memberships),
         "owner": ({
             "id": str(owner.user_id),
             "name": owner.user.display_name or owner.user.username,
@@ -89,7 +109,7 @@ def serialize_institution(item):
                 "username": membership.user.username,
                 "active": membership.active,
             }
-            for membership in teacher_memberships.select_related("user").order_by("user__display_name")[:200]
+            for membership in teacher_memberships[:200]
         ],
     }
 
