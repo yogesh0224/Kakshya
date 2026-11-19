@@ -78,6 +78,8 @@ export default function AdminSubscriptionsPage() {
   const [selectedId, setSelectedId] = useState('')
   const [query, setQuery] = useState('')
   const [attentionOnly, setAttentionOnly] = useState(false)
+  const [showOnboardingGuide, setShowOnboardingGuide] = useState(false)
+  const [linkCopied, setLinkCopied] = useState(false)
   const [pendingCount, setPendingCount] = useState(null)
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -179,9 +181,20 @@ export default function AdminSubscriptionsPage() {
 
   function switchView(next) {
     setView(next)
+    setShowOnboardingGuide(false)
     setNotice('')
     // Backend failures must remain visible when switching screens. An
     // empty screen is not proof that there are no institutions.
+  }
+
+  async function copyInstitutionRequestLink() {
+    const url = window.location.origin + '/institutions'
+    try {
+      await navigator.clipboard.writeText(url)
+      setLinkCopied(true)
+    } catch {
+      setNotice('Share this institution request address: ' + url)
+    }
   }
 
   return (
@@ -201,11 +214,16 @@ export default function AdminSubscriptionsPage() {
             </button>
           ) : (
             <>
-              <button type="button" className={actionButton} onClick={() => switchView('requests')}>
+              <button type="button" className={pendingCount > 0 ? quietButton : actionButton}
+                onClick={() => { setShowOnboardingGuide((v) => !v); setLinkCopied(false) }}>
+                {showOnboardingGuide ? 'Close instructions' : 'Add institution'}
+              </button>
+              <button type="button" className={pendingCount > 0 ? actionButton : quietButton}
+                onClick={() => switchView('requests')}>
                 <ClipboardCheck size={15}/> Review requests{pendingCount === null ? '' : ' (' + pendingCount + ')'}
               </button>
               <button type="button" className={quietButton} onClick={() => switchView('teachers')}>
-                <Users size={15}/> Individual plans
+                <Users size={15}/> Teacher plans
               </button>
             </>
           )}
@@ -214,6 +232,33 @@ export default function AdminSubscriptionsPage() {
           <RefreshCw size={15}/> Refresh
         </button>
       </div>
+
+      {view === 'institutions' && showOnboardingGuide ? (
+        <section aria-label="How to add an institution"
+          className="mb-4 rounded-xl border border-brand/20 bg-white p-4 sm:p-5">
+          <h2 className="text-[15px] font-semibold text-ink">Add an institution</h2>
+          <p className="mt-1 text-[12px] leading-5 text-muted">
+            The school's authorized representative requests access first. You verify
+            the request and approve the owner and subscription together.
+          </p>
+          <ol className="mt-3 grid gap-2 text-[12px] text-ink sm:grid-cols-3">
+            <li><b>1.</b> Representative signs in to Kakshya.</li>
+            <li><b>2.</b> They open Institutions and request access.</li>
+            <li><b>3.</b> You approve it in Review requests.</li>
+          </ol>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" className={actionButton} onClick={copyInstitutionRequestLink}>
+              {linkCopied ? 'Request link copied' : 'Copy request page link'}
+            </button>
+            <button type="button" className={quietButton} onClick={() => switchView('requests')}>
+              Open review requests
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] text-muted">
+            The link points to this environment. No institution or subscription is created by copying it.
+          </p>
+        </section>
+      ) : null}
 
       {error ? (
         <div role="alert" className="mb-4 rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
