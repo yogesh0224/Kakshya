@@ -77,8 +77,10 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
     event.preventDefault()
     const seatNumber = Number(seats)
     const dayNumber = Number(days)
-    if (!institution.owner || !Number.isInteger(seatNumber) || seatNumber < 1 || seatNumber > 500 ||
-        !Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 365) return
+    if (!institution.owner || ['recorded', 'scheduled'].includes(health.accessKind) ||
+        !Number.isInteger(seatNumber) || seatNumber < Math.max(1, health.teacherCount) ||
+        seatNumber > 500 || !Number.isInteger(dayNumber) || dayNumber < 1 ||
+        dayNumber > 365) return
     if (!window.confirm(
       'Issue a ' + plan + ' record for ' + institution.name + ' with ' +
       seatNumber + ' teacher seats for ' + dayNumber + ' days? This is a manual grant, NOT a payment.'
@@ -120,7 +122,8 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
 
   function addTeacher(event) {
     event.preventDefault()
-    if (!teacherId.trim()) return
+    if (!teacherId.trim() || !institution.owner || health.accessKind !== 'recorded' ||
+        (health.seatCount !== null && health.teacherCount >= health.seatCount)) return
     void onAction(
       () => addInstitutionTeacher(institution.id, teacherId.trim()),
       'Teacher added to the institution roster.',
@@ -275,11 +278,16 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
             </div>
           )}
           <button type="button" onClick={() => setGrantFormOpen((value) => !value)}
-            disabled={busy || !institution.owner}
+            disabled={busy || !institution.owner || ['recorded', 'scheduled'].includes(health.accessKind)}
             className={subtleButton + ' mt-3'}>
             {grantFormOpen ? 'Cancel new grant' : grant ? 'Issue a new manual grant' : 'Issue manual grant'}
           </button>
           {!institution.owner ? <p className="mt-2 text-[11px] text-muted">Assign a verified owner first.</p> : null}
+          {['recorded', 'scheduled'].includes(health.accessKind) ? (
+            <p className="mt-2 text-[11px] text-muted">
+              Edit the existing recorded terms instead of issuing overlapping access.
+            </p>
+          ) : null}
           {grantFormOpen ? (
             <form onSubmit={issueGrant} className="mt-3 grid gap-3 rounded-xl border border-line bg-white p-4 sm:grid-cols-3">
               <label className="text-[12px] font-semibold text-ink">Plan
@@ -289,7 +297,7 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
                 </select>
               </label>
               <label className="text-[12px] font-semibold text-ink">Teacher seats
-                <input className={input} type="number" min="1" max="500" step="1" required value={seats}
+                <input className={input} type="number" min={Math.max(1, health.teacherCount)} max="500" step="1" required value={seats}
                   onChange={(event) => setSeats(event.target.value)}/>
               </label>
               <label className="text-[12px] font-semibold text-ink">Duration in days
@@ -335,14 +343,18 @@ export default function InstitutionDetailPanel({ institution, subscriptions, bus
               <input className={input} value={teacherId} onChange={(event) => setTeacherId(event.target.value)}
                 placeholder="Email or username" required/>
             </label>
-            <button type="submit" className={primaryButton + ' sm:self-end'} disabled={busy || !teacherId.trim()}>
+            <button type="submit" className={primaryButton + ' sm:self-end'}
+              disabled={busy || !teacherId.trim() || !institution.owner ||
+                health.accessKind !== 'recorded' ||
+                (health.seatCount !== null && health.teacherCount >= health.seatCount)}>
               <UserPlus size={15} className="mr-1.5"/> Add teacher
             </button>
           </form>
-          {health.accessKind !== 'recorded' ? (
+          {(!institution.owner || health.accessKind !== 'recorded' ||
+            (health.seatCount !== null && health.teacherCount >= health.seatCount)) ? (
             <p className="mt-2 text-[11px] text-amber-800">
-              Check institutional grant coverage before onboarding new teaching staff.
-              Existing backend membership rules do not universally require a valid grant.
+              Assign an owner and confirm grant coverage with available seats before adding teachers.
+              Existing backend membership rules do not yet universally enforce these conditions.
             </p>
           ) : null}
         </section>
