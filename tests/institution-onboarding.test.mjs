@@ -19,8 +19,10 @@ test('requesting institution access cannot create an owned subscription in the b
 test('platform operator sees one reviewed activation workflow and explicit no-payment warning', () => {
   const panel = read('src/components/InstitutionAccessReviewPanel.jsx')
   const admin = read('src/pages/AdminSubscriptionsPage.jsx')
-  assert.match(admin, /<InstitutionAccessReviewPanel onProcessed=\{load\}/)
-  assert.match(admin, /Advanced: manually create institution or subscription records/)
+  assert.match(admin, /<InstitutionAccessReviewPanel onProcessed=\{refresh\}/)
+  assert.match(admin, /subscriptions\/legacy/)
+  const legacy = read('src/pages/AdminSubscriptionsLegacyPage.jsx')
+  assert.match(legacy, /Advanced: manually create institution or subscription records/)
   assert.match(panel, /Approve and issue access/)
   assert.match(panel, /Decline/)
   assert.match(panel, /authority_verified: true/)
