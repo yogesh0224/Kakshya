@@ -95,7 +95,7 @@ function AdminClassesPage() {
                 </select>
                 <textarea
                   value={reason}
-                  onChange={(event) => setReason(event.target.value)}
+                  onChange={(event) => { setReason(event.target.value); setActionError('') }}
                   required
                   maxLength={5000}
                   rows={3}
