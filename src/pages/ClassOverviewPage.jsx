@@ -54,86 +54,31 @@ function shortLessonDate(value) {
     : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
-function TeachingHomeHero({ item, latest, loading, error = '' }) {
+function TeachingHomeHero({ item }) {
   const memoryPath = '/classes/' + item.id + '/memories'
   return (
-    <section className="rounded-[18px] border border-[#DFE5EF] bg-white shadow-[0_6px_22px_rgba(18,39,79,0.04)]">
-      <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(260px,.72fr)] lg:items-center">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[12px] font-semibold text-brand">
-            <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-brand-soft">
-              <Presentation size={16} aria-hidden="true" />
-            </span>
-            Your teaching space
-          </div>
-          <h2 className="mt-3 text-[23px] font-semibold leading-[1.25] tracking-[-0.035em] text-ink sm:text-[25px]">
-            Pick up where teaching happens.
-          </h2>
-          <p className="mt-2 max-w-[490px] text-[13px] leading-5 text-muted">
-            Open your teaching desk, review what you explained, or build on a previous lesson.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-2.5">
-            {!item.operationalStatus || item.operationalStatus === 'active' ? (
-              <Link to={'/classes/' + item.id + '/start'}
-                className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand-strong">
-                <Play size={15} fill="currentColor" aria-hidden="true" />
-                Prepare to teach
-              </Link>
-            ) : (
-              <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
-                Teaching unavailable · {item.operationalStatus}
-              </span>
-            )}
-            <Link to={memoryPath}
-              className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-[#344054] hover:bg-subtle">
-              <NotebookTabs size={15} aria-hidden="true" />
-              Past lessons
-            </Link>
-          </div>
-        </div>
-
-        <div className="rounded-[13px] border border-[#E5EAF3] bg-[#F7F9FC] p-4">
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-[#667085]">
-            <Clock3 size={14} aria-hidden="true" />
-            Latest saved lesson
-          </div>
-          {error ? (
-            <p role="alert" className="mt-3 text-[12px] text-danger">
-              Could not verify the latest saved lesson. Open Past lessons to retry.
-            </p>
-          ) : latest ? (
-            <>
-              <h3 className="mt-2 line-clamp-2 break-words text-[16px] font-semibold leading-6 text-ink">
-                {getReadableMemoryTitle(latest, item.subject)}
-              </h3>
-              <p className="mt-1.5 text-[12px] text-muted">
-                {shortLessonDate(latest.endedAt)} · {latest.summaryOnly
-                  ? 'Open to review teaching moments'
-                  : getMemoryTraceItems(latest).length + ' teaching moments'}
-              </p>
-              <Link to={'/classes/' + item.id + '/memory/' + latest.id}
-                className="focus-ring mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand hover:underline">
-                Review lesson <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-            </>
-          ) : loading ? (
-            <div className="mt-2 space-y-2" role="status" aria-label="Loading saved lessons">
-              <Skeleton className="h-5 w-4/5 rounded-[6px]" />
-              <Skeleton className="h-3.5 w-1/2 rounded-[5px]" />
-              <Skeleton className="mt-2.5 h-4 w-28 rounded-[5px]" />
-              <p className="sr-only">Loading saved lessons…</p>
-            </div>
-          ) : (
-            <>
-              <p className="mt-2 text-[14px] font-semibold text-ink">
-                No saved lessons yet
-              </p>
-              <p className="mt-1 text-[12px] leading-5 text-muted">
-                Finished lessons will appear here. Your teaching work stays accessible after class.
-              </p>
-            </>
-          )}
-        </div>
+    <section className="rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-6">
+      <h2 className="text-[21px] font-semibold tracking-tight text-ink">Ready to teach?</h2>
+      <p className="mt-1 text-[13px] text-muted">
+        Prepare your class or revisit a saved lesson.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2.5">
+        {!item.operationalStatus || item.operationalStatus === 'active' ? (
+          <Link to={'/classes/' + item.id + '/start'}
+            className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
+            <Play size={15} fill="currentColor" aria-hidden="true"/>
+            Prepare to teach
+          </Link>
+        ) : (
+          <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
+            Teaching unavailable · {item.operationalStatus}
+          </span>
+        )}
+        <Link to={memoryPath}
+          className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
+          <NotebookTabs size={15} aria-hidden="true"/>
+          Past lessons
+        </Link>
       </div>
     </section>
   )
@@ -560,19 +505,19 @@ function ClassOverviewPage() {
         ) : null}
 
         <div className="space-y-5">
-          <TeachingHomeHero item={item}
-            latest={!memoryError && !memoryLoading ? memories[0] || null : null}
-            loading={memoryLoading} error={memoryError} />
+          <TeachingHomeHero item={item} />
 
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(290px,.75fr)] xl:items-start">
             <div className="space-y-5">
-              <RecentLessonsCard
-                item={item}
-                memories={memories}
-                loading={memoryLoading}
-                error={memoryError}
-                onRetry={retryMemories}
-              />
+              {(memories.length > 0 || memoryLoading || memoryError) ? (
+                <RecentLessonsCard
+                  item={item}
+                  memories={memories}
+                  loading={memoryLoading}
+                  error={memoryError}
+                  onRetry={retryMemories}
+                />
+              ) : null}
               <AnnouncementCard
                 announcement={item.serverBacked && announcement?.classId !== item.id ? null : announcement}
                 onPost={postAnnouncement}
