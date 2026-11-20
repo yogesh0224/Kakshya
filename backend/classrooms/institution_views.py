@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
-from authenticate.models import TeachingEntitlement, User
+from authenticate.models import EmailVerificationState, TeachingEntitlement, User
 from authenticate.views import create_username
 from django.utils import timezone
 from teaching.models import ClassMemory, TeachingSession
@@ -43,6 +43,13 @@ def staff_membership(user, organization):
     return InstitutionMembership.objects.filter(
         institution=organization, user=user, active=True, role__in=STAFF,
     ).first()
+
+
+def verified_current_account_email(user):
+    """Match proof to the user's current email, not an old verified address."""
+    return bool(user and user.is_active and user.email and EmailVerificationState.objects.filter(
+        user=user, verified_at__isnull=False, verified_email__iexact=user.email,
+    ).exists())
 
 
 def readable_user(user):
@@ -291,6 +298,10 @@ class InstitutionInviteExistingView(APIView):
         if not user.is_active:
             return Response({"detail": "No active Kakshya account uses that email."},
                             status=status.HTTP_404_NOT_FOUND)
+        if role == InstitutionMembership.Role.COORDINATOR and not verified_current_account_email(user):
+            return Response({
+                "detail": "The coordinator must verify their current Kakshya account email before you can invite them.",
+            }, status=status.HTTP_409_CONFLICT)
         existing = InstitutionMembership.objects.filter(institution=org, user=user).first()
         if existing and existing.active:
             return Response({"detail": "This account already belongs to the institution."},
@@ -343,6 +354,10 @@ class InstitutionInvitationAnswerView(APIView):
             # A previously invited account might have been made an owner or
             # coordinator by another authorized path in the meantime.
             # Never silently downgrade/overwrite that active membership.
+            if invitation.role == InstitutionMembership.Role.COORDINATOR and not verified_current_account_email(request.user):
+                return Response({
+                    "detail": "Verify your current Kakshya account email before accepting this coordinator invitation.",
+                }, status=status.HTTP_409_CONFLICT)
             if InstitutionMembership.objects.select_for_update().filter(
                 institution_id=invitation.institution_id,
                 user=request.user, active=True,
