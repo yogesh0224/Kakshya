@@ -59,7 +59,7 @@ function AdminTeachingRequestsPage() {
             </span>
             <div>
               <p className="text-[13px] font-semibold text-ink">Teacher onboarding queue</p>
-              <p className="text-[11px] text-muted">{state === 'ready' ? payload.count + ' requests in this view' : 'Checking requests…'}</p>
+              <p className="text-[11px] text-muted">{state === 'ready' ? payload.count + ' requests in this view' : state === 'error' ? 'Request count unavailable' : 'Checking requests…'}</p>
             </div>
           </div>
           <select
