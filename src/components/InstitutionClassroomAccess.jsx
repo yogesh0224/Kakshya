@@ -626,7 +626,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     </div>
                   : <p className="mt-2 text-[13px] font-semibold text-ink">
                       {dayStatusSummary}
-                    </p>
+                    </p>}
             </div>
             {!dayPlan.loading && !dayPlan.error &&
               dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&

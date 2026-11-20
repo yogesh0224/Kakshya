@@ -172,6 +172,8 @@ test('materialized teaching periods and shift hours take precedence over revised
   const row = scheduleForDate({
     date: '2026-11-16', classroomId: 'c1', routines,
     shifts: [actual],
+    // Historical completed lessons must keep the teacher shown when taught.
+    teachers: [{ id: 'old', name: 'Renamed teacher' }],
   })[0]
   assert.equal(row.label, 'Original lesson')
   assert.equal(row.start, '07:00')
