@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, Clock3, GraduationCap, XCircle } from 'lucide-react'
+import { useState } from 'react'
+import { CheckCircle2, GraduationCap, XCircle } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
+import AdminListState from '../components/AdminListState'
+import { useAdminDirectory } from '../lib/useAdminDirectory'
 import { fetchAdminTeachingRequests, resolveAdminTeachingRequest } from '../lib/adminApi'
 
 function formatDate(value) {
@@ -19,26 +21,13 @@ function statusTone(status) {
 
 function AdminTeachingRequestsPage() {
   const [filter, setFilter] = useState('pending')
-  const [payload, setPayload] = useState({ count: 0, results: [] })
   const [busyId, setBusyId] = useState('')
-  const [error, setError] = useState('')
-  const [refreshKey, setRefreshKey] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    fetchAdminTeachingRequests({ status: filter })
-      .then((next) => {
-        if (!active) return
-        setPayload(next)
-        setError('')
-      })
-      .catch((err) => {
-        if (active) setError(err.message)
-      })
-    return () => {
-      active = false
-    }
-  }, [filter, refreshKey])
+  const [actionError, setActionError] = useState('')
+  const { payload, state, error, reload } = useAdminDirectory({
+    queryKey: filter,
+    fetchRecords: () => fetchAdminTeachingRequests({ status: filter }),
+  })
+  const filtered = filter !== 'all'
 
   async function resolve(item, decision) {
     if (busyId) return
@@ -46,12 +35,12 @@ function AdminTeachingRequestsPage() {
     if (decision === 'approved' && !window.confirm('Approve teaching access for ' + item.user.name + '? This enables teacher-only class operations.')) return
 
     setBusyId(item.id)
-    setError('')
+    setActionError('')
     try {
       await resolveAdminTeachingRequest(item.id, decision)
-      setRefreshKey((value) => value + 1)
+      reload()
     } catch (err) {
-      setError(err.message)
+      setActionError(err.message)
     } finally {
       setBusyId('')
     }
@@ -70,12 +59,13 @@ function AdminTeachingRequestsPage() {
             </span>
             <div>
               <p className="text-[13px] font-semibold text-ink">Teacher onboarding queue</p>
-              <p className="text-[11px] text-muted">{payload.count} request{payload.count === 1 ? '' : 's'} in this view</p>
+              <p className="text-[11px] text-muted">{state === 'ready' ? payload.count + ' requests in this view' : 'Checking requests…'}</p>
             </div>
           </div>
           <select
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) => { setFilter(event.target.value); setActionError('') }}
+            aria-label="Filter teaching requests"
             className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]"
           >
             <option value="pending">Pending review</option>
@@ -85,11 +75,11 @@ function AdminTeachingRequestsPage() {
           </select>
         </div>
 
-        {error ? (
-          <div className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div>
+        {actionError ? (
+          <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div>
         ) : null}
 
-        {payload.results.length ? (
+        {state === 'ready' && payload.results.length ? (
           <div className="divide-y divide-line">
             {payload.results.map((item) => {
               const busy = busyId === item.id
@@ -168,13 +158,10 @@ function AdminTeachingRequestsPage() {
             })}
           </div>
         ) : (
-          <div className="flex flex-col items-center px-4 py-12 text-center">
-            <span className="grid h-11 w-11 place-items-center rounded-full bg-subtle text-muted">
-              <Clock3 size={19} strokeWidth={1.8} />
-            </span>
-            <p className="mt-3 text-[13px] font-semibold text-ink">No requests here</p>
-            <p className="mt-1 text-[12px] text-muted">Teaching requests will appear as users submit onboarding details.</p>
-          </div>
+          <AdminListState state={state === 'ready' ? 'empty' : state} error={error}
+            filtered={filtered} emptyTitle="No teaching requests yet"
+            emptyDescription="New teaching access requests will appear here."
+            onRetry={reload} onClear={() => setFilter('all')} clearLabel="Show all requests" />
         )}
       </section>
     </AdminShell>
