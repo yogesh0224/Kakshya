@@ -8,9 +8,9 @@ test('board handoff explains spent PIN turn versus other assigned but ineligible
   const ui = read('src/components/ClassBoardDayView.jsx')
   assert.match(ui, /unavailable_teacher_count/)
   assert.match(ui, /No teachers remaining for this shift/)
-  assert.match(ui, /All currently eligible teachers have already used their turn/)
+  assert.match(ui, /All scheduled lessons for the available teachers have finished/)
   assert.match(ui, /other assigned teacher/)
-  assert.match(ui, /A teacher who has finished cannot reuse this same board and shift/)
+  assert.match(ui, /A teacher can return later only when another lesson is scheduled for them/)
 })
 
 test('only the coordinator can inspect account-level reasons', () => {
