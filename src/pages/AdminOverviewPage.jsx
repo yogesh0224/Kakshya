@@ -113,7 +113,8 @@ function AdminOverviewPage() {
             </div>
           </details>
 
-          <div className="mt-4 grid gap-4 xl:grid-cols-[1.08fr_.92fr]">
+          <div className={'mt-4 grid gap-4 ' +
+            (data.active_sessions.length ? 'xl:grid-cols-[1.08fr_.92fr]' : '')}>
             <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
               <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
                 <div>
