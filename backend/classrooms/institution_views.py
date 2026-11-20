@@ -383,9 +383,40 @@ class InstitutionOverviewView(APIView):
         live = TeachingSession.objects.filter(
             classroom__organization=org, status=TeachingSession.Status.ACTIVE,
         ).select_related("started_by", "classroom").order_by("-started_at")[:50]
+        acting_role = active_roles.get(request.user.id)
+        owner_only = acting_role == InstitutionMembership.Role.OWNER
+        # Only the owner can view outstanding leadership invitations. A
+        # coordinator sees the team's accepted members, not unaccepted grants.
+        coordinator_invitations = list(
+            InstitutionInvitation.objects.filter(
+                institution=org,
+                role=InstitutionMembership.Role.COORDINATOR,
+                status=InstitutionInvitation.Status.PENDING,
+                expires_at__gt=timezone.now(),
+            ).select_related("user").order_by("-created_at")[:25]
+        ) if owner_only else []
+        # This is a *record*, not a payment receipt or evidence that all
+        # classroom authorization paths enforce the subscription end date.
+        owner_plan = org.subscriptions.order_by("-updated_at").first() if owner_only else None
         return Response({
             "id": str(org.id), "name": org.name,
-            "role": staff_membership(request.user, org).role,
+            "role": acting_role,
+            "pending_coordinator_invitations": [
+                {
+                    "id": str(invitation.id),
+                    "name": invitation.user.display_name or invitation.user.username,
+                    "email": invitation.user.email,
+                    "expires_at": invitation.expires_at,
+                }
+                for invitation in coordinator_invitations
+            ] if owner_only else [],
+            "owner_plan_record": ({
+                "plan": owner_plan.plan,
+                "status": owner_plan.status,
+                "teacher_seats": owner_plan.teacher_seats,
+                "starts_at": owner_plan.starts_at,
+                "ends_at": owner_plan.ends_at,
+            } if owner_plan else None) if owner_only else None,
             "members": [readable_member(m) for m in members],
             "classes": [
                 read_classroom(c, active_roles=active_roles,
