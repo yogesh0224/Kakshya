@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Radio, Search, ShieldAlert } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
+import AdminListState from '../components/AdminListState'
+import { useAdminDirectory } from '../lib/useAdminDirectory'
 import { describeAdminImpact } from '../lib/adminImpactReview'
 import { fetchAdminClasses, moderateAdminClass } from '../lib/adminApi'
 
@@ -17,38 +19,23 @@ function statusTone(value) {
 
 function AdminClassesPage() {
   const [query, setQuery] = useState('')
-  const [payload, setPayload] = useState({ count: 0, results: [] })
-  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [moderationTarget, setModerationTarget] = useState(null)
   const [moderationStatus, setModerationStatus] = useState('suspended')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let active = true
-    const timer = setTimeout(() => {
-      fetchAdminClasses({ query })
-        .then((next) => {
-          if (!active) return
-          setPayload(next)
-          setError('')
-        })
-        .catch((err) => {
-          if (active) setError(err.message)
-        })
-    }, 220)
-
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [query])
+  const { payload, state, error, reload } = useAdminDirectory({
+    queryKey: query,
+    delayMs: 220,
+    fetchRecords: () => fetchAdminClasses({ query }),
+  })
+  const filtered = Boolean(query.trim())
 
   function openModeration(item) {
     setModerationTarget(item)
     setModerationStatus(item.operational_status === 'active' ? 'suspended' : 'active')
     setReason('')
-    setError('')
+    setActionError('')
   }
 
   async function applyModeration(event) {
@@ -60,21 +47,18 @@ function AdminClassesPage() {
       after: moderationStatus,
     }))) return
     setBusy(true)
-    setError('')
+    setActionError('')
     try {
-      const updated = await moderateAdminClass(
+      await moderateAdminClass(
         moderationTarget.id,
         moderationStatus,
         reason.trim(),
       )
-      setPayload((current) => ({
-        ...current,
-        results: current.results.map((item) => (item.id === updated.id ? updated : item)),
-      }))
+      reload()
       setModerationTarget(null)
       setReason('')
     } catch (err) {
-      setError(err.message)
+      setActionError(err.message)
     } finally {
       setBusy(false)
     }
@@ -150,20 +134,22 @@ function AdminClassesPage() {
             <Search size={15.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setModerationTarget(null) }}
+              aria-label="Search classes"
               placeholder="Search class, subject, code, institution or teacher"
               className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink outline-none"
             />
           </label>
         </div>
 
-        {error ? <div className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+        {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{payload.count} class{payload.count === 1 ? '' : 'es'}</p>
+          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' classes' : 'Checking classes…'}</p>
           <p className="text-[10px] text-muted">Interventions are recorded in the audit log</p>
         </div>
 
+        {state === 'ready' && payload.results.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="min-w-[1180px] w-full text-left">
             <thead className="bg-[#F8FAFD] text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
@@ -230,10 +216,13 @@ function AdminClassesPage() {
             </tbody>
           </table>
         </div>
-
-        {!payload.results.length && !error ? (
-          <div className="px-4 py-8 text-center text-[12px] text-muted">No classes match this search.</div>
-        ) : null}
+        ) : (
+          <AdminListState state={state === 'ready' ? 'empty' : state}
+            error={error} filtered={filtered}
+            emptyTitle="No classes yet"
+            emptyDescription="Classes created by teachers will appear here."
+            onRetry={reload} onClear={() => setQuery('')} />
+        )}
       </section>
     </AdminShell>
   )
