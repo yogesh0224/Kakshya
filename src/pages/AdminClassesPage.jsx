@@ -218,7 +218,7 @@ function AdminClassesPage() {
         </div>
         ) : (
           <AdminListState state={state === 'ready' ? 'empty' : state}
-            error={error} filtered={filtered}
+            error={error} filtered={filtered} filteredTitle="No matching classes"
             emptyTitle="No classes yet"
             emptyDescription="Classes created by teachers will appear here."
             onRetry={reload} onClear={() => setQuery('')} />
