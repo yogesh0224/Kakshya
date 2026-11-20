@@ -3,7 +3,9 @@
 export const EMPTY_ADMIN_DIRECTORY = Object.freeze({ count: 0, results: Object.freeze([]) })
 
 export function verifyAdminDirectoryPayload(payload) {
-  if (!Array.isArray(payload?.results) || !Number.isSafeInteger(payload?.count) || payload.count < 0) {
+  if (!Array.isArray(payload?.results) || !Number.isSafeInteger(payload?.count) ||
+    payload.count < payload.results.length ||
+    !payload.results.every((row) => row !== null && typeof row === 'object' && !Array.isArray(row))) {
     throw new Error('Unexpected server response. Records could not be verified.')
   }
   return payload
