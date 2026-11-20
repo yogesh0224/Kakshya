@@ -95,7 +95,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
           {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
             <div key={to}>
               {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
-                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Your institutions</p>}
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Teaching at</p>}
 
             <NavLink
               to={to}
@@ -182,7 +182,7 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
               {navItems.map(({ label, icon: Icon, to, end, institutionWorkspace }, index) => (
             <div key={to}>
               {institutionWorkspace && !navItems[index - 1]?.institutionWorkspace &&
-                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Your institutions</p>}
+                <p className="mb-2 mt-4 border-t border-line px-3 pt-4 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Teaching at</p>}
 
                 <NavLink
                   to={to}
