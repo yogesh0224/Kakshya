@@ -29,7 +29,7 @@ The backend remains authoritative. Hiding a button in React does NOT enforce any
 1. Operator approves institutional application, assigning applicant as owner. Existing institutions retain their prior membership.
 2. Owner opens `/institutions`. Default tab **Overview** begins with a focused **Academic leadership** section instead of three KPI cards.
 3. Owner sees accepted coordinators and pending coordinator invitations with expiration dates, plus a **read-only** recorded plan summary (no notes, staff identities or payment claims).
-4. Owner selects **Invite academic coordinator**. This opens one-purpose invitation with the role fixed in the UI, an existing Kakshya account email and no temporary password creation.
+4. Owner selects **Invite academic coordinator**. This opens one-purpose invitation with the role fixed in the UI, an existing Kakshya account email and no temporary password creation. The Django managed-account endpoint also rejects direct coordinator creation, including by the owner: leadership access requires the recipient to accept in their own session.
 5. The recipient signs into their **own** Kakshya account, sees the invitation in Institutions and accepts. An invitation grants no role until accepted. Pending invitations expire after 14 days.
 6. Owner refreshes to see the accepted coordinator. The existing People section remains for other school roles and for owner-authorized removal.
 
@@ -50,7 +50,7 @@ Explicit deep links (`?tab=overview`, `?tab=people`, `?tab=classes`, `?tab=class
 - New invitation recipient matching rejects ambiguous case-insensitive email accounts; unknown/inactive recipients are rejected.
 - Accepting an invitation rechecks the issuer's **current active account and institution authority**. Coordinator invitations require the issuing owner still to be an active owner; teacher/student invitations require the issuer still to be active institution staff. A revoked coordinator or deactivated owner cannot leave outstanding invitations that grant access later.
 - Accepting an outdated invitation cannot replace a recipient's existing **active institution membership** (for example, silently changing a newer coordinator into a teacher). It returns a conflict and requires an administrator to resolve the role intentionally.
-- Existing owner-only invite/create/remove-coordinator guards, private institution overview, and separate Django platform-staff subscription endpoints remain intact.
+- Owner-only coordinator invitation and removal guards remain intact. The legacy managed-account creation endpoint no longer grants coordinator roles directly; it still supports teachers/students. The private institution overview and separate Django platform-staff subscription endpoints remain unchanged.
 - No migration, tenant role enum alteration, billing mutation, payment processing, or production account change is introduced by the delegation layer.
 
 ## Acceptance
