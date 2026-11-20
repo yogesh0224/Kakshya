@@ -278,8 +278,17 @@ class InstitutionInviteExistingView(APIView):
         if not isinstance(email, str) or not email.strip():
             return Response({"detail": "Enter the existing account email."},
                             status=status.HTTP_400_BAD_REQUEST)
-        user = User.objects.filter(email__iexact=email.strip()).first()
-        if not user or not user.is_active:
+        # Institutional privileges must not be delegated through an
+        # ambiguous email identity (legacy databases may contain duplicates).
+        matches = list(User.objects.filter(email__iexact=email.strip()).order_by("id")[:2])
+        if not matches:
+            return Response({"detail": "No active Kakshya account uses that email."},
+                            status=status.HTTP_404_NOT_FOUND)
+        if len(matches) != 1:
+            return Response({"detail": "This email identifies multiple accounts. Contact Kakshya support."},
+                            status=status.HTTP_409_CONFLICT)
+        user = matches[0]
+        if not user.is_active:
             return Response({"detail": "No active Kakshya account uses that email."},
                             status=status.HTTP_404_NOT_FOUND)
         existing = InstitutionMembership.objects.filter(institution=org, user=user).first()
@@ -312,6 +321,17 @@ class InstitutionInvitationAnswerView(APIView):
             return Response({"detail": "This invitation is no longer available."},
                             status=status.HTTP_409_CONFLICT)
         if action == "accept":
+            if invitation.role == InstitutionMembership.Role.COORDINATOR and not (
+                InstitutionMembership.objects.filter(
+                    institution_id=invitation.institution_id,
+                    user_id=invitation.invited_by_id,
+                    role=InstitutionMembership.Role.OWNER,
+                    active=True,
+                ).exists()
+            ):
+                return Response({
+                    "detail": "This coordinator invitation is no longer authorized. Ask the current owner to invite you.",
+                }, status=status.HTTP_409_CONFLICT)
             if invitation.role == InstitutionMembership.Role.TEACHER:
                 org = Institution.objects.select_for_update().get(id=invitation.institution_id)
                 subscription = org.subscriptions.filter(
