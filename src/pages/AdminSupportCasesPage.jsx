@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CheckCircle2, Search, Wrench } from 'lucide-react'
 import AdminShell from '../components/AdminShell'
+import AdminListState from '../components/AdminListState'
+import { useAdminDirectory } from '../lib/useAdminDirectory'
 import { fetchAdminSupportCases, updateAdminSupportCase } from '../lib/adminApi'
 
 function formatDate(value) {
@@ -26,56 +28,43 @@ function label(status) {
 function AdminSupportCasesPage() {
   const [filter, setFilter] = useState('active')
   const [query, setQuery] = useState('')
-  const [payload, setPayload] = useState({ count: 0, results: [] })
   const [notes, setNotes] = useState({})
-  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [busyId, setBusyId] = useState('')
-  const [refreshKey, setRefreshKey] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    const timer = setTimeout(() => {
-      fetchAdminSupportCases({ status: filter, query })
-        .then((next) => {
-          if (!active) return
-          setPayload(next)
-          setNotes((current) => {
-            const merged = { ...current }
-            next.results.forEach((item) => {
-              if (!(item.id in merged)) merged[item.id] = item.resolution_note || ''
-            })
-            return merged
-          })
-          setError('')
+  const { payload, state, error, reload } = useAdminDirectory({
+    queryKey: JSON.stringify([filter, query]),
+    delayMs: 180,
+    fetchRecords: async () => {
+      const next = await fetchAdminSupportCases({ status: filter, query })
+      setNotes((current) => {
+        const merged = { ...current }
+        next.results.forEach((item) => {
+          if (!(item.id in merged)) merged[item.id] = item.resolution_note || ''
         })
-        .catch((err) => {
-          if (active) setError(err.message)
-        })
-    }, 180)
-
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [filter, query, refreshKey])
+        return merged
+      })
+      return next
+    },
+  })
+  const filtered = Boolean(query.trim()) || filter !== 'all'
 
   async function updateCase(item, status) {
     if (busyId) return
     if (status === 'resolved' && !(notes[item.id] || '').trim()) {
-      setError('Add a resolution note before resolving this support case.')
+      setActionError('Add a resolution note before resolving this support case.')
       return
     }
     if (status === 'resolved' && !window.confirm('Mark this support case resolved? The user will see the resolution note and updated case status.')) return
     setBusyId(item.id)
-    setError('')
+    setActionError('')
     try {
       await updateAdminSupportCase(item.id, {
         status,
         resolution_note: notes[item.id] || '',
       })
-      setRefreshKey((value) => value + 1)
+      reload()
     } catch (err) {
-      setError(err.message)
+      setActionError(err.message)
     } finally {
       setBusyId('')
     }
@@ -92,14 +81,16 @@ function AdminSupportCasesPage() {
             <Search size={15.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setActionError('') }}
+              aria-label="Search support cases"
               placeholder="Search subject, message, user, email or class"
               className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink outline-none"
             />
           </label>
           <select
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) => { setFilter(event.target.value); setActionError('') }}
+            aria-label="Filter support cases"
             className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]"
           >
             <option value="active">Open + in progress</option>
@@ -110,14 +101,14 @@ function AdminSupportCasesPage() {
           </select>
         </div>
 
-        {error ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
+        {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{payload.count} support case{payload.count === 1 ? '' : 's'}</p>
+          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' support cases' : 'Checking cases…'}</p>
           <p className="text-[10px] text-muted">Every status change is audited</p>
         </div>
 
-        {payload.results.length ? (
+        {state === 'ready' && payload.results.length ? (
           <div className="divide-y divide-line">
             {payload.results.map((item) => {
               const busy = busyId === item.id
@@ -193,7 +184,11 @@ function AdminSupportCasesPage() {
             })}
           </div>
         ) : (
-          <div className="px-4 py-10 text-center text-[12px] text-muted">No support cases match this view.</div>
+          <AdminListState state={state === 'ready' ? 'empty' : state}
+            error={error} filtered={filtered}
+            emptyTitle="No support cases yet"
+            emptyDescription="New cases from users will appear here."
+            onRetry={reload} onClear={() => { setFilter('all'); setQuery('') }} />
         )}
       </section>
     </AdminShell>
