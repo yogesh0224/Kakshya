@@ -352,8 +352,10 @@ export default function StudentClassPage() {
               className="focus-ring font-semibold underline">Retry</button>
           </div>
         ) : null}
+        {(resources.length > 0 || resourceState.loading || announcement || announcementError) ? (
         <div className={'mt-3 grid items-start gap-3 ' +
           (announcement ? 'xl:grid-cols-[minmax(0,1fr)_minmax(260px,320px)]' : '')}>
+          {(resources.length > 0 || resourceState.loading) ? (
           <section aria-labelledby="class-materials-title"
             className="min-w-0 overflow-hidden rounded-[13px] border border-line bg-white">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
@@ -409,6 +411,7 @@ export default function StudentClassPage() {
               </div>
             )}
           </section>
+          ) : null}
 
           {announcementError ? (
             <div role="alert" className="rounded-lg border border-danger/20 bg-danger-soft p-3 text-[12px] text-danger">
@@ -432,6 +435,7 @@ export default function StudentClassPage() {
             </aside>
           ) : null}
         </div>
+        ) : null}
       </main>
     </WorkspaceShell>
   )
