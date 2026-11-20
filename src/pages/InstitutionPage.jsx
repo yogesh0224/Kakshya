@@ -4,6 +4,7 @@ import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCopy, Graduatio
 import WorkspaceShell from '../components/WorkspaceShell'
 import InstitutionAccessRequestPanel from '../components/InstitutionAccessRequestPanel'
 import InstitutionClassroomAccess from '../components/InstitutionClassroomAccess'
+import InstitutionLeadershipPanel from '../components/InstitutionLeadershipPanel'
 import {
   listInstitutions, createInstitution, getInstitutionOverview,
   createInstitutionAccount, createInstitutionClass, assignInstitutionMember,
@@ -39,9 +40,13 @@ export default function InstitutionPage() {
   const organizations = (list?.institutions || []).filter((item) =>
     ['owner', 'coordinator', 'manager'].includes(item.role))
   const requestedOrg = searchParams.get('org')
-  const selectedId = organizations.find((item) => item.id === requestedOrg)?.id || organizations[0]?.id || ''
+  const selectedOrganization = organizations.find((item) => item.id === requestedOrg) || organizations[0]
+  const selectedId = selectedOrganization?.id || ''
+  // Coordinators open today's actual classroom operations rather than
+  // repeating a principal's oversight dashboard.
+  const defaultTab = selectedOrganization?.role === 'coordinator' ? 'classroom' : 'overview'
   const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
-    ? searchParams.get('tab') : 'overview'
+    ? searchParams.get('tab') : defaultTab
   const [modal, setModal] = useState(null)
   const [personQuery, setPersonQuery] = useState('')
   const [selectedClassId, setSelectedClassId] = useState('')
@@ -236,7 +241,17 @@ export default function InstitutionPage() {
   function showOrganization(id) {
     if (activeTab === 'classroom' && classroomExitGuardRef.current?.() === false) return
     setModal(null)
-    setSearchParams({ org: id, tab: 'overview' })
+    setSearchParams({
+      org: id,
+      tab: organizations.find((item) => item.id === id)?.role === 'coordinator'
+        ? 'classroom' : 'overview',
+    })
+  }
+
+  function inviteAcademicCoordinator() {
+    if (overview?.role !== 'owner') return
+    setInvite({ email: '', role: 'coordinator' })
+    openModal('invite-person')
   }
 
   function openModal(kind) {
@@ -269,8 +284,13 @@ export default function InstitutionPage() {
               {overview?.name || 'Your institution'}
             </h1>
             {activeTab !== 'classroom' && <p className="mt-1 text-[13px] text-muted">
-              {overview ? 'People, classes and teaching activity in one place.' :
-                'Set up an institute without changing your personal classes.'}
+              {overview
+                ? overview.role === 'owner'
+                  ? 'Appoint academic leadership and review your school.'
+                  : overview.role === 'coordinator'
+                    ? 'Manage daily classes and teaching operations.'
+                    : 'People, classes and teaching activity in one place.'
+                : 'Request institutional access or accept an invitation.'}
             </p>}
           </div>
           {overview ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working}>
@@ -368,20 +388,18 @@ export default function InstitutionPage() {
 
             {activeTab === 'overview' ? (
               <section aria-label="Institution overview">
-                <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
-                  {[
-                    { label: 'People', count: members.length, tab: 'people', icon: UsersRound },
-                    { label: 'Classes', count: classes.length, tab: 'classes', icon: BookOpen },
-                    { label: 'Saved lessons', count: lessons.length, tab: 'overview', icon: GraduationCap },
-                  ].map(({ label, count, tab, icon: Icon }) => (
-                    <button type="button" key={label} onClick={() => showTab(tab)}
-                      className="focus-ring rounded-xl border border-line bg-white p-3 text-left transition-colors hover:border-brand/40 sm:p-4">
-                      <Icon size={16} className="text-brand"/>
-                      <p className="mt-3 text-[23px] font-semibold tabular-nums text-ink">{count}</p>
-                      <p className="text-[11px] font-medium text-muted sm:text-[12px]">{label}</p>
-                    </button>
-                  ))}
-                </div>
+                <InstitutionLeadershipPanel
+                  role={overview.role}
+                  members={members}
+                  pendingInvitations={overview.pending_coordinator_invitations || []}
+                  planRecord={overview.owner_plan_record}
+                  classCount={classes.length}
+                  onInviteCoordinator={inviteAcademicCoordinator}
+                  onOpenPeople={() => showTab('people')}
+                  onOpenClasses={() => showTab('classes')}
+                  onOpenClassrooms={() => showTab('classroom')}
+                  onCreateClass={() => openModal('create-class')}
+                />
 
                 {activeSessions.length ? (
                   <section className="mt-5 rounded-xl border border-line bg-white p-4 sm:p-5" aria-label="Classes currently in progress">
@@ -424,16 +442,6 @@ export default function InstitutionPage() {
                   </div>}
                 </section>
 
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-4">
-                  <div>
-                    <h3 className="text-[13px] font-semibold text-ink">Manage your institution</h3>
-                    <p className="mt-1 text-[12px] text-muted">Members and class assignments have their own simple screens.</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className={secondary} onClick={() => showTab('people')}>People <ChevronRight size={14}/></button>
-                    <button type="button" className={secondary} onClick={() => showTab('classes')}>Classes <ChevronRight size={14}/></button>
-                  </div>
-                </div>
               </section>
             ) : null}
 
@@ -639,7 +647,7 @@ export default function InstitutionPage() {
               </FormField>
               <FormField label="Role"><select className={field} value={account.role} onChange={(e) => setAccount((v) => ({...v, role: e.target.value}))}>
                 <option value="teacher">Teacher</option><option value="student">Student</option>
-                {overview?.role === 'owner' ? <option value="coordinator">Coordinator / principal</option> : null}
+                {overview?.role === 'owner' ? <option value="coordinator">Academic coordinator</option> : null}
               </select></FormField>
               <p className="text-[12px] text-muted">A temporary password will be generated. They must change it on first sign-in.</p>
               <div className="flex justify-end gap-2 pt-2">
@@ -653,7 +661,7 @@ export default function InstitutionPage() {
                 value={invite.email} onChange={(e) => setInvite((v) => ({...v, email: e.target.value}))}/></FormField>
               <FormField label="Role"><select className={field} value={invite.role} onChange={(e) => setInvite((v) => ({...v, role: e.target.value}))}>
                 <option value="teacher">Teacher</option><option value="student">Student</option>
-                {overview?.role === 'owner' ? <option value="coordinator">Coordinator / principal</option> : null}
+                {overview?.role === 'owner' ? <option value="coordinator">Academic coordinator</option> : null}
               </select></FormField>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" className={secondary} onClick={closeModal}>Cancel</button>
