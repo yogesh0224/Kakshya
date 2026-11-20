@@ -373,7 +373,7 @@ export default function InstitutionPage() {
 
         {overview ? (
           <>
-            {activeTab !== 'overview' ? (
+            {(activeTab !== 'overview' || !['owner', 'coordinator'].includes(overview.role)) ? (
               <nav className="mt-4 flex gap-1 overflow-x-auto border-b border-line" aria-label="Institution sections">
               {[
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
