@@ -124,7 +124,7 @@ class InstitutionLeadershipTests(APITestCase):
             self.url + "members/" +
             str(InstitutionMembership.objects.get(institution=self.school, user=self.owner).pk) + "/"
         )
-        self.assertEqual(cannot_remove_owner.status_code, 403)
+        self.assertEqual(cannot_remove_owner.status_code, 400)
         self.assertEqual(self.client.get("/api/admin/subscriptions/").status_code, 403)
 
     def test_pending_invitation_is_hidden_after_expiry_and_not_visible_to_unrelated_account(self):
@@ -153,3 +153,22 @@ class InstitutionLeadershipTests(APITestCase):
             role=InstitutionMembership.Role.OWNER, active=True,
         )
         self.assertEqual(self.client.get(f"/api/institutions/{another.id}/").status_code, 403)
+
+    def test_coordinator_invitation_loses_authority_after_inviting_owner_revoked(self):
+        invited = self.invite()
+        InstitutionMembership.objects.filter(
+            institution=self.school, user=self.owner,
+        ).update(active=False)
+        self.client.force_authenticate(self.coordinator)
+        rejected = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 409)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator, active=True,
+        ).exists())
+        self.assertEqual(
+            InstitutionInvitation.objects.get(pk=invited.data["id"]).status,
+            InstitutionInvitation.Status.PENDING,
+        )
