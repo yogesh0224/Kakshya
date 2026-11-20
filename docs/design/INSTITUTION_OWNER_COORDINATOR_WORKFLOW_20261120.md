@@ -60,6 +60,26 @@ Explicit deep links (`?tab=overview`, `?tab=people`, `?tab=classes`, `?tab=class
 4. Verify mobile and keyboard access, deep links, cross-tenant isolation, and existing teacher Class Memory privacy.
 5. Do **not** merge PR #323 or deploy until local runtime + browser acceptance and an approved migration plan for the broader onboarding change.
 
+## Screenshot-led school home simplification (20 November 2026)
+
+Observed local owner screen at `/institutions?tab=overview`: redundant generic tab navigation, owner/role language, a large instructional leadership card, subscription terms and an empty lesson-history card all appeared above practical school tasks. The workspace sidebar displayed a different school under "Your institutions" because it was actually a **teacher-linked school**. That ambiguity matters more than styling.
+
+This revision is an owner-facing **task home**, not another dashboard:
+- School name as a single page title; remove the "Institutions" eyebrow and explanatory paragraph.
+- On owner overview, show **Who manages your classes?** with accepted coordinator or pending invitation and a direct **Invite coordinator** action. One tap opens an owner-only, fixed-role invite form.
+- Below it, three equally obvious task links: **People**, **Classes**, **Classrooms**. Owners can manage classes themselves; a coordinator is **optional**, not a required onboarding step.
+- Keep subscription status under **Subscription details**, collapsed by default. Kakshya operator authority and billing honesty are unchanged.
+- Hide the lessons card entirely when no saved Class Memory exists. Show the full read-only list when there are actual saved lessons.
+- Hide the duplicated Overview/People/Classes/Classrooms navigation **on the owner/coordinator overview only**; retain it on detail screens and for legacy manager accounts.
+- Rename teacher-linked sidebar schools from "Your institutions" to **Teaching at** on desktop and mobile. This stops implying that a school where the user teaches is the same as the school they own.
+- Preserve existing class, roster, audit, invite-acceptance and role-check functionality. No database or role schema migration.
+
+### Visual acceptance
+
+At 100% zoom and at 375 px and 1366 px viewport widths, the first view for an owner with one school, zero coordinators and zero lessons should show the school name, one clear coordinator action, and three school-management destinations without scrolling through an empty lesson panel or an overview tab bar. At 80% zoom the typography must remain readable; the user screenshot was taken at 80%, but the solution must not rely on telling users to reset browser zoom. With a pending invitation, display a single understandable status; with a coordinator, show their name; with lessons, show only actual institution-scoped saved history. A school where the same user teaches but does not own appears under **Teaching at**, not as a second owner school.
+
+Test navigation and reduced content, keyboard use and dialog focus, role separation, and loading/error states in a real browser before merging. Source-level checks alone cannot establish finished UX.
+
 ## Not implemented / policy decisions still needed
 
 - **Department/grade-level coordinator scopes.** Current coordinator is institution-wide. If a college wants department heads with different class rights, this requires a separate explicit scoped-role model and server-side checks; do not imply it exists.
