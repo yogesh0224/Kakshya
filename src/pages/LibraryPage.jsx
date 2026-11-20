@@ -764,26 +764,30 @@ function LibraryPage() {
         </div>
 
         {session?.authSource === 'django' && storageUsage ? (
-          <section className="mt-4 flex flex-col gap-3 rounded-panel border border-line bg-surface px-4 py-3.5 shadow-panel sm:flex-row sm:items-center sm:justify-between"
+          <details className="mt-4 rounded-panel border border-line bg-surface shadow-panel"
             aria-label="Library original file storage budget">
-            <div>
-              <p className="ui-label text-ink">Original file storage</p>
-              <p className="mt-0.5 ui-body-sm text-muted">
+            <summary className="focus-ring cursor-pointer px-4 py-3 text-[12px] text-ink">
+              <span className="font-semibold">Storage</span>
+              <span className="ml-2 text-muted">
                 {formatLibraryBytes(storageUsage.used)} of {formatLibraryBytes(storageUsage.quota)} used
-                {' · '}{storageUsage.count} uploaded {storageUsage.count === 1 ? 'file' : 'files'}
+              </span>
+            </summary>
+            <div className="border-t border-line px-4 py-3">
+              <p className="ui-body-sm text-muted">
+                {storageUsage.count} uploaded {storageUsage.count === 1 ? 'file' : 'files'}
               </p>
-            </div>
-            <div className="w-full max-w-[260px]">
-              <div role="progressbar" aria-label="Original upload storage used"
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-subtle"
+                role="progressbar" aria-label="Original upload storage used"
                 aria-valuemin={0} aria-valuemax={100}
-                aria-valuenow={Math.min(100, Math.round(100 * storageUsage.used / Math.max(1, storageUsage.quota)))}
-                className="h-2 overflow-hidden rounded-full bg-subtle">
+                aria-valuenow={Math.min(100, Math.round(100 * storageUsage.used / Math.max(1, storageUsage.quota)))}>
                 <div className="h-full rounded-full bg-brand transition-all"
                   style={{ width: Math.min(100, 100 * storageUsage.used / Math.max(1, storageUsage.quota)) + '%' }} />
               </div>
-              <p className="mt-1 text-right ui-meta text-muted">Original uploads only · not Class Memory or backups</p>
+              <p className="mt-2 ui-meta text-muted">
+                Original uploads only. Class Memory and backups are counted separately.
+              </p>
             </div>
-          </section>
+          </details>
         ) : null}
         {uploadProgress ? <p role="status" className="mt-3 ui-body-sm text-muted">{uploadProgress}</p> : null}
         {shareNotice ? <p role="status" className="mt-3 ui-body-sm text-success-strong">{shareNotice}</p> : null}
