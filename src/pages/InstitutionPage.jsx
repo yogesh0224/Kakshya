@@ -66,6 +66,7 @@ export default function InstitutionPage() {
   const [newOrg, setNewOrg] = useState('')
   const [account, setAccount] = useState({ name: '', email: '', role: 'teacher' })
   const [invite, setInvite] = useState({ email: '', role: 'teacher' })
+  const [delegatingCoordinator, setDelegatingCoordinator] = useState(false)
   const [classDraft, setClassDraft] = useState({ name: '', subject: '' })
   const [assignment, setAssignment] = useState({ classId: '', membershipId: '' })
 
@@ -147,9 +148,13 @@ export default function InstitutionPage() {
     event.preventDefault()
     const created = await run(
       () => inviteExistingInstitutionAccount(selectedId, invite),
-      'Invitation delivered to the existing Kakshya account.',
+      'Invitation is waiting in the person’s Kakshya Institutions workspace.',
     )
-    if (created) { setInvite({ email: '', role: 'teacher' }); setModal(null) }
+    if (created) {
+      setInvite({ email: '', role: 'teacher' })
+      setModal(null)
+      setDelegatingCoordinator(false)
+    }
   }
 
   async function respondToInvite(id, action) {
@@ -250,12 +255,14 @@ export default function InstitutionPage() {
 
   function inviteAcademicCoordinator() {
     if (!canAppointAcademicCoordinator(overview?.role)) return
-    setInvite({ email: '', role: 'coordinator' })
     openModal('invite-person')
+    setInvite({ email: '', role: 'coordinator' })
+    setDelegatingCoordinator(true)
   }
 
   function openModal(kind) {
     setError('')
+    setDelegatingCoordinator(false)
     setModal(kind)
   }
 
@@ -263,6 +270,7 @@ export default function InstitutionPage() {
     if (working) return
     setModal(null)
     setIssued(null)
+    setDelegatingCoordinator(false)
   }
 
   function openAssign(classId) {
@@ -613,13 +621,16 @@ export default function InstitutionPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="institution-dialog-title" className="text-[19px] font-semibold text-ink">
-                  {modal === 'create-person' ? 'Add a person' : modal === 'invite-person' ? 'Invite an existing user' :
+                  {modal === 'create-person' ? 'Add a person' : modal === 'invite-person'
+                    ? (delegatingCoordinator ? 'Invite academic coordinator' : 'Invite an existing user') :
                     modal === 'create-class' ? 'Create a class' : modal === 'assign-person' ? 'Assign to class' :
                       'Account created'}
                 </h2>
                 <p className="mt-1 text-[12px] text-muted">
                   {modal === 'create-person' ? 'Give someone a new managed Kakshya account.' :
-                    modal === 'invite-person' ? 'They keep their own account and must accept the invitation.' :
+                    modal === 'invite-person' ? (delegatingCoordinator
+                      ? 'The coordinator must accept in their own Kakshya account before access begins.'
+                      : 'They keep their own account and must accept the invitation.') :
                     modal === 'create-class' ? 'Teachers will use the usual Kakshya teaching desk.' :
                     modal === 'assign-person' ? (selectedClass?.name || 'Select a class') :
                       'These one-time login credentials will not be shown again.'}
@@ -629,7 +640,7 @@ export default function InstitutionPage() {
                 onClick={closeModal} disabled={working}><X size={19}/></button>
             </div>
 
-            {modal === 'create-person' || modal === 'invite-person' ? (
+            {(modal === 'create-person' || modal === 'invite-person') && !delegatingCoordinator ? (
               <div className="mt-4 flex gap-2 border-b border-line pb-3">
                 <button type="button" onClick={() => openModal('create-person')}
                   className={modal === 'create-person' ? primary : secondary}><Plus size={14}/> Create account</button>
@@ -659,13 +670,22 @@ export default function InstitutionPage() {
             {modal === 'invite-person' ? <form className="mt-4 space-y-3" onSubmit={inviteAccount}>
               <FormField label="Existing Kakshya email"><input className={field} type="email" required autoFocus
                 value={invite.email} onChange={(e) => setInvite((v) => ({...v, email: e.target.value}))}/></FormField>
-              <FormField label="Role"><select className={field} value={invite.role} onChange={(e) => setInvite((v) => ({...v, role: e.target.value}))}>
-                <option value="teacher">Teacher</option><option value="student">Student</option>
-                {overview?.role === 'owner' ? <option value="coordinator">Academic coordinator</option> : null}
-              </select></FormField>
+              {delegatingCoordinator ? (
+                <p className="rounded-lg border border-line bg-subtle p-3 text-[12px] text-ink">
+                  <b>Academic coordinator:</b> Can manage classes, teachers and classroom operations.
+                  Cannot appoint other coordinators, change ownership or edit platform subscriptions.
+                </p>
+              ) : (
+                <FormField label="Role"><select className={field} value={invite.role} onChange={(e) => setInvite((v) => ({...v, role: e.target.value}))}>
+                  <option value="teacher">Teacher</option><option value="student">Student</option>
+                  {overview?.role === 'owner' ? <option value="coordinator">Academic coordinator</option> : null}
+                </select></FormField>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" className={secondary} onClick={closeModal}>Cancel</button>
-                <button type="submit" className={primary} disabled={working}>Send invitation</button>
+                <button type="submit" className={primary} disabled={working}>
+                  {delegatingCoordinator ? 'Invite coordinator' : 'Send invitation'}
+                </button>
               </div>
             </form> : null}
 
