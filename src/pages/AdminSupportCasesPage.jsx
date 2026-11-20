@@ -34,8 +34,8 @@ function AdminSupportCasesPage() {
   const { payload, state, error, reload } = useAdminDirectory({
     queryKey: JSON.stringify([filter, query]),
     delayMs: 180,
-    fetchRecords: async () => {
-      const next = await fetchAdminSupportCases({ status: filter, query })
+    fetchRecords: () => fetchAdminSupportCases({ status: filter, query }),
+    onPayload: (next) => {
       setNotes((current) => {
         const merged = { ...current }
         next.results.forEach((item) => {
@@ -43,7 +43,6 @@ function AdminSupportCasesPage() {
         })
         return merged
       })
-      return next
     },
   })
   const filtered = Boolean(query.trim()) || filter !== 'all'
