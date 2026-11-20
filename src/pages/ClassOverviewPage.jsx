@@ -4,13 +4,11 @@ import {
   Bell,
   BookOpenText,
   CalendarDays,
-  Clock3,
   Check,
   Copy,
   FileText,
   NotebookTabs,
   Play,
-  Presentation,
   Repeat2,
   UsersRound,
 } from 'lucide-react'
