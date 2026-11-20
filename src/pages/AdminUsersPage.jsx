@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Search, ShieldCheck, UserPlus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import AdminShell from '../components/AdminShell'
+import AdminListState from '../components/AdminListState'
+import { useAdminDirectory } from '../lib/useAdminDirectory'
 import { fetchAdminUsers, updateAdminUser } from '../lib/adminApi'
 import { getAuthSession } from '../lib/localAuth'
 
@@ -15,30 +17,17 @@ function AdminUsersPage() {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [teachingFilter, setTeachingFilter] = useState('all')
-  const [payload, setPayload] = useState({ count: 0, results: [] })
-  const [error, setError] = useState('')
+  const [actionError, setActionError] = useState('')
   const [busyId, setBusyId] = useState('')
   const [success, setSuccess] = useState('')
-
-  useEffect(() => {
-    let active = true
-    const timer = setTimeout(() => {
-      fetchAdminUsers({ query, status: statusFilter, teaching: teachingFilter })
-        .then((next) => {
-          if (!active) return
-          setPayload(next)
-          setError('')
-        })
-        .catch((err) => {
-          if (active) setError(err.message)
-        })
-    }, 220)
-
-    return () => {
-      active = false
-      clearTimeout(timer)
-    }
-  }, [query, statusFilter, teachingFilter])
+  const { payload, state, error, reload } = useAdminDirectory({
+    queryKey: JSON.stringify([query, statusFilter, teachingFilter]),
+    delayMs: 220,
+    fetchRecords: () => fetchAdminUsers({
+      query, status: statusFilter, teaching: teachingFilter,
+    }),
+  })
+  const filtered = Boolean(query.trim()) || statusFilter !== 'all' || teachingFilter !== 'all'
 
   async function patchUser(user, patch) {
     if (busyId) return
@@ -46,16 +35,13 @@ function AdminUsersPage() {
     if (patch.teaching_enabled === false && !window.confirm('Disable teaching access for ' + (user.name || user.email) + '?')) return
 
     setBusyId(user.id)
-    setError('')
+    setActionError('')
     try {
       const updated = await updateAdminUser(user.id, patch)
       setSuccess('Account access change saved for ' + (updated.name || updated.username || user.email) + '.')
-      setPayload((current) => ({
-        ...current,
-        results: current.results.map((item) => (item.id === updated.id ? updated : item)),
-      }))
+      reload()
     } catch (err) {
-      setError(err.message)
+      setActionError(err.message)
     } finally {
       setBusyId('')
     }
@@ -82,31 +68,35 @@ function AdminUsersPage() {
             <Search size={15.5} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => { setQuery(event.target.value); setSuccess('') }}
+              aria-label="Search accounts"
               placeholder="Search name, email or username"
               className="focus-ring h-10 w-full rounded-control border border-line bg-white pl-9 pr-3 text-[12px] text-ink outline-none"
             />
           </label>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]">
+          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setSuccess('') }}
+            aria-label="Filter account status" className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]">
             <option value="all">All accounts</option>
             <option value="active">Active only</option>
             <option value="inactive">Inactive only</option>
           </select>
-          <select value={teachingFilter} onChange={(event) => setTeachingFilter(event.target.value)} className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]">
+          <select value={teachingFilter} onChange={(event) => { setTeachingFilter(event.target.value); setSuccess('') }}
+            aria-label="Filter teaching access" className="focus-ring h-10 rounded-control border border-line bg-white px-3 text-[12px] text-[#42516A]">
             <option value="all">All teaching states</option>
             <option value="enabled">Teaching enabled</option>
             <option value="disabled">Teaching disabled</option>
           </select>
         </div>
 
-        {error ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{error}</div> : null}
-        {success && !error ? <p role="status" className="border-b border-success/20 bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
+        {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
+        {success && !actionError ? <p role="status" className="border-b border-success/20 bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{payload.count} account{payload.count === 1 ? '' : 's'}</p>
+          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' accounts' : 'Checking accounts…'}</p>
           <p className="text-[10px] text-muted">Showing up to 200</p>
         </div>
 
+        {state === 'ready' && payload.results.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="min-w-[980px] w-full text-left">
             <thead className="bg-[#F8FAFD] text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
@@ -191,10 +181,13 @@ function AdminUsersPage() {
             </tbody>
           </table>
         </div>
-
-        {!payload.results.length && !error ? (
-          <div className="px-4 py-8 text-center text-[12px] text-muted">No accounts match these filters.</div>
-        ) : null}
+        ) : (
+          <AdminListState state={state === 'ready' ? 'empty' : state} error={error}
+            filtered={filtered} emptyTitle="No accounts yet"
+            emptyDescription="Accounts created on Kakshya will appear here."
+            onRetry={reload}
+            onClear={() => { setQuery(''); setStatusFilter('all'); setTeachingFilter('all') }} />
+        )}
       </section>
     </AdminShell>
   )
