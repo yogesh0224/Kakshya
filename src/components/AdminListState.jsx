@@ -12,7 +12,7 @@ export default function AdminListState({
   const Icon = loading ? Loader2 : failed ? AlertCircle : Inbox
   const title = loading ? 'Checking records…'
     : failed ? 'Could not load records'
-      : filtered ? filteredTitle || 'No matching results' : emptyTitle || 'No records yet
+      : filtered ? filteredTitle || 'No matching results' : emptyTitle || 'No records yet'
 
   return (
     <div role={failed ? 'alert' : 'status'} aria-live={failed ? 'assertive' : 'polite'}
