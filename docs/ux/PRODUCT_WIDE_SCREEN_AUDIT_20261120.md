@@ -19,7 +19,7 @@
 | **Student: review class** | `StudentClassPage` displayed a second blank materials card even though **All materials** is already in class navigation. | Hide preview when no files are loaded, retaining loading state, error alert and deep links. |
 | **Teacher: start or revisit** | `ClassOverviewPage` used a prominent latest-saved-lesson hero **and** a recent-lesson card; on empty classes it repeated the lack of lessons. | Focus hero on **Prepare to teach** + **Past lessons**. Show one verified history card only when it contains lessons or has loading/error information. |
 | **Staff: daily exceptions** | `AdminOverviewPage` displayed ten metrics before any actionable task, even when inactive. | Surface **pending teaching requests, open support cases, institutions and live sessions**; move other six preserved counters under an accessible details disclosure; hide completely empty live and recent-class sections. |
-| **Teacher: library** | `LibraryPage` permanently devoted a full bar to storage statistics even when well below quota. | Keep used/total storage visible in a single-line details summary; expand usage breakdown and progress on demand. **No upload/share/delete changes.** |
+| **Teacher: library** | `LibraryPage` showed storage statistics, search/filter controls with zero files, and two upload buttons. | Keep a one-line storage disclosure, show filters only when there are resources, and keep **one primary upload action**. Resource upload/share/delete paths are unchanged. |
 | **Institution owner** | Leadership dashboard previously duplicated navigation, subscription commentary and empty saved lesson cards. | Earlier draft PR #323 already simplified this; do not add another competing owner dashboard. |
 | **Institution coordinator** | `InstitutionClassroomAccess` spans 1000+ lines with Today, room, timetable, QR/PIN, and advanced flows. | **No deletion yet:** pairing, delegation, and timetables may affect real classes. Conduct task-based browser review first. |
 | **Institution teacher** | `InstitutionTeacherWorkspacePage` has both PIN and QR workflows, assigned classes, teaching windows and recovery on its home. | High visual complexity, but PIN/board/recovery are consequential. Next pass should reorder by daily task after testing both QR and manual-code paths. |
@@ -63,6 +63,7 @@
 | Admin with active teaching and classes | Live and recent-class monitoring still available |
 | Admin, expanded metrics | All six secondary metrics remain accessible and correct |
 | Library under/near quota | Used/total storage visible, details reveal progress; upload, sharing and delete safety unchanged |
+| Library with zero resources | No search filters or duplicate upload button; header upload and Add link remain usable |
 | Owner/coordinator permissions | No change in client/backend role or invitation authority |
 | Smartboard, interrupted lesson, protected file | All prior operational and recovery paths work unchanged |
 
