@@ -103,7 +103,7 @@ function AdminSupportCasesPage() {
         {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' support cases' : 'Checking cases…'}</p>
+          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' support cases' : state === 'error' ? 'Case count unavailable' : 'Checking cases…'}</p>
           <p className="text-[10px] text-muted">Every status change is audited</p>
         </div>
 
