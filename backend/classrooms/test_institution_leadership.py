@@ -127,6 +127,43 @@ class InstitutionLeadershipTests(APITestCase):
         self.assertEqual(cannot_remove_owner.status_code, 400)
         self.assertEqual(self.client.get("/api/admin/subscriptions/").status_code, 403)
 
+    def test_owner_must_invite_coordinator_instead_of_creating_managed_account(self):
+        self.client.force_authenticate(self.owner)
+        before_users = User.objects.count()
+        denied = self.client.post(self.url + "members/", {
+            "name": "Deputy Principal",
+            "email": "deputy@school.example",
+            "role": "coordinator",
+        }, format="json")
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.assertIn("Invite", denied.data["detail"])
+        self.assertEqual(User.objects.count(), before_users)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, role=InstitutionMembership.Role.COORDINATOR,
+        ).exists())
+        self.assertFalse(InstitutionInvitation.objects.filter(
+            institution=self.school,
+        ).exists())
+
+    def test_managed_teacher_creation_remains_available_to_owner(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.url + "members/", {
+            "name": "New Science Teacher",
+            "email": "science-teacher@school.example",
+            "role": "teacher",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIn("temporary_password", created.data)
+        teacher = User.objects.get(email="science-teacher@school.example")
+        self.assertTrue(teacher.must_change_password)
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution=self.school, user=teacher,
+            role=InstitutionMembership.Role.TEACHER, active=True,
+        ).exists())
+        self.assertTrue(TeachingEntitlement.objects.filter(
+            user=teacher, enabled=True, personal_class_creation_allowed=False,
+        ).exists())
+
     def test_pending_invitation_is_hidden_after_expiry_and_not_visible_to_unrelated_account(self):
         invited = self.invite()
         self.client.force_authenticate(self.other)
