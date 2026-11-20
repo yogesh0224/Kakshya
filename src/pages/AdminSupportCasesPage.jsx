@@ -137,7 +137,10 @@ function AdminSupportCasesPage() {
                         <textarea
                           rows={4}
                           value={notes[item.id] || ''}
-                          onChange={(event) => setNotes((current) => ({ ...current, [item.id]: event.target.value }))}
+                          onChange={(event) => {
+                            setNotes((current) => ({ ...current, [item.id]: event.target.value }))
+                            setActionError('')
+                          }}
                           maxLength={5000}
                           className="focus-ring mt-1.5 w-full resize-y rounded-control border border-line bg-white px-3 py-2 text-[11px] leading-5 text-ink outline-none"
                           placeholder="Required before resolving"
