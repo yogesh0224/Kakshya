@@ -797,6 +797,7 @@ function LibraryPage() {
           </div>
         ) : null}
 
+        {resources.length > 0 ? (
         <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
           <div className="grid gap-3 xl:grid-cols-[minmax(280px,1fr)_auto] xl:items-center">
             <label className="relative">
@@ -835,6 +836,7 @@ function LibraryPage() {
             </div>
           </div>
         </section>
+        ) : null}
 
         <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
           <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
@@ -872,16 +874,7 @@ function LibraryPage() {
                   ? 'Try another search or filter.'
                   : 'Upload a teaching resource or add a link to start building reusable class material.'}
               </p>
-              {!resources.length ? (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="ui-control ui-control-md ui-button focus-ring mt-4 border-brand bg-brand text-white hover:bg-brand-strong"
-                >
-                  <Plus size={16} strokeWidth={2} />
-                  Upload first resource
-                </button>
-              ) : null}
+
             </div>
           )}
         </section>
