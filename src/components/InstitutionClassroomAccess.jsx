@@ -499,12 +499,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       checking: roomsLoading, error: Boolean(roomError), retry: refreshRooms,
       action: () => openSetup('board-section-title'), actionText: 'Set up board',
     },
-    {
-      name: 'Set teaching hours', ready: runnableDayShifts.length > 0,
-      checking: false,
-      action: () => openSetup('shift-section-title', { newShift: true }),
-      actionText: 'Set hours',
-    },
   ]
   const nextSetupStep = setupSteps.find((step) => !step.ready)
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
@@ -701,7 +695,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-[14px] font-bold text-ink">Prepare {selected.name}</h4>
             <span className="text-[12px] font-semibold text-muted">
-              {setupReadyCount} of 4 ready
+              {setupReadyCount} of 3 ready
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-subtle p-3">
@@ -736,12 +730,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </div>
           </details>
         </section>}
-        {teacherReadinessKnown && eligiblePinTeachers.length > 0 &&
-          pairedClassRooms.length > 0 && runnableDayShifts.length > 0 &&
+        {teacherReadinessKnown && eligiblePinTeachers.length > 0 && pairedClassRooms.length > 0 &&
           <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
             <Check size={16}/>
-            {selected.name}: basic setup complete. Confirm launch status above.
+            Teacher and board setup complete. View Schedule for teaching hours.
           </p>}
+        {!runnableDayShifts.length && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3">
+            <p className="text-[13px] text-muted">No lesson for this class today.</p>
+            <button type="button" className={outline + ' !min-h-10'}
+              onClick={() => openSetup('shift-section-title', { newShift: true })}>
+              Set teaching hours <ArrowRight size={14}/>
+            </button>
+          </div>
+        )}
         <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
 
 
@@ -829,17 +831,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </summary>
           <ol className="mt-3 grid gap-2 border-t border-line pt-3 sm:grid-cols-3">
             {[
-              { label: 'Create a room', help: 'Name it and assign its classes.',
-                complete: activeRooms.length > 0 },
-              { label: 'Pair its board', help: 'Enter the setup code on the board.',
-                complete: connectedRooms.length > 0 && roomsToPair.length === 0 },
-              { label: 'Set timetable', help: 'Set daily or weekday lessons in Schedule.',
-                complete: false },
+              { label: 'Create a room', help: 'Name the room and assign classes to it.' },
+              { label: 'Pair its board', help: 'Enter the one-time setup code on the board device.' },
+              { label: 'Set timetable', help: 'Choose teaching hours in Schedule.' },
             ].map((step, index) => <li key={step.label}
               className="flex items-start gap-2 rounded-lg bg-[#F8FAFD] p-3">
-              <span className={'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' +
-                (step.complete ? 'bg-[#E6F4EC] text-[#23754A]' : 'bg-[#E7EEFA] text-[#365C99]')}>
-                {step.complete ? <Check size={13}/> : index + 1}
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#E7EEFA] text-[11px] font-bold text-[#365C99]">
+                {index + 1}
               </span>
               <div>
                 <p className="text-[12px] font-semibold text-ink">{step.label}</p>
