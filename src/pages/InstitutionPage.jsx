@@ -612,7 +612,7 @@ export default function InstitutionPage() {
                 <p className="mt-1 text-[12px] text-muted">
                   {modal === 'create-person' ? 'Give someone a new managed Kakshya account.' :
                     modal === 'invite-person' ? (delegatingCoordinator
-                      ? 'The coordinator must accept in their own Kakshya account before access begins.'
+                      ? 'The coordinator must accept in their own Kakshya account before access begins. Their current account email must be verified.'
                       : 'They keep their own account and must accept the invitation.') :
                     modal === 'create-class' ? 'Teachers will use the usual Kakshya teaching desk.' :
                     modal === 'assign-person' ? (selectedClass?.name || 'Select a class') :
