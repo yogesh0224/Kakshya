@@ -2,7 +2,7 @@ import { AlertCircle, Inbox, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
 
 // Reused by staff lists. Never show "no records" if the server has failed.
 export default function AdminListState({
-  state, error, emptyTitle, emptyDescription, filtered = false,
+  state, error, emptyTitle, emptyDescription, filtered = false, filteredTitle,
   onRetry, onClear, clearLabel = 'Clear filters',
 }) {
   if (state === 'ready') return null
@@ -12,7 +12,7 @@ export default function AdminListState({
   const Icon = loading ? Loader2 : failed ? AlertCircle : Inbox
   const title = loading ? 'Checking records…'
     : failed ? 'Could not load records'
-      : filtered ? 'No matching results' : emptyTitle || 'No records yet'
+      : filtered ? filteredTitle || 'No matching results' : emptyTitle || 'No records yet
 
   return (
     <div role={failed ? 'alert' : 'status'} aria-live={failed ? 'assertive' : 'polite'}
