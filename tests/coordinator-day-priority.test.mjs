@@ -50,7 +50,7 @@ test('teacher, room and board readiness is not misreported due to a day without 
   assert.match(component, /\{setupReadyCount\} of 3 ready/)
   assert.match(component, /Teacher and board setup complete/)
   assert.match(component, /No lesson for this class today/)
-  assert.match(component, /Set teaching hours/)
+  assert.match(component, /Add a lesson/)
   assert.doesNotMatch(component, /complete: false/)
   assert.doesNotMatch(component, /\{setupReadyCount\} of 4 ready/)
   assert.match(component, /Teacher[s]? manage their PIN from their own account/)
