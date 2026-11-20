@@ -42,6 +42,7 @@ function AdminShell({ title, description, children }) {
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
   const menuRef = useRef(null)
+  const menuButtonRef = useRef(null)
 
   useEffect(() => subscribeToAuthChanges((event) => setSession(event.detail?.session || getAuthSession())), [])
 
@@ -50,8 +51,17 @@ function AdminShell({ title, description, children }) {
     const close = (event) => {
       if (!menuRef.current?.contains(event.target)) setMenuOpen(false)
     }
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      menuButtonRef.current?.focus()
+    }
     document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [menuOpen])
 
   async function signOut() {
@@ -71,6 +81,10 @@ function AdminShell({ title, description, children }) {
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFD]">
+      <a href="#staff-main-content"
+        className="focus-ring sr-only fixed left-4 top-4 z-[60] rounded-lg bg-white px-4 py-2 text-[13px] font-semibold text-brand shadow-panel focus:not-sr-only">
+        Skip to main content
+      </a>
       <aside className="sticky top-0 hidden h-screen w-[228px] shrink-0 border-r border-[#24324A] bg-[#111A2B] lg:flex lg:flex-col">
         <div className="flex h-[60px] items-center border-b border-white/10 px-5">
           <Link to="/staff-console-9f3c2a71" className="focus-ring rounded-[8px] bg-white px-2.5 py-1.5">
@@ -116,7 +130,7 @@ function AdminShell({ title, description, children }) {
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 bg-[#F8FAFD]">
+        <main id="staff-main-content" tabIndex={-1} className="min-w-0 flex-1 bg-[#F8FAFD]">
           <header className="sticky top-0 z-40 flex h-[60px] items-center border-b border-line bg-surface/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
             <div className="lg:hidden">
               <Link to="/staff-console-9f3c2a71" className="focus-ring rounded-[8px]">
@@ -129,7 +143,10 @@ function AdminShell({ title, description, children }) {
 
             <div ref={menuRef} className="relative ml-auto">
               <button
+                ref={menuButtonRef}
                 type="button"
+                aria-label="Platform account menu"
+                aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((value) => !value)}
                 className="focus-ring flex min-h-9 items-center gap-2 rounded-full px-1.5 py-1 hover:bg-subtle"
               >
