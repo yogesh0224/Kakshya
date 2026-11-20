@@ -22,9 +22,12 @@ function formatDate(value) {
   }).format(new Date(value))
 }
 
-function MetricCard({ label, value, detail, icon: Icon }) {
+function MetricCard({ label, value, detail, icon: Icon, to }) {
+  const Surface = to ? Link : 'div'
   return (
-    <div className="rounded-[14px] border border-line bg-white p-4 shadow-panel">
+    <Surface to={to}
+      className={'rounded-[14px] border border-line bg-white p-4 shadow-panel ' +
+        (to ? 'focus-ring transition-colors hover:border-brand/40 hover:bg-brand-soft/20' : '')}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[12px] font-medium text-muted">{label}</p>
@@ -35,7 +38,7 @@ function MetricCard({ label, value, detail, icon: Icon }) {
           <Icon size={17} strokeWidth={1.8} />
         </span>
       </div>
-    </div>
+    </Surface>
   )
 }
 
@@ -76,18 +79,39 @@ function AdminOverviewPage() {
 
       {data ? (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Accounts" value={totals.users ?? 0} detail={(totals.active_users ?? 0) + ' active accounts'} icon={UsersRound} />
-            <MetricCard label="Teaching access" value={totals.teaching_enabled ?? 0} detail={(totals.staff_users ?? 0) + ' platform operators'} icon={GraduationCap} />
-            <MetricCard label="Pending teacher requests" value={totals.pending_teaching_requests ?? 0} detail="Waiting for admin review" icon={GraduationCap} />
-            <MetricCard label="Open support cases" value={totals.open_support_cases ?? 0} detail={(totals.audit_events ?? 0) + ' audited admin actions'} icon={ClipboardList} />
-            <MetricCard label="Institutions" value={totals.institutions ?? 0} detail={(totals.active_subscriptions ?? 0) + ' active or trialing subscriptions'} icon={Building2} />
-            <MetricCard label="Classes" value={totals.classrooms ?? 0} detail={(totals.active_studentships ?? 0) + ' active student memberships'} icon={School} />
-            <MetricCard label="Live now" value={totals.active_sessions ?? 0} detail="Active teaching sessions" icon={Radio} />
-            <MetricCard label="Resources" value={totals.resources ?? 0} detail={(totals.library_assets ?? 0) + ' reusable library assets'} icon={FileText} />
-            <MetricCard label="Class Memories" value={totals.class_memories ?? 0} detail="Committed teaching memories" icon={BookOpen} />
-            <MetricCard label="Stored files" value={formatAdminBytes(totals.asset_bytes)} detail="Uploaded resource storage" icon={Database} />
+          <section aria-label="Platform priorities" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <MetricCard label="Pending teacher requests" value={totals.pending_teaching_requests ?? 0}
+              detail="Review teaching access" icon={GraduationCap}
+              to="/staff-console-9f3c2a71/teaching" />
+            <MetricCard label="Open support cases" value={totals.open_support_cases ?? 0}
+              detail="Open support queue" icon={ClipboardList}
+              to="/staff-console-9f3c2a71/support" />
+            <MetricCard label="Institutions" value={totals.institutions ?? 0}
+              detail="Manage institution records" icon={Building2}
+              to="/staff-console-9f3c2a71/subscriptions" />
+            <MetricCard label="Live now" value={totals.active_sessions ?? 0}
+              detail="Active teaching sessions" icon={Radio} />
           </section>
+
+          <details className="mt-3 rounded-xl border border-line bg-white">
+            <summary className="focus-ring cursor-pointer px-4 py-3 text-[12px] font-semibold text-ink">
+              More platform statistics
+            </summary>
+            <div className="grid gap-3 border-t border-line p-3 sm:grid-cols-2 xl:grid-cols-3">
+              <MetricCard label="Accounts" value={totals.users ?? 0}
+                detail={(totals.active_users ?? 0) + ' active accounts'} icon={UsersRound} />
+              <MetricCard label="Teaching access" value={totals.teaching_enabled ?? 0}
+                detail={(totals.staff_users ?? 0) + ' platform operators'} icon={GraduationCap} />
+              <MetricCard label="Classes" value={totals.classrooms ?? 0}
+                detail={(totals.active_studentships ?? 0) + ' active student memberships'} icon={School} />
+              <MetricCard label="Resources" value={totals.resources ?? 0}
+                detail={(totals.library_assets ?? 0) + ' reusable library assets'} icon={FileText} />
+              <MetricCard label="Class Memories" value={totals.class_memories ?? 0}
+                detail="Committed teaching memories" icon={BookOpen} />
+              <MetricCard label="Stored files" value={formatAdminBytes(totals.asset_bytes)}
+                detail="Uploaded resource storage" icon={Database} />
+            </div>
+          </details>
 
           <div className="mt-4 grid gap-4 xl:grid-cols-[1.08fr_.92fr]">
             <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
@@ -117,6 +141,7 @@ function AdminOverviewPage() {
               </div>
             </section>
 
+            {data.active_sessions.length > 0 ? (
             <section className="overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
               <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
                 <div>
@@ -141,8 +166,10 @@ function AdminOverviewPage() {
                 <div className="px-4 py-6 text-[12px] text-muted">No teaching sessions are active right now.</div>
               )}
             </section>
+            ) : null}
           </div>
 
+          {data.recent_classes.length > 0 ? (
           <section className="mt-4 overflow-hidden rounded-[14px] border border-line bg-white shadow-panel">
             <div className="flex min-h-[54px] items-center justify-between border-b border-line px-4">
               <div>
@@ -179,6 +206,7 @@ function AdminOverviewPage() {
               </table>
             </div>
           </section>
+          ) : null}
         </>
       ) : null}
     </AdminShell>
