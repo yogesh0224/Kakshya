@@ -48,7 +48,8 @@ Explicit deep links (`?tab=overview`, `?tab=people`, `?tab=classes`, `?tab=class
 
 - `GET /api/institutions/<id>/` returns `pending_coordinator_invitations` (only for active owner) and `owner_plan_record` (only for owner, selected safe fields). Neither includes subscription internal notes, payment data or staff audit records. Coordinator gets an empty invitation list and null commercial record.
 - New invitation recipient matching rejects ambiguous case-insensitive email accounts; unknown/inactive recipients are rejected.
-- Accepting a coordinator invitation now rechecks that the original inviter **is still an active owner**. A revoked owner cannot leave an outstanding future delegation that takes effect later.
+- Accepting an invitation rechecks the issuer's **current active account and institution authority**. Coordinator invitations require the issuing owner still to be an active owner; teacher/student invitations require the issuer still to be active institution staff. A revoked coordinator or deactivated owner cannot leave outstanding invitations that grant access later.
+- Accepting an outdated invitation cannot replace a recipient's existing **active institution membership** (for example, silently changing a newer coordinator into a teacher). It returns a conflict and requires an administrator to resolve the role intentionally.
 - Existing owner-only invite/create/remove-coordinator guards, private institution overview, and separate Django platform-staff subscription endpoints remain intact.
 - No migration, tenant role enum alteration, billing mutation, payment processing, or production account change is introduced by the delegation layer.
 
