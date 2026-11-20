@@ -145,7 +145,7 @@ function AdminClassesPage() {
         {actionError ? <div role="alert" className="border-b border-danger/20 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">{actionError}</div> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' classes' : 'Checking classes…'}</p>
+          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' classes' : state === 'error' ? 'Class count unavailable' : 'Checking classes…'}</p>
           <p className="text-[10px] text-muted">Interventions are recorded in the audit log</p>
         </div>
 
