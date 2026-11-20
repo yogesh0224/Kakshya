@@ -483,11 +483,17 @@ class InstitutionMemberCreateView(APIView):
                         InstitutionMembership.Role.COORDINATOR):
             return Response({"detail": "Choose teacher, student or coordinator."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if role == InstitutionMembership.Role.COORDINATOR and (
-            staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
-        ):
-            return Response({"detail": "Only owners can add coordinators."},
-                            status=status.HTTP_403_FORBIDDEN)
+        if role == InstitutionMembership.Role.COORDINATOR:
+            if staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER:
+                return Response({"detail": "Only owners can add coordinators."},
+                                status=status.HTTP_403_FORBIDDEN)
+            # Leadership access must never be granted through a new managed
+            # account whose one-time password is held by the issuing owner.
+            # Invite an existing account and let its holder accept instead.
+            return Response({
+                "detail": "Invite the existing Kakshya account as an academic coordinator. "
+                          "They must accept the invitation from their own account.",
+            }, status=status.HTTP_400_BAD_REQUEST)
         name = request.data.get("name")
         email = request.data.get("email")
         if not isinstance(name, str) or not 2 <= len(name.strip()) <= 150:
