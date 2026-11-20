@@ -159,7 +159,8 @@ function AdminTeachingRequestsPage() {
           </div>
         ) : (
           <AdminListState state={state === 'ready' ? 'empty' : state} error={error}
-            filtered={filtered} emptyTitle="No teaching requests yet"
+            filtered={filtered} filteredTitle={filter === 'pending' ? 'No requests awaiting review' : 'No requests in this view'}
+            emptyTitle="No teaching requests yet"
             emptyDescription="New teaching access requests will appear here."
             onRetry={reload} onClear={() => setFilter('all')} clearLabel="Show all requests" />
         )}
