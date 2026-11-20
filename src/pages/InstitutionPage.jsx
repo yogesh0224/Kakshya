@@ -13,6 +13,7 @@ import {
 } from '../lib/institutionApi'
 import { hydrateAuthentication } from '../lib/authenticateApi'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
+import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
 
 const field = 'focus-ring h-10 w-full min-w-0 rounded-[8px] border border-line bg-white px-3 text-[13px] text-ink placeholder:text-muted'
 const primary = 'focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
@@ -44,7 +45,7 @@ export default function InstitutionPage() {
   const selectedId = selectedOrganization?.id || ''
   // Coordinators open today's actual classroom operations rather than
   // repeating a principal's oversight dashboard.
-  const defaultTab = selectedOrganization?.role === 'coordinator' ? 'classroom' : 'overview'
+  const defaultTab = institutionStartTab(selectedOrganization?.role)
   const activeTab = ['overview', 'people', 'classes', 'classroom'].includes(searchParams.get('tab'))
     ? searchParams.get('tab') : defaultTab
   const [modal, setModal] = useState(null)
@@ -243,13 +244,12 @@ export default function InstitutionPage() {
     setModal(null)
     setSearchParams({
       org: id,
-      tab: organizations.find((item) => item.id === id)?.role === 'coordinator'
-        ? 'classroom' : 'overview',
+      tab: institutionStartTab(organizations.find((item) => item.id === id)?.role),
     })
   }
 
   function inviteAcademicCoordinator() {
-    if (overview?.role !== 'owner') return
+    if (!canAppointAcademicCoordinator(overview?.role)) return
     setInvite({ email: '', role: 'coordinator' })
     openModal('invite-person')
   }
