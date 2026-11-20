@@ -746,7 +746,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <p className="text-[13px] text-muted">No lesson for this class today.</p>
             <button type="button" className={outline + ' !min-h-10'}
               onClick={() => openSetup('shift-section-title', { newShift: true })}>
-              Set teaching hours <ArrowRight size={14}/>
+              Add a lesson <ArrowRight size={14}/>
             </button>
           </div>
         )}
