@@ -64,7 +64,7 @@ test('owner landing exposes three clear tasks without the secondary tab bar and 
   const page = read('src/pages/InstitutionPage.jsx')
   const panel = read('src/components/InstitutionLeadershipPanel.jsx')
   const sidebar = read('src/components/WorkspaceShell.jsx')
-  assert.match(page, /activeTab !== 'overview' \? \(/)
+  assert.match(page, /activeTab !== 'overview' \|\| !\['owner', 'coordinator'\]\.includes\(overview\.role\)/)
   assert.match(page, /\{lessons\.length \? \(/)
   assert.doesNotMatch(page, /No saved lessons yet/)
   assert.match(panel, /Who manages your classes\?/)
