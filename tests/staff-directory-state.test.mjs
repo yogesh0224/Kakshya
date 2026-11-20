@@ -12,7 +12,9 @@ test('only valid current backend list responses are treated as verified', () => 
   assert.equal(verifyAdminDirectoryPayload(payload), payload)
   for (const invalid of [null, {}, { count: 1, results: null },
     { count: '1', results: [] }, { count: -1, results: [] },
-    { count: 1.5, results: [] }, { count: NaN, results: [] }]) {
+    { count: 1.5, results: [] }, { count: NaN, results: [] },
+    { count: 0, results: [{ id: 1 }] }, { count: 1, results: [null] },
+    { count: 1, results: [true] }, { count: 1, results: [[]] }]) {
     assert.throws(() => verifyAdminDirectoryPayload(invalid), /Unexpected server response/)
   }
 })
@@ -66,6 +68,7 @@ test('all four staff directories use scoped results with explicit recovery and a
   assert.match(notice, /role=\{failed \? 'alert' : 'status'\}/)
   assert.match(notice, /onRetry/)
   assert.match(notice, /onClear/)
+  assert.match(notice, /emptyTitle \|\| 'No records yet'/)
   for (const name of names) {
     const page = source('src/pages/' + name)
     assert.match(page, /useAdminDirectory\(/, name)
