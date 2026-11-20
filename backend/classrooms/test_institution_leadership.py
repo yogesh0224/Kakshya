@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from authenticate.models import TeachingEntitlement, User
+from authenticate.models import EmailVerificationState, TeachingEntitlement, User
 from operations.models import (
     Institution, InstitutionInvitation, InstitutionMembership, Subscription,
 )
@@ -27,6 +27,12 @@ class InstitutionLeadershipTests(APITestCase):
         self.other = User.objects.create_user(
             username="other-school", email="other@school.example",
             password="test-password-71!",
+        )
+        EmailVerificationState.objects.update_or_create(
+            user=self.coordinator, defaults={
+                "verified_email": self.coordinator.email,
+                "verified_at": timezone.now(),
+            },
         )
         self.school = Institution.objects.create(
             name="Leadership School", code="LEADERSHIP-SCHOOL",
@@ -92,6 +98,40 @@ class InstitutionLeadershipTests(APITestCase):
         ).exists())
         self.client.force_authenticate(self.owner)
         self.assertEqual(self.client.get(self.url).data["pending_coordinator_invitations"], [])
+
+    def test_unverified_coordinator_email_cannot_be_invited(self):
+        EmailVerificationState.objects.filter(user=self.coordinator).update(
+            verified_email="", verified_at=None,
+        )
+        denied = self.invite()
+        self.assertEqual(denied.status_code, 409, denied.data)
+        self.assertIn("verify", denied.data["detail"].lower())
+        self.assertFalse(InstitutionInvitation.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).exists())
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).exists())
+
+    def test_coordinator_invitation_cannot_be_accepted_after_email_change(self):
+        invited = self.invite()
+        self.assertEqual(invited.status_code, 201, invited.data)
+        self.coordinator.email = "changed-coordinator@school.example"
+        self.coordinator.save(update_fields=["email"])
+        self.client.force_authenticate(self.coordinator)
+        denied = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 409, denied.data)
+        self.assertIn("Verify", denied.data["detail"])
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).exists())
+        self.assertEqual(
+            InstitutionInvitation.objects.get(id=invited.data["id"]).status,
+            InstitutionInvitation.Status.PENDING,
+        )
 
     def test_coordinator_manages_classes_but_not_leadership_or_subscription(self):
         invited = self.invite()
