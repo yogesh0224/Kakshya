@@ -504,6 +504,11 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
   const { needsSetup, needsLaunch, scheduledOrPrepared } = classifyCoordinatorDayPlan(dayPlan)
+  const dayStatusSummary = [
+    needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
+    needsLaunch.length > 0 ? needsLaunch.length + ' ready to launch' : '',
+    scheduledOrPrepared.length > 0 ? scheduledOrPrepared.length + ' scheduled or prepared' : '',
+  ].filter(Boolean).join(' · ')
   const renderDayStatusItem = (item, canLaunch) => (
     <div key={item.shift_id || item.routine_id}
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
@@ -620,10 +625,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                       </button>
                     </div>
                   : <p className="mt-2 text-[13px] font-semibold text-ink">
-                      {dayPlan.ready.filter((item) => item.auto_prepare).length} automatic
-                      {' · '}{dayPlan.ready.filter((item) => !item.auto_prepare && !item.already_launched).length} manual
-                      {' · '}{dayPlan.skipped.length} need attention
-                    </p>}
+                      {dayStatusSummary}
+                    </p>
             </div>
             {!dayPlan.loading && !dayPlan.error &&
               dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&
