@@ -183,7 +183,7 @@ function AdminUsersPage() {
         </div>
         ) : (
           <AdminListState state={state === 'ready' ? 'empty' : state} error={error}
-            filtered={filtered} emptyTitle="No accounts yet"
+            filtered={filtered} filteredTitle="No matching accounts" emptyTitle="No accounts yet"
             emptyDescription="Accounts created on Kakshya will appear here."
             onRetry={reload}
             onClear={() => { setQuery(''); setStatusFilter('all'); setTeachingFilter('all') }} />
