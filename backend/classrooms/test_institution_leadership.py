@@ -1,0 +1,155 @@
+"""Owner/coordinator boundaries for institution academic delegation.
+
+All tests use the Django test database; never point at production.
+"""
+from datetime import timedelta
+
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from authenticate.models import User
+from operations.models import (
+    Institution, InstitutionInvitation, InstitutionMembership, Subscription,
+)
+
+
+class InstitutionLeadershipTests(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="leadership-owner", email="owner@school.example",
+            password="test-password-71!",
+        )
+        self.coordinator = User.objects.create_user(
+            username="academic-coordinator", email="coordinator@school.example",
+            password="test-password-71!",
+        )
+        self.other = User.objects.create_user(
+            username="other-school", email="other@school.example",
+            password="test-password-71!",
+        )
+        self.school = Institution.objects.create(
+            name="Leadership School", code="LEADERSHIP-SCHOOL",
+            created_by=self.owner, active=True,
+        )
+        InstitutionMembership.objects.create(
+            user=self.owner, institution=self.school,
+            role=InstitutionMembership.Role.OWNER, active=True,
+        )
+        self.url = f"/api/institutions/{self.school.id}/"
+        self.invite_url = self.url + "invite/"
+        self.plan = Subscription.objects.create(
+            institution=self.school,
+            plan=Subscription.Plan.INSTITUTION,
+            status=Subscription.Status.ACTIVE,
+            teacher_seats=12,
+            starts_at=timezone.now() - timedelta(days=1),
+            ends_at=timezone.now() + timedelta(days=30),
+            notes="Sensitive internal payment or verification details must remain private.",
+            managed_by=self.owner,
+        )
+
+    def invite(self):
+        self.client.force_authenticate(self.owner)
+        return self.client.post(self.invite_url, {
+            "email": self.coordinator.email, "role": "coordinator",
+        }, format="json")
+
+    def test_owner_can_delegate_but_only_invitee_can_accept(self):
+        invited = self.invite()
+        self.assertEqual(invited.status_code, status.HTTP_201_CREATED, invited.data)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+        ).exists())
+        self.client.force_authenticate(self.owner)
+        data = self.client.get(self.url).data
+        self.assertEqual(data["role"], "owner")
+        self.assertEqual(len(data["pending_coordinator_invitations"]), 1)
+        self.assertEqual(data["pending_coordinator_invitations"][0]["email"], self.coordinator.email)
+        self.assertEqual(data["owner_plan_record"]["teacher_seats"], 12)
+        self.assertNotIn("notes", data["owner_plan_record"])
+        self.assertNotIn("managed_by", data["owner_plan_record"])
+
+        self.client.force_authenticate(self.other)
+        rejected = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(rejected.status_code, 404)
+
+        self.client.force_authenticate(self.coordinator)
+        waiting = self.client.get("/api/institutions/").data["invitations"]
+        self.assertEqual(len(waiting), 1)
+        self.assertEqual(waiting[0]["role"], "coordinator")
+        accepted = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.coordinator,
+            role=InstitutionMembership.Role.COORDINATOR, active=True,
+        ).exists())
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(self.url).data["pending_coordinator_invitations"], [])
+
+    def test_coordinator_manages_classes_but_not_leadership_or_subscription(self):
+        invited = self.invite()
+        self.client.force_authenticate(self.coordinator)
+        self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        overview = self.client.get(self.url)
+        self.assertEqual(overview.status_code, 200)
+        self.assertEqual(overview.data["role"], "coordinator")
+        self.assertIsNone(overview.data["owner_plan_record"])
+        self.assertEqual(overview.data["pending_coordinator_invitations"], [])
+
+        room = self.client.post(
+            self.url + "classes/",
+            {"name": "Grade 9 A", "subject": "Science"}, format="json",
+        )
+        self.assertEqual(room.status_code, 201, room.data)
+        cannot_appoint = self.client.post(self.invite_url, {
+            "email": self.other.email, "role": "coordinator",
+        }, format="json")
+        self.assertEqual(cannot_appoint.status_code, 403)
+        cannot_create_coordinator = self.client.post(self.url + "members/", {
+            "name": "Second Coordinator", "email": "second@school.example",
+            "role": "coordinator",
+        }, format="json")
+        self.assertEqual(cannot_create_coordinator.status_code, 403)
+        cannot_remove_owner = self.client.delete(
+            self.url + "members/" +
+            str(InstitutionMembership.objects.get(institution=self.school, user=self.owner).pk) + "/"
+        )
+        self.assertEqual(cannot_remove_owner.status_code, 403)
+        self.assertEqual(self.client.get("/api/admin/subscriptions/").status_code, 403)
+
+    def test_pending_invitation_is_hidden_after_expiry_and_not_visible_to_unrelated_account(self):
+        invited = self.invite()
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.client.force_authenticate(self.owner)
+        InstitutionInvitation.objects.filter(id=invited.data["id"]).update(
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        self.assertEqual(self.client.get(self.url).data["pending_coordinator_invitations"], [])
+
+    def test_coordinator_cannot_read_another_institution(self):
+        invited = self.invite()
+        self.client.force_authenticate(self.coordinator)
+        self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        another = Institution.objects.create(
+            name="Other Campus", code="CAMPUS-TWO",
+            created_by=self.other, active=True,
+        )
+        InstitutionMembership.objects.create(
+            institution=another, user=self.other,
+            role=InstitutionMembership.Role.OWNER, active=True,
+        )
+        self.assertEqual(self.client.get(f"/api/institutions/{another.id}/").status_code, 403)
