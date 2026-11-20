@@ -4,7 +4,7 @@ import TimetableWorkspace from './TimetableWorkspace'
 import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
-  MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
+  MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
 } from 'lucide-react'
 import {
   issueClassCredential, loadClassShifts,
@@ -652,10 +652,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 </section>
               )}
               {scheduledOrPrepared.length > 0 && (
-                <details className="rounded-xl border border-line bg-white">
+                <details className="group rounded-xl border border-line bg-white">
                   <summary className="focus-ring flex min-h-11 cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-[13px] font-semibold text-ink">
                     <span>Scheduled or prepared</span>
-                    <span className="text-muted">{scheduledOrPrepared.length} classes</span>
+                    <span className="flex items-center gap-2 text-muted">
+                      {scheduledOrPrepared.length} classes
+                      <ChevronDown size={16} aria-hidden="true" className="transition-transform group-open:rotate-180"/>
+                    </span>
                   </summary>
                   <div className="space-y-2 border-t border-line p-3">
                     {scheduledOrPrepared.map((item) => renderDayStatusItem(item, true))}
