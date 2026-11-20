@@ -46,7 +46,7 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /classToolsOpen && <section/)
   assert.match(ui, /nextSetupStep\.action/)
   assert.match(ui, /setupSteps\.map/)
-  assert.match(ui, /Set teaching hours/)
+  assert.match(ui, /Add a lesson/)
   assert.match(ui, /dayPlan\.ready\.length === 0 && dayPlan\.skipped\.length === 0/)
   assert.match(ui, /View weekly timetable/)
   assert.match(ui, /setDate\(nepalDate\(\)\)/)
