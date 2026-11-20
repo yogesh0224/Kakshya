@@ -32,14 +32,14 @@ const teacherNames = (teachers) => new Map(
   ]),
 )
 
-const withTeacherNames = (periods, names, fromRule = []) => {
+const withTeacherNames = (periods, names, fromRule = [], preferCurrent = false) => {
   const known = new Map([
     ...fromRule.map((item) => [String(item.teacher_id), item.teacher_name || '']),
     ...names,
   ])
   return normalizePeriods(periods).map((item) => ({
     ...item,
-    teacher: item.teacher || known.get(item.teacherId) || '',
+    teacher: (preferCurrent && names.get(item.teacherId)) || item.teacher || known.get(item.teacherId) || '',
   }))
 }
 
@@ -70,7 +70,7 @@ export function scheduleForDate({
         (item) => (item.weekdays || []).includes(weekday),
       )
       const recurringPeriods = templatePeriods.length
-        ? withTeacherNames(templatePeriods, names, rule.periods)
+        ? withTeacherNames(templatePeriods, names, rule.periods, true)
         : !rule.periods?.length && rule.teacher_id
           ? normalizePeriods([{
             start_time: change?.start_time || rule.start_time,
