@@ -172,3 +172,20 @@ class InstitutionLeadershipTests(APITestCase):
             InstitutionInvitation.objects.get(pk=invited.data["id"]).status,
             InstitutionInvitation.Status.PENDING,
         )
+
+    def test_ambiguous_case_insensitive_email_does_not_choose_a_coordinator(self):
+        # Old imports can hold differently cased addresses even when email
+        # has a case-sensitive unique database index. Never choose arbitrarily.
+        User.objects.create_user(
+            username="duplicate-coordinator",
+            email=self.coordinator.email.upper(),
+            password="test-password-71!",
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.invite_url, {
+            "email": self.coordinator.email, "role": "coordinator",
+        }, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(InstitutionInvitation.objects.filter(
+            institution=self.school,
+        ).count(), 0)
