@@ -42,7 +42,7 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /nextSetupStep\.name/)
   assert.match(ui, /All setup steps/)
   assert.match(ui, /No classes scheduled today/)
-  assert.match(ui, /Set up or open one class/)
+  assert.match(ui, /Manage one class/)
   assert.match(ui, /classToolsOpen && <section/)
   assert.match(ui, /nextSetupStep\.action/)
   assert.match(ui, /setupSteps\.map/)
@@ -51,7 +51,7 @@ test('Today prioritizes institution-wide bulk launch and contextual readiness', 
   assert.match(ui, /View weekly timetable/)
   assert.match(ui, /setDate\(nepalDate\(\)\)/)
   assert.match(ui, /Retry status/)
-  assert.match(ui, /of 4 ready/)
+  assert.match(ui, /of 3 ready/)
   assert.ok(ui.indexOf('Launch all institution classes today') <
     ui.indexOf('Classroom setup checklist'))
   assert.equal((ui.match(/onClick=\{launchAllToday\}/g) || []).length, 1)
