@@ -3017,7 +3017,7 @@ test('Class Notebook calendar uses local class dates, leap years and month bound
 test('student Class Notebook has day-based calendar controls without exposing other classes', () => {
   const notebook = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   assert.match(notebook, /!teacherView && memories\.length/)
-  assert.match(notebook, /memoriesVerified \? getClassMemories\(classId\) : \[\]/)
+  assert.match(notebook, /const allMemories = memoriesVerified\s*\?\s*teacherServerHistory[\s\S]*?: getClassMemories\(classId\)\s*:\s*\[\]/)
   assert.match(notebook, /const dayLessonCounts = new Map\(\)/)
   assert.match(notebook, /memories\.forEach\(\(memory\) =>/)
   assert.match(notebook, /classMemoryCalendarDays\(calendarMonth\)/)
@@ -3813,7 +3813,7 @@ test('student notebook requires verified class history and keeps blank lesson re
   const src = readFileSync(new URL('../src/pages/ClassNotebookPage.jsx', import.meta.url), 'utf8')
   assert.match(src, /setVerifiedClassId\(result\.ok \? classId : ''\)/)
   assert.match(src, /verifiedClassId === classId && !loading && !loadError/)
-  assert.match(src, /memoriesVerified \? getClassMemories\(classId\) : \[\]/)
+  assert.match(src, /const allMemories = memoriesVerified\s*\?\s*teacherServerHistory[\s\S]*?: getClassMemories\(classId\)\s*:\s*\[\]/)
   assert.match(src, /const memories = allMemories/)
   assert.match(src, /const playableMemories = memories\.filter/)
   assert.match(src, /const latest = !teacherView \? playableMemories\[0\]/)
