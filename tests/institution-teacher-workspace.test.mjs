@@ -61,13 +61,15 @@ test('shared board and teacher institution workspace do not upload teaching mate
   assert.match(page, /to="\/library"/)
 })
 
-test('single teaching day requires no morning-afternoon shift configuration', () => {
+test('single timetable replaces legacy morning-afternoon shift configuration', () => {
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(coordinator, /'Teaching day', start: '08:00', end: '17:00'/)
-  assert.match(coordinator, /Set teaching hours/)
-  assert.match(coordinator, /Add another shift/)
-  assert.match(coordinator, /timezone_name: 'Asia\/Kathmandu'/)
-  assert.match(coordinator, /nepalIso\(date, shift\.start\)/)
+  const workspace = read('src/components/TimetableWorkspace.jsx')
+  assert.match(coordinator, /<TimetableWorkspace/)
+  assert.match(coordinator, /coordinatorMode === 'today'/)
+  assert.match(coordinator, /classToolsOpen && <section aria-label="Single class actions"/)
+  assert.match(workspace, /<TimetableEditor/)
+  assert.match(workspace, /<TimetableDatePage/)
+  assert.doesNotMatch(coordinator, /'Teaching day', start: '08:00', end: '17:00'/)
 })
 
 test('institution navigation is distinctly grouped without changing personal workspace', () => {
