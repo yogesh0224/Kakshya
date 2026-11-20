@@ -149,8 +149,7 @@ function AdminOverviewPage() {
                   <p className="text-[11px] text-muted">Sessions active right now</p>
                 </div>
               </div>
-              {data.active_sessions.length ? (
-                <div className="divide-y divide-line">
+              <div className="divide-y divide-line">
                   {data.active_sessions.map((session) => (
                     <div key={session.id} className="px-4 py-3">
                       <div className="flex items-center justify-between gap-3">
@@ -161,10 +160,7 @@ function AdminOverviewPage() {
                       <p className="mt-0.5 text-[10px] text-muted">Started {formatDate(session.started_at)}</p>
                     </div>
                   ))}
-                </div>
-              ) : (
-                <div className="px-4 py-6 text-[12px] text-muted">No teaching sessions are active right now.</div>
-              )}
+              </div>
             </section>
             ) : null}
           </div>
