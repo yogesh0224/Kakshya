@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 // never appear as current results when a filter changes or a request fails.
 const EMPTY = { count: 0, results: [] }
 
-export function useAdminDirectory({ queryKey, fetchRecords, delayMs = 0 }) {
+export function useAdminDirectory({ queryKey, fetchRecords, onPayload, delayMs = 0 }) {
   const [refreshCount, setRefreshCount] = useState(0)
   const token = JSON.stringify([queryKey, refreshCount])
   const [result, setResult] = useState({
@@ -20,6 +20,7 @@ export function useAdminDirectory({ queryKey, fetchRecords, delayMs = 0 }) {
         if (!Array.isArray(payload?.results) || typeof payload?.count !== 'number') {
           throw new Error('Unexpected server response. Records could not be verified.')
         }
+        onPayload?.(payload)
         setResult({ token, status: 'ready', payload, error: '' })
       }).catch((error) => {
         if (!active) return
