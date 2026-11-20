@@ -77,6 +77,21 @@ test('all four staff directories use scoped results with explicit recovery and a
   }
 })
 
+test('staff shell and form errors support keyboard recovery', () => {
+  const shell = source('src/components/AdminShell.jsx')
+  const support = source('src/pages/AdminSupportCasesPage.jsx')
+  const classes = source('src/pages/AdminClassesPage.jsx')
+  assert.match(shell, /Skip to main content/)
+  assert.match(shell, /href="#staff-main-content"/)
+  assert.match(shell, /id="staff-main-content"/)
+  assert.match(shell, /aria-expanded=\{menuOpen\}/)
+  assert.match(shell, /event\.key !== 'Escape'/)
+  assert.match(shell, /menuButtonRef\.current\?\.focus\(\)/)
+  assert.match(support, /setNotes\(\(current\) =>/)
+  assert.match(support, /setActionError\(''\)/)
+  assert.match(classes, /setReason\(event\.target\.value\); setActionError\(''\)/)
+})
+
 test('sensitive staff decisions remain explicitly gated', () => {
   const requests = source('src/pages/AdminTeachingRequestsPage.jsx')
   const support = source('src/pages/AdminSupportCasesPage.jsx')
