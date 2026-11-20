@@ -92,7 +92,7 @@ function AdminUsersPage() {
         {success && !actionError ? <p role="status" className="border-b border-success/20 bg-success-soft px-4 py-3 text-[12px] font-medium text-success-strong">{success}</p> : null}
 
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' accounts' : 'Checking accounts…'}</p>
+          <p className="text-[11px] font-medium text-muted">{state === 'ready' ? payload.count + ' accounts' : state === 'error' ? 'Account count unavailable' : 'Checking accounts…'}</p>
           <p className="text-[10px] text-muted">Showing up to 200</p>
         </div>
 
