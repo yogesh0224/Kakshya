@@ -348,6 +348,10 @@ function PrimaryContextPanel({ mode, items }) {
 function MaterialsPanel({ learning }) {
   const materials = collectMaterials(learning)
 
+  // This is only a preview. The full Materials screen stays available
+  // from navigation; an empty preview should not consume dashboard space.
+  if (!materials.length) return null
+
   return (
     <section className="app-panel-interactive overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
       <div className="flex min-h-[52px] items-center justify-between gap-3 border-b border-line px-4">
@@ -363,8 +367,7 @@ function MaterialsPanel({ learning }) {
         </Link>
       </div>
 
-      {materials.length ? (
-        <div className="divide-y divide-line">
+      <div className="divide-y divide-line">
           {materials.map((resource) => (
             <Link
               key={resource.classId + ':' + resource.id}
@@ -381,13 +384,7 @@ function MaterialsPanel({ learning }) {
               <ChevronRight size={14.5} strokeWidth={1.8} className="text-muted group-hover:text-brand" />
             </Link>
           ))}
-        </div>
-      ) : (
-        <div className="px-4 py-5">
-          <p className="text-[12px] font-semibold text-ink">No shared materials yet</p>
-          <p className="mt-1 text-[12px] leading-4 text-muted">Materials shared by your classes will appear here.</p>
-        </div>
-      )}
+      </div>
     </section>
   )
 }
