@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
+import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound,
@@ -256,7 +257,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
 
   async function launchAllToday() {
     if (!orgId || busy || date !== nepalDate() || dayPlan.loading) return
-    const pending = dayPlan.ready.filter((item) => !item.already_launched && !item.auto_prepare)
+    const pending = classifyCoordinatorDayPlan(dayPlan).needsLaunch
     if (!pending.length) return
     if (!window.confirm(
       'Prepare ' + pending.length + ' scheduled class shift' + (pending.length === 1 ? '' : 's') +
@@ -508,6 +509,37 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const nextSetupStep = setupSteps.find((step) => !step.ready)
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
+  const { needsSetup, needsLaunch, scheduledOrPrepared } = classifyCoordinatorDayPlan(dayPlan)
+  const renderDayStatusItem = (item, canLaunch) => (
+    <div key={item.shift_id || item.routine_id}
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
+      <div className="min-w-0">
+        <p className="text-[13px] font-semibold text-ink">
+          {item.class_name} · {item.room_name || 'Room not ready'}
+        </p>
+        <p className="mt-0.5 text-[12px] text-muted">
+          {item.label} · {nepalTime(item.opens_at)}–{nepalTime(item.closes_at)}
+        </p>
+        {!canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
+      </div>
+      {canLaunch
+        ? <span className={'text-[12px] font-semibold ' +
+            (item.already_launched ? 'text-success-strong' : 'text-brand')}>
+            {item.auto_prepare
+              ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
+              : item.already_launched ? 'Board prepared' : 'Ready to launch'}
+          </span>
+        : <button type="button" className={outline}
+            onClick={() => {
+              setClassId(item.class_id)
+              if (item.routine_id) selectWorkspaceSection('schedule')
+              else setClassToolsOpen(true)
+            }}>
+            Fix setup <ArrowRight size={14}/>
+          </button>}
+    </div>
+  )
+
   return <section className="mt-4 w-full max-w-[1120px] space-y-3 font-sans" aria-label="Classroom setup">
     {coordinatorMode === 'manage' && setupSection !== 'rooms' && setupSection !== 'schedule' &&
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -607,38 +639,37 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               </button>}
           </div>
           {!dayPlan.loading && !dayPlan.error &&
-            dayPlan.ready.length + dayPlan.skipped.length > 0 &&
-            <div className="mt-4 space-y-2" aria-label="Today's classroom launch status">
-              {[...dayPlan.ready.map((item) => ({ ...item, canLaunch: true })),
-                ...dayPlan.skipped.map((item) => ({ ...item, canLaunch: false }))].map((item) =>
-                <div key={item.shift_id || item.routine_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-ink">
-                      {item.class_name} · {item.room_name || 'Room not ready'}
-                    </p>
-                    <p className="mt-0.5 text-[12px] text-muted">
-                      {item.label} · {nepalTime(item.opens_at)}–{nepalTime(item.closes_at)}
-                    </p>
-                    {!item.canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
+            (needsSetup.length + needsLaunch.length + scheduledOrPrepared.length > 0) &&
+            <div className="mt-4 space-y-3" aria-label="Today's classroom launch status">
+              {needsSetup.length > 0 && (
+                <section className="space-y-2" aria-label="Classrooms needing setup">
+                  <h5 className="text-[13px] font-semibold text-attention-strong">
+                    Needs setup · {needsSetup.length}
+                  </h5>
+                  {needsSetup.map((item) => renderDayStatusItem(item, false))}
+                </section>
+              )}
+              {needsLaunch.length > 0 && (
+                <section className="space-y-2" aria-label="Classrooms ready for manual launch">
+                  <h5 className="text-[13px] font-semibold text-ink">
+                    Ready for manual launch · {needsLaunch.length}
+                  </h5>
+                  {needsLaunch.map((item) => renderDayStatusItem(item, true))}
+                </section>
+              )}
+              {scheduledOrPrepared.length > 0 && (
+                <details className="rounded-xl border border-line bg-white">
+                  <summary className="focus-ring flex min-h-11 cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-[13px] font-semibold text-ink">
+                    <span>Scheduled or prepared</span>
+                    <span className="text-muted">{scheduledOrPrepared.length} classes</span>
+                  </summary>
+                  <div className="space-y-2 border-t border-line p-3">
+                    {scheduledOrPrepared.map((item) => renderDayStatusItem(item, true))}
                   </div>
-                  {item.canLaunch
-                    ? <span className={'text-[12px] font-semibold ' +
-                        (item.already_launched ? 'text-success-strong' : 'text-brand')}>
-                        {item.auto_prepare
-                          ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
-                          : item.already_launched ? 'Board prepared' : 'Ready to launch'}
-                      </span>
-                    : <button type="button" className={outline}
-                        onClick={() => {
-                          setClassId(item.class_id)
-                          if (item.routine_id) selectWorkspaceSection('schedule')
-                          else setClassToolsOpen(true)
-                        }}>
-                        Fix setup <ArrowRight size={14}/>
-                      </button>}
-                </div>)}
+                </details>
+              )}
               <p className="text-[12px] text-muted">
-                Automatic slots display their opening QR 5 minutes before class. Teachers still approve access.
+                Automatic slots show their opening QR 5 minutes before class. Teachers still approve access.
               </p>
             </div>}
           {dayLaunchReceipt && <p role="status" className="mt-3 text-[12px] text-muted">
@@ -651,7 +682,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         <div className="mt-4 border-t border-line pt-4">
           <button type="button" className={outline} aria-expanded={classToolsOpen}
             onClick={() => setClassToolsOpen((open) => !open)}>
-            {classToolsOpen ? 'Hide class setup' : 'Set up or open one class'}
+            {classToolsOpen ? 'Hide class setup' : 'Manage one class'}
             <ArrowRight size={15}/>
           </button>
         </div>
