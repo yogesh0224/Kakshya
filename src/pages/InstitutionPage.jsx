@@ -641,8 +641,11 @@ export default function InstitutionPage() {
               </FormField>
               <FormField label="Role"><select className={field} value={account.role} onChange={(e) => setAccount((v) => ({...v, role: e.target.value}))}>
                 <option value="teacher">Teacher</option><option value="student">Student</option>
-                {overview?.role === 'owner' ? <option value="coordinator">Academic coordinator</option> : null}
               </select></FormField>
+              {overview?.role === 'owner' ? <p className="text-[12px] text-muted">
+                Academic coordinators must be invited through an existing Kakshya account
+                and accept the invitation themselves. Use Invite existing instead.
+              </p> : null}
               <p className="text-[12px] text-muted">A temporary password will be generated. They must change it on first sign-in.</p>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" className={secondary} onClick={closeModal}>Cancel</button>

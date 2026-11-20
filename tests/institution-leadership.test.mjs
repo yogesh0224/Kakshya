@@ -26,6 +26,13 @@ test('principal can delegate through existing invitation, not create silent priv
   assert.match(page, /delegatingCoordinator/)
   assert.match(page, /Invite academic coordinator/)
   assert.match(page, /The coordinator must accept in their own Kakshya account/)
+  const managedAccountForm = page.split("{modal === 'create-person' ? <form")[1]?.split('</form>')[0]
+  const invitationForm = page.split("{modal === 'invite-person' ? <form")[1]?.split('</form>')[0]
+  assert.ok(managedAccountForm, 'managed-account form exists')
+  assert.ok(invitationForm, 'existing-account invitation form exists')
+  assert.doesNotMatch(managedAccountForm, /value="coordinator"/)
+  assert.match(invitationForm, /value="coordinator"/)
+  assert.match(page, /Academic coordinators must be invited through an existing Kakshya account/)
   assert.match(panel, /Invite coordinator/)
   assert.match(panel, /No academic coordinator yet/)
   assert.match(panel, /Invitation pending/)
@@ -55,9 +62,11 @@ test('coordinator has academic actions but cannot appoint coordinators or issue 
   assert.match(panel, /title="People"/)
   assert.match(panel, /Only the institution owner appoints coordinators/)
   assert.match(api, /Only owners can add coordinators/)
-  assert.match(api, /InstitutionMembership\.Role\.COORDINATOR and not \(/)
+  assert.match(api, /if role == InstitutionMembership\.Role\.COORDINATOR:/)
+  assert.match(api, /staff_membership\(request\.user, org\)\.role != InstitutionMembership\.Role\.OWNER/)
   assert.match(api, /role=InstitutionMembership\.Role\.OWNER/)
-  assert.match(api, /This coordinator invitation is no longer authorized/)
+  assert.match(api, /This invitation is no longer authorized/)
+  assert.match(api, /Invite the existing Kakshya account as an academic coordinator/)
 })
 
 test('owner landing exposes three clear tasks without the secondary tab bar and empty history card', () => {

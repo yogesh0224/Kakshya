@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from authenticate.models import User
+from authenticate.models import TeachingEntitlement, User
 from operations.models import (
     Institution, InstitutionInvitation, InstitutionMembership, Subscription,
 )
@@ -127,6 +127,43 @@ class InstitutionLeadershipTests(APITestCase):
         self.assertEqual(cannot_remove_owner.status_code, 400)
         self.assertEqual(self.client.get("/api/admin/subscriptions/").status_code, 403)
 
+    def test_owner_must_invite_coordinator_instead_of_creating_managed_account(self):
+        self.client.force_authenticate(self.owner)
+        before_users = User.objects.count()
+        denied = self.client.post(self.url + "members/", {
+            "name": "Deputy Principal",
+            "email": "deputy@school.example",
+            "role": "coordinator",
+        }, format="json")
+        self.assertEqual(denied.status_code, 400, denied.data)
+        self.assertIn("Invite", denied.data["detail"])
+        self.assertEqual(User.objects.count(), before_users)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, role=InstitutionMembership.Role.COORDINATOR,
+        ).exists())
+        self.assertFalse(InstitutionInvitation.objects.filter(
+            institution=self.school,
+        ).exists())
+
+    def test_managed_teacher_creation_remains_available_to_owner(self):
+        self.client.force_authenticate(self.owner)
+        created = self.client.post(self.url + "members/", {
+            "name": "New Science Teacher",
+            "email": "science-teacher@school.example",
+            "role": "teacher",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIn("temporary_password", created.data)
+        teacher = User.objects.get(email="science-teacher@school.example")
+        self.assertTrue(teacher.must_change_password)
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution=self.school, user=teacher,
+            role=InstitutionMembership.Role.TEACHER, active=True,
+        ).exists())
+        self.assertTrue(TeachingEntitlement.objects.filter(
+            user=teacher, enabled=True, personal_class_creation_allowed=False,
+        ).exists())
+
     def test_pending_invitation_is_hidden_after_expiry_and_not_visible_to_unrelated_account(self):
         invited = self.invite()
         self.client.force_authenticate(self.other)
@@ -172,6 +209,99 @@ class InstitutionLeadershipTests(APITestCase):
             InstitutionInvitation.objects.get(pk=invited.data["id"]).status,
             InstitutionInvitation.Status.PENDING,
         )
+
+    def test_revoked_coordinator_cannot_grant_teacher_access_using_old_invitation(self):
+        coordinator_membership = InstitutionMembership.objects.create(
+            institution=self.school, user=self.coordinator,
+            role=InstitutionMembership.Role.COORDINATOR, active=True,
+        )
+        self.client.force_authenticate(self.coordinator)
+        invited = self.client.post(self.invite_url, {
+            "email": self.other.email, "role": "teacher",
+        }, format="json")
+        self.assertEqual(invited.status_code, 201, invited.data)
+
+        coordinator_membership.active = False
+        coordinator_membership.save(update_fields=["active"])
+        self.client.force_authenticate(self.other)
+        denied = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 409)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.other,
+        ).exists())
+        self.assertFalse(TeachingEntitlement.objects.filter(user=self.other).exists())
+        self.assertEqual(
+            InstitutionInvitation.objects.get(pk=invited.data["id"]).status,
+            InstitutionInvitation.Status.PENDING,
+        )
+
+    def test_inactive_owner_cannot_leave_usable_student_invitations(self):
+        self.client.force_authenticate(self.owner)
+        invited = self.client.post(self.invite_url, {
+            "email": self.other.email, "role": "student",
+        }, format="json")
+        self.assertEqual(invited.status_code, 201, invited.data)
+
+        self.owner.is_active = False
+        self.owner.save(update_fields=["is_active"])
+        self.client.force_authenticate(self.other)
+        denied = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 409)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.other,
+        ).exists())
+
+    def test_old_teacher_invitation_cannot_overwrite_current_coordinator_role(self):
+        self.client.force_authenticate(self.owner)
+        invited = self.client.post(self.invite_url, {
+            "email": self.other.email, "role": "teacher",
+        }, format="json")
+        self.assertEqual(invited.status_code, 201, invited.data)
+        current = InstitutionMembership.objects.create(
+            institution=self.school, user=self.other,
+            role=InstitutionMembership.Role.COORDINATOR, active=True,
+        )
+
+        self.client.force_authenticate(self.other)
+        denied = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(denied.status_code, 409)
+        current.refresh_from_db()
+        self.assertTrue(current.active)
+        self.assertEqual(current.role, InstitutionMembership.Role.COORDINATOR)
+        self.assertFalse(TeachingEntitlement.objects.filter(user=self.other).exists())
+
+    def test_current_owner_teacher_invite_still_requires_self_acceptance(self):
+        self.client.force_authenticate(self.owner)
+        invited = self.client.post(self.invite_url, {
+            "email": self.other.email, "role": "teacher",
+        }, format="json")
+        self.assertEqual(invited.status_code, 201, invited.data)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.other,
+        ).exists())
+
+        self.client.force_authenticate(self.other)
+        accepted = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertTrue(InstitutionMembership.objects.filter(
+            institution=self.school, user=self.other, active=True,
+            role=InstitutionMembership.Role.TEACHER,
+        ).exists())
+        self.assertTrue(TeachingEntitlement.objects.filter(
+            user=self.other, enabled=True,
+        ).exists())
 
     def test_ambiguous_case_insensitive_email_does_not_choose_a_coordinator(self):
         # Old imports can hold differently cased addresses even when email

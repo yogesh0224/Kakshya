@@ -321,16 +321,34 @@ class InstitutionInvitationAnswerView(APIView):
             return Response({"detail": "This invitation is no longer available."},
                             status=status.HTTP_409_CONFLICT)
         if action == "accept":
-            if invitation.role == InstitutionMembership.Role.COORDINATOR and not (
-                InstitutionMembership.objects.filter(
-                    institution_id=invitation.institution_id,
-                    user_id=invitation.invited_by_id,
-                    role=InstitutionMembership.Role.OWNER,
-                    active=True,
-                ).exists()
-            ):
+            # An invitation is not a durable grant of the sender's authority.
+            # Check the sender's CURRENT active institution role for every
+            # invitation type, including teacher and student invitations.
+            issuer_roles = (
+                (InstitutionMembership.Role.OWNER,)
+                if invitation.role == InstitutionMembership.Role.COORDINATOR
+                else STAFF
+            )
+            if not InstitutionMembership.objects.filter(
+                institution_id=invitation.institution_id,
+                user_id=invitation.invited_by_id,
+                user__is_active=True,
+                role__in=issuer_roles,
+                active=True,
+            ).exists():
                 return Response({
-                    "detail": "This coordinator invitation is no longer authorized. Ask the current owner to invite you.",
+                    "detail": "This invitation is no longer authorized. Ask an active institution administrator to invite you.",
+                }, status=status.HTTP_409_CONFLICT)
+
+            # A previously invited account might have been made an owner or
+            # coordinator by another authorized path in the meantime.
+            # Never silently downgrade/overwrite that active membership.
+            if InstitutionMembership.objects.select_for_update().filter(
+                institution_id=invitation.institution_id,
+                user=request.user, active=True,
+            ).exists():
+                return Response({
+                    "detail": "You already belong to this institution. The pending invitation cannot replace your role.",
                 }, status=status.HTTP_409_CONFLICT)
             if invitation.role == InstitutionMembership.Role.TEACHER:
                 org = Institution.objects.select_for_update().get(id=invitation.institution_id)
@@ -465,11 +483,17 @@ class InstitutionMemberCreateView(APIView):
                         InstitutionMembership.Role.COORDINATOR):
             return Response({"detail": "Choose teacher, student or coordinator."},
                             status=status.HTTP_400_BAD_REQUEST)
-        if role == InstitutionMembership.Role.COORDINATOR and (
-            staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER
-        ):
-            return Response({"detail": "Only owners can add coordinators."},
-                            status=status.HTTP_403_FORBIDDEN)
+        if role == InstitutionMembership.Role.COORDINATOR:
+            if staff_membership(request.user, org).role != InstitutionMembership.Role.OWNER:
+                return Response({"detail": "Only owners can add coordinators."},
+                                status=status.HTTP_403_FORBIDDEN)
+            # Leadership access must never be granted through a new managed
+            # account whose one-time password is held by the issuing owner.
+            # Invite an existing account and let its holder accept instead.
+            return Response({
+                "detail": "Invite the existing Kakshya account as an academic coordinator. "
+                          "They must accept the invitation from their own account.",
+            }, status=status.HTTP_400_BAD_REQUEST)
         name = request.data.get("name")
         email = request.data.get("email")
         if not isinstance(name, str) or not 2 <= len(name.strip()) <= 150:
