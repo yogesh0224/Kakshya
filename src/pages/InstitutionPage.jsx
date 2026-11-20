@@ -443,7 +443,7 @@ export default function InstitutionPage() {
                     ))}
                   </div>
                 </section>
-                ) : null
+                ) : null}
 
               </section>
             ) : null}
