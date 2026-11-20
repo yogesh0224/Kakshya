@@ -184,7 +184,7 @@ function AdminSupportCasesPage() {
           </div>
         ) : (
           <AdminListState state={state === 'ready' ? 'empty' : state}
-            error={error} filtered={filtered}
+            error={error} filtered={filtered} filteredTitle="No cases in this view"
             emptyTitle="No support cases yet"
             emptyDescription="New cases from users will appear here."
             onRetry={reload} onClear={() => { setFilter('all'); setQuery('') }} />
