@@ -58,6 +58,8 @@ test('platform overview keeps all statistics, but shows actionable queues first'
 test('library preserves quota, upload and sharing, with storage details collapsed', () => {
   const library = source('pages/LibraryPage.jsx')
   assert.match(library, /<details className="mt-4 rounded-panel/)
+  assert.match(library, /resources\.length > 0 \? \(/)
+  assert.doesNotMatch(library, /Upload first resource/)
   assert.match(library, /Library original file storage budget/)
   assert.match(library, /role="progressbar"/)
   assert.match(library, /formatLibraryBytes\(storageUsage\.used\)/)
