@@ -285,21 +285,15 @@ export default function InstitutionPage() {
       <main className="app-page-enter ui-container-standard ui-page pb-14">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            {activeTab !== 'classroom' && <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand">
-              <Building2 size={16} /> Institutions
-            </p>}
-            <h1 className={'mt-1 font-semibold tracking-[-0.035em] text-ink ' + (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
+            <h1 className={'font-semibold tracking-[-0.035em] text-ink ' +
+              (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
               {overview?.name || 'Your institution'}
             </h1>
-            {activeTab !== 'classroom' && <p className="mt-1 text-[13px] text-muted">
-              {overview
-                ? overview.role === 'owner'
-                  ? 'Appoint academic leadership and review your school.'
-                  : overview.role === 'coordinator'
-                    ? 'Manage daily classes and teaching operations.'
-                    : 'People, classes and teaching activity in one place.'
-                : 'Request institutional access or accept an invitation.'}
-            </p>}
+            {overview && activeTab === 'overview' && (
+              <p className="mt-1 text-[13px] text-muted">
+                {overview.role === 'owner' ? 'School home' : 'School overview'}
+              </p>
+            )}
           </div>
           {overview ? <button type="button" className={secondary} onClick={() => refresh()} disabled={working}>
             <RefreshCw size={15}/> Refresh
@@ -379,7 +373,8 @@ export default function InstitutionPage() {
 
         {overview ? (
           <>
-            <nav className="mt-6 flex gap-1 overflow-x-auto border-b border-line" aria-label="Institution sections">
+            {activeTab !== 'overview' ? (
+              <nav className="mt-4 flex gap-1 overflow-x-auto border-b border-line" aria-label="Institution sections">
               {[
                 { id: 'overview', text: 'Overview', icon: LayoutDashboard },
                 { id: 'people', text: 'People', icon: UsersRound },
@@ -392,7 +387,8 @@ export default function InstitutionPage() {
                   <Icon size={16}/>{text}
                 </button>
               ))}
-            </nav>
+              </nav>
+            ) : null}
 
             {activeTab === 'overview' ? (
               <section aria-label="Institution overview">
@@ -424,12 +420,13 @@ export default function InstitutionPage() {
                   </section>
                 ) : null}
 
+                {lessons.length ? (
                 <section className="mt-5 overflow-hidden rounded-xl border border-line bg-white" aria-labelledby="org-lessons-heading">
                   <div className="border-b border-line px-4 py-4 sm:px-5">
                     <h2 id="org-lessons-heading" className="text-[16px] font-semibold text-ink">Actual teaching activity</h2>
                     <p className="mt-1 text-[12px] text-muted">Open a saved lesson to inspect the actual pages, whiteboards and teacher writing.</p>
                   </div>
-                  {lessons.length ? <div className="divide-y divide-line">
+                  <div className="divide-y divide-line">
                     {lessons.map((item) => (
                       <Link key={item.id} to={'/institutions/' + selectedId + '/memories/' + item.id + '/read'}
                         aria-label={'View full Class Memory: ' + item.title}
@@ -444,11 +441,9 @@ export default function InstitutionPage() {
                         <ArrowRight size={17} className="shrink-0 text-brand"/>
                       </Link>
                     ))}
-                  </div> : <div className="p-6">
-                    <p className="text-[13px] font-semibold">No saved lessons yet</p>
-                    <p className="mt-1 text-[12px] text-muted">When assigned teachers save Class Memory, their lessons appear here automatically.</p>
-                  </div>}
+                  </div>
                 </section>
+                ) : null
 
               </section>
             ) : null}
@@ -579,18 +574,6 @@ export default function InstitutionPage() {
               </section>
             ) : null}
 
-            {canCreate && activeTab === 'overview' ? <details className="mt-7 max-w-[450px] rounded-lg border border-line bg-white px-4 py-3">
-              <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-muted">Manage additional institutions</summary>
-              <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
-                <div className="min-w-[160px] flex-1">
-                  <FormField label="New institution name">
-                    <input className={field} minLength={2} maxLength={180} required value={newOrg}
-                      onChange={(e) => setNewOrg(e.target.value)} placeholder="School or institute"/>
-                  </FormField>
-                </div>
-                <button type="submit" className={secondary} disabled={working}>Create</button>
-              </form>
-            </details> : null}
           </>
         ) : null}
 
