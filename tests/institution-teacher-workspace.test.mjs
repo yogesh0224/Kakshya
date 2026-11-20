@@ -74,7 +74,7 @@ test('institution navigation is distinctly grouped without changing personal wor
   const shell = read('src/components/WorkspaceShell.jsx')
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   assert.match(shell, /institutionWorkspace: true/)
-  assert.match(shell, /Your institutions/)
+  assert.match(shell, /Teaching at/)
   assert.ok(shell.indexOf("label: 'Settings'") < shell.indexOf('...institutionNavigation.teachers'))
   assert.match(shell, /label: org\.name/)
   assert.match(page, /data\?\.display_name/)
