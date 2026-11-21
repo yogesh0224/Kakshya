@@ -9,7 +9,7 @@ Never use live records or point TEST['NAME'] at a deployed database.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from queue import Queue
+from queue import Empty, Queue
 from time import monotonic, sleep
 from unittest.mock import patch
 
@@ -37,6 +37,14 @@ from .test_room_pairing import RoomBoardPairingTests
 @override_settings(
     KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
     KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
+    # The reused RoomBoardPairingTests fixture calls cache.clear().
+    # Never let a security test flush an external/shared Redis cache.
+    CACHES={
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "isolated-postgres-pin-concurrency",
+        },
+    },
 )
 class PostgresPinConcurrencyTests(TransactionTestCase):
     """Separate DB connections with a real blocked SELECT FOR UPDATE.
@@ -47,7 +55,10 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
 
     def setUp(self):
         if connection.vendor != "postgresql":
-            self.skipTest("Real row-lock concurrency tests require PostgreSQL.")
+            self.fail(
+                "PIN concurrency release gate requires an isolated PostgreSQL "
+                "test database; SQLite is NOT a passing or skipped result."
+            )
         # Reuse established room/shift fixture creation, not TestCase's
         # wrapping transaction (this class inherits TransactionTestCase).
         RoomBoardPairingTests.setUp(self)
@@ -56,6 +67,7 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
     def _worker(operation, org_id, issuer_id, teacher_id, shift_id, lobby_id, ready):
         """Load users before the parent changes DB roles, then block on the row."""
         connections["default"].close()
+        signalled = False
         try:
             institution = Institution.objects.get(pk=org_id)
             issuer = User.objects.get(pk=issuer_id)
@@ -70,7 +82,8 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                 cursor.execute("SET lock_timeout = '8000ms'")
                 cursor.execute("SELECT pg_backend_pid()")
                 worker_pid = cursor.fetchone()[0]
-            ready.put(worker_pid)
+            ready.put(("ready", worker_pid))
+            signalled = True
 
             try:
                 if operation == "delegated_issue":
@@ -113,6 +126,12 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
             except (PermissionDenied, ValidationError) as exc:
                 return ("denied", type(exc).__name__)
             return ("allowed", None)
+        except Exception as exc:
+            # A worker that cannot load fixtures must report its real error;
+            # otherwise the parent only sees an unhelpful queue timeout.
+            if not signalled:
+                ready.put_nowait(("error", f"{type(exc).__name__}: {exc}"))
+            raise
         finally:
             connections["default"].close()
 
@@ -142,18 +161,34 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                     self._worker, operation, self.org.pk, self.coordinator.pk,
                     self.teacher.pk, self.shift.pk, lobby_id, ready,
                 )
-                worker_pid = ready.get(timeout=8)
+                try:
+                    signal, detail = ready.get(timeout=8)
+                except Empty:
+                    # The atomic context releases the holder's row lock on
+                    # error, so the pool can then close its worker safely.
+                    if future.done():
+                        future.result()  # Surface the true worker exception.
+                    raise AssertionError(
+                        "PostgreSQL worker did not report its PID before "
+                        "the readiness timeout."
+                    )
+                if signal != "ready":
+                    raise AssertionError(f"PostgreSQL worker setup failed: {detail}")
+                worker_pid = detail
                 self.assertNotEqual(worker_pid, holder_pid)
                 blocked = self._await_real_row_block(worker_pid, holder_pid)
-                # Do not assert until after transaction exit: even a failure
-                # must release the row lock before future.result()/cleanup.
-                mutate()
+                # Only apply the test's simulated revocation if we actually
+                # observed the worker waiting on THIS PostgreSQL transaction.
+                # Otherwise this could accidentally test a different race.
+                if blocked:
+                    mutate()
 
+            # The parent lock has now been released on both success/failure.
             outcome = future.result(timeout=12)
         self.assertTrue(
             blocked,
-            "Worker never reached a real PostgreSQL row-lock wait; "
-            "the test must not pass from mere thread timing.",
+            "Worker never reached an observed PostgreSQL row-lock wait; "
+            "permission mutation was intentionally not applied.",
         )
         return outcome
 
