@@ -166,6 +166,26 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
             institution=self.org, user=self.coordinator,
         ).update(active=False)
 
+    def _disable_coordinator(self):
+        User.objects.filter(pk=self.coordinator.pk).update(is_active=False)
+
+    def _disable_teacher(self):
+        User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+
+    def test_disabled_coordinator_cannot_issue_after_real_row_lock(self):
+        result = self._compete("delegated_issue", self._disable_coordinator)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
+    def test_disabled_teacher_cannot_issue_self_pin_after_real_row_lock(self):
+        result = self._compete("self_issue", self._disable_teacher)
+        self.assertEqual(result, ("denied", "ValidationError"))
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
     def test_revoked_coordinator_cannot_issue_after_waiting_on_real_row_lock(self):
         result = self._compete("delegated_issue", self._revoke_coordinator)
         self.assertEqual(result, ("denied", "PermissionDenied"))
@@ -206,6 +226,19 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
         ).exists())
         # No new secret may be returned or generated on the stale request.
         self.assertEqual(len(pin), 4)
+
+    def test_disabled_account_cannot_reveal_pin_after_real_row_lock(self):
+        issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date,
+            self_service=True,
+        )
+        result = self._compete("reveal", self._disable_teacher)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        self.assertFalse(ClassroomAccessAudit.objects.filter(
+            institution=self.org, actor=self.teacher,
+            action="teacher_daily_pin_self_viewed",
+        ).exists())
 
     def test_board_claim_cannot_beat_committed_teacher_removal(self):
         issue_teacher_daily_pin(
