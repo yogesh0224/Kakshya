@@ -222,8 +222,11 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def _classroom_links(self, obj):
-        # Reuse the class_resources__classroom prefetch from the asset list.
-        # Avoid a fresh select_related query for each serializer method/asset.
+        # These are school/class identifiers, not harmless upload metadata.
+        # The listing endpoint prefetches ONLY the associations for which the
+        # authenticated uploader still has an active teaching assignment.
+        # Do not fall back to obj.class_resources.all(): that would disclose
+        # revoked classrooms on unprefetched serializer code paths.
         if not hasattr(obj, "_library_class_links"):
             obj._library_class_links = [
                 {
@@ -231,7 +234,7 @@ class ResourceAssetSerializer(serializers.ModelSerializer):
                     "resource_id": str(item.id),
                     "class_name": item.classroom.name,
                 }
-                for item in obj.class_resources.all()
+                for item in getattr(obj, "_authorized_class_links", ())
                 if item.uploaded_by_id == obj.uploaded_by_id
             ]
         return obj._library_class_links
