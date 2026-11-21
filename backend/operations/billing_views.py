@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from authenticate.models import User
+from classrooms.models import ClassMembership
 
 from .models import Institution, InstitutionMembership, Subscription
 from .services import record_admin_action
@@ -337,6 +338,13 @@ class AdminInstitutionTeacherDetailView(APIView):
 
         membership.active = False
         membership.save(update_fields=["active"])
+        # Keep staff removal consistent with institution-owner removal: an
+        # account reattached later must be assigned to each classroom anew.
+        # Otherwise its old ACTIVE ClassMembership rows silently restore
+        # classroom access as soon as the institution membership is reenabled.
+        ClassMembership.objects.filter(
+            classroom__organization=institution, user=membership.user,
+        ).update(status=ClassMembership.Status.PAUSED)
         record_admin_action(
             actor=request.user,
             action="institution.teacher_removed",
