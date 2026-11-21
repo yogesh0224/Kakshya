@@ -1,0 +1,62 @@
+# Library and institution teacher workspace: attacker-path review
+
+**Date:** 21 November 2026  
+**Scope:** My Library (`/library`, library assets, per-class share/preview/download/delete) and institution teacher workspace (assigned classes, PIN issuance/reveal, QR/manual approval, room board boundaries).  
+**Status:** draft hardening branch; source-level review, not a completed penetration test. The existing database was not connected or changed.
+
+## Trust boundaries tested
+
+1. A signed-in but unauthorized user guesses Library asset, class resource, teacher workspace and PIN URLs.
+2. An authorized teacher forges direct API values rather than using the Library's form (link schemes, credentialed URLs, visibility and asset ownership).
+3. An account switches or logs out in a shared browser while an upload, teacher PIN, scan or class fetch is in flight.
+4. A school or staff operator removes and later reattaches a teacher on the same day.
+5. An authenticated account repeatedly submits deliberately malformed or large files to exhaust document parsers and storage.
+6. Cache or reverse proxy reuses an authenticated institutional roster, one-time password or PIN-status response.
+7. A teacher controls malicious PPTX/PDF content or an external link and tries to cross the browser, file-preview and board boundaries.
+
+## Confirmed issues and changes
+
+| Severity | Attacker path | What was confirmed | Patch |
+| --- | --- | --- | --- |
+| **High** | Revoked teacher later reattached | Removing the institution role or last assigned class blocked PIN use at that moment but left the daily PIN verifier unrevoked. Explicit reattachment could restore use of the old known PIN. | Retire all active issued teacher PINs on institution removal (school or platform staff) and last-class unassignment, increment generation, audit each revocation, lock institution before issuance eligibility checks. |
+| **High** | Shared browser, account change | Library held resource names and pending upload/share results in component state; teacher workspace held the daily PIN, scanner and old roster. Neither component was directly subscribed to auth changes. | Clear account-specific state and close sensitive overlays on auth change; reject older asynchronous responses via version/epoch fences. |
+| **Medium** | Untrusted upload flood | Library upload endpoint validated potentially complex PDF/PPTX/image payloads without any specific per-user request-rate budget. Byte quota only applied after validation. | Configurable `library_upload` throttle (default 30/hour per authenticated user), applied to POST before parsing. GET listing and quota remain unthrottled by this scope. |
+| **Medium** | Forged classroom link | Django's general URL validation can accept non-HTTP(S) URLs and misleading credential-bearing URLs that the form should not encourage. | Enforce HTTP or HTTPS with a real hostname and no embedded username/password on both client and serializer (including direct POST/PATCH). Existing historic links are not rewritten. |
+| **Medium** | Private response reused | Institution roster, teacher workspace and one-time managed-account password responses lacked the explicit `private, no-store` header used for protected Library files and PIN endpoints. | Reuse `PrivateClassroomResponseMixin` for institution listing, owner overview, teacher workspace and managed account creation. |
+
+## Protections observed before this patch
+
+- API authorization checks current Django session and class/institution membership. Library assets are uploader-scoped. File URLs pass per-request class and resource checks, not merely a UUID.
+- Class-resource visibility is distinct from ownership. Teacher-only files are not readable by unrelated class teachers, and student files require explicit class-visible access. Restricted smartboards have their own cookie and current teacher/PIN/shift checks.
+- Library file types and size are validated; PPTX archives have metadata/entry/member/decompressed-size limits. Storage budget is serialized on the owning user row.
+- Upload deletion is guarded by association checks and saved teaching history protections. Private resource files respond `no-store` and `nosniff`.
+- Teacher PIN is a daily, per-institution HMAC verifier, not a personal password. PIN reveal is an authenticated, audited, rate-limited endpoint. Manual opening codes have high entropy, short lifetime, and class-scoped verification. Class-only board credentials do not grant teacher login.
+
+These observations are code-review findings, **not** proof that every route is secure under an actual reverse proxy, multiple database workers, and concurrent requests.
+
+## Residual risks / release blockers
+
+1. **Untrusted document processing:** File signature/ZIP bounds are not malware scanning. Run preview generation in a locked-down worker/container with CPU, memory and time budgets; scan files or use a dedicated trusted document-conversion service. Do not process files as privileged backend processes.
+2. **Infrastructure upload protection:** Set request-body-size limits, ingress timeouts, maximum concurrent parses, object-storage privacy and request logging at the proxy. DRF throttles normally depend on a **shared Redis/Memcached cache** in multi-worker production. A per-process LocMemCache is not sufficient.
+3. **Four-digit daily PIN:** Online board entry remains vulnerable to guessing if server-side per-teacher/room attempt counts, global limits, and audit alerts are misconfigured. Ensure the PIN HMAC pepper is independent of the database and rotated through an incident procedure.
+4. **Old snapshots and external links:** A link is intentionally third-party content; HTTP is still permitted for compatibility and can be intercepted. Consider an explicit external-domain indicator and HTTPS preference. Verify server-side stored resource provenance against legacy imported data and ensure private links do not leak via alternative preview routes.
+5. **Race tests:** Row locks are expected to work on production PostgreSQL. The precise remove-vs-issue concurrency boundary must be tested with separate DB connections/workers; SQLite test runners cannot prove it.
+6. **Browser/runtime:** Confirm auth-change event ordering, PIN hiding, QR scanner cleanup, keyboard focus, and state changes under real browser navigation. Frontend source tests are not equivalent to browser tests.
+7. **Full scope:** This is a bounded review of these two surfaces and their main API paths, **not** a claim that all possible Kakshya vulnerabilities have been found. Admin recovery, payments, external uploads, notification links, all classroom-replay endpoints, CSP, dependency vulnerabilities, and full threat simulation require separate work.
+
+## Regression and acceptance plan
+
+**Frontend:** `npm run check` includes `tests/security-library-teacher-boundaries.test.mjs`. Test sign-in → upload starts → sign out/switch → no previous user's Library rows or completion notice. Test PIN displayed → account change → PIN and camera close immediately; late API results never restore them. Check class access, view-only board resources and no regressions to upload/share/delete.
+
+**Backend (only with an isolated disposable Django test DB):**
+```bat
+python backend/manage.py test classrooms.test_storage_budgets classrooms.test_library_link_security classrooms.test_institution_teacher_workspace classrooms.test_institutions classroom_access.test_pin_reveal operations.tests --noinput
+```
+
+Tests include: attempts to upload malformed documents after rate limit (429 before parsing), two distinct teachers' quota scopes, direct forged URL schemes/credentials (400), no-store private responses, school/staff teacher removal and final-class unassignment invalidating PIN across reattachment (not just immediately), and audit records. Run separately against configured PostgreSQL test credentials for concurrency and transactional validation.
+
+**Do not run Django's test runner against the deployed live database.** The fix itself is code-only; no migration, production configuration action or data changes have been executed.
+
+## Deployment decision
+
+Keep the PR **draft**, verify full Vite build, isolated Django suite, representative browser scenarios, production-cache and reverse-proxy behavior, and reviewer approval. Never infer test success from source-level checks alone. The production `main` branch and current DB stay untouched until a separate authorized release.
