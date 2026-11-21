@@ -488,7 +488,11 @@ class InstitutionOverviewView(APIView):
 class InstitutionMemberCreateView(APIView):
     @transaction.atomic
     def post(self, request, org_id):
-        org = get_object_or_404(Institution, id=org_id, active=True)
+        # Serialize managed teacher grants with invitation acceptance and
+        # both platform-staff teacher creation paths before counting seats.
+        org = get_object_or_404(
+            Institution.objects.select_for_update(), id=org_id, active=True,
+        )
         denied = require_staff(request, org)
         if denied:
             return denied
