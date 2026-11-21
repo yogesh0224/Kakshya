@@ -31,6 +31,8 @@ class LibraryStorageBudgetTests(APITestCase):
             username="budget-other", email="budget-other@example.test",
             password="Test-Only-71!",
         )
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        TeachingEntitlement.objects.create(user=self.other, enabled=True)
         self.client.force_login(self.teacher)
         self.upload_url = "/api/library/assets/"
         self.usage_url = "/api/library/storage-usage/"
@@ -41,6 +43,33 @@ class LibraryStorageBudgetTests(APITestCase):
             {"file": SimpleUploadedFile("note.pdf", content, content_type="application/pdf")},
             format="multipart",
         )
+
+    def test_ordinary_student_cannot_turn_library_upload_into_file_storage(self):
+        student = User.objects.create_user(
+            username="no-upload-student", password="Student-Test-77!",
+        )
+        self.client.force_login(student)
+        blocked = self.upload()
+        self.assertEqual(blocked.status_code, 403, blocked.data)
+        self.assertEqual(ResourceAsset.objects.filter(uploaded_by=student).count(), 0)
+        self.assertEqual(self.client.get(self.upload_url).status_code, 200)
+        self.assertEqual(self.client.get(self.upload_url).data, [])
+        self.assertEqual(self.client.get(self.usage_url).status_code, 200)
+
+    def test_removed_teaching_access_blocks_new_uploads_but_keeps_owned_files(self):
+        uploaded = self.upload()
+        self.assertEqual(uploaded.status_code, 201, uploaded.data)
+        asset_id = uploaded.data["id"]
+        TeachingEntitlement.objects.filter(user=self.teacher).update(enabled=False)
+        blocked = self.upload()
+        self.assertEqual(blocked.status_code, 403, blocked.data)
+        listed = self.client.get(self.upload_url)
+        self.assertEqual(listed.status_code, 200, listed.data)
+        self.assertEqual([item["id"] for item in listed.data], [asset_id])
+        with self.captureOnCommitCallbacks(execute=True):
+            removed = self.client.delete(f"/api/library/assets/{asset_id}/")
+        self.assertEqual(removed.status_code, 204)
+        self.assertFalse(ResourceAsset.objects.filter(pk=asset_id).exists())
 
     def test_uploads_are_throttled_per_account_before_file_validation(self):
         with patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"library_upload": "1/min"}):
@@ -236,7 +265,6 @@ class LibraryStorageBudgetTests(APITestCase):
         self.assertTrue(ResourceAsset.objects.filter(pk=second.pk).exists())
 
     def test_revoked_school_class_names_and_ids_are_not_exposed_by_owned_assets(self):
-        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
         institution = Institution.objects.create(
             name="Former School Private Name", code="FORMER-SCHOOL-TEST",
             created_by=self.teacher,
@@ -319,7 +347,6 @@ class LibraryStorageBudgetTests(APITestCase):
         self.assertEqual(len(restored.data[0]["class_links"]), 2)
 
     def test_pausing_class_assignment_hides_class_links_even_with_school_role(self):
-        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
         institution = Institution.objects.create(
             name="Pause Test School", code="PAUSE-LINK-TEST",
             created_by=self.teacher,
