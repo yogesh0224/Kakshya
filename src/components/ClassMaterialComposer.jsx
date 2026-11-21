@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FilePlus2, Link2, UploadCloud, X } from 'lucide-react'
 import { createClassResource } from '../lib/classResourcesApi'
+import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
 import { fetchLibraryAssets, uploadLibraryAsset } from '../lib/libraryAssetsApi'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 
@@ -45,8 +46,8 @@ export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
       setError('Choose a PDF, PPTX, PNG, JPG or WebP file. Legacy PPT is not supported.')
       return
     }
-    if (mode === 'link' && (!title.trim() || !/^https?:\/\/\S+/i.test(url.trim()))) {
-      setError('Enter a name and a valid https:// or http:// URL.')
+    if (mode === 'link' && (!title.trim() || !safeExternalHttpUrl(url))) {
+      setError('Enter a name and an HTTP(S) link without embedded credentials.')
       return
     }
 
