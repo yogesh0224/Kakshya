@@ -60,7 +60,7 @@ test('shared board and teacher institution workspace do not upload teaching mate
   assert.doesNotMatch(board, /<input[^>]*type="file"|uploadResource|createResourceAsset/)
   assert.doesNotMatch(page, /<input[^>]*type="file"|uploadResource|createResourceAsset/)
   assert.match(api, /"uploads_on_classroom_board": False/)
-  assert.match(page, /Shared room boards can view materials, not upload files/)
+  assert.match(page, /Boards are view-only/)
   assert.match(page, /to="\/library"/)
 })
 
