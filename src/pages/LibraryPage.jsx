@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Clock3,
   FileImage,
   FileText,
   Link2,
@@ -10,7 +9,6 @@ import {
   Settings2,
   Share2,
   Trash2,
-  UsersRound,
   X,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -29,11 +27,14 @@ import { deleteLibraryAsset, fetchLibraryAssets, fetchLibraryStorageUsage, uploa
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
 import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
-const filters = [
+const quickFilters = [
   ['all', 'All'],
-  ['unshared', 'Not in a class'],
+  ['unshared', 'Unassigned'],
   ['shared', 'In classes'],
   ['recent', 'Recent'],
+]
+
+const moreFilters = [
   ['pdf', 'PDFs'],
   ['slides', 'Slides'],
   ['image', 'Images'],
@@ -70,16 +71,8 @@ function ResourceIcon({ type }) {
           : 'bg-danger-soft text-danger'
 
   return (
-    <span className={'grid h-11 w-11 shrink-0 place-items-center rounded-[11px] ' + tone}>
+    <span className={'grid h-10 w-10 shrink-0 place-items-center rounded-[10px] ' + tone}>
       <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-    </span>
-  )
-}
-
-function TypeBadge({ item }) {
-  return (
-    <span className="inline-flex rounded-full bg-[#F2F4F7] px-2.5 py-1 ui-meta font-semibold text-[#526077]">
-      {item.typeLabel}
     </span>
   )
 }
@@ -184,37 +177,30 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
 
 function ResourceRow({ item, onToggleShare, onManage }) {
   return (
-    <div className="border-b border-line px-4 py-3.5 transition-colors hover:bg-subtle/30 last:border-b-0 sm:px-5">
+    <div className="border-b border-line px-4 py-3 transition-colors hover:bg-subtle/30 last:border-b-0 sm:px-5">
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <ResourceIcon type={item.type} />
           <div className="min-w-0">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h3 className="max-w-full truncate text-[14px] font-semibold tracking-[-0.01em] text-ink"
-                title={item.name}>{item.name}</h3>
-              <TypeBadge item={item} />
-            </div>
-            <p className="mt-1 truncate ui-meta text-muted">
-              {item.size} · {item.classes.length
-                ? item.classes.join(', ')
-                : 'Not added to a class'}
+            <h3 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-ink"
+              title={item.name}>{item.name}</h3>
+            <p className="mt-1 truncate text-[12px] text-muted">
+              {item.size}{item.size ? ' · ' : ''}{item.classes.length
+                ? item.classes.slice(0, 2).join(', ') + (item.classes.length > 2 ? ' +' + (item.classes.length - 2) : '')
+                : 'Not in a class'}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 pl-[56px] md:pl-0">
-          <span className="mr-1 hidden items-center gap-1 ui-meta text-muted lg:inline-flex">
-            <UsersRound size={14} aria-hidden="true" />
-            {item.classes.length} {item.classes.length === 1 ? 'class' : 'classes'}
-          </span>
+        <div className="flex shrink-0 items-center gap-2 pl-[52px] md:pl-0">
           <button type="button" onClick={onToggleShare}
             aria-label={'Add ' + item.name + ' to class'}
-            className="ui-control ui-control-sm ui-button focus-ring border-brand bg-brand-soft text-brand hover:bg-brand hover:text-white">
+            className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-ink hover:border-brand/50 hover:text-brand">
             <Share2 size={15} aria-hidden="true" />
             Add to class
           </button>
           <button type="button" onClick={onManage}
             aria-label={'Manage ' + item.name}
-            className="ui-control ui-control-sm ui-button focus-ring bg-white text-[#42516A] hover:bg-subtle">
+            className="focus-ring inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-muted hover:bg-subtle hover:text-ink">
             <Settings2 size={15} aria-hidden="true" />
             Manage
           </button>
@@ -724,32 +710,29 @@ function LibraryPage() {
     <WorkspaceShell>
       <main className="app-page-enter ui-container-wide ui-page">
         <ClassroomLoadNotice directory={directory} compact />
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="ui-label text-muted">Teaching</p>
-            <h1 className="mt-1 ui-page-title text-ink">My Library</h1>
-            <p className="mt-1 ui-body text-muted">
-              Keep reusable teaching resources here, then share them into any class you teach.
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-[27px] font-semibold tracking-tight text-ink">My Library</h1>
+            <p className="mt-1 text-[13px] text-muted">Files and links for your classes</p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               ref={linkButtonRef}
               type="button"
               onClick={() => setLinkOpen(true)}
-              className="ui-control ui-control-md ui-button focus-ring bg-white text-brand hover:bg-brand-soft"
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-ink hover:bg-subtle"
             >
-              <Link2 size={15.5} strokeWidth={1.8} />
+              <Link2 size={16} aria-hidden="true" />
               Add link
             </button>
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
-              className="ui-control ui-control-md ui-button focus-ring border-brand bg-brand text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-55"
+              className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:cursor-wait disabled:opacity-55"
             >
-              <Plus size={16} strokeWidth={2} />
+              <Plus size={16} aria-hidden="true" />
               {uploading ? 'Uploading…' : 'Upload files'}
             </button>
             <input
@@ -764,28 +747,21 @@ function LibraryPage() {
         </div>
 
         {session?.authSource === 'django' && storageUsage ? (
-          <details className="mt-4 rounded-panel border border-line bg-surface shadow-panel"
+          <details className="mt-2 w-fit max-w-full text-[12px] text-muted"
             aria-label="Library original file storage budget">
-            <summary className="focus-ring cursor-pointer px-4 py-3 text-[12px] text-ink">
-              <span className="font-semibold">Storage</span>
-              <span className="ml-2 text-muted">
-                {formatLibraryBytes(storageUsage.used)} of {formatLibraryBytes(storageUsage.quota)} used
-              </span>
+            <summary className="focus-ring cursor-pointer rounded-md py-1.5 font-medium hover:text-ink">
+              Storage · {formatLibraryBytes(storageUsage.used)} of {formatLibraryBytes(storageUsage.quota)}
             </summary>
-            <div className="border-t border-line px-4 py-3">
-              <p className="ui-body-sm text-muted">
-                {storageUsage.count} uploaded {storageUsage.count === 1 ? 'file' : 'files'}
-              </p>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-subtle"
+            <div className="mt-1 w-[min(320px,80vw)] rounded-lg border border-line bg-surface p-3">
+              <p>{storageUsage.count} uploaded {storageUsage.count === 1 ? 'file' : 'files'}</p>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-subtle"
                 role="progressbar" aria-label="Original upload storage used"
                 aria-valuemin={0} aria-valuemax={100}
                 aria-valuenow={Math.min(100, Math.round(100 * storageUsage.used / Math.max(1, storageUsage.quota)))}>
                 <div className="h-full rounded-full bg-brand transition-all"
                   style={{ width: Math.min(100, 100 * storageUsage.used / Math.max(1, storageUsage.quota)) + '%' }} />
               </div>
-              <p className="mt-2 ui-meta text-muted">
-                Original uploads only. Class Memory and backups are counted separately.
-              </p>
+              <p className="mt-2 text-[11px] text-muted">Original uploads only</p>
             </div>
           </details>
         ) : null}
@@ -797,59 +773,38 @@ function LibraryPage() {
           </div>
         ) : null}
 
-        {resources.length > 0 ? (
-        <section className="app-panel-interactive mt-5 rounded-panel border border-line bg-surface p-3.5 shadow-panel">
-          <div className="grid gap-3 xl:grid-cols-[minmax(280px,1fr)_auto] xl:items-center">
-            <label className="relative">
-              <span className="sr-only">Search your library</span>
-              <Search
-                size={16}
-                strokeWidth={1.8}
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-              />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search resources, subjects, or classes"
-                className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"
-              />
-            </label>
-
-            <div className="flex min-w-0 gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Library filters">
-              {filters.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setFilter(id)}
-                  aria-pressed={filter === id}
-                  className={
-                    'focus-ring shrink-0 rounded-full border px-3 py-2 ui-label transition-colors ' +
-                    (filter === id
-                      ? 'border-brand bg-brand-soft text-brand'
-                      : 'border-line bg-white text-muted hover:bg-subtle hover:text-ink')
-                  }
-                >
+        <section className="mt-5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
+          <div className="flex flex-col gap-3 border-b border-line px-4 py-4 sm:px-5 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex shrink-0 items-baseline gap-2">
+              <h2 className="text-[16px] font-semibold text-ink">Resources</h2>
+              <span className="text-[12px] text-muted">{filtered.length} of {resources.length}</span>
+            </div>
+            {resources.length > 0 && <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center xl:justify-end">
+              <label className="relative min-w-0 flex-1 sm:max-w-[280px]">
+                <span className="sr-only">Search your library</span>
+                <Search size={16} aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted"/>
+                <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search resources" className="ui-control ui-control-md ui-control-leading focus-ring w-full placeholder:text-muted"/>
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Library filters">
+                {quickFilters.map(([id, label]) => <button key={id} type="button"
+                  onClick={() => setFilter(id)} aria-pressed={filter === id}
+                  className={'focus-ring min-h-10 shrink-0 rounded-lg px-2.5 text-[12px] font-medium transition-colors ' +
+                    (filter === id ? 'bg-brand-soft text-brand' : 'text-muted hover:bg-subtle hover:text-ink')}>
                   {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </section>
-        ) : null}
-
-        <section className="mt-3.5 overflow-hidden rounded-panel border border-line bg-surface shadow-panel">
-          <div className="flex min-h-[56px] items-center justify-between gap-3 border-b border-line px-4">
-            <div>
-              <h2 className="ui-panel-title text-ink">Your resources</h2>
-              <p className="mt-0.5 ui-meta text-muted">
-                Showing {filtered.length} of {resources.length} {resources.length === 1 ? 'resource' : 'resources'}
-              </p>
-            </div>
-            <span className="hidden items-center gap-1.5 ui-meta text-muted sm:inline-flex">
-              <Clock3 size={14} strokeWidth={1.8} />
-              Recently used first
-            </span>
+                </button>)}
+                <label>
+                  <span className="sr-only">More resource filters</span>
+                  <select value={moreFilters.some(([id]) => id === filter) ? filter : ''}
+                    onChange={(event) => setFilter(event.target.value)}
+                    className="focus-ring min-h-10 rounded-lg border border-line bg-white px-2 text-[12px] font-medium text-ink">
+                    <option value="" disabled>File type</option>
+                    {moreFilters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
+            </div>}
           </div>
 
           {filtered.length ? (
