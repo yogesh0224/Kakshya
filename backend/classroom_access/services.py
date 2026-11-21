@@ -120,13 +120,15 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
     if self_service:
         if not getattr(coordinator, "is_authenticated", False) or coordinator.pk != teacher.pk:
             raise PermissionDenied("You may issue only your own daily PIN.")
-    else:
-        require_coordinator(coordinator, institution)
     on_date = _valid_date(on_date)
-    # Serialize eligibility checks against institution/member removal.
-    # Previously this lock came AFTER the checks, allowing an issuance
-    # already in flight to survive a concurrent membership revocation.
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    # Serialize authority and assignment checks with institution revocation.
+    # For delegated issuance, the issuer must STILL be coordinator/owner
+    # after obtaining this lock, not merely before a concurrent removal.
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    if not institution.active:
+        raise PermissionDenied("This institution is inactive.")
+    if not self_service:
+        require_coordinator(coordinator, institution)
     if not getattr(teacher, "is_active", False) or not has_teaching_entitlement(teacher):
         raise ValidationError("An active teacher with teaching entitlement is required.")
     membership = InstitutionMembership.objects.filter(
@@ -291,8 +293,9 @@ def revoke_teacher_pins_for_membership_change(*, institution, teacher, actor):
 
 @transaction.atomic
 def revoke_teacher_daily_pin(*, coordinator, institution, teacher, on_date):
-    require_coordinator(coordinator, institution)
     on_date = _valid_date(on_date)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     record = TeacherDailyPin.objects.select_for_update().filter(
         institution=institution, teacher=teacher, local_date=on_date,
         revoked_at__isnull=True,
