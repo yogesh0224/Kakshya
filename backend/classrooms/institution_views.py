@@ -485,7 +485,7 @@ class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
         })
 
 
-class InstitutionMemberCreateView(APIView):
+class InstitutionMemberCreateView(PrivateClassroomResponseMixin, APIView):
     @transaction.atomic
     def post(self, request, org_id):
         # Serialize managed teacher grants with invitation acceptance and
