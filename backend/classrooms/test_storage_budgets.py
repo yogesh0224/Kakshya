@@ -10,7 +10,8 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
-from authenticate.models import User
+from authenticate.models import TeachingEntitlement, User
+from operations.models import Institution, InstitutionMembership
 from .models import Classroom, ClassMembership, Resource, ResourceAsset
 from teaching.models import TeachingMoment, TeachingSession
 
@@ -233,6 +234,125 @@ class LibraryStorageBudgetTests(APITestCase):
             )
         self.assertTrue(second.file.storage.exists(original))
         self.assertTrue(ResourceAsset.objects.filter(pk=second.pk).exists())
+
+    def test_revoked_school_class_names_and_ids_are_not_exposed_by_owned_assets(self):
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        institution = Institution.objects.create(
+            name="Former School Private Name", code="FORMER-SCHOOL-TEST",
+            created_by=self.teacher,
+        )
+        institution_member = InstitutionMembership.objects.create(
+            institution=institution, user=self.teacher,
+            role=InstitutionMembership.Role.TEACHER, active=True,
+        )
+        institution_class = Classroom.objects.create(
+            name="Former School Secret Roster", created_by=self.teacher,
+            organization=institution, institution=institution.name,
+        )
+        personal_class = Classroom.objects.create(
+            name="Personal Tutoring", created_by=self.teacher,
+        )
+        for classroom in (institution_class, personal_class):
+            ClassMembership.objects.create(
+                classroom=classroom, user=self.teacher,
+                role=ClassMembership.Role.TEACHER,
+                status=ClassMembership.Status.ACTIVE,
+            )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="personal-notes.pdf",
+            kind=ResourceAsset.Kind.PDF, file="private/unreadable-test-file.pdf",
+            size_bytes=25,
+        )
+        private_org_link = Resource.objects.create(
+            classroom=institution_class, uploaded_by=self.teacher,
+            asset=asset, name="School attachment", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        personal_link = Resource.objects.create(
+            classroom=personal_class, uploaded_by=self.teacher,
+            asset=asset, name="Personal attachment", kind=Resource.Kind.PDF,
+            visibility=Resource.Visibility.TEACHER_PRIVATE,
+        )
+        owned = self.client.get(self.upload_url)
+        self.assertEqual(owned.status_code, 200, owned.data)
+        self.assertEqual({row["resource_id"] for row in owned.data[0]["class_links"]}, {
+            str(private_org_link.pk), str(personal_link.pk),
+        })
+
+        # Attack path: a former teacher knows their asset UUID and lists
+        # the Library directly after institution access is withdrawn.
+        institution_member.active = False
+        institution_member.save(update_fields=["active"])
+        listing = self.client.get(self.upload_url)
+        self.assertEqual(listing.status_code, 200, listing.data)
+        self.assertEqual([row["class_name"] for row in listing.data[0]["class_links"]],
+                         ["Personal Tutoring"])
+        self.assertEqual(listing.data[0]["class_ids"], [str(personal_class.pk)])
+        self.assertNotIn("Former School Secret Roster", str(listing.data))
+        self.assertNotIn(str(institution_class.pk), str(listing.data))
+        self.assertNotIn(str(private_org_link.pk), str(listing.data))
+        self.assertEqual(listing.data[0]["id"], str(asset.pk))
+
+        # UUID guessing must fail across every metadata/byte route.
+        self.assertEqual(self.client.get(
+            f"/api/classes/{institution_class.pk}/resources/",
+        ).status_code, 403)
+        for url in (
+            f"/api/resources/{private_org_link.pk}/",
+            f"/api/resources/{private_org_link.pk}/file/",
+            f"/api/resources/{private_org_link.pk}/preview/",
+            f"/api/resources/{private_org_link.pk}/rendered/",
+            f"/api/resources/{private_org_link.pk}/pptx-media/?path=ppt/media/secret.png",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+        # Not an opportunity to cascade-delete school teaching resources.
+        self.assertEqual(self.client.delete(
+            f"/api/library/assets/{asset.pk}/",
+        ).status_code, 409)
+
+        # A later, explicitly restored institution role reopens only the
+        # school metadata this teacher still has a class assignment for.
+        institution_member.active = True
+        institution_member.save(update_fields=["active"])
+        restored = self.client.get(self.upload_url)
+        self.assertEqual(len(restored.data[0]["class_links"]), 2)
+
+    def test_pausing_class_assignment_hides_class_links_even_with_school_role(self):
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        institution = Institution.objects.create(
+            name="Pause Test School", code="PAUSE-LINK-TEST",
+            created_by=self.teacher,
+        )
+        InstitutionMembership.objects.create(
+            institution=institution, user=self.teacher,
+            role=InstitutionMembership.Role.TEACHER, active=True,
+        )
+        room = Classroom.objects.create(
+            name="No Longer Assigned", created_by=self.teacher,
+            organization=institution, institution=institution.name,
+        )
+        class_member = ClassMembership.objects.create(
+            classroom=room, user=self.teacher,
+            role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        )
+        asset = ResourceAsset.objects.create(
+            uploaded_by=self.teacher, original_name="lesson.pdf",
+            kind=ResourceAsset.Kind.PDF, file="private/lesson.pdf", size_bytes=21,
+        )
+        Resource.objects.create(
+            classroom=room, uploaded_by=self.teacher, asset=asset,
+            name="Lesson", kind=Resource.Kind.PDF,
+        )
+        self.assertEqual(len(self.client.get(self.upload_url).data[0]["class_links"]), 1)
+        class_member.status = ClassMembership.Status.PAUSED
+        class_member.save(update_fields=["status"])
+        removed = self.client.get(self.upload_url)
+        self.assertEqual(removed.status_code, 200, removed.data)
+        self.assertEqual(removed.data[0]["classes"], [])
+        self.assertEqual(removed.data[0]["class_ids"], [])
+        self.assertEqual(removed.data[0]["class_links"], [])
 
     def test_library_class_links_are_owner_scoped_and_query_count_is_bounded(self):
         classroom = Classroom.objects.create(name="Attached once", created_by=self.teacher)
