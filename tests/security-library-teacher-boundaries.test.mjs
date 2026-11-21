@@ -63,9 +63,10 @@ test('web links reject non-web schemes and credentialed destinations at UI and A
   assert.match(policy, /\['http:', 'https:'\]\.includes\(url\.protocol\)/)
   assert.match(policy, /url\.username \|\| url\.password/)
   assert.match(page, /!name \|\| !validLibraryLink\(url\)/)
-  assert.match(api, /parsed_url\.scheme\.lower\(\) in \("http", "https"\)/)
-  assert.match(api, /not parsed_url\.username/)
-  assert.match(api, /not parsed_url\.password/)
+  assert.match(api, /if not safe_external_http_url\(source_url\):/)
+  const serverPolicy = read('backend/classrooms/external_links.py')
+  assert.match(serverPolicy, /parsed\.scheme\.lower\(\) not in \("http", "https"\)/)
+  assert.match(serverPolicy, /parsed\.username is not None or parsed\.password is not None/)
 })
 
 test('asset listing redacts revoked class association metadata and keeps query count bounded', () => {
