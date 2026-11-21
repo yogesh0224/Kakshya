@@ -53,6 +53,37 @@ class DailyPinRevocationLockOrderTests(TestCase):
             institution=self.org, user=self.coordinator,
         ).update(active=False)
 
+    def disable_issuer(self):
+        User.objects.filter(pk=self.coordinator.pk).update(is_active=False)
+
+    def disable_teacher(self):
+        User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+
+    def test_disabled_coordinator_cannot_issue_teacher_pin_after_lock(self):
+        with self.at_institution_lock(self.disable_issuer):
+            with self.assertRaises(PermissionDenied):
+                issue_teacher_daily_pin(
+                    coordinator=self.coordinator, institution=self.org,
+                    teacher=self.teacher, on_date=self.shift.local_date,
+                )
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
+    def test_disabled_teacher_cannot_issue_self_service_pin_after_lock(self):
+        from django.core.exceptions import ValidationError
+
+        with self.at_institution_lock(self.disable_teacher):
+            with self.assertRaises(ValidationError):
+                issue_teacher_daily_pin(
+                    coordinator=self.teacher, institution=self.org,
+                    teacher=self.teacher, on_date=self.shift.local_date,
+                    self_service=True,
+                )
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
     def test_coordinator_cannot_issue_teacher_pin_after_concurrent_revocation(self):
         with self.at_institution_lock(self.revoke_issuer):
             with self.assertRaises(PermissionDenied):
@@ -124,14 +155,11 @@ class DailyPinRevocationLockOrderTests(TestCase):
             shift=self.shift, lobby_session=lobby,
         )
 
-        def disable_teacher():
-            # The service has already loaded an active User. Simulate an
-            # administrator disabling that account while claim waits on the
-            # institution row. Class memberships remain untouched.
-            User.objects.filter(pk=self.teacher.pk).update(is_active=False)
-
+        # The service has already loaded an active User. Simulate an
+        # administrator disabling it while claim waits on the institution row.
+        # The class/institution memberships remain active throughout.
         with patch("classroom_access.teaching_services._require_board_binding"):
-            with self.at_institution_lock(disable_teacher):
+            with self.at_institution_lock(self.disable_teacher):
                 with self.assertRaises(PermissionDenied):
                     claim_shift_teacher(
                         shift=self.shift, teacher_id=str(self.teacher.pk),
