@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
-from authenticate.models import TeachingEntitlement, User
+from authenticate.models import EmailVerificationState, TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership, Resource
 from operations.models import Institution, InstitutionMembership, InstitutionInvitation, Subscription
 from teaching.models import ClassMemory, TeachingSession
@@ -34,6 +34,10 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         return result.data["id"]
 
     def create_managed(self, org_id, role, suffix):
+        # Academic coordinators require an existing, verified account and
+        # explicit invitation acceptance; this route is for managed teachers
+        # and students only.
+        self.assertIn(role, ("teacher", "student"))
         result = self.client.post(f"/api/institutions/{org_id}/members/", {
             "name": suffix.title() + " Person",
             "email": suffix + "@everest.example",
@@ -45,6 +49,39 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         self.assertTrue(user.must_change_password)
         self.assertTrue(user.check_password(result.data["temporary_password"]))
         return result.data, user
+
+    def invite_coordinator(self, org_id, suffix):
+        """Use the production consent path, not retired instant coordinator grants."""
+        coordinator = User.objects.create_user(
+            username="existing-" + suffix,
+            email=suffix + "@everest.example",
+            display_name=suffix.title() + " Coordinator",
+            password="Existing-Coordinator-Horse-91!",
+        )
+        EmailVerificationState.objects.create(
+            user=coordinator, verified_email=coordinator.email,
+            verified_at=timezone.now(),
+        )
+        invited = self.client.post(f"/api/institutions/{org_id}/invite/", {
+            "email": coordinator.email, "role": "coordinator",
+        }, format="json")
+        self.assertEqual(invited.status_code, status.HTTP_201_CREATED, invited.data)
+        self.assertFalse(InstitutionMembership.objects.filter(
+            institution_id=org_id, user=coordinator, active=True,
+        ).exists(), "Invitation must not grant the coordinator role yet")
+
+        self.client.force_login(coordinator)
+        accepted = self.client.post(
+            f"/api/institutions/invitations/{invited.data['id']}/accept/",
+            format="json",
+        )
+        self.assertEqual(accepted.status_code, status.HTTP_200_OK, accepted.data)
+        member = InstitutionMembership.objects.get(
+            institution_id=org_id, user=coordinator,
+            role=InstitutionMembership.Role.COORDINATOR, active=True,
+        )
+        self.client.force_login(self.owner)
+        return {"membership_id": str(member.id)}, coordinator
 
     def test_principal_replays_exact_taught_pdf_whiteboard_and_ink(self):
         """The owner sees exactly the student-visible teaching, never private files."""
@@ -322,7 +359,7 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         org_id = self.create_org()
         teacher, teacher_user = self.create_managed(org_id, "teacher", "chemistry-teacher")
         student, student_user = self.create_managed(org_id, "student", "chemistry-student")
-        coord, coordinator_user = self.create_managed(org_id, "coordinator", "academic-coordinator")
+        coord, coordinator_user = self.invite_coordinator(org_id, "academic-coordinator")
         self.assertTrue(TeachingEntitlement.objects.filter(
             user=teacher_user, enabled=True,
         ).exists())
@@ -402,16 +439,13 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         self.assertEqual(overview.data["lessons"][0]["moment_count"], 2)
 
         self.client.force_login(coordinator_user)
-        # Institution-created accounts cannot use regular APIs until changing
-        # their one-time password. Exercise the real forced-change endpoint.
-        blocked = self.client.get(f"/api/institutions/{org_id}/")
-        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(blocked.json().get("code"), "password_change_required")
-        changed = self.client.post("/api/auth/change-password/", {
-            "current_password": coord["temporary_password"],
-            "new_password": "New-Coordinator-Horse-92!",
-        }, format="json")
-        self.assertEqual(changed.status_code, status.HTTP_200_OK)
+        # This coordinator joined with their existing verified account and
+        # personally accepted an invitation. No managed temporary password
+        # or automatic teaching entitlement was issued.
+        self.assertFalse(coordinator_user.must_change_password)
+        self.assertFalse(TeachingEntitlement.objects.filter(
+            user=coordinator_user,
+        ).exists())
         detail = self.client.get(f"/api/institutions/{org_id}/memories/{memory.id}/")
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
         self.assertEqual(detail.data["timeline"][1]["name"], "Reaction diagram")
@@ -510,7 +544,7 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
 
     def test_coordinator_requires_teacher_entitlement_and_class_assignment_to_teach(self):
         org_id = self.create_org()
-        coord, coordinator = self.create_managed(org_id, "coordinator", "academic-head")
+        coord, coordinator = self.invite_coordinator(org_id, "academic-head")
         room = self.client.post(f"/api/institutions/{org_id}/classes/", {
             "name": "Grade 12 B", "subject": "Chemistry",
         }, format="json")
@@ -533,11 +567,8 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         self.assertEqual(assigned.status_code, status.HTTP_201_CREATED)
 
         self.client.force_login(coordinator)
-        change = self.client.post("/api/auth/change-password/", {
-            "current_password": coord["temporary_password"],
-            "new_password": "Coordinator-Teaching-94!",
-        }, format="json")
-        self.assertEqual(change.status_code, status.HTTP_200_OK)
+        # No temporary-password step: coordinator accepted on their existing account.
+        self.assertFalse(coordinator.must_change_password)
         self.assertEqual(self.client.get(
             f"/api/classes/{class_id}/"
         ).status_code, status.HTTP_200_OK)
@@ -746,13 +777,8 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
         }, format="json")
         self.assertEqual(refused.status_code, status.HTTP_409_CONFLICT)
         self.assertFalse(User.objects.filter(email="seat-two@everest.example").exists())
-        coord_credentials, coordinator = self.create_managed(org_id, "coordinator", "principal")
+        _, coordinator = self.invite_coordinator(org_id, "principal")
         self.client.force_login(coordinator)
-        changed = self.client.post("/api/auth/change-password/", {
-            "current_password": coord_credentials["temporary_password"],
-            "new_password": "New-Principal-Horse-93!",
-        }, format="json")
-        self.assertEqual(changed.status_code, status.HTTP_200_OK)
         cannot_appoint = self.client.post(f"/api/institutions/{org_id}/members/", {
             "name": "Other Admin", "email": "other-admin@everest.example",
             "role": "coordinator",
