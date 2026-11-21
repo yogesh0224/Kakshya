@@ -123,6 +123,10 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
     else:
         require_coordinator(coordinator, institution)
     on_date = _valid_date(on_date)
+    # Serialize eligibility checks against institution/member removal.
+    # Previously this lock came AFTER the checks, allowing an issuance
+    # already in flight to survive a concurrent membership revocation.
+    Institution.objects.select_for_update().get(pk=institution.pk)
     if not getattr(teacher, "is_active", False) or not has_teaching_entitlement(teacher):
         raise ValidationError("An active teacher with teaching entitlement is required.")
     membership = InstitutionMembership.objects.filter(
@@ -142,9 +146,6 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
     ).exists():
         raise ValidationError("Teacher must be actively assigned to an institution class.")
 
-    # Lock the parent for simultaneous issuance to different teachers: even
-    # a coincidental four-digit collision cannot be distributed to both.
-    Institution.objects.select_for_update().get(pk=institution.pk)
     record = TeacherDailyPin.objects.select_for_update().filter(
         institution=institution, teacher=teacher, local_date=on_date,
     ).first()
@@ -263,6 +264,29 @@ def check_teacher_daily_pin(*, institution, teacher, on_date, pin):
     return hmac.compare_digest(
         record.pin_verifier, _pin_hmac(institution.pk, on_date, pin),
     )
+
+
+@transaction.atomic
+def revoke_teacher_pins_for_membership_change(*, institution, teacher, actor):
+    """Retire issued PINs after institution teaching access is removed.
+
+    The caller must first lock the Institution row, matching PIN issuance.
+    Old PINs cannot become usable again when a teacher is later reattached.
+    Do not discard the TeachingEntitlement or affect other institutions.
+    """
+    records = list(TeacherDailyPin.objects.select_for_update().filter(
+        institution=institution, teacher=teacher, revoked_at__isnull=True,
+    ))
+    for record in records:
+        record.revoked_at = timezone.now()
+        record.generation += 1
+        record.save(update_fields=["revoked_at", "generation"])
+        audit(
+            institution=institution, actor=actor,
+            action="teacher_daily_pin_revoked_on_access_removal",
+            target_id=record.pk,
+        )
+    return len(records)
 
 
 @transaction.atomic
