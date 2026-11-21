@@ -37,8 +37,11 @@ MANAGER_ROLES = (
 def require_coordinator(user, institution):
     if not getattr(user, "is_authenticated", False) or not institution.active:
         raise PermissionDenied("An active institution coordinator is required.")
+    # The account itself might have been disabled after request auth. Read
+    # current DB state rather than relying on the cached in-memory User.
     if not InstitutionMembership.objects.filter(
-        institution=institution, user=user, active=True, role__in=MANAGER_ROLES,
+        institution=institution, user=user, user__is_active=True,
+        active=True, role__in=MANAGER_ROLES,
     ).exists():
         raise PermissionDenied("An active institution coordinator is required.")
 
@@ -129,7 +132,8 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
         raise PermissionDenied("This institution is inactive.")
     if not self_service:
         require_coordinator(coordinator, institution)
-    if not getattr(teacher, "is_active", False) or not has_teaching_entitlement(teacher):
+    teacher.refresh_from_db(fields=["is_active"])
+    if not teacher.is_active or not has_teaching_entitlement(teacher):
         raise ValidationError("An active teacher with teaching entitlement is required.")
     membership = InstitutionMembership.objects.filter(
         institution=institution, user=teacher, active=True,
