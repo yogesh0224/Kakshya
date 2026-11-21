@@ -25,6 +25,7 @@ import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource, deleteServerResource } from '../lib/classResourcesApi'
 import { deleteLibraryAsset, fetchLibraryAssets, fetchLibraryStorageUsage, uploadLibraryAsset } from '../lib/libraryAssetsApi'
 import { resourceVisibilityOptions, visibilityHint } from '../lib/resourceVisibility'
+import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
 import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
 const quickFilters = [
@@ -43,14 +44,7 @@ const moreFilters = [
 ]
 
 function validLibraryLink(value) {
-  try {
-    const parsed = new URL(value)
-    return ['http:', 'https:'].includes(parsed.protocol)
-      && Boolean(parsed.hostname)
-      && !parsed.username && !parsed.password
-  } catch {
-    return false
-  }
+  return Boolean(safeExternalHttpUrl(value))
 }
 
 function formatLibraryBytes(bytes) {
