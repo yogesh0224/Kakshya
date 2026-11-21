@@ -179,3 +179,33 @@ test('teacher PIN reveal reauthorizes under institution lock before recovering p
   assert.match(tests, /def test_pin_reveal_rechecks_disabled_account_after_institution_lock/)
   assert.match(tests, /action="teacher_daily_pin_self_viewed"/)
 })
+
+test('PostgreSQL PIN race suite uses distinct connections and proves row blocking', () => {
+  const code = read('backend/classroom_access/test_pin_postgres_concurrency.py')
+  assert.match(code, /class PostgresPinConcurrencyTests\(TransactionTestCase\):/)
+  assert.match(code, /if connection\.vendor != "postgresql":/)
+  assert.match(code, /ThreadPoolExecutor\(max_workers=1\)/)
+  assert.match(code, /connections\["default"\]\.close\(\)/)
+  assert.match(code, /SELECT pg_backend_pid\(\)/)
+  assert.match(code, /SELECT pg_blocking_pids\(%s\)/)
+  assert.match(code, /Institution\.objects\.select_for_update\(\)\.get\(pk=self\.org\.pk\)/)
+  assert.match(code, /self\.assertTrue\([\s\S]*?blocked,/)
+  for (const scenario of [
+    'test_revoked_coordinator_cannot_issue_after_waiting_on_real_row_lock',
+    'test_revoked_coordinator_cannot_issue_shared_pin_after_row_lock',
+    'test_revoked_coordinator_cannot_revoke_teacher_pin_after_row_lock',
+    'test_revoked_coordinator_cannot_revoke_shared_pin_after_row_lock',
+    'test_disabled_coordinator_cannot_issue_after_real_row_lock',
+    'test_removed_teacher_cannot_issue_self_pin_after_real_row_lock',
+    'test_disabled_teacher_cannot_issue_self_pin_after_real_row_lock',
+    'test_revoke_wins_over_inflight_pin_reveal',
+    'test_disabled_account_cannot_reveal_pin_after_real_row_lock',
+    'test_board_claim_cannot_beat_committed_teacher_removal',
+    'test_uncontested_teacher_issue_succeeds_after_lock_is_released',
+  ]) {
+    assert.ok(code.includes('def ' + scenario + '(self):'), scenario)
+  }
+  // Never turn these real locking tests into TestCase (which wraps an outer
+  // transaction and hides rows from other concurrent database connections).
+  assert.doesNotMatch(code, /class PostgresPinConcurrencyTests\(TestCase\):/)
+})
