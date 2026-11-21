@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { getAuthSession } from './localAuth'
+import { safeExternalHttpUrl } from './safeExternalHttpUrl'
 
 const previewCache = new Map()
 
@@ -24,7 +25,7 @@ export function normalizeResourcePreview(payload) {
     pages: Array.isArray(payload.pages) ? payload.pages : [],
     slides: Array.isArray(payload.slides) ? payload.slides : [],
     fileUrl: payload.file_url || '',
-    sourceUrl: payload.source_url || '',
+    sourceUrl: safeExternalHttpUrl(payload.source_url),
     sourceKind: payload.source_kind || payload.kind || '',
     rendered: payload.rendered === true,
   }
