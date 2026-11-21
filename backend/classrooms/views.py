@@ -862,6 +862,15 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
         )
 
     def post(self, request):
+        # Uploads are a teaching capability, not a general authenticated
+        # account storage service. Protect storage and parser CPU from a
+        # large population of student/unenrolled accounts; this check does
+        # not prevent a former teacher from listing/deleting owned files.
+        if not has_teaching_entitlement(request.user):
+            return Response(
+                {"detail": "Active teaching access is required to upload Library files."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         serializer = ResourceAssetSerializer(
             data=request.data,
             context={"request": request},
