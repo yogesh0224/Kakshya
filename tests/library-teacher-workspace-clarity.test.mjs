@@ -1,0 +1,53 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('library presents one resource surface, compact filters, and short guidance', () => {
+  const page = read('src/pages/LibraryPage.jsx')
+  const primary = page.match(/const quickFilters = \[([\s\S]*?)\n\]/)?.[1] || ''
+  const secondary = page.match(/const moreFilters = \[([\s\S]*?)\n\]/)?.[1] || ''
+  assert.equal((primary.match(/\['/g) || []).length, 4)
+  assert.equal((secondary.match(/\['/g) || []).length, 5)
+  assert.match(page, /quickFilters\.map/)
+  assert.match(page, /moreFilters\.map/)
+  assert.match(page, /aria-pressed=\{filter === id\}/)
+  assert.match(page, /aria-label="Library filters"/)
+  assert.match(page, /placeholder="Search resources"/)
+  assert.match(page, /<option value="" disabled>More filters<\/option>/)
+  assert.match(page, /<h2 className="text-\[16px\] font-semibold text-ink">Resources<\/h2>/)
+  assert.doesNotMatch(page, /Keep reusable teaching resources here|Showing \{filtered\.length\} of/)
+})
+
+test('library preserves upload, class sharing, storage disclosure, and management', () => {
+  const page = read('src/pages/LibraryPage.jsx')
+  assert.match(page, /ref=\{fileInputRef\}/)
+  assert.match(page, /onChange=\{handleUpload\}/)
+  assert.match(page, /ref=\{linkButtonRef\}/)
+  assert.match(page, /onClick=\{\(\) => setLinkOpen\(true\)\}/)
+  assert.match(page, /onToggleShare=\{\(\) => \{/)
+  assert.match(page, /onManage=\{\(\) => \{/)
+  assert.match(page, /aria-label=\{'Manage ' \+ item\.name\}/)
+  assert.match(page, /aria-label="Library original file storage budget"/)
+  assert.match(page, /role="progressbar"/)
+  assert.match(page, /item\.classes\.slice\(0, 2\)/)
+  assert.match(page, /Upload a file or add a link/)
+})
+
+test('teacher home has classes ahead of classroom setup and no duplicated tab navigation', () => {
+  const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
+  const start = page.indexOf("activeTab === 'home'")
+  const classes = page.indexOf('id="teacher-home-classes"', start)
+  const pin = page.indexOf("Today's PIN", start)
+  const approval = page.indexOf('Approve a classroom', start)
+  assert.ok(start >= 0 && classes > start && pin > classes && approval > pin)
+  assert.match(page, /data\.classes\.slice\(0, 4\)/)
+  assert.match(page, /data\.shifts\?\.length > 0/)
+  assert.match(page, /validTabs\.includes\(params\.get\('tab'\)\)/)
+  assert.match(page, /Back to institution/)
+  assert.doesNotMatch(page, /Institution teacher sections/)
+  assert.match(page, /What can the board access\?/)
+  assert.match(page, /Shared room boards can view materials, not upload files/)
+  assert.doesNotMatch(page, /When a coordinator launches a class|Generate a PIN once each morning/)
+})
