@@ -110,3 +110,51 @@ test('request attack matrix covers UUID guessing, student secrecy and revocation
   assert.match(pin, /check_teacher_daily_pin\(/)
   assert.match(pin, /def test_school_removal_invalidates_pin_even_after_reassignment/)
 })
+
+test('PIN issuer permissions are rechecked after institution lock and current account state', () => {
+  const service = read('backend/classroom_access/services.py')
+  const daily = service.slice(service.indexOf('def issue_teacher_daily_pin('), service.indexOf('def recover_teacher_daily_pin('))
+  const revoke = service.slice(service.indexOf('def revoke_teacher_daily_pin('), service.indexOf('def _aware('))
+  const shared = read('backend/classroom_access/teaching_services.py')
+  const issueShared = shared.slice(shared.indexOf('def issue_shared_pin('), shared.indexOf('def revoke_shared_pin('))
+  const revokeShared = shared.slice(shared.indexOf('def revoke_shared_pin('), shared.indexOf('def roster_for_shift('))
+  const authorizationAfterLock = (source, lock, guard) => {
+    const firstLock = source.indexOf(lock)
+    const firstGuard = source.indexOf(guard)
+    assert.ok(firstLock !== -1 && firstGuard > firstLock, 'Permission must be checked after lock')
+  }
+  authorizationAfterLock(daily, 'Institution.objects.select_for_update().get(', 'require_coordinator(coordinator, institution)')
+  authorizationAfterLock(revoke, 'Institution.objects.select_for_update().get(', 'require_coordinator(coordinator, institution)')
+  authorizationAfterLock(issueShared, 'Institution.objects.select_for_update().get(', 'require_coordinator(coordinator, institution)')
+  authorizationAfterLock(revokeShared, 'Institution.objects.select_for_update().get(', 'require_coordinator(coordinator, institution)')
+  assert.match(service, /user__is_active=True/)
+  assert.match(daily, /teacher.refresh_from_db\(fields=\["is_active"\]\)/)
+})
+
+test('board reauthorizes after institution lock before verifying PIN or opening lesson', () => {
+  const source = read('backend/classroom_access/teaching_services.py')
+  const claim = source.slice(source.indexOf('def claim_shift_teacher('), source.indexOf('def end_shift_teacher('))
+  const lock = claim.indexOf('locked_institution = Institution.objects.select_for_update().get(')
+  const refresh = claim.indexOf('teacher.refresh_from_db(fields=["is_active"])')
+  const recheck = claim.indexOf('not eligible_teacher(teacher, shift.classroom)')
+  const pinCheck = claim.indexOf('matches = check_teacher_daily_pin(')
+  const createSession = claim.indexOf('lesson = start_teaching_session(')
+  assert.ok(lock >= 0 && lock < refresh && refresh < recheck && recheck < pinCheck && pinCheck < createSession)
+  assert.match(claim, /if not locked_institution.active or not eligible_teacher/)
+  assert.match(claim, /institution=locked_institution, teacher=teacher/)
+  assert.match(source, /Classroom.objects.select_for_update\(\).get\(pk=shift.classroom_id\)/)
+  assert.match(source, /ClassShift.objects.select_for_update\(\).get\(pk=shift.pk\)/)
+
+  const tests = read('backend/classroom_access/test_pin_revocation_lock_order.py')
+  for (const required of [
+    'test_coordinator_cannot_issue_teacher_pin_after_concurrent_revocation',
+    'test_coordinator_cannot_revoke_teacher_pin_after_concurrent_revocation',
+    'test_coordinator_cannot_issue_or_revoke_shared_pin_after_revocation',
+    'test_disabled_coordinator_cannot_issue_teacher_pin_after_lock',
+    'test_disabled_teacher_cannot_issue_self_service_pin_after_lock',
+    'test_disabled_teacher_cannot_claim_board_using_stale_user_instance',
+  ]) {
+    assert.ok(tests.includes('def ' + required + '(self):'), required)
+  }
+  assert.match(tests, /with self\.at_institution_lock\(self\.disable_teacher\):/)
+})
