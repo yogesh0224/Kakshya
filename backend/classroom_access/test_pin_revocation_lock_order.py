@@ -1,0 +1,145 @@
+"""Deterministic PIN lock-order regression tests.
+
+Simulates an authority/account change at lock acquisition. These tests check
+the post-lock authorization contract but DO NOT prove concurrent PostgreSQL
+workers are deadlock-free. Use a separate isolated database for Django tests.
+"""
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.core.exceptions import PermissionDenied
+from django.test import TestCase, override_settings
+
+from authenticate.models import User
+from operations.models import Institution, InstitutionMembership
+from teaching.models import TeachingSession
+
+from .models import (
+    ClassAccount, ClassLobbySession, ClassShift,
+    InstitutionDailyClassPin, ShiftTeachingState, TeacherDailyPin,
+)
+from .services import issue_teacher_daily_pin, revoke_teacher_daily_pin
+from .teaching_services import claim_shift_teacher, issue_shared_pin, revoke_shared_pin
+from .test_room_pairing import RoomBoardPairingTests
+
+
+@override_settings(
+    KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
+    KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
+)
+class DailyPinRevocationLockOrderTests(TestCase):
+    def setUp(self):
+        RoomBoardPairingTests.setUp(self)
+
+    def at_institution_lock(self, change):
+        """Inject a committed-before-lock-equivalent change for one request.
+
+        In this same-transaction simulation the test change is rolled back if
+        the service raises. Separate-connection PostgreSQL tests are still
+        necessary to verify real worker contention and possible deadlocks.
+        """
+        original = Institution.objects.select_for_update
+
+        def intercept(*args, **kwargs):
+            change()
+            return original(*args, **kwargs)
+
+        return patch.object(
+            Institution.objects, "select_for_update", side_effect=intercept,
+        )
+
+    def revoke_issuer(self):
+        InstitutionMembership.objects.filter(
+            institution=self.org, user=self.coordinator,
+        ).update(active=False)
+
+    def test_coordinator_cannot_issue_teacher_pin_after_concurrent_revocation(self):
+        with self.at_institution_lock(self.revoke_issuer):
+            with self.assertRaises(PermissionDenied):
+                issue_teacher_daily_pin(
+                    coordinator=self.coordinator, institution=self.org,
+                    teacher=self.teacher, on_date=self.shift.local_date,
+                )
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
+    def test_coordinator_cannot_revoke_teacher_pin_after_concurrent_revocation(self):
+        original = issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date,
+            self_service=True,
+        )
+        self.assertEqual(len(original["pin"]), 4)
+        with self.at_institution_lock(self.revoke_issuer):
+            with self.assertRaises(PermissionDenied):
+                revoke_teacher_daily_pin(
+                    coordinator=self.coordinator, institution=self.org,
+                    teacher=self.teacher, on_date=self.shift.local_date,
+                )
+        record = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        self.assertIsNone(record.revoked_at)
+        self.assertEqual(record.generation, 1)
+
+    def test_coordinator_cannot_issue_or_revoke_shared_pin_after_revocation(self):
+        with self.at_institution_lock(self.revoke_issuer):
+            with self.assertRaises(PermissionDenied):
+                issue_shared_pin(coordinator=self.coordinator, institution=self.org)
+        self.assertFalse(InstitutionDailyClassPin.objects.filter(
+            institution=self.org,
+        ).exists())
+
+        issued = issue_shared_pin(coordinator=self.coordinator, institution=self.org)
+        self.assertEqual(len(issued["pin"]), 4)
+        with self.at_institution_lock(self.revoke_issuer):
+            with self.assertRaises(PermissionDenied):
+                revoke_shared_pin(coordinator=self.coordinator, institution=self.org)
+        record = InstitutionDailyClassPin.objects.get(institution=self.org)
+        self.assertIsNone(record.revoked_at)
+        self.assertEqual(record.generation, 1)
+
+    def test_disabled_teacher_cannot_claim_board_using_stale_user_instance(self):
+        code = issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date,
+            self_service=True,
+        )["pin"]
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        class_account = ClassAccount.objects.create(
+            classroom=self.management,
+            login_name="lock-test-board-class",
+            password_hash="not-a-login-for-this-service-test",
+        )
+        lobby = ClassLobbySession.objects.create(
+            class_account=class_account,
+            token_digest="c" * 64,
+            account_generation=class_account.generation,
+            expires_at=self.now + timedelta(hours=2),
+        )
+        state = ShiftTeachingState.objects.create(
+            shift=self.shift, lobby_session=lobby,
+        )
+
+        def disable_teacher():
+            # The service has already loaded an active User. Simulate an
+            # administrator disabling that account while claim waits on the
+            # institution row. Class memberships remain untouched.
+            User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+
+        with patch("classroom_access.teaching_services._require_board_binding"):
+            with self.at_institution_lock(disable_teacher):
+                with self.assertRaises(PermissionDenied):
+                    claim_shift_teacher(
+                        shift=self.shift, teacher_id=str(self.teacher.pk),
+                        pin=code, lobby_session=lobby, now=self.now,
+                    )
+        state.refresh_from_db()
+        self.assertIsNone(state.current_teacher_id)
+        self.assertFalse(TeachingSession.objects.filter(
+            classroom=self.management, started_by=self.teacher,
+            status=TeachingSession.Status.ACTIVE,
+        ).exists())
