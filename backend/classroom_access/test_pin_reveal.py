@@ -12,6 +12,7 @@ from .models import (
     ShiftTeachingState, TeacherDailyPin,
 )
 from .test_room_pairing import RoomBoardPairingTests
+from .services import check_teacher_daily_pin
 
 
 @override_settings(
@@ -100,9 +101,23 @@ class TeacherDailyPinRevealTests(TestCase):
         self.assertEqual(assigned.status_code, 200, assigned.data)
         # The previous PIN must NOT be recoverable after explicit reattachment.
         self.assertEqual(self.call("post", path=self.reveal_url).status_code, 400)
+        # Board verification must deny the stolen code *after* this teacher
+        # regains exactly the same institution and class assignment.
+        self.assertFalse(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.shift.local_date, pin=original_pin,
+        ))
         replacement = self.call("post")
         self.assertEqual(replacement.status_code, 201, replacement.data)
         self.assertNotEqual(replacement.data["pin"], original_pin)
+        self.assertFalse(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.shift.local_date, pin=original_pin,
+        ))
+        self.assertTrue(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.shift.local_date, pin=replacement.data["pin"],
+        ))
 
     def test_last_class_unassignment_revokes_pin_but_other_class_preserves_it(self):
         issued = self.call("post")
@@ -125,6 +140,10 @@ class TeacherDailyPinRevealTests(TestCase):
             self.call("post", path=self.reveal_url).data["pin"],
             issued.data["pin"],
         )
+        self.assertTrue(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.shift.local_date, pin=issued.data["pin"],
+        ))
 
         last = self.manager.delete(
             f"/api/institutions/{self.org.pk}/classes/{self.science.pk}/"
@@ -137,6 +156,10 @@ class TeacherDailyPinRevealTests(TestCase):
         )
         self.assertIsNotNone(record.revoked_at)
         self.assertEqual(self.call("post", path=self.reveal_url).status_code, 403)
+        self.assertFalse(check_teacher_daily_pin(
+            institution=self.org, teacher=self.teacher,
+            on_date=self.shift.local_date, pin=issued.data["pin"],
+        ))
 
     def test_missing_pin_cannot_be_shown_or_silently_generated(self):
         missing = self.call("post", path=self.reveal_url)
