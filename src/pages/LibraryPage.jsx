@@ -42,6 +42,17 @@ const moreFilters = [
   ['live', 'Used live'],
 ]
 
+function validLibraryLink(value) {
+  try {
+    const parsed = new URL(value)
+    return ['http:', 'https:'].includes(parsed.protocol)
+      && Boolean(parsed.hostname)
+      && !parsed.username && !parsed.password
+  } catch {
+    return false
+  }
+}
+
 function formatLibraryBytes(bytes) {
   const amount = Math.max(Number(bytes) || 0, 0)
   if (amount >= 1024 ** 3) return (amount / (1024 ** 3)).toFixed(2) + ' GiB'
@@ -654,8 +665,8 @@ function LibraryPage() {
   function handleAddLink() {
     const name = linkTitle.trim()
     const url = linkUrl.trim()
-    if (!name || !/^https?:\/\/\S+$/i.test(url)) {
-      setLibraryError('Enter a title and a valid https:// or http:// link.')
+    if (!name || !validLibraryLink(url)) {
+      setLibraryError('Enter a title and an HTTP(S) link without embedded credentials.')
       return
     }
     setLibraryError('')
