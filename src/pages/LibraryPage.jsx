@@ -29,7 +29,7 @@ import { validateLibraryUpload } from '../lib/resourceFileValidation'
 
 const quickFilters = [
   ['all', 'All'],
-  ['unshared', 'Unassigned'],
+  ['unshared', 'Not in class'],
   ['shared', 'In classes'],
   ['recent', 'Recent'],
 ]
@@ -799,7 +799,7 @@ function LibraryPage() {
                   <select value={moreFilters.some(([id]) => id === filter) ? filter : ''}
                     onChange={(event) => setFilter(event.target.value)}
                     className="focus-ring min-h-10 rounded-lg border border-line bg-white px-2 text-[12px] font-medium text-ink">
-                    <option value="" disabled>File type</option>
+                    <option value="" disabled>More filters</option>
                     {moreFilters.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </label>
@@ -827,7 +827,7 @@ function LibraryPage() {
               <p className="mx-auto mt-1.5 max-w-[430px] ui-body-sm text-muted">
                 {resources.length
                   ? 'Try another search or filter.'
-                  : 'Upload a teaching resource or add a link to start building reusable class material.'}
+                  : 'Upload a file or add a link.'}
               </p>
 
             </div>
