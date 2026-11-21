@@ -246,6 +246,9 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
   const learningCount = getLearningClassIds(session?.userId).length
   const creationAvailable = canCreateClass(session?.userId)
   const learningFirst = learningCount > 0 && teachingCount === 0
+  // Library has its own Upload/Add link actions. Do not compete with them
+  // using unrelated Create/Join class actions in the global topbar.
+  const showClassShortcuts = mode !== 'study' && location.pathname !== '/library'
 
 
   useEffect(() => {
@@ -352,7 +355,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        {mode !== 'study' && location.pathname !== '/teach' &&
+        {showClassShortcuts && location.pathname !== '/teach' &&
           (teachingEnabled || teachingAccess.status === 'requested') ? (
           <Link
             to={creationAvailable && learningFirst ? '/classes/new' : creationAvailable ? '/join' : '/teach'}
@@ -375,7 +378,7 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
           </Link>
         ) : null}
 
-        {mode !== 'study' ? (
+        {showClassShortcuts ? (
         <Link
           to={location.pathname === '/teach' ? '/join' : creationAvailable && !learningFirst ? '/classes/new' : '/join'}
           className="ui-transition focus-ring hidden h-9 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white shadow-xs hover:bg-brand-strong sm:inline-flex"
