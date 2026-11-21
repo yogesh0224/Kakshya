@@ -48,6 +48,6 @@ test('teacher home has classes ahead of classroom setup and no duplicated tab na
   assert.match(page, /Back to institution/)
   assert.doesNotMatch(page, /Institution teacher sections/)
   assert.match(page, /What can the board access\?/)
-  assert.match(page, /Shared room boards can view materials, not upload files/)
+  assert.match(page, /Boards are view-only/)
   assert.doesNotMatch(page, /When a coordinator launches a class|Generate a PIN once each morning/)
 })
