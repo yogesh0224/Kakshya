@@ -5,6 +5,7 @@ from rest_framework.test import APITestCase
 from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
 from classrooms.access import active_membership
 from classrooms.models import Classroom, ClassMembership
+from classroom_access.models import TeacherDailyPin, ClassroomAccessAudit
 from teaching.models import TeachingSession
 
 from .models import AdminAuditEvent, Institution, InstitutionMembership, Subscription, SupportCase
@@ -497,6 +498,11 @@ class AdminOperationsApiTests(APITestCase):
             status=ClassMembership.Status.ACTIVE,
         )
         self.assertIsNotNone(active_membership(self.teacher, classroom))
+        daily_code = TeacherDailyPin.objects.create(
+            institution=institution, teacher=self.teacher,
+            local_date=timezone.localdate(), pin_verifier="a" * 64,
+            issued_by=self.admin,
+        )
 
         removed = self.client.delete(teacher_route + str(member.id) + "/")
         self.assertEqual(removed.status_code, status.HTTP_204_NO_CONTENT)
@@ -505,6 +511,14 @@ class AdminOperationsApiTests(APITestCase):
         self.assertFalse(member.active)
         self.assertEqual(classroom_assignment.status, ClassMembership.Status.PAUSED)
         self.assertIsNone(active_membership(self.teacher, classroom))
+        daily_code.refresh_from_db()
+        self.assertIsNotNone(daily_code.revoked_at)
+        self.assertEqual(daily_code.generation, 2)
+        self.assertTrue(ClassroomAccessAudit.objects.filter(
+            institution=institution, actor=self.admin,
+            action="teacher_daily_pin_revoked_on_access_removal",
+            target_id=str(daily_code.pk),
+        ).exists())
 
         # Reattaching the teacher is not permission to rejoin old classes.
         reattached = self.client.post(
