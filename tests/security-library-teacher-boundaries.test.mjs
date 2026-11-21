@@ -158,3 +158,24 @@ test('board reauthorizes after institution lock before verifying PIN or opening 
   }
   assert.match(tests, /with self\.at_institution_lock\(self\.disable_teacher\):/)
 })
+
+test('teacher PIN reveal reauthorizes under institution lock before recovering plaintext', () => {
+  const service = read('backend/classroom_access/services.py')
+  const start = service.indexOf('def recover_teacher_daily_pin(')
+  const end = service.indexOf('def check_teacher_daily_pin(', start)
+  const reveal = service.slice(start, end)
+  const lock = reveal.indexOf('Institution.objects.select_for_update().get(')
+  const userRefresh = reveal.indexOf('teacher.refresh_from_db(fields=["is_active"])')
+  const role = reveal.indexOf('InstitutionMembership.objects.filter(')
+  const classroom = reveal.indexOf('Classroom.objects.filter(')
+  const record = reveal.indexOf('record = TeacherDailyPin.objects.select_for_update().filter(')
+  const audit = reveal.indexOf('action="teacher_daily_pin_self_viewed"')
+  assert.ok(lock >= 0 && lock < userRefresh && userRefresh < role &&
+    role < classroom && classroom < record && record < audit)
+  assert.match(service.slice(start - 25, start), /@transaction.atomic/)
+  assert.match(reveal, /if not institution.active or not teacher.is_active or not has_teaching_entitlement/)
+  const tests = read('backend/classroom_access/test_pin_reveal.py')
+  assert.match(tests, /def test_pin_reveal_rechecks_school_role_after_institution_lock/)
+  assert.match(tests, /def test_pin_reveal_rechecks_disabled_account_after_institution_lock/)
+  assert.match(tests, /action="teacher_daily_pin_self_viewed"/)
+})
