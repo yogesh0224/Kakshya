@@ -1,5 +1,6 @@
 import { requestKakshya } from './authenticateApi'
 import { getAuthSession } from './localAuth'
+import { safeExternalHttpUrl } from './safeExternalHttpUrl'
 import { getClassRole } from './localMemberships'
 import { coalesceClassroomRead } from './classroomRequestCoalescer'
 import {
@@ -43,7 +44,7 @@ export function normalizeServerResource(payload) {
 
   const type = typeFromKind(payload.kind)
   const visibility = payload.visibility || 'class-visible'
-  const sourceUrl = payload.source_url || ''
+  const sourceUrl = safeExternalHttpUrl(payload.source_url)
   const assetId = payload.asset_id ? String(payload.asset_id) : ''
   const ownerUserId = payload.uploaded_by_id ? String(payload.uploaded_by_id) : ''
   const downloadUrl = payload.download_url || ''
@@ -198,7 +199,9 @@ export async function createClassResource(classId, resource, visibility = 'class
   }
 
   const kind = kindFromResource(resource)
-  const sourceUrl = linkUrl(resource)
+  const sourceUrl = kind === 'link'
+    ? safeExternalHttpUrl(linkUrl(resource))
+    : linkUrl(resource)
   const assetId = resource.assetId || resource.asset_id || ''
 
   if (kind === 'link' && !sourceUrl) {
