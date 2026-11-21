@@ -328,7 +328,6 @@ export default function InstitutionTeacherWorkspacePage() {
             <p className="mt-2 select-all rounded-xl border border-brand/20 bg-brand-soft px-4 py-3 text-center font-mono text-[26px] font-bold tracking-[0.3em] text-ink">{privatePin}</p>
             <button type="button" onClick={() => setPrivatePin('')} className="focus-ring mt-3 inline-flex min-h-11 items-center rounded-xl border border-line px-4 text-[14px] font-semibold text-brand">Hide PIN</button>
           </div> : <>
-            <p className="mt-3 text-[14px] text-muted">{pinIssued ? 'Your PIN is ready.' : 'Get one PIN for today.'}</p>
             <button type="button" disabled={pinBusy}
               onClick={() => pinIssued ? viewPrivatePin() : requestPrivatePin()}
               className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white disabled:opacity-50">
@@ -355,7 +354,7 @@ export default function InstitutionTeacherWorkspacePage() {
             <h2 className="text-[17px] font-semibold text-ink">Approve a classroom</h2></div>
           <p className="mt-2 text-[13px] text-muted">Scan the board QR or enter its opening code.</p>
           <button type="button" onClick={() => setScanner((s) => !s)}
-            className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white">
+            className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
             <Camera size={17}/> {scanner ? 'Close scanner' : 'Scan board QR'}
           </button>
           {scanner && <ScanQr onClose={() => setScanner(false)}/>}
