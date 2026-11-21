@@ -3567,7 +3567,11 @@ test('class and Library sharing uses real Django confirmation and never claims a
   assert.match(library, /event\.key === 'Escape'/)
   assert.match(library, /controls\[controls\.length - 1\]\.focus\(\)/)
   assert.match(library, /linkButtonRef\.current\?\.focus\(\)/)
-  assert.match(library, /valid https:\/\//)
+  // Validate the current link safety contract, not retired help copy.
+  assert.match(library, /function validLibraryLink\(value\)/)
+  assert.match(library, /\['http:', 'https:'\]\.includes\(parsed\.protocol\)/)
+  assert.match(library, /!parsed\.username && !parsed\.password/)
+  assert.match(library, /!name \|\| !validLibraryLink\(url\)/)
   assert.doesNotMatch(library, /accept="\.pdf,\.ppt,\.pptx/)
   assert.match(api, /forbidden: response\.status === 403/)
 })
