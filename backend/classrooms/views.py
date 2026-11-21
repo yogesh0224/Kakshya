@@ -4,7 +4,7 @@ import re
 import zipfile
 
 from django.db import IntegrityError, transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -18,7 +18,7 @@ from rest_framework.views import APIView
 from authenticate.access import has_teaching_entitlement, can_create_personal_class
 from authenticate.models import TeachingEntitlement, User
 from operations.models import InstitutionMembership
-from .access import active_membership, active_teacher_membership, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, institution_role_allows_class_role
+from .access import active_membership, active_teacher_membership, accessible_teacher_classroom_ids, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 from .memory_references import resource_in_committed_snapshot
 from .private_responses import PrivateClassroomResponseMixin
@@ -838,9 +838,20 @@ class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
         return []
 
     def get(self, request):
+        # An uploader can retain their original after classroom revocation,
+        # but must not receive former school/class names or resource IDs.
+        # Prefetch only currently authorized teacher associations in bulk.
+        allowed_classes = accessible_teacher_classroom_ids(request.user)
+        visible_associations = Resource.objects.filter(
+            uploaded_by=request.user, classroom_id__in=allowed_classes,
+        ).select_related("classroom")
         assets = (
             ResourceAsset.objects.filter(uploaded_by=request.user)
-            .prefetch_related("class_resources__classroom")
+            .prefetch_related(Prefetch(
+                "class_resources",
+                queryset=visible_associations,
+                to_attr="_authorized_class_links",
+            ))
         )
         return Response(
             ResourceAssetSerializer(
