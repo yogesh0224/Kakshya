@@ -44,6 +44,8 @@ class InstitutionWorkspaceTests(APITransactionTestCase):
             "role": role,
         }, format="json")
         self.assertEqual(result.status_code, status.HTTP_201_CREATED, result.data)
+        self.assertEqual(result["Cache-Control"], "private, no-store")
+        self.assertEqual(result["X-Content-Type-Options"], "nosniff")
         self.assertTrue(result.data["temporary_password"])
         user = User.objects.get(id=result.data["id"])
         self.assertTrue(user.must_change_password)
