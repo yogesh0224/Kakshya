@@ -827,6 +827,16 @@ class ResourceAssetDetailView(PrivateClassroomResponseMixin, APIView):
 
 
 class ResourceAssetListCreateView(PrivateClassroomResponseMixin, APIView):
+    throttle_scope = "library_upload"
+
+    def get_throttles(self):
+        # Reject abusive upload bursts in DRF.initial(), before request.data
+        # parses/scans an attacker-supplied PDF, image or PPTX archive.
+        # Browsing a user's Library must not consume the upload budget.
+        if self.request.method == "POST":
+            return [ScopedRateThrottle()]
+        return []
+
     def get(self, request):
         assets = (
             ResourceAsset.objects.filter(uploaded_by=request.user)
