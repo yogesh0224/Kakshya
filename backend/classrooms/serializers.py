@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from rest_framework import serializers
@@ -357,6 +358,24 @@ class ResourceSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"source_url": "A link resource requires a URL."}
                 )
+            # Never trust the Library form's URL validation: a teacher may
+            # POST directly to this API. Forbid non-web schemes and misleading
+            # user:password@host URLs, even if a generic URLField accepts them.
+            if self.instance is None or "source_url" in attrs:
+                try:
+                    parsed_url = urlsplit(source_url)
+                    allowed_url = (
+                        parsed_url.scheme.lower() in ("http", "https")
+                        and bool(parsed_url.hostname)
+                        and not parsed_url.username
+                        and not parsed_url.password
+                    )
+                except ValueError:
+                    allowed_url = False
+                if not allowed_url:
+                    raise serializers.ValidationError({
+                        "source_url": "Use a valid HTTP(S) link without embedded credentials.",
+                    })
             if asset:
                 raise serializers.ValidationError(
                     {"asset_id": "Link resources cannot attach a file asset."}
