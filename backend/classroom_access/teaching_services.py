@@ -506,15 +506,21 @@ def claim_shift_teacher(*, shift, teacher_id, pin,
         raise ValidationError("This teacher has already used their PIN for this shift on this board.")
     if state is not None and state.locked_until and now < state.locked_until:
         return {"ok": False, "locked": True}
-    # Serialize verification with coordinator PIN rotation/revocation.
+    # The first teacher check is only a fast rejection. It happened before
+    # acquiring the institution lock, so an owner/staff revocation could have
+    # committed while this request waited for that lock. Never start a board
+    # lesson on that stale authorization decision.
     from operations.models import Institution
-    Institution.objects.select_for_update().get(
+    locked_institution = Institution.objects.select_for_update().get(
         pk=shift.classroom.organization_id,
     )
+    teacher.refresh_from_db(fields=["is_active"])
+    if not locked_institution.active or not eligible_teacher(teacher, shift.classroom):
+        raise PermissionDenied("Only currently assigned class teachers can teach.")
     # A selected roster name is not authentication. Verify only that teacher's
-    # institution-specific daily code. This never unlocks personal materials.
+    # institution-specific daily code after the same lock as PIN revocation.
     matches = check_teacher_daily_pin(
-        institution=shift.classroom.organization, teacher=teacher,
+        institution=locked_institution, teacher=teacher,
         on_date=shift.local_date, pin=pin,
     )
     if not matches:
