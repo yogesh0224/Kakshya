@@ -191,6 +191,7 @@ def issue_teacher_daily_pin(*, coordinator, institution, teacher, on_date, self_
     raise ValidationError("Could not allocate a unique PIN. Try again.")
 
 
+@transaction.atomic
 def recover_teacher_daily_pin(*, institution, teacher, on_date):
     """Reveal an issued daily PIN to its authenticated owner, without storage changes.
 
@@ -202,16 +203,38 @@ def recover_teacher_daily_pin(*, institution, teacher, on_date):
     recovered through this method.
     """
     on_date = _valid_date(on_date)
-    record = TeacherDailyPin.objects.filter(
+    # The HTTP view's initial _assigned() check is not sufficient: a teacher
+    # can be revoked while that request waits to reveal a secret. Serialize
+    # the CURRENT account, institution and assignment checks with PIN removal
+    # and rotation. This is never a board/public anonymous endpoint.
+    if not getattr(teacher, "is_authenticated", False):
+        raise PermissionDenied("Only the teacher may view their active PIN.")
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    teacher.refresh_from_db(fields=["is_active"])
+    if not institution.active or not teacher.is_active or not has_teaching_entitlement(teacher):
+        raise PermissionDenied("Only an actively assigned teacher can view this PIN.")
+    if not InstitutionMembership.objects.filter(
+        institution=institution, user=teacher, active=True,
+        role__in=(
+            InstitutionMembership.Role.TEACHER,
+            InstitutionMembership.Role.COORDINATOR,
+            InstitutionMembership.Role.OWNER,
+        ),
+    ).exists() or not Classroom.objects.filter(
+        organization=institution,
+        operational_status=Classroom.OperationalStatus.ACTIVE,
+        memberships__user=teacher,
+        memberships__role="teacher",
+        memberships__status="active",
+    ).exists():
+        raise PermissionDenied("Only an actively assigned teacher can view this PIN.")
+    record = TeacherDailyPin.objects.select_for_update().filter(
         institution=institution, teacher=teacher, local_date=on_date,
         revoked_at__isnull=True,
     ).first()
     if record is None:
         raise ValidationError("Today's PIN has not been generated. Choose Get my PIN.")
-    if not getattr(teacher, "is_authenticated", False) or not getattr(teacher, "is_active", False):
-        raise PermissionDenied("Only the teacher may view their active PIN.")
-    # The caller must additionally enforce active institution/class membership.
-    # Avoid caching the plaintext anywhere, including the model or database.
+    # Never cache the plaintext in a model, Redis, response cache or database.
     for candidate in range(10000):
         pin = f"{candidate:04d}"
         if hmac.compare_digest(
