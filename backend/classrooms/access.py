@@ -63,6 +63,38 @@ def institution_member_allowed(classroom, user, role):
     return any(institution_role_allows_class_role(value, role) for value in members)
 
 
+def accessible_teacher_classroom_ids(user):
+    """Class IDs whose current teacher role permits Library association metadata.
+
+    A teacher still owns their uploaded bytes after leaving a school, but the
+    Library must not disclose the names or identifiers of classrooms they can
+    no longer access. Evaluate the same personal/institution role conditions
+    as active_teacher_membership in bulk, without one query per uploaded file.
+    """
+    if not user or not user.is_authenticated or not user.is_active:
+        return set()
+    assigned = ClassMembership.objects.filter(
+        user=user,
+        role=ClassMembership.Role.TEACHER,
+        status=ClassMembership.Status.ACTIVE,
+    ).select_related("classroom__organization")
+    institution_roles = dict(InstitutionMembership.objects.filter(
+        user=user, active=True, institution__active=True,
+    ).values_list("institution_id", "role"))
+    entitled = has_teaching_entitlement(user)
+    return {
+        item.classroom_id for item in assigned
+        if not item.classroom.organization_id or (
+            entitled
+            and item.classroom.organization.active
+            and institution_role_allows_class_role(
+                institution_roles.get(item.classroom.organization_id),
+                ClassMembership.Role.TEACHER,
+            )
+        )
+    }
+
+
 def active_membership(user, classroom):
     if not user or not user.is_authenticated:
         return None
