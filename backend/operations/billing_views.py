@@ -371,6 +371,7 @@ class AdminSubscriptionListCreateView(APIView):
             }
         )
 
+    @transaction.atomic
     def post(self, request):
         target_type = str(request.data.get("target_type", "")).strip().lower()
         target_id = str(request.data.get("target_id", "")).strip()
@@ -410,7 +411,11 @@ class AdminSubscriptionListCreateView(APIView):
             if not user:
                 return Response({"detail": "Teacher account not found."}, status=status.HTTP_404_NOT_FOUND)
         else:
-            institution = Institution.objects.filter(id=target_id).first()
+            # Serialize changes to the institution's seat policy with all
+            # teacher-seat grants. This is not a payment entitlement gate.
+            institution = Institution.objects.select_for_update().filter(
+                id=target_id,
+            ).first()
             if not institution:
                 return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -439,10 +444,17 @@ class AdminSubscriptionListCreateView(APIView):
 class AdminSubscriptionDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def patch(self, request, subscription_id):
-        item = Subscription.objects.select_related("user", "institution").filter(id=subscription_id).first()
-        if not item:
+        # Inspect the scope first, lock the shared institution row, then read
+        # the subscription under that lock so concurrent seat grants and term
+        # updates cannot validate against different seat counts.
+        scope = Subscription.objects.filter(id=subscription_id).values("institution_id").first()
+        if not scope:
             return Response({"detail": "Subscription not found."}, status=status.HTTP_404_NOT_FOUND)
+        if scope["institution_id"]:
+            Institution.objects.select_for_update().get(id=scope["institution_id"])
+        item = Subscription.objects.select_related("user", "institution").get(id=subscription_id)
 
         changes = {}
         if "status" in request.data:
