@@ -51,3 +51,27 @@ test('teacher home has classes ahead of classroom setup and no duplicated tab na
   assert.match(page, /Boards are view-only/)
   assert.doesNotMatch(page, /When a coordinator launches a class|Generate a PIN once each morning/)
 })
+
+test('library dialogs use concise copy without changing sharing or deletion safety', () => {
+  const page = read('src/pages/LibraryPage.jsx')
+  assert.match(page, /<h2 id="library-share-title"[^>]*>Add to a class<\/h2>/)
+  assert.match(page, /Choose a class/)
+  assert.match(page, /useState\('teacher-private'\)/)
+  assert.match(page, /visibilityHint\(visibility\)/)
+  assert.match(page, /disabled=\{!selectedClass \|\| Boolean\(sharingClassId\)\}/)
+  assert.match(page, /<h2 id="library-manage-title"[^>]*>Manage resource<\/h2>/)
+  assert.match(page, /const canDelete = !item\.serverAsset \|\| classCount === 0/)
+  assert.match(page, /Permanently delete/)
+  assert.match(page, /Saved on this device\. Class attachments are separate/)
+  assert.doesNotMatch(page, /Share an existing Library file|Library file management|Save a web resource to share into your classes/)
+})
+
+test('Library hides unrelated global class shortcuts without affecting other routes', () => {
+  const shell = read('src/components/WorkspaceShell.jsx')
+  const page = read('src/pages/LibraryPage.jsx')
+  assert.match(shell, /const showClassShortcuts = mode !== 'study' && location\.pathname !== '\/library'/)
+  assert.match(shell, /\{showClassShortcuts && location\.pathname !== '\/teach' &&/)
+  assert.match(shell, /\{showClassShortcuts \? \(/)
+  assert.match(page, /Upload files/)
+  assert.match(page, /Add link/)
+})
