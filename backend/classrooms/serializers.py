@@ -1,5 +1,4 @@
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from rest_framework import serializers
@@ -9,6 +8,7 @@ from authenticate.access import has_teaching_entitlement
 from operations.models import InstitutionMembership
 from .access import institution_role_allows_class_role
 from .file_safety import validate_uploaded_asset
+from .external_links import safe_external_http_url
 from .memory_references import resource_in_committed_snapshot
 from .models import Classroom, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
 
@@ -291,6 +291,14 @@ class ResourceSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    def to_representation(self, instance):
+        output = super().to_representation(instance)
+        if instance.kind == Resource.Kind.LINK:
+            # Old rows may predate strict URL validation. Do not expose a
+            # clickable script/data/credentialed destination from any API.
+            output["source_url"] = safe_external_http_url(instance.source_url)
+        return output
+
     def get_storage_key(self, obj):
         # Compatibility field only. Never serialize the underlying local
         # path or S3 object key: classroom file access is exclusively through
@@ -365,17 +373,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             # POST directly to this API. Forbid non-web schemes and misleading
             # user:password@host URLs, even if a generic URLField accepts them.
             if self.instance is None or "source_url" in attrs:
-                try:
-                    parsed_url = urlsplit(source_url)
-                    allowed_url = (
-                        parsed_url.scheme.lower() in ("http", "https")
-                        and bool(parsed_url.hostname)
-                        and not parsed_url.username
-                        and not parsed_url.password
-                    )
-                except ValueError:
-                    allowed_url = False
-                if not allowed_url:
+                if not safe_external_http_url(source_url):
                     raise serializers.ValidationError({
                         "source_url": "Use a valid HTTP(S) link without embedded credentials.",
                     })
