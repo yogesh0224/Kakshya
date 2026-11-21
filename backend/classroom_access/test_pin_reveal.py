@@ -71,6 +71,73 @@ class TeacherDailyPinRevealTests(TestCase):
         self.assertEqual(current.data["pin"], replaced.data["pin"])
         self.assertNotEqual(current.data["pin"], original)
 
+    def test_school_removal_invalidates_pin_even_after_reassignment(self):
+        original = self.call("post")
+        self.assertEqual(original.status_code, 201, original.data)
+        original_pin = original.data["pin"]
+        from operations.models import InstitutionMembership
+        member = InstitutionMembership.objects.get(
+            institution=self.org, user=self.teacher,
+        )
+        removed = self.manager.delete(
+            f"/api/institutions/{self.org.pk}/members/{member.pk}/",
+        )
+        self.assertEqual(removed.status_code, 204, removed.data)
+        record = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        self.assertIsNotNone(record.revoked_at)
+        self.assertGreater(record.generation, 1)
+        self.assertEqual(self.call("post", path=self.reveal_url).status_code, 403)
+
+        member.active = True
+        member.save(update_fields=["active"])
+        assigned = self.manager.post(
+            f"/api/institutions/{self.org.pk}/classes/{self.management.pk}/assignments/",
+            {"membership_id": str(member.pk)}, format="json",
+        )
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        # The previous PIN must NOT be recoverable after explicit reattachment.
+        self.assertEqual(self.call("post", path=self.reveal_url).status_code, 400)
+        replacement = self.call("post")
+        self.assertEqual(replacement.status_code, 201, replacement.data)
+        self.assertNotEqual(replacement.data["pin"], original_pin)
+
+    def test_last_class_unassignment_revokes_pin_but_other_class_preserves_it(self):
+        issued = self.call("post")
+        self.assertEqual(issued.status_code, 201, issued.data)
+        from operations.models import InstitutionMembership
+        from classrooms.models import ClassMembership
+        member = InstitutionMembership.objects.get(institution=self.org, user=self.teacher)
+        # With another active class, unassigning the first class must not
+        # invalidate teaching access in the second class.
+        ClassMembership.objects.create(
+            classroom=self.science, user=self.teacher,
+            role=ClassMembership.Role.TEACHER,
+        )
+        first = self.manager.delete(
+            f"/api/institutions/{self.org.pk}/classes/{self.management.pk}/"
+            f"assignments/{member.pk}/",
+        )
+        self.assertEqual(first.status_code, 204, first.data)
+        self.assertEqual(
+            self.call("post", path=self.reveal_url).data["pin"],
+            issued.data["pin"],
+        )
+
+        last = self.manager.delete(
+            f"/api/institutions/{self.org.pk}/classes/{self.science.pk}/"
+            f"assignments/{member.pk}/",
+        )
+        self.assertEqual(last.status_code, 204, last.data)
+        record = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        self.assertIsNotNone(record.revoked_at)
+        self.assertEqual(self.call("post", path=self.reveal_url).status_code, 403)
+
     def test_missing_pin_cannot_be_shown_or_silently_generated(self):
         missing = self.call("post", path=self.reveal_url)
         self.assertEqual(missing.status_code, 400, missing.data)
