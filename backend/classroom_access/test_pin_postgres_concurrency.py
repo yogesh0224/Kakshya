@@ -1,0 +1,250 @@
+"""Real two-connection PostgreSQL security concurrency tests.
+
+Unlike the deterministic mock-based lock tests, these use TransactionTestCase,
+one transaction per thread, and pg_blocking_pids() to PROVE a worker actually
+waited for the institution row lock before its authorization decision.
+
+Run only against Django's isolated, disposable PostgreSQL TEST database.
+Never use live records or point TEST['NAME'] at a deployed database.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from queue import Queue
+from time import monotonic, sleep
+from unittest.mock import patch
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import connection, connections, transaction
+from django.test import TransactionTestCase, override_settings
+
+from authenticate.models import User
+from classrooms.models import ClassMembership
+from operations.models import Institution, InstitutionMembership
+from teaching.models import TeachingSession
+
+from .models import (
+    ClassAccount, ClassLobbySession, ClassShift, ClassroomAccessAudit,
+    InstitutionDailyClassPin, ShiftTeachingState, TeacherDailyPin,
+)
+from .services import (
+    issue_teacher_daily_pin, recover_teacher_daily_pin,
+    revoke_teacher_pins_for_membership_change,
+)
+from .teaching_services import claim_shift_teacher, issue_shared_pin
+from .test_room_pairing import RoomBoardPairingTests
+
+
+@override_settings(
+    KAKSHYA_CLASSROOM_ACCESS_ENABLED=True,
+    KAKSHYA_CLASSROOM_LOBBY_ENABLED=True,
+)
+class PostgresPinConcurrencyTests(TransactionTestCase):
+    """Separate DB connections with a real blocked SELECT FOR UPDATE.
+
+    Keep the test DB disposable: TransactionTestCase flushes its rows and may
+    execute destructive cleanup. It is never suitable for the current live DB.
+    """
+
+    def setUp(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Real row-lock concurrency tests require PostgreSQL.")
+        # Reuse established room/shift fixture creation, not TestCase's
+        # wrapping transaction (this class inherits TransactionTestCase).
+        RoomBoardPairingTests.setUp(self)
+
+    @staticmethod
+    def _worker(operation, org_id, issuer_id, teacher_id, shift_id, lobby_id, ready):
+        """Load users before the parent changes DB roles, then block on the row."""
+        connections["default"].close()
+        try:
+            institution = Institution.objects.get(pk=org_id)
+            issuer = User.objects.get(pk=issuer_id)
+            teacher = User.objects.get(pk=teacher_id)
+            shift = ClassShift.objects.get(pk=shift_id)
+            lobby = (ClassLobbySession.objects.get(pk=lobby_id)
+                     if lobby_id is not None else None)
+
+            with connection.cursor() as cursor:
+                # Fail rather than hang if there is an unexpected lock-order
+                # deadlock or a worker waits beyond the test's safety budget.
+                cursor.execute("SET lock_timeout = '8000ms'")
+                cursor.execute("SELECT pg_backend_pid()")
+                worker_pid = cursor.fetchone()[0]
+            ready.put(worker_pid)
+
+            try:
+                if operation == "delegated_issue":
+                    issue_teacher_daily_pin(
+                        coordinator=issuer, institution=institution,
+                        teacher=teacher, on_date=shift.local_date,
+                    )
+                elif operation == "self_issue":
+                    issue_teacher_daily_pin(
+                        coordinator=teacher, institution=institution,
+                        teacher=teacher, on_date=shift.local_date,
+                        self_service=True,
+                    )
+                elif operation == "reveal":
+                    recover_teacher_daily_pin(
+                        institution=institution, teacher=teacher,
+                        on_date=shift.local_date,
+                    )
+                elif operation == "shared_issue":
+                    issue_shared_pin(coordinator=issuer, institution=institution)
+                elif operation == "board_claim":
+                    # The fabricated lobby is only for isolating the row-lock
+                    # authorization boundary. Real board binding/QR has its
+                    # own HTTP attack tests; no bypass is added to production.
+                    with patch("classroom_access.teaching_services._require_board_binding"):
+                        claim_shift_teacher(
+                            shift=shift, teacher_id=str(teacher.pk),
+                            pin="0000", lobby_session=lobby, now=shift.opens_at
+                            + timedelta(minutes=10),
+                        )
+                else:
+                    raise AssertionError(f"Unknown test operation: {operation}")
+            except (PermissionDenied, ValidationError) as exc:
+                return ("denied", type(exc).__name__)
+            return ("allowed", None)
+        finally:
+            connections["default"].close()
+
+    def _await_real_row_block(self, worker_pid, holder_pid):
+        """Observe the worker blocked by THIS parent's real PostgreSQL PID."""
+        deadline = monotonic() + 5
+        while monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_blocking_pids(%s)", [worker_pid])
+                blockers = cursor.fetchone()[0]
+            if holder_pid in blockers:
+                return True
+            sleep(0.02)
+        return False
+
+    def _compete(self, operation, mutate, *, lobby_id=None):
+        """Commit a permission change while a separate worker waits on org."""
+        ready = Queue(maxsize=1)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                Institution.objects.select_for_update().get(pk=self.org.pk)
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_backend_pid()")
+                    holder_pid = cursor.fetchone()[0]
+
+                future = pool.submit(
+                    self._worker, operation, self.org.pk, self.coordinator.pk,
+                    self.teacher.pk, self.shift.pk, lobby_id, ready,
+                )
+                worker_pid = ready.get(timeout=8)
+                self.assertNotEqual(worker_pid, holder_pid)
+                blocked = self._await_real_row_block(worker_pid, holder_pid)
+                # Do not assert until after transaction exit: even a failure
+                # must release the row lock before future.result()/cleanup.
+                mutate()
+
+            outcome = future.result(timeout=12)
+        self.assertTrue(
+            blocked,
+            "Worker never reached a real PostgreSQL row-lock wait; "
+            "the test must not pass from mere thread timing.",
+        )
+        return outcome
+
+    def _revoke_teacher(self):
+        InstitutionMembership.objects.filter(
+            institution=self.org, user=self.teacher,
+        ).update(active=False)
+        ClassMembership.objects.filter(
+            classroom__organization=self.org, user=self.teacher,
+        ).update(status=ClassMembership.Status.PAUSED)
+        revoke_teacher_pins_for_membership_change(
+            institution=self.org, teacher=self.teacher, actor=self.coordinator,
+        )
+
+    def _revoke_coordinator(self):
+        InstitutionMembership.objects.filter(
+            institution=self.org, user=self.coordinator,
+        ).update(active=False)
+
+    def test_revoked_coordinator_cannot_issue_after_waiting_on_real_row_lock(self):
+        result = self._compete("delegated_issue", self._revoke_coordinator)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
+    def test_revoked_coordinator_cannot_issue_shared_pin_after_row_lock(self):
+        result = self._compete("shared_issue", self._revoke_coordinator)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        self.assertFalse(InstitutionDailyClassPin.objects.filter(
+            institution=self.org,
+        ).exists())
+
+    def test_removed_teacher_cannot_issue_self_pin_after_real_row_lock(self):
+        result = self._compete("self_issue", self._revoke_teacher)
+        self.assertEqual(result, ("denied", "ValidationError"))
+        self.assertFalse(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+        ).exists())
+
+    def test_revoke_wins_over_inflight_pin_reveal(self):
+        pin = issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date,
+            self_service=True,
+        )["pin"]
+        result = self._compete("reveal", self._revoke_teacher)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        record = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        self.assertIsNotNone(record.revoked_at)
+        self.assertFalse(ClassroomAccessAudit.objects.filter(
+            institution=self.org, actor=self.teacher,
+            action="teacher_daily_pin_self_viewed",
+        ).exists())
+        # No new secret may be returned or generated on the stale request.
+        self.assertEqual(len(pin), 4)
+
+    def test_board_claim_cannot_beat_committed_teacher_removal(self):
+        issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date,
+            self_service=True,
+        )
+        self.shift.status = ClassShift.Status.ACTIVE
+        self.shift.save(update_fields=["status"])
+        class_account = ClassAccount.objects.create(
+            classroom=self.management, login_name="race-lobby-account",
+            password_hash="no-personal-account-access",
+        )
+        lobby = ClassLobbySession.objects.create(
+            class_account=class_account, token_digest="9" * 64,
+            account_generation=class_account.generation,
+            expires_at=self.now + timedelta(hours=2),
+        )
+        state = ShiftTeachingState.objects.create(
+            shift=self.shift, lobby_session=lobby,
+        )
+
+        result = self._compete(
+            "board_claim", self._revoke_teacher, lobby_id=lobby.pk,
+        )
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        state.refresh_from_db()
+        self.assertIsNone(state.current_teacher_id)
+        self.assertFalse(TeachingSession.objects.filter(
+            classroom=self.management, started_by=self.teacher,
+            status=TeachingSession.Status.ACTIVE,
+        ).exists())
+
+    def test_uncontested_teacher_issue_succeeds_after_lock_is_released(self):
+        # A control: the harness must not simply return "denied" for every
+        # request. Genuine authorized work should continue after release.
+        result = self._compete("self_issue", lambda: None)
+        self.assertEqual(result, ("allowed", None))
+        self.assertTrue(TeacherDailyPin.objects.filter(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date, revoked_at__isnull=True,
+        ).exists())
