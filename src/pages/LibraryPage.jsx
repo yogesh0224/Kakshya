@@ -622,7 +622,7 @@ function LibraryPage() {
         }
         if (additions.length) {
           void refreshOriginalStorageUsage()
-          setResources((current) => [
+          setResources((current) => startedVersion !== authVersion.current ? current : [
             ...additions,
             ...current.filter((item) => !additions.some((asset) => asset.id === item.id)),
           ])
@@ -728,6 +728,7 @@ function LibraryPage() {
         return
       }
       setResources((current) => {
+        if (startedVersion !== authVersion.current) return current
         const next = current.map((item) =>
           item.id === resourceId
             ? { ...item,
