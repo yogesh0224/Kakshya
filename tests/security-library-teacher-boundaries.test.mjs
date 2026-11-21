@@ -216,7 +216,7 @@ test('PostgreSQL PIN race suite uses distinct connections and proves row blockin
   assert.match(code, /"LOCATION": "isolated-postgres-pin-concurrency"/)
   // Fixture initialization errors should be surfaced, not disguised as
   // a queue timeout; mutation is only allowed after a confirmed blocker.
-  assert.match(code, /ready\.put\(\("error", f"\{type\(exc\)\.__name__\}: \{exc\}"\)\)/)
+  assert.match(code, /ready\.put_nowait\(\("error", f"\{type\(exc\)\.__name__\}: \{exc\}"\)\)/)
   assert.match(code, /if signal != "ready":/)
   assert.match(code, /if blocked:\s+mutate\(\)/)
 })
