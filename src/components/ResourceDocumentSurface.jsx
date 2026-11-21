@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getAuthSession } from '../lib/localAuth'
 import { FileWarning, Loader2, RefreshCw } from 'lucide-react'
 import { fetchResourcePreview } from '../lib/resourcePreviewApi'
+import { safeExternalHttpUrl } from '../lib/safeExternalHttpUrl'
 import { pptxTextSizeCqw } from '../lib/pptxSlideLayout'
 
 function pxPercent(value, total) {
@@ -249,7 +250,7 @@ function ImageSurface({ preview, reading = false }) {
 }
 
 function LinkSurface({ preview, name }) {
-  const url = preview.sourceUrl || ''
+  const url = safeExternalHttpUrl(preview.sourceUrl)
   return (
     <div className="flex min-h-[360px] w-full items-center justify-center rounded-[10px] border border-[#DCE3EA] bg-white p-7 text-center shadow-[0_12px_36px_rgba(16,24,40,0.10)]">
       <div className="max-w-[520px]">
@@ -261,12 +262,16 @@ function LinkSurface({ preview, name }) {
           <a
             href={url}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="focus-ring mt-4 inline-flex rounded-[7px] bg-brand px-3 py-2 text-[12px] font-semibold text-white hover:bg-brand-strong"
           >
             Open reference ↗
           </a>
-        ) : null}
+        ) : (
+          <p role="status" className="mt-4 text-[12px] text-muted">
+            This link is unavailable. Ask the teacher to update it.
+          </p>
+        )}
       </div>
     </div>
   )
