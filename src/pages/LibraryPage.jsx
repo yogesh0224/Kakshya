@@ -450,13 +450,16 @@ function LibraryPage() {
     setStorageUsage(null)
     let active = true
     const accountId = session.userId
+    const startedVersion = authVersion.current
     fetchLibraryStorageUsage().then((result) => {
-      if (active && getAuthSession()?.userId === accountId && result.ok) {
+      if (active && startedVersion === authVersion.current
+          && getAuthSession()?.userId === accountId && result.ok) {
         setStorageUsage(result.usage)
       }
     })
     fetchLibraryAssets().then((result) => {
-      if (!active || getAuthSession()?.userId !== accountId) return
+      if (!active || startedVersion !== authVersion.current
+          || getAuthSession()?.userId !== accountId) return
       if (!result.ok) {
         setLibraryError(result.error)
         return
@@ -500,11 +503,13 @@ function LibraryPage() {
     if (!resource?.serverAsset || !link?.resourceId || manageLock.current) return
     if (!window.confirm('Remove “' + resource.name + '” from ' + link.className +
       '? Saved lessons cannot lose materials they already used.')) return
+    const startedVersion = authVersion.current
     manageLock.current = true
     setBusyResourceId(resource.id)
     setManageError('')
     try {
       const result = await deleteServerResource(link.classId, link.resourceId)
+      if (startedVersion !== authVersion.current) return
       if (!result.ok) {
         setManageError(result.error || 'Could not detach this class material.')
         return
@@ -525,12 +530,14 @@ function LibraryPage() {
       setManageError('Remove this material from its classes first.')
       return
     }
+    const startedVersion = authVersion.current
     manageLock.current = true
     setBusyResourceId(item.id)
     setManageError('')
     try {
       if (item.serverAsset) {
         const result = await deleteLibraryAsset(item.assetId)
+        if (startedVersion !== authVersion.current) return
         if (!result.ok) {
           setManageError(result.error || 'The file could not be deleted.')
           return
