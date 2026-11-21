@@ -5,6 +5,7 @@ import {
   FolderOpen, Loader2, LockKeyhole, RefreshCw, X,
 } from 'lucide-react'
 import WorkspaceShell from '../components/WorkspaceShell'
+import { subscribeToAuthChanges } from '../lib/localAuth'
 import { getInstitutionTeacherWorkspace, issueMyInstitutionPin, revealMyInstitutionPin } from '../lib/institutionApi'
 import {
   resolveManualShiftCode, loadInterruptedBoardLessons, finalizeInterruptedBoardLesson,
@@ -140,11 +141,34 @@ export default function InstitutionTeacherWorkspacePage() {
   const [pinBusy, setPinBusy] = useState(false)
   const [pinError, setPinError] = useState('')
   const [pinIssued, setPinIssued] = useState(false)
+  const authEpoch = useRef(0)
+  const [authRevision, setAuthRevision] = useState(0)
+
+  useEffect(() => subscribeToAuthChanges(() => {
+    // A shared device can sign out or switch accounts without unmounting
+    // this route. Neither the old PIN nor its class roster may remain visible.
+    authEpoch.current += 1
+    pinRequestVersion.current += 1
+    setPrivatePin('')
+    setPinIssued(false)
+    setPinBusy(false)
+    setData(null)
+    setError('')
+    setScanner(false)
+    setManualCode('')
+    setManualError('')
+    setInterruptedLessons([])
+    setRecoveryError('')
+    setRecoveryNotice('')
+    setAuthRevision((value) => value + 1)
+  }), [])
+
   useEffect(() => {
     let alive = true
+    const startedEpoch = authEpoch.current
     setLoading(true); setData(null); setError('')
     void getInstitutionTeacherWorkspace(orgId).then((result) => {
-      if (!alive) return
+      if (!alive || startedEpoch !== authEpoch.current) return
       setLoading(false)
       if (result.ok) {
         setData(result.data)
@@ -153,15 +177,16 @@ export default function InstitutionTeacherWorkspacePage() {
       else setError(result.error || 'Cannot load your institution workspace.')
     })
     return () => { alive = false }
-  }, [orgId, revision])
+  }, [orgId, revision, authRevision])
 
   useEffect(() => {
     let alive = true
+    const startedEpoch = authEpoch.current
     setRecoveryError('')
     setRecoveryNotice('')
     setInterruptedLessons([])
     void loadInterruptedBoardLessons().then((result) => {
-      if (!alive) return
+      if (!alive || startedEpoch !== authEpoch.current) return
       if (!result.ok) {
         setRecoveryError(result.error || 'Could not check interrupted classroom lessons.')
         return
@@ -171,14 +196,14 @@ export default function InstitutionTeacherWorkspacePage() {
       ))
     })
     return () => { alive = false }
-  }, [orgId, revision])
+  }, [orgId, revision, authRevision])
 
   useEffect(() => {
     pinRequestVersion.current += 1
     setPinBusy(false)
     setPrivatePin('')
     setPinError('')
-  }, [orgId, revision])
+  }, [orgId, revision, authRevision])
 
   useEffect(() => {
     if (!privatePin) return undefined
@@ -199,7 +224,12 @@ export default function InstitutionTeacherWorkspacePage() {
     event.preventDefault()
     if (manualBusy || manualCode.replace(/[^2-9A-HJ-NP-Z]/gi, '').length !== 12) return
     setManualBusy(true); setManualError('')
+    const startedEpoch = authEpoch.current
     const result = await resolveManualShiftCode(manualCode)
+    if (startedEpoch !== authEpoch.current) {
+      setManualBusy(false)
+      return
+    }
     setManualBusy(false)
     if (!result.ok) {
       setManualError(result.error || 'Opening code invalid or expired. Request a fresh code on the board.')
@@ -217,7 +247,12 @@ export default function InstitutionTeacherWorkspacePage() {
     )) return
     setRecoveryBusy(lesson.session_id)
     setRecoveryError(''); setRecoveryNotice('')
+    const startedEpoch = authEpoch.current
     const result = await finalizeInterruptedBoardLesson(lesson.session_id)
+    if (startedEpoch !== authEpoch.current) {
+      setRecoveryBusy('')
+      return
+    }
     setRecoveryBusy('')
     if (!result.ok) {
       setRecoveryError(result.error || 'The interrupted lesson could not be finalized.')
