@@ -103,8 +103,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
         className="live-sheet-enter w-full max-w-[480px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <p className="ui-meta text-muted">Share an existing Library file</p>
-            <h2 id="library-share-title" className="mt-1 ui-section-title text-ink">Add to a class</h2>
+            <h2 id="library-share-title" className="ui-section-title text-ink">Add to a class</h2>
             <p className="mt-1 truncate ui-body-sm text-muted" title={item.name}>{item.name}</p>
           </div>
           <button type="button" onClick={onClose} disabled={Boolean(sharingClassId)}
@@ -121,7 +120,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
         {available.length ? (
           <>
             <label className="mt-5 block">
-              <span className="ui-field-label">Choose a teaching class</span>
+              <span className="ui-field-label">Choose a class</span>
               <select autoFocus className="ui-control ui-control-md focus-ring mt-1 w-full"
                 value={classId} onChange={(event) => setClassId(event.target.value)}>
                 <option value="">Choose class…</option>
@@ -142,7 +141,7 @@ function ShareMenu({ item, teachingClasses, directoryStatus, onShare, onClose, e
               </select>
             </label>
             <p className="mt-2 rounded-lg bg-subtle px-3 py-2 ui-meta text-muted">
-              {visibilityHint(visibility)} The original file stays in your Library.
+              {visibilityHint(visibility)}
             </p>
             <button type="button" onClick={() => onShare(selectedClass, visibility)}
               disabled={!selectedClass || Boolean(sharingClassId)}
@@ -235,8 +234,7 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
         className="live-sheet-enter w-full max-w-[520px] rounded-panel border border-line bg-surface p-5 shadow-[0_24px_64px_rgba(13,23,48,0.22)]">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="ui-meta text-muted">Library file management</p>
-            <h2 id="library-manage-title" className="mt-1 ui-section-title text-ink">Manage resource</h2>
+            <h2 id="library-manage-title" className="ui-section-title text-ink">Manage resource</h2>
             <p className="mt-1 break-words ui-body-sm text-muted">{item.name}</p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} autoFocus
@@ -277,10 +275,10 @@ function ManageResourceModal({ item, busy, error, onClose, onDetach, onDelete })
           <h3 className="ui-label text-ink">Delete uploaded file</h3>
           <p className="mt-1 ui-body-sm text-muted">
             {!item.serverAsset
-              ? 'Remove this device-only Library entry. Materials already attached to a class stay there.'
+              ? 'Removes this device-only entry. Existing class materials remain.'
               : canDelete
-                ? 'Permanently remove this Library entry and the uploaded file. This cannot be undone.'
-                : 'Remove it from every class first. Files referenced by saved teaching history cannot be detached or deleted.'}
+                ? 'Permanently deletes the uploaded file. This cannot be undone.'
+                : 'Remove from all classes first. Files in saved lessons cannot be deleted.'}
           </p>
           {canDelete && confirmDelete ? (
             <div className="mt-3 rounded-lg border border-danger/20 bg-danger-soft/50 p-3">
@@ -332,9 +330,8 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         }}
         className="live-sheet-enter w-full max-w-[460px] rounded-panel border border-line bg-surface p-5 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
       >
-        <p className="ui-label text-muted">Library resource</p>
-        <h2 id="add-link-title" className="mt-1 ui-section-title text-ink">Add a link</h2>
-        <p className="mt-1 ui-body-sm text-muted">Save a web resource to share into your classes. Links in My Library are saved on this device; class attachments are saved to the classroom.</p>
+        <h2 id="add-link-title" className="ui-section-title text-ink">Add a link</h2>
+        <p className="mt-1 text-[12px] text-muted">Saved on this device until shared with a class.</p>
 
         <label className="mt-4 block">
           <span className="ui-field-label">Resource name</span>
