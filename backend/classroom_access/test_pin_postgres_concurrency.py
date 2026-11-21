@@ -28,9 +28,9 @@ from .models import (
 )
 from .services import (
     issue_teacher_daily_pin, recover_teacher_daily_pin,
-    revoke_teacher_pins_for_membership_change,
+    revoke_teacher_daily_pin, revoke_teacher_pins_for_membership_change,
 )
-from .teaching_services import claim_shift_teacher, issue_shared_pin
+from .teaching_services import claim_shift_teacher, issue_shared_pin, revoke_shared_pin
 from .test_room_pairing import RoomBoardPairingTests
 
 
@@ -78,6 +78,11 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                         coordinator=issuer, institution=institution,
                         teacher=teacher, on_date=shift.local_date,
                     )
+                elif operation == "delegated_revoke":
+                    revoke_teacher_daily_pin(
+                        coordinator=issuer, institution=institution,
+                        teacher=teacher, on_date=shift.local_date,
+                    )
                 elif operation == "self_issue":
                     issue_teacher_daily_pin(
                         coordinator=teacher, institution=institution,
@@ -91,6 +96,8 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
                     )
                 elif operation == "shared_issue":
                     issue_shared_pin(coordinator=issuer, institution=institution)
+                elif operation == "shared_revoke":
+                    revoke_shared_pin(coordinator=issuer, institution=institution)
                 elif operation == "board_claim":
                     # The fabricated lobby is only for isolating the row-lock
                     # authorization boundary. Real board binding/QR has its
@@ -199,6 +206,29 @@ class PostgresPinConcurrencyTests(TransactionTestCase):
         self.assertFalse(InstitutionDailyClassPin.objects.filter(
             institution=self.org,
         ).exists())
+
+    def test_revoked_coordinator_cannot_revoke_teacher_pin_after_row_lock(self):
+        issue_teacher_daily_pin(
+            coordinator=self.teacher, institution=self.org,
+            teacher=self.teacher, on_date=self.shift.local_date,
+            self_service=True,
+        )
+        result = self._compete("delegated_revoke", self._revoke_coordinator)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        pin = TeacherDailyPin.objects.get(
+            institution=self.org, teacher=self.teacher,
+            local_date=self.shift.local_date,
+        )
+        self.assertIsNone(pin.revoked_at)
+        self.assertEqual(pin.generation, 1)
+
+    def test_revoked_coordinator_cannot_revoke_shared_pin_after_row_lock(self):
+        issue_shared_pin(coordinator=self.coordinator, institution=self.org)
+        result = self._compete("shared_revoke", self._revoke_coordinator)
+        self.assertEqual(result, ("denied", "PermissionDenied"))
+        pin = InstitutionDailyClassPin.objects.get(institution=self.org)
+        self.assertIsNone(pin.revoked_at)
+        self.assertEqual(pin.generation, 1)
 
     def test_removed_teacher_cannot_issue_self_pin_after_real_row_lock(self):
         result = self._compete("self_issue", self._revoke_teacher)
