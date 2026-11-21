@@ -117,20 +117,6 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
           ))}
         </nav>
 
-        <div className="mt-auto border-t border-line p-3">
-          <Link
-            to="/settings/profile"
-            className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80 hover:ring-1 hover:ring-line"
-          >
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
-              {initialsFromName(session?.name)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
-              <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
-            </div>
-          </Link>
-        </div>
       </aside>
 
       {mobileOpen ? (
@@ -205,21 +191,6 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
               ))}
             </nav>
 
-            <div className="border-t border-line p-3">
-              <Link
-                to="/settings/profile"
-                onClick={onCloseMobile}
-                className="focus-ring flex items-center gap-2.5 rounded-[10px] bg-subtle p-2 transition-colors hover:bg-subtle/80"
-              >
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[11px] font-bold text-brand">
-                  {initialsFromName(session?.name)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12px] font-semibold text-ink">{session?.name || 'Account'}</p>
-                  <p className="truncate text-[11px] text-muted">{teachingEnabled ? 'Teacher' : 'Student'}</p>
-                </div>
-              </Link>
-            </div>
           </aside>
         </div>
       ) : null}
