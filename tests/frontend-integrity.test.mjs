@@ -4518,7 +4518,7 @@ test('material management separates viewing from changes and makes class attachm
   const classResources = readFileSync(new URL('../src/pages/ClassResourcesPage.jsx', import.meta.url), 'utf8')
 
   assert.match(library, /Add to class/)
-  assert.match(library, /Choose a teaching class/)
+  assert.match(library, /Choose a class/)
   assert.match(library, /onShare\(selectedClass, visibility\)/)
   assert.match(library, /disabled=\{!selectedClass \|\| Boolean\(sharingClassId\)\}/)
   assert.match(library, /visibilityHint\(visibility\)/)
