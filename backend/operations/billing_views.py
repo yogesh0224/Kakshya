@@ -345,6 +345,10 @@ class AdminInstitutionTeacherDetailView(APIView):
         ClassMembership.objects.filter(
             classroom__organization=institution, user=membership.user,
         ).update(status=ClassMembership.Status.PAUSED)
+        from classroom_access.services import revoke_teacher_pins_for_membership_change
+        revoke_teacher_pins_for_membership_change(
+            institution=institution, teacher=membership.user, actor=request.user,
+        )
         record_admin_action(
             actor=request.user,
             action="institution.teacher_removed",
