@@ -56,34 +56,30 @@ class LibraryAttackMatrixTests(APITestCase):
         self.api_outsider = APIClient()
         self.api_outsider.force_login(self.outsider)
 
-        uploaded = self.api_owner.post(
-            "/api/library/assets/", {"file": SimpleUploadedFile(
-                "private.pdf", b"%PDF-1.4\nTeacher private attack test bytes",
-                content_type="application/pdf",
-            )}, format="multipart",
-        )
-        self.assertEqual(uploaded.status_code, 201, uploaded.data)
-        self.asset_id = uploaded.data["id"]
         self.resources = {}
         for visibility in (
             Resource.Visibility.TEACHER_PRIVATE,
             Resource.Visibility.CLASS_VISIBLE,
             Resource.Visibility.PRESENT_ONLY,
         ):
+            # A Library asset has only one association per classroom; use
+            # separate files so each sharing policy is tested independently.
+            uploaded = self.api_owner.post(
+                "/api/library/assets/", {"file": SimpleUploadedFile(
+                    visibility + ".pdf", b"%PDF-1.4\nTeacher attack test bytes",
+                    content_type="application/pdf",
+                )}, format="multipart",
+            )
+            self.assertEqual(uploaded.status_code, 201, uploaded.data)
             resource = self.api_owner.post(
                 f"/api/classes/{self.classroom.pk}/resources/", {
                     "name": visibility + " PDF",
-                    "asset_id": self.asset_id,
+                    "kind": Resource.Kind.PDF,
+                    "asset_id": uploaded.data["id"],
                     "visibility": visibility,
                 }, format="json",
             )
-            # An original asset may be attached only once per classroom.
-            # Use a distinct asset for the remaining visibility cases.
-            if resource.status_code == 200 and visibility != Resource.Visibility.TEACHER_PRIVATE:
-                # The API updates the existing attachment's visibility. Save
-                # its resource ID and create separate assets below instead.
-                pass
-            self.assertIn(resource.status_code, (200, 201), resource.data)
+            self.assertEqual(resource.status_code, 201, resource.data)
             self.resources[visibility] = resource.data["id"]
 
     def test_cross_account_resource_uuids_do_not_bypass_teacher_ownership(self):
