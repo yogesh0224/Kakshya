@@ -16,9 +16,12 @@ test('assigned teachers see the real institution name without losing personal na
   assert.match(shell, /WORKSPACE_TERMS\.home/)
   assert.match(shell, /WORKSPACE_TERMS\.myLibrary/)
   assert.match(page, /data\?\.display_name/)
-  for (const label of ['Home', 'My classes', 'Library', 'Settings']) {
+  for (const label of ['My classes', "Today's PIN", 'Approve a classroom', 'Preparation library', 'Institution account']) {
     assert.ok(page.includes(label), label)
   }
+  assert.doesNotMatch(page, /Institution teacher sections/)
+  assert.match(page, /Back to institution/)
+  assert.match(page, /validTabs\.includes\(params\.get\('tab'\)\)/)
   assert.match(api, /getInstitutionTeacherWorkspace/)
   assert.match(app, /path="\/institution-workspace\/:orgId"/)
 })
@@ -57,7 +60,7 @@ test('shared board and teacher institution workspace do not upload teaching mate
   assert.doesNotMatch(board, /<input[^>]*type="file"|uploadResource|createResourceAsset/)
   assert.doesNotMatch(page, /<input[^>]*type="file"|uploadResource|createResourceAsset/)
   assert.match(api, /"uploads_on_classroom_board": False/)
-  assert.match(page, /Shared room boards are view-only and cannot upload or edit files/)
+  assert.match(page, /Shared room boards can view materials, not upload files/)
   assert.match(page, /to="\/library"/)
 })
 
@@ -70,6 +73,24 @@ test('single timetable replaces legacy morning-afternoon shift configuration', (
   assert.match(workspace, /<TimetableEditor/)
   assert.match(workspace, /<TimetableDatePage/)
   assert.doesNotMatch(coordinator, /'Teaching day', start: '08:00', end: '17:00'/)
+})
+
+test('teacher home prioritizes assigned classes and keeps PIN and opening code distinct', () => {
+  const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
+  const home = page.indexOf("activeTab === 'home'")
+  const classes = page.indexOf('id="teacher-home-classes"', home)
+  const pin = page.indexOf("Today's PIN", home)
+  const approval = page.indexOf('Approve a classroom', home)
+  assert.ok(home >= 0 && classes > home && pin > classes && approval > pin)
+  assert.match(page, /data\.classes\.slice\(0, 4\)/)
+  assert.match(page, /data\.shifts\?\.length > 0/)
+  assert.match(page, /getInstitutionTeacherWorkspace\(orgId\)/)
+  assert.match(page, /issueMyInstitutionPin\(orgId, replace\)/)
+  assert.match(page, /revealMyInstitutionPin\(orgId\)/)
+  assert.match(page, /resolveManualShiftCode\(manualCode\)/)
+  assert.match(page, /onClick=\{\(\) => setScanner\(\(s\) => !s\)\}/)
+  assert.match(page, /Only class-shared materials are available on the board/)
+  assert.doesNotMatch(page, /Generate a PIN once each morning|When a coordinator launches a class/)
 })
 
 test('institution navigation is distinctly grouped without changing personal workspace', () => {
