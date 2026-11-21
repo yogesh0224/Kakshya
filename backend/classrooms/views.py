@@ -20,6 +20,7 @@ from authenticate.models import TeachingEntitlement, User
 from operations.models import InstitutionMembership
 from .access import active_membership, active_teacher_membership, accessible_teacher_classroom_ids, classroom_accepts_changes, valid_resource_asset_provenance, valid_resource_asset_provenance_q, institution_member_allowed, institution_role_allows_class_role
 from .models import Classroom, ClassAnnouncement, ClassJoinRequest, ClassMembership, Resource, ResourceAsset
+from .external_links import safe_external_http_url
 from .memory_references import resource_in_committed_snapshot
 from .private_responses import PrivateClassroomResponseMixin
 from .previews import pptx_media_bytes, resource_preview_manifest
@@ -973,7 +974,7 @@ class ResourcePreviewView(PrivateClassroomResponseMixin, APIView):
                     "name": resource.name,
                     "kind": "link",
                     "page_count": 1,
-                    "source_url": resource.source_url,
+                    "source_url": safe_external_http_url(resource.source_url),
                 }
             )
 
