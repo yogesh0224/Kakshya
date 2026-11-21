@@ -140,7 +140,7 @@ def require_staff(request, organization):
     return None
 
 
-class InstitutionListCreateView(APIView):
+class InstitutionListCreateView(PrivateClassroomResponseMixin, APIView):
     def get(self, request):
         # Staff can manage an institution; assigned teachers only see their
         # own institution entry. This does NOT grant admin overview access.
@@ -201,7 +201,7 @@ class InstitutionListCreateView(APIView):
                         status=status.HTTP_201_CREATED)
 
 
-class InstitutionTeacherWorkspaceView(APIView):
+class InstitutionTeacherWorkspaceView(PrivateClassroomResponseMixin, APIView):
     """Personal-account-only institution teaching dashboard; never board access."""
 
     permission_classes = [IsAuthenticated]
@@ -402,7 +402,7 @@ class InstitutionInvitationAnswerView(APIView):
         return Response({"status": invitation.status, "institution_id": str(invitation.institution_id)})
 
 
-class InstitutionOverviewView(APIView):
+class InstitutionOverviewView(PrivateClassroomResponseMixin, APIView):
     def get(self, request, org_id):
         org = get_object_or_404(Institution, id=org_id, active=True)
         denied = require_staff(request, org)
@@ -577,7 +577,10 @@ class InstitutionMemberCreateView(APIView):
 class InstitutionMemberDetailView(APIView):
     @transaction.atomic
     def delete(self, request, org_id, member_id):
-        org = get_object_or_404(Institution, id=org_id, active=True)
+        # Match the lock order used by daily PIN issuance and staff removal.
+        org = get_object_or_404(
+            Institution.objects.select_for_update(), id=org_id, active=True,
+        )
         denied = require_staff(request, org)
         if denied:
             return denied
@@ -595,6 +598,10 @@ class InstitutionMemberDetailView(APIView):
         ClassMembership.objects.filter(
             classroom__organization=org, user=member.user,
         ).update(status=ClassMembership.Status.PAUSED)
+        from classroom_access.services import revoke_teacher_pins_for_membership_change
+        revoke_teacher_pins_for_membership_change(
+            institution=org, teacher=member.user, actor=request.user,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -660,7 +667,9 @@ class InstitutionClassAssignmentView(APIView):
 class InstitutionClassUnassignmentView(APIView):
     @transaction.atomic
     def delete(self, request, org_id, class_id, member_id):
-        org = get_object_or_404(Institution, id=org_id, active=True)
+        org = get_object_or_404(
+            Institution.objects.select_for_update(), id=org_id, active=True,
+        )
         denied = require_staff(request, org)
         if denied:
             return denied
@@ -676,7 +685,23 @@ class InstitutionClassUnassignmentView(APIView):
         if member.user_id == classroom.created_by_id:
             return Response({"detail": "Class creator access cannot be removed here."},
                             status=status.HTTP_400_BAD_REQUEST)
+        removed_teacher = ClassMembership.objects.filter(
+            classroom=classroom, user=member.user,
+            role=ClassMembership.Role.TEACHER,
+        ).exists()
         ClassMembership.objects.filter(classroom=classroom, user=member.user).delete()
+        # A code should not reappear after the last class assignment is
+        # removed, even if this account is assigned again later the same day.
+        if removed_teacher and not ClassMembership.objects.filter(
+            classroom__organization=org, user=member.user,
+            role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+            classroom__operational_status=Classroom.OperationalStatus.ACTIVE,
+        ).exists():
+            from classroom_access.services import revoke_teacher_pins_for_membership_change
+            revoke_teacher_pins_for_membership_change(
+                institution=org, teacher=member.user, actor=request.user,
+            )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
