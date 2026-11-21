@@ -32,7 +32,8 @@ test('teacher directory never gives an ordinary teacher admin overview access', 
   const page = read('src/pages/InstitutionPage.jsx')
   assert.match(backend, /assigned_teacher=Exists\(assigned\)/)
   assert.match(backend, /role=InstitutionMembership\.Role\.TEACHER, assigned_teacher=True/)
-  assert.match(backend, /class InstitutionTeacherWorkspaceView\(APIView\)/)
+  // The private response mixin prevents authenticated roster/PIN status caching.
+  assert.match(backend, /class InstitutionTeacherWorkspaceView\(PrivateClassroomResponseMixin, APIView\)/)
   assert.match(backend, /permission_classes = \[IsAuthenticated\]/)
   assert.match(backend, /memberships__user=request\.user/)
   assert.match(backend, /memberships__status=ClassMembership\.Status\.ACTIVE/)
