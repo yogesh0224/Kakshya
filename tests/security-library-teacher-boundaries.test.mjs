@@ -208,4 +208,15 @@ test('PostgreSQL PIN race suite uses distinct connections and proves row blockin
   // Never turn these real locking tests into TestCase (which wraps an outer
   // transaction and hides rows from other concurrent database connections).
   assert.doesNotMatch(code, /class PostgresPinConcurrencyTests\(TestCase\):/)
+  // A non-Postgres run must FAIL, not report eleven misleading green skips.
+  assert.match(code, /if connection\.vendor != "postgresql":\s+self\.fail\(/)
+  assert.doesNotMatch(code, /self\.skipTest\(/)
+  // The reused room fixture invokes cache.clear(): protect external Redis.
+  assert.match(code, /"BACKEND": "django\.core\.cache\.backends\.locmem\.LocMemCache"/)
+  assert.match(code, /"LOCATION": "isolated-postgres-pin-concurrency"/)
+  // Fixture initialization errors should be surfaced, not disguised as
+  // a queue timeout; mutation is only allowed after a confirmed blocker.
+  assert.match(code, /ready\.put\(\("error", f"\{type\(exc\)\.__name__\}: \{exc\}"\)\)/)
+  assert.match(code, /if signal != "ready":/)
+  assert.match(code, /if blocked:\s+mutate\(\)/)
 })
