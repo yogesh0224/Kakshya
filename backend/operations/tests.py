@@ -501,6 +501,41 @@ class AdminOperationsApiTests(APITestCase):
             active=True,
         ).count(), 1)
 
+    def test_subscription_seats_cannot_be_lowered_below_active_teacher_count(self):
+        self.client.force_authenticate(self.admin)
+        institution = Institution.objects.create(
+            name="Occupied School",
+            code="OCCUPIED",
+            created_by=self.admin,
+        )
+        plan = Subscription.objects.create(
+            institution=institution, plan=Subscription.Plan.INSTITUTION,
+            status=Subscription.Status.ACTIVE,
+            teacher_seats=2, starts_at=timezone.now(),
+        )
+        second_teacher = User.objects.create_user(
+            username="school-second-teacher",
+            email="second-school-teacher@example.com",
+            password="Correct-Horse-71!",
+        )
+        for user in (self.teacher, second_teacher):
+            InstitutionMembership.objects.create(
+                institution=institution, user=user,
+                role=InstitutionMembership.Role.TEACHER, active=True,
+            )
+
+        denied = self.client.patch(
+            f"/api/admin/subscriptions/{plan.id}/",
+            {"teacher_seats": 1}, format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_409_CONFLICT)
+        plan.refresh_from_db()
+        self.assertEqual(plan.teacher_seats, 2)
+        self.assertEqual(InstitutionMembership.objects.filter(
+            institution=institution, role=InstitutionMembership.Role.TEACHER,
+            active=True,
+        ).count(), 2)
+
     def test_class_suspension_ends_live_session_and_locks_teacher_changes(self):
         self.client.force_authenticate(self.admin)
 
