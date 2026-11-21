@@ -81,9 +81,14 @@ test('PIN cannot open a scheduled room before personally approved one-time QR', 
 
 test("teacher's personal Home makes QR approval and daily PIN visible", () => {
   const page = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
-  assert.ok(page.indexOf('My PIN for today') <
-    page.indexOf('When a class is launched · Approve opening'))
+  const home = page.indexOf("activeTab === 'home'")
+  const classes = page.indexOf('id="teacher-home-classes"', home)
+  const pin = page.indexOf("Today's PIN", home)
+  const opening = page.indexOf('Approve a classroom', home)
+  assert.ok(home >= 0 && classes > home && pin > classes && opening > pin,
+    'Assigned classes lead; daily PIN and board approval remain visible')
   assert.match(page, /Scan board QR/)
-  assert.match(page, /Review classroom opening/)
+  assert.match(page, /Review opening/)
+  assert.match(page, /Only class-shared materials are available on the board/)
   assert.match(page, /Your personal Library and teacher-private files stay locked/)
 })
