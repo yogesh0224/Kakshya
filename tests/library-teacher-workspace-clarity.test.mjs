@@ -75,3 +75,14 @@ test('Library hides unrelated global class shortcuts without affecting other rou
   assert.match(page, /Upload files/)
   assert.match(page, /Add link/)
 })
+
+test('shared sidebar does not repeat the profile already available in topbar', () => {
+  const shell = read('src/components/WorkspaceShell.jsx')
+  const sidebar = shell.slice(shell.indexOf('function WorkspaceSidebar('), shell.indexOf('function WorkspaceTopbar('))
+  const topbar = shell.slice(shell.indexOf('function WorkspaceTopbar('))
+  assert.doesNotMatch(sidebar, /initialsFromName\(session\?\.name\)/)
+  assert.match(sidebar, /label: 'Settings', icon: Settings, to: '\/settings\/profile'/)
+  assert.match(topbar, /initialsFromName\(session\?\.name\)/)
+  assert.match(topbar, /logoutFromKakshya\(\)/)
+  assert.match(shell, /aria-label="Mobile workspace navigation"/)
+})
