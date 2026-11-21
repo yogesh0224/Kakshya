@@ -61,10 +61,11 @@ def pin_status(*, institution, now=None):
 @transaction.atomic
 def issue_shared_pin(*, coordinator, institution, now=None):
     now = now or timezone.now()
-    require_coordinator(coordinator, institution)
-    # Lock the institution so concurrent rotations cannot create two valid PINs.
+    # Lock BEFORE checking current issuer authority. The coordinator may
+    # have been removed while waiting for another PIN operation.
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     record = InstitutionDailyClassPin.objects.select_for_update().filter(
         institution=institution, local_date=nepal_day(now),
     ).first()
@@ -97,9 +98,9 @@ def issue_shared_pin(*, coordinator, institution, now=None):
 @transaction.atomic
 def revoke_shared_pin(*, coordinator, institution, now=None):
     now = now or timezone.now()
-    require_coordinator(coordinator, institution)
     from operations.models import Institution
-    Institution.objects.select_for_update().get(pk=institution.pk)
+    institution = Institution.objects.select_for_update().get(pk=institution.pk)
+    require_coordinator(coordinator, institution)
     record = InstitutionDailyClassPin.objects.select_for_update().filter(
         institution=institution, local_date=nepal_day(now),
         revoked_at__isnull=True,
