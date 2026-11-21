@@ -331,7 +331,7 @@ function AddLinkModal({ open, title, url, setTitle, setUrl, onClose, onAdd }) {
         className="live-sheet-enter w-full max-w-[460px] rounded-panel border border-line bg-surface p-5 shadow-[0_20px_60px_rgba(13,23,48,0.16)]"
       >
         <h2 id="add-link-title" className="ui-section-title text-ink">Add a link</h2>
-        <p className="mt-1 text-[12px] text-muted">Saved on this device until shared with a class.</p>
+        <p className="mt-1 text-[12px] text-muted">Saved on this device. Class attachments are separate.</p>
 
         <label className="mt-4 block">
           <span className="ui-field-label">Resource name</span>
