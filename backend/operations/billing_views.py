@@ -1,6 +1,6 @@
 import re
 
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -246,8 +246,12 @@ class AdminInstitutionDetailView(APIView):
 class AdminInstitutionTeacherView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def post(self, request, institution_id):
-        institution = Institution.objects.filter(id=institution_id).first()
+        # Use the same institution row lock as other teacher-seat grants.
+        institution = Institution.objects.select_for_update().filter(
+            id=institution_id,
+        ).first()
         if not institution:
             return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
         if not institution.active:
@@ -268,6 +272,16 @@ class AdminInstitutionTeacherView(APIView):
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
         if user.is_staff:
             return Response({"detail": "Staff accounts cannot be assigned as institution teachers here."}, status=status.HTTP_400_BAD_REQUEST)
+        if not user.is_active:
+            return Response({"detail": "Inactive accounts cannot be assigned to an institution."},
+                            status=status.HTTP_409_CONFLICT)
+
+        existing = institution.memberships.filter(user=user, active=True).first()
+        if existing and existing.role != InstitutionMembership.Role.TEACHER:
+            return Response({
+                "detail": "This account already has an institution role. "
+                          "Do not replace it using the teacher assignment action.",
+            }, status=status.HTTP_409_CONFLICT)
 
         active_subscription = current_institution_subscription(institution)
         current_teachers = institution.memberships.filter(
