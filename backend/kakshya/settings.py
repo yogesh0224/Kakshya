@@ -365,6 +365,8 @@ REST_FRAMEWORK = {
         "auth_password_reset": os.environ.get("KAKSHYA_AUTH_PASSWORD_RESET_RATE", "10/hour"),
         "auth_password_reset_confirm": os.environ.get("KAKSHYA_AUTH_RESET_CONFIRM_RATE", "30/hour"),
         "class_lookup": os.environ.get("KAKSHYA_CLASS_LOOKUP_RATE", "240/min"),
+        # Per authenticated account; shared cache is required across workers.
+        "library_upload": os.environ.get("KAKSHYA_LIBRARY_UPLOAD_RATE", "30/hour"),
     },
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework.authentication.SessionAuthentication",
