@@ -1,6 +1,6 @@
 import re
 
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
@@ -246,8 +246,12 @@ class AdminInstitutionDetailView(APIView):
 class AdminInstitutionTeacherView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def post(self, request, institution_id):
-        institution = Institution.objects.filter(id=institution_id).first()
+        # Use the same institution row lock as other teacher-seat grants.
+        institution = Institution.objects.select_for_update().filter(
+            id=institution_id,
+        ).first()
         if not institution:
             return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
         if not institution.active:
@@ -268,6 +272,16 @@ class AdminInstitutionTeacherView(APIView):
             return Response({"detail": "Account not found."}, status=status.HTTP_404_NOT_FOUND)
         if user.is_staff:
             return Response({"detail": "Staff accounts cannot be assigned as institution teachers here."}, status=status.HTTP_400_BAD_REQUEST)
+        if not user.is_active:
+            return Response({"detail": "Inactive accounts cannot be assigned to an institution."},
+                            status=status.HTTP_409_CONFLICT)
+
+        existing = institution.memberships.filter(user=user, active=True).first()
+        if existing and existing.role != InstitutionMembership.Role.TEACHER:
+            return Response({
+                "detail": "This account already has an institution role. "
+                          "Do not replace it using the teacher assignment action.",
+            }, status=status.HTTP_409_CONFLICT)
 
         active_subscription = current_institution_subscription(institution)
         current_teachers = institution.memberships.filter(
@@ -299,13 +313,27 @@ class AdminInstitutionTeacherView(APIView):
 class AdminInstitutionTeacherDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def delete(self, request, institution_id, membership_id):
-        membership = InstitutionMembership.objects.select_related("institution", "user").filter(
+        # An endpoint named "teachers" must never deactivate an owner,
+        # coordinator, student or legacy manager membership.
+        institution = Institution.objects.select_for_update().filter(
+            id=institution_id,
+        ).first()
+        if not institution:
+            return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+        membership = InstitutionMembership.objects.select_for_update().select_related(
+            "institution", "user",
+        ).filter(
             id=membership_id,
-            institution_id=institution_id,
+            institution=institution,
         ).first()
         if not membership:
             return Response({"detail": "Institution teacher membership not found."}, status=status.HTTP_404_NOT_FOUND)
+        if membership.role != InstitutionMembership.Role.TEACHER:
+            return Response({
+                "detail": "This action only removes teacher memberships. Other institution roles must be managed separately.",
+            }, status=status.HTTP_409_CONFLICT)
 
         membership.active = False
         membership.save(update_fields=["active"])
@@ -343,6 +371,7 @@ class AdminSubscriptionListCreateView(APIView):
             }
         )
 
+    @transaction.atomic
     def post(self, request):
         target_type = str(request.data.get("target_type", "")).strip().lower()
         target_id = str(request.data.get("target_id", "")).strip()
@@ -382,7 +411,11 @@ class AdminSubscriptionListCreateView(APIView):
             if not user:
                 return Response({"detail": "Teacher account not found."}, status=status.HTTP_404_NOT_FOUND)
         else:
-            institution = Institution.objects.filter(id=target_id).first()
+            # Serialize changes to the institution's seat policy with all
+            # teacher-seat grants. This is not a payment entitlement gate.
+            institution = Institution.objects.select_for_update().filter(
+                id=target_id,
+            ).first()
             if not institution:
                 return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
 
@@ -411,10 +444,17 @@ class AdminSubscriptionListCreateView(APIView):
 class AdminSubscriptionDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def patch(self, request, subscription_id):
-        item = Subscription.objects.select_related("user", "institution").filter(id=subscription_id).first()
-        if not item:
+        # Inspect the scope first, lock the shared institution row, then read
+        # the subscription under that lock so concurrent seat grants and term
+        # updates cannot validate against different seat counts.
+        scope = Subscription.objects.filter(id=subscription_id).values("institution_id").first()
+        if not scope:
             return Response({"detail": "Subscription not found."}, status=status.HTTP_404_NOT_FOUND)
+        if scope["institution_id"]:
+            Institution.objects.select_for_update().get(id=scope["institution_id"])
+        item = Subscription.objects.select_related("user", "institution").get(id=subscription_id)
 
         changes = {}
         if "status" in request.data:

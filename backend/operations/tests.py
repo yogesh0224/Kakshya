@@ -1,3 +1,4 @@
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -428,6 +429,112 @@ class AdminOperationsApiTests(APITestCase):
             format="json",
         )
         self.assertEqual(second_retry.status_code, status.HTTP_200_OK)
+
+    def test_staff_teacher_actions_cannot_change_existing_leadership_roles(self):
+        self.client.force_authenticate(self.admin)
+        institution = Institution.objects.create(
+            name="Role Protected Academy",
+            code="ROLE-PROTECTED",
+            created_by=self.admin,
+        )
+        endpoint = f"/api/admin/institutions/{institution.id}/teachers/"
+        owner_member = InstitutionMembership.objects.create(
+            institution=institution, user=self.teacher,
+            role=InstitutionMembership.Role.OWNER, active=True,
+        )
+        coordinator_member = InstitutionMembership.objects.create(
+            institution=institution, user=self.student,
+            role=InstitutionMembership.Role.COORDINATOR, active=True,
+        )
+
+        for member in (owner_member, coordinator_member):
+            with self.subTest(role=member.role):
+                wrong_add = self.client.post(
+                    endpoint, {"identifier": member.user.email}, format="json",
+                )
+                self.assertEqual(wrong_add.status_code, status.HTTP_409_CONFLICT)
+                wrong_remove = self.client.delete(
+                    endpoint + str(member.id) + "/",
+                )
+                self.assertEqual(wrong_remove.status_code, status.HTTP_409_CONFLICT)
+                member.refresh_from_db()
+                self.assertTrue(member.active)
+                self.assertEqual(
+                    member.role,
+                    InstitutionMembership.Role.OWNER if member == owner_member
+                    else InstitutionMembership.Role.COORDINATOR,
+                )
+        self.assertFalse(AdminAuditEvent.objects.filter(
+            action__in=["institution.teacher_added", "institution.teacher_removed"],
+            target_id__in=[str(owner_member.id), str(coordinator_member.id)],
+        ).exists())
+
+    def test_staff_account_creation_respects_teacher_seats_after_other_grant(self):
+        self.client.force_authenticate(self.admin)
+        institution = Institution.objects.create(
+            name="One Seat School",
+            code="ONE-SEAT",
+            created_by=self.admin,
+        )
+        Subscription.objects.create(
+            institution=institution, plan=Subscription.Plan.INSTITUTION,
+            status=Subscription.Status.ACTIVE, teacher_seats=1,
+            starts_at=timezone.now(),
+        )
+        endpoint = f"/api/admin/institutions/{institution.id}/teachers/"
+        assigned = self.client.post(
+            endpoint, {"identifier": self.teacher.email}, format="json",
+        )
+        self.assertEqual(assigned.status_code, status.HTTP_200_OK)
+        denied = self.client.post("/api/admin/accounts/", {
+            "name": "Second Managed Teacher",
+            "email": "second-managed@school.example",
+            "account_mode": "teacher",
+            "institution_id": str(institution.id),
+        }, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(User.objects.filter(
+            email="second-managed@school.example",
+        ).exists())
+        self.assertEqual(InstitutionMembership.objects.filter(
+            institution=institution, role=InstitutionMembership.Role.TEACHER,
+            active=True,
+        ).count(), 1)
+
+    def test_subscription_seats_cannot_be_lowered_below_active_teacher_count(self):
+        self.client.force_authenticate(self.admin)
+        institution = Institution.objects.create(
+            name="Occupied School",
+            code="OCCUPIED",
+            created_by=self.admin,
+        )
+        plan = Subscription.objects.create(
+            institution=institution, plan=Subscription.Plan.INSTITUTION,
+            status=Subscription.Status.ACTIVE,
+            teacher_seats=2, starts_at=timezone.now(),
+        )
+        second_teacher = User.objects.create_user(
+            username="school-second-teacher",
+            email="second-school-teacher@example.com",
+            password="Correct-Horse-71!",
+        )
+        for user in (self.teacher, second_teacher):
+            InstitutionMembership.objects.create(
+                institution=institution, user=user,
+                role=InstitutionMembership.Role.TEACHER, active=True,
+            )
+
+        denied = self.client.patch(
+            f"/api/admin/subscriptions/{plan.id}/",
+            {"teacher_seats": 1}, format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_409_CONFLICT)
+        plan.refresh_from_db()
+        self.assertEqual(plan.teacher_seats, 2)
+        self.assertEqual(InstitutionMembership.objects.filter(
+            institution=institution, role=InstitutionMembership.Role.TEACHER,
+            active=True,
+        ).count(), 2)
 
     def test_class_suspension_ends_live_session_and_locks_teacher_changes(self):
         self.client.force_authenticate(self.admin)

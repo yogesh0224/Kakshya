@@ -102,7 +102,10 @@ class AdminManagedAccountCreateView(APIView):
                     {"detail": "Only teacher accounts can be attached to an institution."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            institution = Institution.objects.filter(id=institution_id, active=True).first()
+            # The institution row is the shared lock for all teacher-seat grants.
+            institution = Institution.objects.select_for_update().filter(
+                id=institution_id, active=True,
+            ).first()
             if not institution:
                 return Response(
                     {"detail": "Choose an active institution."},
