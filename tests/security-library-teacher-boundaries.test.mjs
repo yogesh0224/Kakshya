@@ -136,7 +136,7 @@ test('board reauthorizes after institution lock before verifying PIN or opening 
   const claim = source.slice(source.indexOf('def claim_shift_teacher('), source.indexOf('def end_shift_teacher('))
   const lock = claim.indexOf('locked_institution = Institution.objects.select_for_update().get(')
   const refresh = claim.indexOf('teacher.refresh_from_db(fields=["is_active"])')
-  const recheck = claim.indexOf('not eligible_teacher(teacher, shift.classroom)')
+  const recheck = claim.indexOf('not eligible_teacher(teacher, shift.classroom)', lock)
   const pinCheck = claim.indexOf('matches = check_teacher_daily_pin(')
   const createSession = claim.indexOf('lesson = start_teaching_session(')
   assert.ok(lock >= 0 && lock < refresh && refresh < recheck && recheck < pinCheck && pinCheck < createSession)
