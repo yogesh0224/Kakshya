@@ -19,7 +19,7 @@ import { classesPage } from '../data/classesPage'
 import { libraryData } from '../data/libraryData'
 import { getCreatedClasses } from '../lib/localClasses'
 import { getLibraryResources, recentUseRank, saveLibraryResources } from '../lib/localLibrary'
-import { getAuthSession } from '../lib/localAuth'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { getTeachingClassIds } from '../lib/localMemberships'
 import { shareResourceWithClass } from '../lib/localClassResources'
 import { createClassResource, deleteServerResource } from '../lib/classResourcesApi'
@@ -384,7 +384,7 @@ function LibraryPage() {
   const directory = useClassroomDirectory()
   const fileInputRef = useRef(null)
   const linkButtonRef = useRef(null)
-  const session = getAuthSession()
+  const [session, setSession] = useState(() => getAuthSession())
   const [resources, setResources] = useState(() => getLibraryResources(libraryData.resources, session?.userId))
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -405,6 +405,26 @@ function LibraryPage() {
   const uploadLock = useRef(false)
   const shareLock = useRef(false)
   const manageLock = useRef(false)
+  const authVersion = useRef(0)
+
+  useEffect(() => subscribeToAuthChanges(() => {
+    // Clear the previous user's file names and dialogs synchronously with
+    // the auth event; every pending network operation must also be fenced.
+    authVersion.current += 1
+    const nextSession = getAuthSession()
+    setSession(nextSession)
+    setResources([])
+    setStorageUsage(null)
+    setShareId('')
+    setManageId('')
+    setLinkOpen(false)
+    setLinkTitle('')
+    setLinkUrl('')
+    setLibraryError('')
+    setShareError('')
+    setShareNotice('')
+    setUploadProgress('')
+  }), [])
 
   useEffect(() => {
     // The Library component can survive account changes on the same device.
@@ -442,8 +462,9 @@ function LibraryPage() {
 
   async function refreshLiveLibrary() {
     const ownerId = getAuthSession()?.userId
+    const startedVersion = authVersion.current
     const result = await fetchLibraryAssets()
-    if (ownerId !== getAuthSession()?.userId) {
+    if (ownerId !== getAuthSession()?.userId || startedVersion !== authVersion.current) {
       return { ok: false, error: 'Your account changed; reload the Library.' }
     }
     if (result.ok) {
@@ -457,8 +478,10 @@ function LibraryPage() {
   async function refreshOriginalStorageUsage() {
     if (getAuthSession()?.authSource !== 'django') return
     const ownerId = getAuthSession()?.userId
+    const startedVersion = authVersion.current
     const result = await fetchLibraryStorageUsage()
-    if (result.ok && ownerId === getAuthSession()?.userId) setStorageUsage(result.usage)
+    if (result.ok && ownerId === getAuthSession()?.userId
+        && startedVersion === authVersion.current) setStorageUsage(result.usage)
   }
 
   async function handleDetachClassLink(link) {
@@ -557,6 +580,7 @@ function LibraryPage() {
     event.target.value = ''
 
     if (session?.authSource === 'django') {
+      const startedVersion = authVersion.current
       uploadLock.current = true
       setUploading(true)
       setLibraryError('')
@@ -570,6 +594,7 @@ function LibraryPage() {
           const validation = validateLibraryUpload(file, knownNames)
           if (validation) { errors.push(file.name + ': ' + validation); continue }
           const result = await uploadLibraryAsset(file)
+          if (startedVersion !== authVersion.current) return
           if (!result.ok || !result.asset) {
             errors.push(file.name + ': ' + (result.error || 'Upload failed.'))
             continue
@@ -669,6 +694,7 @@ function LibraryPage() {
     // confirmation for that choice; private sharing has no extra popup.
     if (visibility === 'class-visible' &&
         !window.confirm('Allow students in ' + classItem.title + ' to open “' + resource.name + '”?')) return
+    const startedVersion = authVersion.current
     shareLock.current = true
     setShareError('')
     setShareNotice('')
@@ -678,6 +704,7 @@ function LibraryPage() {
       const result = classItem.serverBacked
         ? await createClassResource(classItem.id, resource, visibility)
         : shareResourceWithClass(classItem.id, resource, visibility)
+      if (startedVersion !== authVersion.current) return
       if (!result.ok) {
         setShareError(result.error || 'Could not share this resource.')
         return
