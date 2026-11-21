@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
+from authenticate.models import User
+from operations.models import Institution, InstitutionMembership
 
 from .models import (
     ClassShift, ClassroomAccessAudit, RoomDeviceSession,
@@ -31,6 +33,44 @@ class TeacherDailyPinRevealTests(TestCase):
                    return_value=self.shift.local_date):
             return getattr(client, method)(path or self.status_url,
                                             data or {}, format="json")
+
+    def test_pin_reveal_rechecks_school_role_after_institution_lock(self):
+        issued = self.call("post")
+        self.assertEqual(issued.status_code, 201, issued.data)
+        original = Institution.objects.select_for_update
+
+        def revoke_during_lock(*args, **kwargs):
+            InstitutionMembership.objects.filter(
+                institution=self.org, user=self.teacher,
+            ).update(active=False)
+            return original(*args, **kwargs)
+
+        with patch.object(Institution.objects, "select_for_update",
+                          side_effect=revoke_during_lock):
+            denied = self.call("post", path=self.reveal_url)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertNotIn(issued.data["pin"], str(denied.data))
+        self.assertFalse(ClassroomAccessAudit.objects.filter(
+            actor=self.teacher, action="teacher_daily_pin_self_viewed",
+        ).exists())
+
+    def test_pin_reveal_rechecks_disabled_account_after_institution_lock(self):
+        issued = self.call("post")
+        self.assertEqual(issued.status_code, 201, issued.data)
+        original = Institution.objects.select_for_update
+
+        def disable_during_lock(*args, **kwargs):
+            User.objects.filter(pk=self.teacher.pk).update(is_active=False)
+            return original(*args, **kwargs)
+
+        with patch.object(Institution.objects, "select_for_update",
+                          side_effect=disable_during_lock):
+            denied = self.call("post", path=self.reveal_url)
+        self.assertEqual(denied.status_code, 403, denied.data)
+        self.assertNotIn(issued.data["pin"], str(denied.data))
+        self.assertFalse(ClassroomAccessAudit.objects.filter(
+            actor=self.teacher, action="teacher_daily_pin_self_viewed",
+        ).exists())
 
     def test_teacher_views_same_pin_without_rolling_generation_or_invalidating_it(self):
         issued = self.call("post")
