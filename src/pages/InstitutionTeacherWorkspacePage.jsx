@@ -397,15 +397,15 @@ export default function InstitutionTeacherWorkspacePage() {
       {data && activeTab === 'library' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
         <div className="flex items-center gap-3"><FolderOpen size={20} className="text-brand"/>
           <h2 className="text-[17px] font-semibold text-ink">Preparation library</h2></div>
-        <p className="mt-3 text-[13px] text-muted">Prepare in My Library. Shared room boards can view materials, not upload files.</p>
+        <p className="mt-3 text-[13px] text-muted">Upload and organize files in your personal Library. Boards are view-only.</p>
         <Link to="/library" className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
-          Open my preparation library <ArrowRight size={16}/>
+          Open Library <ArrowRight size={16}/>
         </Link>
       </section>}
 
       {data && activeTab === 'settings' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
         <h2 className="text-[17px] font-semibold text-ink">Institution account</h2>
-        <p className="mt-2 text-[13px] text-muted">You're teaching at {data.display_name}. Your personal Kakshya account remains separate.</p>
+        <p className="mt-2 text-[13px] text-muted">Manage your personal Kakshya account here.</p>
         <Link to="/settings/profile" className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
           Account settings <ArrowRight size={16}/>
         </Link>
