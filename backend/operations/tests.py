@@ -3,6 +3,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from authenticate.models import TeachingAccessRequest, TeachingEntitlement, User
+from classrooms.access import active_membership
 from classrooms.models import Classroom, ClassMembership
 from teaching.models import TeachingSession
 
@@ -468,6 +469,68 @@ class AdminOperationsApiTests(APITestCase):
             action__in=["institution.teacher_added", "institution.teacher_removed"],
             target_id__in=[str(owner_member.id), str(coordinator_member.id)],
         ).exists())
+
+    def test_staff_teacher_removal_pauses_classroom_assignments_until_reassigned(self):
+        self.client.force_authenticate(self.admin)
+        institution = Institution.objects.create(
+            name="Reassignment Academy",
+            code="REASSIGN",
+            created_by=self.admin,
+        )
+        classroom = Classroom.objects.create(
+            name="Grade 9 Science", subject="Science",
+            institution=institution.name, organization=institution,
+            created_by=self.admin,
+        )
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        teacher_route = f"/api/admin/institutions/{institution.id}/teachers/"
+        assigned = self.client.post(
+            teacher_route, {"identifier": self.teacher.email}, format="json",
+        )
+        self.assertEqual(assigned.status_code, status.HTTP_200_OK)
+        member = InstitutionMembership.objects.get(
+            institution=institution, user=self.teacher,
+        )
+        classroom_assignment = ClassMembership.objects.create(
+            classroom=classroom, user=self.teacher,
+            role=ClassMembership.Role.TEACHER,
+            status=ClassMembership.Status.ACTIVE,
+        )
+        self.assertIsNotNone(active_membership(self.teacher, classroom))
+
+        removed = self.client.delete(teacher_route + str(member.id) + "/")
+        self.assertEqual(removed.status_code, status.HTTP_204_NO_CONTENT)
+        member.refresh_from_db()
+        classroom_assignment.refresh_from_db()
+        self.assertFalse(member.active)
+        self.assertEqual(classroom_assignment.status, ClassMembership.Status.PAUSED)
+        self.assertIsNone(active_membership(self.teacher, classroom))
+
+        # Reattaching the teacher is not permission to rejoin old classes.
+        reattached = self.client.post(
+            teacher_route, {"identifier": self.teacher.email}, format="json",
+        )
+        self.assertEqual(reattached.status_code, status.HTTP_200_OK)
+        member.refresh_from_db()
+        classroom_assignment.refresh_from_db()
+        self.assertTrue(member.active)
+        self.assertEqual(classroom_assignment.status, ClassMembership.Status.PAUSED)
+        self.assertIsNone(active_membership(self.teacher, classroom))
+
+        # Only a new, authorized classroom assignment restores class access.
+        InstitutionMembership.objects.create(
+            institution=institution, user=self.student,
+            role=InstitutionMembership.Role.OWNER, active=True,
+        )
+        self.client.force_authenticate(self.student)
+        reassigned = self.client.post(
+            f"/api/institutions/{institution.id}/classes/{classroom.id}/assignments/",
+            {"membership_id": str(member.id)}, format="json",
+        )
+        self.assertEqual(reassigned.status_code, status.HTTP_200_OK, reassigned.data)
+        classroom_assignment.refresh_from_db()
+        self.assertEqual(classroom_assignment.status, ClassMembership.Status.ACTIVE)
+        self.assertIsNotNone(active_membership(self.teacher, classroom))
 
     def test_staff_account_creation_respects_teacher_seats_after_other_grant(self):
         self.client.force_authenticate(self.admin)
