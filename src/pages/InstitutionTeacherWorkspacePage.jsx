@@ -157,9 +157,11 @@ export default function InstitutionTeacherWorkspacePage() {
     setScanner(false)
     setManualCode('')
     setManualError('')
+    setManualBusy(false)
     setInterruptedLessons([])
     setRecoveryError('')
     setRecoveryNotice('')
+    setRecoveryBusy('')
     setAuthRevision((value) => value + 1)
   }), [])
 
