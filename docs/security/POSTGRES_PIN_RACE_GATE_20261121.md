@@ -8,7 +8,7 @@ The preceding `test_pin_revocation_lock_order` tests simulate role or account ch
 
 `backend/classroom_access/test_pin_postgres_concurrency.py` adds real two-connection tests using Django `TransactionTestCase`, one parent transaction, and a separate worker thread with its own PostgreSQL connection. The parent locks the institution row. The worker attempts a real service call and must block in `SELECT ... FOR UPDATE`. The parent polls PostgreSQL `pg_blocking_pids(worker_pid)` and **requires** its own backend PID to appear as a blocker. Only then does the parent commit an authorization change and let the worker finish.
 
-This means the tests cannot accidentally pass solely from a thread sleep, early permission rejection, or the mock-based timing harness. Every negative case also checks the post-commit state. The control case confirms a valid teacher can still issue a PIN after an uncontested lock is released.
+This means the tests cannot accidentally pass solely from a thread sleep, early permission rejection, or the mock-based timing harness. A permission change is applied only **after observing the real PostgreSQL blocker**. Worker fixture errors are sent to the parent explicitly instead of appearing as an unexplained readiness timeout. Every negative case checks the post-commit state. The control case confirms a valid teacher can still issue a PIN after an uncontested lock is released.
 
 ## Scenarios
 
@@ -45,11 +45,13 @@ If this branch already exists locally, `git switch test/postgres-pin-concurrency
 
 **Important:** Django's test runner normally creates and destroys a separate database such as `test_kakshya` on the configured PostgreSQL server. A test run is *not* a read-only operation, and `TransactionTestCase` flushes rows. If you have configured `DATABASES["default"]["TEST"]["NAME"]`, check that it is **not** the deployed database name. Never point these tests at the current application database. No existing data needs to be migrated or copied for the test fixtures. For read-only checks of your current database, use `python backend/manage.py check` or the separate integrity-audit command on its draft branch instead.
 
-The database user must have CREATE DATABASE permission (or an independently provisioned disposable test database). If that is unavailable, do **not** work around it by running TransactionTestCase on production data. SQLite is intentionally skipped: its row locks do not model PostgreSQL `SELECT FOR UPDATE`.
+The database user must have CREATE DATABASE permission (or an independently provisioned disposable test database). If that is unavailable, do **not** work around it by running TransactionTestCase on production data. SQLite and other non-PostgreSQL databases are intentionally treated as **test failures**, not skips: a green run with eleven skipped race checks would be a false release signal. Use a verified disposable PostgreSQL test database.
 
 ## Pass/fail interpretation
 
-- Any PostgreSQL lock wait not detected through `pg_blocking_pids()` fails the test rather than giving false confidence.
+- Any PostgreSQL lock wait not detected through `pg_blocking_pids()` fails the test rather than giving false confidence, **without executing the test's permission mutation**.
+- PostgreSQL is mandatory; using SQLite causes the suite to fail instead of quietly skipping all 11 security cases.
+- The reused classroom fixture calls `cache.clear()`, so this suite explicitly overrides Django's default cache with an isolated in-memory cache. It cannot inadvertently flush the application's configured shared Redis cache.
 - A worker blocked beyond its PostgreSQL session lock timeout fails. A suspected deadlock, lost connection, unhandled IntegrityError or unexpected successful authorization must be investigated, not retried blindly.
 - The suite should run with `--parallel 1` because it creates its own internal worker threads.
 - Run the earlier mock-based tests and HTTP attack tests as a separate gate:
