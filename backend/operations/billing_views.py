@@ -313,13 +313,27 @@ class AdminInstitutionTeacherView(APIView):
 class AdminInstitutionTeacherDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @transaction.atomic
     def delete(self, request, institution_id, membership_id):
-        membership = InstitutionMembership.objects.select_related("institution", "user").filter(
+        # An endpoint named "teachers" must never deactivate an owner,
+        # coordinator, student or legacy manager membership.
+        institution = Institution.objects.select_for_update().filter(
+            id=institution_id,
+        ).first()
+        if not institution:
+            return Response({"detail": "Institution not found."}, status=status.HTTP_404_NOT_FOUND)
+        membership = InstitutionMembership.objects.select_for_update().select_related(
+            "institution", "user",
+        ).filter(
             id=membership_id,
-            institution_id=institution_id,
+            institution=institution,
         ).first()
         if not membership:
             return Response({"detail": "Institution teacher membership not found."}, status=status.HTTP_404_NOT_FOUND)
+        if membership.role != InstitutionMembership.Role.TEACHER:
+            return Response({
+                "detail": "This action only removes teacher memberships. Other institution roles must be managed separately.",
+            }, status=status.HTTP_409_CONFLICT)
 
         membership.active = False
         membership.save(update_fields=["active"])
