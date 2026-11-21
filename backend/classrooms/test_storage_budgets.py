@@ -1,6 +1,8 @@
 """Real SQL quota regressions: account scope, reuse and no DB schema change."""
 import tempfile
+from unittest.mock import patch
 
+from rest_framework.throttling import ScopedRateThrottle
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
@@ -38,6 +40,26 @@ class LibraryStorageBudgetTests(APITestCase):
             {"file": SimpleUploadedFile("note.pdf", content, content_type="application/pdf")},
             format="multipart",
         )
+
+    def test_uploads_are_throttled_per_account_before_file_validation(self):
+        with patch.dict(ScopedRateThrottle.THROTTLE_RATES, {"library_upload": "1/min"}):
+            first = self.upload()
+            self.assertEqual(first.status_code, 201, first.data)
+            # The second upload is intentionally malformed: a 429 confirms
+            # throttling happens before serializer/file-format parsing.
+            second = self.upload(content=b"not a PDF")
+            self.assertEqual(second.status_code, 429, second.data)
+            self.assertEqual(ResourceAsset.objects.filter(
+                uploaded_by=self.teacher,
+            ).count(), 1)
+            # A teacher must still be able to view their files and quota.
+            self.assertEqual(self.client.get(self.upload_url).status_code, 200)
+            self.assertEqual(self.client.get(self.usage_url).status_code, 200)
+
+            # An unrelated logged-in teacher has their own upload budget.
+            self.client.force_login(self.other)
+            allowed = self.upload()
+            self.assertEqual(allowed.status_code, 201, allowed.data)
 
     @override_settings(KAKSHYA_TEACHER_ASSET_QUOTA_BYTES=55)
     def test_budget_rejects_overflow_without_creating_asset_or_file(self):
