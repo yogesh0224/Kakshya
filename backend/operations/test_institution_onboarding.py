@@ -42,6 +42,7 @@ class InstitutionOnboardingApiTests(APITestCase):
         self.application = {
             "institution_name": "Hill School",
             "contact_email": "office@hill.example",
+            "contact_phone": "+977 9812345678",
             "requested_teacher_seats": 12,
             "message": "We want to use Kakshya for our science teachers.",
         }
@@ -82,11 +83,33 @@ class InstitutionOnboardingApiTests(APITestCase):
         created = self.submit()
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
         self.assertEqual(created.data["status"], "pending")
+        self.assertEqual(created.data["contact_phone"], "+9779812345678")
+        self.assertEqual(InstitutionAccessRequest.objects.get(pk=created.data["id"]).contact_phone,
+                         "+9779812345678")
         self.assertIn("no-store", created["Cache-Control"])
         self.assertEqual(Institution.objects.count(), 0)
         self.assertEqual(Subscription.objects.count(), 0)
         self.assertFalse(InstitutionMembership.objects.filter(user=self.applicant).exists())
         self.assertFalse(TeachingEntitlement.objects.filter(user=self.applicant).exists())
+
+    def test_contact_phone_is_required_even_when_the_email_is_verified(self):
+        self.client.force_authenticate(self.applicant)
+        missing = {key: value for key, value in self.application.items()
+                   if key != "contact_phone"}
+        response = self.client.post(self.own_url, missing, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("country code", response.data["detail"])
+        self.assertFalse(InstitutionAccessRequest.objects.exists())
+
+    def test_older_application_without_phone_remains_readable(self):
+        InstitutionAccessRequest.objects.create(
+            requester=self.applicant, institution_name="Legacy School",
+            contact_email="legacy@school.example", requested_teacher_seats=3,
+        )
+        self.client.force_authenticate(self.applicant)
+        response = self.client.get(self.own_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["results"][0]["contact_phone"], "")
 
     def test_application_status_route_exists_and_requires_authentication(self):
         # The browser surfaced a production 404 for this route. A missing
@@ -119,6 +142,7 @@ class InstitutionOnboardingApiTests(APITestCase):
         self.assertEqual(queue.data["count"], 1)
         self.assertEqual(queue.data["results"][0]["id"], created.data["id"])
         self.assertTrue(queue.data["results"][0]["requester"]["email_verified"])
+        self.assertEqual(queue.data["results"][0]["contact_phone"], "+9779812345678")
         self.assertIn("no-store", queue["Cache-Control"])
 
     def test_duplicate_and_invalid_requests_are_rejected(self):
@@ -131,6 +155,11 @@ class InstitutionOnboardingApiTests(APITestCase):
             {"requested_teacher_seats": 501},
             {"requested_teacher_seats": True},
             {"contact_email": "not-an-email"},
+            {"contact_phone": ""},
+            {"contact_phone": "9812345678"},
+            {"contact_phone": "+977"},
+            {"contact_phone": "+977-ABC-1234"},
+            {"contact_phone": "+" + "9" * 16},
             {"institution_name": " "},
             {"message": "x" * 1001},
         ):
@@ -163,6 +192,7 @@ class InstitutionOnboardingApiTests(APITestCase):
         org = Institution.objects.get(pk=app.institution_id)
         self.assertTrue(org.active)
         self.assertEqual(org.created_by_id, self.admin.pk)
+        self.assertEqual(org.contact_phone, "+9779812345678")
         self.assertTrue(InstitutionMembership.objects.filter(
             institution=org, user=self.applicant, active=True,
             role=InstitutionMembership.Role.OWNER,
