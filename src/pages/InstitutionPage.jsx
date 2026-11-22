@@ -283,6 +283,7 @@ export default function InstitutionPage() {
   return (
     <WorkspaceShell label="Institutions" mode="study">
       <main className="app-page-enter ui-container-standard ui-page pb-14">
+        {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className={'font-semibold tracking-[-0.035em] text-ink ' +
@@ -299,6 +300,7 @@ export default function InstitutionPage() {
             <RefreshCw size={15}/> Refresh
           </button> : null}
         </header>
+        ) : null}
 
         {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
           <p>{error}</p>
@@ -343,25 +345,27 @@ export default function InstitutionPage() {
             ) : null}
 
             {!organizations.length && canCreate ? (
-              <details className="group mt-4 max-w-[740px] rounded-xl border border-line bg-white">
-                <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-                  <Building2 size={16} className="shrink-0 text-brand"/>
-                  Need a separate personal workspace?
-                  <ChevronRight size={16} className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-90"/>
+              <details className="group mt-5 max-w-[720px] border-t border-line pt-4">
+                <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 text-[12px] font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                  Already authorized to create an independent teaching workspace?
+                  <ChevronRight size={15} className="ml-auto shrink-0 transition-transform group-open:rotate-90"/>
                 </summary>
-                <div className="border-t border-line px-5 pb-5 pt-3">
+                <div className="mt-3 rounded-xl border border-line bg-white p-4">
                   <p className="text-[12px] leading-5 text-muted">
-                    Create a personal teaching-management workspace without a reviewed institution access plan.
-                    This is a legacy alternative, not an institutional subscription.
+                    This separate, older option is for accounts with independent workspace
+                    creation enabled. It is not a school application and does not grant institutional access.
                   </p>
                   <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
                     <div className="min-w-[190px] flex-1">
-                      <FormField label="Workspace display name">
-                        <input className={field} required minLength={2} maxLength={180} placeholder="e.g. My teaching workspace"
+                      <FormField label="Personal workspace name">
+                        <input className={field} required minLength={2} maxLength={180}
+                          placeholder="e.g. My teaching workspace"
                           value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
                       </FormField>
                     </div>
-                    <button type="submit" disabled={working} className={primary}><Plus size={15}/> Create workspace</button>
+                    <button type="submit" disabled={working} className={primary}>
+                      <Plus size={15}/> Create personal workspace
+                    </button>
                   </form>
                 </div>
               </details>
