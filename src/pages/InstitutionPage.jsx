@@ -287,7 +287,7 @@ export default function InstitutionPage() {
           <div className="min-w-0">
             <h1 className={'font-semibold tracking-[-0.035em] text-ink ' +
               (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
-              {overview?.name || 'Your institution'}
+              {overview?.name || (!loading && !organizations.length ? 'Institution access' : 'Your institution')}
             </h1>
             {overview && activeTab === 'overview' && (
               <p className="mt-1 text-[13px] text-muted">
@@ -362,10 +362,7 @@ export default function InstitutionPage() {
                 </form>
               </section>
             ) : null}
-            {!organizations.length && !canCreate ? <p className="mt-6 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">
-              You're not an institution administrator yet. You can request access above,
-              or an existing institution owner can invite your Kakshya account.
-            </p> : null}
+
           </>
         ) : null}
 
