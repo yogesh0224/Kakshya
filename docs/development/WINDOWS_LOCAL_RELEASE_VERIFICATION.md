@@ -73,7 +73,10 @@ In both modes, the script:
 PostgreSQL still needs to be installed and running **natively**, as already
 described in `LOCAL_POSTGRESQL.md`. The local role needs permission to
 create a test database. The PostgreSQL base database will be connected to
-read-only to check that the candidate test DB name does not exist. A loopback
+read-only to check that the candidate test DB name does not exist.
+The guard uses `scripts/verify_local_postgres_target.py` as a normal Python
+file, avoiding PowerShell's loss of nested quote characters in `manage.py
+shell -c` commands. It is read-only and does not apply migrations. A loopback
 address is **not proof** that an SSH tunnel is not redirecting the connection
 to production. Never run `-ConfirmLocalPostgres` if you have a tunnel or
 production-forwarding proxy active.
