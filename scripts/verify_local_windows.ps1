@@ -96,9 +96,8 @@ assert existing is None, "Disposable test DB name already exists. Refusing to re
     if ($Mode -eq 'Full') {
         $Targets = @('authenticate', 'classrooms', 'teaching', 'operations', 'classroom_access')
     }
-    Invoke-Checked "Django $Mode integration tests on disposable PostgreSQL" 'python' @(
-        'backend/manage.py', 'test'
-    ) + $Targets + @('--noinput')
+    $TestArguments = @('backend/manage.py', 'test') + $Targets + @('--noinput')
+    Invoke-Checked "Django $Mode integration tests on disposable PostgreSQL" 'python' $TestArguments
 
     Write-Host ""
     Write-Host "PASS: $Mode local verification completed." -ForegroundColor Green
