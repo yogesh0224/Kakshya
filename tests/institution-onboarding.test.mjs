@@ -2,60 +2,100 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { institutionAccessErrorMessage } from '../src/lib/institutionAccessError.js'
+import { getInstitutionApplicantState, validateInstitutionDraft } from '../src/lib/institutionOnboardingFlow.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
-test('requesting institution access cannot create an owned subscription in the browser', () => {
-  const applicant = read('src/components/InstitutionAccessRequestPanel.jsx')
-  const api = read('src/lib/institutionApi.js')
-  assert.match(applicant, /Submit for review/)
-  assert.match(applicant, /awaiting review/)
-  assert.match(applicant, /listMyInstitutionAccessRequests/)
-  assert.match(applicant, /requestInstitutionAccess\(\{/)
-  assert.match(applicant, /Verify your account email in Settings/)
-  assert.match(api, /\/api\/institution-access\/requests\//)
-  assert.doesNotMatch(applicant, /createAdminSubscription|createAdminInstitution/)
-})
-
-test('application status is checked before a user can submit and UI stays compact', () => {
+test('school onboarding makes eligibility and the next action explicit', () => {
   const applicant = read('src/components/InstitutionAccessRequestPanel.jsx')
   const page = read('src/pages/InstitutionPage.jsx')
-  assert.match(applicant, /const showForm = !loading && !statusError/)
-  assert.match(applicant, /paused new submissions to avoid duplicate applications/)
-  assert.match(applicant, /if \(result\.status === 409\)/)
-  assert.match(applicant, /<details className=/)
-  assert.match(applicant, /Number of teachers/)
-  assert.match(applicant, /Submit for review/)
-  assert.match(applicant, /setName\(''\)/)
-  assert.match(applicant, /setHistory\(\[\]\)/)
-  assert.match(page, /<InstitutionAccessRequestPanel onApproved/)
-  assert.match(page, /<details className="group mt-5 max-w-\[1080px\]/)
-  assert.match(page, /Already authorized to create an independent teaching workspace\?/)
-  assert.doesNotMatch(page, /You're not an institution administrator yet/)
-  assert.doesNotMatch(page, /autoFocus required minLength=\{2\} maxLength=\{180\}/)
-})
-
-test('first-time institution setup explains eligibility, contact details, and review', () => {
-  const applicant = read('src/components/InstitutionAccessRequestPanel.jsx')
-  const page = read('src/pages/InstitutionPage.jsx')
-  assert.match(applicant, /Bring your school to Kakshya/)
-  assert.match(applicant, /lg:grid-cols-/)
-  assert.match(applicant, /<ReviewSteps\/>/)
-  assert.match(applicant, /School details/)
-  assert.match(applicant, /principals, owners or staff authorized to represent a school/)
+  assert.match(applicant, /Request access for your school/)
+  assert.match(applicant, /For principals, owners and authorized school representatives/)
+  assert.match(applicant, /Tell us about your school/)
   assert.match(applicant, /School or college name/)
-  assert.match(applicant, /Official school contact email/)
-  assert.match(applicant, /different[\s\S]*from your personal Kakshya login email/)
-  assert.match(applicant, /Number of teachers/)
-  assert.match(applicant, /Estimate only/)
-  assert.match(applicant, /aria-describedby="institution-email-help"/)
-  assert.match(applicant, /setSeats\(''\)/)
-  assert.match(applicant, /What happens after you submit/)
-  assert.match(applicant, /Joining a school that already uses Kakshya/)
-  assert.match(applicant, /emailVerified === false/)
-  assert.match(page, /\(!list \|\| loading \|\| organizations.length > 0\)/)
+  assert.match(applicant, /School contact email/)
+  assert.match(applicant, /This can differ from your Kakshya login email/)
+  assert.match(applicant, /Approximate number of teachers/)
+  assert.match(applicant, /A rough estimate is fine/)
+  assert.match(applicant, /No payment required/)
+  assert.match(applicant, /Already part of a school using Kakshya/)
+  assert.match(page, /<InstitutionAccessRequestPanel onApproved/)
   assert.match(page, /Already authorized to create an independent teaching workspace/)
-  assert.doesNotMatch(page, /Need a separate personal workspace\?/)
+  assert.doesNotMatch(page, /You're not an institution administrator yet/)
+})
+
+test('applicant moves through details, an explicit review, and only then submission', () => {
+  const ui = read('src/components/InstitutionAccessRequestPanel.jsx')
+  assert.match(ui, /function ApplicationProgress\(\{ step \}\)/)
+  assert.match(ui, /Application progress/)
+  assert.match(ui, /School details/)
+  assert.match(ui, /Review & send/)
+  assert.match(ui, /<form onSubmit=\{showReview\}/)
+  assert.match(ui, /setStep\('review'\)/)
+  assert.match(ui, /step === 'details'/)
+  assert.match(ui, /step === 'review'/)
+  assert.match(ui, /Review your request/)
+  assert.match(ui, /<dl className=/)
+  assert.match(ui, /Edit details/)
+  assert.match(ui, /Submit request/)
+  assert.match(ui, /requestInstitutionAccess\(check\.values\)/)
+  assert.match(ui, /validateInstitutionDraft\(\{ name, email, seats, message \}\)/)
+  assert.doesNotMatch(ui, /createAdminSubscription|createAdminInstitution/)
+})
+
+test('status failures, account switching and submission races fail closed', () => {
+  const ui = read('src/components/InstitutionAccessRequestPanel.jsx')
+  assert.match(ui, /const showForm = !loading && !statusError/)
+  assert.match(ui, /getInstitutionApplicantState/)
+  assert.match(ui, /listMyInstitutionAccessRequests/)
+  assert.match(ui, /paused new submissions to avoid duplicate applications/)
+  assert.match(ui, /setHistory\(\[\]\)/)
+  assert.match(ui, /setName\(''\)/)
+  assert.match(ui, /setSeats\(''\)/)
+  assert.match(ui, /sequence !== sequenceRef\.current/)
+  assert.match(ui, /if \(result\.status === 409\)/)
+  assert.match(ui, /await refresh\(\)/)
+  assert.match(ui, /emailVerified === false/)
+  assert.match(ui, /Verify your account email in Settings/)
+  assert.match(ui, /Application received/)
+  assert.match(ui, /Awaiting review/)
+  assert.match(ui, /Your school is ready/)
+})
+
+test('validation rejects malformed requests and normalizes legitimate drafts', () => {
+  const draft = validateInstitutionDraft({
+    name: '  Hill School  ', email: ' Office@hill.example.org ',
+    seats: '12', message: '  Interested in a pilot  ',
+  })
+  assert.equal(draft.ok, true)
+  assert.deepEqual(draft.values, {
+    institution_name: 'Hill School',
+    contact_email: 'Office@hill.example.org',
+    requested_teacher_seats: 12,
+    message: 'Interested in a pilot',
+  })
+  for (const badSeats of ['', '0', '-1', '501', '1.2', '1e2', 'NaN']) {
+    assert.equal(validateInstitutionDraft({
+      name: 'Hill School', email: 'office@hill.example.org', seats: badSeats,
+    }).ok, false, badSeats)
+  }
+  assert.equal(validateInstitutionDraft({ name: ' ', email: 'bad', seats: '5' }).ok, false)
+  assert.equal(validateInstitutionDraft({
+    name: 'Valid School', email: 'office@hill.example.org', seats: '5',
+    message: 'x'.repeat(1001),
+  }).ok, false)
+})
+
+test('pending states take priority over older approved history', () => {
+  assert.equal(getInstitutionApplicantState({ loading: true, history: [], error: '' }), 'loading')
+  assert.equal(getInstitutionApplicantState({ loading: false, history: [], error: 'unavailable' }), 'unavailable')
+  assert.equal(getInstitutionApplicantState({
+    loading: false, error: '', history: [{ status: 'pending' }, { status: 'approved' }],
+  }), 'pending')
+  assert.equal(getInstitutionApplicantState({
+    loading: false, error: '', history: [{ status: 'approved' }],
+  }), 'approved')
+  assert.equal(getInstitutionApplicantState({ loading: false, error: '', history: [] }), 'applying')
 })
 
 test('platform staff are directed to review applications, not applicant self-service', () => {
