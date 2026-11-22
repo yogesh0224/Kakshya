@@ -88,7 +88,9 @@ jobs:
         run: |
           nohup python backend/manage.py runserver 127.0.0.1:8000 --noreload >"$RUNNER_TEMP/kakshya-django.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/kakshya-django.pid"
-          nohup npm run dev -- --host 127.0.0.1 >"$RUNNER_TEMP/kakshya-vite.log" 2>&1 &
+          # Launch Vite directly: the tracked PID is the actual server process,
+          # not an npm wrapper that could leave an orphan after the job.
+          nohup ./node_modules/.bin/vite --host 127.0.0.1 >"$RUNNER_TEMP/kakshya-vite.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/kakshya-vite.pid"
           for i in $(seq 1 45); do
             if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:8000/api/auth/csrf/ >/dev/null; then
