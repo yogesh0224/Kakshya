@@ -364,7 +364,7 @@ export default function InstitutionPage() {
             ) : null}
 
             {!organizations.length && canCreate && !isPlatformStaff ? (
-              <details className="group mt-5 max-w-[720px] border-t border-line pt-4">
+              <details className="group mt-5 max-w-[1080px] border-t border-line pt-4">
                 <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 text-[12px] font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
                   Already authorized to create an independent teaching workspace?
                   <ChevronRight size={15} className="ml-auto shrink-0 transition-transform group-open:rotate-90"/>
