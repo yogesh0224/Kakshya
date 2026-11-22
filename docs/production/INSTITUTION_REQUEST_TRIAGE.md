@@ -4,10 +4,17 @@
 
 On 2026-11-22, the signed-in production Institutions page displayed
 "The institution service could not complete this request." Localhost did not.
-That string is the **generic client fallback** for a non-success HTTP response
-without a usable JSON `detail`. It does not identify the failing status code
-or prove that the user's institution data is invalid. The main institution list
-and the separate application-status endpoint are different requests.
+The browser Network capture then confirmed:
+
+- `GET /api/institutions/` — **HTTP 200**
+- `GET /api/institution-access/requests/` — **HTTP 404**
+- `GET /api/notifications/` — **HTTP 200**
+
+This confirms the applicant-status endpoint is missing at some layer of the
+live frontend/proxy/backend path. It does **not** prove which layer returns the
+404, or whether the backend revision is stale. A missing database migration
+usually manifests as a 500 on the existing Django route, so do **not** assume
+migrations are the direct cause of the observed 404.
 
 The application endpoint is `GET /api/institution-access/requests/`, routed
 through `backend/kakshya/urls.py` to
