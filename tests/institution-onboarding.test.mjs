@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { institutionAccessErrorMessage } from '../src/lib/institutionAccessError.js'
-import { getInstitutionApplicantState, validateInstitutionDraft } from '../src/lib/institutionOnboardingFlow.js'
+import { getInstitutionApplicantState, normalizeContactPhone, validateInstitutionDraft } from '../src/lib/institutionOnboardingFlow.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -14,6 +14,7 @@ test('school onboarding makes eligibility and the next action explicit', () => {
   assert.match(applicant, /Tell us about your school/)
   assert.match(applicant, /School or college name/)
   assert.match(applicant, /School contact email/)
+  assert.match(applicant, /Contact phone number/)
   assert.match(applicant, /It can differ from your Kakshya login email/)
   assert.match(applicant, /Number of teachers/)
   assert.match(applicant, /Estimate only/)
@@ -77,7 +78,7 @@ test('applicant moves through details, an explicit review, and only then submiss
   assert.match(ui, /Edit details/)
   assert.match(ui, /Submit request/)
   assert.match(ui, /requestInstitutionAccess\(check\.values\)/)
-  assert.match(ui, /validateInstitutionDraft\(\{ name, email, seats, message \}\)/)
+  assert.match(ui, /validateInstitutionDraft\(\{ name, email, phone, seats, message \}\)/)
   assert.doesNotMatch(ui, /createAdminSubscription|createAdminInstitution/)
 })
 
@@ -103,25 +104,52 @@ test('status failures, account switching and submission races fail closed', () =
 test('validation rejects malformed requests and normalizes legitimate drafts', () => {
   const draft = validateInstitutionDraft({
     name: '  Hill School  ', email: ' Office@hill.example.org ',
-    seats: '12', message: '  Interested in a pilot  ',
+    phone: '+977 9812345678', seats: '12', message: '  Interested in a pilot  ',
   })
   assert.equal(draft.ok, true)
   assert.deepEqual(draft.values, {
     institution_name: 'Hill School',
     contact_email: 'Office@hill.example.org',
+    contact_phone: '+9779812345678',
     requested_teacher_seats: 12,
     message: 'Interested in a pilot',
   })
   for (const badSeats of ['', '0', '-1', '501', '1.2', '1e2', 'NaN']) {
     assert.equal(validateInstitutionDraft({
-      name: 'Hill School', email: 'office@hill.example.org', seats: badSeats,
+      name: 'Hill School', email: 'office@hill.example.org', phone: '+9779812345678', seats: badSeats,
     }).ok, false, badSeats)
   }
-  assert.equal(validateInstitutionDraft({ name: ' ', email: 'bad', seats: '5' }).ok, false)
+  assert.equal(validateInstitutionDraft({ name: ' ', email: 'bad', phone: '+9779812345678', seats: '5' }).ok, false)
   assert.equal(validateInstitutionDraft({
-    name: 'Valid School', email: 'office@hill.example.org', seats: '5',
+    name: 'Valid School', email: 'office@hill.example.org', phone: '+9779812345678', seats: '5',
     message: 'x'.repeat(1001),
   }).ok, false)
+})
+
+test('phone contact must include country code and survives review and approval', () => {
+  assert.equal(normalizeContactPhone('+977 9812345678'), '+9779812345678')
+  assert.equal(normalizeContactPhone('+1 (800) 555-1234'), '+18005551234')
+  for (const phone of ['', '9812345678', '123', '+977-abcd', '+1234567890123456']) {
+    assert.equal(normalizeContactPhone(phone), null, phone)
+    const invalid = validateInstitutionDraft({
+      name: 'Hill School', email: 'office@hill.example.org', phone, seats: '5',
+    })
+    assert.equal(invalid.ok, false)
+    assert.match(invalid.errors.phone, /country code/)
+  }
+  const panel = read('src/components/InstitutionAccessRequestPanel.jsx')
+  const reviewer = read('src/components/InstitutionAccessReviewPanel.jsx')
+  const django = read('backend/operations/institution_onboarding_views.py')
+  const migration = read('backend/operations/migrations/0006_institution_contact_phone.py')
+  assert.match(panel, /type="tel"/)
+  assert.match(panel, /Contact phone/)
+  assert.match(panel, /normalizeContactPhone\(phone\)/)
+  assert.match(reviewer, /href=\{'tel:' \+ item.contact_phone\}/)
+  assert.match(django, /"contact_phone": record.contact_phone/)
+  assert.match(django, /contact_phone=phone/)
+  assert.match(django, /contact_phone=application.contact_phone/)
+  assert.match(migration, /model_name="institutionaccessrequest"/)
+  assert.match(migration, /model_name="institution"/)
 })
 
 test('pending states take priority over older approved history', () => {
