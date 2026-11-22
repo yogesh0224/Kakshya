@@ -5,9 +5,9 @@ const secondaryClass = 'focus-ring inline-flex min-h-11 items-center justify-cen
 
 export function InstitutionIntentChooser({ onApply, onJoin }) {
   return (
-    <div className="px-5 py-6 sm:px-9 sm:py-8">
+    <div className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
       <h2 className="text-[18px] font-semibold tracking-tight text-ink">What would you like to do?</h2>
-      <p className="mt-1 text-[13px] leading-6 text-muted">Choose one option to continue.</p>
+      <p className="mt-1 text-[14px] leading-6 text-[#475569]">Choose one option to continue.</p>
       <div className="mt-5 grid gap-3">
         <button type="button" onClick={onApply}
           className="focus-ring group flex w-full items-start gap-4 rounded-2xl border border-brand/25 bg-[#F4F8FF] p-4 text-left transition-colors hover:border-brand/60 hover:bg-[#EDF4FF] sm:p-5">
@@ -15,8 +15,8 @@ export function InstitutionIntentChooser({ onApply, onJoin }) {
             <Building2 size={22} aria-hidden="true"/>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold text-ink">Set up my school or college</span>
-            <span className="mt-1 block text-[13px] leading-6 text-muted">
+            <span className="block text-[16px] font-semibold text-ink">Set up my school or college</span>
+            <span className="mt-1 block text-[14px] leading-6 text-[#475569]">
               I'm a principal, owner or authorized representative applying for school access.
             </span>
             <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand">
@@ -30,8 +30,8 @@ export function InstitutionIntentChooser({ onApply, onJoin }) {
             <UsersRound size={21} aria-hidden="true"/>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold text-ink">Join a school already on Kakshya</span>
-            <span className="mt-1 block text-[13px] leading-6 text-muted">
+            <span className="block text-[16px] font-semibold text-ink">Join a school already on Kakshya</span>
+            <span className="mt-1 block text-[14px] leading-6 text-[#475569]">
               I'm a teacher or staff member joining a school that already uses Kakshya.
             </span>
             <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#344054]">
@@ -40,7 +40,7 @@ export function InstitutionIntentChooser({ onApply, onJoin }) {
           </span>
         </button>
       </div>
-      <p className="mt-5 text-[12px] leading-5 text-muted">
+      <p className="mt-5 text-[13px] leading-5 text-[#475569]">
         School access is reviewed by Kakshya. You won't be charged by choosing either path.
       </p>
     </div>
@@ -49,7 +49,7 @@ export function InstitutionIntentChooser({ onApply, onJoin }) {
 
 export function JoinInstitutionGuide({ onBack, headingRef }) {
   return (
-    <div className="px-5 py-6 sm:px-9 sm:py-8">
+    <div className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
       <button type="button" onClick={onBack}
         className="focus-ring inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline">
         <ArrowLeft size={16} aria-hidden="true"/> Back to choices
@@ -62,7 +62,7 @@ export function JoinInstitutionGuide({ onBack, headingRef }) {
         You don't need to submit a school application. An authorized school administrator
         can invite the Kakshya account you already use.
       </p>
-      <ol className="mt-6 space-y-4 border-l-2 border-[#DCE7F8] pl-5 text-[13px] leading-6 text-ink">
+      <ol className="mt-6 space-y-4 border-l-2 border-[#DCE7F8] pl-5 text-[14px] leading-6 text-ink">
         <li><span className="font-semibold">1. Share your Kakshya login email</span> with your school administrator.</li>
         <li><span className="font-semibold">2. Ask them to send an invitation</span> from their institution's People section.</li>
         <li><span className="font-semibold">3. Return here to accept it.</span> Invitations appear on your Institutions page once issued.</li>
