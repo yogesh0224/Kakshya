@@ -24,6 +24,36 @@ test('school onboarding makes eligibility and the next action explicit', () => {
   assert.doesNotMatch(page, /You're not an institution administrator yet/)
 })
 
+test('a first-time visitor chooses school application or existing-school invitation first', () => {
+  const request = read('src/components/InstitutionAccessRequestPanel.jsx')
+  const chooser = read('src/components/InstitutionEntryChoice.jsx')
+  assert.match(request, /const \[step, setStep\] = useState\('start'\)/)
+  assert.match(request, /setStep\('start'\)/)
+  assert.match(request, /<InstitutionIntentChooser onApply=/)
+  assert.match(request, /onJoin=\{\(\) => setStep\('join'\)\}/)
+  assert.match(request, /<JoinInstitutionGuide onBack=\{backToOptions\}/)
+  assert.match(request, /step === 'details' \|\| step === 'review'/)
+  assert.match(chooser, /What would you like to do\?/)
+  assert.match(chooser, /Set up my school or college/)
+  assert.match(chooser, /Join a school already on Kakshya/)
+  assert.match(chooser, /See how invitations work/)
+  assert.match(chooser, /Share your Kakshya login email/)
+  assert.match(chooser, /Ask them to send an invitation/)
+  assert.match(chooser, /Return here to accept it/)
+  assert.match(chooser, /Check my account email/)
+  assert.match(request, /startHeadingRef\.current\?\.focus\(\)/)
+})
+
+test('submission blocks repeat clicks synchronously until the response returns', () => {
+  const request = read('src/components/InstitutionAccessRequestPanel.jsx')
+  assert.match(request, /const submissionInFlightRef = useRef\(false\)/)
+  assert.match(request, /submissionInFlightRef\.current = true/)
+  assert.match(request, /submissionInFlightRef\.current = false/)
+  assert.match(request, /busy \|\| submissionInFlightRef\.current/)
+  assert.match(request, /sequence !== sequenceRef\.current/)
+  assert.match(request, /requestInstitutionAccess\(check\.values\)/)
+})
+
 test('applicant moves through details, an explicit review, and only then submission', () => {
   const ui = read('src/components/InstitutionAccessRequestPanel.jsx')
   assert.match(ui, /function ApplicationProgress\(\{ step \}\)/)
