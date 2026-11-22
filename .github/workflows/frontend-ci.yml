@@ -8,10 +8,16 @@ on:
     branches:
       - main
 
+# Run only on our isolated Linux runner, not on billable GitHub-hosted VMs.
+# Fork-origin pull requests never execute untrusted code on a self-hosted PC.
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, x64, kakshya-ci]
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -21,7 +27,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
