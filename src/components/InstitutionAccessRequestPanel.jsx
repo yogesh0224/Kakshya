@@ -110,6 +110,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const sequenceRef = useRef(0)
   const reviewHeadingRef = useRef(null)
   const startHeadingRef = useRef(null)
+  const joinHeadingRef = useRef(null)
   const firstInputRef = useRef(null)
   const submissionInFlightRef = useRef(false)
   const emailInputRef = useRef(null)
@@ -125,6 +126,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   useEffect(() => {
     if (step === 'review') {
       reviewHeadingRef.current?.focus()
+    } else if (step === 'join') {
+      joinHeadingRef.current?.focus()
     } else if (returnFocusRef.current) {
       returnFocusRef.current = false
       if (step === 'start') startHeadingRef.current?.focus()
@@ -137,6 +140,11 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     setSubmitError('')
     setFormErrors({})
     setStep('start')
+  }
+
+  function beginApplication() {
+    returnFocusRef.current = true
+    setStep('details')
   }
 
   function applyStatus(result) {
@@ -325,12 +333,12 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         ) : null}
 
         {showForm && step === 'start' ? (
-          <InstitutionIntentChooser onApply={() => setStep('details')}
+          <InstitutionIntentChooser onApply={beginApplication}
             onJoin={() => setStep('join')}/>
         ) : null}
 
         {showForm && step === 'join' ? (
-          <JoinInstitutionGuide onBack={backToOptions}/>
+          <JoinInstitutionGuide onBack={backToOptions} headingRef={joinHeadingRef}/>
         ) : null}
 
         {showForm && step === 'details' ? (
