@@ -68,8 +68,6 @@ jobs:
           pip install -r backend/requirements.txt
           pip install "playwright==1.56.0"
           python -m playwright install --with-deps chromium firefox
-      - name: Verify Django announcement, notification and staff authorization contracts
-        run: python backend/manage.py test classrooms.test_announcements classrooms.test_notifications operations.tests authenticate.tests teaching.test_memory_bookmarks --noinput
       - name: Refuse to initialize an unexpected database
         run: |
           set -euo pipefail
@@ -80,6 +78,8 @@ jobs:
           # This runner must not have local Vite/Django already bound.
           python -c "import socket; ports=(5173, 8000); [(lambda sock,p: (sock.bind(('127.0.0.1',p)),sock.close()))(socket.socket(),p) for p in ports]"
 
+      - name: Verify Django announcement, notification and staff authorization contracts
+        run: python backend/manage.py test classrooms.test_announcements classrooms.test_notifications operations.tests authenticate.tests teaching.test_memory_bookmarks --noinput
       - name: Initialize Django with isolated role fixtures
         run: |
           python backend/manage.py migrate --noinput
