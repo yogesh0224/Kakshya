@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown,
-  Clock3, RefreshCw, ShieldCheck,
+  Clock3, Loader2, RefreshCw, ShieldCheck,
 } from 'lucide-react'
 import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../lib/institutionApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -52,12 +52,12 @@ function ApplicationProgress({ step }) {
 function RequestStatus({ record, onRefresh, onApproved, working }) {
   const approved = record.status === 'approved'
   return (
-    <div className="px-5 py-7 sm:px-8 sm:py-9">
+    <div className="institution-step-enter px-5 py-7 sm:px-8 sm:py-9">
       <span className={'flex h-12 w-12 items-center justify-center rounded-2xl ' +
         (approved ? 'bg-success-soft text-success-strong' : 'bg-brand-soft text-brand')}>
         {approved ? <CheckCircle2 size={24}/> : <Clock3 size={24}/>}
       </span>
-      <p className="mt-5 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">
+      <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.12em] text-muted">
         {approved ? 'Approved' : 'Awaiting review'}
       </p>
       <h2 className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
@@ -73,6 +73,7 @@ function RequestStatus({ record, onRefresh, onApproved, working }) {
         <p className="mt-1 text-[13px] text-[#475569]">
           {record.requested_teacher_seats} estimated teacher seats
           {requestDate(record.created_at) ? ' · Submitted ' + requestDate(record.created_at) : ''}
+          {record.contact_phone ? ' · Phone ' + record.contact_phone : ''}
         </p>
       </div>
       {approved ? (
@@ -312,7 +313,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         ) : null}
 
         {!loading && statusError && step !== 'join' ? (
-          <div role="alert" className="px-6 py-8 sm:px-9">
+          <div role="alert" className="institution-step-enter px-6 py-8 sm:px-9">
             <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
             <p className="mt-2 text-[14px] leading-6 text-[#475569]">{statusError}</p>
             <p className="mt-2 text-[13px] text-muted">
@@ -350,7 +351,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         ) : null}
 
         {showForm && step === 'details' ? (
-          <form onSubmit={showReview} className="px-5 py-6 sm:px-9 sm:py-8">
+          <form onSubmit={showReview} className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
             <button type="button" onClick={backToOptions}
               className="focus-ring mb-6 inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline">
               <ArrowLeft size={16} aria-hidden="true"/> Back to choices
@@ -455,7 +456,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         ) : null}
 
         {showForm && step === 'review' ? (
-          <div className="px-5 py-6 sm:px-9 sm:py-8">
+          <div className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
             <h2 tabIndex={-1} ref={reviewHeadingRef}
               className="focus:outline-none text-[20px] font-semibold tracking-tight text-ink">
               Review your request
@@ -519,8 +520,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               </button>
               <button type="button" onClick={submit} disabled={busy || emailVerified === false}
                 className={primaryClass + ' w-full sm:w-auto'}>
+                {busy ? <Loader2 size={17} className="motion-safe:animate-spin" aria-hidden="true"/> : <ArrowRight size={17} aria-hidden="true"/>}
                 {busy ? 'Sending request…' : 'Submit request'}
-                {!busy ? <ArrowRight size={17}/> : null}
               </button>
             </div>
           </div>
