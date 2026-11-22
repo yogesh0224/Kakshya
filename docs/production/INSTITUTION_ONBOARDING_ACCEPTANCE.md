@@ -28,6 +28,15 @@ A first-time user at `/institutions` could not tell whether to request a new ins
 8. **Invitations**: teacher instructions match the real authorized-staff invitation flow, with no fake self-enrollment action. Pending invitations in the parent Institutions page remain actionable.
 9. **Accessibility**: labels associated with inputs, validation messages announced with `role=alert`, actionable controls have visual focus, progress has a current step, and reduced-motion preference is respected.
 
+## Phone contact and readable UI
+
+- New applications require a school contact phone **with international country code** (example: `+977 9812345678`). Both browser and Django normalize separators to `+9779812345678`; the number is **not independently verified** by simply collecting it.
+- The field is shown during application review, persisted in the applicant record, available to authenticated applicants and authorized platform reviewers, and copied to the approved institution's staff-facing contact record. Never add phone numbers to audit metadata, logs or public responses.
+- Older applications and institutions use an empty phone value rather than a fabricated placeholder. The operator review screen says when an earlier record has none.
+- `operations.0006_institution_contact_phone` adds nullable-in-practice/blank-safe text fields without deleting old rows. It is still a **real schema migration**: before deploying this backend code, verify the real Railway service, check the migration plan on a separate environment, and take a restorable production backup. Deploy the backend with the migration before enabling frontend submissions. Do not run migrations against production until the separate 404 deployment mismatch is understood.
+- Institution onboarding labels and inputs should be legible at 320px and 1440px. Support text uses stronger contrast, with no essential guidance below 13px; input text is 15px. Verify actual rendering and text contrast instead of assuming that class names guarantee accessibility.
+- Transitions are limited to entering a new onboarding step or status state (220ms, 6px translation). Confirm that `prefers-reduced-motion: reduce` disables them and that the submission spinner does not animate when motion is reduced.
+
 ## Release requirements
 
 - `npm run check` succeeds locally and builds using the exact proposed branch.
