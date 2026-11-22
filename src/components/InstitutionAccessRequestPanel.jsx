@@ -223,7 +223,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               <label className="block min-w-0 text-[13px] font-semibold text-ink">
                 Institution contact email
                 <input className={fieldClass} type="email" required maxLength={254}
-                  autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)}
+                  autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)}
                   placeholder="office@school.edu.np"/>
               </label>
               <label className="block min-w-0 text-[13px] font-semibold text-ink">
