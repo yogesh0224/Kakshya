@@ -32,7 +32,7 @@ function ApplicationProgress({ step }) {
             (step === 'review' ? 'bg-brand text-white' : 'bg-brand-soft text-brand')}>
             {step === 'review' ? <Check size={16} aria-hidden="true"/> : '1'}
           </span>
-          <span className={'truncate text-[13px] font-semibold ' + (step === 'details' ? 'text-ink' : 'text-muted')}>
+          <span className={'truncate text-[14px] font-semibold ' + (step === 'details' ? 'text-ink' : 'text-muted')}>
             School details
           </span>
         </div>
@@ -40,7 +40,7 @@ function ApplicationProgress({ step }) {
         <div role="listitem" className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'review' ? 'step' : undefined}>
           <span className={'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ' +
             (step === 'review' ? 'bg-brand text-white' : 'bg-subtle text-muted')}>2</span>
-          <span className={'truncate text-[13px] font-semibold ' + (step === 'review' ? 'text-ink' : 'text-muted')}>
+          <span className={'truncate text-[14px] font-semibold ' + (step === 'review' ? 'text-ink' : 'text-muted')}>
             Review & send
           </span>
         </div>
@@ -57,7 +57,7 @@ function RequestStatus({ record, onRefresh, onApproved, working }) {
         (approved ? 'bg-success-soft text-success-strong' : 'bg-brand-soft text-brand')}>
         {approved ? <CheckCircle2 size={24}/> : <Clock3 size={24}/>}
       </span>
-      <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.12em] text-muted">
+      <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.1em] text-[#475569]">
         {approved ? 'Approved' : 'Awaiting review'}
       </p>
       <h2 className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
@@ -275,7 +275,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   return (
     <section aria-labelledby="request-institution-access-heading" className="mx-auto w-full max-w-[820px] pb-8">
       <header className="mb-7">
-        <div className="flex items-center gap-2 text-[12px] font-semibold text-brand">
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-brand">
           <Building2 size={16} aria-hidden="true"/>
           <span>Institutions on Kakshya</span>
         </div>
@@ -298,7 +298,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           ? <ApplicationProgress step={step}/> : null}
 
         {loading ? (
-          <p role="status" className="px-6 py-9 text-[14px] text-muted sm:px-9">
+          <p role="status" className="px-6 py-9 text-[14px] text-[#475569] sm:px-9">
             Checking for existing applications…
           </p>
         ) : null}
@@ -306,7 +306,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         {!accountId && !loading ? (
           <div className="px-6 py-8 sm:px-9">
             <h2 className="text-[18px] font-semibold text-ink">Sign in to continue</h2>
-            <p className="mt-2 text-[13px] text-muted">
+            <p className="mt-2 text-[14px] text-[#475569]">
               You need a Kakshya account to request access for your school.
             </p>
           </div>
@@ -316,7 +316,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           <div role="alert" className="institution-step-enter px-6 py-8 sm:px-9">
             <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
             <p className="mt-2 text-[14px] leading-6 text-[#475569]">{statusError}</p>
-            <p className="mt-2 text-[13px] text-muted">
+            <p className="mt-2 text-[14px] text-[#475569]">
               We have paused new submissions to avoid duplicate applications.
               Check the status before attempting to send a request.
             </p>
@@ -358,14 +358,14 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             </button>
             <div className="mb-6">
               <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tell us about your school</h2>
-              <p className="mt-1 text-[13px] leading-5 text-muted">Three details to get started. No payment required.</p>
+              <p className="mt-1 text-[14px] leading-5 text-[#475569]">Three details to get started. No payment required.</p>
             </div>
             {emailVerified === false ? (
               <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
                 <ShieldCheck size={19} className="mt-0.5 shrink-0 text-brand"/>
                 <div className="text-[13px] leading-5 text-ink">
                   <p className="font-semibold">Before you apply, verify your Kakshya account email.</p>
-                  <p className="mt-1 text-muted">This is separate from the school's contact email below.</p>
+                  <p className="mt-1 text-[#475569]">This is separate from the school's contact email below.</p>
                   <Link to="/settings/profile" className="focus-ring mt-2 inline-block font-semibold text-brand underline">
                     Verify your account email in Settings
                   </Link>
@@ -434,7 +434,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <details className="group mt-6 rounded-xl border border-line">
               <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
                 Add your school's website or a note
-                <span className="text-[12px] font-normal text-muted">(optional)</span>
+                <span className="text-[13px] font-normal text-[#475569]">(optional)</span>
                 <ChevronDown size={16} aria-hidden="true" className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-180"/>
               </summary>
               <div className="border-t border-line p-4">
@@ -492,7 +492,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               <p className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                 <ShieldCheck size={16} className="text-brand"/> What happens next
               </p>
-              <p className="mt-1 text-[12px] leading-6 text-muted">
+              <p className="mt-1 text-[13px] leading-6 text-[#475569]">
                 Kakshya reviews your school and your authority to represent it. There is no payment
                 or immediate activation. Return to this page to check the decision.
               </p>
