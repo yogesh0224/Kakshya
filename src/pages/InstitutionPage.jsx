@@ -287,7 +287,7 @@ export default function InstitutionPage() {
           <div className="min-w-0">
             <h1 className={'font-semibold tracking-[-0.035em] text-ink ' +
               (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
-              {overview?.name || (!loading && !organizations.length ? 'Institution access' : 'Your institution')}
+              {overview?.name || (!loading && !organizations.length ? 'Institutions' : 'Your institution')}
             </h1>
             {overview && activeTab === 'overview' && (
               <p className="mt-1 text-[13px] text-muted">
