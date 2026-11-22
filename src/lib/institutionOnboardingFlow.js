@@ -1,8 +1,16 @@
 // Application validation belongs to this flow, not the shared account/session API.
 // Django remains authoritative for email verification, duplicate requests and grants.
-export function validateInstitutionDraft({ name, email, seats, message = '' }) {
+export function normalizeContactPhone(value) {
+  const raw = String(value ?? '').trim()
+  if (raw.length > 40 || !/^[+\\d\\s().-]+$/.test(raw)) return null
+  const canonical = raw.replace(/[\\s().-]/g, '')
+  return /^\\+[1-9][0-9]{7,14}$/.test(canonical) ? canonical : null
+}
+
+export function validateInstitutionDraft({ name, email, phone, seats, message = '' }) {
   const institution_name = String(name || '').trim()
   const contact_email = String(email || '').trim()
+  const contact_phone = normalizeContactPhone(phone)
   const rawSeats = String(seats ?? '').trim()
   const note = String(message || '').trim()
   const requested_teacher_seats = Number(rawSeats)
@@ -12,6 +20,9 @@ export function validateInstitutionDraft({ name, email, seats, message = '' }) {
   }
   if (contact_email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact_email)) {
     errors.email = 'Enter a valid school contact email.'
+  }
+  if (!contact_phone) {
+    errors.phone = 'Enter a phone number with country code, e.g. +977 9812345678.'
   }
   if (!/^[0-9]{1,5}$/.test(rawSeats) || !Number.isInteger(requested_teacher_seats) ||
       requested_teacher_seats < 1 || requested_teacher_seats > 500) {
@@ -23,7 +34,7 @@ export function validateInstitutionDraft({ name, email, seats, message = '' }) {
   return {
     ok: Object.keys(errors).length === 0,
     errors,
-    values: { institution_name, contact_email, requested_teacher_seats, message: note },
+    values: { institution_name, contact_email, contact_phone, requested_teacher_seats, message: note },
   }
 }
 
