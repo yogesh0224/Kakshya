@@ -71,22 +71,11 @@ try {
     $TempMedia = Join-Path ([System.IO.Path]::GetTempPath()) "kakshya-test-media-$Unique"
     $env:KAKSHYA_MEDIA_ROOT = $TempMedia
 
-    # This is a read-only query on your locally configured base database.
-    # Abort rather than let --noinput destroy an already-existing test DB.
-    $Inspect = @'
-from django.db import connection
-db = connection.settings_dict
-print("Local PostgreSQL:", db["HOST"], db["PORT"], db["NAME"])
-print("Disposable test DB:", db["TEST"]["NAME"])
-cursor = connection.cursor()
-cursor.execute("SELECT 1 FROM pg_database WHERE datname = %s", [db["TEST"]["NAME"]])
-existing = cursor.fetchone()
-cursor.close()
-assert existing is None, "Disposable test DB name already exists. Refusing to replace or drop it."
-'@
-    $Inspect = ($Inspect -replace "\r?\n", "; ")
+    # Run the guard as a normal Python source file. PowerShell 5.1 does not
+    # preserve nested quotes when forwarding a multiline manage.py shell -c
+    # argument to native Windows Python.
     Invoke-Checked 'Verify local PostgreSQL target and unique unused test DB (read-only)' 'python' @(
-        'backend/manage.py', 'shell', '-c', $Inspect
+        'scripts/verify_local_postgres_target.py'
     )
     Invoke-Checked 'Check migrations match models (read-only)' 'python' @(
         'backend/manage.py', 'makemigrations', '--check', '--dry-run'
