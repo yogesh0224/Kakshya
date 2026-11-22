@@ -119,9 +119,6 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const latest = history[0]
   const showForm = !loading && !statusError && Boolean(accountId) &&
     !pending && latest?.status !== 'approved'
-  const validSeats = seats.trim() !== '' && Number.isInteger(Number(seats)) &&
-    Number(seats) >= 1 && Number(seats) <= 500
-
   return (
     <section aria-labelledby="request-institution-access-heading"
       className="w-full max-w-[720px] overflow-hidden rounded-2xl border border-line bg-white shadow-panel">
@@ -137,8 +134,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               Bring your school to Kakshya
             </h1>
             <p className="mt-2 text-[13px] leading-6 text-muted">
-              Are you a principal, owner or authorized school representative? Share a few details
-              so our team can review your institution for access.
+              For principals, owners or staff authorized to represent a school.
+              Share your details so our team can review your request.
             </p>
           </div>
         </div>
@@ -158,8 +155,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <p className="text-[14px] font-semibold text-ink">We can't check your application right now</p>
             <p className="mt-1 text-[13px] leading-5 text-muted">{statusError}</p>
             <p className="mt-2 text-[12px] leading-5 text-muted">
-              The application form is paused until we can check whether you already applied.
-              No details have been submitted.
+              We have paused new submissions to avoid duplicate applications.
+              Your saved requests have not been changed.
             </p>
             <button type="button" onClick={refresh}
               className="focus-ring mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-4 text-[13px] font-semibold text-brand">
@@ -209,18 +206,13 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         ) : null}
 
         {showForm ? (
-          <form onSubmit={submit} className="mt-6 space-y-5">
+          <form onSubmit={submit} className="mt-6 space-y-4">
             {latest?.status === 'declined' ? (
               <div className="rounded-lg border border-line bg-subtle p-3 text-[13px] leading-5 text-muted">
                 Your previous application was declined. You may correct the details and apply again,
                 or <Link className="font-semibold text-brand underline" to="/support">contact support</Link> for help.
               </div>
             ) : null}
-
-            <div className="border-t border-line pt-5">
-              <h2 className="text-[15px] font-semibold text-ink">About your institution</h2>
-              <p className="mt-1 text-[12px] text-muted">Only three details are needed to begin.</p>
-            </div>
 
             <div>
               <label htmlFor="institution-request-name" className={labelClass}>School or college name</label>
@@ -230,7 +222,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 placeholder="e.g. Everest Academy"/>
             </div>
 
-            <div>
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,0.8fr)]">
+            <div className="min-w-0">
               <label htmlFor="institution-request-email" className={labelClass}>Official school contact email</label>
               <input id="institution-request-email" className={inputClass}
                 type="email" required maxLength={254} autoComplete="off"
@@ -243,16 +236,18 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               </p>
             </div>
 
-            <div>
-              <label htmlFor="institution-request-teachers" className={labelClass}>How many teachers may use Kakshya?</label>
+            <div className="min-w-0">
+              <label htmlFor="institution-request-teachers" className={labelClass}>Number of teachers</label>
               <input id="institution-request-teachers"
-                className={inputClass + ' max-w-[220px]'}
+                className={inputClass}
                 type="number" min="1" max="500" step="1" required
                 value={seats} onChange={(event) => setSeats(event.target.value)}
                 placeholder="e.g. 10" aria-describedby="institution-teachers-help"/>
               <p id="institution-teachers-help" className={helpClass}>
-                A rough estimate is enough (1–500). This is not a purchase.
+                Estimate only (1–500); no purchase.
               </p>
+            </div>
+
             </div>
 
             <details className="group rounded-lg border border-line">
@@ -298,7 +293,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
             <div className="border-t border-line pt-5">
               <button type="submit"
-                disabled={busy || emailVerified === false || name.trim().length < 2 || !email.trim() || !validSeats}
+                disabled={busy || emailVerified === false}
                 className="focus-ring inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand px-5 text-[14px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto">
                 {busy ? 'Sending application…' : 'Submit for review'}
                 {!busy ? <ArrowRight size={16} aria-hidden="true"/> : null}
