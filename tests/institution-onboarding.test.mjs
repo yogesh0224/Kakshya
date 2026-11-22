@@ -14,7 +14,7 @@ test('school onboarding makes eligibility and the next action explicit', () => {
   assert.match(applicant, /Tell us about your school/)
   assert.match(applicant, /School or college name/)
   assert.match(applicant, /School contact email/)
-  assert.match(applicant, /Contact phone number/)
+  assert.match(applicant, /School contact phone number/)
   assert.match(applicant, /It can differ from your Kakshya login email/)
   assert.match(applicant, /Number of teachers/)
   assert.match(applicant, /Estimate only/)
@@ -150,6 +150,23 @@ test('phone contact must include country code and survives review and approval',
   assert.match(django, /contact_phone=application.contact_phone/)
   assert.match(migration, /model_name="institutionaccessrequest"/)
   assert.match(migration, /model_name="institution"/)
+  assert.match(read('backend/operations/billing_views.py'), /"contact_phone": item.contact_phone/)
+})
+
+test('onboarding type and motion stay legible and respect reduced-motion settings', () => {
+  const panel = read('src/components/InstitutionAccessRequestPanel.jsx')
+  const entry = read('src/components/InstitutionEntryChoice.jsx')
+  const css = read('src/index.css')
+  assert.match(panel, /Four short details to get started/)
+  assert.match(panel, /const inputClass = .*text-\\[15px\\]/)
+  assert.match(panel, /const labelClass = .*text-\\[14px\\]/)
+  assert.match(panel, /const helpClass = .*text-\\[13px\\]/)
+  assert.match(panel, /motion-safe:animate-spin/)
+  assert.match(panel, /institution-step-enter/)
+  assert.match(entry, /institution-step-enter/)
+  assert.match(css, /prefers-reduced-motion: no-preference/)
+  assert.match(css, /prefers-reduced-motion: reduce/)
+  assert.match(css, /animation: institution-step-arrive 220ms/)
 })
 
 test('pending states take priority over older approved history', () => {
