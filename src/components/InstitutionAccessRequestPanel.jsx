@@ -307,7 +307,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           </div>
         ) : null}
 
-        {!loading && statusError ? (
+        {!loading && statusError && step !== 'join' ? (
           <div role="alert" className="px-6 py-8 sm:px-9">
             <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
             <p className="mt-2 text-[13px] leading-6 text-muted">{statusError}</p>
@@ -320,6 +320,10 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 <RefreshCw size={16}/> Try again
               </button>
               <Link to="/support" className={secondaryClass}>Contact support</Link>
+              <button type="button" onClick={() => setStep('join')}
+                className="focus-ring text-[13px] font-semibold text-brand hover:underline">
+                Joining an existing school?
+              </button>
             </div>
           </div>
         ) : null}
@@ -337,7 +341,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             onJoin={() => setStep('join')}/>
         ) : null}
 
-        {showForm && step === 'join' ? (
+        {(showForm || (!loading && statusError && Boolean(accountId))) && step === 'join' ? (
           <JoinInstitutionGuide onBack={backToOptions} headingRef={joinHeadingRef}/>
         ) : null}
 
