@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, ChevronDown,
-  Clock3, RefreshCw, ShieldCheck,
+  Clock3, RefreshCw, ShieldCheck, UsersRound,
 } from 'lucide-react'
 import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../lib/institutionApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -100,7 +100,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const [email, setEmail] = useState('')
   const [seats, setSeats] = useState('')
   const [message, setMessage] = useState('')
-  const [step, setStep] = useState('details')
+  const [step, setStep] = useState('start')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [statusError, setStatusError] = useState('')
@@ -108,7 +108,9 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const [formErrors, setFormErrors] = useState({})
   const sequenceRef = useRef(0)
   const reviewHeadingRef = useRef(null)
+  const startHeadingRef = useRef(null)
   const firstInputRef = useRef(null)
+  const submissionInFlightRef = useRef(false)
   const emailInputRef = useRef(null)
   const seatsInputRef = useRef(null)
   const returnFocusRef = useRef(false)
@@ -120,12 +122,21 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   }), [])
 
   useEffect(() => {
-    if (step === 'review') reviewHeadingRef.current?.focus()
-    else if (returnFocusRef.current) {
+    if (step === 'review') {
+      reviewHeadingRef.current?.focus()
+    } else if (returnFocusRef.current) {
       returnFocusRef.current = false
-      firstInputRef.current?.focus()
+      if (step === 'start') startHeadingRef.current?.focus()
+      if (step === 'details') firstInputRef.current?.focus()
     }
   }, [step])
+
+  function backToOptions() {
+    returnFocusRef.current = true
+    setSubmitError('')
+    setFormErrors({})
+    setStep('start')
+  }
 
   function applyStatus(result) {
     if (!result.ok) {
@@ -165,11 +176,12 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     setEmail('')
     setSeats('')
     setMessage('')
-    setStep('details')
+    setStep('start')
     setSubmitError('')
     setFormErrors({})
     setStatusError('')
     setBusy(false)
+    submissionInFlightRef.current = false
     setLoading(Boolean(accountId))
     if (accountId) {
       listMyInstitutionAccessRequests().then((result) => {
@@ -211,13 +223,17 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       editDetails()
       return
     }
-    if (busy || loading || statusError || emailVerified === false || step !== 'review' ||
+    if (busy || submissionInFlightRef.current || loading || statusError ||
+        emailVerified === false || step !== 'review' ||
         !userId || getAuthSession()?.userId !== userId) return
+    // React state updates do not guard two clicks in the same event frame.
+    submissionInFlightRef.current = true
     const sequence = ++sequenceRef.current
     setBusy(true)
     setSubmitError('')
     const result = await requestInstitutionAccess(check.values)
     if (sequence !== sequenceRef.current || getAuthSession()?.userId !== userId) return
+    submissionInFlightRef.current = false
     setBusy(false)
     if (!result.ok) {
       if (result.status === 409) {
@@ -250,17 +266,22 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           <span>Institutions on Kakshya</span>
         </div>
         <h1 id="request-institution-access-heading"
-          className="mt-3 text-[29px] font-semibold leading-tight tracking-[-0.035em] text-ink sm:text-[36px]">
-          Request access for your school
+          ref={startHeadingRef} tabIndex={-1}
+          className="mt-3 text-[29px] font-semibold leading-tight tracking-[-0.035em] text-ink focus:outline-none sm:text-[36px]">
+          {showForm && (step === 'start' || step === 'join')
+            ? 'How will you use Kakshya with your school?'
+            : 'Request access for your school'}
         </h1>
         <p className="mt-2 max-w-[630px] text-[14px] leading-6 text-muted">
-          For principals, owners and authorized school representatives. Tell us about your school;
-          we will review the request before anyone gets access.
+          {showForm && (step === 'start' || step === 'join')
+            ? 'Choose the right path. Your school may already have access.'
+            : 'For principals, owners and authorized school representatives. Applications are reviewed before access is granted.'}
         </p>
       </header>
 
       <div className="overflow-hidden rounded-[20px] border border-[#DEE6F1] bg-white shadow-[0_16px_48px_rgba(27,49,87,0.055)]">
-        {showForm ? <ApplicationProgress step={step}/> : null}
+        {showForm && (step === 'details' || step === 'review')
+          ? <ApplicationProgress step={step}/> : null}
 
         {loading ? (
           <p role="status" className="px-6 py-9 text-[14px] text-muted sm:px-9">
@@ -302,8 +323,85 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           <RequestStatus record={latest} onApproved={onApproved}/>
         ) : null}
 
+        {showForm && step === 'start' ? (
+          <div className="px-5 py-6 sm:px-9 sm:py-8">
+            <h2 className="text-[18px] font-semibold tracking-tight text-ink">What would you like to do?</h2>
+            <p className="mt-1 text-[13px] leading-6 text-muted">Choose one option to continue.</p>
+            <div className="mt-5 grid gap-3">
+              <button type="button" onClick={() => setStep('details')}
+                className="focus-ring group flex w-full items-start gap-4 rounded-2xl border border-brand/25 bg-[#F4F8FF] p-4 text-left transition-colors hover:border-brand/60 hover:bg-[#EDF4FF] sm:p-5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand shadow-sm">
+                  <Building2 size={22} aria-hidden="true"/>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-ink">Set up my school or college</span>
+                  <span className="mt-1 block text-[13px] leading-6 text-muted">
+                    I'm a principal, owner or authorized representative applying for school access.
+                  </span>
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand">
+                    Start school application <ArrowRight size={16} aria-hidden="true"/>
+                  </span>
+                </span>
+              </button>
+              <button type="button" onClick={() => setStep('join')}
+                className="focus-ring group flex w-full items-start gap-4 rounded-2xl border border-line bg-white p-4 text-left transition-colors hover:border-[#B9C9E4] hover:bg-subtle sm:p-5">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-subtle text-[#475467]">
+                  <UsersRound size={21} aria-hidden="true"/>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-ink">Join a school already on Kakshya</span>
+                  <span className="mt-1 block text-[13px] leading-6 text-muted">
+                    I'm a teacher or staff member joining a school that already uses Kakshya.
+                  </span>
+                  <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#344054]">
+                    See how invitations work <ArrowRight size={16} aria-hidden="true"/>
+                  </span>
+                </span>
+              </button>
+            </div>
+            <p className="mt-5 text-[12px] leading-5 text-muted">
+              School access is reviewed by Kakshya. You won't be charged by choosing either path.
+            </p>
+          </div>
+        ) : null}
+
+        {showForm && step === 'join' ? (
+          <div className="px-5 py-6 sm:px-9 sm:py-8">
+            <button type="button" onClick={backToOptions}
+              className="focus-ring inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline">
+              <ArrowLeft size={16} aria-hidden="true"/> Back to choices
+            </button>
+            <span className="mt-7 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
+              <UsersRound size={24} aria-hidden="true"/>
+            </span>
+            <h2 className="mt-5 text-[22px] font-semibold tracking-tight text-ink">Get invited by your school</h2>
+            <p className="mt-2 text-[14px] leading-6 text-muted">
+              You don't need to submit a school application. Your school's owner or coordinator
+              can invite the Kakshya account you already use.
+            </p>
+            <ol className="mt-6 space-y-4 border-l-2 border-[#DCE7F8] pl-5 text-[13px] leading-6 text-ink">
+              <li><span className="font-semibold">1. Share your Kakshya login email</span> with your school administrator.</li>
+              <li><span className="font-semibold">2. Ask them to send an invitation</span> from their institution's People section.</li>
+              <li><span className="font-semibold">3. Return here to accept it.</span> Invitations appear on your Institutions page once issued.</li>
+            </ol>
+            <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-line pt-5">
+              <Link className={secondaryClass} to="/settings/profile">
+                Check my account email
+              </Link>
+              <button type="button" onClick={backToOptions}
+                className="focus-ring text-[13px] font-semibold text-brand hover:underline">
+                Choose another path
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {showForm && step === 'details' ? (
           <form onSubmit={showReview} className="px-5 py-6 sm:px-9 sm:py-8">
+            <button type="button" onClick={backToOptions}
+              className="focus-ring mb-6 inline-flex items-center gap-2 text-[13px] font-semibold text-brand hover:underline">
+              <ArrowLeft size={16} aria-hidden="true"/> Back to choices
+            </button>
             <div className="mb-6">
               <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tell us about your school</h2>
               <p className="mt-1 text-[13px] leading-5 text-muted">Three details to get started. No payment required.</p>
