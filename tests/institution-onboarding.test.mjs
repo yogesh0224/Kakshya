@@ -8,7 +8,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 test('requesting institution access cannot create an owned subscription in the browser', () => {
   const applicant = read('src/components/InstitutionAccessRequestPanel.jsx')
   const api = read('src/lib/institutionApi.js')
-  assert.match(applicant, /Request review — no payment/)
+  assert.match(applicant, /Send request for review/)
   assert.match(applicant, /Awaiting review/)
   assert.match(applicant, /listMyInstitutionAccessRequests/)
   assert.match(applicant, /requestInstitutionAccess\(\{/)
@@ -25,10 +25,10 @@ test('application status is checked before a user can submit and UI stays compac
   assert.match(applicant, /if \(result\.status === 409\)/)
   assert.match(applicant, /<details className=/)
   assert.match(applicant, /Estimated teachers/)
-  assert.match(applicant, /Request review — no payment/)
+  assert.match(applicant, /Send request for review/)
   assert.match(applicant, /setName\(''\)/)
   assert.match(applicant, /setHistory\(\[\]\)/)
-  assert.match(page, /'Institution access'/)
+  assert.match(page, /'Institutions'/)
   assert.doesNotMatch(page, /You're not an institution administrator yet/)
 })
 
