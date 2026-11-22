@@ -57,8 +57,8 @@ def normalized_contact_phone(value):
     """
     if not isinstance(value, str) or len(value) > MAX_CONTACT_PHONE_INPUT:
         return None
-    canonical = re.sub(r"[\\s().-]", "", value.strip())
-    return canonical if re.fullmatch(r"\\+[1-9][0-9]{7,14}", canonical) else None
+    canonical = re.sub(r"[\s().-]", "", value.strip())
+    return canonical if re.fullmatch(r"\+[1-9][0-9]{7,14}", canonical) else None
 
 
 def public_application(record):
