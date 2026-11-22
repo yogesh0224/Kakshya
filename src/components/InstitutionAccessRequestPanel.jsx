@@ -16,6 +16,31 @@ function requestDate(value) {
   })
 }
 
+function ReviewSteps() {
+  return (
+    <div className="mt-7">
+      <h2 className="text-[14px] font-semibold text-ink">What happens after you submit?</h2>
+      <ol className="mt-3 space-y-3 text-[13px] leading-5 text-muted">
+        <li className="flex items-start gap-3">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[12px] font-semibold text-brand">1</span>
+          <span>You send your school's contact details.</span>
+        </li>
+        <li className="flex items-start gap-3">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[12px] font-semibold text-brand">2</span>
+          <span>Our team reviews the school and your authority to represent it.</span>
+        </li>
+        <li className="flex items-start gap-3">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[12px] font-semibold text-brand">3</span>
+          <span>If approved, your institution workspace appears here.</span>
+        </li>
+      </ol>
+      <p className="mt-5 text-[12px] leading-5 text-muted">
+        Joining a school that already uses Kakshya? Ask its administrator to invite your existing account instead.
+      </p>
+    </div>
+  )
+}
+
 export default function InstitutionAccessRequestPanel({ onApproved }) {
   const [accountId, setAccountId] = useState(() => getAuthSession()?.userId || '')
   const [emailVerified, setEmailVerified] = useState(() => getAuthSession()?.emailVerified)
@@ -121,25 +146,27 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     !pending && latest?.status !== 'approved'
   return (
     <section aria-labelledby="request-institution-access-heading"
-      className="w-full max-w-[720px] overflow-hidden rounded-2xl border border-line bg-white shadow-panel">
-      <div className="p-5 sm:p-7">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
+      className="w-full max-w-[1080px]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)] lg:gap-10">
+        <div className="lg:pt-5">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand" aria-hidden="true">
             <Building2 size={22}/>
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-semibold text-brand">Institution setup</p>
-            <h1 id="request-institution-access-heading"
-              className="mt-1 text-[23px] font-semibold leading-tight tracking-tight text-ink sm:text-[26px]">
-              Bring your school to Kakshya
-            </h1>
-            <p className="mt-2 text-[13px] leading-6 text-muted">
-              For principals, owners or staff authorized to represent a school.
-              Share your details so our team can review your request.
-            </p>
+          <p className="mt-4 text-[12px] font-semibold text-brand">For schools and colleges</p>
+          <h1 id="request-institution-access-heading"
+            className="mt-2 text-[27px] font-semibold leading-tight tracking-tight text-ink sm:text-[31px]">
+            Bring your school to Kakshya
+          </h1>
+          <p className="mt-3 text-[14px] leading-6 text-muted">
+            For principals, owners or staff authorized to represent a school.
+            Share your school's details to request access for your team.
+          </p>
+          <div className="hidden lg:block">
+            <ReviewSteps/>
           </div>
         </div>
-
+        <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-panel">
+          <div className="p-5 sm:p-7">
         {loading ? (
           <p role="status" className="mt-6 text-[13px] text-muted">Checking for an existing application…</p>
         ) : null}
@@ -206,7 +233,11 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         ) : null}
 
         {showForm ? (
-          <form onSubmit={submit} className="mt-6 space-y-4">
+          <form onSubmit={submit} className="space-y-4">
+            <h2 className="text-[17px] font-semibold text-ink">School details</h2>
+            <p className="text-[12px] leading-5 text-muted">
+              Complete these three fields. We will review the information before enabling access.
+            </p>
             {latest?.status === 'declined' ? (
               <div className="rounded-lg border border-line bg-subtle p-3 text-[13px] leading-5 text-muted">
                 Your previous application was declined. You may correct the details and apply again,
@@ -304,20 +335,12 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             </div>
           </form>
         ) : null}
-      </div>
-
-      {showForm ? (
-        <div className="border-t border-line bg-subtle px-5 py-4 sm:px-7">
-          <h2 className="text-[13px] font-semibold text-ink">What happens after you submit?</h2>
-          <p className="mt-1 text-[12px] leading-5 text-muted">
-            Our team reviews your school and your authority to represent it.
-            Return to this page to see the status. If approved, your institution workspace will appear here.
-          </p>
-          <p className="mt-2 text-[12px] leading-5 text-muted">
-            Joining a school that already uses Kakshya? Ask its administrator to invite your existing account instead.
-          </p>
+          </div>
         </div>
-      ) : null}
+      </div>
+      <div className="lg:hidden">
+        <ReviewSteps/>
+      </div>
     </section>
   )
 }
