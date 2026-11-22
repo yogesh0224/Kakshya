@@ -12,6 +12,7 @@ import {
   inviteExistingInstitutionAccount, answerInstitutionInvitation,
 } from '../lib/institutionApi'
 import { hydrateAuthentication } from '../lib/authenticateApi'
+import { getAuthSession } from '../lib/localAuth'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
 
@@ -225,6 +226,7 @@ export default function InstitutionPage() {
       String(value || '').toLowerCase().includes(personQuery.trim().toLowerCase())))
   const memberCount = (role) => members.filter((person) => person.role === role).length
   const canCreate = Boolean(list?.can_create)
+  const isPlatformStaff = Boolean(getAuthSession()?.isStaff)
 
   function showTab(next) {
     if (activeTab === 'classroom' && next !== 'classroom'
@@ -340,11 +342,28 @@ export default function InstitutionPage() {
               </section>
             ) : null}
 
-            {!organizations.length ? (
+            {!organizations.length && isPlatformStaff ? (
+              <section aria-labelledby="institution-staff-heading"
+                className="w-full max-w-[720px] rounded-2xl border border-line bg-white p-6 shadow-panel sm:p-7">
+                <p className="text-[12px] font-semibold text-brand">Kakshya administration</p>
+                <h1 id="institution-staff-heading" className="mt-2 text-[24px] font-semibold tracking-tight text-ink">
+                  Institution applications
+                </h1>
+                <p className="mt-2 max-w-[520px] text-[13px] leading-6 text-muted">
+                  You're signed in as a Kakshya administrator. Schools request access using their
+                  own verified accounts. Review their requests in the Admin Console rather than
+                  applying on their behalf here.
+                </p>
+                <Link to="/staff-console-9f3c2a71/subscriptions"
+                  className="focus-ring mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-[13px] font-semibold text-white hover:bg-brand-strong">
+                  Review school applications <ArrowRight size={16}/>
+                </Link>
+              </section>
+            ) : !organizations.length ? (
               <InstitutionAccessRequestPanel onApproved={() => setListRetryAttempt((attempt) => attempt + 1)} />
             ) : null}
 
-            {!organizations.length && canCreate ? (
+            {!organizations.length && canCreate && !isPlatformStaff ? (
               <details className="group mt-5 max-w-[720px] border-t border-line pt-4">
                 <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 text-[12px] font-medium text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
                   Already authorized to create an independent teaching workspace?
