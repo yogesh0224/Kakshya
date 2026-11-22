@@ -59,7 +59,7 @@ export function JoinInstitutionGuide({ onBack, headingRef }) {
       </span>
       <h2 ref={headingRef} tabIndex={-1} className="mt-5 text-[22px] font-semibold tracking-tight text-ink focus:outline-none">Get invited by your school</h2>
       <p className="mt-2 text-[14px] leading-6 text-muted">
-        You don't need to submit a school application. Your school's owner or coordinator
+        You don't need to submit a school application. An authorized school administrator
         can invite the Kakshya account you already use.
       </p>
       <ol className="mt-6 space-y-4 border-l-2 border-[#DCE7F8] pl-5 text-[13px] leading-6 text-ink">
