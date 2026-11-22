@@ -27,7 +27,7 @@ jobs:
           POSTGRES_USER: kakshya
           POSTGRES_PASSWORD: kakshya
         ports:
-          - 15433:5432
+          - '127.0.0.1:15433:5432'
         options: >-
           --health-cmd "pg_isready -U kakshya -d kakshya_test"
           --health-interval 5s
@@ -76,7 +76,7 @@ jobs:
           test "$POSTGRES_DB" = "kakshya_test"
           test "$POSTGRES_HOST" = "127.0.0.1"
           test "$POSTGRES_PORT" = "15433"
-          test "$(docker ps --filter 'ancestor=postgres:16-alpine' --format '{{.Image}}' | head -n 1)" = "postgres:16-alpine"
+          test "$(docker ps --filter 'publish=15433' --format '{{.Image}}' | head -n 1)" = "postgres:16-alpine"
           # This runner must not have local Vite/Django already bound.
           python -c "import socket; ports=(5173, 8000); [(lambda sock,p: (sock.bind(('127.0.0.1',p)),sock.close()))(socket.socket(),p) for p in ports]"
 
