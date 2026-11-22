@@ -88,6 +88,14 @@ class InstitutionOnboardingApiTests(APITestCase):
         self.assertFalse(InstitutionMembership.objects.filter(user=self.applicant).exists())
         self.assertFalse(TeachingEntitlement.objects.filter(user=self.applicant).exists())
 
+    def test_application_status_route_exists_and_requires_authentication(self):
+        # The browser surfaced a production 404 for this route. A missing
+        # Django path should fail this regression test before release.
+        self.client.force_authenticate(user=None)
+        response = self.client.get(self.own_url)
+        self.assertIn(response.status_code, (401, 403))
+        self.assertNotEqual(response.status_code, 404)
+
     def test_staff_account_can_read_own_application_status_without_requests(self):
         # The applicant panel is also reachable from the staff workspace.
         # Staff must not receive a 500 merely because the account is an operator.
