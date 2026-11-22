@@ -338,30 +338,31 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 {formErrors.name ? <p role="alert" id="school-name-error" className="mt-1 text-[12px] text-danger">{formErrors.name}</p> : null}
               </div>
 
-              <div>
-                <label htmlFor="institution-request-email" className={labelClass}>School contact email</label>
-                <input ref={emailInputRef} id="institution-request-email" className={inputClass}
-                  type="email" required maxLength={254} autoComplete="off"
-                  placeholder="e.g. office@school.edu.np" value={email}
-                  aria-invalid={Boolean(formErrors.email)}
-                  aria-describedby={formErrors.email ? 'school-email-help school-email-error' : 'school-email-help'}
-                  onChange={(event) => { setEmail(event.target.value); setFormErrors((old) => ({ ...old, email: '' })) }}/>
-                <p id="school-email-help" className={helpClass}>
-                  An address where your school can receive messages. This can differ from your Kakshya login email.
-                </p>
-                {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[12px] text-danger">{formErrors.email}</p> : null}
-              </div>
-
-              <div>
-                <label htmlFor="institution-request-teachers" className={labelClass}>Approximate number of teachers</label>
-                <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass + ' max-w-[240px]'}
-                  type="number" min="1" max="500" step="1" required
-                  placeholder="e.g. 12" value={seats}
-                  aria-invalid={Boolean(formErrors.seats)}
-                  aria-describedby={formErrors.seats ? 'teacher-help teacher-error' : 'teacher-help'}
-                  onChange={(event) => { setSeats(event.target.value); setFormErrors((old) => ({ ...old, seats: '' })) }}/>
-                <p id="teacher-help" className={helpClass}>A rough estimate is fine (1–500). This is not a purchase.</p>
-                {formErrors.seats ? <p role="alert" id="teacher-error" className="mt-1 text-[12px] text-danger">{formErrors.seats}</p> : null}
+              <div className="grid gap-5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.9fr)]">
+                <div className="min-w-0">
+                  <label htmlFor="institution-request-email" className={labelClass}>School contact email</label>
+                  <input ref={emailInputRef} id="institution-request-email" className={inputClass}
+                    type="email" required maxLength={254} autoComplete="off"
+                    placeholder="e.g. office@school.edu.np" value={email}
+                    aria-invalid={Boolean(formErrors.email)}
+                    aria-describedby={formErrors.email ? 'school-email-help school-email-error' : 'school-email-help'}
+                    onChange={(event) => { setEmail(event.target.value); setFormErrors((old) => ({ ...old, email: '' })) }}/>
+                  <p id="school-email-help" className={helpClass}>
+                    An address where your school can receive messages. It can differ from your Kakshya login email.
+                  </p>
+                  {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[12px] text-danger">{formErrors.email}</p> : null}
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="institution-request-teachers" className={labelClass}>Number of teachers</label>
+                  <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass}
+                    type="number" min="1" max="500" step="1" required
+                    placeholder="e.g. 12" value={seats}
+                    aria-invalid={Boolean(formErrors.seats)}
+                    aria-describedby={formErrors.seats ? 'teacher-help teacher-error' : 'teacher-help'}
+                    onChange={(event) => { setSeats(event.target.value); setFormErrors((old) => ({ ...old, seats: '' })) }}/>
+                  <p id="teacher-help" className={helpClass}>Estimate only (1–500). No payment now.</p>
+                  {formErrors.seats ? <p role="alert" id="teacher-error" className="mt-1 text-[12px] text-danger">{formErrors.seats}</p> : null}
+                </div>
               </div>
             </div>
 
