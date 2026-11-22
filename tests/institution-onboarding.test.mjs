@@ -46,6 +46,9 @@ test('a first-time visitor chooses school application or existing-school invitat
   assert.match(request, /onApply=\{beginApplication\}/)
   assert.match(request, /joinHeadingRef\.current\?\.focus\(\)/)
   assert.match(request, /headingRef=\{joinHeadingRef\}/)
+  assert.match(request, /statusError && step !== 'join'/)
+  assert.match(request, /Joining an existing school\?/)
+  assert.match(request, /showForm \|\| \(!loading && statusError && Boolean\(accountId\)\)/)
   assert.match(chooser, /ref=\{headingRef\} tabIndex=\{-1\}/)
 })
 
