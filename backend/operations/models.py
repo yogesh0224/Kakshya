@@ -83,6 +83,8 @@ class Institution(models.Model):
     name = models.CharField(max_length=180)
     code = models.CharField(max_length=40, unique=True, db_index=True)
     contact_email = models.EmailField(blank=True)
+    # Existing institution records may have no phone; newly reviewed applicants supply it.
+    contact_phone = models.CharField(max_length=16, blank=True, default="")
     active = models.BooleanField(default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -202,6 +204,9 @@ class InstitutionAccessRequest(models.Model):
     )
     institution_name = models.CharField(max_length=180)
     contact_email = models.EmailField()
+    # Phone is mandatory for new applications at the API boundary. Older rows
+    # remain valid to avoid fabricated contact numbers during migration.
+    contact_phone = models.CharField(max_length=16, blank=True, default="")
     requested_teacher_seats = models.PositiveIntegerField(default=1)
     message = models.TextField(blank=True)
     status = models.CharField(
