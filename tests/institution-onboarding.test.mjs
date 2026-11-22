@@ -29,7 +29,10 @@ test('application status is checked before a user can submit and UI stays compac
   assert.match(applicant, /setName\(''\)/)
   assert.match(applicant, /setHistory\(\[\]\)/)
   assert.match(page, /'Institutions'/)
+  assert.match(page, /<details className="group mt-4 max-w-\[740px\]/)
+  assert.match(page, /Need a separate personal workspace\?/)
   assert.doesNotMatch(page, /You're not an institution administrator yet/)
+  assert.doesNotMatch(page, /autoFocus required minLength=\{2\} maxLength=\{180\}/)
 })
 
 test('institution request errors distinguish deployment, server, and verification failures', () => {
