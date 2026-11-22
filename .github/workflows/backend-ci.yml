@@ -30,7 +30,7 @@ jobs:
           POSTGRES_USER: kakshya
           POSTGRES_PASSWORD: kakshya
         ports:
-          - 15432:5432
+          - '127.0.0.1:15432:5432'
         options: >-
           --health-cmd "pg_isready -U kakshya -d kakshya_test"
           --health-interval 5s
@@ -39,7 +39,7 @@ jobs:
       redis:
         image: redis:7-alpine
         ports:
-          - 16379:6379
+          - '127.0.0.1:16379:6379'
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s
@@ -117,7 +117,7 @@ jobs:
           test "$POSTGRES_DB" = "kakshya_test"
           test "$POSTGRES_HOST" = "127.0.0.1"
           test "$POSTGRES_PORT" = "15432"
-          test "$(docker ps --filter 'ancestor=postgres:16-alpine' --format '{{.Image}}' | head -n 1)" = "postgres:16-alpine"
+          test "$(docker ps --filter 'publish=15432' --format '{{.Image}}' | head -n 1)" = "postgres:16-alpine"
 
       - name: Check migrations
         run: python backend/manage.py makemigrations --check --dry-run
