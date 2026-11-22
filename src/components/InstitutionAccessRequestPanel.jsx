@@ -261,7 +261,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3 pt-1">
               <button type="submit" disabled={busy || !name.trim() || !email.trim() || !validSeats}
                 className="focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand px-5 text-[13px] font-semibold text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50">
-                {busy ? 'Sending request…' : 'Request review — no payment'}
+                {busy ? 'Sending request…' : 'Send request for review'}
                 {!busy ? <ArrowRight size={16} aria-hidden="true"/> : null}
               </button>
               <p className="max-w-[290px] text-[12px] leading-5 text-muted">
