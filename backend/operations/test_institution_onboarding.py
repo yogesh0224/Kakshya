@@ -88,6 +88,15 @@ class InstitutionOnboardingApiTests(APITestCase):
         self.assertFalse(InstitutionMembership.objects.filter(user=self.applicant).exists())
         self.assertFalse(TeachingEntitlement.objects.filter(user=self.applicant).exists())
 
+    def test_staff_account_can_read_own_application_status_without_requests(self):
+        # The applicant panel is also reachable from the staff workspace.
+        # Staff must not receive a 500 merely because the account is an operator.
+        self.client.force_authenticate(self.admin)
+        response = self.client.get(self.own_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, {"results": []})
+        self.assertIn("no-store", response["Cache-Control"])
+
     def test_requests_are_private_and_only_staff_may_read_queue(self):
         created = self.submit()
         self.client.force_authenticate(self.outsider)
