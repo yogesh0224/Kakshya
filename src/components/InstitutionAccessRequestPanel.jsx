@@ -358,7 +358,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             </button>
             <div className="mb-6">
               <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tell us about your school</h2>
-              <p className="mt-1 text-[14px] leading-5 text-[#475569]">Three details to get started. No payment required.</p>
+              <p className="mt-1 text-[14px] leading-5 text-[#475569]">Four short details to get started. No payment required.</p>
             </div>
             {emailVerified === false ? (
               <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
@@ -405,7 +405,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                   {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[13px] text-danger">{formErrors.email}</p> : null}
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="institution-request-phone" className={labelClass}>Contact phone number</label>
+                  <label htmlFor="institution-request-phone" className={labelClass}>School contact phone number</label>
                   <input ref={phoneInputRef} id="institution-request-phone" className={inputClass}
                     type="tel" inputMode="tel" autoComplete="tel" maxLength={40} required
                     placeholder="+977 9812345678" value={phone}
@@ -413,14 +413,14 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-describedby={formErrors.phone ? 'school-phone-help school-phone-error' : 'school-phone-help'}
                     onChange={(event) => { setPhone(event.target.value); setFormErrors((old) => ({ ...old, phone: '' })) }}/>
                   <p id="school-phone-help" className={helpClass}>
-                    Include country code (+977 for Nepal). Kakshya staff can contact you about this request.
+                    Include country code (+977 for Nepal). Our review team can call you about this application.
                   </p>
                   {formErrors.phone ? <p role="alert" id="school-phone-error" className="mt-1 text-[13px] text-danger">{formErrors.phone}</p> : null}
                 </div>
               </div>
               <div className="max-w-[260px]">
                 <label htmlFor="institution-request-teachers" className={labelClass}>Number of teachers</label>
-                  <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass}
+                <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass}
                     type="number" min="1" max="500" step="1" required
                     placeholder="e.g. 12" value={seats}
                     aria-invalid={Boolean(formErrors.seats)}
