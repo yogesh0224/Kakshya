@@ -37,6 +37,53 @@ A first-time user at `/institutions` could not tell whether to request a new ins
 - Institution onboarding labels and inputs should be legible at 320px and 1440px. Support text uses stronger contrast, with no essential guidance below 13px; input text is 15px. Verify actual rendering and text contrast instead of assuming that class names guarantee accessibility.
 - Transitions are limited to entering a new onboarding step or status state (220ms, 6px translation). Confirm that `prefers-reduced-motion: reduce` disables them and that the submission spinner does not animate when motion is reduced.
 
+## Local PostgreSQL 500 after pulling the contact-phone branch
+
+The symptom `django.db.utils.ProgrammingError: column operations_institution.contact_phone does not exist`
+is **not** a frontend failure or a missing Django endpoint. Code from this PR has
+been started against an older database schema. Both `GET /api/institutions/` and
+`GET /api/classes/` can fail because queries on `Institution` request the
+new column. The same issue can occur for `operations_institutionaccessrequest`.
+
+**Windows CMD — from the repository root, with the usual backend environment:**
+
+```bat
+python backend\manage.py shell -c "from django.db import connection; c=connection.settings_dict; print('DB engine:',c.get('ENGINE')); print('DB host:',c.get('HOST')); print('DB name:',c.get('NAME'))"
+python backend\manage.py showmigrations operations
+python backend\manage.py migrate operations 0006 --plan
+```
+
+Confirm the displayed database is **your development PostgreSQL database**,
+not production, staging, an SSH tunnel to production, or a shared cloud database.
+Neither `localhost:5173` nor running Django on your laptop proves the DB is
+local. The commands above inspect metadata and do not apply schema changes.
+Do not share passwords or full environment variable dumps.
+
+**Only after confirming this is a development database** (and preserving anything
+important with a backup), run:
+
+```bat
+python backend\manage.py migrate operations 0006
+python backend\manage.py migrate --check
+python backend\manage.py check
+```
+
+The `migrate operations 0006` command will apply any unapplied dependencies
+required to reach 0006; inspect `--plan` first. The final `--check` detects
+other unapplied migrations (it does not apply them). Restart Django, refresh
+`/institutions`, and verify `/api/classes/` also responds without HTTP 500.
+
+Never use `flush`, `reset_db`, `migrate operations zero`, `--fake` or
+manually `ALTER TABLE` to fix this. Do not run `manage.py test` against
+production PostgreSQL. If 0006 shows as applied but the column is absent,
+**stop**: that is a migration-history/schema inconsistency requiring an
+investigation, not another attempt at migration.
+
+This local schema mismatch is separate from the previously observed production
+`GET /api/institution-access/requests/` HTTP 404. That production route still
+requires diagnosis of the deployed backend and API proxy. Do not use this
+local fix as authorization to change the production database.
+
 ## Release requirements
 
 - `npm run check` succeeds locally and builds using the exact proposed branch.
