@@ -2,9 +2,9 @@
 // Django remains authoritative for email verification, duplicate requests and grants.
 export function normalizeContactPhone(value) {
   const raw = String(value ?? '').trim()
-  if (raw.length > 40 || !/^[+\\d\\s().-]+$/.test(raw)) return null
-  const canonical = raw.replace(/[\\s().-]/g, '')
-  return /^\\+[1-9][0-9]{7,14}$/.test(canonical) ? canonical : null
+  if (raw.length > 40 || !/^[+\d\s().-]+$/.test(raw)) return null
+  const canonical = raw.replace(/[\s().-]/g, '')
+  return /^\+[1-9][0-9]{7,14}$/.test(canonical) ? canonical : null
 }
 
 export function validateInstitutionDraft({ name, email, phone, seats, message = '' }) {
