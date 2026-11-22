@@ -57,7 +57,7 @@ test('status failures, account switching and submission races fail closed', () =
   assert.match(ui, /await refresh\(\)/)
   assert.match(ui, /emailVerified === false/)
   assert.match(ui, /Verify your account email in Settings/)
-  assert.match(ui, /Application received/)
+  assert.match(ui, /Your application is with our team/)
   assert.match(ui, /Awaiting review/)
   assert.match(ui, /Your school is ready/)
 })
