@@ -26,6 +26,7 @@ from .services import record_admin_action
 
 MAX_SEATS = 500
 MAX_APPLICATION_MESSAGE = 1000
+MAX_CONTACT_PHONE_INPUT = 40
 MAX_REVIEW_NOTE = 500
 MAX_DURATION_DAYS = 365
 
@@ -48,11 +49,24 @@ def bounded_integer(raw, *, lower=1, upper=MAX_SEATS):
     return value if lower <= value <= upper else None
 
 
+def normalized_contact_phone(value):
+    """Require an explicit international country code (E.164).
+
+    Allow spacing, hyphens and parentheses only for input readability.
+    Store a canonical +<country code><number> string; never log the raw value.
+    """
+    if not isinstance(value, str) or len(value) > MAX_CONTACT_PHONE_INPUT:
+        return None
+    canonical = re.sub(r"[\s().-]", "", value.strip())
+    return canonical if re.fullmatch(r"\+[1-9][0-9]{7,14}", canonical) else None
+
+
 def public_application(record):
     return {
         "id": str(record.id),
         "institution_name": record.institution_name,
         "contact_email": record.contact_email,
+        "contact_phone": record.contact_phone,
         "requested_teacher_seats": record.requested_teacher_seats,
         "message": record.message,
         "status": record.status,
@@ -91,6 +105,7 @@ class MyInstitutionAccessRequestsView(APIView):
     def post(self, request):
         name = request.data.get("institution_name")
         contact = request.data.get("contact_email")
+        phone = normalized_contact_phone(request.data.get("contact_phone"))
         message = request.data.get("message", "")
         seats = bounded_integer(request.data.get("requested_teacher_seats", 1))
         if not verified_contact(request.user):
@@ -112,6 +127,11 @@ class MyInstitutionAccessRequestsView(APIView):
         except ValidationError:
             return Response({"detail": "Enter a valid institutional contact email."},
                             status=status.HTTP_400_BAD_REQUEST)
+        if not phone:
+            return Response(
+                {"detail": "Enter a contact phone with country code, e.g. +977 9812345678."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if seats is None:
             return Response({"detail": "Choose between 1 and 500 teacher seats."},
                             status=status.HTTP_400_BAD_REQUEST)
@@ -134,7 +154,7 @@ class MyInstitutionAccessRequestsView(APIView):
             created = InstitutionAccessRequest.objects.create(
                 requester=request.user,
                 institution_name=name.strip(), contact_email=contact,
-                requested_teacher_seats=seats, message=message.strip(),
+                contact_phone=phone, requested_teacher_seats=seats, message=message.strip(),
             )
         return Response(public_application(created), status=status.HTTP_201_CREATED,
                         headers={"Cache-Control": "private, no-store"})
@@ -237,6 +257,7 @@ class AdminInstitutionAccessDecisionView(APIView):
             name=application.institution_name,
             code=secrets.token_hex(12).upper(),
             contact_email=application.contact_email,
+            contact_phone=application.contact_phone,
             active=True, created_by=request.user,
         )
         InstitutionMembership.objects.create(

@@ -1,4 +1,5 @@
 import { requestKakshya } from './authenticateApi'
+import { institutionAccessErrorMessage } from './institutionAccessError'
 import { normalizeServerMemory } from './teachingApi'
 import { normalizeResourcePreview } from './resourcePreviewApi'
 
@@ -13,8 +14,13 @@ async function read(path, options = {}) {
     const { response, payload } = await requestKakshya(path, {
       timeoutMs: 15000, ...options,
     })
-    return response.ok ? { ok: true, data: payload } :
-      { ok: false, error: message(payload, 'The institution service could not complete this request.') }
+    return response.ok ? { ok: true, data: payload } : {
+      ok: false,
+      status: response.status,
+      error: path === '/api/institution-access/requests/'
+        ? institutionAccessErrorMessage(response.status, payload)
+        : message(payload, 'The institution service could not complete this request.'),
+    }
   } catch (error) {
     if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
       return { ok: false, error: 'The institution request timed out. Please retry. If it keeps happening, check the backend logs.' }

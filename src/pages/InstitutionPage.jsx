@@ -12,6 +12,7 @@ import {
   inviteExistingInstitutionAccount, answerInstitutionInvitation,
 } from '../lib/institutionApi'
 import { hydrateAuthentication } from '../lib/authenticateApi'
+import { getAuthSession } from '../lib/localAuth'
 import { refreshClassroomDirectory } from '../lib/classroomStartup'
 import { institutionStartTab, canAppointAcademicCoordinator } from '../lib/institutionLeadership'
 
@@ -225,6 +226,7 @@ export default function InstitutionPage() {
       String(value || '').toLowerCase().includes(personQuery.trim().toLowerCase())))
   const memberCount = (role) => members.filter((person) => person.role === role).length
   const canCreate = Boolean(list?.can_create)
+  const isPlatformStaff = Boolean(getAuthSession()?.isStaff)
 
   function showTab(next) {
     if (activeTab === 'classroom' && next !== 'classroom'
@@ -283,11 +285,12 @@ export default function InstitutionPage() {
   return (
     <WorkspaceShell label="Institutions" mode="study">
       <main className="app-page-enter ui-container-standard ui-page pb-14">
+        {(!list || loading || organizations.length > 0) ? (
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className={'font-semibold tracking-[-0.035em] text-ink ' +
               (activeTab === 'classroom' ? 'text-[20px]' : 'text-[25px] sm:text-[29px]')}>
-              {overview?.name || 'Your institution'}
+              {overview?.name || (!loading && !organizations.length ? 'Institutions' : 'Your institution')}
             </h1>
             {overview && activeTab === 'overview' && (
               <p className="mt-1 text-[13px] text-muted">
@@ -299,6 +302,7 @@ export default function InstitutionPage() {
             <RefreshCw size={15}/> Refresh
           </button> : null}
         </header>
+        ) : null}
 
         {error ? <div role="alert" className="mt-4 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
           <p>{error}</p>
@@ -338,34 +342,54 @@ export default function InstitutionPage() {
               </section>
             ) : null}
 
-            {!organizations.length ? (
+            {!organizations.length && isPlatformStaff ? (
+              <section aria-labelledby="institution-staff-heading"
+                className="w-full max-w-[720px] rounded-2xl border border-line bg-white p-6 shadow-panel sm:p-7">
+                <p className="text-[12px] font-semibold text-brand">Kakshya administration</p>
+                <h1 id="institution-staff-heading" className="mt-2 text-[24px] font-semibold tracking-tight text-ink">
+                  Institution applications
+                </h1>
+                <p className="mt-2 max-w-[520px] text-[13px] leading-6 text-muted">
+                  You're signed in as a Kakshya administrator. Schools request access using their
+                  own verified accounts. Review their requests in the Admin Console rather than
+                  applying on their behalf here.
+                </p>
+                <Link to="/staff-console-9f3c2a71/subscriptions"
+                  className="focus-ring mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-5 text-[13px] font-semibold text-white hover:bg-brand-strong">
+                  Review school applications <ArrowRight size={16}/>
+                </Link>
+              </section>
+            ) : !organizations.length ? (
               <InstitutionAccessRequestPanel onApproved={() => setListRetryAttempt((attempt) => attempt + 1)} />
             ) : null}
 
-            {!organizations.length && canCreate ? (
-              <section className="mt-6 max-w-[580px] rounded-xl border border-line bg-white p-5 sm:p-7">
-                <Building2 size={24} className="text-brand"/>
-                <h2 className="mt-3 text-[17px] font-semibold text-ink">Already approved to teach independently?</h2>
-                <p className="mt-1 text-[13px] text-muted">
-                  Create a personal teaching-management workspace here. This legacy option
-                  does not issue a subscription or establish a paid institutional contract.
-                  For a platform-authorized institutional plan, use the request above.
-                </p>
-                <form className="mt-5 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
-                  <div className="min-w-[190px] flex-1">
-                    <FormField label="Institution display name">
-                      <input className={field} autoFocus required minLength={2} maxLength={180} placeholder="e.g. Everest Academy"
-                        value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
-                    </FormField>
-                  </div>
-                  <button type="submit" disabled={working} className={primary}><Plus size={15}/> Create institution</button>
-                </form>
-              </section>
+            {!organizations.length && canCreate && !isPlatformStaff ? (
+              <details className="group mx-auto mt-3 max-w-[820px] pt-2">
+                <summary className="focus-ring flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-[12px] font-medium text-muted hover:bg-white hover:text-ink [&::-webkit-details-marker]:hidden">
+                  Already authorized to create an independent teaching workspace?
+                  <ChevronRight size={15} className="ml-auto shrink-0 transition-transform group-open:rotate-90"/>
+                </summary>
+                <div className="mt-3 rounded-xl border border-line bg-white p-4">
+                  <p className="text-[12px] leading-5 text-muted">
+                    This separate, older option is for accounts with independent workspace
+                    creation enabled. It is not a school application and does not grant institutional access.
+                  </p>
+                  <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
+                    <div className="min-w-[190px] flex-1">
+                      <FormField label="Personal workspace name">
+                        <input className={field} required minLength={2} maxLength={180}
+                          placeholder="e.g. My teaching workspace"
+                          value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
+                      </FormField>
+                    </div>
+                    <button type="submit" disabled={working} className={primary}>
+                      <Plus size={15}/> Create personal workspace
+                    </button>
+                  </form>
+                </div>
+              </details>
             ) : null}
-            {!organizations.length && !canCreate ? <p className="mt-6 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">
-              You're not an institution administrator yet. You can request access above,
-              or an existing institution owner can invite your Kakshya account.
-            </p> : null}
+
           </>
         ) : null}
 

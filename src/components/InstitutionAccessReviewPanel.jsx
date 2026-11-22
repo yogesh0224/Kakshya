@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle, ArrowRight, BadgeCheck, Check,
-  RefreshCw, Search, ShieldCheck, X,
+  Phone, RefreshCw, Search, ShieldCheck, X,
 } from 'lucide-react'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import {
@@ -62,8 +62,22 @@ function ReviewDetail({ item, busy, onReview }) {
         <h3 id="review-detail-heading" className="mt-1 text-[21px] font-semibold tracking-tight text-ink">
           {item.institution_name}
         </h3>
-        <p className="mt-1 break-all text-[12px] text-muted">
-          Official contact: {item.contact_email}
+        <p className="mt-2 break-all text-[13px] text-[#475569]">
+          School email: <a href={'mailto:' + item.contact_email}
+            className="font-semibold text-brand underline-offset-2 hover:underline">{item.contact_email}</a>
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px]">
+          <Phone size={15} className="shrink-0 text-brand" aria-hidden="true"/>
+          <span className="font-medium text-[#475569]">School phone:</span>
+          {item.contact_phone ? (
+            <a href={'tel:' + item.contact_phone}
+              className="font-semibold text-brand underline-offset-2 hover:underline">{item.contact_phone}</a>
+          ) : (
+            <span className="text-[#475569]">Not provided on this earlier request</span>
+          )}
+        </div>
+        <p className="mt-2 text-[12px] leading-5 text-[#475569]">
+          Confirm the number and authority independently before approving.
         </p>
       </header>
       <div className="space-y-5 px-5 py-5 sm:px-6">
@@ -255,7 +269,7 @@ export default function InstitutionAccessReviewPanel({ onProcessed }) {
   const visible = useMemo(() => {
     const term = query.trim().toLowerCase()
     return records.filter((item) => !term || [
-      item.institution_name, item.contact_email,
+      item.institution_name, item.contact_email, item.contact_phone,
       item.requester?.email, item.requester?.name,
     ].some((value) => String(value || '').toLowerCase().includes(term)))
   }, [records, query])
