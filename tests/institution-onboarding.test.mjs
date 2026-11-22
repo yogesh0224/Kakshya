@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { institutionAccessErrorMessage } from '../src/lib/institutionAccessError.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -14,6 +15,38 @@ test('requesting institution access cannot create an owned subscription in the b
   assert.match(applicant, /Verify your account email in Settings/)
   assert.match(api, /\/api\/institution-access\/requests\//)
   assert.doesNotMatch(applicant, /createAdminSubscription|createAdminInstitution/)
+})
+
+test('application status is checked before a user can submit and UI stays compact', () => {
+  const applicant = read('src/components/InstitutionAccessRequestPanel.jsx')
+  const page = read('src/pages/InstitutionPage.jsx')
+  assert.match(applicant, /const showForm = !loading && !statusError/)
+  assert.match(applicant, /The application form is paused until we can check/)
+  assert.match(applicant, /if \(result\.status === 409\)/)
+  assert.match(applicant, /<details className=/)
+  assert.match(applicant, /Estimated teachers/)
+  assert.match(applicant, /Request review — no payment/)
+  assert.match(applicant, /setName\(''\)/)
+  assert.match(applicant, /setHistory\(\[\]\)/)
+  assert.match(page, /'Institution access'/)
+  assert.doesNotMatch(page, /You're not an institution administrator yet/)
+})
+
+test('institution request errors distinguish deployment, server, and verification failures', () => {
+  assert.match(institutionAccessErrorMessage(404, { detail: 'Not found.' }), /not available on this deployment/)
+  assert.match(institutionAccessErrorMessage(502, null), /temporarily unavailable/)
+  assert.match(institutionAccessErrorMessage(500, { detail: 'private stack trace' }), /server error/)
+  assert.doesNotMatch(institutionAccessErrorMessage(500, { detail: 'private stack trace' }), /private stack trace/)
+  assert.match(institutionAccessErrorMessage(401, null), /session has expired/)
+  assert.equal(
+    institutionAccessErrorMessage(403, { detail: 'Verify your Kakshya account email.' }),
+    'Verify your Kakshya account email.',
+  )
+  assert.equal(
+    institutionAccessErrorMessage(400, { detail: 'Choose between 1 and 500 teacher seats.' }),
+    'Choose between 1 and 500 teacher seats.',
+  )
+  assert.match(read('src/lib/institutionApi.js'), /status: response\.status/)
 })
 
 test('platform operator sees one reviewed activation workflow and explicit no-payment warning', () => {
