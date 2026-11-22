@@ -343,24 +343,28 @@ export default function InstitutionPage() {
             ) : null}
 
             {!organizations.length && canCreate ? (
-              <section className="mt-6 max-w-[580px] rounded-xl border border-line bg-white p-5 sm:p-7">
-                <Building2 size={24} className="text-brand"/>
-                <h2 className="mt-3 text-[17px] font-semibold text-ink">Already approved to teach independently?</h2>
-                <p className="mt-1 text-[13px] text-muted">
-                  Create a personal teaching-management workspace here. This legacy option
-                  does not issue a subscription or establish a paid institutional contract.
-                  For a platform-authorized institutional plan, use the request above.
-                </p>
-                <form className="mt-5 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
-                  <div className="min-w-[190px] flex-1">
-                    <FormField label="Institution display name">
-                      <input className={field} autoFocus required minLength={2} maxLength={180} placeholder="e.g. Everest Academy"
-                        value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
-                    </FormField>
-                  </div>
-                  <button type="submit" disabled={working} className={primary}><Plus size={15}/> Create institution</button>
-                </form>
-              </section>
+              <details className="group mt-4 max-w-[740px] rounded-xl border border-line bg-white">
+                <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center gap-3 px-5 text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                  <Building2 size={16} className="shrink-0 text-brand"/>
+                  Need a separate personal workspace?
+                  <ChevronRight size={16} className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-90"/>
+                </summary>
+                <div className="border-t border-line px-5 pb-5 pt-3">
+                  <p className="text-[12px] leading-5 text-muted">
+                    Create a personal teaching-management workspace without a reviewed institution access plan.
+                    This is a legacy alternative, not an institutional subscription.
+                  </p>
+                  <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={addOrganization}>
+                    <div className="min-w-[190px] flex-1">
+                      <FormField label="Workspace display name">
+                        <input className={field} required minLength={2} maxLength={180} placeholder="e.g. My teaching workspace"
+                          value={newOrg} onChange={(e) => setNewOrg(e.target.value)}/>
+                      </FormField>
+                    </div>
+                    <button type="submit" disabled={working} className={primary}><Plus size={15}/> Create workspace</button>
+                  </form>
+                </div>
+              </details>
             ) : null}
 
           </>
