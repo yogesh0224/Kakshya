@@ -109,6 +109,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const sequenceRef = useRef(0)
   const reviewHeadingRef = useRef(null)
   const firstInputRef = useRef(null)
+  const emailInputRef = useRef(null)
+  const seatsInputRef = useRef(null)
   const returnFocusRef = useRef(false)
 
   useEffect(() => subscribeToAuthChanges(() => {
@@ -185,6 +187,9 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     const check = validateInstitutionDraft({ name, email, seats, message })
     if (!check.ok) {
       setFormErrors(check.errors)
+      if (check.errors.name) firstInputRef.current?.focus()
+      else if (check.errors.email) emailInputRef.current?.focus()
+      else if (check.errors.seats) seatsInputRef.current?.focus()
       return
     }
     setFormErrors({})
@@ -303,6 +308,18 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tell us about your school</h2>
               <p className="mt-1 text-[13px] leading-5 text-muted">Three details to get started. No payment required.</p>
             </div>
+            {emailVerified === false ? (
+              <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
+                <ShieldCheck size={19} className="mt-0.5 shrink-0 text-brand"/>
+                <div className="text-[13px] leading-5 text-ink">
+                  <p className="font-semibold">Before you apply, verify your Kakshya account email.</p>
+                  <p className="mt-1 text-muted">This is separate from the school's contact email below.</p>
+                  <Link to="/settings/profile" className="focus-ring mt-2 inline-block font-semibold text-brand underline">
+                    Verify your account email in Settings
+                  </Link>
+                </div>
+              </div>
+            ) : null}
             {latest?.status === 'declined' ? (
               <div role="status" className="mb-6 rounded-xl border border-line bg-subtle p-4 text-[13px] leading-6 text-muted">
                 Your previous request was declined. You can apply again with corrected details,
@@ -323,7 +340,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
               <div>
                 <label htmlFor="institution-request-email" className={labelClass}>School contact email</label>
-                <input id="institution-request-email" className={inputClass}
+                <input ref={emailInputRef} id="institution-request-email" className={inputClass}
                   type="email" required maxLength={254} autoComplete="off"
                   placeholder="e.g. office@school.edu.np" value={email}
                   aria-invalid={Boolean(formErrors.email)}
@@ -337,7 +354,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
               <div>
                 <label htmlFor="institution-request-teachers" className={labelClass}>Approximate number of teachers</label>
-                <input id="institution-request-teachers" className={inputClass + ' max-w-[240px]'}
+                <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass + ' max-w-[240px]'}
                   type="number" min="1" max="500" step="1" required
                   placeholder="e.g. 12" value={seats}
                   aria-invalid={Boolean(formErrors.seats)}
@@ -362,18 +379,6 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                   placeholder="Website, background or how your school plans to use Kakshya."/>
               </div>
             </details>
-
-            {emailVerified === false ? (
-              <div role="status" className="mt-5 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
-                <ShieldCheck size={19} className="mt-0.5 shrink-0 text-brand"/>
-                <div className="text-[13px] leading-5 text-ink">
-                  <p className="font-semibold">Verify your Kakshya account email before submitting.</p>
-                  <Link to="/settings/profile" className="focus-ring mt-1 inline-block font-semibold text-brand underline">
-                    Verify your account email in Settings
-                  </Link>
-                </div>
-              </div>
-            ) : null}
 
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
               <p className="text-[12px] text-muted">Step 1 of 2</p>
