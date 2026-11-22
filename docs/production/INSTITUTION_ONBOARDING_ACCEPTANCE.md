@@ -9,7 +9,7 @@ A first-time user at `/institutions` could not tell whether to request a new ins
 | User | Initial next action | Outcome |
 | --- | --- | --- |
 | Principal, owner or authorized representative | Set up my school or college | School details -> review summary -> submit -> server-confirmed pending status |
-| Teacher or staff at an existing school | Join a school already on Kakshya | Learn to obtain invitation via school owner/coordinator, check account email, return to `/institutions` to accept |
+| Teacher or staff at an existing school | Join a school already on Kakshya | Learn to obtain invitation via authorized institution staff, check account email, return to `/institutions` to accept |
 | Platform administrator without school membership | Review school applications | Admin Console subscriptions / institution review; no self-application |
 | User with pending application | Check status | Existing record displayed, no second application |
 | User with approved application | Open institution workspace | Reload institution membership after server-confirmed approval |
@@ -25,7 +25,7 @@ A first-time user at `/institutions` could not tell whether to request a new ins
 5. **Account boundary**: switch user while a list/submit response is pending; never show the old applicant's name, contact, status or approval.
 6. **Email status**: unverified login is informed *before submission* with an actionable Settings link; verified account can submit; school contact email remains distinct from account email.
 7. **Server state**: verify loading, pending, approved, declined, 409 duplicate, 401 expired session, 404 missing endpoint, 500/502 service errors, and unexpected response payloads. Never claim success without a server-confirmed application record.
-8. **Invitations**: teacher instructions match real owner/coordinator invitation flow, with no fake self-enrollment action. Pending invitations in the parent Institutions page remain actionable.
+8. **Invitations**: teacher instructions match the real authorized-staff invitation flow, with no fake self-enrollment action. Pending invitations in the parent Institutions page remain actionable.
 9. **Accessibility**: labels associated with inputs, validation messages announced with `role=alert`, actionable controls have visual focus, progress has a current step, and reduced-motion preference is respected.
 
 ## Release requirements
