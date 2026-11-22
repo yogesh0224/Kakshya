@@ -55,6 +55,16 @@ test('first-time institution setup explains eligibility, contact details, and re
   assert.doesNotMatch(page, /Need a separate personal workspace\?/)
 })
 
+test('platform staff are directed to review applications, not applicant self-service', () => {
+  const page = read('src/pages/InstitutionPage.jsx')
+  assert.match(page, /const isPlatformStaff = Boolean\(getAuthSession\(\)\?\.isStaff\)/)
+  assert.match(page, /!organizations.length && isPlatformStaff/)
+  assert.match(page, /Institution applications/)
+  assert.match(page, /Review school applications/)
+  assert.match(page, /to="\/staff-console-9f3c2a71\/subscriptions"/)
+  assert.match(page, /!organizations.length && canCreate && !isPlatformStaff/)
+})
+
 test('institution request errors distinguish deployment, server, and verification failures', () => {
   assert.match(institutionAccessErrorMessage(404, { detail: 'Not found.' }), /not available on this deployment/)
   assert.match(institutionAccessErrorMessage(502, null), /temporarily unavailable/)
