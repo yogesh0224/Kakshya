@@ -7,11 +7,11 @@ import {
 import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../lib/institutionApi'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { InstitutionIntentChooser, JoinInstitutionGuide } from './InstitutionEntryChoice'
-import { getInstitutionApplicantState, validateInstitutionDraft } from '../lib/institutionOnboardingFlow'
+import { getInstitutionApplicantState, normalizeContactPhone, validateInstitutionDraft } from '../lib/institutionOnboardingFlow'
 
-const inputClass = 'focus-ring mt-2 block min-h-12 w-full rounded-xl border border-[#D9E2EF] bg-white px-4 text-[14px] text-ink placeholder:text-[#8B99AD] focus:border-brand'
-const labelClass = 'block text-[13px] font-semibold text-ink'
-const helpClass = 'mt-1.5 text-[12px] leading-5 text-muted'
+const inputClass = 'focus-ring mt-2 block min-h-12 w-full rounded-xl border border-[#C6D3E5] bg-white px-4 text-[15px] font-medium text-ink placeholder:font-normal placeholder:text-[#64748B] transition-[border-color,box-shadow] duration-150 focus:border-brand'
+const labelClass = 'block text-[14px] font-semibold text-ink'
+const helpClass = 'mt-1.5 text-[13px] leading-5 text-[#475569]'
 const primaryClass = 'focus-ring inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-[14px] font-semibold text-white transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-50'
 const secondaryClass = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle disabled:opacity-50'
 
@@ -63,14 +63,14 @@ function RequestStatus({ record, onRefresh, onApproved, working }) {
       <h2 className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
         {approved ? 'Your school is ready' : 'Your application is with our team'}
       </h2>
-      <p className="mt-2 text-[14px] leading-6 text-muted">
+      <p className="mt-2 text-[15px] leading-6 text-[#475569]">
         {approved
           ? 'Your institution has been approved. Open your workspace to get started.'
           : 'We received your request. Access will only be enabled after the review is complete.'}
       </p>
       <div className="mt-6 rounded-xl border border-line bg-subtle px-4 py-3.5">
         <p className="text-[14px] font-semibold text-ink">{record.institution_name}</p>
-        <p className="mt-1 text-[12px] text-muted">
+        <p className="mt-1 text-[13px] text-[#475569]">
           {record.requested_teacher_seats} estimated teacher seats
           {requestDate(record.created_at) ? ' · Submitted ' + requestDate(record.created_at) : ''}
         </p>
@@ -99,6 +99,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const [history, setHistory] = useState([])
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [phone, setPhone] = useState('')
   const [seats, setSeats] = useState('')
   const [message, setMessage] = useState('')
   const [step, setStep] = useState('start')
@@ -114,6 +115,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const firstInputRef = useRef(null)
   const submissionInFlightRef = useRef(false)
   const emailInputRef = useRef(null)
+  const phoneInputRef = useRef(null)
   const seatsInputRef = useRef(null)
   const returnFocusRef = useRef(false)
 
@@ -183,6 +185,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     setHistory([])
     setName('')
     setEmail('')
+    setPhone('')
     setSeats('')
     setMessage('')
     setStep('start')
@@ -205,11 +208,12 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
   function showReview(event) {
     event.preventDefault()
-    const check = validateInstitutionDraft({ name, email, seats, message })
+    const check = validateInstitutionDraft({ name, email, phone, seats, message })
     if (!check.ok) {
       setFormErrors(check.errors)
       if (check.errors.name) firstInputRef.current?.focus()
       else if (check.errors.email) emailInputRef.current?.focus()
+      else if (check.errors.phone) phoneInputRef.current?.focus()
       else if (check.errors.seats) seatsInputRef.current?.focus()
       return
     }
@@ -226,7 +230,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
   async function submit() {
     const userId = accountId
-    const check = validateInstitutionDraft({ name, email, seats, message })
+    const check = validateInstitutionDraft({ name, email, phone, seats, message })
     if (!check.ok) {
       setFormErrors(check.errors)
       editDetails()
@@ -281,7 +285,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             ? 'How will you use Kakshya with your school?'
             : 'Request access for your school'}
         </h1>
-        <p className="mt-2 max-w-[630px] text-[14px] leading-6 text-muted">
+        <p className="mt-2 max-w-[630px] text-[15px] leading-6 text-[#475569]">
           {showForm && (step === 'start' || step === 'join')
             ? 'Choose the right path. Your school may already have access.'
             : 'For principals, owners and authorized school representatives. Applications are reviewed before access is granted.'}
@@ -310,7 +314,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
         {!loading && statusError && step !== 'join' ? (
           <div role="alert" className="px-6 py-8 sm:px-9">
             <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
-            <p className="mt-2 text-[13px] leading-6 text-muted">{statusError}</p>
+            <p className="mt-2 text-[14px] leading-6 text-[#475569]">{statusError}</p>
             <p className="mt-2 text-[13px] text-muted">
               We have paused new submissions to avoid duplicate applications.
               Check the status before attempting to send a request.
@@ -368,7 +372,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               </div>
             ) : null}
             {latest?.status === 'declined' ? (
-              <div role="status" className="mb-6 rounded-xl border border-line bg-subtle p-4 text-[13px] leading-6 text-muted">
+              <div role="status" className="mb-6 rounded-xl border border-line bg-subtle p-4 text-[14px] leading-6 text-[#475569]">
                 Your previous request was declined. You can apply again with corrected details,
                 or <Link to="/support" className="font-semibold text-brand underline">contact support</Link>.
               </div>
@@ -385,7 +389,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 {formErrors.name ? <p role="alert" id="school-name-error" className="mt-1 text-[12px] text-danger">{formErrors.name}</p> : null}
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,0.9fr)]">
+              <div className="grid gap-5 sm:grid-cols-2">
                 <div className="min-w-0">
                   <label htmlFor="institution-request-email" className={labelClass}>School contact email</label>
                   <input ref={emailInputRef} id="institution-request-email" className={inputClass}
@@ -397,10 +401,24 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                   <p id="school-email-help" className={helpClass}>
                     An address where your school can receive messages. It can differ from your Kakshya login email.
                   </p>
-                  {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[12px] text-danger">{formErrors.email}</p> : null}
+                  {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[13px] text-danger">{formErrors.email}</p> : null}
                 </div>
                 <div className="min-w-0">
-                  <label htmlFor="institution-request-teachers" className={labelClass}>Number of teachers</label>
+                  <label htmlFor="institution-request-phone" className={labelClass}>Contact phone number</label>
+                  <input ref={phoneInputRef} id="institution-request-phone" className={inputClass}
+                    type="tel" inputMode="tel" autoComplete="tel" maxLength={40} required
+                    placeholder="+977 9812345678" value={phone}
+                    aria-invalid={Boolean(formErrors.phone)}
+                    aria-describedby={formErrors.phone ? 'school-phone-help school-phone-error' : 'school-phone-help'}
+                    onChange={(event) => { setPhone(event.target.value); setFormErrors((old) => ({ ...old, phone: '' })) }}/>
+                  <p id="school-phone-help" className={helpClass}>
+                    Include country code (+977 for Nepal). Kakshya staff can contact you about this request.
+                  </p>
+                  {formErrors.phone ? <p role="alert" id="school-phone-error" className="mt-1 text-[13px] text-danger">{formErrors.phone}</p> : null}
+                </div>
+              </div>
+              <div className="max-w-[260px]">
+                <label htmlFor="institution-request-teachers" className={labelClass}>Number of teachers</label>
                   <input ref={seatsInputRef} id="institution-request-teachers" className={inputClass}
                     type="number" min="1" max="500" step="1" required
                     placeholder="e.g. 12" value={seats}
@@ -408,8 +426,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-describedby={formErrors.seats ? 'teacher-help teacher-error' : 'teacher-help'}
                     onChange={(event) => { setSeats(event.target.value); setFormErrors((old) => ({ ...old, seats: '' })) }}/>
                   <p id="teacher-help" className={helpClass}>Estimate only (1–500). No payment now.</p>
-                  {formErrors.seats ? <p role="alert" id="teacher-error" className="mt-1 text-[12px] text-danger">{formErrors.seats}</p> : null}
-                </div>
+                {formErrors.seats ? <p role="alert" id="teacher-error" className="mt-1 text-[13px] text-danger">{formErrors.seats}</p> : null}
               </div>
             </div>
 
@@ -429,7 +446,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             </details>
 
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              <p className="text-[12px] text-muted">Step 1 of 2</p>
+              <p className="text-[13px] text-[#475569]">Step 1 of 2</p>
               <button type="submit" className={primaryClass + ' w-full sm:w-auto'}>
                 Continue to review <ArrowRight size={17}/>
               </button>
@@ -443,25 +460,29 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               className="focus:outline-none text-[20px] font-semibold tracking-tight text-ink">
               Review your request
             </h2>
-            <p className="mt-1 text-[13px] leading-6 text-muted">
+            <p className="mt-1 text-[14px] leading-6 text-[#475569]">
               Check that the school name and contact details are correct.
             </p>
             <dl className="mt-6 divide-y divide-line rounded-xl border border-line px-4 sm:px-5">
               <div className="py-4">
-                <dt className="text-[12px] text-muted">School or college</dt>
+                <dt className="text-[13px] text-[#475569]">School or college</dt>
                 <dd className="mt-1 text-[14px] font-semibold text-ink">{name.trim()}</dd>
               </div>
               <div className="py-4">
-                <dt className="text-[12px] text-muted">School contact email</dt>
+                <dt className="text-[13px] text-[#475569]">School contact email</dt>
                 <dd className="mt-1 break-all text-[14px] font-semibold text-ink">{email.trim()}</dd>
               </div>
               <div className="py-4">
-                <dt className="text-[12px] text-muted">Teachers</dt>
+                <dt className="text-[13px] text-[#475569]">Contact phone</dt>
+                <dd className="mt-1 text-[15px] font-semibold text-ink">{normalizeContactPhone(phone)}</dd>
+              </div>
+              <div className="py-4">
+                <dt className="text-[13px] text-[#475569]">Teachers</dt>
                 <dd className="mt-1 text-[14px] font-semibold text-ink">{seats}</dd>
               </div>
               {message.trim() ? (
                 <div className="py-4">
-                  <dt className="text-[12px] text-muted">Additional note</dt>
+                  <dt className="text-[13px] text-[#475569]">Additional note</dt>
                   <dd className="mt-1 whitespace-pre-wrap break-words text-[13px] text-ink">{message.trim()}</dd>
                 </div>
               ) : null}
@@ -507,7 +528,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       </div>
 
       {showForm ? (
-        <p className="mx-auto mt-5 max-w-[700px] text-center text-[12px] leading-5 text-muted">
+        <p className="mx-auto mt-5 max-w-[700px] text-center text-[13px] leading-5 text-[#475569]">
           Already part of a school using Kakshya? Ask its administrator to invite your account.
           You don't need to apply again.
         </p>
