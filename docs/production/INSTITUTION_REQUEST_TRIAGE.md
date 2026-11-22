@@ -41,9 +41,11 @@ applications, instead of risking duplicate requests.
      `api/institution-access/` in `backend/kakshya/urls.py`.
    - **502, 503, 504**: investigate Cloudflare-to-Railway connectivity,
      backend service uptime, start command and upstream configuration.
-   - **500**: inspect the deployed Django logs and schema state. A missing
-     `operations_institutionaccessrequest` table after code deployment is
-     one *possibility*, not a diagnosis from the screenshot.
+   - **500**: inspect deployed Django logs and schema state. The
+     `operations.0005_institution_access_requests` migration creates the
+     `operations_institutionaccessrequest` table needed by this GET. If code
+     was deployed without this migration, the query can fail with HTTP 500.
+     This is a *hypothesis*, not a diagnosis from the screenshot.
    - **401/403**: check the signed-in session and authorization or account
      verification state; do not disable CSRF or email-verification checks.
    - **200 with unexpected data**: compare the response schema with
