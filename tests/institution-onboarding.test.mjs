@@ -42,6 +42,11 @@ test('a first-time visitor chooses school application or existing-school invitat
   assert.match(chooser, /Return here to accept it/)
   assert.match(chooser, /Check my account email/)
   assert.match(request, /startHeadingRef\.current\?\.focus\(\)/)
+  assert.match(request, /function beginApplication\(\)/)
+  assert.match(request, /onApply=\{beginApplication\}/)
+  assert.match(request, /joinHeadingRef\.current\?\.focus\(\)/)
+  assert.match(request, /headingRef=\{joinHeadingRef\}/)
+  assert.match(chooser, /ref=\{headingRef\} tabIndex=\{-1\}/)
 })
 
 test('submission blocks repeat clicks synchronously until the response returns', () => {
