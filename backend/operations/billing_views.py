@@ -92,6 +92,7 @@ def serialize_institution(item):
         "name": item.name,
         "code": item.code,
         "contact_email": item.contact_email,
+        "contact_phone": item.contact_phone,
         "active": item.active,
         "created_at": item.created_at,
         "teacher_count": len(teacher_memberships),
