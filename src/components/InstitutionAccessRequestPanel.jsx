@@ -25,8 +25,8 @@ function requestDate(value) {
 function ApplicationProgress({ step }) {
   return (
     <nav aria-label="Application progress" className="border-b border-line px-5 py-4 sm:px-8">
-      <ol className="flex items-center gap-3 sm:gap-5">
-        <li className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'details' ? 'step' : undefined}>
+      <div role="list" className="flex items-center gap-3 sm:gap-5">
+        <div role="listitem" className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'details' ? 'step' : undefined}>
           <span className={'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ' +
             (step === 'review' ? 'bg-brand text-white' : 'bg-brand-soft text-brand')}>
             {step === 'review' ? <Check size={16} aria-hidden="true"/> : '1'}
@@ -34,16 +34,16 @@ function ApplicationProgress({ step }) {
           <span className={'truncate text-[13px] font-semibold ' + (step === 'details' ? 'text-ink' : 'text-muted')}>
             School details
           </span>
-        </li>
+        </div>
         <span className="h-px w-5 shrink-0 bg-line sm:w-12" aria-hidden="true"/>
-        <li className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'review' ? 'step' : undefined}>
+        <div role="listitem" className="flex min-w-0 flex-1 items-center gap-2.5" aria-current={step === 'review' ? 'step' : undefined}>
           <span className={'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-bold ' +
             (step === 'review' ? 'bg-brand text-white' : 'bg-subtle text-muted')}>2</span>
           <span className={'truncate text-[13px] font-semibold ' + (step === 'review' ? 'text-ink' : 'text-muted')}>
             Review & send
           </span>
-        </li>
-      </ol>
+        </div>
+      </div>
     </nav>
   )
 }
@@ -131,7 +131,9 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       setStatusError(result.error || 'Your application status could not be checked.')
       return
     }
-    if (!Array.isArray(result.data?.results)) {
+    if (!Array.isArray(result.data?.results) ||
+        !result.data.results.every((item) => item && typeof item === 'object' &&
+          ['pending', 'approved', 'declined'].includes(item.status))) {
       setHistory([])
       setStatusError('The application status response was incomplete. Please retry.')
       return
@@ -220,6 +222,13 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       setSubmitError(result.error || 'The request could not be submitted. Try again.')
       return
     }
+    if (!result.data || typeof result.data.id !== 'string' ||
+        !['pending', 'approved'].includes(result.data.status)) {
+      // A successful write with malformed output must never fabricate a
+      // confirmation. Recheck Django rather than submitting again.
+      await refresh()
+      return
+    }
     setHistory((current) => [result.data, ...current.filter((item) => item.id !== result.data.id)])
   }
 
@@ -269,7 +278,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <p className="mt-2 text-[13px] leading-6 text-muted">{statusError}</p>
             <p className="mt-2 text-[13px] text-muted">
               We have paused new submissions to avoid duplicate applications.
-              No application was submitted from this screen.
+              Check the status before attempting to send a request.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="button" onClick={refresh} className={primaryClass}>
