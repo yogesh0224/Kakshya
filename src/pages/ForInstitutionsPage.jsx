@@ -48,7 +48,7 @@ export default function ForInstitutionsPage() {
         <section className="institution-public-hero institution-public-container">
           <div className="institution-public-hero-copy">
             <p className="institution-public-kicker"><Building2 size={17} aria-hidden="true" /> For Institutions</p>
-            <h1>Bring the school day together.</h1>
+            <h1>Bring every learning day together.</h1>
             <p className="institution-public-lede">
               One calm workspace for classes, teachers, and lessons—built around everyday teaching.
             </p>
@@ -61,7 +61,7 @@ export default function ForInstitutionsPage() {
               </Link>
             </div>
             <p className="institution-public-micro">
-              Use your Kakshya account to apply. Every request is reviewed.
+              Every request is reviewed. {!signedIn ? (<>New here? <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring">Create an account</Link>.</>) : null}
             </p>
           </div>
 
@@ -70,9 +70,8 @@ export default function ForInstitutionsPage() {
               <span className="institution-public-preview-icon"><Building2 size={20} aria-hidden="true" /></span>
               <div>
                 <p className="institution-public-preview-title">Your institution</p>
-                <p className="institution-public-preview-subtitle">A place for your school day</p>
+                <p className="institution-public-preview-subtitle">A place for teaching and learning</p>
               </div>
-              <span className="institution-public-preview-dots" aria-hidden="true"><i/><i/><i/></span>
             </div>
             <div className="institution-public-preview-list">
               <div className="institution-public-preview-item">
@@ -110,7 +109,7 @@ export default function ForInstitutionsPage() {
             </div>
             <div className="institution-public-start-actions">
               <Link to="/institutions" className="institution-public-primary focus-ring">
-                Get started <ArrowRight size={17} aria-hidden="true" />
+                Request access <ArrowRight size={17} aria-hidden="true" />
               </Link>
               <p>Already invited? <Link to="/institutions" className="focus-ring">Open your invitation</Link></p>
             </div>
