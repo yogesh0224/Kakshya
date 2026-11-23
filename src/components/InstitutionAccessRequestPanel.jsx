@@ -8,6 +8,7 @@ import { listMyInstitutionAccessRequests, requestInstitutionAccess } from '../li
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
 import { InstitutionIntentChooser, JoinInstitutionGuide } from './InstitutionEntryChoice'
 import { getInstitutionApplicantState, normalizeContactPhone, validateInstitutionDraft } from '../lib/institutionOnboardingFlow'
+import { announceInstitutionRequestChange } from '../lib/institutionNavigation'
 
 const inputClass = 'focus-ring mt-2 block min-h-12 w-full rounded-xl border border-[#C6D3E5] bg-white px-4 text-[15px] font-medium text-ink placeholder:font-normal placeholder:text-[#64748B] transition-[border-color,box-shadow] duration-150 focus:border-brand'
 const labelClass = 'block text-[14px] font-semibold text-ink'
@@ -199,6 +200,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     if (!result.ok) {
       setHistory([])
       setStatusError(result.error || 'Your application status could not be checked.')
+      announceInstitutionRequestChange()
       return
     }
     if (!Array.isArray(result.data?.results) ||
@@ -210,6 +212,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
     }
     setHistory(result.data.results)
     setStatusError('')
+    announceInstitutionRequestChange()
   }
 
   async function refresh() {
@@ -310,6 +313,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
       return
     }
     setHistory((current) => [result.data, ...current.filter((item) => item.id !== result.data.id)])
+    announceInstitutionRequestChange()
   }
 
   const pending = history.find((item) => item.status === 'pending')
@@ -359,14 +363,14 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
         {!loading && statusError && step !== 'join' ? (
           <div role="alert" className="institution-step-enter px-6 py-8 sm:px-9">
-            <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
+            <h2 className="text-[19px] font-semibold text-ink">We couldn't check your application</h2>
             <p className="mt-2 text-[14px] leading-6 text-[#475569]">{statusError}</p>
             <p className="mt-2 text-[14px] text-[#475569]">
               Please retry before submitting another request.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="button" onClick={refresh} className={primaryClass}>
-                <RefreshCw size={16}/> Try again
+                <RefreshCw size={16}/> Check again
               </button>
               <Link to="/support" className={secondaryClass}>Contact support</Link>
               <button type="button" onClick={() => setStep('join')}
@@ -407,6 +411,12 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <div className="mb-6">
               <h2 className="text-[20px] font-semibold tracking-tight text-ink">About your institution</h2>
               <p className="mt-1 text-[14px] leading-5 text-[#475569]">A few details to get started. No payment required.</p>
+              {getAuthSession()?.email ? (
+                <p className="mt-3 text-[12px] leading-5 text-[#64748B]">
+                  Applying as <span className="font-semibold text-ink">{getAuthSession()?.name || 'Kakshya account'}</span>
+                  {' · '}{getAuthSession().email}
+                </p>
+              ) : null}
             </div>
             {emailVerified === false ? (
               <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
@@ -442,7 +452,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-describedby={formErrors.email ? 'school-email-help school-email-error' : 'school-email-help'}
                     onChange={(event) => { setEmail(event.target.value); setFormErrors((old) => ({ ...old, email: '' })) }}/>
                   <p id="school-email-help" className={helpClass}>
-                    An address where your school can receive messages. It can differ from your Kakshya login email.
+                    Where Kakshya can contact the institution. It can differ from your Kakshya login email.
                   </p>
                   {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[13px] text-danger">{formErrors.email}</p> : null}
                 </div>
@@ -455,7 +465,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-describedby={formErrors.phone ? 'school-phone-help school-phone-error' : 'school-phone-help'}
                     onChange={(event) => { setPhone(event.target.value); setFormErrors((old) => ({ ...old, phone: '' })) }}/>
                   <p id="school-phone-help" className={helpClass}>
-                    Include country code (+977 for Nepal). Our review team can call you about this application.
+                    Include the country code (+977 for Nepal) for verification calls.
                   </p>
                   {formErrors.phone ? <p role="alert" id="school-phone-error" className="mt-1 text-[13px] text-danger">{formErrors.phone}</p> : null}
                 </div>
@@ -475,16 +485,16 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
 
             <details className="group mt-6 rounded-xl border border-line">
               <summary className="focus-ring flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 text-[13px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-                Add your school's website or a note
+                Location, website or note
                 <span className="text-[13px] font-normal text-[#475569]">(optional)</span>
                 <ChevronDown size={16} aria-hidden="true" className="ml-auto shrink-0 text-muted transition-transform group-open:rotate-180"/>
               </summary>
               <div className="border-t border-line p-4">
-                <label className={labelClass} htmlFor="institution-request-note">Anything else we should know?</label>
+                <label className={labelClass} htmlFor="institution-request-note">Anything helpful for verification?</label>
                 <textarea id="institution-request-note" className={inputClass + ' min-h-[92px] py-3'}
                   value={message} maxLength={1000}
                   onChange={(event) => setMessage(event.target.value)}
-                  placeholder="Website, background or how your school plans to use Kakshya."/>
+                  placeholder="City or district, institution website, or a short note."/>
               </div>
             </details>
 
@@ -504,7 +514,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               Review your request
             </h2>
             <p className="mt-1 text-[14px] leading-6 text-[#475569]">
-              Check that the school name and contact details are correct.
+              Confirm where we can reach your institution.
             </p>
             <dl className="mt-6 divide-y divide-line rounded-xl border border-line px-4 sm:px-5">
               <div className="py-4">
@@ -535,8 +545,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 <ShieldCheck size={16} className="text-brand"/> What happens next
               </p>
               <p className="mt-1 text-[13px] leading-6 text-[#475569]">
-                Kakshya reviews your school and your authority to represent it. There is no payment
-                or immediate activation. Return to this page to check the decision.
+                Kakshya checks your institution and authority to apply. Submitting does not activate
+                access or collect payment. You can track your request here.
               </p>
             </div>
             {emailVerified === false ? (
