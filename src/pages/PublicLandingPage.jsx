@@ -389,6 +389,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
           >
             For students
           </a>
+          <Link to="/for-institutions">For Institutions</Link>
         </nav>
 
         <div className="landing-v6-header-actions">
@@ -424,6 +425,7 @@ function LandingHeader({ signedIn, workspaceHref }) {
           <a href="#how-it-works" onClick={(e) => { handleNavClick(e, 'how-it-works'); setMenuOpen(false); }}>How it works</a>
           <a href="#teachers" onClick={(e) => { handleNavClick(e, 'teachers'); setMenuOpen(false); }}>For teachers</a>
           <a href="#students" onClick={(e) => { handleNavClick(e, 'students'); setMenuOpen(false); }}>For students</a>
+          <Link to="/for-institutions" onClick={() => setMenuOpen(false)}>For Institutions</Link>
           <div className="landing-v6-mobile-actions">
             {!signedIn ? (
               <Link to="/auth/login" onClick={() => setMenuOpen(false)} className="landing-v6-btn landing-v6-btn-ghost focus-ring">Sign in</Link>
@@ -754,6 +756,7 @@ function PublicLandingPage() {
             <a href="#how-it-works">How it works</a>
             <a href="#teachers">Teachers</a>
             <a href="#students">Students</a>
+            <Link to="/for-institutions">For Institutions</Link>
           </nav>
 
           <span>© 2026 Kakshya</span>
