@@ -13,14 +13,17 @@ export function institutionNavFromDirectory(payload, applications = null) {
   const teachers = institutions.filter((org) =>
     org?.id && org.is_assigned_teacher === true && !managedIds.has(String(org.id)),
   )
+  const requests = Array.isArray(applications?.results) ? applications.results : []
+  // The API returns the newest requests first. Do not revive an old declined
+  // link after a later application has been approved.
+  const activeRequest = requests.some((item) => item?.status === 'pending') ||
+    requests[0]?.status === 'declined'
   return {
     staff: managed.length > 0,
     multipleManaged: managed.length > 1,
     teachers,
     invitations: Array.isArray(payload?.invitations) && payload.invitations.length > 0,
-    activeRequest: Array.isArray(applications?.results) && applications.results.some((item) =>
-      item?.status === 'pending' || item?.status === 'declined',
-    ),
+    activeRequest,
   }
 }
 
