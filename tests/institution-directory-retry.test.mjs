@@ -21,8 +21,8 @@ test('institution fetch preserves server errors but distinguishes timeout from n
   assert.match(api, /error\?\.name === 'AbortError'/)
   assert.match(api, /error\?\.name === 'TimeoutError'/)
   assert.match(api, /error instanceof TypeError/)
-  assert.match(api, /The institution request timed out/)
-  assert.match(api, /Could not reach the institution API/)
+  assert.match(api, /This is taking longer than expected/)
+  assert.match(api, /We couldn't connect right now/)
 })
 
 test('retry does not navigate away from the coordinator classroom URL', () => {
