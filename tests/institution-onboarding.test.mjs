@@ -233,12 +233,18 @@ test('request and review surfaces clear private data on account changes', () => 
   }
 })
 
-test('institution requests are discoverable to authenticated accounts', () => {
+test('institution requests remain reachable without putting Institutions in every sidebar', () => {
   const institution = read('src/pages/InstitutionPage.jsx')
   const nav = read('src/components/WorkspaceShell.jsx')
+  const publicPage = read('src/pages/ForInstitutionsPage.jsx')
+  const app = read('src/App.jsx')
   assert.match(institution, /<InstitutionAccessRequestPanel onApproved/)
   assert.match(institution, /Create personal workspace/)
-  assert.match(nav, /session\?\.authSource === 'django'[\s\S]*?Institutions/)
+  assert.match(nav, /institutionNavFromDirectory\(result\.data\)/)
+  assert.match(nav, /institutionNavigation\.staff/)
+  assert.doesNotMatch(nav, /session\?\.authSource === 'django'[\s\S]*?label: 'Institutions'/)
+  assert.match(publicPage, /to="\/institutions"/)
+  assert.match(app, /path="\/for-institutions"/)
 })
 
 test('all onboarding server writes use explicit authentication and auditable approval', () => {
