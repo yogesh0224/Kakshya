@@ -11,7 +11,7 @@ test('assigned teachers see the real institution name without losing personal na
   const app = read('src/App.jsx')
   assert.match(shell, /institutionNavigation\.teachers\.map/)
   assert.match(shell, /label: org\.name/)
-  assert.match(shell, /org\.is_assigned_teacher/)
+  assert.match(read('src/lib/institutionNavigation.js'), /org\.is_assigned_teacher/)
   assert.match(shell, /institution-workspace\//)
   assert.match(shell, /WORKSPACE_TERMS\.home/)
   assert.match(shell, /WORKSPACE_TERMS\.myLibrary/)
