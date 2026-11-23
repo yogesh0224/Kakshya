@@ -1,0 +1,29 @@
+// Navigation is based only on a successful, authenticated institution directory.
+// A Kakshya account alone is not an institution membership or a management role.
+const MANAGING_ROLES = new Set(['owner', 'coordinator', 'manager'])
+
+export function institutionNavFromDirectory(payload) {
+  const institutions = Array.isArray(payload?.institutions) ? payload.institutions : []
+  const managed = institutions.filter((org) =>
+    org?.id && MANAGING_ROLES.has(org.role),
+  )
+  const managedIds = new Set(managed.map((org) => String(org.id)))
+  // Keep a teacher's school-specific workspace, but don't duplicate the
+  // same school as both a management entry and a teaching entry.
+  const teachers = institutions.filter((org) =>
+    org?.id && org.is_assigned_teacher === true && !managedIds.has(String(org.id)),
+  )
+  return {
+    staff: managed.length > 0,
+    multipleManaged: managed.length > 1,
+    teachers,
+    invitations: Array.isArray(payload?.invitations) && payload.invitations.length > 0,
+  }
+}
+
+export const EMPTY_INSTITUTION_NAV = Object.freeze({
+  staff: false,
+  multipleManaged: false,
+  teachers: [],
+  invitations: false,
+})
