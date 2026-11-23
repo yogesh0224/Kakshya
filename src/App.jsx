@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import PublicLandingPage from './pages/PublicLandingPage'
+const ForInstitutionsPage = lazy(() => import('./pages/ForInstitutionsPage'))
 const InstitutionPage = lazy(() => import('./pages/InstitutionPage'))
 const InstitutionTeacherWorkspacePage = lazy(() => import('./pages/InstitutionTeacherWorkspacePage'))
 const ClassBoardPage = lazy(() => import('./pages/ClassBoardPage'))
@@ -375,6 +376,7 @@ function AppRoutes() {
         <Route path="/join/:code" element={<JoinClassPage />} />
 
         <Route path="/" element={<PublicLandingPage />} />
+        <Route path="/for-institutions" element={<ForInstitutionsPage />} />
         <Route path="/staff-console-9f3c2a71" element={<RequireAuth><RequireAdmin><AdminOverviewPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/users" element={<RequireAuth><RequireAdmin><AdminUsersPage /></RequireAdmin></RequireAuth>} />
         <Route path="/staff-console-9f3c2a71/users/new" element={<RequireAuth><RequireAdmin><AdminAccountCreatePage /></RequireAdmin></RequireAuth>} />
