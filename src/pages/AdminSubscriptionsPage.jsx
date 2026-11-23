@@ -242,9 +242,9 @@ export default function AdminSubscriptionsPage() {
             the request and approve the owner and subscription together.
           </p>
           <ol className="mt-3 grid gap-2 text-[12px] text-ink sm:grid-cols-3">
-            <li><b>1.</b> Representative signs in to Kakshya.</li>
-            <li><b>2.</b> They open For Institutions and request access.</li>
-            <li><b>3.</b> You approve it in Review requests.</li>
+            <li><b>1.</b> Share the For Institutions link.</li>
+            <li><b>2.</b> Representative signs in and requests access.</li>
+            <li><b>3.</b> Review and approve the request.</li>
           </ol>
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" className={actionButton} onClick={copyInstitutionRequestLink}>
