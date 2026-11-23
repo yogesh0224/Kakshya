@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { institutionNavFromDirectory } from '../src/lib/institutionNavigation.js'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+test('ordinary accounts never get institution management just for signing in', () => {
+  const empty = institutionNavFromDirectory({ institutions: [], invitations: [] })
+  const failedOrMissing = institutionNavFromDirectory(null)
+  const student = institutionNavFromDirectory({
+    institutions: [{ id: 'a', role: 'student', name: 'School A', is_assigned_teacher: false }],
+  })
+  for (const state of [empty, failedOrMissing, student]) {
+    assert.equal(state.staff, false)
+    assert.equal(state.invitations, false)
+    assert.deepEqual(state.teachers, [])
+  }
+})
+
+test('management is visible only for server-confirmed owner, coordinator or manager', () => {
+  for (const role of ['owner', 'coordinator', 'manager']) {
+    const nav = institutionNavFromDirectory({
+      institutions: [{ id: 'a', role, name: 'Hill Academy' }],
+    })
+    assert.equal(nav.staff, true)
+    assert.equal(nav.multipleManaged, false)
+  }
+  const multi = institutionNavFromDirectory({
+    institutions: [{ id: 'a', role: 'owner' }, { id: 'b', role: 'coordinator' }],
+  })
+  assert.equal(multi.staff, true)
+  assert.equal(multi.multipleManaged, true)
+})
+
+test('assigned teachers keep only their named institution workspaces', () => {
+  const teacher = { id: 'school-one', name: 'Hill Academy', role: 'teacher', is_assigned_teacher: true }
+  const nav = institutionNavFromDirectory({
+    institutions: [teacher, { id: 'school-two', role: 'teacher', is_assigned_teacher: false }],
+  })
+  assert.equal(nav.staff, false)
+  assert.deepEqual(nav.teachers, [teacher])
+
+  // One institution should never appear twice in the same sidebar.
+  const combined = institutionNavFromDirectory({
+    institutions: [
+      { id: 'school-one', name: 'Hill Academy', role: 'owner', is_assigned_teacher: true },
+      { id: 'school-two', name: 'Park School', role: 'teacher', is_assigned_teacher: true },
+    ],
+  })
+  assert.equal(combined.staff, true)
+  assert.equal(combined.teachers.length, 1)
+  assert.equal(combined.teachers[0].id, 'school-two')
+})
+
+test('pending invitations are discoverable without a permanent generic Institutions item', () => {
+  const nav = institutionNavFromDirectory({ institutions: [], invitations: [{ id: 'invite-one' }] })
+  assert.equal(nav.staff, false)
+  assert.equal(nav.invitations, true)
+  const shell = read('src/components/WorkspaceShell.jsx')
+  assert.match(shell, /institutionNavigation\.invitations/)
+  assert.match(shell, /label: 'Institution invitation'/)
+  assert.match(shell, /institutionNavigation\.staff/)
+  assert.match(shell, /institutionNavigation\.teachers\.map/)
+  assert.match(shell, /to: '\/institution-workspace\/'/)
+  assert.doesNotMatch(shell, /session\?\.authSource === 'django'\s*\? \[\{ label: 'Institutions'/)
+})
+
+test('For Institutions is public, accessible by desktop and mobile, and retains reviewed sign-in flow', () => {
+  const app = read('src/App.jsx')
+  const landing = read('src/pages/PublicLandingPage.jsx')
+  const publicPage = read('src/pages/ForInstitutionsPage.jsx')
+  const css = read('src/styles/ForInstitutionsPage.css')
+  const auth = read('src/pages/AuthPages.jsx')
+  const admin = read('src/pages/AdminSubscriptionsPage.jsx')
+
+  assert.match(app, /path="\/for-institutions" element=\{<ForInstitutionsPage/)
+  assert.match(app, /path="\/institutions" element=\{<RequireAuth>/)
+  assert.ok((landing.match(/to="\/for-institutions"/g) || []).length >= 3)
+  assert.match(publicPage, /For Institutions/)
+  assert.match(publicPage, /Request institution access/)
+  assert.match(publicPage, /to="\/institutions"/)
+  assert.match(publicPage, /state=\{\{ from: '\/institutions' \}\}/)
+  assert.match(auth, /navigate\(location\.state\?\.from \|\| '\/app'/)
+  assert.match(auth, /location\.state\?\.from === '\/institutions'/)
+  assert.match(admin, /window\.location\.origin \+ '\/for-institutions'/)
+  assert.match(css, /@media \(max-width: 580px\)/)
+  assert.match(css, /prefers-reduced-motion: reduce/)
+  assert.doesNotMatch(publicPage, /payment required|automatic approval|Create a school instantly/i)
+})
+
+test('platform review stays protected by the backend rather than sidebar visibility', () => {
+  const backend = read('backend/operations/institution_onboarding_views.py')
+  assert.match(backend, /class MyInstitutionAccessRequestsView\(APIView\):[\s\S]*?permission_classes = \[IsAuthenticated\]/)
+  assert.match(backend, /class AdminInstitutionAccessDecisionView\(APIView\):[\s\S]*?permission_classes = \[IsAdminUser\]/)
+  assert.match(backend, /authority_verified/)
+})
