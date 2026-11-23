@@ -27,7 +27,7 @@ import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNot
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
 import { listInstitutions, listMyInstitutionAccessRequests } from '../lib/institutionApi'
-import { EMPTY_INSTITUTION_NAV, institutionNavForAccount, institutionNavFromDirectory } from '../lib/institutionNavigation'
+import { EMPTY_INSTITUTION_NAV, INSTITUTION_REQUESTS_CHANGED, institutionNavForAccount, institutionNavFromDirectory } from '../lib/institutionNavigation'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -54,14 +54,21 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     let active = true
     setInstitutionNavigation(EMPTY_INSTITUTION_NAV)
     if (session?.authSource !== 'django') return () => { active = false }
-    void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(([directory, applications]) => {
-      if (!active || getAuthSession()?.userId !== session.userId) return
-      setInstitutionNavigation({
-        ...institutionNavFromDirectory(directory.ok ? directory.data : null, applications.ok ? applications.data : null),
-        accountId: session.userId,
+    const refresh = () => {
+      void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(([directory, applications]) => {
+        if (!active || getAuthSession()?.userId !== session.userId) return
+        setInstitutionNavigation({
+          ...institutionNavFromDirectory(directory.ok ? directory.data : null, applications.ok ? applications.data : null),
+          accountId: session.userId,
+        })
       })
-    })
-    return () => { active = false }
+    }
+    refresh()
+    window.addEventListener(INSTITUTION_REQUESTS_CHANGED, refresh)
+    return () => {
+      active = false
+      window.removeEventListener(INSTITUTION_REQUESTS_CHANGED, refresh)
+    }
   }, [session?.userId, session?.authSource])
 
   const navItems = [
