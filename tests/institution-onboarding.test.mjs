@@ -20,7 +20,7 @@ test('school onboarding makes eligibility and the next action explicit', () => {
   assert.match(applicant, /School or college name/)
   assert.match(applicant, /School contact email/)
   assert.match(applicant, /School contact phone number/)
-  assert.match(applicant, /It can differ from your Kakshya login email/)
+  assert.match(applicant, /A school domain is not required/)
   assert.match(applicant, /Number of teachers/)
   assert.match(applicant, /Estimate only/)
   assert.match(applicant, /No payment required/)
