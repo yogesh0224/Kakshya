@@ -37,3 +37,11 @@ export function institutionNavForAccount(accountId, state) {
   // names, role links or invitations into the next account's navigation.
   return accountId && state?.accountId === accountId ? state : EMPTY_INSTITUTION_NAV
 }
+
+export const INSTITUTION_REQUESTS_CHANGED = 'kakshya:institution-requests-changed'
+
+export function announceInstitutionRequestChange() {
+  if (typeof window === 'undefined') return
+  // UI notification only. Consumers fetch the authoritative Django status.
+  window.dispatchEvent(new Event(INSTITUTION_REQUESTS_CHANGED))
+}
