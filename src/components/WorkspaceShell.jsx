@@ -26,7 +26,7 @@ import { canCreateClass, getTeachingAccess, hasTeachingAccess } from '../lib/loc
 import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNotificationChanges } from '../lib/localNotifications'
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
-import { listInstitutions } from '../lib/institutionApi'
+import { listInstitutions, listMyInstitutionAccessRequests } from '../lib/institutionApi'
 import { EMPTY_INSTITUTION_NAV, institutionNavForAccount, institutionNavFromDirectory } from '../lib/institutionNavigation'
 
 function initialsFromName(name) {
@@ -54,9 +54,12 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     let active = true
     setInstitutionNavigation(EMPTY_INSTITUTION_NAV)
     if (session?.authSource !== 'django') return () => { active = false }
-    void listInstitutions().then((result) => {
-      if (!active || !result.ok || getAuthSession()?.userId !== session.userId) return
-      setInstitutionNavigation({ ...institutionNavFromDirectory(result.data), accountId: session.userId })
+    void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(([directory, applications]) => {
+      if (!active || getAuthSession()?.userId !== session.userId) return
+      setInstitutionNavigation({
+        ...institutionNavFromDirectory(directory.ok ? directory.data : null, applications.ok ? applications.data : null),
+        accountId: session.userId,
+      })
     })
     return () => { active = false }
   }, [session?.userId, session?.authSource])
@@ -76,6 +79,10 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
     ...(currentInstitutionNavigation.invitations && !currentInstitutionNavigation.staff
       ? [{ label: 'Institution invitation', icon: Building2, to: '/institutions' }]
+      : []),
+    ...(currentInstitutionNavigation.activeRequest && !currentInstitutionNavigation.staff &&
+      !currentInstitutionNavigation.invitations
+      ? [{ label: 'Institution request', icon: Building2, to: '/institutions' }]
       : []),
     ...currentInstitutionNavigation.teachers.map((org) => ({
       label: org.name || 'My institution',
