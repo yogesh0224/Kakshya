@@ -1,8 +1,8 @@
-// Navigation is based only on a successful, authenticated institution directory.
-// A Kakshya account alone is not an institution membership or a management role.
+// Navigation is based on verified account-scoped institution and application responses.
+// Being logged in alone does not imply institutional access.
 const MANAGING_ROLES = new Set(['owner', 'coordinator', 'manager'])
 
-export function institutionNavFromDirectory(payload) {
+export function institutionNavFromDirectory(payload, applications = null) {
   const institutions = Array.isArray(payload?.institutions) ? payload.institutions : []
   const managed = institutions.filter((org) =>
     org?.id && MANAGING_ROLES.has(org.role),
@@ -18,6 +18,9 @@ export function institutionNavFromDirectory(payload) {
     multipleManaged: managed.length > 1,
     teachers,
     invitations: Array.isArray(payload?.invitations) && payload.invitations.length > 0,
+    activeRequest: Array.isArray(applications?.results) && applications.results.some((item) =>
+      item?.status === 'pending' || item?.status === 'declined',
+    ),
   }
 }
 
@@ -26,6 +29,7 @@ export const EMPTY_INSTITUTION_NAV = Object.freeze({
   multipleManaged: false,
   teachers: [],
   invitations: false,
+  activeRequest: false,
 })
 
 export function institutionNavForAccount(accountId, state) {
