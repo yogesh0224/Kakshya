@@ -27,6 +27,7 @@ import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNot
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
 import { listInstitutions } from '../lib/institutionApi'
+import { EMPTY_INSTITUTION_NAV, institutionNavFromDirectory } from '../lib/institutionNavigation'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -44,20 +45,15 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   const session = getAuthSession()
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
-  const [institutionNavigation, setInstitutionNavigation] = useState({ staff: false, teachers: [], invitations: false })
+  const [institutionNavigation, setInstitutionNavigation] = useState(EMPTY_INSTITUTION_NAV)
 
   useEffect(() => {
     let active = true
-    setInstitutionNavigation({ staff: false, teachers: [], invitations: false })
+    setInstitutionNavigation(EMPTY_INSTITUTION_NAV)
     if (session?.authSource !== 'django') return () => { active = false }
     void listInstitutions().then((result) => {
       if (!active || !result.ok) return
-      const institutions = result.data?.institutions || []
-      setInstitutionNavigation({
-        staff: institutions.some((org) => ['owner', 'coordinator', 'manager'].includes(org.role)),
-        teachers: institutions.filter((org) => org.is_assigned_teacher),
-        invitations: Boolean(result.data?.invitations?.length),
-      })
+      setInstitutionNavigation(institutionNavFromDirectory(result.data))
     })
     return () => { active = false }
   }, [session?.userId, session?.authSource])
@@ -70,10 +66,14 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
-    ...(session?.authSource === 'django'
-      ? [{ label: 'Institutions', icon: Building2, to: '/institutions' }]
+    ...(institutionNavigation.staff
+      ? [{ label: institutionNavigation.multipleManaged ? 'My institutions' : 'My institution',
+           icon: Building2, to: '/institutions' }]
       : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
+    ...(institutionNavigation.invitations && !institutionNavigation.staff
+      ? [{ label: 'Institution invitation', icon: Building2, to: '/institutions' }]
+      : []),
     ...institutionNavigation.teachers.map((org) => ({
       label: org.name || 'My institution',
       icon: Building2,
@@ -425,14 +425,12 @@ function WorkspaceTopbar({ mode = 'default', label = 'Workspace', mobileNavOpen 
                   <GraduationCap size={15} strokeWidth={1.8} aria-hidden="true" />
                   {teachingEnabled ? 'Teaching access' : teachingAccess.status === 'requested' ? 'Teaching request' : 'Teach on Kakshya'}
                 </Link>
-                {session?.canCreatePersonalClass && session?.authSource === 'django' ? (
-                  <Link to="/institutions"
-                    onClick={() => setAccountOpen(false)}
-                    className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle">
-                    <Building2 size={15} strokeWidth={1.8} aria-hidden="true" />
-                    Manage an institution
-                  </Link>
-                ) : null}
+                <Link to="/for-institutions"
+                  onClick={() => setAccountOpen(false)}
+                  className="focus-ring flex min-h-9 items-center gap-2.5 rounded-[8px] px-3 ui-label text-[#42516A] hover:bg-subtle">
+                  <Building2 size={15} strokeWidth={1.8} aria-hidden="true" />
+                  For Institutions
+                </Link>
                 <Link
                   to="/support"
                   onClick={() => setAccountOpen(false)}
