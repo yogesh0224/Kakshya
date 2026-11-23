@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, BookOpen, Building2, CalendarDays, NotebookTabs, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
-import { getAuthSession } from '../lib/localAuth'
+import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
+import { listInstitutions, listMyInstitutionAccessRequests } from '../lib/institutionApi'
+import { EMPTY_INSTITUTION_NAV, institutionNavForAccount, institutionNavFromDirectory } from '../lib/institutionNavigation'
 import '../styles/PublicLandingPage.css'
 import '../styles/ForInstitutionsPage.css'
 
@@ -24,7 +27,36 @@ const highlights = [
 ]
 
 export default function ForInstitutionsPage() {
-  const signedIn = Boolean(getAuthSession())
+  const [session, setSession] = useState(() => getAuthSession())
+  const [institutionNavigation, setInstitutionNavigation] = useState(EMPTY_INSTITUTION_NAV)
+  const signedIn = Boolean(session)
+  const navigation = institutionNavForAccount(session?.userId, institutionNavigation)
+
+  useEffect(() => subscribeToAuthChanges(() => setSession(getAuthSession())), [])
+
+  useEffect(() => {
+    let active = true
+    setInstitutionNavigation(EMPTY_INSTITUTION_NAV)
+    if (session?.authSource !== 'django' || !session?.userId) return () => { active = false }
+    void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(([directory, requests]) => {
+      if (!active || getAuthSession()?.userId !== session.userId) return
+      setInstitutionNavigation({
+        ...institutionNavFromDirectory(directory.ok ? directory.data : null, requests.ok ? requests.data : null),
+        accountId: session.userId,
+      })
+    })
+    return () => { active = false }
+  }, [session?.authSource, session?.userId])
+
+  const destinationLabel = navigation.staff
+    ? 'Open institution workspace'
+    : navigation.invitations
+      ? 'View your invitation'
+      : navigation.activeRequest
+        ? 'View your request'
+        : signedIn && institutionNavigation.accountId !== session?.userId
+          ? 'Continue'
+          : 'Request institution access'
 
   return (
     <div className="landing-v6 institution-public">
@@ -54,11 +86,14 @@ export default function ForInstitutionsPage() {
             </p>
             <div className="institution-public-actions">
               <Link to="/institutions" className="institution-public-primary focus-ring">
-                Request institution access <ArrowRight size={17} aria-hidden="true" />
+                {destinationLabel} <ArrowRight size={17} aria-hidden="true" />
               </Link>
             </div>
             <p className="institution-public-micro">
-              A Kakshya account is needed to apply. Approval is reviewed, not automatic. {!signedIn ? (<> <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring font-semibold text-brand hover:underline">Create an account</Link></>) : null}
+              {navigation.staff
+                ? 'Your institution workspace is ready for everyday work.'
+                : 'A Kakshya account is needed to apply. Access follows a review, not automatic approval.'}
+              {!signedIn ? (<> <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring font-semibold text-brand hover:underline">Create an account</Link></>) : null}
             </p>
           </div>
 
@@ -106,9 +141,11 @@ export default function ForInstitutionsPage() {
             </div>
             <div className="institution-public-start-actions">
               <Link to="/institutions" className="institution-public-primary focus-ring">
-                Request access <ArrowRight size={17} aria-hidden="true" />
+                {destinationLabel} <ArrowRight size={17} aria-hidden="true" />
               </Link>
-              <p>Already invited? <Link to="/institutions" className="focus-ring">View invitation</Link></p>
+              {!navigation.staff && !navigation.invitations ? (
+                <p>Already invited? <Link to="/institutions" className="focus-ring">View invitation</Link></p>
+              ) : null}
             </div>
           </div>
         </section>
