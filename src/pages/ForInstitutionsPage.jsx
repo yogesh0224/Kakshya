@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Building2, CalendarDays, NotebookTabs, UsersRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCheck, NotebookTabs, UsersRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import BrandMark from '../components/BrandMark'
 import { getAuthSession, subscribeToAuthChanges } from '../lib/localAuth'
@@ -10,18 +10,18 @@ import '../styles/ForInstitutionsPage.css'
 
 const highlights = [
   {
-    title: 'Coordinate the day',
-    note: 'Manage classes and the people teaching them.',
+    title: 'People & classes',
+    note: 'Keep educators and daily classrooms organized.',
     icon: UsersRound,
   },
   {
-    title: 'Support everyday teaching',
-    note: 'Use PDFs, slides, and live annotations.',
+    title: 'Teaching workspace',
+    note: 'Present PDFs, slides, and live annotations.',
     icon: BookOpen,
   },
   {
-    title: 'Keep lessons accessible',
-    note: 'Return to teaching moments with Class Memory.',
+    title: 'Class Memory',
+    note: 'Help students revisit what was taught.',
     icon: NotebookTabs,
   },
 ]
@@ -80,9 +80,9 @@ export default function ForInstitutionsPage() {
         <section className="institution-public-hero institution-public-container">
           <div className="institution-public-hero-copy">
             <p className="institution-public-kicker"><Building2 size={17} aria-hidden="true" /> For Institutions</p>
-            <h1>A better rhythm for every class.</h1>
+            <h1>Your institution. One connected teaching day.</h1>
             <p className="institution-public-lede">
-              Coordinate classrooms, support teachers, and keep lesson materials connected.
+              Bring classes, educators, and lesson materials into one everyday workspace.
             </p>
             <div className="institution-public-actions">
               <Link to="/institutions" className="institution-public-primary focus-ring">
@@ -98,37 +98,29 @@ export default function ForInstitutionsPage() {
                     ? 'Check your latest request and its current status.'
                     : signedIn
                       ? 'New institution requests are reviewed before access is granted.'
-                      : 'A Kakshya account is needed to apply. Approval is not automatic.'}
+                      : 'For institution leaders and authorized representatives. Sign in to request access.'}
               {!signedIn ? (<> <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring font-semibold text-brand hover:underline">Create an account</Link></>) : null}
             </p>
           </div>
 
-          <div className="institution-public-preview" aria-hidden="true">
-            <div className="institution-public-preview-head">
-              <span className="institution-public-preview-icon"><Building2 size={20} aria-hidden="true" /></span>
+          <aside className="institution-public-process" aria-labelledby="institution-process-heading">
+            <div className="institution-public-process-top">
+              <span className="institution-public-process-icon"><ClipboardCheck size={20} aria-hidden="true" /></span>
               <div>
-                <p className="institution-public-preview-title">Your institution</p>
-                <p className="institution-public-preview-subtitle">A place for teaching and learning</p>
+                <p className="institution-public-process-eyebrow">GETTING STARTED</p>
+                <h2 id="institution-process-heading">A clear way to begin.</h2>
               </div>
             </div>
-            <div className="institution-public-preview-list">
-              <div className="institution-public-preview-item">
-                <span className="institution-public-preview-item-icon blue"><CalendarDays size={19} aria-hidden="true" /></span>
-                <span><strong>Classes</strong><small>Keep the day organized</small></span>
-              </div>
-              <div className="institution-public-preview-item">
-                <span className="institution-public-preview-item-icon green"><UsersRound size={19} aria-hidden="true" /></span>
-                <span><strong>People</strong><small>Work with your teachers</small></span>
-              </div>
-              <div className="institution-public-preview-item">
-                <span className="institution-public-preview-item-icon violet"><NotebookTabs size={19} aria-hidden="true" /></span>
-                <span><strong>Class Memory</strong><small>Learning continues after class</small></span>
-              </div>
-            </div>
-          </div>
+            <ol className="institution-public-process-steps">
+              <li><span className="institution-public-step-number">01</span><span><strong>Tell us about your institution</strong><small>Name, contact details, and estimated teachers.</small></span></li>
+              <li><span className="institution-public-step-number">02</span><span><strong>We verify your request</strong><small>Our team checks the institution and your authority.</small></span></li>
+              <li><span className="institution-public-step-number">03</span><span><strong>Start with your team</strong><small>After approval, set up classes and invite educators.</small></span></li>
+            </ol>
+            <p className="institution-public-process-foot"><CheckCircle2 size={16} aria-hidden="true" /> Requesting access does not activate a plan or take payment.</p>
+          </aside>
         </section>
 
-        <section className="institution-public-benefits institution-public-container" aria-label="Built for daily teaching">
+        <section className="institution-public-benefits institution-public-container" aria-label="Everyday institution tools">
           {highlights.map(({ title, note, icon: Icon }) => (
             <article key={title} className="institution-public-benefit">
               <span className="institution-public-benefit-icon"><Icon size={20} aria-hidden="true" /></span>
@@ -138,23 +130,7 @@ export default function ForInstitutionsPage() {
           ))}
         </section>
 
-        <section className="institution-public-start">
-          <div className="institution-public-container institution-public-start-inner">
-            <div>
-              <p className="institution-public-start-label">GET STARTED</p>
-              <h2>Start with a request.</h2>
-              <p>Tell us about your institution. Our team verifies requests before access is enabled.</p>
-            </div>
-            <div className="institution-public-start-actions">
-              <Link to="/institutions" className="institution-public-primary focus-ring">
-                {destinationLabel} <ArrowRight size={17} aria-hidden="true" />
-              </Link>
-              {!navigation.staff && !navigation.invitations && !navigation.activeRequest ? (
-                <p>Already invited? <Link to="/institutions" className="focus-ring">View invitation</Link></p>
-              ) : null}
-            </div>
-          </div>
-        </section>
+
       </main>
 
       <footer className="institution-public-footer">
