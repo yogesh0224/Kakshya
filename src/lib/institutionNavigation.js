@@ -27,3 +27,9 @@ export const EMPTY_INSTITUTION_NAV = Object.freeze({
   teachers: [],
   invitations: false,
 })
+
+export function institutionNavForAccount(accountId, state) {
+  // A completed request from a previous account must never put its school
+  // names, role links or invitations into the next account's navigation.
+  return accountId && state?.accountId === accountId ? state : EMPTY_INSTITUTION_NAV
+}
