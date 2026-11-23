@@ -163,19 +163,6 @@
   font-size: 12px;
   color: #78869a;
 }
-.institution-public-preview-dots {
-  display: flex;
-  gap: 5px;
-  margin-left: auto;
-  align-self: flex-start;
-  padding-top: 5px;
-}
-.institution-public-preview-dots i {
-  width: 5px;
-  height: 5px;
-  background: #d6dfeb;
-  border-radius: 50%;
-}
 .institution-public-preview-list { padding-top: 12px; }
 .institution-public-preview-item {
   display: flex;
