@@ -86,6 +86,35 @@ test('an account switch cannot show the previous account\'s school or invitation
   assert.match(shell, /getAuthSession\(\)\?\.userId !== session\.userId/)
 })
 
+test('pending and declined applications have a recoverable status entry', () => {
+  const cases = [
+    { status: 'pending', expected: true },
+    { status: 'declined', expected: true },
+    { status: 'approved', expected: false },
+  ]
+  for (const { status, expected } of cases) {
+    const nav = institutionNavFromDirectory(
+      { institutions: [], invitations: [] },
+      { results: [{ id: 'req-1', status }] },
+    )
+    assert.equal(nav.activeRequest, expected, status)
+    assert.equal(nav.staff, false)
+  }
+  const pastDecline = institutionNavFromDirectory(
+    { institutions: [], invitations: [] },
+    { results: [{ id: 'approved', status: 'approved' }, { id: 'older', status: 'declined' }] },
+  )
+  assert.equal(pastDecline.activeRequest, false)
+  const shell = read('src/components/WorkspaceShell.jsx')
+  const panel = read('src/components/InstitutionAccessRequestPanel.jsx')
+  assert.match(shell, /label: 'Institution request'/)
+  assert.match(shell, /listMyInstitutionAccessRequests\(\)/)
+  assert.match(shell, /INSTITUTION_REQUESTS_CHANGED/)
+  assert.match(panel, /announceInstitutionRequestChange\(\)/)
+  assert.match(panel, /function DeclinedRequest/)
+  assert.match(panel, /latest\?\.status === 'declined' && step === 'start'/)
+})
+
 test('For Institutions is public, accessible by desktop and mobile, and retains reviewed sign-in flow', () => {
   const app = read('src/App.jsx')
   const landing = read('src/pages/PublicLandingPage.jsx')
@@ -99,6 +128,10 @@ test('For Institutions is public, accessible by desktop and mobile, and retains 
   assert.ok((landing.match(/to="\/for-institutions"/g) || []).length >= 3)
   assert.match(publicPage, /For Institutions/)
   assert.match(publicPage, /Request institution access/)
+  assert.match(publicPage, /navigation\.staff/)
+  assert.match(publicPage, /navigation\.invitations/)
+  assert.match(publicPage, /navigation\.activeRequest/)
+  assert.match(publicPage, /institutionNavForAccount\(session\?\.userId, institutionNavigation\)/)
   assert.match(publicPage, /to="\/institutions"/)
   assert.match(publicPage, /state=\{\{ from: '\/institutions' \}\}/)
   assert.match(auth, /navigate\(location\.state\?\.from \|\| '\/app'/)
