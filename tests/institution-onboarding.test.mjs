@@ -248,7 +248,7 @@ test('institution requests remain reachable without putting Institutions in ever
   const app = read('src/App.jsx')
   assert.match(institution, /<InstitutionAccessRequestPanel onApproved/)
   assert.match(institution, /Create personal workspace/)
-  assert.match(nav, /institutionNavFromDirectory\(result\.data\)/)
+  assert.match(nav, /institutionNavFromDirectory\(directory\.ok/)
   assert.match(nav, /currentInstitutionNavigation\.staff/)
   assert.doesNotMatch(nav, /session\?\.authSource === 'django'[\s\S]*?label: 'Institutions'/)
   assert.match(publicPage, /to="\/institutions"/)
