@@ -12,6 +12,11 @@ test('school onboarding makes eligibility and the next action explicit', () => {
   assert.match(applicant, /Request institution access/)
   assert.match(applicant, /For authorized representatives\. Every request is reviewed\./)
   assert.match(applicant, /About your institution/)
+  assert.match(applicant, /function DeclinedRequest/)
+  assert.match(applicant, /Update and apply again/)
+  assert.match(applicant, /Request reference/)
+  assert.match(applicant, /Contact: \{\[record\.contact_email, record\.contact_phone\]/)
+  assert.match(applicant, /announceInstitutionRequestChange\(\)/)
   assert.match(applicant, /School or college name/)
   assert.match(applicant, /School contact email/)
   assert.match(applicant, /School contact phone number/)
@@ -179,6 +184,9 @@ test('pending states take priority over older approved history', () => {
     loading: false, error: '', history: [{ status: 'approved' }],
   }), 'approved')
   assert.equal(getInstitutionApplicantState({ loading: false, error: '', history: [] }), 'applying')
+  assert.equal(getInstitutionApplicantState({
+    loading: false, error: '', history: [{ status: 'declined' }],
+  }), 'declined')
 })
 
 test('platform staff are directed to review applications, not applicant self-service', () => {
