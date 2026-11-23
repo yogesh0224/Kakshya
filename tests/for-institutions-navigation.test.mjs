@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { institutionNavFromDirectory } from '../src/lib/institutionNavigation.js'
+import { institutionNavFromDirectory, institutionNavForAccount } from '../src/lib/institutionNavigation.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -58,12 +58,32 @@ test('pending invitations are discoverable without a permanent generic Instituti
   assert.equal(nav.staff, false)
   assert.equal(nav.invitations, true)
   const shell = read('src/components/WorkspaceShell.jsx')
-  assert.match(shell, /institutionNavigation\.invitations/)
+  assert.match(shell, /currentInstitutionNavigation\.invitations/)
   assert.match(shell, /label: 'Institution invitation'/)
-  assert.match(shell, /institutionNavigation\.staff/)
-  assert.match(shell, /institutionNavigation\.teachers\.map/)
+  assert.match(shell, /currentInstitutionNavigation\.staff/)
+  assert.match(shell, /currentInstitutionNavigation\.teachers\.map/)
   assert.match(shell, /to: '\/institution-workspace\/'/)
   assert.doesNotMatch(shell, /session\?\.authSource === 'django'\s*\? \[\{ label: 'Institutions'/)
+})
+
+test('an account switch cannot show the previous account\'s school or invitation', () => {
+  const previous = {
+    ...institutionNavFromDirectory({
+      institutions: [{ id: 'school-one', name: 'School A', role: 'owner' }],
+      invitations: [{ id: 'invitation-one' }],
+    }),
+    accountId: 'account-a',
+  }
+  assert.equal(institutionNavForAccount('account-a', previous), previous)
+  const switched = institutionNavForAccount('account-b', previous)
+  assert.equal(switched.staff, false)
+  assert.equal(switched.invitations, false)
+  assert.deepEqual(switched.teachers, [])
+  assert.equal(institutionNavForAccount(undefined, previous).staff, false)
+  const shell = read('src/components/WorkspaceShell.jsx')
+  assert.match(shell, /subscribeToAuthChanges\(\(\) => setSession\(getAuthSession\(\)\)\)/)
+  assert.match(shell, /institutionNavForAccount\(session\?\.userId, institutionNavigation\)/)
+  assert.match(shell, /getAuthSession\(\)\?\.userId !== session\.userId/)
 })
 
 test('For Institutions is public, accessible by desktop and mobile, and retains reviewed sign-in flow', () => {
