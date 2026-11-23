@@ -26,7 +26,7 @@ async function read(path, options = {}) {
       return { ok: false, error: 'This is taking longer than expected. Please try again.' }
     }
     if (error instanceof TypeError) {
-      return { ok: false, error: 'We couldn't connect right now. Check your connection and retry.' }
+      return { ok: false, error: "We couldn't connect right now. Check your connection and retry." }
     }
     return { ok: false, error: 'The institution request could not be completed. Please retry.' }
   }
