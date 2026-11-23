@@ -92,7 +92,13 @@ export default function ForInstitutionsPage() {
             <p className="institution-public-micro">
               {navigation.staff
                 ? 'Your institution workspace is ready for everyday work.'
-                : 'A Kakshya account is needed to apply. Access follows a review, not automatic approval.'}
+                : navigation.invitations
+                  ? 'Your institution has invited you to join.'
+                  : navigation.activeRequest
+                    ? 'Check your latest request and its current status.'
+                    : signedIn
+                      ? 'New institution requests are reviewed before access is granted.'
+                      : 'A Kakshya account is needed to apply. Approval is not automatic.'}
               {!signedIn ? (<> <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring font-semibold text-brand hover:underline">Create an account</Link></>) : null}
             </p>
           </div>
@@ -143,7 +149,7 @@ export default function ForInstitutionsPage() {
               <Link to="/institutions" className="institution-public-primary focus-ring">
                 {destinationLabel} <ArrowRight size={17} aria-hidden="true" />
               </Link>
-              {!navigation.staff && !navigation.invitations ? (
+              {!navigation.staff && !navigation.invitations && !navigation.activeRequest ? (
                 <p>Already invited? <Link to="/institutions" className="focus-ring">View invitation</Link></p>
               ) : null}
             </div>
