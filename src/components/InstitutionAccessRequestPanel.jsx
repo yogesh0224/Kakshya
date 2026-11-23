@@ -97,12 +97,12 @@ function RequestStatus({ record, onRefresh, onApproved, working }) {
             We may contact you to confirm the details. Check this page for updates.
           </p>
           <div className="flex flex-wrap items-center gap-4">
-          <button type="button" onClick={onRefresh} disabled={working} className={secondaryClass}>
-            <RefreshCw size={16}/> Check status
-          </button>
-          <Link className="focus-ring text-[13px] font-semibold text-brand hover:underline" to="/support">
-            Need to correct your request?
-          </Link>
+            <button type="button" onClick={onRefresh} disabled={working} className={secondaryClass}>
+              <RefreshCw size={16}/> Check status
+            </button>
+            <Link className="focus-ring text-[13px] font-semibold text-brand hover:underline" to="/support">
+              Need to correct your request?
+            </Link>
           </div>
         </div>
       )}
@@ -319,7 +319,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
   const pending = history.find((item) => item.status === 'pending')
   const latest = history[0]
   const state = getInstitutionApplicantState({ loading, error: statusError, history })
-  const showForm = !loading && !statusError && Boolean(accountId) && state === 'applying'
+  const showForm = !loading && !statusError && Boolean(accountId) && (state === 'applying' || state === 'declined')
 
   return (
     <section aria-labelledby="request-institution-access-heading" className="mx-auto w-full max-w-[820px] pb-8">
@@ -414,7 +414,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               {getAuthSession()?.email ? (
                 <p className="mt-3 text-[12px] leading-5 text-[#64748B]">
                   Applying as <span className="font-semibold text-ink">{getAuthSession()?.name || 'Kakshya account'}</span>
-                  {' · '}{getAuthSession().email}
+                  {' · '}{getAuthSession()?.email}
                 </p>
               ) : null}
             </div>
