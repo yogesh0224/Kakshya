@@ -192,9 +192,9 @@ test('platform staff are directed to review applications, not applicant self-ser
 })
 
 test('institution request errors distinguish deployment, server, and verification failures', () => {
-  assert.match(institutionAccessErrorMessage(404, { detail: 'Not found.' }), /not available on this deployment/)
+  assert.match(institutionAccessErrorMessage(404, { detail: 'Not found.' }), /applications are unavailable right now/)
   assert.match(institutionAccessErrorMessage(502, null), /temporarily unavailable/)
-  assert.match(institutionAccessErrorMessage(500, { detail: 'private stack trace' }), /server error/)
+  assert.match(institutionAccessErrorMessage(500, { detail: 'private stack trace' }), /couldn't complete your request/)
   assert.doesNotMatch(institutionAccessErrorMessage(500, { detail: 'private stack trace' }), /private stack trace/)
   assert.match(institutionAccessErrorMessage(401, null), /session has expired/)
   assert.equal(
