@@ -254,6 +254,7 @@ export function AccountLoginPage() {
       <p className="mb-2.5 text-center text-[13px] text-muted">New to Kakshya?</p>
       <Link
         to="/auth/register"
+        state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}
         className="auth-secondary focus-ring inline-flex h-[48px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-brand/35 bg-white text-[14px] font-semibold text-brand hover:bg-brand-soft"
       >
         <UserRound size={14.5} strokeWidth={1.8} aria-hidden="true" />
@@ -293,7 +294,7 @@ export function AccountRegisterPage() {
     // Registration creates an inactive account; verification must happen
     // before the user can log in or access class data.
     navigate('/auth/check-email', {
-      state: { email: email.trim().toLowerCase() },
+      state: { email: email.trim().toLowerCase(), from: location.state?.from === '/institutions' ? '/institutions' : undefined },
       replace: true,
     })
   }
@@ -327,7 +328,9 @@ export function AccountRegisterPage() {
 
       <p className="mt-6 text-center text-[13px] text-muted">
         Already have an account?{' '}
-        <Link to="/auth/login" className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
+        <Link to="/auth/login"
+          state={location.state?.from === '/institutions' ? { from: '/institutions' } : undefined}
+          className="focus-ring rounded-[5px] font-semibold text-brand hover:underline">
           Sign in
         </Link>
       </p>
@@ -392,6 +395,12 @@ export function CheckEmailPage() {
         Open the message titled <span className="font-semibold text-ink">Verify your Kakshya email</span> and
         select the link inside it. <span className="font-semibold text-ink">Only the email link confirms your address.</span>
       </p>
+
+      {location.state?.from === '/institutions' ? (
+        <p className="mt-4 text-[12px] leading-5 text-muted">
+          After verification, visit <Link to="/for-institutions" className="focus-ring font-semibold text-brand hover:underline">For Institutions</Link> to request access.
+        </p>
+      ) : null}
 
       <div className="mt-6 border-t border-line pt-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
