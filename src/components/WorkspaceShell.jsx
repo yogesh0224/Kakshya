@@ -27,7 +27,7 @@ import { getUnreadNotificationCount, hydrateAccountNotifications, subscribeToNot
 import { subscribeToSettingsChanges } from '../lib/localSettings'
 import { WORKSPACE_TERMS } from '../lib/workspaceVocabulary'
 import { listInstitutions } from '../lib/institutionApi'
-import { EMPTY_INSTITUTION_NAV, institutionNavFromDirectory } from '../lib/institutionNavigation'
+import { EMPTY_INSTITUTION_NAV, institutionNavForAccount, institutionNavFromDirectory } from '../lib/institutionNavigation'
 
 function initialsFromName(name) {
   return String(name || 'Kakshya')
@@ -42,18 +42,21 @@ function initialsFromName(name) {
 function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
   drawerRef, closeButtonRef }) {
   const location = useLocation()
-  const session = getAuthSession()
+  const [session, setSession] = useState(() => getAuthSession())
   const teachingEnabled = hasTeachingAccess(session?.userId)
   const learningCount = getLearningClassIds(session?.userId).length
   const [institutionNavigation, setInstitutionNavigation] = useState(EMPTY_INSTITUTION_NAV)
+  const currentInstitutionNavigation = institutionNavForAccount(session?.userId, institutionNavigation)
+
+  useEffect(() => subscribeToAuthChanges(() => setSession(getAuthSession())), [])
 
   useEffect(() => {
     let active = true
     setInstitutionNavigation(EMPTY_INSTITUTION_NAV)
     if (session?.authSource !== 'django') return () => { active = false }
     void listInstitutions().then((result) => {
-      if (!active || !result.ok) return
-      setInstitutionNavigation(institutionNavFromDirectory(result.data))
+      if (!active || !result.ok || getAuthSession()?.userId !== session.userId) return
+      setInstitutionNavigation({ ...institutionNavFromDirectory(result.data), accountId: session.userId })
     })
     return () => { active = false }
   }, [session?.userId, session?.authSource])
@@ -66,15 +69,15 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
       ? [{ label: WORKSPACE_TERMS.myLibrary, icon: FolderOpen, to: '/library' }]
       : []),
     ...(session?.isStaff ? [{ label: 'Admin Console', icon: ShieldCheck, to: '/staff-console-9f3c2a71' }] : []),
-    ...(institutionNavigation.staff
-      ? [{ label: institutionNavigation.multipleManaged ? 'My institutions' : 'My institution',
+    ...(currentInstitutionNavigation.staff
+      ? [{ label: currentInstitutionNavigation.multipleManaged ? 'My institutions' : 'My institution',
            icon: Building2, to: '/institutions' }]
       : []),
     { label: 'Settings', icon: Settings, to: '/settings/profile' },
-    ...(institutionNavigation.invitations && !institutionNavigation.staff
+    ...(currentInstitutionNavigation.invitations && !currentInstitutionNavigation.staff
       ? [{ label: 'Institution invitation', icon: Building2, to: '/institutions' }]
       : []),
-    ...institutionNavigation.teachers.map((org) => ({
+    ...currentInstitutionNavigation.teachers.map((org) => ({
       label: org.name || 'My institution',
       icon: Building2,
       to: '/institution-workspace/' + encodeURIComponent(org.id),
