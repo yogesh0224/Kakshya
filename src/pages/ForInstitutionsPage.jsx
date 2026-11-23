@@ -7,18 +7,18 @@ import '../styles/ForInstitutionsPage.css'
 
 const highlights = [
   {
-    title: 'Bring your team together',
-    note: 'Organize people and classes in one place.',
+    title: 'Coordinate the day',
+    note: 'Manage classes and the people teaching them.',
     icon: UsersRound,
   },
   {
-    title: 'Teach your way',
-    note: 'Present PDFs, slides, and live annotations.',
+    title: 'Support everyday teaching',
+    note: 'Use PDFs, slides, and live annotations.',
     icon: BookOpen,
   },
   {
-    title: 'Keep learning moving',
-    note: 'Revisit lessons with Class Memory.',
+    title: 'Keep lessons accessible',
+    note: 'Return to teaching moments with Class Memory.',
     icon: NotebookTabs,
   },
 ]
@@ -48,9 +48,9 @@ export default function ForInstitutionsPage() {
         <section className="institution-public-hero institution-public-container">
           <div className="institution-public-hero-copy">
             <p className="institution-public-kicker"><Building2 size={17} aria-hidden="true" /> For Institutions</p>
-            <h1>Bring every learning day together.</h1>
+            <h1>A better rhythm for every class.</h1>
             <p className="institution-public-lede">
-              One calm workspace for classes, teachers, and lessons—built around everyday teaching.
+              Coordinate classrooms, support teachers, and keep lesson materials connected.
             </p>
             <div className="institution-public-actions">
               <Link to="/institutions" className="institution-public-primary focus-ring">
@@ -58,7 +58,7 @@ export default function ForInstitutionsPage() {
               </Link>
             </div>
             <p className="institution-public-micro">
-              Every request is reviewed. {!signedIn ? (<>New here? <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring">Create an account</Link>.</>) : null}
+              A Kakshya account is needed to apply. Approval is reviewed, not automatic. {!signedIn ? (<> <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring font-semibold text-brand hover:underline">Create an account</Link></>) : null}
             </p>
           </div>
 
@@ -101,14 +101,14 @@ export default function ForInstitutionsPage() {
           <div className="institution-public-container institution-public-start-inner">
             <div>
               <p className="institution-public-start-label">GET STARTED</p>
-              <h2>Simple from day one.</h2>
-              <p>Request access. We review it. You invite your team.</p>
+              <h2>Start with a request.</h2>
+              <p>Tell us about your institution. Our team verifies requests before access is enabled.</p>
             </div>
             <div className="institution-public-start-actions">
               <Link to="/institutions" className="institution-public-primary focus-ring">
                 Request access <ArrowRight size={17} aria-hidden="true" />
               </Link>
-              <p>Already invited? <Link to="/institutions" className="focus-ring">Open your invitation</Link></p>
+              <p>Already invited? <Link to="/institutions" className="focus-ring">View invitation</Link></p>
             </div>
           </div>
         </section>
@@ -116,7 +116,7 @@ export default function ForInstitutionsPage() {
 
       <footer className="institution-public-footer">
         <div className="institution-public-container institution-public-footer-inner">
-          <span>Kakshya · Teach. Connect. Continue.</span>
+          <span>Kakshya · Everyday teaching, connected.</span>
           <span>© 2026 Kakshya</span>
         </div>
       </footer>
