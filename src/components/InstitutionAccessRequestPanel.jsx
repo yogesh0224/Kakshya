@@ -58,38 +58,83 @@ function RequestStatus({ record, onRefresh, onApproved, working }) {
         {approved ? <CheckCircle2 size={24}/> : <Clock3 size={24}/>}
       </span>
       <p className="mt-5 text-[13px] font-semibold uppercase tracking-[0.1em] text-[#475569]">
-        {approved ? 'Approved' : 'Awaiting review'}
+        {approved ? 'Access approved' : 'Review pending'}
       </p>
       <h2 className="mt-1 text-[22px] font-semibold tracking-tight text-ink">
-        {approved ? 'Your school is ready' : 'Your application is with our team'}
+        {approved ? 'Your institution is approved' : 'Request received'}
       </h2>
       <p className="mt-2 text-[15px] leading-6 text-[#475569]">
         {approved
-          ? 'Your institution has been approved. Open your workspace to get started.'
-          : 'We received your request. Access will only be enabled after the review is complete.'}
+          ? 'Open your institution workspace to get started.'
+          : 'Kakshya will verify the institution and your authority before enabling access.'}
       </p>
       <div className="mt-6 rounded-xl border border-line bg-subtle px-4 py-3.5">
         <p className="text-[14px] font-semibold text-ink">{record.institution_name}</p>
         <p className="mt-1 text-[13px] text-[#475569]">
           {record.requested_teacher_seats} estimated teacher seats
           {requestDate(record.created_at) ? ' · Submitted ' + requestDate(record.created_at) : ''}
-          {record.contact_phone ? ' · Phone ' + record.contact_phone : ''}
         </p>
+        {record.contact_email || record.contact_phone ? (
+          <p className="mt-2 break-words text-[13px] text-[#475569]">
+            Contact: {[record.contact_email, record.contact_phone].filter(Boolean).join(' · ')}
+          </p>
+        ) : null}
+        {record.id ? (
+          <details className="mt-3 text-[12px] text-muted">
+            <summary className="focus-ring inline-flex min-h-7 cursor-pointer items-center font-medium text-brand">Request reference</summary>
+            <code className="mt-1 block select-all break-all text-[12px] text-ink">{record.id}</code>
+          </details>
+        ) : null}
       </div>
       {approved ? (
         <button type="button" onClick={() => onApproved?.()} className={primaryClass + ' mt-6'}>
-          Open school workspace <ArrowRight size={17}/>
+          Open institution workspace <ArrowRight size={17}/>
         </button>
       ) : (
-        <div className="mt-6 flex flex-wrap items-center gap-4">
+        <div className="mt-5">
+          <p className="mb-4 text-[13px] leading-6 text-[#475569]">
+            We may contact you to confirm the details. Check this page for updates.
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
           <button type="button" onClick={onRefresh} disabled={working} className={secondaryClass}>
             <RefreshCw size={16}/> Check status
           </button>
           <Link className="focus-ring text-[13px] font-semibold text-brand hover:underline" to="/support">
             Need to correct your request?
           </Link>
+          </div>
         </div>
       )}
+    </div>
+  )
+}
+
+function DeclinedRequest({ record, onApply, onJoin }) {
+  return (
+    <div className="institution-step-enter px-5 py-7 sm:px-8 sm:py-9">
+      <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">Application update</p>
+      <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-ink">We couldn't approve this request</h2>
+      <p className="mt-2 max-w-[560px] text-[14px] leading-6 text-[#475569]">
+        You can correct the details and apply again, or contact Kakshya support.
+      </p>
+      <div className="mt-5 rounded-xl border border-line bg-subtle px-4 py-3">
+        <p className="text-[14px] font-semibold text-ink">{record.institution_name}</p>
+        <p className="mt-1 text-[12px] text-muted">
+          {requestDate(record.reviewed_at || record.created_at)
+            ? 'Updated ' + requestDate(record.reviewed_at || record.created_at)
+            : 'Previous institution application'}
+        </p>
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <button type="button" onClick={onApply} className={primaryClass}>
+          Update and apply again <ArrowRight size={16} aria-hidden="true"/>
+        </button>
+        <Link to="/support" className={secondaryClass}>Contact support</Link>
+      </div>
+      <button type="button" onClick={onJoin}
+        className="focus-ring mt-5 text-[13px] font-semibold text-brand hover:underline">
+        Joining an existing institution instead?
+      </button>
     </div>
   )
 }
@@ -340,7 +385,11 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           <RequestStatus record={latest} onApproved={onApproved}/>
         ) : null}
 
-        {showForm && step === 'start' ? (
+        {showForm && latest?.status === 'declined' && step === 'start' ? (
+          <DeclinedRequest record={latest} onApply={beginApplication} onJoin={() => setStep('join')}/>
+        ) : null}
+
+        {showForm && step === 'start' && latest?.status !== 'declined' ? (
           <InstitutionIntentChooser onApply={beginApplication}
             onJoin={() => setStep('join')}/>
         ) : null}
@@ -369,12 +418,6 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     Verify your account email in Settings
                   </Link>
                 </div>
-              </div>
-            ) : null}
-            {latest?.status === 'declined' ? (
-              <div role="status" className="mb-6 rounded-xl border border-line bg-subtle p-4 text-[14px] leading-6 text-[#475569]">
-                Your previous request was declined. You can apply again with corrected details,
-                or <Link to="/support" className="font-semibold text-brand underline">contact support</Link>.
               </div>
             ) : null}
 
