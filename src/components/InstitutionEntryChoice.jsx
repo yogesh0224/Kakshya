@@ -6,8 +6,7 @@ const secondaryClass = 'focus-ring inline-flex min-h-11 items-center justify-cen
 export function InstitutionIntentChooser({ onApply, onJoin }) {
   return (
     <div className="institution-step-enter px-5 py-6 sm:px-9 sm:py-8">
-      <h2 className="text-[18px] font-semibold tracking-tight text-ink">What would you like to do?</h2>
-      <p className="mt-1 text-[14px] leading-6 text-[#475569]">Choose one option to continue.</p>
+      <h2 className="text-[18px] font-semibold tracking-tight text-ink">Choose your path</h2>
       <div className="mt-5 grid gap-3">
         <button type="button" onClick={onApply}
           className="focus-ring group flex w-full items-start gap-4 rounded-2xl border border-brand/25 bg-[#F4F8FF] p-4 text-left transition-colors hover:border-brand/60 hover:bg-[#EDF4FF] sm:p-5">
@@ -15,12 +14,12 @@ export function InstitutionIntentChooser({ onApply, onJoin }) {
             <Building2 size={22} aria-hidden="true"/>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold text-ink">Set up my school or college</span>
+            <span className="block text-[16px] font-semibold text-ink">Request institution access</span>
             <span className="mt-1 block text-[14px] leading-6 text-[#475569]">
-              I'm a principal, owner or authorized representative applying for school access.
+              For institution leaders and authorized representatives.
             </span>
             <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand">
-              Start school application <ArrowRight size={16} aria-hidden="true"/>
+              Start request <ArrowRight size={16} aria-hidden="true"/>
             </span>
           </span>
         </button>
@@ -30,19 +29,16 @@ export function InstitutionIntentChooser({ onApply, onJoin }) {
             <UsersRound size={21} aria-hidden="true"/>
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[16px] font-semibold text-ink">Join a school already on Kakshya</span>
+            <span className="block text-[16px] font-semibold text-ink">Join an institution</span>
             <span className="mt-1 block text-[14px] leading-6 text-[#475569]">
-              I'm a teacher or staff member joining a school that already uses Kakshya.
+              For teachers and staff invited by an institution.
             </span>
             <span className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#344054]">
-              See how invitations work <ArrowRight size={16} aria-hidden="true"/>
+              How invitations work <ArrowRight size={16} aria-hidden="true"/>
             </span>
           </span>
         </button>
       </div>
-      <p className="mt-5 text-[13px] leading-5 text-[#475569]">
-        School access is reviewed by Kakshya. You won't be charged by choosing either path.
-      </p>
     </div>
   )
 }
@@ -57,15 +53,13 @@ export function JoinInstitutionGuide({ onBack, headingRef }) {
       <span className="mt-7 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
         <UsersRound size={24} aria-hidden="true"/>
       </span>
-      <h2 ref={headingRef} tabIndex={-1} className="mt-5 text-[22px] font-semibold tracking-tight text-ink focus:outline-none">Get invited by your school</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="mt-5 text-[22px] font-semibold tracking-tight text-ink focus:outline-none">Join your institution</h2>
       <p className="mt-2 text-[14px] leading-6 text-muted">
-        You don't need to submit a school application. An authorized school administrator
-        can invite the Kakshya account you already use.
+        Your institution administrator can invite the Kakshya account you already use.
       </p>
       <ol className="mt-6 space-y-4 border-l-2 border-[#DCE7F8] pl-5 text-[14px] leading-6 text-ink">
-        <li><span className="font-semibold">1. Share your Kakshya login email</span> with your school administrator.</li>
-        <li><span className="font-semibold">2. Ask them to send an invitation</span> from their institution's People section.</li>
-        <li><span className="font-semibold">3. Return here to accept it.</span> Invitations appear on your Institutions page once issued.</li>
+        <li><span className="font-semibold">1. Share your Kakshya login email</span> with your institution administrator.</li>
+        <li><span className="font-semibold">2. Accept the invitation here</span> when it arrives.</li>
       </ol>
       <div className="mt-7 flex flex-wrap items-center gap-3 border-t border-line pt-5">
         <Link className={secondaryClass} to="/settings/profile">
