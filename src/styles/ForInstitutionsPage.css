@@ -113,81 +113,92 @@
   line-height: 1.6;
 }
 
-.institution-public-preview {
-  position: relative;
+.institution-public-process {
   border: 1px solid #e2eaf5;
-  border-radius: 24px;
+  border-radius: 22px;
   background: #fff;
-  padding: clamp(22px, 3vw, 34px);
-  box-shadow: 0 30px 85px rgba(34, 66, 121, .08), 0 3px 13px rgba(34, 66, 121, .035);
+  padding: clamp(24px, 3vw, 34px);
+  box-shadow: 0 20px 55px rgba(34, 66, 121, .075);
 }
-.institution-public-preview::before {
-  content: '';
-  position: absolute;
-  inset: -26px -27px 22px 26px;
-  z-index: -1;
-  border-radius: 29px;
-  background: linear-gradient(130deg, #f0f6ff 0%, #f6fcfa 100%);
-}
-.institution-public-preview-head {
+.institution-public-process-top {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid #eaf0f6;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #edf0f6;
 }
-.institution-public-preview-icon {
+.institution-public-process-icon {
   display: grid;
   place-items: center;
-  width: 45px;
-  height: 45px;
-  border-radius: 13px;
-  background: #edf4ff;
+  flex: none;
+  width: 44px;
+  height: 44px;
   color: #155eef;
-  flex: none;
-}
-.institution-public-preview-title {
-  font-size: 15px;
-  font-weight: 800;
-  color: #20365a;
-}
-.institution-public-preview-subtitle {
-  margin-top: 3px;
-  font-size: 12px;
-  color: #78869a;
-}
-.institution-public-preview-list { padding-top: 12px; }
-.institution-public-preview-item {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 15px 4px;
-}
-.institution-public-preview-item + .institution-public-preview-item {
-  border-top: 1px solid #f0f3f8;
-}
-.institution-public-preview-item-icon {
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
+  background: #edf4ff;
   border-radius: 12px;
-  flex: none;
 }
-.institution-public-preview-item-icon.blue { background: #edf4ff; color: #2466e3; }
-.institution-public-preview-item-icon.green { background: #eaf8f3; color: #148b68; }
-.institution-public-preview-item-icon.violet { background: #f2edff; color: #7655be; }
-.institution-public-preview-item strong {
-  display: block;
-  font-size: 13px;
+.institution-public-process-eyebrow {
+  color: #667890;
+  font-size: 10px;
   font-weight: 800;
-  color: #20365a;
+  letter-spacing: .09em;
 }
-.institution-public-preview-item small {
-  display: block;
+.institution-public-process h2 {
   margin-top: 3px;
-  color: #7c899b;
+  color: #1c3153;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -.025em;
+}
+.institution-public-process-steps {
+  list-style: none;
+  margin: 0;
+  padding: 12px 0 0;
+}
+.institution-public-process-steps li {
+  display: flex;
+  gap: 17px;
+  align-items: flex-start;
+  padding: 17px 0;
+}
+.institution-public-process-steps li + li { border-top: 1px solid #eef1f6; }
+.institution-public-step-number {
+  flex: none;
+  color: #155eef;
+  background: #edf4ff;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.institution-public-process-steps strong {
+  display: block;
+  color: #20365a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.institution-public-process-steps small {
+  display: block;
+  margin-top: 4px;
+  color: #63748a;
   font-size: 12px;
+  line-height: 1.65;
+}
+.institution-public-process-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: 1px solid #edf0f6;
+  padding-top: 18px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.institution-public-process-foot svg {
+  flex: none;
+  margin-top: 1px;
+  color: #147c62;
 }
 .institution-public-benefits {
   display: grid;
@@ -225,45 +236,6 @@
   font-size: 13px;
   line-height: 1.7;
 }
-.institution-public-start {
-  background: #f5f8fe;
-  border-block: 1px solid #ecf1fa;
-}
-.institution-public-start-inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 35px;
-  padding-block: 51px;
-}
-.institution-public-start-label {
-  margin-bottom: 10px;
-  color: #155eef;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .1em;
-}
-.institution-public-start h2 {
-  margin: 0;
-  color: #1c3153;
-  font-size: clamp(23px, 2.5vw, 30px);
-  font-weight: 800;
-  letter-spacing: -.04em;
-}
-.institution-public-start-inner > div > p:last-child {
-  margin-top: 7px;
-  color: #66758c;
-  font-size: 13px;
-}
-.institution-public-start-actions { text-align: center; flex: none; }
-.institution-public-start-actions .institution-public-primary { min-width: 175px; }
-.institution-public-start-actions p {
-  margin-top: 11px;
-  color: #66758c;
-  font-size: 12px;
-}
-.institution-public-start-actions p a { color: #155eef; font-weight: 700; }
-.institution-public-start-actions p a:hover { text-decoration: underline; }
 .institution-public-footer-inner {
   display: flex;
   align-items: center;
@@ -276,7 +248,7 @@
 @media (max-width: 850px) {
   .institution-public-hero { grid-template-columns: 1fr; gap: 55px; padding-top: 70px; }
   .institution-public-hero-copy { max-width: 660px; }
-  .institution-public-preview { max-width: 590px; margin-inline: auto; width: calc(100% - 26px); }
+  .institution-public-process { max-width: 620px; width: 100%; }
   .institution-public-benefit { padding-right: 20px; }
   .institution-public-benefit + .institution-public-benefit { padding-left: 20px; }
 }
@@ -292,8 +264,7 @@
   .institution-public-lede { margin-top: 18px; line-height: 1.65; }
   .institution-public-actions { margin-top: 26px; }
   .institution-public-primary { flex-grow: 1; }
-  .institution-public-preview { padding: 19px; border-radius: 19px; }
-  .institution-public-preview::before { inset: -15px -14px 16px 14px; }
+  .institution-public-process { padding: 20px; border-radius: 18px; }
   .institution-public-benefits { grid-template-columns: 1fr; padding-top: 19px; padding-bottom: 43px; }
   .institution-public-benefit,
   .institution-public-benefit + .institution-public-benefit {
@@ -307,9 +278,6 @@
   .institution-public-benefit-icon { grid-row: span 2; margin: 0; }
   .institution-public-benefit h2 { align-self: end; }
   .institution-public-benefit p { margin-top: 4px; }
-  .institution-public-start-inner { flex-direction: column; align-items: flex-start; padding-block: 37px; gap: 25px; }
-  .institution-public-start-actions { width: 100%; text-align: left; }
-  .institution-public-start-actions .institution-public-primary { width: 100%; }
   .institution-public-footer-inner { flex-direction: column; align-items: flex-start; gap: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
