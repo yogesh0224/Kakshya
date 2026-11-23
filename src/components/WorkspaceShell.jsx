@@ -52,11 +52,13 @@ function WorkspaceSidebar({ mobileOpen = false, onCloseMobile = () => {},
 
   useEffect(() => {
     let active = true
+    let refreshSequence = 0
     setInstitutionNavigation(EMPTY_INSTITUTION_NAV)
     if (session?.authSource !== 'django') return () => { active = false }
     const refresh = () => {
+      const sequence = ++refreshSequence
       void Promise.all([listInstitutions(), listMyInstitutionAccessRequests()]).then(([directory, applications]) => {
-        if (!active || getAuthSession()?.userId !== session.userId) return
+        if (!active || sequence !== refreshSequence || getAuthSession()?.userId !== session.userId) return
         setInstitutionNavigation({
           ...institutionNavFromDirectory(directory.ok ? directory.data : null, applications.ok ? applications.data : null),
           accountId: session.userId,
