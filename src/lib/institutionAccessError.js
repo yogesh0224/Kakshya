@@ -8,7 +8,7 @@ export function institutionAccessErrorMessage(status, payload) {
     return 'The institution service is temporarily unavailable. Please try again later.'
   }
   if (status >= 500) {
-    return 'We couldn't complete your request right now. Please try again later.'
+    return "We couldn't complete your request right now. Please try again later."
   }
   if (status === 401) {
     return 'Your session has expired. Please sign in again to continue.'
