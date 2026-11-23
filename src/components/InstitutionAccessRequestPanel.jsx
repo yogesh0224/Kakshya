@@ -283,13 +283,13 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
           ref={startHeadingRef} tabIndex={-1}
           className="mt-3 text-[29px] font-semibold leading-tight tracking-[-0.035em] text-ink focus:outline-none sm:text-[36px]">
           {showForm && (step === 'start' || step === 'join')
-            ? 'How will you use Kakshya with your school?'
-            : 'Request access for your school'}
+            ? 'Institution access'
+            : 'Request institution access'}
         </h1>
         <p className="mt-2 max-w-[630px] text-[15px] leading-6 text-[#475569]">
           {showForm && (step === 'start' || step === 'join')
-            ? 'Choose the right path. Your school may already have access.'
-            : 'For principals, owners and authorized school representatives. Applications are reviewed before access is granted.'}
+            ? 'Request access or join your institution.'
+            : 'For authorized representatives. Every request is reviewed.'}
         </p>
       </header>
 
@@ -317,8 +317,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             <h2 className="text-[19px] font-semibold text-ink">Applications are temporarily unavailable</h2>
             <p className="mt-2 text-[14px] leading-6 text-[#475569]">{statusError}</p>
             <p className="mt-2 text-[14px] text-[#475569]">
-              We have paused new submissions to avoid duplicate applications.
-              Check the status before attempting to send a request.
+              Please retry before submitting another request.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <button type="button" onClick={refresh} className={primaryClass}>
@@ -357,8 +356,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               <ArrowLeft size={16} aria-hidden="true"/> Back to choices
             </button>
             <div className="mb-6">
-              <h2 className="text-[20px] font-semibold tracking-tight text-ink">Tell us about your school</h2>
-              <p className="mt-1 text-[14px] leading-5 text-[#475569]">Four short details to get started. No payment required.</p>
+              <h2 className="text-[20px] font-semibold tracking-tight text-ink">About your institution</h2>
+              <p className="mt-1 text-[14px] leading-5 text-[#475569]">A few details to get started. No payment required.</p>
             </div>
             {emailVerified === false ? (
               <div role="status" className="mb-6 flex items-start gap-3 rounded-xl border border-[#DCE6F6] bg-[#F6F9FE] p-4">
