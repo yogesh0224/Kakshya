@@ -56,16 +56,13 @@ export default function ForInstitutionsPage() {
               <Link to="/institutions" className="institution-public-primary focus-ring">
                 Request institution access <ArrowRight size={17} aria-hidden="true" />
               </Link>
-              <Link to="/" className="institution-public-secondary focus-ring">
-                Explore Kakshya
-              </Link>
             </div>
             <p className="institution-public-micro">
               Every request is reviewed. {!signedIn ? (<>New here? <Link to="/auth/register" state={{ from: '/institutions' }} className="focus-ring">Create an account</Link>.</>) : null}
             </p>
           </div>
 
-          <div className="institution-public-preview" aria-label="Kakshya keeps the institution's everyday work connected">
+          <div className="institution-public-preview" aria-hidden="true">
             <div className="institution-public-preview-head">
               <span className="institution-public-preview-icon"><Building2 size={20} aria-hidden="true" /></span>
               <div>
