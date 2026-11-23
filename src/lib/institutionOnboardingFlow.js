@@ -43,5 +43,6 @@ export function getInstitutionApplicantState({ loading, error, history }) {
   if (error) return 'unavailable'
   if (history.some((item) => item.status === 'pending')) return 'pending'
   if (history[0]?.status === 'approved') return 'approved'
+  if (history[0]?.status === 'declined') return 'declined'
   return 'applying'
 }
