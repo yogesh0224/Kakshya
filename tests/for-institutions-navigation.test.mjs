@@ -139,7 +139,7 @@ test('For Institutions is public, accessible by desktop and mobile, and retains 
   assert.match(admin, /window\.location\.origin \+ '\/for-institutions'/)
   assert.match(css, /@media \(max-width: 580px\)/)
   assert.match(css, /prefers-reduced-motion: reduce/)
-  assert.doesNotMatch(publicPage, /payment required|automatic approval|Create a school instantly/i)
+  assert.doesNotMatch(publicPage, /instant access|approved automatically|Create a school instantly/i)
 })
 
 test('platform review stays protected by the backend rather than sidebar visibility', () => {
