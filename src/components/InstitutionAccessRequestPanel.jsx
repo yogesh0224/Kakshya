@@ -410,7 +410,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
             </button>
             <div className="mb-6">
               <h2 className="text-[20px] font-semibold tracking-tight text-ink">About your institution</h2>
-              <p className="mt-1 text-[14px] leading-5 text-[#475569]">A few details to get started. No payment required.</p>
+              <p className="mt-1 text-[14px] leading-5 text-[#475569]">Tell us how we can reach your institution. No payment required.</p>
               {getAuthSession()?.email ? (
                 <p className="mt-3 text-[12px] leading-5 text-[#64748B]">
                   Applying as <span className="font-semibold text-ink">{getAuthSession()?.name || 'Kakshya account'}</span>
@@ -452,7 +452,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-describedby={formErrors.email ? 'school-email-help school-email-error' : 'school-email-help'}
                     onChange={(event) => { setEmail(event.target.value); setFormErrors((old) => ({ ...old, email: '' })) }}/>
                   <p id="school-email-help" className={helpClass}>
-                    Where Kakshya can contact the institution. It can differ from your Kakshya login email.
+                    For follow-up and verification. A school domain is not required.
                   </p>
                   {formErrors.email ? <p role="alert" id="school-email-error" className="mt-1 text-[13px] text-danger">{formErrors.email}</p> : null}
                 </div>
@@ -465,7 +465,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-describedby={formErrors.phone ? 'school-phone-help school-phone-error' : 'school-phone-help'}
                     onChange={(event) => { setPhone(event.target.value); setFormErrors((old) => ({ ...old, phone: '' })) }}/>
                   <p id="school-phone-help" className={helpClass}>
-                    Include the country code (+977 for Nepal) for verification calls.
+                    Include a country code (+977 for Nepal).
                   </p>
                   {formErrors.phone ? <p role="alert" id="school-phone-error" className="mt-1 text-[13px] text-danger">{formErrors.phone}</p> : null}
                 </div>
@@ -478,7 +478,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                     aria-invalid={Boolean(formErrors.seats)}
                     aria-describedby={formErrors.seats ? 'teacher-help teacher-error' : 'teacher-help'}
                     onChange={(event) => { setSeats(event.target.value); setFormErrors((old) => ({ ...old, seats: '' })) }}/>
-                  <p id="teacher-help" className={helpClass}>Estimate only (1–500). No payment now.</p>
+                  <p id="teacher-help" className={helpClass}>Estimate only (1–500).</p>
                 {formErrors.seats ? <p role="alert" id="teacher-error" className="mt-1 text-[13px] text-danger">{formErrors.seats}</p> : null}
               </div>
             </div>
@@ -494,7 +494,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 <textarea id="institution-request-note" className={inputClass + ' min-h-[92px] py-3'}
                   value={message} maxLength={1000}
                   onChange={(event) => setMessage(event.target.value)}
-                  placeholder="City or district, institution website, or a short note."/>
+                  placeholder="City or district, website, or your role."/>
+                <p className="mt-2 text-[12px] text-muted">Please do not include student names or private records.</p>
               </div>
             </details>
 
@@ -514,7 +515,7 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
               Review your request
             </h2>
             <p className="mt-1 text-[14px] leading-6 text-[#475569]">
-              Confirm where we can reach your institution.
+              Check your institution and contact details before sending.
             </p>
             <dl className="mt-6 divide-y divide-line rounded-xl border border-line px-4 sm:px-5">
               <div className="py-4">
@@ -545,8 +546,8 @@ export default function InstitutionAccessRequestPanel({ onApproved }) {
                 <ShieldCheck size={16} className="text-brand"/> What happens next
               </p>
               <p className="mt-1 text-[13px] leading-6 text-[#475569]">
-                Kakshya checks your institution and authority to apply. Submitting does not activate
-                access or collect payment. You can track your request here.
+                We review the institution and your authority. This request does not activate access
+                or charge you. Track its status here.
               </p>
             </div>
             {emailVerified === false ? (
