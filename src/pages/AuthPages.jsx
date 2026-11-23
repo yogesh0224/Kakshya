@@ -193,7 +193,7 @@ export function AccountLoginPage() {
     if (!result.ok) {
       if (result.verificationRequired) {
         navigate('/auth/check-email', {
-          state: { email: validateEmail(identifier) ? '' : identifier.trim().toLowerCase() },
+          state: { email: validateEmail(identifier) ? '' : identifier.trim().toLowerCase(), from: location.state?.from === '/institutions' ? '/institutions' : undefined },
           replace: true,
         })
         return
