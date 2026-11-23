@@ -188,7 +188,7 @@ export default function AdminSubscriptionsPage() {
   }
 
   async function copyInstitutionRequestLink() {
-    const url = window.location.origin + '/institutions'
+    const url = window.location.origin + '/for-institutions'
     try {
       await navigator.clipboard.writeText(url)
       setLinkCopied(true)
@@ -243,7 +243,7 @@ export default function AdminSubscriptionsPage() {
           </p>
           <ol className="mt-3 grid gap-2 text-[12px] text-ink sm:grid-cols-3">
             <li><b>1.</b> Representative signs in to Kakshya.</li>
-            <li><b>2.</b> They open Institutions and request access.</li>
+            <li><b>2.</b> They open For Institutions and request access.</li>
             <li><b>3.</b> You approve it in Review requests.</li>
           </ol>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -330,7 +330,7 @@ export default function AdminSubscriptionsPage() {
                   <p className="mt-1 text-[12px] leading-5 text-muted">
                     {records.length
                       ? 'Try another name or turn off the attention filter.'
-                      : 'A verified school representative can request access from their Institutions page. You can then approve it in Review requests.'}
+                      : 'A verified representative can start at For Institutions. Review submitted requests here.'}
                   </p>
                   {records.length ? (
                     <button type="button" onClick={() => { setAttentionOnly(false); setQuery('') }}
