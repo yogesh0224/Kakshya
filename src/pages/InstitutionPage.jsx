@@ -178,7 +178,7 @@ export default function InstitutionPage() {
 
   async function addClass(event) {
     event.preventDefault()
-    const created = await run(() => createInstitutionClass(selectedId, classDraft), 'Class created. Assign a teacher to begin.')
+    const created = await run(() => createInstitutionClass(selectedId, classDraft), 'Class created. Assign a teacher, then set up the room.')
     if (created) {
       setClassDraft({ name: '', subject: '' })
       setSelectedClassId(created.id)
@@ -534,7 +534,7 @@ export default function InstitutionPage() {
                 <div className="overflow-hidden rounded-xl border border-line bg-white">
                   <div className="flex items-center justify-between gap-2 border-b border-line p-4">
                     <h2 className="text-[16px] font-semibold">Classes</h2>
-                    <button type="button" className={secondary} onClick={() => openModal('create-class')}><Plus size={14}/> Add</button>
+                    <button type="button" className={secondary} onClick={() => openModal('create-class')}><Plus size={14}/> Add class</button>
                   </div>
                   {classes.length ? <div className="divide-y divide-line">
                     {classes.map((item) => (
@@ -558,11 +558,12 @@ export default function InstitutionPage() {
                       <div>
                         <h3 className="text-[18px] font-semibold text-ink">{selectedClass.name}</h3>
                         <p className="mt-1 text-[12px] text-muted">{selectedClass.subject || 'No subject'} · {selectedClass.status}</p>
+                         {selectedClass.teachers.length === 0 && <p role="status" className="mt-2 text-[12px] font-semibold text-attention-strong">Next: assign a teacher.</p>}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         {['owner', 'coordinator'].includes(overview.role) &&
                           <button type="button" className={secondary} onClick={() => { showTab('classroom'); setOpenClassroomSetup(true) }}>
-                            <MonitorUp size={15}/> Prepare classroom
+                            <MonitorUp size={15}/> Room & timetable
                           </button>}
                         <button type="button" className={primary} onClick={() => openAssign(selectedClass.id)}
                           disabled={working || !peopleToAssign.length || selectedClass.status !== 'active'}>
@@ -700,6 +701,7 @@ export default function InstitutionPage() {
             </form> : null}
 
             {modal === 'create-class' ? <form className="mt-4 space-y-3" onSubmit={addClass}>
+              <p className="text-[12px] text-muted">For schools and institutions. Personal classes stay separate.</p>
               <FormField label="Class name"><input autoFocus className={field} required minLength={2} maxLength={180}
                 placeholder="e.g. Grade 10 A" value={classDraft.name}
                 onChange={(e) => setClassDraft((v) => ({...v, name: e.target.value}))}/></FormField>
