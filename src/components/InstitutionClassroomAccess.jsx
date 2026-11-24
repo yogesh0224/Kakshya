@@ -69,7 +69,7 @@ function SecretDialog({ secret, onClose }) {
         {pairing ? 'Setup code for ' + roomLabel(secret.name) : sharedPin ? 'Today’s teaching PIN' : 'Class account details'}
       </h2>
       <p className="mt-2 text-[13px] leading-6 text-muted">
-        {pairing ? 'On the room device or in a separate browser profile, paste this at /classroom — not the 4-digit teaching PIN.' : sharedPin ? 'For assigned teachers after a shift opens. Keep it private.' : 'Keep this password private.'}
+        {pairing ? 'On the room board, open /classroom and enter this code. Not the teacher PIN.' : sharedPin ? 'For assigned teachers after a shift opens. Keep it private.' : 'Keep this password private.'}
       </p>
       {!pairing && <p className="mt-4 text-[12px] text-muted">{sharedPin ? 'Teaching date: ' : 'Login ID: '}{secret.name}</p>}
       <div className="mt-4 rounded-xl border border-[#CFE0FE] bg-brand-soft px-4 py-5 text-center">
@@ -77,7 +77,7 @@ function SecretDialog({ secret, onClose }) {
         <p className={'mt-2 select-all break-all font-mono font-bold text-ink ' + (sharedPin ? 'text-[28px] tracking-[0.25em]' : 'text-[15px] tracking-[0.05em] sm:text-[17px]')}>{secret.value}</p>
       </div>
       <p className="mt-4 text-[12px] leading-5 text-[#67572B]">
-        {pairing ? 'Expires in 10 minutes. Pairing remains valid after setup, but does not guarantee the board is currently online.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
+        {pairing ? 'Expires in 10 minutes. Pairing stays active after setup.' : sharedPin ? 'Shown once. Rotate it if someone else has seen it.' : 'Shown once. Store it securely.'}
       </p>
       <div className="mt-6 flex gap-2">
         <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : pairing ? 'Copy setup code' : sharedPin ? 'Copy PIN' : 'Copy password'}</button>
@@ -701,7 +701,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-[14px] font-bold text-ink">Prepare {selected.name}</h4>
             <span className="text-[12px] font-semibold text-muted">
-              {setupReadyCount} of 3 ready
+              {setupReadyCount} of 3 setup checks
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-subtle p-3">
@@ -739,7 +739,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {teacherReadinessKnown && eligiblePinTeachers.length > 0 && pairedClassRooms.length > 0 &&
           <p role="status" className="mt-4 flex flex-wrap items-center gap-2 rounded-lg bg-success-soft px-3 py-2 text-[12px] font-medium text-success-strong">
             <Check size={16}/>
-            Teacher and board setup complete. View Schedule for teaching hours.
+            Teacher and board linked. Set teaching hours; each teacher gets a daily PIN.
           </p>}
         {!runnableDayShifts.length && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3">
@@ -918,7 +918,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 <div className="min-w-0 flex-1">
                   <h5 className="truncate text-[14px] font-bold text-ink">{roomLabel(room.name)}</h5>
                   <p className={'mt-0.5 text-[11px] font-medium ' + (room.paired ? 'text-[#2B7453]' : 'text-[#9A641E]')}>
-                    {room.paired ? 'Paired · online unverified' : 'Needs pairing'}
+                    {room.paired ? 'Paired · online not checked' : 'Needs pairing'}
                   </p>
                 </div>
               </div>
