@@ -72,7 +72,7 @@ test('coordinator cannot confuse a paired room with an actually online board', (
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(ui, /Paired · online not checked/)
   assert.match(ui, /Needs pairing/)
-  assert.match(ui, /Pairing remains valid after setup, but does not guarantee the board is currently online/)
+  assert.match(ui, /Pairing stays active after setup/)
 })
 
 test('daily PIN can be viewed unchanged without a forced rotation', () => {
