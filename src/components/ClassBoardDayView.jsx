@@ -132,7 +132,7 @@ export default function ClassBoardDayView({
       {finished.length > 0 && <div className="mt-5 flex items-center gap-2 text-[13px] text-muted">
         <CheckCircle2 size={17}/> {finished.length} teacher{finished.length === 1 ? '' : 's'} finished
       </div>}
-      <p className="mt-5 text-[12px] text-muted">Your daily PIN grants this teaching turn access only to your own files attached to this class. It does not sign your personal account into the public board.</p>
+      <p className="mt-5 text-[12px] text-muted">Only your permitted class files open here. The board never signs in to your personal account.</p>
     </section>
   }
 
@@ -149,7 +149,7 @@ export default function ClassBoardDayView({
 
   if (view.mode === 'opening') return <section className="mx-auto max-w-[760px] rounded-2xl border border-line bg-surface p-6 text-center sm:p-10">
     <Monitor className="mx-auto text-brand" size={32}/>
-    <p className="mt-5 text-[12px] font-semibold text-brand">Coordinator launched this class</p>
+    <p className="mt-5 text-[12px] font-semibold text-brand">Class ready to open</p>
     <h2 className="mt-2 text-[29px] font-bold text-ink">{title(shift)}</h2>
     {shift.class_subject && <p className="mt-1 text-[15px] text-muted">{shift.class_subject}</p>}
     <p className="mt-2 text-[14px] text-muted">{shift.label} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
@@ -177,7 +177,7 @@ export default function ClassBoardDayView({
       <button type="button" className={secondary + ' mt-3'} disabled={Boolean(busy)}
         onClick={() => getChallenge(shift)}>{busy === 'qr' ? 'Preparing…' : 'Retry opening code'}</button>
     </div>}
-    <p className="mt-4 text-[13px] text-muted">2. After a teacher approves the opening from their own account, this board shows all assigned teachers. The teacher taking the lesson selects their name and enters today's four-digit PIN.</p>
+    <p className="mt-4 text-[13px] text-muted">2. After approval, choose your name and enter your daily PIN.</p>
     {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Change class</button>}
   </section>
 
@@ -202,15 +202,15 @@ export default function ClassBoardDayView({
   if (view.mode === 'blocked') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <LockKeyhole size={30} className="mx-auto text-muted"/>
     <h2 className="mt-3 text-[21px] font-bold text-ink">This shift needs board recovery</h2>
-    <p className="mt-2 text-[14px] text-muted">The shift is bound to a different board session, or a teaching lesson has not been finalized. This does not necessarily mean another class is running.</p>
-    <p className="mt-3 text-[13px] text-muted">If teaching was interrupted, the original teacher must recover their saved Class Memory from their personal Institution Home. Otherwise, ask the coordinator to check the shift before starting a new one.</p>
+    <p className="mt-2 text-[14px] text-muted">This class is linked to another board or has an unfinished lesson.</p>
+    <p className="mt-3 text-[13px] text-muted">Original teacher: check Recover interrupted teaching in Institution Home. Otherwise, ask the coordinator to check this shift.</p>
   </div>
 
   if (view.mode === 'waiting') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
     <Clock3 className="mx-auto text-brand" size={30}/>
     <h2 className="mt-3 text-[23px] font-bold text-ink">Next class: {title(shift)}</h2>
     <p className="mt-2 text-[14px] text-muted">{shift.label} begins at {timeLabel(shift.opens_at)}.</p>
-    <p className="mt-3 text-[13px] text-muted">The coordinator can prepare today's classes in one action. A new QR is only needed for the first opening on this paired room today.</p>
+    <p className="mt-3 text-[13px] text-muted">One-off classes need coordinator launch. The first room opening today needs QR approval.</p>
   </div>
 
   if (view.mode === 'finished') return <div className="mx-auto max-w-[720px] rounded-2xl border border-line bg-surface p-8 text-center">
@@ -227,7 +227,7 @@ export default function ClassBoardDayView({
       This board is assigned to: <strong>{assignedClasses.map((item) => item.name).join(' · ')}</strong>.
     </p>}
     <p className="mt-2 text-[14px] text-muted">
-      The coordinator must schedule today's teaching hours for one of these classes and launch it on this exact room. A shift scheduled for a different class or date will not appear here.
+      Coordinator: set today's timetable for this room. One-off classes also need launch.
     </p>
   </div>
 }
