@@ -70,7 +70,7 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
   assert.match(ui, /Room setup overview/)
   assert.match(ui, /Set up a classroom in three steps/)
   assert.match(ui, /Assigned classes/)
-  assert.match(ui, /Paired · online unverified/)
+  assert.match(ui, /Paired · online not checked/)
   assert.match(ui, /Needs pairing/)
   assert.match(ui, /Pair board/)
   assert.match(ui, /Replace setup code/)
