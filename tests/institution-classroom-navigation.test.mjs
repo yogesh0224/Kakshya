@@ -83,7 +83,7 @@ test('class-to-room changes require explicit edit and save', () => {
 
 test('room pairing is not misrepresented as online connectivity', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired · online unverified/)
+  assert.match(ui, /Paired · online not checked/)
   assert.match(ui, /Needs pairing/)
   assert.doesNotMatch(ui, /\? 'Board connected' : 'Board not connected'/)
   assert.match(ui, /Legacy class login/)
