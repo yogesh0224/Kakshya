@@ -70,7 +70,7 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
   assert.match(ui, /Room setup overview/)
   assert.match(ui, /Set up a classroom in three steps/)
   assert.match(ui, /Assigned classes/)
-  assert.match(ui, /Paired · online not checked/)
+  assert.match(ui, /Paired · connection not verified/)
   assert.match(ui, /Needs pairing/)
   assert.match(ui, /Pair board/)
   assert.match(ui, /Replace setup code/)
@@ -78,7 +78,7 @@ test('room setup prioritizes paired status, guidance, and hides dangerous mainte
   assert.match(ui, /Remove room/)
   assert.match(ui, /The current board will be unpaired/)
   assert.match(ui, /This is not a permanent deletion/)
-  assert.match(ui, /Paired does not mean currently online/)
+  assert.match(ui, /Online means a valid paired board reported within the last 75 seconds/)
 })
 
 
