@@ -587,7 +587,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     if (!canLaunchFromDay(item) || busy || date !== nepalDate()) return
     const result = await act('shift-launch',
       () => launchRoomShift(orgId, item.room_id, item.shift_id),
-      'Board prepared in ' + roomLabel(item.room_name) + '. Teacher approval is still required.')
+      'Launch recorded for ' + roomLabel(item.room_name) + '. Check board connection; teacher approval is still required.')
     if (result) await Promise.all([refreshDayPlan(), refresh()])
   }
   const renderDayStatusItem = (item, canLaunch) => (
@@ -601,6 +601,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           {item.label} · {nepalTime(item.opens_at)}–{nepalTime(item.closes_at)}
         </p>
         {!canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
+        {canLaunchFromDay(item) && roomDevices.find((room) => room.id === item.room_id)?.connection_status !== 'online' &&
+          <p className="mt-1 text-[12px] text-attention-strong">
+            Board connection not verified. The QR appears when its board is connected.
+          </p>}
       </div>
       {canLaunch
         ? canLaunchFromDay(item)
