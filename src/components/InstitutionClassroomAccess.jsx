@@ -535,7 +535,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       selectWorkspaceSection('rooms')
       const assigned = roomDevices.some((room) => room.enabled &&
         room.classes?.some((klass) => String(klass.id) === String(item.class_id)))
-      setRoomFormOpen(target === 'assign-room' && !assigned)
+      setRoomFormOpen(target === 'assign-room' && !assigned && activeRooms.length === 0)
+      setRoomSearch(target === 'pair' && activeRooms.length > 3 ? item.class_name : '')
     } else if (target === 'schedule') {
       selectWorkspaceSection('schedule')
       setScheduleParams((previous) => {
