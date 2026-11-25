@@ -909,7 +909,6 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           </div>
           <div className="mt-3 flex flex-wrap gap-2" aria-label="Room setup overview">
             {[
-              { value: activeRooms.length, label: 'Rooms' },
               { value: pairedRooms.length, label: 'Paired' },
               { value: onlineRooms.length, label: 'Online now' },
               { value: roomsToPair.length, label: 'Need pairing' },
