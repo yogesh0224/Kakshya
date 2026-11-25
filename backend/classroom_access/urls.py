@@ -15,7 +15,7 @@ from .room_views import (
     RoomDeviceListView, RoomDevicePairCodeView, RoomDeviceRevokeView,
     RoomDeviceDetailView, RoomDeviceRestoreView, CoordinatorRoomShiftLaunchView, CoordinatorDayLaunchView,
     RoomDeviceAssignmentsView,
-    RoomPairView, RoomLobbyView, RoomSessionRenewView, RoomBoardLogoutView, RoomShiftChallengeView,
+    RoomPairView, RoomLobbyView, RoomHeartbeatView, RoomSessionRenewView, RoomBoardLogoutView, RoomShiftChallengeView,
 )
 
 from .weekly_views import (
@@ -121,6 +121,7 @@ urlpatterns = [
     ),
     path("classroom-access/rooms/pair/", RoomPairView.as_view(), name="room-pair"),
     path("classroom-access/rooms/lobby/", RoomLobbyView.as_view(), name="room-lobby"),
+    path("classroom-access/rooms/heartbeat/", RoomHeartbeatView.as_view(), name="room-heartbeat"),
     path("classroom-access/rooms/renew/", RoomSessionRenewView.as_view(), name="room-session-renew"),
     path("classroom-access/rooms/logout/", RoomBoardLogoutView.as_view(), name="room-logout"),
     path(
