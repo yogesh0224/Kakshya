@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import TimetableWorkspace from './TimetableWorkspace'
 import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import { resolveLaunchRoom } from '../lib/classroomLaunchRoom'
+import { classroomSetupRepair } from '../lib/classroomSetupRepair'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -136,6 +137,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const previousWorkspaceRef = useRef('')
   const [date, setDate] = useState(nepalDate)
   const [timetableOpenToken, setTimetableOpenToken] = useState(0)
+  const [oneOffOpenToken, setOneOffOpenToken] = useState(0)
   useEffect(() => {
     if (!fullSchedulePage) return
     setCoordinatorMode('manage')
@@ -402,6 +404,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   // Today's one-off lesson is edited in the date view, not in the weekly editor.
   function openOneOffClass() {
     if (!selected) return
+    setOneOffOpenToken((n) => n + 1)
     selectWorkspaceSection('schedule')
     setScheduleParams((previous) => {
       const params = new URLSearchParams(previous)
@@ -519,6 +522,34 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const nextSetupStep = setupSteps.find((step) => !step.ready)
   const setupReadyCount = setupSteps.filter((step) => step.ready).length
 
+  function fixDaySetup(item) {
+    if (!item?.class_id) return
+    setClassId(String(item.class_id))
+    const target = classroomSetupRepair(item)
+    if (target === 'class' || target === 'teachers') {
+      onOpenClasses?.(item.class_id)
+    } else if (target === 'assign-room' || target === 'pair') {
+      // Never generate/revoke a pairing secret automatically.
+      selectWorkspaceSection('rooms')
+      const assigned = roomDevices.some((room) => room.enabled &&
+        room.classes?.some((klass) => String(klass.id) === String(item.class_id)))
+      setRoomFormOpen(target === 'assign-room' && !assigned)
+    } else if (target === 'schedule') {
+      selectWorkspaceSection('schedule')
+      setScheduleParams((previous) => {
+        const params = new URLSearchParams(previous)
+        params.set('tab', 'classroom')
+        params.set('ttClass', String(item.class_id))
+        params.set('ttView', 'date')
+        params.set('ttDate', date)
+        return params
+      })
+    } else if (target === 'choose-room') {
+      selectWorkspaceSection('today')
+      setClassToolsOpen(true)
+    }
+  }
+
   const { needsSetup, needsLaunch, scheduledOrPrepared } = classifyCoordinatorDayPlan(dayPlan)
   const dayStatusSummary = [
     needsSetup.length > 0 ? needsSetup.length + ' need setup' : '',
@@ -545,11 +576,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
               : item.already_launched ? 'Board prepared' : 'Ready to launch'}
           </span>
         : <button type="button" className={outline}
-            onClick={() => {
-              setClassId(item.class_id)
-              if (item.routine_id) selectWorkspaceSection('schedule')
-              else setClassToolsOpen(true)
-            }}>
+            onClick={() => fixDaySetup(item)}>
             Fix setup <ArrowRight size={14}/>
           </button>}
     </div>
@@ -717,7 +744,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-[14px] font-bold text-ink">Prepare {selected.name}</h4>
             <span className="text-[12px] font-semibold text-muted">
-              {setupReadyCount} of 3 setup checks
+              {setupReadyCount} of 3 access checks
             </span>
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-subtle p-3">
@@ -1077,6 +1104,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         onOpenRooms={() => selectWorkspaceSection('rooms')}
         onManageTeachers={onOpenClasses}
         openEditorToken={timetableOpenToken}
+        openOneOffToken={oneOffOpenToken}
         onRegisterNavigationGuard={registerScheduleExitGuard}
       />}
 
