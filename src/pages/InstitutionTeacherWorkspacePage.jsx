@@ -106,14 +106,15 @@ function TeacherClassList({ classes }) {
   return <div className="divide-y divide-line">
     {classes.map((entry) => <div key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0">
-        <p className="text-[15px] font-semibold text-ink">{entry.name}</p>
+        <Link to={'/classes/' + encodeURIComponent(entry.id)}
+          className="focus-ring text-[15px] font-semibold text-ink hover:text-brand">{entry.name}</Link>
         <p className="mt-1 text-[12px] text-muted">
           {[entry.subject, (entry.rooms || []).map((room) => room.name).join(', ')].filter(Boolean).join(' · ') || 'Classroom'}
         </p>
       </div>
-      <Link to={'/classes/' + encodeURIComponent(entry.id)}
+      <Link to={'/classes/' + encodeURIComponent(entry.id) + '/resources?add=1'}
         className="focus-ring inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold text-brand hover:bg-brand-soft">
-        Open class <ArrowRight size={16}/>
+        Add materials <ArrowRight size={16}/>
       </Link>
     </div>)}
   </div>
@@ -434,9 +435,10 @@ export default function InstitutionTeacherWorkspacePage() {
       {data && activeTab === 'library' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
         <div className="flex items-center gap-3"><FolderOpen size={20} className="text-brand"/>
           <h2 className="text-[17px] font-semibold text-ink">Preparation library</h2></div>
-        <p className="mt-3 text-[13px] text-muted">Upload to Library, then attach files to a class. Choose Present during class or Share with students. Boards are view-only.</p>
+        <p className="mt-3 text-[13px] text-muted">Choose a class to upload and attach files in one step. Room boards can only present permitted materials.</p>
+        <div className="mt-3"><TeacherClassList classes={data.classes}/></div>
         <Link to="/library" className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
-          Open Library <ArrowRight size={16}/>
+          Manage Library files <ArrowRight size={16}/>
         </Link>
       </section>}
 
