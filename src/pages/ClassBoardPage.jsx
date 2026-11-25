@@ -10,7 +10,7 @@ import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
 import { roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
-  loadRoomBoardLobby, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
+  loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
   nepalTime, requestShiftChallenge, startBoardTeacher,
 } from '../lib/classroomAccessApi'
 
@@ -142,6 +142,29 @@ export default function ClassBoardPage() {
     const ticker = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(ticker)
   }, [])
+  // Proof of recent device activity, not a teaching grant. Do not send from
+  // legacy class sessions, hidden tabs, or the coordinator's personal browser.
+  // Never update coordinator presence optimistically from the browser.
+  useEffect(() => {
+    if (lobby?.board_mode !== 'room') return undefined
+    let alive = true
+    let inFlight = false
+    const pulse = async () => {
+      if (!alive || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      try { await sendRoomBoardHeartbeat() } finally { inFlight = false }
+    }
+    void pulse()
+    const timer = setInterval(() => { void pulse() }, 20 * 1000)
+    const visibleAgain = () => { void pulse() }
+    document.addEventListener('visibilitychange', visibleAgain)
+    return () => {
+      alive = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', visibleAgain)
+    }
+  }, [lobby?.board_mode])
+
   useEffect(() => {
     if (lobby?.board_mode !== 'room') return undefined
     let mounted = true
