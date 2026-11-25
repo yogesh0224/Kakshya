@@ -432,6 +432,7 @@ function ClassResourcesPage() {
           <div id="class-resource-composer">
             <ClassMaterialComposer classItem={item}
               initialMode={routeParams.get('add') === '1' ? 'upload' : 'existing'}
+              initialVisibility={item.serverBacked && item.organizationId ? 'present-only' : 'teacher-private'}
               onClose={() => setComposerOpen(false)}
               onAdded={(resource) => {
                 setComposerOpen(false)
