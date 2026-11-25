@@ -399,6 +399,20 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     }
   }, [])
 
+  // Today's one-off lesson is edited in the date view, not in the weekly editor.
+  function openOneOffClass() {
+    if (!selected) return
+    selectWorkspaceSection('schedule')
+    setScheduleParams((previous) => {
+      const params = new URLSearchParams(previous)
+      params.set('tab', 'classroom')
+      params.set('ttView', 'date')
+      params.set('ttDate', date)
+      params.set('ttClass', String(selected.id))
+      return params
+    })
+  }
+
   async function launchClass(shiftItem) {
     if (!selected || busy) return
     const room = resolveLaunchRoom(pairedClassRooms, launchRooms[shiftItem.id])
@@ -746,10 +760,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {!runnableDayShifts.length && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white p-3">
             <p className="text-[13px] text-muted">No lesson for this class today.</p>
-            <button type="button" className={outline + ' !min-h-10'}
-              onClick={() => openSetup('shift-section-title', { newShift: true })}>
-              Add a lesson <ArrowRight size={14}/>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={outline + ' !min-h-10'}
+                onClick={openOneOffClass}>
+                Add one-off class <ArrowRight size={14}/>
+              </button>
+              <button type="button" className={outline + ' !min-h-10'}
+                onClick={() => openSetup('shift-section-title', { newShift: true })}>
+                Set weekly timetable <ArrowRight size={14}/>
+              </button>
+            </div>
           </div>
         )}
         <div className="mt-4 space-y-3" aria-label="Today's class launch actions">
