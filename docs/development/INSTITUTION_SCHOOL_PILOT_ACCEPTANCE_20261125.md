@@ -10,11 +10,20 @@
 2. Owner/coordinator: **Institutions → Classes → Add class**. Don't use personal **Create a class**.
 3. Add or invite a teacher, then **Assign person** to that class. Assign one test student. Confirm teacher eligibility.
 4. Teacher: **Institution Home → My classes → Add materials**. Upload PDF/PPTX directly to the class. Files also enter My Library. **Present during class** is the default; choose **Share with students** explicitly when needed.
-5. Coordinator: **Classrooms → Rooms & boards → Add room**. Assign the class. Open `/classroom` in a dedicated board browser profile. Enter setup code within **10 minutes**. Confirm room name after refresh. A paired room is not necessarily online.
+5. Coordinator: **Classrooms → Rooms & boards → Add room**. Assign the class. On the **dedicated board device**, open `/classroom` in its separate browser profile. Enter or paste the one-use setup code within **10 minutes**. Display groups are spacing only; capitals matter. Confirm its room label, then check coordinator status: **Online now** only after a valid board heartbeat (within **75 seconds**). **Paired** means authorized, not connected.
 6. Coordinator: set **November 25, 2026** teaching hours in Nepal time. For one-off teaching use **Today → Manage one class → Add one-off class** (opens the form directly). For recurring lessons use **Set weekly timetable**. Verify teacher, room and times. Launch manual shifts in **Today → Ready for manual launch**. Eligible weekly classes auto-prepare. Multiple paired boards require explicit selection.
 7. Teacher: in **Institution Home** on a personal phone/account, select **Get my PIN**. The PIN is four digits, not a pairing or QR opening code.
 8. Dry-run on the board: first opening QR/manual code, teacher approval, teacher name + PIN, PDF/PPTX, whiteboard, server-confirmed save, **Finish & hand over**.
 9. From the assigned test student account, open completed Class Memory. Verify lesson order, ink and resource access.
+
+## Secure board presence check
+
+- On the paired physical board, keep the room page visible. It reports presence every 20 seconds; the coordinator refreshes room status every 30 seconds.
+- Coordinator should see **Online · board reporting**. Hide, suspend, disconnect, or close the board, then verify that it becomes **Offline · no recent heartbeat** after 75 seconds plus the coordinator refresh interval. The status is observational only, never permission to start a lesson.
+- On Redis/cache outage, status must be **Paired · connection not verified**, not falsely Online. For production, classroom lobby requires `KAKSHYA_REDIS_URL`.
+- Re-issue a room code only outside lessons: it revokes the previous paired board. The old board must not be able to report online; its new pairing starts as unverified.
+- Verify the heartbeat is a CSRF-protected POST using the restricted HttpOnly room cookie. Teacher PINs, personal account cookies, Class Memory data, and pairing codes must not appear in the presence API response.
+- A board opened in the coordinator's own browser is not a correct pairing test. Never transmit a setup credential in query parameters, short links, screenshots, logs, or QR URLs.
 
 ## Timing and code boundaries
 
@@ -58,7 +67,7 @@ python scripts/classroom_local_doctor.py --check-schema
 python backend/manage.py check
 python backend/manage.py migrate --check
 npm run check
-python backend/manage.py test teaching.test_institution_personal_session_boundary
+python backend/manage.py test teaching.test_institution_personal_session_boundary classroom_access.test_room_presence
 ```
 
 Run the Django test only against an isolated disposable test database; never pilot/production data. The doctor reads local Django settings, not a remote server. These commands do not apply migrations. Check that your working tree is clean before switching branches; don't discard uncommitted changes. Use a disposable database for Django integration tests.
