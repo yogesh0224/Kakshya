@@ -222,6 +222,22 @@ export default function ClassBoardPage() {
     setForm({ login_name: '', password: '' })
     await refresh()
   }
+  async function pasteRoomSetupCode() {
+    if (typeof navigator.clipboard?.readText !== 'function') {
+      setError('Clipboard paste is unavailable here. Use Ctrl+V or type the grouped code.')
+      return
+    }
+    try {
+      const pasted = await navigator.clipboard.readText()
+      const issue = roomSetupCodeError(pasted)
+      if (issue) { setError(issue); return }
+      setPairingCode(pasted)
+      setError('')
+    } catch {
+      setError('Clipboard access was blocked. Use Ctrl+V or type the grouped code.')
+    }
+  }
+
   async function pairBoard(event) {
     event.preventDefault()
     if (busy) return
@@ -424,6 +440,8 @@ export default function ClassBoardPage() {
             }}/>
           <span className="mt-2 block text-[12px] text-muted">Copy from Institutions → Classrooms → Rooms & boards. Spaces in the displayed groups are optional. Keep capitals unchanged. Not your daily teaching PIN.</span>
         </label>
+        <button type="button" className="focus-ring text-[12px] font-semibold text-brand underline"
+          onClick={pasteRoomSetupCode}>Paste setup code from clipboard</button>
         {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
           {busy === 'pair' ? <Loader2 className="animate-spin" size={17}/> : <Monitor size={17}/>}
