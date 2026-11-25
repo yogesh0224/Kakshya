@@ -9,17 +9,18 @@ const supportedFile = /\.(pdf|pptx|png|jpe?g|webp)$/i
 
 // Inline class-scoped composer, not a second Library workflow. Never declares
 // a material shared until Django has confirmed the write.
-export default function ClassMaterialComposer({ classItem, onClose, onAdded }) {
+export default function ClassMaterialComposer({ classItem, onClose, onAdded, initialMode = 'existing', initialVisibility = 'teacher-private' }) {
   const headingRef = useRef(null)
   const busyRef = useRef(false)
-  const [mode, setMode] = useState('existing')
+  const [mode, setMode] = useState(() => ['existing', 'upload', 'link'].includes(initialMode) ? initialMode : 'existing')
   const [assets, setAssets] = useState([])
   const [assetsBusy, setAssetsBusy] = useState(true)
   const [assetId, setAssetId] = useState('')
   const [file, setFile] = useState(null)
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
-  const [visibility, setVisibility] = useState('teacher-private')
+  const [visibility, setVisibility] = useState(() => resourceVisibilityOptions.some((option) => option.value === initialVisibility)
+    ? initialVisibility : 'teacher-private')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
