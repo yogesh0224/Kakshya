@@ -70,7 +70,7 @@ test('extra class cancellation remains revision-controlled and audit-safe', () =
 })
 test('coordinator cannot confuse a paired room with an actually online board', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired · online not checked/)
+  assert.match(ui, /Paired · connection not verified/)
   assert.match(ui, /Needs pairing/)
   assert.match(ui, /Pairing stays active after setup/)
 })
