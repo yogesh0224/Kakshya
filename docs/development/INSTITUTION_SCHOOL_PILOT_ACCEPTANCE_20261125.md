@@ -1,7 +1,7 @@
 # School / institution classroom pilot — local acceptance
 
 **Branch:** `feat/institution-school-pilot-flow-20261124`
-**Scope:** Schools and institutions share one managed-class workflow. Personal classes and backend permissions remain unchanged.
+**Scope:** Schools and institutions share one managed-class workflow. Personal classes remain unchanged; the backend rejects personal session starts for institution-managed classes.
 **Status:** For local device review only. Not merged or hardware-verified. No deployment or migration is authorized here.
 
 ## Set up before class
@@ -9,9 +9,9 @@
 1. Verify exact deployed frontend/backend revision, schema, classroom flags, Redis and restorable backup. Stop on API 404/500 or mismatch.
 2. Owner/coordinator: **Institutions → Classes → Add class**. Don't use personal **Create a class**.
 3. Add or invite a teacher, then **Assign person** to that class. Assign one test student. Confirm teacher eligibility.
-4. Teacher: upload a small PDF and PPTX in **My Library**, then attach them to this managed class. Select **Present during class** or **Share with students**. Choose the latter for student access afterward.
+4. Teacher: **Institution Home → My classes → Add materials**. Upload PDF/PPTX directly to the class. Files also enter My Library. **Present during class** is the default; choose **Share with students** explicitly when needed.
 5. Coordinator: **Classrooms → Rooms & boards → Add room**. Assign the class. Open `/classroom` in a dedicated board browser profile. Enter setup code within **10 minutes**. Confirm room name after refresh. A paired room is not necessarily online.
-6. Coordinator: set **November 25, 2026** teaching hours in Nepal time. For one-off teaching use **Today → Manage one class → Add one-off class → Add extra class**. For recurring lessons use **Set weekly timetable**. Verify teacher, room and times. One-off shifts require manual launch; recurring lessons can auto-prepare.
+6. Coordinator: set **November 25, 2026** teaching hours in Nepal time. For one-off teaching use **Today → Manage one class → Add one-off class** (opens the form directly). For recurring lessons use **Set weekly timetable**. Verify teacher, room and times. Launch manual shifts in **Today → Ready for manual launch**. Eligible weekly classes auto-prepare. Multiple paired boards require explicit selection.
 7. Teacher: in **Institution Home** on a personal phone/account, select **Get my PIN**. The PIN is four digits, not a pairing or QR opening code.
 8. Dry-run on the board: first opening QR/manual code, teacher approval, teacher name + PIN, PDF/PPTX, whiteboard, server-confirmed save, **Finish & hand over**.
 9. From the assigned test student account, open completed Class Memory. Verify lesson order, ink and resource access.
@@ -58,8 +58,9 @@ python scripts/classroom_local_doctor.py --check-schema
 python backend/manage.py check
 python backend/manage.py migrate --check
 npm run check
+python backend/manage.py test teaching.test_institution_personal_session_boundary
 ```
 
-The doctor reads local Django settings, not a remote server. These commands do not apply migrations. Check that your working tree is clean before switching branches; don't discard uncommitted changes. Use a disposable database for Django integration tests.
+Run the Django test only against an isolated disposable test database; never pilot/production data. The doctor reads local Django settings, not a remote server. These commands do not apply migrations. Check that your working tree is clean before switching branches; don't discard uncommitted changes. Use a disposable database for Django integration tests.
 
 **Merge gate:** Owner reviews this branch on the physical classroom board and confirms saving/data behavior. Leave the PR draft until then.
