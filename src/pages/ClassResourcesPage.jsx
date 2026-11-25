@@ -16,7 +16,7 @@ import {
   Search,
   UsersRound,
 } from 'lucide-react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import WorkspaceShell from '../components/WorkspaceShell'
 import ClassWorkspaceHeader from '../components/ClassWorkspaceHeader'
 import { resolveClassWorkspace } from '../lib/classWorkspace'
@@ -213,11 +213,12 @@ function ResourceRow({ item, classId, canEdit = false, canTeach = true, busy = f
 
 function ClassResourcesPage() {
   const { classId } = useParams()
+  const [routeParams] = useSearchParams()
   const [resourceError, setResourceError] = useState('')
   const [resourceLoading, setResourceLoading] = useState(false)
   const [verifiedClassId, setVerifiedClassId] = useState('')
   const [resourceRetry, setResourceRetry] = useState(0)
-  const [composerOpen, setComposerOpen] = useState(false)
+  const [composerOpen, setComposerOpen] = useState(() => routeParams.get('add') === '1')
   const [busyResourceId, setBusyResourceId] = useState('')
   const busyRef = useRef(false)
   const modalRef = useRef(null)
@@ -406,7 +407,9 @@ function ClassResourcesPage() {
             <p className="ui-label text-muted">Class workspace</p>
             <h2 className="mt-1 ui-section-title text-ink">Resources</h2>
             <p className="mt-1 ui-body text-muted">
-              Your teaching materials are personal to your account, even when other teachers share this class. Choose what students can access.
+              {item.serverBacked && item.organizationId
+                ? 'Choose who can open each file. Present from the paired room board.'
+                : 'Your teaching materials are personal to your account, even when other teachers share this class. Choose what students can access.'}
             </p>
           </div>
 
@@ -427,7 +430,9 @@ function ClassResourcesPage() {
 
         {composerOpen ? (
           <div id="class-resource-composer">
-            <ClassMaterialComposer classItem={item} onClose={() => setComposerOpen(false)}
+            <ClassMaterialComposer classItem={item}
+              initialMode={routeParams.get('add') === '1' ? 'upload' : 'existing'}
+              onClose={() => setComposerOpen(false)}
               onAdded={(resource) => {
                 setComposerOpen(false)
                 setNotice(resource.name + ' added to this class.')
@@ -516,7 +521,8 @@ function ClassResourcesPage() {
               {filtered.map((resource) => (
                 <ResourceRow key={resource.id} item={resource} classId={item.id}
                   canEdit={item.serverBacked && item.operationalStatus === 'active'}
-                  canTeach={!item.operationalStatus || item.operationalStatus === 'active'}
+                  canTeach={(!item.operationalStatus || item.operationalStatus === 'active') &&
+                    !(item.serverBacked && item.organizationId)}
                   busy={busyResourceId === resource.id || Boolean(busyResourceId)}
                   onVisibility={updateVisibility} onRemove={removeResource}
                   onRename={openRename} onPreview={openPreview} />
