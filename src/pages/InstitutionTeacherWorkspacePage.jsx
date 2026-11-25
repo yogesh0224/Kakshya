@@ -435,8 +435,10 @@ export default function InstitutionTeacherWorkspacePage() {
       {data && activeTab === 'library' && <section className="mt-5 rounded-xl border border-line bg-white p-5">
         <div className="flex items-center gap-3"><FolderOpen size={20} className="text-brand"/>
           <h2 className="text-[17px] font-semibold text-ink">Preparation library</h2></div>
-        <p className="mt-3 text-[13px] text-muted">Choose a class to upload and attach files in one step. Room boards can only present permitted materials.</p>
-        <div className="mt-3"><TeacherClassList classes={data.classes}/></div>
+        <p className="mt-3 text-[13px] text-muted">
+          My Library stores reusable originals. Use My classes → Add materials to upload and attach to a specific class.
+          Room boards can only present permitted materials.
+        </p>
         <Link to="/library" className="focus-ring mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-[13px] font-semibold text-brand">
           Manage Library files <ArrowRight size={16}/>
         </Link>
