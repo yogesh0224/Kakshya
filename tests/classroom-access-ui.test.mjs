@@ -54,9 +54,13 @@ test('class lobby API remains isolated from teacher and coordinator sessions', (
 
 test('shared PIN handoff still protects personal teaching resources', () => {
   const ui = read('src/pages/ClassBoardPage.jsx')
-  assert.match(read('src/components/ClassBoardDayView.jsx'), /daily PIN grants this teaching turn access only to your own files attached to this class/)
+  assert.match(read('src/components/ClassBoardDayView.jsx'), /Only your permitted class files open here/)
   const approval = read('src/pages/ClassShiftApprovalPage.jsx')
   assert.match(approval, /It does not unlock your personal files/)
+  const resources = read('backend/classroom_access/board_materials.py')
+  assert.match(resources, /classroom=shift\.classroom, uploaded_by=teacher/)
+  assert.match(resources, /asset__uploaded_by=teacher/)
+
 })
 
 test('coordinator setup is compact, theme-aligned and navigable', () => {
@@ -102,7 +106,7 @@ test('shared board opens shifts without exposing a preassigned teacher queue', (
   const approval = read('src/pages/ClassShiftApprovalPage.jsx')
   const coordinator = read('src/components/InstitutionClassroomAccess.jsx')
   assert.match(read('src/components/ClassBoardDayView.jsx'), /Class opening QR and manual code/)
-  assert.match(read('src/components/ClassBoardDayView.jsx'), /daily PIN grants this teaching turn access only to your own files attached to this class/)
+  assert.match(read('src/components/ClassBoardDayView.jsx'), /Only your permitted class files open here/)
   assert.doesNotMatch(board, /<aside|shift\.remaining_periods/)
   assert.doesNotMatch(approval, /preview\.first_subject/)
   assert.match(read('src/components/TimetableDatePage.jsx'), /Add extra class/)
@@ -166,7 +170,7 @@ test('room QR opens roster handoff without granting personal teaching-resource a
   assert.match(board, /startBoardTeacher/)
   assert.match(board, /finishTeacher/)
   assert.match(read('src/components/ClassBoardDayView.jsx'), /used_today/)
-  assert.match(read('src/components/ClassBoardDayView.jsx'), /daily PIN grants this teaching turn access only to your own files attached to this class/)
+  assert.match(read('src/components/ClassBoardDayView.jsx'), /Only your permitted class files open here/)
   assert.match(coordinator, /Teachers · \{selected\.name\}/)
   assert.match(read('src/components/ClassBoardDayView.jsx'), /teacher\.pin_issued/)
   assert.match(urls, /PersonalDailyTeacherPinView\.as_view\(\)/)
@@ -194,7 +198,7 @@ test('classroom setup keeps daily actions visible while hiding advanced room set
   assert.match(coordinator, /Save room changes/)
   assert.match(coordinator, /writeText\(secret\.value\)/)
   assert.doesNotMatch(coordinator, /writeText\(text\)/)
-  assert.match(coordinator, /not the 4-digit teaching PIN/)
+  assert.match(coordinator, /Not the teacher PIN/)
 })
 
 test('room pairing rejects a daily PIN before contacting the API', () => {
@@ -236,7 +240,7 @@ test('coordinator launches paired room before automatic QR and PIN roster', () =
   assert.match(flow, /mode: 'choose'/)
   assert.match(stage, /Class opening QR and manual code/)
   assert.match(stage, /Assigned teacher: approve this class opening/i)
-  assert.match(stage, /After a teacher approves the opening from their own account/)
+  assert.match(stage, /After approval, choose your name and enter your daily PIN/)
   assert.match(stage, /await-coordinator/)
   assert.match(read('src/components/InstitutionClassroomAccess.jsx'), /Launch class on/)
   assert.match(read('backend/classroom_access/room_views.py'), /paired_room_launch_ready/)
