@@ -54,24 +54,31 @@ function shortLessonDate(value) {
 
 function TeachingHomeHero({ item }) {
   const memoryPath = '/classes/' + item.id + '/memories'
+  const managed = Boolean(item.serverBacked && item.organizationId)
   return (
     <section className="rounded-[18px] border border-line bg-white p-5 shadow-panel sm:p-6">
-      <h2 className="text-[21px] font-semibold tracking-tight text-ink">Ready to teach?</h2>
+      <h2 className="text-[21px] font-semibold tracking-tight text-ink">{managed ? 'Prepare for class' : 'Ready to teach?'}</h2>
       <p className="mt-1 text-[13px] text-muted">
-        Prepare your class or revisit a saved lesson.
+        {managed ? 'Add materials here. Teaching starts on the paired room board.' : 'Prepare your class or revisit a saved lesson.'}
       </p>
       <div className="mt-4 flex flex-wrap gap-2.5">
         {!item.operationalStatus || item.operationalStatus === 'active' ? (
-          <Link to={'/classes/' + item.id + '/start'}
+          <Link to={managed
+            ? '/classes/' + item.id + '/resources?add=1'
+            : '/classes/' + item.id + '/start'}
             className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-strong">
             <Play size={15} fill="currentColor" aria-hidden="true"/>
-            Prepare to teach
+            {managed ? 'Add class materials' : 'Prepare to teach'}
           </Link>
         ) : (
           <span role="status" className="inline-flex items-center rounded-[9px] bg-attention-soft px-4 py-2 text-[12px] font-semibold text-attention-strong">
             Teaching unavailable · {item.operationalStatus}
           </span>
         )}
+        {managed && <Link to={'/institution-workspace/' + encodeURIComponent(item.organizationId)}
+          className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
+          Board access &amp; PIN
+        </Link>}
         <Link to={memoryPath}
           className="focus-ring inline-flex min-h-[42px] items-center gap-2 rounded-[9px] border border-line bg-white px-4 text-[13px] font-semibold text-ink hover:bg-subtle">
           <NotebookTabs size={15} aria-hidden="true"/>
