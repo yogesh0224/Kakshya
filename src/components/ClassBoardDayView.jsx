@@ -139,8 +139,14 @@ export default function ClassBoardDayView({
     <p className="mt-5 text-[12px] font-semibold text-brand">Scheduled for this room</p>
     <h2 className="mt-2 text-[28px] font-bold text-ink">{title(shift)}</h2>
     <p className="mt-2 text-[14px] text-muted">{shift.label} · {timeLabel(shift.opens_at)} – {timeLabel(shift.closes_at)}</p>
-    <h3 className="mt-6 text-[20px] font-semibold text-ink">Waiting for today's launch</h3>
-    <p className="mt-2 text-[14px] text-muted">Coordinator: Institutions → Classrooms → Today → Launch all today.</p>
+    <h3 className="mt-6 text-[20px] font-semibold text-ink">
+      {shift.auto_prepare ? 'Waiting for automatic preparation' : 'Waiting for coordinator launch'}
+    </h3>
+    <p className="mt-2 text-[14px] text-muted">
+      {shift.auto_prepare
+        ? 'Scheduled lessons prepare near the first period. If this stays blocked, ask the coordinator to check room and teacher access.'
+        : 'Coordinator: Institutions → Classrooms → Today → Ready for manual launch.'}
+    </p>
     <p className="mt-2 text-[13px] text-muted">The board updates automatically. No teacher setup is needed here.</p>
     {canChange && <button type="button" onClick={clearChoice} className={secondary + ' mt-5'}>Choose another class</button>}
   </section>
