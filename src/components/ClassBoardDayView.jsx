@@ -119,10 +119,8 @@ export default function ClassBoardDayView({
               : 'There are no currently eligible teachers assigned to this class.'}
         </p>
         {unavailable > 0 && <p className="mt-2">
-          {unavailable} other assigned teacher{unavailable === 1 ? ' is' : 's are'} not
-          authorized for classroom teaching yet. The coordinator can review
-          their access in Institution → Classroom setup → Setup &amp; manage
-          → Today's teacher PINs.
+          {unavailable} teacher{unavailable === 1 ? ' needs' : 's need'} access.
+          Coordinator: Institutions → Classrooms → Teacher access.
         </p>}
         {unavailable === 0 && finished.length > 0 && !upcoming.length && <p className="mt-2">
           A teacher can return later only when another lesson is scheduled for them.
