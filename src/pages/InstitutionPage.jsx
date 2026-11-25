@@ -524,7 +524,12 @@ export default function InstitutionPage() {
                 <InstitutionClassroomAccess orgId={selectedId} classes={classes}
                   initialClassId={selectedClassId} initialOpenSetup={openClassroomSetup}
                   onRegisterExitGuard={registerClassroomExitGuard}
-                  onOpenClasses={() => showTab('classes')}
+                  onOpenClasses={(targetClassId) => {
+                    if (targetClassId && classes.some((item) => String(item.id) === String(targetClassId))) {
+                      setSelectedClassId(String(targetClassId))
+                    }
+                    showTab('classes')
+                  }}
                   onOpenPeople={() => showTab('people')}/> :
                 <section className="mt-5 rounded-xl border border-line bg-white p-5 text-[13px] text-muted">Only institution owners and academic coordinators can manage classroom operations.</section>
             ) : null}
