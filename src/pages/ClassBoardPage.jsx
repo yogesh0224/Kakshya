@@ -7,7 +7,7 @@ import BrandMark from '../components/BrandMark'
 import ClassBoardDayView from '../components/ClassBoardDayView'
 import { selectBoardView } from '../lib/classroomBoardFlow'
 import { createClassLobbyRefreshFence } from '../lib/classroomRefreshFence'
-import { roomSetupCodeError } from '../lib/classroomPairingCode'
+import { normalizeRoomSetupCode, roomSetupCodeError } from '../lib/classroomPairingCode'
 import {
   loadBoardLobby, loginClassBoard, logoutClassBoard,
   loadRoomBoardLobby, sendRoomBoardHeartbeat, renewRoomBoardSession, pairRoomBoard, unpairRoomBoard, requestRoomShiftChallenge,
@@ -231,7 +231,7 @@ export default function ClassBoardPage() {
     refreshFenceRef.current.beginSessionChange()
     let result
     try {
-      result = await pairRoomBoard(pairingCode.trim())
+      result = await pairRoomBoard(normalizeRoomSetupCode(pairingCode))
     } catch {
       result = { ok: false, error: 'Could not pair this board. Please retry.' }
     } finally {
@@ -422,7 +422,7 @@ export default function ClassBoardPage() {
             value={pairingCode} onChange={(event) => {
               setPairingCode(event.target.value); if (error) setError('')
             }}/>
-          <span className="mt-2 block text-[12px] text-muted">From Institutions → Classrooms → Rooms & boards. Not your daily teaching PIN.</span>
+          <span className="mt-2 block text-[12px] text-muted">Copy from Institutions → Classrooms → Rooms & boards. Spaces in the displayed groups are optional. Keep capitals unchanged. Not your daily teaching PIN.</span>
         </label>
         {error && <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-[13px] text-danger-strong">{error}</p>}
         <button type="submit" disabled={Boolean(busy)} className={button + ' w-full'}>
