@@ -10,8 +10,8 @@
 2. Owner/coordinator: **Institutions → Classes → Add class**. Don't use personal **Create a class**.
 3. Add or invite a teacher, then **Assign person** to that class. Assign one test student. Confirm teacher eligibility.
 4. Teacher: upload a small PDF and PPTX in **My Library**, then attach them to this managed class. Select **Present during class** or **Share with students**. Choose the latter for student access afterward.
-5. Coordinator: **Classrooms → Rooms & boards → Add room**. Assign the class. Open `/classroom` in a dedicated board browser profile. Enter setup code within **10 minutes**. Confirm room name after refresh.
-6. Coordinator: set **November 25, 2026** teaching hours in Nepal time. Confirm class, teacher, room and start/end times. One-off shifts need **Launch all today** or the single-class **Launch class** control; eligible weekly lessons auto-prepare.
+5. Coordinator: **Classrooms → Rooms & boards → Add room**. Assign the class. Open `/classroom` in a dedicated board browser profile. Enter setup code within **10 minutes**. Confirm room name after refresh. A paired room is not necessarily online.
+6. Coordinator: set **November 25, 2026** teaching hours in Nepal time. For one-off teaching use **Today → Manage one class → Add one-off class → Add extra class**. For recurring lessons use **Set weekly timetable**. Verify teacher, room and times. One-off shifts require manual launch; recurring lessons can auto-prepare.
 7. Teacher: in **Institution Home** on a personal phone/account, select **Get my PIN**. The PIN is four digits, not a pairing or QR opening code.
 8. Dry-run on the board: first opening QR/manual code, teacher approval, teacher name + PIN, PDF/PPTX, whiteboard, server-confirmed save, **Finish & hand over**.
 9. From the assigned test student account, open completed Class Memory. Verify lesson order, ink and resource access.
@@ -42,7 +42,7 @@ Record failures, exact error, device/browser, screenshot and teacher hesitation.
 ## Stop conditions
 
 - **Backend unavailable/feature disabled:** don't bypass it with legacy class login.
-- **Board shows no lesson:** check Nepal date, class/room allocation and timetable.
+- **Board shows no lesson:** check Nepal date, class/room allocation and timetable. With multiple paired rooms, explicitly choose the correct board before launching.
 - **No PDF/PPTX:** check uploader, class attachment and sharing visibility.
 - **Save failed:** keep board open, retry, do not hand over. Recovery can only use the last acknowledged checkpoint.
 - **Schema mismatch:** stop, inspect backup and migration history. Never `flush`, `--fake` or run tests against persistent production PostgreSQL.
