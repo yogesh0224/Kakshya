@@ -15,6 +15,7 @@ from rest_framework import status
 
 from .lobby_services import create_shift_activation_challenge, issue_manual_activation_code
 from .room_launch import launch_room_shift, day_launch_preview, launch_institution_day
+from .room_presence import note_board_heartbeat
 from .lobby_views import (
     ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
 )
@@ -237,6 +238,20 @@ class RoomLobbyView(RoomBoardMixin):
             "shifts": room_shifts_today(session=session),
             "expires_at": session.expires_at,
         })
+
+
+class RoomHeartbeatView(RoomBoardMixin):
+    """Freshness signal only. Requires valid room-only cookie and CSRF.
+
+    It cannot pair a device, open a class, issue a PIN, or make a teaching grant.
+    """
+    def post(self, request):
+        session = self.room_session(request)
+        recorded = note_board_heartbeat(session=session)
+        return no_store_response(
+            {"received": recorded},
+            status.HTTP_200_OK if recorded else status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
 
 
 class RoomSessionRenewView(RoomBoardMixin):
