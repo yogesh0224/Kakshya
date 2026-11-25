@@ -84,7 +84,7 @@ test('class-to-room changes require explicit edit and save', () => {
 
 test('room pairing is not misrepresented as online connectivity', () => {
   const ui = read('src/components/InstitutionClassroomAccess.jsx')
-  assert.match(ui, /Paired · online not checked/)
+  assert.match(ui, /Paired · connection not verified/)
   assert.match(ui, /Needs pairing/)
   assert.doesNotMatch(ui, /\? 'Board connected' : 'Board not connected'/)
   assert.match(ui, /Legacy class login/)
@@ -116,7 +116,7 @@ test('classroom pilot copy separates pairing, QR, daily PIN and saved teaching',
   const board = read('src/components/ClassBoardDayView.jsx')
   const teacher = read('src/pages/InstitutionTeacherWorkspacePage.jsx')
   const desk = read('src/components/SharedBoardTeachingDesk.jsx')
-  assert.ok(room.includes('Paired · online not checked'))
+  assert.ok(room.includes('Paired · connection not verified'))
   assert.ok(room.includes('Not the teacher PIN.'))
   assert.ok(room.includes('each teacher gets a daily PIN.'))
   assert.ok(teacher.includes('Approve the first board QR, then enter this PIN on the board.'))
