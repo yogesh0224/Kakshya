@@ -135,6 +135,14 @@ class StartTeachingSessionView(APIView):
             )
         if not active_teacher_membership(request.user, classroom):
             return Response(status=status.HTTP_403_FORBIDDEN)
+        # Institution/school lessons start only after board pairing, scheduled
+        # opening approval and the teacher's daily PIN. A normal browser session
+        # must not bypass those controls through this personal teaching endpoint.
+        if classroom.organization_id:
+            return Response(
+                {"detail": "This is an institution class. Open it on the paired room board."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if not classroom_accepts_changes(classroom):
             return Response(
                 {"detail": f"This class is {classroom.operational_status}; live teaching cannot start."},
