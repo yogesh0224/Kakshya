@@ -408,7 +408,8 @@ export default function ClassBoardPage() {
         </button>
       </form>
       <details className="mt-5 border-t border-line pt-4">
-        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Use an existing class login instead</summary>
+        <summary className="focus-ring cursor-pointer text-[12px] font-semibold text-brand">Legacy class login (older setup)</summary>
+        <p className="mt-2 text-[12px] text-muted">Only for boards using the old class account. New room boards use a setup code.</p>
         <form onSubmit={logIn} className="mt-4 space-y-3">
           <label className="block"><span className="mb-1.5 block text-[12px] font-semibold text-ink">Class login ID</span>
             <input autoComplete="username" required maxLength={80} className={field} value={form.login_name} onChange={(event) => setForm({ ...form, login_name: event.target.value })}/>
