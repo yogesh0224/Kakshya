@@ -155,7 +155,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     room.enabled && room.classes?.some((klass) => klass.id === selected?.id))
   const pairedClassRooms = classRooms.filter((room) => room.paired)
   const activeRooms = roomDevices.filter((room) => room.enabled)
-  const connectedRooms = activeRooms.filter((room) => room.paired)
+  const pairedRooms = activeRooms.filter((room) => room.paired)
+  const onlineRooms = pairedRooms.filter((room) => room.connection_status === 'online')
   const roomsToPair = activeRooms.filter((room) => !room.paired)
   const currentShift = dayShifts.find((item) => item.id === shiftId) || dayShifts[0] || null
   const teachers = selected?.teachers || []
@@ -878,17 +879,16 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                   setRoomClassIds(selected ? [selected.id] : [])
                   setRoomError('')
                 }}><Plus size={15}/>{roomFormOpen ? 'Close form' : 'Add room'}</button>
-              <Link to="/classroom" target="_blank" rel="noopener noreferrer"
-                className={outline + ' !min-h-10 !px-3 !text-[12px]'}
-                title="Open on the board device or in another browser profile">
-                Board screen <ArrowRight size={14}/>
-              </Link>
+              <span className="text-[11px] leading-4 text-muted">
+                Open <code className="font-mono">/classroom</code> on the dedicated room board (not this coordinator browser).
+              </span>
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2" aria-label="Room setup overview">
             {[
               { value: activeRooms.length, label: 'Rooms' },
-              { value: connectedRooms.length, label: 'Paired' },
+              { value: pairedRooms.length, label: 'Paired' },
+              { value: onlineRooms.length, label: 'Online now' },
               { value: roomsToPair.length, label: 'Need pairing' },
             ].map((metric) => <span key={metric.label}
               className="inline-flex items-center gap-2 rounded-lg border border-[#E1E9F4] bg-[#F7F9FD] px-3 py-1.5">
@@ -918,7 +918,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             </li>)}
           </ol>
           <p className="mt-2 text-[11px] text-muted">
-            Paired does not mean currently online. Board approval still requires a teacher.
+            Online means a valid paired board reported within the last 75 seconds. Teaching still requires teacher approval.
           </p>
         </details>
         {roomFormOpen && <form onSubmit={addRoom}
@@ -984,7 +984,10 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                 <div className="min-w-0 flex-1">
                   <h5 className="truncate text-[14px] font-bold text-ink">{roomLabel(room.name)}</h5>
                   <p className={'mt-0.5 text-[11px] font-medium ' + (room.paired ? 'text-[#2B7453]' : 'text-[#9A641E]')}>
-                    {room.paired ? 'Paired · online not checked' : 'Needs pairing'}
+                    {!room.paired ? 'Needs pairing'
+                      : room.connection_status === 'online' ? 'Online · board reporting'
+                        : room.connection_status === 'offline' ? 'Offline · no recent heartbeat'
+                          : 'Paired · connection not verified'}
                   </p>
                 </div>
               </div>
