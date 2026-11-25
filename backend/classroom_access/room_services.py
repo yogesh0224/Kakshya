@@ -47,6 +47,7 @@ def _assert_available_room_name(*, institution, name, exclude_pk=None):
 
 
 def serialize_room(room):
+    from .room_presence import room_presence
     current_session = room.device_sessions.filter(
         device_generation=room.generation, revoked_at__isnull=True,
         expires_at__gt=timezone.now(),
@@ -57,6 +58,7 @@ def serialize_room(room):
         "enabled": room.enabled,
         "paired_at": room.paired_at,
         "paired": current_session is not None,
+        **room_presence(session=current_session),
         # Coordinator-only warning before the hard 180-day re-pair deadline.
         "re_pair_by": (
             current_session.created_at + ROOM_SESSION_ABSOLUTE_AGE
