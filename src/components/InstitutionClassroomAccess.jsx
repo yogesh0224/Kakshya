@@ -4,6 +4,7 @@ import TimetableWorkspace from './TimetableWorkspace'
 import { classifyCoordinatorDayPlan } from '../lib/coordinatorDayPlan'
 import { resolveLaunchRoom } from '../lib/classroomLaunchRoom'
 import { classroomSetupRepair } from '../lib/classroomSetupRepair'
+import { canLaunchFromDay, requiresManualRoomChoice } from '../lib/classroomLaunchActions'
 import {
   ArrowRight, CalendarDays, Check, Copy, KeyRound, LockKeyhole,
   MonitorUp, Plus, RefreshCw, X, Loader2, AlertCircle, UsersRound, ChevronDown,
@@ -431,6 +432,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         '. The opening QR/code will appear automatically on its paired board.')
     if (launched) {
       setShiftId(shiftItem.id)
+      await Promise.all([refresh(), refreshDayPlan()])
     }
   }
 
@@ -556,6 +558,13 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
     needsLaunch.length > 0 ? needsLaunch.length + ' ready to launch' : '',
     scheduledOrPrepared.length > 0 ? scheduledOrPrepared.length + ' scheduled or prepared' : '',
   ].filter(Boolean).join(' · ')
+  async function launchReadyShift(item) {
+    if (!canLaunchFromDay(item) || busy || date !== nepalDate()) return
+    const result = await act('shift-launch',
+      () => launchRoomShift(orgId, item.room_id, item.shift_id),
+      'Board prepared in ' + roomLabel(item.room_name) + '. Teacher approval is still required.')
+    if (result) await Promise.all([refreshDayPlan(), refresh()])
+  }
   const renderDayStatusItem = (item, canLaunch) => (
     <div key={item.shift_id || item.routine_id}
       className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-white p-3">
@@ -569,12 +578,17 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
         {!canLaunch && <p className="mt-1 text-[12px] text-attention-strong">{item.reason}</p>}
       </div>
       {canLaunch
-        ? <span className={'text-[12px] font-semibold ' +
-            (item.already_launched ? 'text-success-strong' : 'text-brand')}>
-            {item.auto_prepare
-              ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
-              : item.already_launched ? 'Board prepared' : 'Ready to launch'}
-          </span>
+        ? canLaunchFromDay(item)
+          ? <button type="button" className={button} disabled={Boolean(busy)}
+              onClick={() => launchReadyShift(item)}>
+              <MonitorUp size={16}/>{busy === 'shift-launch' ? 'Launching…' : 'Launch on ' + roomLabel(item.room_name)}
+            </button>
+          : <span className={'text-[12px] font-semibold ' +
+              (item.already_launched ? 'text-success-strong' : 'text-muted')}>
+              {item.auto_prepare
+                ? item.already_launched ? 'Opening window ready' : 'Automatic at ' + nepalTime(item.auto_ready_at)
+                : 'Board prepared'}
+            </span>
         : <button type="button" className={outline}
             onClick={() => fixDaySetup(item)}>
             Fix setup <ArrowRight size={14}/>
@@ -672,7 +686,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     </p>}
             </div>
             {!dayPlan.loading && !dayPlan.error &&
-              dayPlan.ready.some((item) => !item.already_launched && !item.auto_prepare) &&
+              needsLaunch.length > 1 &&
               <button type="button" className={button} disabled={Boolean(busy)}
                 onClick={launchAllToday}>
                 <MonitorUp size={17}/>{busy === 'day-launch' ? 'Preparing…' : 'Launch all today'}
@@ -813,7 +827,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
                     : item.status === 'closed' ? 'Finished' : item.status}
               </p>
             </div>
-            {item.status === 'planned' && <div className="flex flex-wrap items-center gap-2">
+            {requiresManualRoomChoice(item, dayPlan) && pairedClassRooms.length > 1 && <div className="flex flex-wrap items-center gap-2">
               {pairedClassRooms.length > 1 && <select className={input}
                 aria-label={'Daily launch room for ' + item.label}
                 value={launchRooms[item.id] || ''}
