@@ -33,7 +33,7 @@ test('Fix setup dispatches to a specific repair and preserves the selected class
   const ui = readFileSync(new URL('../src/components/InstitutionClassroomAccess.jsx', import.meta.url), 'utf8')
   assert.match(ui, /function fixDaySetup\(item\)/)
   assert.match(ui, /classroomSetupRepair\(item\)/)
-  assert.match(ui, /onOpenClasses\(item\.class_id\)/)
+  assert.match(ui, /onOpenClasses\?\.\(item\.class_id\)/)
   assert.match(ui, /setClassId\(String\(item\.class_id\)\)/)
   assert.match(ui, /onClick=\{\(\) => fixDaySetup\(item\)\}/)
   assert.doesNotMatch(ui, /if \(item\.routine_id\) selectWorkspaceSection\('schedule'\)/)
