@@ -120,7 +120,7 @@ test('classroom pilot copy separates pairing, QR, daily PIN and saved teaching',
   assert.ok(room.includes('Not the teacher PIN.'))
   assert.ok(room.includes('each teacher gets a daily PIN.'))
   assert.ok(teacher.includes('Approve the first board QR, then enter this PIN on the board.'))
-  assert.ok(teacher.includes('Choose a class to upload and attach files in one step.'))
+  assert.ok(teacher.includes('Use My classes → Add materials to upload and attach to a specific class.'))
   assert.ok(board.includes('Class ready to open'))
   assert.ok(board.includes('One-off classes also need launch.'))
   assert.ok(desk.includes('if (!await flushCheckpoint()) return'))
