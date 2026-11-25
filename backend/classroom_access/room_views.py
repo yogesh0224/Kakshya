@@ -19,7 +19,7 @@ from .room_presence import note_board_heartbeat
 from .lobby_views import (
     ClassOnlyAPIView, _clear_cookie, _count_attempt, no_store_response,
 )
-from .models import ClassShift, RoomDevice
+from .models import ClassShift, RoomDevice, RoomDeviceSession
 from .room_services import (
     ROOM_SESSION_AGE, create_room, issue_pair_code, pair_room, renew_room_session,
     revoke_room, room_from_cookie, room_shifts_today,
@@ -49,8 +49,28 @@ def _clear_room_cookie(response):
 class RoomDeviceListView(CoordinatorAccessView):
     def get(self, request, org_id):
         org = self.org(request, org_id)
-        rooms = RoomDevice.objects.filter(institution=org).prefetch_related("classrooms")
-        return no_store_response({"rooms": [serialize_room(room) for room in rooms]})
+        rooms = list(RoomDevice.objects.filter(
+            institution=org,
+        ).prefetch_related("classrooms"))
+        now = timezone.now()
+        # One bounded database read for all active sessions, not one query per
+        # room every coordinator refresh. The cookie/session remains the source
+        # of authority; presence is just advisory.
+        sessions = RoomDeviceSession.objects.filter(
+            room__institution=org, revoked_at__isnull=True,
+            expires_at__gt=now,
+        ).select_related("room__institution").prefetch_related(
+            "room__classrooms",
+        ).order_by("room_id", "-created_at")
+        current_by_room = {}
+        for session in sessions:
+            if (session.room_id not in current_by_room
+                    and session.device_generation == session.room.generation):
+                current_by_room[session.room_id] = session
+        return no_store_response({"rooms": [
+            serialize_room(room, current_session=current_by_room.get(room.pk))
+            for room in rooms
+        ]})
 
     @transaction.atomic
     def post(self, request, org_id):
