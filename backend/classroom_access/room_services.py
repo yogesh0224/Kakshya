@@ -46,12 +46,16 @@ def _assert_available_room_name(*, institution, name, exclude_pk=None):
         raise ValidationError("A room with this name or number already exists.")
 
 
-def serialize_room(room):
+_UNRESOLVED_ROOM_SESSION = object()
+
+
+def serialize_room(room, *, current_session=_UNRESOLVED_ROOM_SESSION):
     from .room_presence import room_presence
-    current_session = room.device_sessions.filter(
-        device_generation=room.generation, revoked_at__isnull=True,
-        expires_at__gt=timezone.now(),
-    ).order_by("-created_at").first()
+    if current_session is _UNRESOLVED_ROOM_SESSION:
+        current_session = room.device_sessions.filter(
+            device_generation=room.generation, revoked_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        ).order_by("-created_at").first()
     return {
         "id": str(room.pk),
         "name": room.name,
