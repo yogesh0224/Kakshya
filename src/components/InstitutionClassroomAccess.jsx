@@ -200,18 +200,40 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   useEffect(() => {
     if (!ready || !orgId) return undefined
     let alive = true
-    setRoomsLoading(true)
-    loadRoomDevices(orgId).then((result) => {
-      if (!alive) return
-      setRoomsLoading(false)
-      if (result.ok) {
-        setRoomDevices(result.data?.rooms || [])
-        setRoomError('')
-      } else {
-        setRoomError(result.error || 'Room devices are unavailable.')
-      }
-    })
-    return () => { alive = false }
+    let inFlight = false
+    const load = (initial = false) => {
+      if (inFlight) return
+      inFlight = true
+      if (initial) setRoomsLoading(true)
+      void loadRoomDevices(orgId).then((result) => {
+        if (!alive) return
+        if (result.ok) {
+          setRoomDevices(result.data?.rooms || [])
+          setRoomError('')
+        } else {
+          // A disconnected coordinator cannot claim a board is still online.
+          setRoomDevices((current) => current.map((room) => ({
+            ...room, connection_status: 'unknown',
+          })))
+          setRoomError(result.error || 'Room devices are unavailable.')
+        }
+      }).catch(() => {
+        if (alive) {
+          setRoomDevices((current) => current.map((room) => ({
+            ...room, connection_status: 'unknown',
+          })))
+          setRoomError('Room status is unavailable.')
+        }
+      }).finally(() => {
+        inFlight = false
+        if (alive) setRoomsLoading(false)
+      })
+    }
+    load(true)
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'hidden') load()
+    }, 30 * 1000)
+    return () => { alive = false; clearInterval(timer) }
   }, [orgId, ready])
 
   useEffect(() => {
