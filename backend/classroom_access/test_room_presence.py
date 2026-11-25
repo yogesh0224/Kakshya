@@ -82,6 +82,21 @@ class RoomPresenceTests(TestCase):
         ).status_code, 403)
         self.assertEqual(self.directory().data["rooms"][0]["connection_status"], "unpaired")
 
+    def test_csrf_is_required_even_with_a_valid_board_cookie(self):
+        room = self.create_room()
+        self.pair(room["pairing_code"])
+        strict = APIClient(enforce_csrf_checks=True)
+        strict.cookies["kakshya_room_board"] = self.board.cookies["kakshya_room_board"].value
+        token_response = strict.get("/api/classroom-access/csrf/")
+        self.assertEqual(token_response.status_code, 200, token_response.data)
+        denied = strict.post("/api/classroom-access/rooms/heartbeat/", {}, format="json")
+        self.assertEqual(denied.status_code, 403)
+        allowed = strict.post(
+            "/api/classroom-access/rooms/heartbeat/", {}, format="json",
+            HTTP_X_CSRFTOKEN=token_response.data["csrfToken"],
+        )
+        self.assertEqual(allowed.status_code, 200, allowed.data)
+
     def test_cache_failure_is_unknown_not_online_or_board_authentication(self):
         room = self.create_room()
         self.pair(room["pairing_code"])
