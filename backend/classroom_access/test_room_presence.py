@@ -82,6 +82,25 @@ class RoomPresenceTests(TestCase):
         ).status_code, 403)
         self.assertEqual(self.directory().data["rooms"][0]["connection_status"], "unpaired")
 
+    def test_client_supplied_room_id_cannot_spoof_another_board(self):
+        first = self.create_room()
+        second = self.manager.post(
+            f"/api/institutions/{self.org.pk}/room-devices/",
+            {"name": "Room 102", "class_ids": [str(self.science.pk)]},
+            format="json",
+        )
+        self.assertEqual(second.status_code, 201, second.data)
+        self.pair(first["pairing_code"])
+        response = self.board.post(
+            "/api/classroom-access/rooms/heartbeat/",
+            {"room_id": second.data["room"]["id"]},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        rooms = {r["id"]: r for r in self.directory().data["rooms"]}
+        self.assertEqual(rooms[first["room"]["id"]]["connection_status"], "online")
+        self.assertEqual(rooms[second.data["room"]["id"]]["connection_status"], "unpaired")
+
     def test_csrf_is_required_even_with_a_valid_board_cookie(self):
         room = self.create_room()
         self.pair(room["pairing_code"])
