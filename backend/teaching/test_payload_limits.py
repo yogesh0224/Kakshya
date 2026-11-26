@@ -65,7 +65,7 @@ class PersonalTeachingSpaceTests(APITestCase):
         url = self.root + "annotations/"
         cases = [
             [{"points": []}] * (MAX_PERSONAL_STROKES + 1),
-            [{"id": "malformed"}],
+            [{"id": "malformed", "points": "not-an-array"}],
             [{"points": [{}] * 5001}],
             [{"points": [], "label": "x" * MAX_PERSONAL_ANNOTATION_BYTES}],
         ]
@@ -85,6 +85,34 @@ class PersonalTeachingSpaceTests(APITestCase):
             "strokes": [{"id": "stroke", "points": [{"x": 2, "y": 3}]}],
         }, format="json")
         self.assertEqual(valid.status_code, status.HTTP_200_OK)
+
+    def test_legacy_metadata_only_strokes_remain_valid_but_bounded(self):
+        board = self.client.post(
+            self.root + "whiteboards/", {"name": "Old lesson board"},
+            format="json",
+        )
+        self.assertEqual(board.status_code, status.HTTP_201_CREATED)
+        accepted = self.client.put(self.root + "annotations/", {
+            "target_kind": "whiteboard",
+            "whiteboard_id": board.data["id"],
+            "expected_revision": 0,
+            "strokes": [{"id": "legacy-stroke-without-points"}],
+        }, format="json")
+        self.assertEqual(accepted.status_code, status.HTTP_200_OK)
+        self.assertEqual(accepted.data["revision"], 1)
+
+        rejected = self.client.put(self.root + "annotations/", {
+            "target_kind": "whiteboard",
+            "whiteboard_id": board.data["id"],
+            "expected_revision": 1,
+            "strokes": [{"id": "legacy", "label": "x" * MAX_PERSONAL_ANNOTATION_BYTES}],
+        }, format="json")
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+        stored = AnnotationDocument.objects.get(
+            session_id=self.session_id,
+        )
+        self.assertEqual(stored.revision, 1)
+        self.assertEqual(stored.strokes, [{"id": "legacy-stroke-without-points"}])
 
     def test_whiteboard_cap_preserves_idempotent_retries(self):
         with patch("teaching.services.MAX_WHITEBOARDS_PER_SESSION", 1):
