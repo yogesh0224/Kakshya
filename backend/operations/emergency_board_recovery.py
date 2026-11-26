@@ -81,6 +81,7 @@ class EmergencyBoardLessonFinishView(PrivateClassroomResponseMixin, APIView):
     def post(self, request, session_id):
         reason = request.data.get("reason")
         if (request.data.get("acknowledge_last_checkpoint") is not True
+                or not isinstance(reason, str)
                 or reason not in RECOVERY_REASONS):
             return Response({
                 "detail": "Confirm the last acknowledged checkpoint and choose a recovery reason.",
