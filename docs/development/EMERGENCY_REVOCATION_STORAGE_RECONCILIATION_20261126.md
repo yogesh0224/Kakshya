@@ -9,7 +9,7 @@ A stolen or compromised school-teacher account must be disabled immediately; an 
 ### New suspension behavior
 
 - Existing platform administrator account action `PATCH /api/admin/users/<user-id>/` supports `{"is_active": false}` (full emergency suspension) and `{"teaching_enabled": false}` (removes teaching entitlement without disabling the user's login).
-- When either change **transitions to false**, issued institution daily teacher PINs are revoked and rotated under each affected institution lock, so re-enabling a user cannot silently reuse an old classroom PIN.
+- When either field is explicitly set to false, outstanding institution daily teacher PINs are revoked and rotated under each affected institution lock; repeating suspension is idempotent. All institutions with current/past membership or outstanding PINs are locked, including ones without a PIN yet, so re-enabling a user cannot silently reuse an old classroom PIN.
 - Account suspension does **not** automatically end or overwrite an unfinished board lesson. The board's normal read/checkpoint/finish APIs continue enforcing current teacher account + classroom assignment + valid daily PIN and reject the revoked user.
 - School coordinator planned membership-removal guards remain separate: they still ask a teacher to finish an ongoing lesson first. Immediate **platform security suspension must never be blocked** by an unfinished lesson.
 
@@ -68,7 +68,7 @@ It caps traversal (1–10,000 files), ignores files newer than 48 hours by defau
 
 New isolated Django test modules:
 
-- `operations.test_emergency_board_recovery`: ten tests for full suspension and PIN revocation, entitlement-only denial, metadata privacy, explicit confirmation, once-only native Class Memory commit, scheduled-period completion, stale handoffs, changed board binding, unacknowledged checkpoint and nonstaff denial.
+- `operations.test_emergency_board_recovery`: eleven tests for full suspension and PIN revocation, entitlement-only denial, metadata privacy, explicit confirmation, once-only native Class Memory commit, scheduled-period completion, stale handoffs, changed board binding, unacknowledged checkpoint and nonstaff denial.
 - `classrooms.test_orphan_storage_audit`: five tests for scoped bounded local dry-run, privacy, sample limits, non-filesystem denial, and no physical file deletion when another asset references the same storage key.
 
 Use only the **ephemeral in-memory** settings for tests; your real PostgreSQL credentials/records remain untouched:
