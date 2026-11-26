@@ -279,11 +279,18 @@ def end_teaching_session(*, session, user, title=""):
         ],
     }
 
+    # Board-generated titles combine class name and scheduled subject,
+    # each of which can approach its own model field limit. A title longer
+    # than ClassMemory.title (255 chars) must never roll back lesson Finish.
+    # The personal HTTP endpoint rejects overlong user text explicitly;
+    # this service also bounds server-generated titles and legacy callers.
+    memory_title = str(title or session.classroom.name).strip()
+    memory_title = (memory_title or session.classroom.name)[:255]
     memory = ClassMemory.objects.create(
         session=session,
         classroom=session.classroom,
         committed_by=user,
-        title=(title or session.classroom.name).strip(),
+        title=memory_title,
         snapshot=snapshot,
     )
 
