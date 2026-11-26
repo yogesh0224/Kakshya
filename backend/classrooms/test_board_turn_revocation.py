@@ -16,18 +16,22 @@ class BoardTurnRevocationTests(APITestCase):
     def setUp(self):
         self.owner = User.objects.create_user(
             username="board-revocation-owner",
+            email="board-revocation-owner@example.test",
             password="Test-Only-Not-Real-Password-42!",
         )
         self.teacher = User.objects.create_user(
             username="board-revocation-teacher",
+            email="board-revocation-teacher@example.test",
             password="Test-Only-Not-Real-Password-42!",
         )
         self.other_teacher = User.objects.create_user(
             username="board-revocation-other-teacher",
+            email="board-revocation-other-teacher@example.test",
             password="Test-Only-Not-Real-Password-42!",
         )
         self.student = User.objects.create_user(
             username="board-revocation-student",
+            email="board-revocation-student@example.test",
             password="Test-Only-Not-Real-Password-42!",
         )
         for teacher in (self.teacher, self.other_teacher):
