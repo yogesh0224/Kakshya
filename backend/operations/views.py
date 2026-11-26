@@ -426,8 +426,8 @@ class AdminUserDetailView(APIView):
         # against the user's current active/entitlement state under this lock.
         # No Class Memory is finalized here: only a separate audited staff
         # action may commit its last acknowledged checkpoint.
-        if (changes.get("is_active", {}).get("to") is False
-                or changes.get("teaching_enabled", {}).get("to") is False):
+        if (request.data.get("is_active") is False
+                or request.data.get("teaching_enabled") is False):
             from classroom_access.models import TeacherDailyPin
             from classroom_access.services import revoke_teacher_pins_for_membership_change
             from .models import Institution, InstitutionMembership
