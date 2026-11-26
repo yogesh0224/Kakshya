@@ -139,6 +139,8 @@ class EmergencyBoardRecoveryTests(APITestCase):
         self.assertEqual(self.pin.generation, 2)
         self.assertEqual(self.session.status, TeachingSession.Status.ACTIVE)
         self.assertFalse(ClassMemory.objects.filter(session=self.session).exists())
+        from classroom_access.services import eligible_teacher
+        self.assertFalse(eligible_teacher(self.teacher, self.classroom))
 
     def test_only_suspended_accounts_can_be_recovered(self):
         denied = self.recover()
@@ -217,6 +219,30 @@ class EmergencyBoardRecoveryTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
         self.state.refresh_from_db()
         self.assertEqual(self.state.current_teacher_id, self.teacher.pk)
+
+    def test_changed_board_identity_refuses_recovery(self):
+        other_session = RoomDeviceSession.objects.create(
+            room=self.room_session.room,
+            token_digest="c" * 64,
+            device_generation=self.room_session.device_generation,
+            expires_at=timezone.now() + timedelta(hours=8),
+        )
+        self.state.room_session = other_session
+        self.state.save(update_fields=["room_session"])
+        self.suspend()
+        response = self.recover()
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(ClassMemory.objects.filter(session=self.session).exists())
+
+    def test_marker_without_original_room_binding_is_rejected(self):
+        current = self.session.current_stage
+        current["board_turn"].pop("room_session_id")
+        self.session.current_stage = current
+        self.session.save(update_fields=["current_stage"])
+        self.suspend()
+        response = self.recover()
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertFalse(ClassMemory.objects.filter(session=self.session).exists())
 
     def test_student_or_ordinary_teacher_cannot_list_or_rescue(self):
         normal = APIClient()
