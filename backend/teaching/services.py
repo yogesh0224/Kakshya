@@ -13,6 +13,10 @@ from .models import (
     TeachingSession,
     WhiteboardSheet,
 )
+from .payload_limits import (
+    MAX_WHITEBOARDS_PER_SESSION, MAX_MOMENTS_PER_SESSION,
+    MAX_ANNOTATION_TARGETS_PER_SESSION,
+)
 
 
 @transaction.atomic
@@ -64,6 +68,10 @@ def create_whiteboard(*, session, name, client_key=""):
         existing = session.whiteboards.filter(client_key=normalized_client_key).first()
         if existing:
             return existing, False
+    if session.whiteboards.count() >= MAX_WHITEBOARDS_PER_SESSION:
+        raise ValidationError(
+            "This lesson reached its whiteboard limit. Finish and start a new lesson."
+        )
 
     next_position = (
         session.whiteboards.aggregate(max_position=Max("position"))["max_position"] or 0
@@ -94,6 +102,10 @@ def append_moment(
         existing = session.moments.filter(client_key=normalized_client_key).first()
         if existing:
             return existing, False
+    if session.moments.count() >= MAX_MOMENTS_PER_SESSION:
+        raise ValidationError(
+            "This lesson reached its teaching-visit limit. Finish and start a new lesson."
+        )
 
     next_sequence = (
         session.moments.aggregate(max_sequence=Max("sequence"))["max_sequence"] or 0
@@ -145,6 +157,11 @@ def upsert_annotation_document(
     current_revision = document.revision if document else 0
     if expected_revision != current_revision:
         raise AnnotationRevisionConflict(current_revision)
+    if (document is None
+            and session.annotation_documents.count() >= MAX_ANNOTATION_TARGETS_PER_SESSION):
+        raise ValidationError(
+            "This lesson reached its annotated-page limit. Finish and start a new lesson."
+        )
     if document is None:
         document = AnnotationDocument(
             session=session,
