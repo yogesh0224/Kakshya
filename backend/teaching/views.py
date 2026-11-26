@@ -717,8 +717,44 @@ class ClassMemoryListView(PrivateMemoryJsonResponseMixin, APIView):
                 "next_page": page + 1 if has_more else None,
             })
 
-        # Preserve the teacher-only snapshot-free summary above. For older
-        # full-history clients batch permissions once, even for 100+ lessons.
+        # Opt-in bounded full history for modern teacher clients. Existing
+        # array responses stay untouched until the frontend adopts this path.
+        # Avoid a page count query and never reveal other teachers' lessons.
+        if request.query_params.get("view") == "page":
+            if membership.role != ClassMembership.Role.TEACHER:
+                return Response(status=status.HTTP_403_FORBIDDEN)
+            try:
+                page = int(request.query_params.get("page", "1"))
+                limit = int(request.query_params.get("limit", "20"))
+            except (TypeError, ValueError):
+                return Response({"detail": "page and limit must be integers."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            if page < 1 or not 1 <= limit <= 50 or page > 10000:
+                return Response({"detail": "Invalid page or limit."},
+                                status=status.HTTP_400_BAD_REQUEST)
+            offset = (page - 1) * limit
+            rows = list(
+                memories.select_related("session")
+                .order_by("-created_at", "-id")[offset:offset + limit + 1]
+            )
+            has_more = len(rows) > limit
+            page_rows = rows[:limit]
+            authorized_ids = batched_saved_memory_resource_ids(page_rows, membership)
+            payloads = [
+                serialize_memory_for_member(
+                    item, membership, authorized_resource_ids=authorized_ids,
+                )
+                for item in page_rows
+            ]
+            return Response({
+                "results": [item for item in payloads if item is not None],
+                "page": page,
+                "has_more": has_more,
+                "next_page": page + 1 if has_more else None,
+            })
+
+        # Preserve the legacy full-history array. For older clients batch
+        # permissions once, even for 100+ lessons.
         memories = list(memories.select_related("session").order_by("-created_at"))
         authorized_ids = batched_saved_memory_resource_ids(memories, membership)
         payloads = [
