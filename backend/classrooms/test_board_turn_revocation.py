@@ -178,3 +178,29 @@ class BoardTurnRevocationTests(APITestCase):
                 classroom=self.classroom, user=self.teacher,
             ).status, ClassMembership.Status.ACTIVE,
         )
+
+    def test_platform_admin_teacher_removal_rejects_unsaved_board_turn(self):
+        self.owner.is_staff = True
+        self.owner.save(update_fields=["is_staff"])
+        self.make_turn()
+        response = self.client.delete(
+            f"/api/admin/institutions/{self.org.pk}/teachers/{self.member.pk}/",
+        )
+        self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(response.data["code"], "unfinished_board_lesson")
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.active)
+
+    def test_platform_admin_teacher_removal_allows_saved_lesson(self):
+        self.owner.is_staff = True
+        self.owner.save(update_fields=["is_staff"])
+        session = self.make_turn()
+        end_teaching_session(
+            session=session, user=self.teacher, title="Saved before admin removal",
+        )
+        response = self.client.delete(
+            f"/api/admin/institutions/{self.org.pk}/teachers/{self.member.pk}/",
+        )
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.member.refresh_from_db()
+        self.assertFalse(self.member.active)
