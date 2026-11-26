@@ -120,3 +120,31 @@ class InstitutionalPersonalSessionBoundaryTests(APITestCase):
         session.refresh_from_db()
         self.assertEqual(session.current_stage["board_turn"], marker)
         self.assertEqual(session.revision, 0)
+
+    def test_managed_session_without_turn_marker_still_rejects_personal_writes(self):
+        # Older managed sessions may lack the new room board_turn field.
+        # Being the class's teacher is not permission to bypass QR/PIN.
+        classroom = self.make_class(managed=True)
+        session = TeachingSession.objects.create(
+            classroom=classroom, started_by=self.teacher,
+            mode=TeachingSession.Mode.CLASSROOM,
+            current_stage={"mode": "whiteboard"},
+        )
+        root = f"/api/teaching-sessions/{session.pk}/"
+        for method, suffix, body in (
+            ("patch", "state/", {
+                "expected_revision": 0, "current_stage": {"mode": "whiteboard"},
+            }),
+            ("post", "whiteboards/", {"name": "Unapproved board"}),
+            ("post", "end/", {"title": "Unapproved Class Memory"}),
+        ):
+            with self.subTest(endpoint=suffix):
+                response = getattr(self.client, method)(
+                    root + suffix, body, format="json",
+                )
+                self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
+        session.refresh_from_db()
+        self.assertEqual(session.revision, 0)
+        self.assertEqual(session.status, TeachingSession.Status.ACTIVE)
+        self.assertEqual(session.whiteboards.count(), 0)
+        self.assertFalse(hasattr(session, "class_memory"))
