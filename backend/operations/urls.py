@@ -15,6 +15,10 @@ from .institution_onboarding_views import (
     AdminInstitutionOwnerProvisionView,
 )
 from .moderation_views import AdminClassModerationView
+from .emergency_board_recovery import (
+    EmergencyBoardLessonsForUserView,
+    EmergencyBoardLessonFinishView,
+)
 from .views import (
     AdminAuditListView,
     AdminClassListView,
@@ -34,6 +38,8 @@ urlpatterns = [
     path("accounts/", AdminManagedAccountCreateView.as_view(), name="admin-managed-account-create"),
     path("accounts/<uuid:user_id>/password/", AdminManagedPasswordResetView.as_view(), name="admin-managed-password-reset"),
     path("users/<uuid:user_id>/", AdminUserDetailView.as_view(), name="admin-user-detail"),
+    path("users/<uuid:user_id>/emergency-board-lessons/", EmergencyBoardLessonsForUserView.as_view(), name="admin-emergency-board-lessons"),
+    path("emergency-board-lessons/<uuid:session_id>/recover/", EmergencyBoardLessonFinishView.as_view(), name="admin-emergency-board-recover"),
     path("teaching-requests/", AdminTeachingRequestListView.as_view(), name="admin-teaching-requests"),
     path("teaching-requests/<uuid:request_id>/", AdminTeachingRequestDetailView.as_view(), name="admin-teaching-request-detail"),
     path("support-cases/", AdminSupportCaseListView.as_view(), name="admin-support-cases"),
