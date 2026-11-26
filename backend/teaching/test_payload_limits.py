@@ -10,6 +10,7 @@ from rest_framework.test import APITestCase
 from authenticate.models import TeachingEntitlement, User
 from classrooms.models import Classroom, ClassMembership
 from .models import AnnotationDocument, TeachingSession
+from .services import end_teaching_session
 from .payload_limits import (
     MAX_PERSONAL_ANNOTATION_BYTES, MAX_PERSONAL_STROKES,
 )
@@ -187,3 +188,30 @@ class PersonalTeachingSpaceTests(APITestCase):
         self.assertEqual(memory["Cache-Control"], "private, no-store")
         self.assertEqual(memory["Pragma"], "no-cache")
         self.assertEqual(memory["X-Content-Type-Options"], "nosniff")
+
+    def test_personal_finish_rejects_oversized_title_without_ending(self):
+        rejected = self.client.post(
+            self.root + "end/", {"title": "x" * 256}, format="json",
+        )
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            TeachingSession.objects.get(pk=self.session_id).status,
+            TeachingSession.Status.ACTIVE,
+        )
+        finished = self.client.post(
+            self.root + "end/", {"title": "Saved science lesson"}, format="json",
+        )
+        self.assertEqual(finished.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(finished.data["title"], "Saved science lesson")
+
+    def test_generated_long_board_title_cannot_overflow_memory_column(self):
+        session = TeachingSession.objects.get(pk=self.session_id)
+        # Class name + a scheduled subject can exceed 255 characters.
+        memory = end_teaching_session(
+            session=session, user=self.teacher,
+            title=("Long classroom name " * 9) + " · " + ("Long subject " * 15),
+        )
+        self.assertEqual(len(memory.title), 255)
+        self.assertTrue(memory.title.startswith("Long classroom name"))
+        session.refresh_from_db()
+        self.assertEqual(session.status, TeachingSession.Status.ENDED)
