@@ -1,0 +1,189 @@
+"""Privacy headers and space limits for personal in-class teaching writes.
+
+Only run through Django's isolated disposable test database.
+"""
+from unittest.mock import patch
+
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from authenticate.models import TeachingEntitlement, User
+from classrooms.models import Classroom, ClassMembership
+from .models import AnnotationDocument, TeachingSession
+from .payload_limits import (
+    MAX_PERSONAL_ANNOTATION_BYTES, MAX_PERSONAL_STROKES,
+)
+
+
+class PersonalTeachingSpaceTests(APITestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(
+            username="personal-space-teacher",
+            password="Test-Only-Personal-Space-123!",
+        )
+        TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
+        self.classroom = Classroom.objects.create(
+            name="Physics independent", created_by=self.teacher,
+        )
+        ClassMembership.objects.create(
+            classroom=self.classroom, user=self.teacher,
+            role=ClassMembership.Role.TEACHER,
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            f"/api/classes/{self.classroom.id}/teaching-sessions/",
+            {"mode": "classroom"}, format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.session_id = response.data["id"]
+        self.root = f"/api/teaching-sessions/{self.session_id}/"
+
+    def test_stage_size_limit_rejects_oversized_state_without_revision_change(self):
+        rejected = self.client.patch(self.root + "state/", {
+            "expected_revision": 0,
+            "current_stage": {
+                "mode": "whiteboard",
+                "annotations": [{"ink": "x" * 1_500_001}],
+            },
+        }, format="json")
+        self.assertEqual(rejected.status_code, status.HTTP_400_BAD_REQUEST)
+        session = TeachingSession.objects.get(pk=self.session_id)
+        self.assertEqual(session.revision, 0)
+        self.assertEqual(session.current_stage, {})
+        valid = self.client.patch(self.root + "state/", {
+            "expected_revision": 0, "current_stage": {"mode": "whiteboard"},
+        }, format="json")
+        self.assertEqual(valid.status_code, status.HTTP_200_OK)
+
+    def test_annotation_stroke_count_shape_points_and_bytes_are_bounded(self):
+        board = self.client.post(
+            self.root + "whiteboards/", {"name": "Ink board"},
+            format="json",
+        )
+        self.assertEqual(board.status_code, status.HTTP_201_CREATED)
+        url = self.root + "annotations/"
+        cases = [
+            [{"points": []}] * (MAX_PERSONAL_STROKES + 1),
+            [{"id": "malformed"}],
+            [{"points": [{}] * 5001}],
+            [{"points": [], "label": "x" * MAX_PERSONAL_ANNOTATION_BYTES}],
+        ]
+        for strokes in cases:
+            with self.subTest(stroke_count=len(strokes)):
+                response = self.client.put(url, {
+                    "target_kind": "whiteboard", "whiteboard_id": board.data["id"],
+                    "expected_revision": 0, "strokes": strokes,
+                }, format="json")
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(AnnotationDocument.objects.filter(
+            session_id=self.session_id,
+        ).exists())
+        valid = self.client.put(url, {
+            "target_kind": "whiteboard", "whiteboard_id": board.data["id"],
+            "expected_revision": 0,
+            "strokes": [{"id": "stroke", "points": [{"x": 2, "y": 3}]}],
+        }, format="json")
+        self.assertEqual(valid.status_code, status.HTTP_200_OK)
+
+    def test_whiteboard_cap_preserves_idempotent_retries(self):
+        with patch("teaching.services.MAX_WHITEBOARDS_PER_SESSION", 1):
+            first = self.client.post(
+                self.root + "whiteboards/",
+                {"name": "Sheet 1", "client_key": "stable-sheet"},
+                format="json")
+            self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+            retry = self.client.post(
+                self.root + "whiteboards/",
+                {"name": "Sheet 1", "client_key": "stable-sheet"},
+                format="json")
+            self.assertEqual(retry.status_code, status.HTTP_200_OK)
+            denied = self.client.post(
+                self.root + "whiteboards/",
+                {"name": "Sheet 2", "client_key": "second-sheet"},
+                format="json")
+            self.assertEqual(denied.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            TeachingSession.objects.get(pk=self.session_id).whiteboards.count(), 1,
+        )
+
+    def test_moment_cap_preserves_idempotent_retries(self):
+        board = self.client.post(
+            self.root + "whiteboards/", {"name": "Trace board"},
+            format="json")
+        with patch("teaching.services.MAX_MOMENTS_PER_SESSION", 1):
+            values = {
+                "kind": "whiteboard", "whiteboard_id": board.data["id"],
+                "client_key": "first-visit",
+            }
+            first = self.client.post(
+                self.root + "moments/", values, format="json")
+            retry = self.client.post(
+                self.root + "moments/", values, format="json")
+            denied = self.client.post(
+                self.root + "moments/",
+                {**values, "client_key": "next-visit"},
+                format="json")
+            self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+            self.assertEqual(retry.status_code, status.HTTP_200_OK)
+            self.assertEqual(denied.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            TeachingSession.objects.get(pk=self.session_id).moments.count(), 1,
+        )
+
+    def test_annotation_target_cap_allows_existing_target_updates(self):
+        first = self.client.post(
+            self.root + "whiteboards/", {"name": "First"},
+            format="json")
+        second = self.client.post(
+            self.root + "whiteboards/", {"name": "Second"},
+            format="json")
+        with patch("teaching.services.MAX_ANNOTATION_TARGETS_PER_SESSION", 1):
+            first_save = self.client.put(
+                self.root + "annotations/", {
+                    "target_kind": "whiteboard",
+                    "whiteboard_id": first.data["id"],
+                    "expected_revision": 0, "strokes": [],
+                }, format="json")
+            self.assertEqual(first_save.status_code, status.HTTP_200_OK)
+            retry = self.client.put(
+                self.root + "annotations/", {
+                    "target_kind": "whiteboard",
+                    "whiteboard_id": first.data["id"],
+                    "expected_revision": 1, "strokes": [],
+                }, format="json")
+            self.assertEqual(retry.status_code, status.HTTP_200_OK)
+            denied = self.client.put(
+                self.root + "annotations/", {
+                    "target_kind": "whiteboard",
+                    "whiteboard_id": second.data["id"],
+                    "expected_revision": 0, "strokes": [],
+                }, format="json")
+            self.assertEqual(denied.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(AnnotationDocument.objects.filter(
+            session_id=self.session_id,
+        ).count(), 1)
+
+    def test_private_teaching_responses_are_never_cacheable(self):
+        for path in (
+            f"/api/classes/{self.classroom.pk}/teaching-sessions/active/",
+            self.root + "state/",
+            self.root + "whiteboards/",
+            self.root + "moments/",
+            self.root + "annotations/",
+        ):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(response["Cache-Control"], "private, no-store")
+                self.assertEqual(response["Pragma"], "no-cache")
+                self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+        ended = self.client.post(
+            self.root + "end/", {"title": "Private lesson"},
+            format="json")
+        self.assertEqual(ended.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(ended["Cache-Control"], "private, no-store")
+        memory = self.client.get(f"/api/memories/{ended.data['id']}/")
+        self.assertEqual(memory.status_code, status.HTTP_200_OK)
+        self.assertEqual(memory["Cache-Control"], "private, no-store")
+        self.assertEqual(memory["Pragma"], "no-cache")
+        self.assertEqual(memory["X-Content-Type-Options"], "nosniff")
