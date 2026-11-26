@@ -44,6 +44,14 @@
 - `backend/classrooms/test_private_response_headers.py`: authenticated personal/institution API no-store headers and denied-response caching.
 - `backend/classrooms/test_storage_report.py`: sample ceiling, aggregate-only output and invalid limit handling.
 
+## Windows in-memory test log follow-up (26 November 2026)
+
+- Uploaded console run on `bc6cb0bc`: the 17-case new backend suite reached execution but ended with **5 errors**; the 54-case mixed backend suite ended with **10 errors and 2 failures**. This is **not** a PostgreSQL permission error, because the opt-in temporary SQLite database was created and destroyed successfully.
+- The 15 errors were fixture setup mistakes: multiple Django `User` fixtures omitted email values despite a unique `authenticate_user.email` constraint. Added distinct `@example.test` emails to each affected test account, without changing any real account data.
+- The two failures occurred in established personal teaching tests that use metadata-only ink strokes such as `{"id": "original"}`. The new personal-write validator incorrectly required `points` on *every* stroke, which would break valid old draft payloads. Restored compatibility with missing `points`, while still rejecting malformed *present* point arrays and preserving the 1,600-stroke / 500 KB / 5,000-points-per-stroke limits.
+- Added a dedicated test proving legacy ID-only strokes can be saved and that rejected oversized updates do not overwrite them. These fixes have source-contract review, **not a completed local Django retest yet**.
+- After updating the branch, rerun both SQLite suites shown below and report any new first failure. **Do not point Django `test` at your current application database.**
+
 ## Outstanding security and privacy work
 
 1. **Emergency revocation and unfinished board lessons:** School/planned teacher removal is guarded on the current draft branch, but security-critical global account/entitlement suspension must remain possible. Design an audited, tightly scoped recovery process for unsaved checkpoints without restoring revoked teacher authority.
