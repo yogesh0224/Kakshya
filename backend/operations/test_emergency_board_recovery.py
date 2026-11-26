@@ -255,6 +255,37 @@ class EmergencyBoardRecoveryTests(APITestCase):
         self.assertEqual(attempt.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(ClassMemory.objects.filter(session=self.session).exists())
 
+    def test_multi_institution_pins_are_revoked_and_repeat_is_idempotent(self):
+        second_org = Institution.objects.create(
+            name="Second Pilot School", code="SECOND-RECOVERY-SCHOOL",
+            created_by=self.admin,
+        )
+        InstitutionMembership.objects.create(
+            institution=second_org, user=self.teacher,
+            role=InstitutionMembership.Role.TEACHER,
+        )
+        second_pin = TeacherDailyPin.objects.create(
+            institution=second_org, teacher=self.teacher,
+            local_date=self.shift.local_date, pin_verifier="d" * 64,
+            issued_by=self.admin,
+        )
+        self.suspend()
+        self.pin.refresh_from_db()
+        second_pin.refresh_from_db()
+        self.assertIsNotNone(self.pin.revoked_at)
+        self.assertIsNotNone(second_pin.revoked_at)
+        self.assertEqual(self.pin.generation, 2)
+        self.assertEqual(second_pin.generation, 2)
+        again = self.client.patch(
+            f"/api/admin/users/{self.teacher.pk}/",
+            {"is_active": False}, format="json",
+        )
+        self.assertEqual(again.status_code, status.HTTP_200_OK)
+        self.pin.refresh_from_db()
+        second_pin.refresh_from_db()
+        self.assertEqual(self.pin.generation, 2)
+        self.assertEqual(second_pin.generation, 2)
+
     def test_teaching_entitlement_revocation_also_rotates_pin(self):
         response = self.client.patch(
             f"/api/admin/users/{self.teacher.pk}/",
