@@ -420,6 +420,27 @@ class AdminUserDetailView(APIView):
                 user.save(update_fields=["is_active"])
                 changes["is_active"] = {"from": before_active, "to": is_active}
 
+        # Emergency account/teaching suspension cannot leave a reusable
+        # 4-digit institution PIN behind. Serialize against PIN issuance on
+        # each institution row; PIN issuance and board claim re-authorize
+        # against the user's current active/entitlement state under this lock.
+        # No Class Memory is finalized here: only a separate audited staff
+        # action may commit its last acknowledged checkpoint.
+        if (changes.get("is_active", {}).get("to") is False
+                or changes.get("teaching_enabled", {}).get("to") is False):
+            from classroom_access.models import TeacherDailyPin
+            from classroom_access.services import revoke_teacher_pins_for_membership_change
+            from .models import Institution
+            affected_institutions = Institution.objects.select_for_update().filter(
+                pk__in=TeacherDailyPin.objects.filter(
+                    teacher=user, revoked_at__isnull=True,
+                ).values("institution_id")
+            ).order_by("pk")
+            for institution in affected_institutions:
+                revoke_teacher_pins_for_membership_change(
+                    institution=institution, teacher=user, actor=request.user,
+                )
+
         if changes:
             changed_keys = set(changes)
             identity_keys = {"name", "email", "username"}
