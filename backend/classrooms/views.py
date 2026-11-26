@@ -771,6 +771,14 @@ def _delete_unreferenced_asset_files(file_entries):
     """
     for storage, name in file_entries:
         try:
+            # Between the initial transaction and on_commit, an imported
+            # asset or reconciliation job may have reattached this same
+            # legacy key. Recheck BOTH fields before deleting actual bytes.
+            # Referenced objects must be preserved even if cleanup is late.
+            if ResourceAsset.objects.filter(
+                Q(file=name) | Q(rendered_pdf=name)
+            ).exists():
+                continue
             storage.delete(name)
         except Exception:
             logger.exception("Orphaned private Library object after asset removal")
