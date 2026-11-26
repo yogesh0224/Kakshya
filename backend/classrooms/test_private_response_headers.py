@@ -11,6 +11,7 @@ class ClassResponsePrivacyTests(APITestCase):
     def setUp(self):
         self.teacher = User.objects.create_user(
             username="response-header-teacher",
+            email="response-header-teacher@example.test",
             password="Test-Only-Response-Header-42!",
         )
         TeachingEntitlement.objects.create(user=self.teacher, enabled=True)
@@ -71,6 +72,7 @@ class ClassResponsePrivacyTests(APITestCase):
     def test_denied_class_detail_also_has_no_store(self):
         other = User.objects.create_user(
             username="response-header-outsider",
+            email="response-header-outsider@example.test",
             password="Test-Only-Response-Header-42!",
         )
         stranger = APIClient()
