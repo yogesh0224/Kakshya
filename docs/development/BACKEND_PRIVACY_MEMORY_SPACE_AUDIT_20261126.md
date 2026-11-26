@@ -63,8 +63,8 @@ git switch feat/institution-school-pilot-flow-20261124
 git pull --ff-only
 python backend/manage.py check
 python backend/manage.py migrate --check
-python backend/manage.py test teaching.test_payload_limits teaching.test_memory_pagination classrooms.test_private_response_headers classrooms.test_storage_report
-python backend/manage.py test teaching.tests teaching.test_institution_personal_session_boundary classrooms.test_board_turn_revocation
+python backend/manage.py test teaching.test_payload_limits teaching.test_memory_pagination classrooms.test_private_response_headers classrooms.test_storage_report --settings=kakshya.test_inmemory_settings
+python backend/manage.py test teaching.tests teaching.test_institution_personal_session_boundary classrooms.test_board_turn_revocation classroom_access.test_room_presence --settings=kakshya.test_inmemory_settings
 npm run check
 ```
 
@@ -75,6 +75,8 @@ python scripts/classroom_local_doctor.py --check-schema
 python backend/manage.py classroom_storage_report --max-memories 1000
 ```
 
-Django's `test` command creates an isolated test database; **never** point manual write scripts or migrations at production. The storage report can inspect sensitive DB aggregates but only prints totals. Check your connection before running commands.
+Django's `test` command creates and resets a **test database**, and must never run against your existing Kakshya application database. If your PostgreSQL user lacks `CREATEDB` permission, use `--settings=kakshya.test_inmemory_settings` on the `test` command as shown above. This mode requires no separate PostgreSQL database or persistent SQLite file: it forces an isolated SQLite `:memory:` database, local test cache, temporary media storage and local email backend, and refuses runserver/migrate/shell or other non-test commands. Your normal Django settings, actual database and files remain untouched. You may still see Django print “Creating test database for alias 'default'”; that refers to the temporary in-memory database, not your PostgreSQL database. **Caveat:** SQLite tests do not verify PostgreSQL `SELECT FOR UPDATE` locking, JSONB behavior or production race conditions. Those still require a separate authorized PostgreSQL test environment when release readiness is evaluated.
+
+The storage report can inspect sensitive DB aggregates but only prints totals. Check your connection before running commands.
 
 **Release gate:** These commits were made through the GitHub connector. We can inspect source contracts, but cannot execute Django/npm/physical hardware tests in that connector. Do not merge/deploy or change production feature flags until a green local and CI run and owner device acceptance. GitHub PR checks may still be failing; their logs must be reviewed before release.
