@@ -11,14 +11,17 @@ class MemoryHistoryPaginationTests(APITestCase):
     def setUp(self):
         self.teacher = User.objects.create_user(
             username="memory-page-teacher",
+            email="memory-page-teacher@example.test",
             password="Test-Only-Memory-Page-42!",
         )
         self.co_teacher = User.objects.create_user(
             username="memory-page-second",
+            email="memory-page-second@example.test",
             password="Test-Only-Memory-Page-42!",
         )
         self.student = User.objects.create_user(
             username="memory-page-student",
+            email="memory-page-student@example.test",
             password="Test-Only-Memory-Page-42!",
         )
         for teacher in (self.teacher, self.co_teacher):
