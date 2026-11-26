@@ -25,7 +25,13 @@
 - The existing teacher `view=summary` remains snapshot-free, and the historic default full-history array remains unchanged. This is an *opt-in* backend improvement; it will not reduce regular frontend traffic until callers adopt it.
 - Student access to teacher full-history pagination is denied. Student-safe history continues through the existing projected legacy response; any future student pagination must avoid leaking existence/count of invisible lessons.
 
-### 4. Read-only storage accounting
+### 4. Reliable Class Memory titles
+
+- The personal Finish API rejects non-string titles and user-entered titles longer than 255 characters with HTTP 400 **without ending the session**.
+- The shared `end_teaching_session` service bounds final generated titles to `ClassMemory.title.max_length` (255) so a long institutional class name plus subject cannot cause a database error and roll back the saved lesson. This changes only the label, not the immutable teaching snapshot.
+- Regression tests cover an oversized personal title followed by successful finish, and a generated title too long for the database field.
+
+### 5. Read-only storage accounting
 
 - `python backend/manage.py classroom_storage_report --max-memories 5000` reads aggregate classroom count, active session count, original Library asset count and metadata bytes, number of rendered-PDF references, Class Memory count, and an approximate UTF-8 serialized size of a bounded most-recent snapshot sample.
 - The diagnostic prints **no** user names, asset paths, student data, or snapshot contents. It has no destructive operations, no S3 HEAD request per object, no migrations and no writes.
@@ -33,7 +39,7 @@
 
 ## Test files added
 
-- `backend/teaching/test_payload_limits.py`: oversized stage/ink, invalid stroke shape, session-count ceilings with retry semantics, private response headers.
+- `backend/teaching/test_payload_limits.py`: oversized stage/ink, invalid stroke shape, session-count ceilings with retry semantics, private response headers and safe Class Memory title commits.
 - `backend/teaching/test_memory_pagination.py`: bounded teacher pages, other teacher exclusion, student denial, legacy array and summary compatibility, invalid pagination.
 - `backend/classrooms/test_private_response_headers.py`: authenticated personal/institution API no-store headers and denied-response caching.
 - `backend/classrooms/test_storage_report.py`: sample ceiling, aggregate-only output and invalid limit handling.
