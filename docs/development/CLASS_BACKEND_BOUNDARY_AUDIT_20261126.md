@@ -26,10 +26,17 @@ Regression coverage added to `backend/teaching/test_institution_personal_session
 
 ## Additional findings — not yet fixed
 
-1. **Revocation during unsaved board teaching (high, potential data loss):** `InstitutionClassUnassignmentView` and `InstitutionMemberDetailView` can remove/pause teaching authorization while an institution board turn is in progress. The board and personal recovery paths require current teacher membership, so an unfinished checkpoint could become difficult to commit. Investigate active-turn checks and carefully ordered locks; add tests for unassignment/member removal, expiry, recovery and coordinator overrides before changing policy.
+1. **Revocation during unsaved board teaching (high, mitigated on three roster endpoints):** School-level staff removal, per-class unassignment, and platform-admin institution teacher removal now return `409 unfinished_board_lesson` when that teacher has an active native board turn in the affected scope. This protects an overdue/disconnected lesson regardless of schedule window, pending the teacher's normal Finish or authorized checkpoint recovery. See `backend/classrooms/test_board_turn_revocation.py`. **Remaining:** review global account/entitlement suspension, concurrent writer/revocation behavior, and an audited emergency removal procedure. Do not block emergency account security actions without deciding how Class Memory is preserved.
 2. **Legacy manager PIN-role mismatch (medium):** `institution_role_allows_class_role` accepts an institution `MANAGER` as a class teacher, and the institution teacher workspace can include staff managers; `PersonalDailyTeacherPinView._assigned` and `issue_teacher_daily_pin` only allow TEACHER/OWNER/COORDINATOR. A legitimately assigned legacy manager may be unable to obtain a daily PIN. Decide whether managers can teach, then align all eligibility checks and test both denial and grant.
 3. **Existing active managed sessions without a board marker:** New personal-write protection fails closed. If such sessions exist in a migrated database, explicitly inspect and resolve them through an audited administrative recovery procedure. Do not re-enable unrestricted personal completion as a convenience.
 4. **Roster display-count alignment:** `ClassListCreateView` counts active `ClassMembership` students before filtering institution membership, while institution class listings apply both. Verify counts stay consistent after an institution student is suspended/removed.
+
+## Board-turn revocation patch — 26 November 2026
+
+- `backend/classrooms/institution_views.py` provides a scoped native-session check. It detects `TeachingSession(status=active, current_stage containing board_turn)` by institution, teacher and optionally classroom; it does not depend on shift end time or a still-online device.
+- Both institution owner/coordinator removal routes check before changing role/membership or revoking teacher PINs. `backend/operations/billing_views.py` enforces the same rule for platform-admin teacher removal.
+- A successful **native ClassMemory commit** ends the session and permits subsequent roster removal; unrelated teachers and students are unaffected. Ten isolated API test cases cover rejection and allowed paths.
+- This is a **deferral of planned roster revocation**, not an emergency account-suspension feature. An emergency/security incident may require immediate disablement and separately audited recovery. That workflow remains to be designed and tested.
 
 ## Verification / release gates
 
