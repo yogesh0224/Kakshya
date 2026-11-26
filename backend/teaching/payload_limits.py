@@ -22,14 +22,20 @@ MAX_ANNOTATION_TARGETS_PER_SESSION = 400
 
 
 def _json_size(value, *, limit, label):
+    # Stream encoded chunks instead of allocating another huge JSON string
+    # just to reject an oversized request. Stop as soon as the byte ceiling
+    # is exceeded; no input bytes or private ink appear in error messages.
     try:
-        size = len(json.dumps(
-            value, ensure_ascii=False, allow_nan=False, separators=(",", ":"),
-        ).encode("utf-8"))
-    except (TypeError, ValueError, OverflowError, RecursionError):
+        encoder = json.JSONEncoder(
+            ensure_ascii=False, allow_nan=False, separators=(",", ":"),
+        )
+        size = 0
+        for chunk in encoder.iterencode(value):
+            size += len(chunk.encode("utf-8"))
+            if size > limit:
+                raise ValidationError(f"{label} exceeds the {limit:,}-byte limit.")
+    except (TypeError, ValueError, OverflowError, RecursionError, UnicodeError):
         raise ValidationError(f"{label} contains invalid JSON data.") from None
-    if size > limit:
-        raise ValidationError(f"{label} exceeds the {limit:,}-byte limit.")
 
 
 def validate_personal_stage(stage):
