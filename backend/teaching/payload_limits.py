@@ -48,10 +48,16 @@ def validate_personal_strokes(strokes):
     if not isinstance(strokes, list) or len(strokes) > MAX_PERSONAL_STROKES:
         raise ValidationError("Annotations must contain at most 1,600 strokes.")
     for stroke in strokes:
-        if not isinstance(stroke, dict) or not isinstance(stroke.get("points"), list):
-            raise ValidationError("Each annotation stroke must contain a points array.")
-        if len(stroke["points"]) > MAX_PERSONAL_POINTS_PER_STROKE:
-            raise ValidationError("An annotation stroke has too many points.")
+        if not isinstance(stroke, dict):
+            raise ValidationError("Each annotation stroke must be an object.")
+        # Older personal teaching clients/saved drafts used ID-only stroke
+        # metadata. Accept the missing field, but validate and bound point
+        # lists when they are present. The byte/stroke budgets apply to both.
+        if "points" in stroke:
+            if not isinstance(stroke["points"], list):
+                raise ValidationError("Annotation stroke points must be an array.")
+            if len(stroke["points"]) > MAX_PERSONAL_POINTS_PER_STROKE:
+                raise ValidationError("An annotation stroke has too many points.")
     _json_size(
         strokes, limit=MAX_PERSONAL_ANNOTATION_BYTES, label="Annotations",
     )
