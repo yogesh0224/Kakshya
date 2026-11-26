@@ -608,11 +608,23 @@ class EndTeachingSessionView(PrivateClassroomResponseMixin, APIView):
         if denied:
             return denied
 
+        title = request.data.get("title", "")
+        if title is not None and not isinstance(title, str):
+            return Response(
+                {"detail": "Lesson title must be text."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        title = (title or "").strip()
+        if len(title) > 255:
+            return Response(
+                {"detail": "Lesson title must have at most 255 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         try:
             memory = end_teaching_session(
                 session=session,
                 user=request.user,
-                title=str(request.data.get("title", "")).strip(),
+                title=title,
             )
         except DjangoValidationError as exc:
             return validation_error_response(exc)
