@@ -430,11 +430,18 @@ class AdminUserDetailView(APIView):
                 or changes.get("teaching_enabled", {}).get("to") is False):
             from classroom_access.models import TeacherDailyPin
             from classroom_access.services import revoke_teacher_pins_for_membership_change
-            from .models import Institution
+            from .models import Institution, InstitutionMembership
+            # Lock ALL school memberships, including schools without an
+            # issued PIN yet. Otherwise simultaneous first-time PIN issuance
+            # could land after the initial PIN query but before revocation.
+            # Historical PINs without a current membership are included too.
             affected_institutions = Institution.objects.select_for_update().filter(
-                pk__in=TeacherDailyPin.objects.filter(
+                Q(pk__in=InstitutionMembership.objects.filter(
+                    user=user,
+                ).values("institution_id"))
+                | Q(pk__in=TeacherDailyPin.objects.filter(
                     teacher=user, revoked_at__isnull=True,
-                ).values("institution_id")
+                ).values("institution_id"))
             ).order_by("pk")
             for institution in affected_institutions:
                 revoke_teacher_pins_for_membership_change(
