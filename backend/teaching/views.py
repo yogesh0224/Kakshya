@@ -267,6 +267,15 @@ class TeachingSessionStateView(APIView):
                 {"detail": "current_stage must be an object."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # The shared board writes board_turn only from a PIN-verified,
+        # room-bound server flow. Never let a personal browser manufacture
+        # this marker: subsequent personal writes and Finish would be locked.
+        # Reject even null/false values so the field remains server-owned.
+        if "board_turn" in current_stage:
+            return Response(
+                {"detail": "board_turn is reserved for the paired classroom board."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         if current_stage.get("mode") == "resource":
             selected = current_stage.get("resource")
             resource_id = (
