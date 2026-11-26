@@ -34,6 +34,7 @@ def _board_turn(session):
         or not turn.get("shift_id")
         or turn.get("teacher_id") != str(session.started_by_id)
         or not isinstance(turn.get("started_at"), str)
+        or not (turn.get("room_session_id") or turn.get("lobby_session_id"))
         or not session.classroom.organization_id
     ):
         return None
@@ -126,10 +127,26 @@ class EmergencyBoardLessonFinishView(PrivateClassroomResponseMixin, APIView):
                 "detail": "No acknowledged board checkpoint exists to recover.",
             }, status=status.HTTP_409_CONFLICT)
 
+        # A board-created turn must retain its original room/lobby binding
+        # even after the device disconnects or is unpaired. Do not accept
+        # forged/imported markers lacking a matching persisted shift state.
+        if (
+            state is None
+            or turn.get("room_session_id") != (
+                str(state.room_session_id) if state.room_session_id else None
+            )
+            or turn.get("lobby_session_id") != (
+                str(state.lobby_session_id) if state.lobby_session_id else None
+            )
+        ):
+            return Response({
+                "detail": "The persisted board identity does not match this lesson.",
+            }, status=status.HTTP_409_CONFLICT)
+
         # Never finish another teacher's active handoff or clear unrelated
         # board state. On stale/disconnected records without an active owner,
         # the server-side native checkpoint remains the authoritative source.
-        if state is not None and state.current_teacher_id is not None:
+        if state.current_teacher_id is not None:
             if (state.current_teacher_id != session.started_by_id
                     or not state.started_at
                     or state.started_at.isoformat() != turn["started_at"]):
