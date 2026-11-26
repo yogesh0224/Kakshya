@@ -98,6 +98,15 @@ def teacher_session_or_403(request, session_id):
     if (not active_teacher_membership(request.user, session.classroom)
             or session.started_by_id != request.user.id):
         return session, Response(status=status.HTTP_403_FORBIDDEN)
+    # Protect every personal teaching mutation, not only session creation.
+    # Legacy and malformed institution sessions may lack board_turn, but
+    # still must not be edited/finished through a teacher browser session.
+    # The paired-board and interrupted-board recovery APIs are separate.
+    if session.classroom.organization_id:
+        return session, Response(
+            {"detail": "Institution teaching must be saved on the paired room board or through authorized board recovery."},
+            status=status.HTTP_409_CONFLICT,
+        )
     if not classroom_accepts_changes(session.classroom):
         return session, Response(
             {"detail": f"This class is {session.classroom.operational_status}; live teaching changes are locked."},
