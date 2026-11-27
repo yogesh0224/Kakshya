@@ -115,6 +115,52 @@ class InstitutionBrowserAcceptance(unittest.TestCase):
         expect(editor).to_have_count(0)
         expect(owner.get_by_role("heading", name="Timetable", exact=True)).to_be_visible()
 
+    def test_room_directory_and_add_dialog_preserve_context(self):
+        owner = self.page()
+        self.login(owner, "ci-teacher@example.test", PASSWORD)
+        owner.wait_for_url(re.compile(r"/app(?:$|[?#])"), timeout=20000)
+        org = self.require(owner, "POST", "/api/institutions/", 201,
+                           {"name": "Rooms UX " + uuid.uuid4().hex[:8]})
+        org_id = org["id"]
+        classroom = self.require(owner, "POST", f"/api/institutions/{org_id}/classes/", 201,
+                                 {"name": "Room Test Class", "subject": "Mathematics"})
+        # Deterministic read fixture for the directory; do not send room writes.
+        owner.route(f"**/api/institutions/{org_id}/room-devices/", lambda route: route.fulfill(
+            json={"rooms": [
+                {"id": "r1", "name": "101", "enabled": True, "paired": True,
+                 "classes": [{"id": classroom["id"], "name": classroom["name"]}]},
+                {"id": "r2", "name": "Science Lab", "enabled": True, "paired": False,
+                 "classes": [{"id": classroom["id"], "name": classroom["name"]}]},
+            ]}))
+        owner.goto(BASE + f"/institutions?org={org_id}")
+        owner.get_by_role("navigation", name="Institution sections").get_by_role(
+            "button", name="Classrooms", exact=True).click()
+        owner.get_by_role("button", name="Rooms & boards", exact=True).click()
+        expect(owner.get_by_role("heading", name="Teaching rooms")).to_be_visible()
+        directory = owner.get_by_role("region", name="Manage rooms")
+        expect(directory.get_by_role("heading", name="Science Lab")).to_be_visible()
+        owner.get_by_role("button", name="Needs pairing (1)", exact=True).click()
+        expect(directory.get_by_role("heading", name="Room 101")).to_have_count(0)
+        owner.get_by_role("button", name="All rooms (2)", exact=True).click()
+        owner.get_by_role("button", name="Add room", exact=True).click()
+        dialog = owner.get_by_role("dialog", name="Add teaching room")
+        expect(dialog).to_be_visible()
+        choice = dialog.get_by_role("checkbox", name="Room Test Class")
+        expect(choice).not_to_be_checked()
+        name = dialog.get_by_role("textbox", name="Room number or name")
+        name.fill("302")
+        choice.check()
+        with owner.expect_event("dialog", timeout=10000):
+            owner.once("dialog", lambda confirmation: confirmation.dismiss())
+            dialog.get_by_role("button", name="Cancel", exact=True).click()
+        expect(name).to_have_value("302")
+        expect(choice).to_be_checked()
+        with owner.expect_event("dialog", timeout=10000):
+            owner.once("dialog", lambda confirmation: confirmation.accept())
+            dialog.get_by_role("button", name="Cancel", exact=True).click()
+        expect(dialog).to_have_count(0)
+        expect(directory.get_by_role("heading", name="Science Lab")).to_be_visible()
+
     def test_institution_teaching_and_owner_oversight_share_the_existing_workspace(self):
         owner = self.page()
         teacher = self.page()

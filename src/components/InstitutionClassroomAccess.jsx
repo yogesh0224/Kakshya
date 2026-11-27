@@ -18,8 +18,10 @@ import {
 const input = 'focus-ring min-h-11 w-full rounded-xl border border-[#DDE5F0] bg-white px-3.5 text-[14px] font-medium text-ink placeholder:text-[#9CA8B8] focus:border-brand'
 const button = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#155EEF] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#0E4DCF] disabled:cursor-not-allowed disabled:opacity-50'
 const outline = 'focus-ring inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 text-[14px] font-semibold text-[#344054] transition-colors hover:bg-[#F5F8FE] disabled:cursor-not-allowed disabled:opacity-50'
-const roomLabel = (name) => /^room\b/i.test(String(name || '').trim())
-  ? String(name).trim() : 'Room ' + String(name || '').trim()
+const roomLabel = (name) => {
+  const value = String(name || '').trim()
+  return /^\d/.test(value) ? 'Room ' + value : value || 'Room'
+}
 
 function Field({ label, children, help }) {
   return <label className="block min-w-0">
@@ -42,6 +44,7 @@ function RoomDialog({ title, onClose, children }) {
       if (dialog.open) dialog.close()
       document.body.style.overflow = overflow
       if (previous?.isConnected && !previous.disabled) previous.focus()
+      else document.getElementById('board-section-title')?.focus()
     }
   }, [])
   return <dialog ref={ref} aria-labelledby="room-dialog-title" aria-modal="true"
@@ -83,6 +86,10 @@ function SecretDialog({ secret, onClose }) {
     if (!secret) return undefined
     setCopied(false); setCopyFailed(false)
     const previous = document.activeElement
+    const dialog = dialogRef.current
+    const overflow = document.body.style.overflow
+    dialog.showModal()
+    document.body.style.overflow = 'hidden'
     closeRef.current?.focus()
     function onKeyDown(event) {
       if (event.key === 'Escape') { event.preventDefault(); onClose(); return }
@@ -93,7 +100,13 @@ function SecretDialog({ secret, onClose }) {
       else if (!event.shiftKey && document.activeElement === focusable[focusable.length - 1]) { event.preventDefault(); focusable[0].focus() }
     }
     document.addEventListener('keydown', onKeyDown)
-    return () => { document.removeEventListener('keydown', onKeyDown); if (previous?.isConnected) previous.focus() }
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      if (dialog.open) dialog.close()
+      document.body.style.overflow = overflow
+      if (previous?.isConnected && !previous.disabled) previous.focus()
+      else document.getElementById('board-section-title')?.focus()
+    }
   }, [Boolean(secret)])
   if (!secret) return null
   const pairing = secret.type === 'room'
@@ -104,8 +117,9 @@ function SecretDialog({ secret, onClose }) {
       setCopied(true); setCopyFailed(false)
     } catch { setCopied(false); setCopyFailed(true) }
   }
-  return <div className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0A1530]/65 p-4 backdrop-blur-sm" role="presentation">
-    <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="issued-secret-title" className="w-full max-w-[430px] rounded-[24px] border border-white/30 bg-white p-6 shadow-2xl sm:p-8">
+  return <dialog ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="issued-secret-title"
+    onCancel={(event) => { event.preventDefault(); onClose() }}
+    className="m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-[490px] overflow-y-auto rounded-2xl border border-line bg-white p-6 text-ink shadow-xl backdrop:bg-[#0A1530]/65 sm:p-7">
       <div className="flex items-start justify-between gap-4">
         <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-soft text-brand">{pairing ? <MonitorUp size={20}/> : <KeyRound size={20}/>}</div>
         <button ref={closeRef} type="button" className="focus-ring rounded-lg p-2 text-muted hover:bg-subtle" aria-label="Close secret" onClick={onClose}><X size={19}/></button>
@@ -135,8 +149,7 @@ function SecretDialog({ secret, onClose }) {
         <button type="button" className={outline + ' flex-1'} onClick={copy}>{copied ? <Check size={16}/> : <Copy size={16}/>} {copied ? 'Copied' : pairing ? 'Copy setup code' : sharedPin ? 'Copy PIN' : 'Copy password'}</button>
         <button type="button" className={button + ' flex-1'} onClick={onClose}>Done</button>
       </div>
-    </section>
-  </div>
+  </dialog>
 }
 
 export default function InstitutionClassroomAccess({ orgId, classes = [], initialClassId = '', initialOpenSetup = false, onOpenClasses, onOpenPeople, onRegisterExitGuard }) {
@@ -568,6 +581,8 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
   const roomWritesDisabled = !roomsReady || roomsLoading || Boolean(busy)
   const visibleRooms = activeRooms.filter((room) => (roomFilter === 'all' || (roomFilter === 'paired' ? room.paired : !room.paired)) && (room.name.toLowerCase().includes(roomSearch.trim().toLowerCase()) || room.classes?.some((klass) => klass.name.toLowerCase().includes(roomSearch.trim().toLowerCase()))))
   const editingRoom = activeRooms.find((room) => room.id === editingRoomId)
+  const editingRoomDirty = Boolean(editingRoom && (editingRoomName !== editingRoom.name
+    || JSON.stringify([...editingClassIds].sort()) !== JSON.stringify((editingRoom.classes || []).map((klass) => klass.id).sort())))
 
   useLayoutEffect(() => {
     const guard = () => {
@@ -893,7 +908,7 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
       {setupSection === 'rooms' && <section aria-labelledby="board-section-title" className="space-y-4">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h3 id="board-section-title" className="text-[22px] font-bold tracking-tight text-ink">Teaching rooms</h3>
+            <h3 id="board-section-title" tabIndex={-1} className="text-[22px] font-bold tracking-tight text-ink">Teaching rooms</h3>
             <p className="mt-1 text-[13px] text-muted">Manage physical rooms, the classes using them and their classroom boards.</p>
           </div>
           <button type="button" className={button} disabled={roomWritesDisabled || !classes.length}
@@ -999,9 +1014,9 @@ export default function InstitutionClassroomAccess({ orgId, classes = [], initia
             <summary className="cursor-pointer text-[13px] font-semibold text-muted">Advanced room settings</summary>
             <p className="mt-2 text-[12px] text-muted">Save or discard room edits before changing board access. Replacing or unpairing a board disconnects its current session.</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              {editingRoom.paired && <button type="button" className={outline} disabled={roomWritesDisabled} onClick={() => { if (closeRoomForm()) void newPairCode(editingRoom) }}>Replace setup code</button>}
-              {editingRoom.paired && <button type="button" className={outline} disabled={roomWritesDisabled} onClick={() => { if (closeRoomForm()) void revokeBoard(editingRoom) }}>Unpair board</button>}
-              <button type="button" className={outline + ' text-danger-strong'} disabled={roomWritesDisabled} onClick={() => { if (closeRoomForm()) void removeRoom(editingRoom) }}>Remove room</button>
+              {editingRoom.paired && <button type="button" className={outline} disabled={roomWritesDisabled || editingRoomDirty} onClick={() => { if (closeRoomForm()) void newPairCode(editingRoom) }}>Replace setup code</button>}
+              {editingRoom.paired && <button type="button" className={outline} disabled={roomWritesDisabled || editingRoomDirty} onClick={() => { if (closeRoomForm()) void revokeBoard(editingRoom) }}>Unpair board</button>}
+              <button type="button" className={outline + ' text-danger-strong'} disabled={roomWritesDisabled || editingRoomDirty} onClick={() => { if (closeRoomForm()) void removeRoom(editingRoom) }}>Remove room</button>
             </div>
           </details>
         </RoomDialog>}
